@@ -1,6 +1,6 @@
 """pctest : Machines virtuelles (src/apps/vmmanager) sur Korin PC sous QEMU q35, comme tools/godot/pctest.py.
 
-  python3 -I tools/vmmanager/pctest.py prep [--mb 400] [--qemu-dir DOSSIER]
+  python3 -I tools/vmmanager/pctest.py prep [--mb 400] [--qemu-dir DOSSIER] [--fresh]
       build/pc/vmtest/root : une COPIE de build/pc/sysroot (sans python, dotnet, gcc ; refaite par
       tools/pc/sysroot.sh et sysroot_apps.sh si elle manque, sous le verrou build/pc.lock), puis l'app
       (build/pc/apps/sdroot/apps/vmmanager.app, sh tools/pc/apps.sh vmmanager) et son icône, telnetd (mot de passe
@@ -51,7 +51,7 @@ def prep(a):
     src = os.path.join(PC, "sysroot")
 
     def copy():
-        if not os.path.isdir(src):
+        if a.fresh or not os.path.isdir(src):
             subprocess.check_call(["sh", "tools/pc/sysroot.sh"], cwd=ROOT)
             subprocess.check_call(["sh", "tools/pc/sysroot_apps.sh"], cwd=ROOT)
         if os.path.isdir(TROOT):
@@ -96,6 +96,7 @@ def main():
     ap.add_argument("cmd", nargs="*")
     ap.add_argument("--mb", type=int, default=400)
     ap.add_argument("--qemu-dir", default="")
+    ap.add_argument("--fresh", action="store_true", help="prep : refaire build/pc/sysroot (sysroot.sh, sysroot_apps.sh)")
     ap.add_argument("--port", type=int, default=2398)
     ap.add_argument("--hostfwd", action="append", default=[])
     ap.add_argument("--smp", type=int, default=4)

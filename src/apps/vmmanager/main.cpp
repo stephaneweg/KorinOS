@@ -37,7 +37,7 @@ static unsigned jet (int tj) { return s_jet[tj / 4] & 0xFFFFFF; }
 
 enum
 {
-	WIN_W = 1000, WIN_H = 640,
+	WIN_W = 1080, WIN_H = 660,
 	MAXVM = 64,
 	ACT_W = 236,			// le volet Actions
 	ROW_H = 26,			// une ligne du volet Actions
@@ -2163,11 +2163,11 @@ int main (int argc, char **argv)
 	ui_w_tip (g_tOff, (long) TR ("Coupe la machine sans attendre son système"));
 	g_head = ui_label (0, 0, 10, 22, (long) TR ("Machines virtuelles"), ULB_BOLD);
 	g_list = ui_list (0, 0, 10, 10, UL_HEADER | UL_NOSORT | UL_STRIPES);
-	ui_list_column (g_list, (long) TR ("Nom"), 220, 0);
-	ui_list_column (g_list, (long) TR ("État"), 120, 0);
-	ui_list_column (g_list, (long) TR ("Processeurs"), 100, ULC_RIGHT);
+	ui_list_column (g_list, (long) TR ("Nom"), 170, 0);
+	ui_list_column (g_list, (long) TR ("État"), 110, 0);
+	ui_list_column (g_list, (long) TR ("Processeurs"), 105, ULC_RIGHT);
 	ui_list_column (g_list, (long) TR ("Mémoire"), 90, ULC_RIGHT);
-	ui_list_column (g_list, (long) TR ("Durée de fonctionnement"), 180, ULC_RIGHT);
+	ui_list_column (g_list, (long) TR ("Durée de fonctionnement"), 175, ULC_RIGHT);
 	ui_list_column (g_list, (long) TR ("Système"), 110, 0);
 	g_details = ui_view (0, 0, 10, 10, 0);
 	ui_view_on (g_details, (long) details_paint, 0, 0, 0);
