@@ -1,0 +1,211 @@
+diff --git a/audio/meson.build b/audio/meson.build
+index b2dca2c64..e491a0ba0 100644
+--- a/audio/meson.build
++++ b/audio/meson.build
+@@ -9,6 +9,10 @@ system_ss.add(files(
+ system_ss.add(files('audio-hmp-cmds.c', 'wavcapture.c'))
+ 
+ system_ss.add(when: coreaudio, if_true: files('coreaudio.m'))
++# Korin OS : le son par AudioKit (-audiodev korin)
++if host_os == 'korin'
++  system_ss.add(files('korinaudio.c'), declare_dependency(link_args: ['-laudiokit']))
++endif
+ system_ss.add(when: dsound, if_true: files('dsoundaudio.c', 'audio_win_int.c'))
+ 
+ audio_modules = {}
+diff --git a/block/file-posix.c b/block/file-posix.c
+index 6265d2e24..b742ef141 100644
+--- a/block/file-posix.c
++++ b/block/file-posix.c
+@@ -43,6 +43,10 @@
+ #include "scsi/constants.h"
+ #include "scsi/utils.h"
+ 
++#ifdef CONFIG_KORIN
++#include <sys/ioctl.h>
++#endif
++
+ #if defined(__APPLE__) && (__MACH__)
+ #include <sys/ioctl.h>
+ #if defined(HAVE_HOST_BLOCK_DEVICE)
+diff --git a/configure b/configure
+index 82cace1bc..c664b80d4 100755
+--- a/configure
++++ b/configure
+@@ -363,6 +363,9 @@ elif check_define __NetBSD__; then
+   host_os=netbsd
+ elif check_define __APPLE__; then
+   host_os=darwin
++elif check_define __armpi__ ; then
++  # Korin OS (docs/QEMU.md du depot de Korin) : la couche POSIX de Korin, ni Linux ni BSD
++  host_os=korin
+ elif check_define EMSCRIPTEN ; then
+   host_os=emscripten
+   cpu=wasm32
+diff --git a/meson.build b/meson.build
+index d9293294d..49016ced0 100644
+--- a/meson.build
++++ b/meson.build
+@@ -50,7 +50,7 @@ genh = []
+ qapi_trace_events = []
+ 
+ bsd_oses = ['gnu/kfreebsd', 'freebsd', 'netbsd', 'openbsd', 'dragonfly', 'darwin']
+-supported_oses = ['windows', 'freebsd', 'netbsd', 'openbsd', 'darwin', 'sunos', 'linux', 'emscripten']
++supported_oses = ['windows', 'freebsd', 'netbsd', 'openbsd', 'darwin', 'sunos', 'linux', 'emscripten', 'korin']
+ supported_cpus = ['ppc', 'ppc64', 's390x', 'riscv32', 'riscv64', 'x86', 'x86_64',
+   'arm', 'aarch64', 'loongarch64', 'mips64', 'sparc64', 'wasm32']
+ 
+@@ -914,6 +914,13 @@ if host_os == 'netbsd'
+   if nvmm.found()
+     accelerators += 'CONFIG_NVMM'
+   endif
++elif host_os == 'korin' and get_option('nvmm').enabled()
++  # Korin : la libnvmm de Korin (tools/qemu/build.sh NVMM_DIR=... : -I et -L dans --extra-cflags/ldflags) ;
++  # sans elle, TCG seul
++  if cc.has_header('nvmm.h', required: true)
++    nvmm = declare_dependency(link_args: ['-lnvmm'])
++    accelerators += 'CONFIG_NVMM'
++  endif
+ endif
+ 
+ tcg_arch = host_arch
+@@ -2313,6 +2320,7 @@ if have_system
+     'pipewire': pipewire.found(),
+     'sdl': sdl.found(),
+     'sndio': sndio.found(),
++    'korin': host_os == 'korin',
+   }
+   foreach k, v: audio_drivers_available
+     config_host_data.set('CONFIG_AUDIO_' + k.to_upper(), v)
+@@ -2320,7 +2328,7 @@ if have_system
+ 
+   # Default to native drivers first, OSS second, SDL third
+   audio_drivers_priority = \
+-    [ 'pa', 'coreaudio', 'dsound', 'sndio', 'oss' ] + \
++    [ 'korin', 'pa', 'coreaudio', 'dsound', 'sndio', 'oss' ] + \
+     (host_os == 'linux' ? [] : [ 'sdl' ])
+   audio_drivers_default = []
+   foreach k: audio_drivers_priority
+@@ -2461,6 +2469,9 @@ config_host_data.set('CONFIG_GCOV', get_option('b_coverage'))
+ config_host_data.set('CONFIG_LIBUDEV', libudev.found())
+ config_host_data.set('CONFIG_LINUX', host_os == 'linux')
+ config_host_data.set('CONFIG_POSIX', host_os != 'windows')
++# Korin OS : -display korin (ui/korin.c sur UIKit), -audiodev korin (audio/korinaudio.c sur AudioKit)
++config_host_data.set('CONFIG_KORIN', host_os == 'korin')
++config_host_data.set('CONFIG_KORIN_UI', host_os == 'korin' and have_system)
+ config_host_data.set('CONFIG_WIN32', host_os == 'windows')
+ config_host_data.set('CONFIG_LZO', lzo.found())
+ config_host_data.set('CONFIG_MPATH', mpathpersist.found())
+diff --git a/meson_options.txt b/meson_options.txt
+index 283615625..499f1459e 100644
+--- a/meson_options.txt
++++ b/meson_options.txt
+@@ -19,7 +19,7 @@ option('tls_priority', type : 'string', value : 'NORMAL',
+ option('default_devices', type : 'boolean', value : true,
+        description: 'Include a default selection of devices in emulators')
+ option('audio_drv_list', type: 'array', value: ['default'],
+-       choices: ['alsa', 'coreaudio', 'default', 'dsound', 'jack', 'oss', 'pa', 'pipewire', 'sdl', 'sndio'],
++       choices: ['alsa', 'coreaudio', 'default', 'dsound', 'jack', 'korin', 'oss', 'pa', 'pipewire', 'sdl', 'sndio'],
+        description: 'Set audio driver list')
+ option('block_drv_rw_whitelist', type : 'string', value : '',
+        description: 'set block driver read-write whitelist (by default affects only QEMU, not tools like qemu-img)')
+diff --git a/qapi/audio.json b/qapi/audio.json
+index 2df87b971..856247d3d 100644
+--- a/qapi/audio.json
++++ b/qapi/audio.json
+@@ -469,6 +469,7 @@
+ #
+ # @jack: JACK audio backend (since 5.1)
+ #
++# @korin: Korin OS AudioKit backend
+ # Since: 4.0
+ ##
+ { 'enum': 'AudiodevDriver',
+@@ -478,6 +479,7 @@
+             { 'name': 'dbus', 'if': 'CONFIG_DBUS_DISPLAY' },
+             { 'name': 'dsound', 'if': 'CONFIG_AUDIO_DSOUND' },
+             { 'name': 'jack', 'if': 'CONFIG_AUDIO_JACK' },
++            { 'name': 'korin', 'if': 'CONFIG_AUDIO_KORIN' },
+             { 'name': 'oss', 'if': 'CONFIG_AUDIO_OSS' },
+             { 'name': 'pa', 'if': 'CONFIG_AUDIO_PA' },
+             { 'name': 'pipewire', 'if': 'CONFIG_AUDIO_PIPEWIRE' },
+@@ -518,6 +520,8 @@
+                    'if': 'CONFIG_AUDIO_DSOUND' },
+     'jack':      { 'type': 'AudiodevJackOptions',
+                    'if': 'CONFIG_AUDIO_JACK' },
++    'korin':     { 'type': 'AudiodevGenericOptions',
++                   'if': 'CONFIG_AUDIO_KORIN' },
+     'oss':       { 'type': 'AudiodevOssOptions',
+                    'if': 'CONFIG_AUDIO_OSS' },
+     'pa':        { 'type': 'AudiodevPaOptions',
+diff --git a/qapi/ui.json b/qapi/ui.json
+index e3da77632..30174e0e8 100644
+--- a/qapi/ui.json
++++ b/qapi/ui.json
+@@ -1513,6 +1513,8 @@
+ #
+ # @dbus: Start a D-Bus service for the display.  (Since 7.0)
+ #
++# @korin: A Korin OS window (UIKit).
++#
+ # Since: 2.12
+ ##
+ { 'enum'    : 'DisplayType',
+@@ -1525,7 +1527,8 @@
+     { 'name': 'curses', 'if': 'CONFIG_CURSES' },
+     { 'name': 'cocoa', 'if': 'CONFIG_COCOA' },
+     { 'name': 'spice-app', 'if': 'CONFIG_SPICE' },
+-    { 'name': 'dbus', 'if': 'CONFIG_DBUS_DISPLAY' }
++    { 'name': 'dbus', 'if': 'CONFIG_DBUS_DISPLAY' },
++    { 'name': 'korin', 'if': 'CONFIG_KORIN_UI' }
+   ]
+ }
+ 
+diff --git a/target/i386/nvmm/nvmm-all.c b/target/i386/nvmm/nvmm-all.c
+index f808828d4..84fc45583 100644
+--- a/target/i386/nvmm/nvmm-all.c
++++ b/target/i386/nvmm/nvmm-all.c
+@@ -30,6 +30,11 @@
+ 
+ #include <nvmm.h>
+ 
++#ifndef EPROGMISMATCH
++/* (Korin : errno de NetBSD absent de newlib ; seul le message de nvmm_accel_init le montre) */
++#define EPROGMISMATCH EPROTO
++#endif
++
+ struct AccelCPUState {
+     struct nvmm_vcpu vcpu;
+     uint8_t tpr;
+diff --git a/ui/console.c b/ui/console.c
+index 2d00828c5..7a11b2df4 100644
+--- a/ui/console.c
++++ b/ui/console.c
+@@ -1520,7 +1520,10 @@ bool qemu_display_find_default(DisplayOptions *opts)
+         DISPLAY_TYPE_SDL,
+ #endif
+ #if defined(CONFIG_COCOA)
+-        DISPLAY_TYPE_COCOA
++        DISPLAY_TYPE_COCOA,
++#endif
++#if defined(CONFIG_KORIN_UI)
++        DISPLAY_TYPE_KORIN,
+ #endif
+     };
+     int i;
+diff --git a/ui/meson.build b/ui/meson.build
+index 6371422c4..c41c4e08a 100644
+--- a/ui/meson.build
++++ b/ui/meson.build
+@@ -27,6 +27,11 @@ if host_os == 'linux'
+   system_ss.add(files('input-linux.c', 'udmabuf.c'))
+ endif
+ system_ss.add(when: cocoa, if_true: files('cocoa.m'))
++# Korin OS : une fenetre d'UIKit (-display korin) ; korin-uikit.c seul voit les en-tetes d'UIKit
++if host_os == 'korin'
++  system_ss.add(files('korin.c', 'korin-uikit.c'),
++                declare_dependency(link_args: ['-luikit']), pixman)
++endif
+ 
+ vnc_ss = ss.source_set()
+ vnc_ss.add(files(

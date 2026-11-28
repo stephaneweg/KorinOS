@@ -1,0 +1,9 @@
+# Manifeste de Machines virtuelles : le front end de QEMU pour Korin PC, à la manière du Gestionnaire Hyper-V
+name     = Machines virtuelles
+category = Système
+description = Machines virtuelles crée, règle, démarre et arrête des machines virtuelles x86-64 (QEMU, paquet qemu) : Linux, Windows ou un autre système, chacune dans sa fenêtre.
+keywords = machine virtuelle vm qemu hyper-v virtualisation hyperviseur émulateur pc linux windows iso disque qcow2 invité
+help = La liste montre les machines (HOME:/VMs) et leur état ; le volet Actions, à droite, et le menu Machine agissent sur celle qui est choisie.
+help = Nouvelle machine virtuelle… ouvre l'assistant : nom, système, mémoire, processeurs, réseau, disque, image ISO, son et affichage.
+help = Démarrer lance QEMU (sa propre fenêtre) ; Arrêter le demande au système de la machine (ACPI), Éteindre la coupe tout de suite.
+help = Paramètres… change le matériel (machine arrêtée) ; le DVD se change aussi pendant la marche. Sans le paquet qemu, les machines se créent mais ne démarrent pas.

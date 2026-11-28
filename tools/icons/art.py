@@ -261,6 +261,22 @@ def disks(ic):
             ic.fill(ic.circ(x, 16.5, 2), 0x9A9996)
 
 
+@icon('vmmanager', 0x3A6FD8, 0x1C3E8C, free=True)
+def vmmanager(ic):
+    """Machines virtuelles : un écran en objet, et dedans un autre ordinateur (une fenêtre qui a son propre écran)."""
+    f = adw_screen(ic, 8, 12, 84, 58, Grad(0x3584E4, 0x1A5FB4, 90))
+    # la fenêtre de la machine : son cadre clair, sa barre, son écran à elle
+    ic.fill(inter(f, ic.rr(20, 21, 60, 42, 3.5)), Grad(0xFFFFFF, 0xDEDDDA, 90))
+    ic.fill(inter(f, ic.rr(20, 21, 60, 8, 3.5)), 0x99C1F1)
+    if not ic.small:
+        for i, c in enumerate((0xED333B, 0xF6D32D, 0x57E389)):
+            ic.fill(ic.circ(25.5 + i * 5.5, 25, 1.7), c)
+    ic.fill(ic.rr(25, 33, 50, 25, 2), Grad(0x241F31, 0x3D3846, 90))
+    ic.fill(ic.line([(30, 40), (36, 45.5), (30, 51)], 3.2), 0x8FF0A4)
+    ic.fill(ic.rr(39, 49.5, 14, 3.2, 1.6), 0x8FF0A4)
+    adw_stand(ic, 74)
+
+
 @icon('pkgman', 0x7A69F0, 0x3E2DB5, free=True)
 def pkgman(ic):
     """Le colis, vu de trois quarts : déjà un objet, plus grand, la bande d'adhésif."""

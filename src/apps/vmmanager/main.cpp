@@ -1,0 +1,2272 @@
+//
+// vmmanager -- Machines virtuelles : un front end de QEMU pour Korin PC, à la manière du Gestionnaire Hyper-V.
+//   - la fenêtre : la barre d'outils, la liste des machines (nom, état, processeurs, mémoire, durée de
+//     fonctionnement), le volet de détails de la machine choisie, le volet « Actions » à droite ;
+//   - l'assistant « Nouvelle machine virtuelle » (pages, Précédent / Suivant / Terminer) ;
+//   - le dialogue « Paramètres » (Matériel : Micrologiciel, Mémoire, Processeur, Disque dur, DVD, Réseau, Son,
+//     Affichage ; Gestion : Nom, Accélération) ;
+//   - les actions : Se connecter (la fenêtre de QEMU devant), Démarrer, Arrêter (ACPI : system_powerdown),
+//     Éteindre (quit), Suspendre / Reprendre (stop / cont), Redémarrer (system_reset), Insérer / éjecter un DVD,
+//     Renommer, Supprimer (les disques effacés seulement si on le dit).
+// Une machine est un dossier (HOME:/VMs/<nom> par défaut) avec son vm.ini (vmconfig.c), son disque qcow2, ses
+// variables UEFI (efivars.fd) et le journal de QEMU (qemu.log). Les machines qui tournent sont notées dans
+// /tmp/vmmanager/<clé>.run (pid, port QMP) : l'app rouverte les retrouve et reprend leur conduite par QMP (qmp.c,
+// TCP 127.0.0.1 : Korin n'a pas de socket AF_UNIX nommé). QEMU vient du paquet qemu (/apps/qemu) : sans lui, les
+// machines se créent et se règlent, et Démarrer dit ce qui manque.
+//
+#include <dirent.h>
+#include <errno.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include <time.h>
+#include <unistd.h>
+#include <sys/stat.h>
+#include <uikit.h>
+#include "vmconfig.h"
+#include "vmrun.h"
+#include "qmp.h"
+
+#define TR(s)	((const char *) ui_tr ((long) (s)))
+
+static struct ui_vars ui;
+static const unsigned *s_jet;
+static unsigned jet (int tj) { return s_jet[tj / 4] & 0xFFFFFF; }
+
+enum
+{
+	WIN_W = 1000, WIN_H = 640,
+	MAXVM = 64,
+	ACT_W = 236,			// le volet Actions
+	ROW_H = 26,			// une ligne du volet Actions
+	CTL = 30,			// la hauteur d'un contrôle
+};
+
+// les actions (menus, barre d'outils, volet Actions, menu contextuel)
+enum
+{
+	A_NONE, A_NEW, A_ADD, A_REFRESH,
+	A_CONNECT = 10, A_START, A_STOP, A_OFF, A_PAUSE, A_RESET, A_INSERT, A_EJECT, A_SETTINGS, A_RENAME, A_DELETE,
+	A_FOLDER, A_LOG,
+};
+
+enum { ST_OFF, ST_STARTING, ST_RUNNING, ST_PAUSED, ST_STOPPING };
+
+struct Vm
+{
+	char dir[VM_PATH_MAX];		// le dossier de la machine (absolu)
+	vm_config c;
+	int state;
+	bool has_run;			// elle tourne (son .run est là et son process vit)
+	vm_run run;
+	qmp q;
+	long next_try;			// prochaine connexion QMP (ms)
+	bool mine;			// lancée par cette app (un fils : relevé par waitpid)
+	long spawn_ms;
+	bool user_stop;			// arrêt demandé ici (pas d'alerte « QEMU s'est arrêté »)
+	bool seen;			// (relecture des dossiers)
+};
+static Vm *g_vm[MAXVM];
+static int g_nvm;
+static char g_sel[VM_PATH_MAX];		// le dossier de la machine choisie
+static char g_base[VM_PATH_MAX];	// HOME:/VMs
+static char g_extra_file[VM_PATH_MAX];	// HOME:/etc/vmmanager.txt : les machines rangées ailleurs
+static int g_host_mb, g_host_cores;
+static bool g_qemu_ok, g_img_ok;
+static int g_pending = A_NONE;		// une action demandée par le volet (faite dans la boucle)
+static Vm *g_crashed;			// QEMU s'est arrêté seul juste après son lancement
+
+static long now_ms ()
+{
+	struct timespec t;
+	clock_gettime (CLOCK_MONOTONIC, &t);
+	return (long) t.tv_sec * 1000 + t.tv_nsec / 1000000;
+}
+
+static void scpy (char *d, const char *s, size_t cap) { snprintf (d, cap, "%s", s ? s : ""); }
+
+static void size_text (long long b, char *o, size_t cap)	// « 14,9 Go »
+{
+	const char *u = TR ("Ko");
+	long long d = 1024;
+	if (b >= (1ll << 40)) { u = TR ("To"); d = 1ll << 40; }
+	else if (b >= (1ll << 30)) { u = TR ("Go"); d = 1ll << 30; }
+	else if (b >= (1ll << 20)) { u = TR ("Mo"); d = 1ll << 20; }
+	long long w = b / d, t = (b % d) * 10 / d;
+	if (d > 1024 && w < 100) snprintf (o, cap, "%lld,%lld %s", w, t, u);
+	else snprintf (o, cap, "%lld %s", w, u);
+}
+
+static void mem_text (int mb, char *o, size_t cap)
+{
+	if (mb >= 1024 && mb % 1024 == 0) snprintf (o, cap, "%d %s", mb / 1024, TR ("Go"));
+	else snprintf (o, cap, "%d %s", mb, TR ("Mo"));
+}
+
+static void uptime_text (long s, char *o, size_t cap)
+{
+	if (s < 0) s = 0;
+	long d = s / 86400, h = s / 3600 % 24, m = s / 60 % 60, x = s % 60;
+	if (d) snprintf (o, cap, TR ("%ld j %02ld:%02ld:%02ld"), d, h, m, x);
+	else snprintf (o, cap, "%02ld:%02ld:%02ld", h, m, x);
+}
+
+static const char *state_text (int st)
+{
+	switch (st)
+	{
+	case ST_STARTING: return TR ("Démarrage");
+	case ST_RUNNING: return TR ("En cours");
+	case ST_PAUSED: return TR ("En pause");
+	case ST_STOPPING: return TR ("Arrêt en cours");
+	default: return TR ("Arrêtée");
+	}
+}
+
+static const char *os_text (int os)
+{
+	return os == VM_OS_LINUX ? "Linux" : os == VM_OS_WINDOWS ? "Windows" : TR ("Autre système");
+}
+static const char *nic_text (int n)
+{
+	static const char *t[3] = { "virtio-net", "Intel e1000", "Realtek RTL8139" };
+	return t[n >= 0 && n < 3 ? n : 0];
+}
+static const char *sound_text (int s)
+{
+	return s == 1 ? "Intel HD Audio" : s == 2 ? "AC97" : TR ("Aucun");
+}
+
+// l'état de l'accélération matérielle (l'hyperviseur du noyau, SYS_HV) ; court : le volet de détails
+static const char *hv_text (bool brief)
+{
+	switch (hv_state ())
+	{
+	case HV_VTX: return brief ? TR ("Matérielle : VT-x (hyperviseur Korin)") : TR ("Accélération matérielle : VT-x (hyperviseur Korin). La machine tourne presque à la vitesse de l'ordinateur.");
+	case HV_AMDV: return brief ? TR ("Matérielle : AMD-V (hyperviseur Korin)") : TR ("Accélération matérielle : AMD-V (hyperviseur Korin). La machine tourne presque à la vitesse de l'ordinateur.");
+	case HV_OFF: return brief ? TR ("Désactivée : ajouter hv à boot.cfg") : TR ("Accélération matérielle désactivée : ajoutez le mot « hv » à la ligne « cmdline = » de /boot/korin/boot.cfg, puis redémarrez. En attendant, émulation logicielle, plus lente.");
+	case HV_NOCPU: return brief ? TR ("Non disponible : émulation logicielle") : TR ("Accélération matérielle non disponible : le processeur n'a pas SVM ni VT-x (ou ils sont désactivés dans le BIOS). Émulation logicielle, plus lente.");
+	default: return brief ? TR ("Non disponible : émulation logicielle") : TR ("Accélération matérielle non disponible : ce noyau n'a pas d'hyperviseur. Émulation logicielle, plus lente.");
+	}
+}
+
+static void home_path (const char *rel, char *out, size_t cap)
+{
+	const char *h = getenv ("HOME");
+	snprintf (out, cap, "%s/%s", h && *h ? h : "/home", rel);
+}
+
+// un chemin rendu par un dialogue de fichiers : « HOME:/x » devient absolu
+static void norm_path (const char *in, char *out, size_t cap) { vm_resolve ("", in, out, cap); }
+
+static bool status_set;
+static long g_status;
+static void status (const char *t)
+{
+	ui_w_set_text (g_status, (long) t);
+	status_set = true;
+}
+
+// ---- les machines connues ----------------------------------------------------------------------------------------
+
+static Vm *find_vm (const char *dir)
+{
+	for (int i = 0; i < g_nvm; i++)
+		if (!strcmp (g_vm[i]->dir, dir))
+			return g_vm[i];
+	return 0;
+}
+
+static Vm *selected () { return g_sel[0] ? find_vm (g_sel) : 0; }
+
+static bool running (const Vm *v) { return v && v->has_run; }
+
+// les machines rangées hors de HOME:/VMs : une ligne par dossier
+static int extra_dirs (char dirs[][VM_PATH_MAX], int max)
+{
+	FILE *f = fopen (g_extra_file, "r");
+	if (!f)
+		return 0;
+	int n = 0;
+	char line[VM_PATH_MAX + 4];
+	while (n < max && fgets (line, sizeof line, f))
+	{
+		size_t l = strlen (line);
+		while (l && (line[l - 1] == '\n' || line[l - 1] == '\r' || line[l - 1] == ' '))
+			line[--l] = 0;
+		if (line[0] && line[0] != '#')
+			scpy (dirs[n++], line, VM_PATH_MAX);
+	}
+	fclose (f);
+	return n;
+}
+
+static void extra_save (char dirs[][VM_PATH_MAX], int n)
+{
+	char d[VM_PATH_MAX];
+	home_path ("etc", d, sizeof d);
+	vm_mkdirs (d);
+	FILE *f = fopen (g_extra_file, "w");
+	if (!f)
+		return;
+	fprintf (f, "# Machines virtuelles : les machines rangées hors de HOME:/VMs (un dossier par ligne)\n");
+	for (int i = 0; i < n; i++)
+		fprintf (f, "%s\n", dirs[i]);
+	fclose (f);
+}
+
+static void extra_add (const char *dir)
+{
+	static char dirs[MAXVM][VM_PATH_MAX];
+	int n = extra_dirs (dirs, MAXVM);
+	for (int i = 0; i < n; i++)
+		if (!strcmp (dirs[i], dir))
+			return;
+	if (n < MAXVM)
+		scpy (dirs[n++], dir, VM_PATH_MAX);
+	extra_save (dirs, n);
+}
+
+static void extra_remove (const char *dir)
+{
+	static char dirs[MAXVM][VM_PATH_MAX];
+	int n = extra_dirs (dirs, MAXVM), k = 0;
+	if (!n)
+		return;
+	for (int i = 0; i < n; i++)
+		if (strcmp (dirs[i], dir))
+			scpy (dirs[k++], dirs[i], VM_PATH_MAX);
+	extra_save (dirs, k);
+}
+
+static void consider (const char *dir)
+{
+	char ini[VM_PATH_MAX + 8];
+	snprintf (ini, sizeof ini, "%s/%s", dir, VM_INI);
+	if (!vm_exists (ini))
+		return;
+	Vm *v = find_vm (dir);
+	if (!v)
+	{
+		if (g_nvm >= MAXVM)
+			return;
+		v = (Vm *) calloc (1, sizeof (Vm));
+		if (!v)
+			return;
+		scpy (v->dir, dir, sizeof v->dir);
+		qmp_init (&v->q);
+		g_vm[g_nvm++] = v;
+	}
+	if (v->seen)
+		return;
+	v->seen = true;
+	vm_config_load (&v->c, ini);
+	if (!v->c.name[0])			// (un vm.ini sans nom : celui du dossier)
+	{
+		const char *b = strrchr (dir, '/');
+		scpy (v->c.name, b ? b + 1 : dir, sizeof v->c.name);
+	}
+}
+
+static int vm_cmp (const void *a, const void *b)
+{
+	return strcasecmp ((*(Vm *const *) a)->c.name, (*(Vm *const *) b)->c.name);
+}
+
+// relit les dossiers (les vm.ini) ; garde les machines déjà suivies (leur connexion QMP)
+static void scan_vms ()
+{
+	for (int i = 0; i < g_nvm; i++)
+		g_vm[i]->seen = false;
+	DIR *d = opendir (g_base);
+	if (d)
+	{
+		for (struct dirent *e; (e = readdir (d));)
+		{
+			if (e->d_name[0] == '.')
+				continue;
+			char p[VM_PATH_MAX];
+			snprintf (p, sizeof p, "%s/%s", g_base, e->d_name);
+			if (vm_is_dir (p))
+				consider (p);
+		}
+		closedir (d);
+	}
+	static char dirs[MAXVM][VM_PATH_MAX];
+	int n = extra_dirs (dirs, MAXVM);
+	for (int i = 0; i < n; i++)
+		consider (dirs[i]);
+	// celles qui ont disparu (et ne tournent pas) s'en vont
+	int k = 0;
+	for (int i = 0; i < g_nvm; i++)
+	{
+		Vm *v = g_vm[i];
+		if (!v->seen && !v->has_run)
+		{
+			qmp_close (&v->q);
+			if (g_crashed == v)
+				g_crashed = 0;
+			free (v);
+			continue;
+		}
+		g_vm[k++] = v;
+	}
+	g_nvm = k;
+	qsort (g_vm, (size_t) g_nvm, sizeof g_vm[0], vm_cmp);
+}
+
+static bool save_vm (Vm *v)
+{
+	char ini[VM_PATH_MAX + 8];
+	snprintf (ini, sizeof ini, "%s/%s", v->dir, VM_INI);
+	if (vm_config_save (&v->c, ini) != 0)
+	{
+		char t[400];
+		snprintf (t, sizeof t, TR ("Le réglage n'a pas pu être écrit dans %s."), ini);
+		ui_message ((long) TR ("Machines virtuelles"), (long) t, UM_OK);
+		return false;
+	}
+	return true;
+}
+
+// ---- la conduite par QMP -----------------------------------------------------------------------------------------
+
+static void on_qmp_event (const char *name, const char *json, void *data)
+{
+	(void) json;
+	Vm *v = (Vm *) data;
+	if (!strcmp (name, "STOP")) v->state = ST_PAUSED;
+	else if (!strcmp (name, "RESUME") || !strcmp (name, "RESET")) { if (v->state != ST_STOPPING) v->state = ST_RUNNING; }
+	else if (!strcmp (name, "SHUTDOWN")) v->state = ST_STOPPING;
+}
+
+static void query_status (Vm *v)
+{
+	char rep[1024], st[32] = "";
+	if (qmp_exec (&v->q, "query-status", 0, rep, sizeof rep, 1500, on_qmp_event, v) != 0)
+		return;
+	qmp_json_str (rep, "status", st, sizeof st);
+	if (!strcmp (st, "paused") || !strcmp (st, "suspended")) v->state = ST_PAUSED;
+	else if (!strcmp (st, "shutdown")) v->state = ST_STOPPING;
+	else if (v->state != ST_STOPPING) v->state = ST_RUNNING;
+}
+
+// une commande -> 0 ; sinon le message est montré
+static int vm_cmd (Vm *v, const char *cmd, const char *args)
+{
+	if (!qmp_ready (&v->q) && v->has_run)
+	{
+		if (qmp_open (&v->q, v->run.port, 1500) == 0)
+			query_status (v);
+	}
+	if (!qmp_ready (&v->q))
+	{
+		ui_message ((long) TR ("Machines virtuelles"),
+			(long) TR ("La machine ne répond pas sur son port de commande (QMP). Réessayez dans un instant, ou Éteindre pour l'arrêter."), UM_OK);
+		return -1;
+	}
+	char rep[512];
+	int r = qmp_exec (&v->q, cmd, args, rep, sizeof rep, 3000, on_qmp_event, v);
+	if (r == 0)
+		return 0;
+	char t[700];
+	if (r > 0) snprintf (t, sizeof t, TR ("QEMU a refusé « %s » : %s"), cmd, rep);
+	else snprintf (t, sizeof t, TR ("QEMU n'a pas répondu à « %s »."), cmd);
+	ui_message ((long) TR ("Machines virtuelles"), (long) t, UM_OK);
+	return -1;
+}
+
+static void finished (Vm *v)
+{
+	int st = 0;
+	bool reaped = v->mine && vm_reap (v->run.pid, &st);
+	(void) reaped;
+	vm_run_remove (v->dir);
+	qmp_close (&v->q);
+	bool early = v->mine && !v->user_stop && now_ms () - v->spawn_ms < 20000;
+	v->has_run = false;
+	v->mine = false;
+	v->user_stop = false;
+	v->state = ST_OFF;
+	if (early)
+		g_crashed = v;
+}
+
+// l'état de chaque machine : son .run, son process, sa connexion QMP et ses événements
+static void poll_vms ()
+{
+	long t = now_ms ();
+	for (int i = 0; i < g_nvm; i++)
+	{
+		Vm *v = g_vm[i];
+		if (!v->has_run)
+		{
+			if (vm_run_read (v->dir, &v->run) == 0)	// (lancée par une autre fois de l'app)
+			{
+				v->has_run = true;
+				v->state = ST_STARTING;
+				v->next_try = 0;
+				v->spawn_ms = t - 60000;
+			}
+			continue;
+		}
+		if (!vm_pid_alive (v->run.pid))
+		{
+			finished (v);
+			continue;
+		}
+		if (!qmp_ready (&v->q) && t >= v->next_try)
+		{
+			if (qmp_open (&v->q, v->run.port, 1000) == 0)
+				query_status (v);
+			else
+			{
+				v->next_try = t + 2000;
+				if (v->state == ST_STARTING && t - v->spawn_ms > 15000)
+					v->state = ST_RUNNING;		// (sans QMP : on la croit en marche)
+			}
+		}
+		if (qmp_ready (&v->q))
+			qmp_pump (&v->q, on_qmp_event, v);
+	}
+}
+
+// ---- les actions -------------------------------------------------------------------------------------------------
+
+static bool can (int a, const Vm *v)
+{
+	bool qemu = g_qemu_ok;
+	switch (a)
+	{
+	case A_NEW: case A_ADD: case A_REFRESH: return true;
+	case A_CONNECT: return running (v) && v->state != ST_STOPPING;
+	case A_START: return v && (!running (v) ? qemu : v->state == ST_PAUSED);
+	case A_STOP: return running (v) && (v->state == ST_RUNNING || v->state == ST_STARTING);
+	case A_OFF: return running (v);
+	case A_PAUSE: return running (v) && v->state == ST_RUNNING;
+	case A_RESET: return running (v) && v->state == ST_RUNNING;
+	case A_INSERT: return v != 0;
+	case A_EJECT: return v && v->c.iso[0];
+	case A_SETTINGS: return v != 0;
+	case A_RENAME: return v && !running (v);
+	case A_DELETE: return v && !running (v);
+	case A_FOLDER: return v != 0;
+	case A_LOG: { if (!v) return false; char p[VM_PATH_MAX + 16]; snprintf (p, sizeof p, "%s/%s", v->dir, VM_LOG); return vm_exists (p); }
+	}
+	return false;
+}
+
+static bool check_qemu ()
+{
+	g_qemu_ok = vm_exists (VM_QEMU_SYSTEM);
+	g_img_ok = vm_exists (VM_QEMU_IMG);
+	return g_qemu_ok;
+}
+
+static void no_qemu ()
+{
+	ui_message ((long) TR ("Machines virtuelles"),
+		(long) TR ("QEMU n'est pas installé : paquet qemu.\nInstallez-le avec Logiciels (ou « pkg install qemu » au Terminal), puis démarrez la machine."), UM_OK);
+}
+
+// qemu-img create -f qcow2 <fichier> <taille>G -> true
+static bool create_disk (const char *path, int gb, bool quiet)
+{
+	if (!g_img_ok)
+	{
+		if (!quiet) no_qemu ();
+		return false;
+	}
+	char size[24], out[1024];
+	snprintf (size, sizeof size, "%dG", gb);
+	char *argv[] = { (char *) VM_QEMU_IMG, (char *) "create", (char *) "-f", (char *) "qcow2", (char *) path, size, 0 };
+	int r = vm_tool (argv, out, sizeof out);
+	if (r == 0 && vm_exists (path))
+		return true;
+	char t[1400];
+	snprintf (t, sizeof t, TR ("Le disque %s n'a pas pu être créé (qemu-img : %d).\n%s"), path, r, out);
+	ui_message ((long) TR ("Machines virtuelles"), (long) t, UM_OK);
+	return false;
+}
+
+// les variables UEFI de la machine : une copie de celles d'edk2 (faite à la création, sinon au démarrage)
+static bool ensure_efivars (const char *dir)
+{
+	char dst[VM_PATH_MAX + 16], src[VM_PATH_MAX];
+	snprintf (dst, sizeof dst, "%s/%s", dir, VM_EFIVARS);
+	if (vm_exists (dst))
+		return true;
+	snprintf (src, sizeof src, "%s/%s", VM_QEMU_SHARE, VM_UEFI_VARS);
+	return vm_copy_file (src, dst) == 0;
+}
+
+static void act_start (Vm *v)
+{
+	if (running (v))
+	{
+		if (v->state == ST_PAUSED && vm_cmd (v, "cont", 0) == 0)
+			status (TR ("La machine reprend."));
+		return;
+	}
+	if (!check_qemu ())
+	{
+		no_qemu ();
+		return;
+	}
+	vm_config_clamp (&v->c, 0, 0);
+	char p[VM_PATH_MAX], t[800];
+	// le disque : créé s'il devait l'être (il est dans le dossier de la machine et n'existe pas encore)
+	if (v->c.disk[0])
+	{
+		vm_resolve (v->dir, v->c.disk, p, sizeof p);
+		if (!vm_exists (p))
+		{
+			if (v->c.disk[0] != '/' && v->c.disk_size_gb > 0)
+			{
+				if (!create_disk (p, v->c.disk_size_gb, false))
+					return;
+			}
+			else
+			{
+				snprintf (t, sizeof t, TR ("Le disque dur virtuel %s est introuvable. Choisissez-en un autre dans Paramètres."), p);
+				ui_message ((long) TR ("Machines virtuelles"), (long) t, UM_OK);
+				return;
+			}
+		}
+	}
+	if (v->c.iso[0])
+	{
+		vm_resolve (v->dir, v->c.iso, p, sizeof p);
+		if (!vm_exists (p))
+		{
+			snprintf (t, sizeof t, TR ("L'image du DVD %s est introuvable. Démarrer sans DVD ?"), p);
+			if (ui_message ((long) TR ("Machines virtuelles"), (long) t, UM_YESNO) != 1)
+				return;
+			v->c.iso[0] = 0;
+			save_vm (v);
+		}
+	}
+	if (v->c.uefi)
+	{
+		snprintf (p, sizeof p, "%s/%s", VM_QEMU_SHARE, VM_UEFI_CODE);
+		if (!vm_exists (p) || !ensure_efivars (v->dir))
+		{
+			snprintf (t, sizeof t, TR ("Le micrologiciel UEFI de QEMU manque (%s/%s). Réinstallez le paquet qemu, ou choisissez BIOS dans Paramètres."), VM_QEMU_SHARE, VM_UEFI_CODE);
+			ui_message ((long) TR ("Machines virtuelles"), (long) t, UM_OK);
+			return;
+		}
+	}
+	// la mémoire libre de l'hôte
+	long avail = sysconf (_SC_AVPHYS_PAGES), page = sysconf (_SC_PAGESIZE);
+	if (avail > 0 && page > 0)
+	{
+		long long free_mb = (long long) avail * page / (1024 * 1024);
+		if (free_mb < v->c.memory_mb)
+		{
+			snprintf (t, sizeof t, TR ("L'ordinateur n'a plus que %lld Mo de mémoire libre ; la machine en demande %d. Démarrer quand même ?"), free_mb, v->c.memory_mb);
+			if (ui_message ((long) TR ("Machines virtuelles"), (long) t, UM_YESNO) != 1)
+				return;
+		}
+	}
+	int port = vm_run_free_port ();
+	if (port < 0)
+	{
+		ui_message ((long) TR ("Machines virtuelles"), (long) TR ("Aucun port de commande (QMP) n'est libre."), UM_OK);
+		return;
+	}
+	struct vm_launch l = { 0, 0, 0, 0, port, hv_available () };
+	static char buf[8192];
+	char *argv[128];
+	if (vm_build_argv (&v->c, v->dir, &l, buf, sizeof buf, argv, 128) < 0)
+	{
+		ui_message ((long) TR ("Machines virtuelles"), (long) TR ("La ligne de commande de QEMU est trop longue."), UM_OK);
+		return;
+	}
+	char log[VM_PATH_MAX + 16];
+	snprintf (log, sizeof log, "%s/%s", v->dir, VM_LOG);
+	int pid = 0;
+	int r = vm_spawn (argv, log, &pid);
+	if (r != 0)
+	{
+		snprintf (t, sizeof t, TR ("QEMU ne se lance pas (%s) : %s"), VM_QEMU_SYSTEM, strerror (r));
+		ui_message ((long) TR ("Machines virtuelles"), (long) t, UM_OK);
+		return;
+	}
+	// la ligne de commande, en tête du journal (QEMU écrit à la suite)
+	FILE *f = fopen (log, "a");
+	if (f)
+	{
+		static char line[8192];
+		vm_argv_text (argv, line, sizeof line);
+		fprintf (f, "# %s\n", line);
+		fclose (f);
+	}
+	v->run.pid = pid;
+	v->run.port = port;
+	v->run.started = (long) time (0);
+	scpy (v->run.dir, v->dir, sizeof v->run.dir);
+	vm_run_write (v->dir, &v->run);
+	v->has_run = true;
+	v->mine = true;
+	v->user_stop = false;
+	v->spawn_ms = now_ms ();
+	v->next_try = v->spawn_ms + 400;
+	v->state = ST_STARTING;
+	snprintf (t, sizeof t, TR ("« %s » démarre (QEMU, pid %d, port QMP %d)."), v->c.name, pid, port);
+	status (t);
+}
+
+static void act_stop (Vm *v)
+{
+	if (vm_cmd (v, "system_powerdown", 0) == 0)
+	{
+		v->state = ST_STOPPING;
+		v->user_stop = true;
+		status (TR ("Arrêt demandé au système de la machine (ACPI)."));
+	}
+}
+
+static void act_off (Vm *v)
+{
+	char t[400];
+	snprintf (t, sizeof t, TR ("Éteindre « %s » sans arrêter son système ?\nCe qui n'est pas enregistré dans la machine sera perdu."), v->c.name);
+	if (ui_message ((long) TR ("Éteindre"), (long) t, UM_YESNO) != 1)
+		return;
+	v->user_stop = true;
+	char rep[256];
+	if (!qmp_ready (&v->q))
+		qmp_open (&v->q, v->run.port, 1000);
+	if (!qmp_ready (&v->q) || qmp_exec (&v->q, "quit", 0, rep, sizeof rep, 2000, on_qmp_event, v) < 0)
+		kill (v->run.pid, SIGTERM);		// (QMP muet : le process)
+	v->state = ST_STOPPING;
+	status (TR ("La machine est éteinte."));
+}
+
+static void act_reset (Vm *v)
+{
+	char t[300];
+	snprintf (t, sizeof t, TR ("Redémarrer « %s » ? C'est comme le bouton de remise à zéro : ce qui n'est pas enregistré est perdu."), v->c.name);
+	if (ui_message ((long) TR ("Redémarrer"), (long) t, UM_YESNO) == 1 && vm_cmd (v, "system_reset", 0) == 0)
+		status (TR ("La machine redémarre."));
+}
+
+// la fenêtre de QEMU (celle du process de la machine) devant
+static void act_connect (Vm *v)
+{
+	static unsigned char wins[WE_PER_MSG * WE_SIZE];
+	long first = 0, n, found = 0;
+	do
+	{
+		n = ui_win_details (first, (long) wins);
+		if (n <= 0)
+			break;
+		long k = n - first;
+		if (k > WE_PER_MSG) k = WE_PER_MSG;
+		for (long e = 0; e < k; e++)
+		{
+			unsigned pid, id;
+			memcpy (&pid, wins + e * WE_SIZE + WE_PID, 4);
+			memcpy (&id, wins + e * WE_SIZE + WE_ID, 4);
+			if ((int) pid == v->run.pid)
+				found = id;
+		}
+		first += WE_PER_MSG;
+	} while (first < n);
+	if (found)
+	{
+		ui_raise (found);
+		return;
+	}
+	ui_message ((long) TR ("Se connecter"),
+		(long) TR ("La fenêtre de la machine n'est pas ouverte : QEMU démarre encore, ou il tourne sans affichage. Son journal (qemu.log) le dit."), UM_OK);
+}
+
+// le DVD de la machine qui tourne : l'image mise (path) ou éjectée (0)
+static bool live_medium (Vm *v, const char *path)
+{
+	char args[VM_PATH_MAX * 2 + 160], q[VM_PATH_MAX * 2 + 4];
+	if (path)
+	{
+		qmp_json_quote (path, q, sizeof q);
+		snprintf (args, sizeof args, "{\"device\": \"ide2-cd0\", \"filename\": %s, \"format\": \"raw\", \"read-only-mode\": \"read-only\"}", q);
+		return vm_cmd (v, "blockdev-change-medium", args) == 0;
+	}
+	return vm_cmd (v, "eject", "{\"device\": \"ide2-cd0\", \"force\": true}") == 0;
+}
+
+static bool choose_iso (char *out, size_t cap)
+{
+	char start[VM_PATH_MAX], got[VM_PATH_MAX];
+	home_path ("", start, sizeof start);
+	ui_file_filter ((long) TR ("Images de disque|*.iso;*.img|Tous les fichiers|*"));
+	long r = ui_file_open ((long) start, (long) got, sizeof got);
+	ui_file_filter (0);
+	if (r != 1)
+		return false;
+	norm_path (got, out, cap);
+	return true;
+}
+
+static void act_insert (Vm *v)
+{
+	char p[VM_PATH_MAX];
+	if (!choose_iso (p, sizeof p))
+		return;
+	if (running (v) && !live_medium (v, p))
+		return;
+	scpy (v->c.iso, p, sizeof v->c.iso);
+	if (save_vm (v))
+		status (TR ("L'image est dans le lecteur de DVD."));
+}
+
+static void act_eject (Vm *v)
+{
+	if (running (v) && !live_medium (v, 0))
+		return;
+	v->c.iso[0] = 0;
+	if (save_vm (v))
+		status (TR ("Le lecteur de DVD est vide."));
+}
+
+// le nom change ; machine arrêtée, rangée dans HOME:/VMs/<ancien nom> : le dossier suit
+static bool rename_vm (Vm *v, const char *name)
+{
+	if (!vm_name_ok (name))
+	{
+		ui_message ((long) TR ("Renommer"), (long) TR ("Ce nom n'est pas permis : ni « / », ni « : », ni « \\ », ni « * ? \" < > | », 63 octets au plus."), UM_OK);
+		return false;
+	}
+	if (!strcmp (name, v->c.name))
+		return true;
+	char olddef[VM_PATH_MAX + 70], newdir[VM_PATH_MAX + 70];
+	snprintf (olddef, sizeof olddef, "%s/%s", g_base, v->c.name);
+	snprintf (newdir, sizeof newdir, "%s/%s", g_base, name);
+	bool move = !running (v) && !strcmp (olddef, v->dir) && !vm_exists (newdir);
+	char before[VM_NAME_MAX];
+	scpy (before, v->c.name, sizeof before);
+	scpy (v->c.name, name, sizeof v->c.name);
+	if (!save_vm (v))
+	{
+		scpy (v->c.name, before, sizeof v->c.name);
+		return false;
+	}
+	if (move && rename (v->dir, newdir) == 0)
+	{
+		bool sel = !strcmp (g_sel, v->dir);
+		scpy (v->dir, newdir, sizeof v->dir);
+		if (sel)
+			scpy (g_sel, v->dir, sizeof g_sel);
+	}
+	return true;
+}
+
+static void act_rename (Vm *v)
+{
+	char name[VM_NAME_MAX];
+	scpy (name, v->c.name, sizeof name);
+	if (ui_ask ((long) TR ("Renommer"), (long) TR ("Le nouveau nom de la machine :"), (long) name, sizeof name) != 1)
+		return;
+	if (rename_vm (v, name))
+		status (TR ("La machine est renommée."));
+}
+
+static void act_delete (Vm *v)
+{
+	char t[900], disk[VM_PATH_MAX], sz[32];
+	snprintf (t, sizeof t, TR ("Supprimer la machine « %s » ?\nSon réglage (vm.ini), ses variables UEFI et son journal sont effacés."), v->c.name);
+	if (ui_message ((long) TR ("Supprimer"), (long) t, UM_YESNO) != 1)
+		return;
+	vm_resolve (v->dir, v->c.disk, disk, sizeof disk);
+	size_t dl = strlen (v->dir);
+	bool inside = v->c.disk[0] && !strncmp (disk, v->dir, dl) && disk[dl] == '/' && vm_exists (disk);
+	bool wipe = false;
+	if (inside)
+	{
+		size_text (vm_file_size (disk), sz, sizeof sz);
+		snprintf (t, sizeof t, TR ("Effacer aussi son disque dur virtuel (%s, %s) ?\nOui : il est effacé, avec ce qu'il contient. Non : il reste dans %s."), disk, sz, v->dir);
+		long r = ui_message ((long) TR ("Supprimer"), (long) t, UM_YESNOCANCEL);
+		if (r == 0)
+			return;
+		wipe = r == 1;
+	}
+	char p[VM_PATH_MAX + 16];
+	const char *files[] = { VM_INI, VM_EFIVARS, VM_LOG };
+	for (const char *f : files)
+	{
+		snprintf (p, sizeof p, "%s/%s", v->dir, f);
+		unlink (p);
+	}
+	if (wipe)
+		unlink (disk);
+	vm_run_remove (v->dir);
+	bool gone = rmdir (v->dir) == 0;
+	extra_remove (v->dir);
+	if (gone) snprintf (t, sizeof t, TR ("« %s » est supprimée."), v->c.name);
+	else snprintf (t, sizeof t, TR ("« %s » est supprimée ; son dossier garde d'autres fichiers (%s)."), v->c.name, v->dir);
+	status (t);
+	g_sel[0] = 0;
+	scan_vms ();
+}
+
+static void act_add ()
+{
+	char start[VM_PATH_MAX], got[VM_PATH_MAX], dir[VM_PATH_MAX];
+	home_path ("", start, sizeof start);
+	if (ui_folder_choose ((long) start, (long) got, sizeof got) != 1)
+		return;
+	norm_path (got, dir, sizeof dir);
+	size_t l = strlen (dir);
+	while (l > 1 && dir[l - 1] == '/')
+		dir[--l] = 0;
+	char ini[VM_PATH_MAX + 8];
+	snprintf (ini, sizeof ini, "%s/%s", dir, VM_INI);
+	if (!vm_exists (ini))
+	{
+		ui_message ((long) TR ("Ajouter une machine"), (long) TR ("Ce dossier n'a pas de vm.ini : ce n'est pas une machine virtuelle de Korin."), UM_OK);
+		return;
+	}
+	size_t bl = strlen (g_base);
+	if (strncmp (dir, g_base, bl) || dir[bl] != '/' || strchr (dir + bl + 1, '/'))
+		extra_add (dir);
+	scan_vms ();
+	scpy (g_sel, dir, sizeof g_sel);
+}
+
+static void wizard ();
+static void settings (Vm *v);
+
+static void do_action (int a)
+{
+	Vm *v = selected ();
+	if (!can (a, v))
+	{
+		if (a == A_START && v && !g_qemu_ok)
+			no_qemu ();
+		return;
+	}
+	switch (a)
+	{
+	case A_NEW: wizard (); break;
+	case A_ADD: act_add (); break;
+	case A_REFRESH: check_qemu (); scan_vms (); poll_vms (); status (""); break;
+	case A_CONNECT: act_connect (v); break;
+	case A_START: act_start (v); break;
+	case A_STOP: act_stop (v); break;
+	case A_OFF: act_off (v); break;
+	case A_PAUSE: if (vm_cmd (v, "stop", 0) == 0) { v->state = ST_PAUSED; status (TR ("La machine est en pause.")); } break;
+	case A_RESET: act_reset (v); break;
+	case A_INSERT: act_insert (v); break;
+	case A_EJECT: act_eject (v); break;
+	case A_SETTINGS: settings (v); break;
+	case A_RENAME: act_rename (v); break;
+	case A_DELETE: act_delete (v); break;
+	case A_FOLDER: ui_assoc_open ((long) v->dir); break;
+	case A_LOG: { char p[VM_PATH_MAX + 16]; snprintf (p, sizeof p, "%s/%s", v->dir, VM_LOG); ui_assoc_open ((long) p); } break;
+	}
+}
+
+// ---- la fenêtre principale ---------------------------------------------------------------------------------------
+
+static long g_tb, g_tNew, g_tStart, g_tStop, g_tOff, g_tPause, g_tConnect, g_tSettings;
+static long g_head, g_list, g_details, g_actions;
+static int g_hot = -1;				// la ligne du volet Actions sous la souris
+
+struct ActRow { int id; const char *text; bool section; };
+static ActRow g_rows[32];
+static int g_nrows;
+
+static void build_rows ()
+{
+	Vm *v = selected ();
+	g_nrows = 0;
+	auto add = [] (int id, const char *t, bool sec) { if (g_nrows < 32) g_rows[g_nrows++] = { id, t, sec }; };
+	static char host[64];
+	if (gethostname (host, sizeof host) != 0 || !host[0])
+		scpy (host, "Korin", sizeof host);
+	add (0, host, true);
+	add (A_NEW, TR ("Nouvelle machine virtuelle…"), false);
+	add (A_ADD, TR ("Ajouter une machine existante…"), false);
+	add (A_REFRESH, TR ("Actualiser"), false);
+	if (!v)
+		return;
+	add (0, v->c.name, true);
+	add (A_CONNECT, TR ("Se connecter"), false);
+	add (A_SETTINGS, TR ("Paramètres…"), false);
+	add (A_START, v->state == ST_PAUSED ? TR ("Reprendre") : TR ("Démarrer"), false);
+	add (A_STOP, TR ("Arrêter"), false);
+	add (A_OFF, TR ("Éteindre"), false);
+	add (A_PAUSE, TR ("Suspendre"), false);
+	add (A_RESET, TR ("Redémarrer"), false);
+	add (A_INSERT, TR ("Insérer un disque (ISO)…"), false);
+	add (A_EJECT, TR ("Éjecter le DVD"), false);
+	add (A_RENAME, TR ("Renommer…"), false);
+	add (A_DELETE, TR ("Supprimer…"), false);
+	add (A_FOLDER, TR ("Ouvrir le dossier"), false);
+	add (A_LOG, TR ("Journal de QEMU"), false);
+}
+
+static void actions_paint (long, long w, long h)
+{
+	ui_fill (0, 0, w, h, jet (TJ_SURFACE));
+	ui_frame (0, 0, w, h, jet (TJ_LINE));
+	Vm *v = selected ();
+	long y = 1;
+	ui_fill (1, y, w - 2, 30, jet (TJ_SUNKEN));
+	ui_text ((long) TR ("Actions"), 12, y + 20, jet (TJ_TEXT1), 14, (long) ui.font_b, 0);
+	y += 30;
+	for (int i = 0; i < g_nrows; i++)
+	{
+		const ActRow &r = g_rows[i];
+		if (r.section)
+		{
+			y += 4;
+			ui_fill (1, y, w - 2, ROW_H, jet (TJ_FACE));
+			ui_text_fit ((long) r.text, 12, y + 18, jet (TJ_TEXT1), 13, (long) ui.font_b, w - 24);
+			y += ROW_H + 2;
+			continue;
+		}
+		bool ok = can (r.id, v) || (r.id == A_START && v && !running (v));
+		if (i == g_hot && ok)
+			ui_rbox (6, y, w - 12, ROW_H - 2, 5, jet (TJ_HOVER), jet (TJ_HOVER));
+		unsigned ink = ok ? jet (TJ_TEXT1) : jet (TJ_TEXT3);
+		ui_vp_disc (18 * 16, (y + ROW_H / 2 - 1) * 16, 2 * 16 + 8, ok ? jet (TJ_ACCENT) : jet (TJ_TEXT3));
+		ui_text_fit ((long) r.text, 28, y + 17, ink, 13, (long) ui.font, w - 36);
+		y += ROW_H;
+	}
+}
+
+static int row_at (long y)
+{
+	long top = 31;
+	for (int i = 0; i < g_nrows; i++)
+	{
+		long hgt = g_rows[i].section ? ROW_H + 6 : ROW_H;
+		if (y >= top && y < top + hgt)
+			return g_rows[i].section ? -1 : i;
+		top += hgt;
+	}
+	return -1;
+}
+
+static long actions_mouse (long view, long kind, long, long y, long info)
+{
+	int r = kind == 3 ? -1 : row_at (y);
+	if (r != g_hot)
+	{
+		g_hot = r;
+		ui_view_dirty (view);
+	}
+	ui_w_cursor (view, r >= 0 ? UC_HAND : UC_ARROW);
+	if (kind == 1 && r >= 0 && ((info >> 8) & 1))
+		g_pending = g_rows[r].id;
+	return 0;
+}
+
+// le volet de détails
+static void kv (long x, long y, long w, const char *k, const char *v)
+{
+	ui_text_fit ((long) k, x, y, jet (TJ_TEXT2), 13, (long) ui.font, 130);
+	ui_text_fit ((long) v, x + 136, y, jet (TJ_TEXT1), 13, (long) ui.font, w - 140);
+}
+
+static void details_paint (long, long w, long h)
+{
+	ui_fill (0, 0, w, h, jet (TJ_SURFACE));
+	ui_frame (0, 0, w, h, jet (TJ_LINE));
+	long y = 0;
+	if (!g_qemu_ok)
+	{
+		unsigned c = jet (TJ_WARNING);
+		ui_rbox (8, 8, w - 16, 30, 6, c, c);
+		ui_text_fit ((long) TR ("QEMU n'est pas installé (paquet qemu) : les machines se créent et se règlent, mais ne démarrent pas."),
+			18, 28, ui_ink (c), 13, (long) ui.font_b, w - 36);
+		y = 38;
+	}
+	Vm *v = selected ();
+	if (!v)
+	{
+		const char *t = g_nvm ? TR ("Choisissez une machine dans la liste.")
+			: TR ("Aucune machine virtuelle. « Nouvelle machine virtuelle… » dans le volet Actions en crée une.");
+		ui_text_wrap ((long) t, 16, y + 20, w - 32, jet (TJ_TEXT2), (long) ui.font, 14, 0);
+		return;
+	}
+	const vm_config &c = v->c;
+	// l'en-tête : le nom, l'état
+	ui_text_fit ((long) c.name, 16, y + 34, jet (TJ_TEXT1), 18, (long) ui.font_b, w - 220);
+	unsigned dot = v->state == ST_RUNNING ? jet (TJ_SUCCESS) : v->state == ST_PAUSED || v->state == ST_STARTING
+		|| v->state == ST_STOPPING ? jet (TJ_WARNING) : jet (TJ_TEXT3);
+	char st[96];
+	snprintf (st, sizeof st, "%s", state_text (v->state));
+	long sw = ui_text_width ((long) st, 13, (long) ui.font);
+	ui_vp_disc ((w - sw - 34) * 16, (y + 29) * 16, 5 * 16, dot);
+	ui_text ((long) st, w - sw - 22, y + 34, jet (TJ_TEXT2), 13, (long) ui.font, 0);
+	ui_fill (16, y + 46, w - 32, 1, jet (TJ_LINE));
+	// deux colonnes de réglages
+	char a[VM_PATH_MAX + 64], b[64];
+	long cw = (w - 48) / 2, x1 = 16, x2 = 16 + cw + 16, yy = y + 72, L = 22;
+	kv (x1, yy, cw, TR ("Système"), os_text (c.os));
+	kv (x1, yy + L, cw, TR ("Micrologiciel"), c.uefi ? "UEFI (edk2)" : "BIOS (SeaBIOS)");
+	snprintf (a, sizeof a, TR ("%d × %d cœur(s) = %d"), c.cpus, c.cores, c.cpus * c.cores);
+	kv (x1, yy + 2 * L, cw, TR ("Processeurs"), a);
+	mem_text (c.memory_mb, a, sizeof a);
+	kv (x1, yy + 3 * L, cw, TR ("Mémoire"), a);
+	kv (x1, yy + 4 * L, cw, TR ("Accélération"), c.accel_hw ? hv_text (true) : TR ("Logicielle (TCG), choisie"));
+	if (running (v))
+	{
+		long up = (long) time (0) - v->run.started;
+		uptime_text (up, b, sizeof b);
+		snprintf (a, sizeof a, TR ("%s (pid %d, QMP %d%s)"), b, v->run.pid, v->run.port, qmp_ready (&v->q) ? "" : TR (", pas connecté"));
+		kv (x1, yy + 5 * L, cw, TR ("En marche depuis"), a);
+	}
+	else
+		kv (x1, yy + 5 * L, cw, TR ("Créée le"), c.created[0] ? c.created : "—");
+	if (c.disk[0])
+	{
+		char p[VM_PATH_MAX], s1[32];
+		vm_resolve (v->dir, c.disk, p, sizeof p);
+		long long fs = vm_file_size (p);
+		const char *base = strrchr (p, '/');
+		if (fs >= 0)
+		{
+			size_text (fs, s1, sizeof s1);
+			snprintf (a, sizeof a, TR ("%s, %d Go (fichier : %s), %s"), base ? base + 1 : p, c.disk_size_gb, s1, c.disk_sata ? "SATA" : "virtio");
+		}
+		else
+			snprintf (a, sizeof a, TR ("%s, %d Go (pas encore créé)"), base ? base + 1 : p, c.disk_size_gb);
+	}
+	else
+		scpy (a, TR ("Aucun"), sizeof a);
+	kv (x2, yy, cw, TR ("Disque dur"), a);
+	if (c.iso[0]) { const char *s = strrchr (c.iso, '/'); scpy (a, s ? s + 1 : c.iso, sizeof a); }
+	else scpy (a, TR ("Vide"), sizeof a);
+	kv (x2, yy + L, cw, TR ("DVD"), a);
+	if (c.net) snprintf (a, sizeof a, TR ("NAT, %s"), nic_text (c.nic));
+	else scpy (a, TR ("Aucun"), sizeof a);
+	kv (x2, yy + 2 * L, cw, TR ("Réseau"), a);
+	kv (x2, yy + 3 * L, cw, TR ("Son"), sound_text (c.sound));
+	snprintf (a, sizeof a, "%s%s", c.display ? "virtio-vga" : TR ("Standard (VGA)"), c.tablet ? TR (", tablette USB") : "");
+	kv (x2, yy + 4 * L, cw, TR ("Affichage"), a);
+	kv (x2, yy + 5 * L, cw, TR ("Dossier"), v->dir);
+}
+
+static void fill_row (const Vm *v, char *row, size_t cap)
+{
+	char mem[32], up[32] = "";
+	mem_text (v->c.memory_mb, mem, sizeof mem);
+	if (running (v))
+		uptime_text ((long) time (0) - v->run.started, up, sizeof up);
+	snprintf (row, cap, "%s\t%s\t%d\t%s\t%s\t%s", v->c.name, state_text (v->state), v->c.cpus * v->c.cores, mem, up, os_text (v->c.os));
+}
+
+static int g_rows_shown = -1;
+static void refresh_list ()
+{
+	char row[300];
+	int sel = -1;
+	if (g_rows_shown != g_nvm)
+	{
+		ui_list_clear (g_list);
+		for (int i = 0; i < g_nvm; i++)
+		{
+			fill_row (g_vm[i], row, sizeof row);
+			ui_list_add (g_list, (long) row, i);
+		}
+		g_rows_shown = g_nvm;
+	}
+	else
+		for (int i = 0; i < g_nvm; i++)
+		{
+			fill_row (g_vm[i], row, sizeof row);
+			long d = 0;
+			const char *old = (const char *) uikit_list_get (g_list, i, &d);
+			if (!old || strcmp (old, row))
+				ui_list_set (g_list, i, (long) row);
+		}
+	for (int i = 0; i < g_nvm; i++)
+		if (!strcmp (g_vm[i]->dir, g_sel))
+			sel = i;
+	if (sel < 0 && g_nvm)
+	{
+		sel = 0;
+		scpy (g_sel, g_vm[0]->dir, sizeof g_sel);
+	}
+	if (sel < 0)
+		g_sel[0] = 0;
+	if (ui_w_get_value (g_list) != sel)
+		ui_w_set_value (g_list, sel);
+	ui_w_draw (g_list);
+}
+
+static const char MENUS[] =
+	"MFichier\n"
+	"I1\tNouvelle machine virtuelle…\tCtrl+N\n"
+	"I2\tAjouter une machine existante…\n"
+	"-\n"
+	"I3\tActualiser\tF5\n"
+	"MMachine\n"
+	"I10\tSe connecter\tCtrl+E\n"
+	"I18\tParamètres…\tCtrl+P\n"
+	"-\n"
+	"I11\tDémarrer / Reprendre\tCtrl+D\n"
+	"I12\tArrêter\n"
+	"I13\tÉteindre\n"
+	"I14\tSuspendre\n"
+	"I15\tRedémarrer\n"
+	"-\n"
+	"I16\tInsérer un disque (ISO)…\n"
+	"I17\tÉjecter le DVD\n"
+	"-\n"
+	"I19\tRenommer…\tF2\n"
+	"I20\tSupprimer…\n"
+	"-\n"
+	"I21\tOuvrir le dossier\n"
+	"I22\tJournal de QEMU\n";
+
+static long g_menu_sig = -1;
+static void refresh_actions ()
+{
+	Vm *v = selected ();
+	build_rows ();
+	g_hot = -1;
+	ui_view_dirty (g_actions);
+	ui_view_dirty (g_details);
+	ui_w_enable (g_tStart, can (A_START, v) || (v && !running (v)));
+	ui_w_enable (g_tStop, can (A_STOP, v));
+	ui_w_enable (g_tOff, can (A_OFF, v));
+	ui_w_enable (g_tPause, can (A_PAUSE, v));
+	ui_w_enable (g_tConnect, can (A_CONNECT, v));
+	ui_w_enable (g_tSettings, can (A_SETTINGS, v));
+	static const int ids[] = { A_CONNECT, A_START, A_STOP, A_OFF, A_PAUSE, A_RESET, A_INSERT, A_EJECT, A_SETTINGS,
+				   A_RENAME, A_DELETE, A_FOLDER, A_LOG };
+	long pairs[2 * 13], sig = 0;
+	for (int i = 0; i < 13; i++)
+	{
+		bool ok = can (ids[i], v) || (ids[i] == A_START && v && !running (v));
+		pairs[2 * i] = ids[i];
+		pairs[2 * i + 1] = ok ? 0 : UMS_DISABLED;
+		sig = sig * 2 + ok;
+	}
+	if (sig != g_menu_sig)
+	{
+		ui_menu_states ((long) pairs, 13);
+		g_menu_sig = sig;
+	}
+}
+
+static void refresh_all ()
+{
+	refresh_list ();
+	refresh_actions ();
+}
+
+static long lay_out (long w, long h)
+{
+	ui_fill (0, 0, w, h, jet (TJ_FACE));
+	ui_w_move (g_tb, 8, 6, w - FRAME_CAP_W - 16, 0);
+	long top = 52, ax = w - ACT_W - 10, lw = ax - 20;
+	long bottom = h - 30;
+	ui_w_move (g_head, 12, top, lw, 22);
+	long lh = (bottom - top - 30) * 45 / 100;
+	if (lh < 120) lh = 120;
+	ui_w_move (g_list, 10, top + 26, lw, lh);
+	ui_w_move (g_details, 10, top + 34 + lh, lw, bottom - (top + 34 + lh));
+	ui_w_move (g_actions, ax, top, ACT_W, bottom - top);
+	ui_w_move (g_status, 12, h - 26, w - 24, 22);
+	ui_w_draw (0);
+	ui_view_dirty (g_actions);
+	ui_view_dirty (g_details);
+	ui_view_flush ();
+	ui_update_all ();
+	return 0;
+}
+
+static void context_menu ()
+{
+	Vm *v = selected ();
+	if (!v)
+		return;
+	static const int ids[] = { A_CONNECT, A_START, A_STOP, A_OFF, A_PAUSE, A_RESET, -1, A_SETTINGS, A_INSERT, A_EJECT,
+				   A_RENAME, A_DELETE };
+	static char items[1024];
+	size_t n = 0;
+	for (int id : ids)
+	{
+		const char *t = "-";
+		for (int i = 0; id > 0 && i < g_nrows; i++)
+			if (g_rows[i].id == id && !g_rows[i].section)
+				t = g_rows[i].text;
+		bool ok = id < 0 || can (id, v) || (id == A_START && !running (v));
+		n += (size_t) snprintf (items + n, sizeof items - n, "%s%s", ok ? "" : "\x01", t) + 1;
+	}
+	items[n] = 0;
+	long mx = ui_ev_field (&ui, EV_X), my = ui_ev_field (&ui, EV_Y);
+	long r = ui_popup_local (mx, my, (long) items, 240);
+	if (r >= 0 && r < (long) (sizeof ids / sizeof ids[0]) && ids[r] > 0)
+		do_action (ids[r]);
+}
+
+// ---- l'assistant « Nouvelle machine virtuelle » ------------------------------------------------------------------
+
+enum { WZ_W = 800, WZ_H = 560, WZ_X = 236, WZ_PAGES = 9, WZ_TOP = 100 };
+static const char *const WZ_STEPS[WZ_PAGES] = {
+	"Nom et emplacement", "Système et micrologiciel", "Mémoire", "Processeurs", "Réseau", "Disque dur virtuel",
+	"Installation", "Son et affichage", "Résumé",
+};
+static const char *const WZ_HELP[WZ_PAGES] = {
+	"Donnez un nom à la machine. Elle est rangée dans un dossier de ce nom, avec son disque et ses réglages.",
+	"Le type de système choisit des réglages adaptés pour les pages suivantes. Le micrologiciel ne se change plus guère une fois le système installé.",
+	"La mémoire que la machine reçoit au démarrage. Elle est prise à l'ordinateur tant que la machine tourne.",
+	"Le nombre de processeurs virtuels et de cœurs de chacun. Leur total ne dépasse pas les cœurs de l'ordinateur.",
+	"La carte réseau de la machine. En NAT, la machine sort par la connexion de Korin et n'est pas visible du réseau.",
+	"Le disque dur de la machine : un fichier qcow2 qui grandit à mesure qu'il se remplit, un disque existant, ou aucun pour l'instant.",
+	"Le système s'installe depuis une image de DVD (ISO), montée dans le lecteur de la machine.",
+	"La carte son et la carte graphique de la machine. La tablette USB fait suivre la souris sans la capturer.",
+	"Vérifiez les réglages, puis Terminer : le dossier, le réglage (vm.ini) et le disque sont créés.",
+};
+
+struct Wizard
+{
+	long dlg, steps, title, help, page[WZ_PAGES];
+	long prev, next, finish;
+	int cur;
+	// les widgets
+	long name, loc, locBrowse, folderNote;
+	long osLinux, osWin, osOther, fwBios, fwUefi, fwNote;
+	long memNum, memSlider, memNote;
+	long cpus, cores, cpuNote, accel, accelNote;
+	long netNone, netNat, nic;
+	long dkNew, dkOld, dkNone, dkSize, dkPath, dkBrowse, dkBus;
+	long isoYes, isoNo, isoPath, isoBrowse;
+	long sound, display, tablet;
+	long summary, startAfter;
+	int memMax;
+};
+static Wizard W;
+
+static int mem_max ()
+{
+	int m = g_host_mb > 1024 ? g_host_mb - 512 : g_host_mb / 2;
+	if (m < 64) m = 64;
+	return m / 64 * 64;
+}
+
+static void wz_folder (char *out, size_t cap)
+{
+	const char *loc = (const char *) ui_w_get_text (W.loc), *name = (const char *) ui_w_get_text (W.name);
+	char l[VM_PATH_MAX];
+	norm_path (loc && *loc ? loc : g_base, l, sizeof l);
+	size_t n = strlen (l);
+	while (n > 1 && l[n - 1] == '/')
+		l[--n] = 0;
+	snprintf (out, cap, "%s/%s", l, name ? name : "");
+}
+
+static void wz_note_folder ()
+{
+	char d[VM_PATH_MAX], t[VM_PATH_MAX + 80];
+	wz_folder (d, sizeof d);
+	snprintf (t, sizeof t, TR ("La machine sera rangée dans %s"), d);
+	ui_w_set_text (W.folderNote, (long) t);
+}
+
+static void wz_cpu_note ()
+{
+	char t[200];
+	long n = ui_w_get_value (W.cpus) * ui_w_get_value (W.cores);
+	snprintf (t, sizeof t, TR ("Soit %ld processeur(s) logique(s) ; l'ordinateur a %d cœur(s)."), n, g_host_cores);
+	ui_w_set_text (W.cpuNote, (long) t);
+}
+
+static void wz_mem_note ()
+{
+	char t[300];
+	snprintf (t, sizeof t, TR ("L'ordinateur a %d Mo de mémoire ; une machine en reçoit %d Mo au plus, pour laisser de la place à Korin."), g_host_mb, W.memMax);
+	ui_w_set_text (W.memNote, (long) t);
+}
+
+static void wz_enable ()
+{
+	int dk = ui_w_get_value (W.dkNew) ? 0 : ui_w_get_value (W.dkOld) ? 1 : 2;
+	ui_w_enable (W.dkSize, dk == 0);
+	ui_w_enable (W.dkPath, dk == 1);
+	ui_w_enable (W.dkBrowse, dk == 1);
+	ui_w_enable (W.dkBus, dk != 2);
+	bool iso = ui_w_get_value (W.isoYes) != 0;
+	ui_w_enable (W.isoPath, iso);
+	ui_w_enable (W.isoBrowse, iso);
+	ui_w_enable (W.nic, ui_w_get_value (W.netNat) != 0);
+}
+
+// le préréglage d'un type de système dans les pages qui suivent
+static void wz_preset (int os)
+{
+	vm_config c;
+	memset (&c, 0, sizeof c);
+	vm_config_preset (&c, os);
+	vm_config_clamp (&c, W.memMax, g_host_cores);
+	ui_w_set_value (W.fwBios, !c.uefi);
+	ui_w_set_value (W.fwUefi, c.uefi);
+	ui_w_set_value (W.memNum, c.memory_mb);
+	ui_w_set_value (W.memSlider, c.memory_mb);
+	ui_w_set_value (W.cpus, c.cpus);
+	ui_w_set_value (W.cores, c.cores);
+	ui_w_set_value (W.nic, c.nic);
+	ui_w_set_value (W.dkSize, c.disk_size_gb);
+	ui_w_set_value (W.dkBus, c.disk_sata);
+	ui_w_set_value (W.sound, c.sound);
+	ui_w_set_value (W.display, c.display);
+	ui_w_set_value (W.tablet, c.tablet);
+	wz_cpu_note ();
+}
+
+static int wz_os ()
+{
+	return ui_w_get_value (W.osWin) ? VM_OS_WINDOWS : ui_w_get_value (W.osLinux) ? VM_OS_LINUX : VM_OS_OTHER;
+}
+
+// la configuration des pages -> c ; dir : le dossier ; *disk : 0 créer, 1 existant, 2 aucun
+static void wz_collect (vm_config *c, char *dir, size_t cap, int *disk, int *start)
+{
+	const char *name = (const char *) ui_w_get_text (W.name);
+	vm_config_init (c, name ? name : "", wz_os ());
+	wz_folder (dir, cap);
+	c->uefi = ui_w_get_value (W.fwUefi) != 0;
+	c->memory_mb = (int) ui_w_get_value (W.memNum);
+	c->cpus = (int) ui_w_get_value (W.cpus);
+	c->cores = (int) ui_w_get_value (W.cores);
+	c->accel_hw = ui_w_get_value (W.accel) != 0;
+	c->net = ui_w_get_value (W.netNat) != 0;
+	c->nic = (int) ui_w_get_value (W.nic);
+	*disk = ui_w_get_value (W.dkNew) ? 0 : ui_w_get_value (W.dkOld) ? 1 : 2;
+	c->disk_sata = ui_w_get_value (W.dkBus) == 1;
+	c->disk_size_gb = (int) ui_w_get_value (W.dkSize);
+	if (*disk == 0)
+		scpy (c->disk, "disk.qcow2", sizeof c->disk);
+	else if (*disk == 1)
+	{
+		norm_path ((const char *) ui_w_get_text (W.dkPath), c->disk, sizeof c->disk);
+		long long s = vm_file_size (c->disk);
+		c->disk_size_gb = s > 0 ? (int) ((s + (1ll << 30) - 1) >> 30) : 0;
+	}
+	else
+	{
+		c->disk[0] = 0;
+		c->disk_size_gb = 0;
+	}
+	if (ui_w_get_value (W.isoYes))
+		norm_path ((const char *) ui_w_get_text (W.isoPath), c->iso, sizeof c->iso);
+	c->sound = (int) ui_w_get_value (W.sound);
+	c->display = (int) ui_w_get_value (W.display);
+	c->tablet = ui_w_get_value (W.tablet) != 0;
+	vm_config_clamp (c, W.memMax, g_host_cores);
+	if (start)
+		*start = ui_w_get_value (W.startAfter) != 0;
+}
+
+static void wz_summary ()
+{
+	vm_config c;
+	char dir[VM_PATH_MAX], mem[32];
+	int disk = 0, start = 0;
+	wz_collect (&c, dir, sizeof dir, &disk, &start);
+	static char t[3000];
+	mem_text (c.memory_mb, mem, sizeof mem);
+	char dk[VM_PATH_MAX + 80];
+	if (disk == 0) snprintf (dk, sizeof dk, TR ("nouveau, %d Go (qcow2, grandit à la demande), %s"), c.disk_size_gb, c.disk_sata ? "SATA" : "virtio");
+	else if (disk == 1) snprintf (dk, sizeof dk, "%s, %s", c.disk, c.disk_sata ? "SATA" : "virtio");
+	else scpy (dk, TR ("aucun"), sizeof dk);
+	char net[64];
+	if (c.net) snprintf (net, sizeof net, TR ("NAT, %s"), nic_text (c.nic));
+	else scpy (net, TR ("aucun"), sizeof net);
+	snprintf (t, sizeof t,
+		"%s : %s\n%s : %s\n%s : %s, %s\n%s : %s\n%s : %d × %d = %d\n%s : %s\n%s : %s\n%s : %s\n%s : %s\n%s : %s\n%s : %s%s\n",
+		TR ("Nom"), c.name, TR ("Dossier"), dir, TR ("Système"), os_text (c.os), c.uefi ? "UEFI" : "BIOS",
+		TR ("Mémoire"), mem, TR ("Processeurs"), c.cpus, c.cores, c.cpus * c.cores,
+		TR ("Accélération"), c.accel_hw ? TR ("matérielle (hyperviseur Korin), repli logiciel") : TR ("logicielle (TCG)"),
+		TR ("Réseau"), net, TR ("Disque dur"), dk, TR ("DVD"), c.iso[0] ? c.iso : TR ("vide (installer plus tard)"),
+		TR ("Son"), sound_text (c.sound), TR ("Affichage"), c.display ? "virtio-vga" : TR ("standard (VGA)"),
+		c.tablet ? TR (", tablette USB") : "");
+	ui_w_set_text (W.summary, (long) t);
+}
+
+static void wz_show (int n)
+{
+	W.cur = n;
+	for (int i = 0; i < WZ_PAGES; i++)
+		ui_w_show (W.page[i], i == n);
+	ui_w_set_text (W.title, (long) TR (WZ_STEPS[n]));
+	ui_w_set_text (W.help, (long) TR (WZ_HELP[n]));
+	ui_w_set_value (W.steps, n);
+	ui_w_enable (W.prev, n > 0);
+	ui_w_enable (W.next, n < WZ_PAGES - 1);
+	if (n == WZ_PAGES - 1)
+		wz_summary ();
+	ui_fill (WZ_X - 8, 0, WZ_W - WZ_X + 8, WZ_H - 56, jet (TJ_FACE));
+	ui_w_draw (0);
+	ui_update_all ();
+}
+
+// la page courante peut-elle être quittée ? (sinon le message est montré)
+static bool wz_valid (int n)
+{
+	char t[600];
+	if (n == 0)
+	{
+		const char *name = (const char *) ui_w_get_text (W.name);
+		if (!vm_name_ok (name))
+		{
+			ui_message ((long) TR ("Nouvelle machine virtuelle"), (long) TR ("Donnez un nom à la machine (63 octets au plus, sans / : \\ * ? \" < > |)."), UM_OK);
+			ui_w_focus (W.name);
+			return false;
+		}
+		char d[VM_PATH_MAX];
+		wz_folder (d, sizeof d);
+		if (vm_exists (d))
+		{
+			snprintf (t, sizeof t, TR ("Le dossier %s existe déjà : choisissez un autre nom ou un autre emplacement."), d);
+			ui_message ((long) TR ("Nouvelle machine virtuelle"), (long) t, UM_OK);
+			return false;
+		}
+	}
+	if (n == 5 && ui_w_get_value (W.dkOld))
+	{
+		char p[VM_PATH_MAX];
+		norm_path ((const char *) ui_w_get_text (W.dkPath), p, sizeof p);
+		if (!vm_exists (p) || vm_is_dir (p))
+		{
+			ui_message ((long) TR ("Nouvelle machine virtuelle"), (long) TR ("Choisissez le fichier du disque existant (qcow2, img, vmdk, vdi, vhdx)."), UM_OK);
+			return false;
+		}
+	}
+	if (n == 6 && ui_w_get_value (W.isoYes))
+	{
+		char p[VM_PATH_MAX];
+		norm_path ((const char *) ui_w_get_text (W.isoPath), p, sizeof p);
+		if (!vm_exists (p) || vm_is_dir (p))
+		{
+			ui_message ((long) TR ("Nouvelle machine virtuelle"), (long) TR ("Choisissez l'image ISO du système, ou « Installer plus tard »."), UM_OK);
+			return false;
+		}
+	}
+	return true;
+}
+
+static void wz_goto (int n)
+{
+	if (n < 0 || n >= WZ_PAGES || n == W.cur)
+		return;
+	for (int i = W.cur; i < n; i++)	// (en avant : chaque page entre les deux doit être bonne)
+		if (!wz_valid (i))
+		{
+			wz_show (i);
+			return;
+		}
+	wz_show (n);
+}
+
+static bool wz_finish ()
+{
+	for (int i = 0; i < WZ_PAGES; i++)
+		if (!wz_valid (i))
+		{
+			wz_show (i);
+			return false;
+		}
+	return true;
+}
+
+static long wz_fn (long dlg, long w, long code)
+{
+	if (code == UN_ACTIVATE && w == W.next) wz_goto (W.cur + 1);
+	else if (code == UN_ACTIVATE && w == W.prev) wz_show (W.cur - 1);
+	else if (code == UN_ACTIVATE && w == W.finish) { if (wz_finish ()) ui_dialog_close (dlg, 1); }
+	else if (code == UN_CHANGE && w == W.steps) { long s = ui_w_get_value (W.steps); if (s != W.cur) wz_goto ((int) s); if (W.cur != s) ui_w_set_value (W.steps, W.cur); }
+	else if (code == UN_CHANGE && (w == W.name || w == W.loc)) wz_note_folder ();
+	else if (code == UN_ACTIVATE && w == W.locBrowse)
+	{
+		char got[VM_PATH_MAX], d[VM_PATH_MAX];
+		if (ui_folder_choose ((long) g_base, (long) got, sizeof got) == 1)
+		{
+			norm_path (got, d, sizeof d);
+			ui_w_set_text (W.loc, (long) d);
+			wz_note_folder ();
+		}
+	}
+	else if (code == UN_CHANGE && (w == W.osLinux || w == W.osWin || w == W.osOther) && ui_w_get_value (w)) wz_preset (wz_os ());
+	else if (code == UN_CHANGE && w == W.memSlider) { long m = (ui_w_get_value (w) + 32) / 64 * 64; if (m < 64) m = 64; ui_w_set_value (W.memNum, m); }
+	else if (code == UN_CHANGE && w == W.memNum) ui_w_set_value (W.memSlider, ui_w_get_value (w));
+	else if (code == UN_CHANGE && (w == W.cpus || w == W.cores))
+	{
+		long c = ui_w_get_value (W.cpus), k = ui_w_get_value (W.cores);
+		while (g_host_cores > 0 && c * k > g_host_cores && k > 1) k--;
+		while (g_host_cores > 0 && c * k > g_host_cores && c > 1) c--;
+		if (k != ui_w_get_value (W.cores)) ui_w_set_value (W.cores, k);
+		if (c != ui_w_get_value (W.cpus)) ui_w_set_value (W.cpus, c);
+		wz_cpu_note ();
+	}
+	else if (code == UN_ACTIVATE && w == W.dkBrowse)
+	{
+		char got[VM_PATH_MAX], d[VM_PATH_MAX], start[VM_PATH_MAX];
+		home_path ("", start, sizeof start);
+		ui_file_filter ((long) TR ("Disques virtuels|*.qcow2;*.img;*.raw;*.vmdk;*.vdi;*.vhdx;*.vhd|Tous les fichiers|*"));
+		long r = ui_file_open ((long) start, (long) got, sizeof got);
+		ui_file_filter (0);
+		if (r == 1) { norm_path (got, d, sizeof d); ui_w_set_text (W.dkPath, (long) d); }
+	}
+	else if (code == UN_ACTIVATE && w == W.isoBrowse)
+	{
+		char p[VM_PATH_MAX];
+		if (choose_iso (p, sizeof p)) ui_w_set_text (W.isoPath, (long) p);
+	}
+	if (code == UN_CHANGE)
+		wz_enable ();
+	return dlg;
+}
+
+// une étiquette et un contrôle sur une ligne de la page
+static long wz_label (long page, long y, const char *t, long w = 180)
+{
+	return ui_w_set_parent (ui_label (WZ_X, y + 6, w, 20, (long) TR (t), 0), page);
+}
+static long wz_put (long page, long widget) { return ui_w_set_parent (widget, page); }
+
+static void wizard ()
+{
+	memset (&W, 0, sizeof W);
+	W.memMax = mem_max ();
+	long d = ui_dialog_begin (WZ_W, WZ_H, (long) TR ("Nouvelle machine virtuelle"));
+	if (!d)
+		return;
+	W.dlg = d;
+	long CW = WZ_W - WZ_X - 20;
+	// à gauche : les étapes
+	ui_fill (0, 0, WZ_X - 16, WZ_H - 56, jet (TJ_SUNKEN));
+	ui_label (16, 16, WZ_X - 40, 24, (long) TR ("Nouvelle machine"), ULB_TITLE);
+	W.steps = ui_list (8, 48, WZ_X - 32, WZ_H - 120, UL_SIDEBAR | UL_NOSORT);
+	for (int i = 0; i < WZ_PAGES; i++)
+		ui_list_add (W.steps, (long) TR (WZ_STEPS[i]), i);
+	W.title = ui_label (WZ_X, 16, CW - 120, 26, (long) "", ULB_TITLE);
+	W.help = ui_label (WZ_X, 46, CW, 44, (long) "", ULB_WRAP | ULB_DIM);
+	for (int i = 0; i < WZ_PAGES; i++)
+		W.page[i] = ui_panel (WZ_X - 4, WZ_TOP - 4, CW + 8, WZ_H - WZ_TOP - 64, 0);
+	long y, X2 = WZ_X + 190, P;
+	// 1. nom et emplacement
+	P = W.page[0]; y = WZ_TOP;
+	wz_label (P, y, "Nom :");
+	W.name = wz_put (P, ui_textbox (X2, y, CW - 190, CTL, 0));
+	ui_textbox_hint (W.name, (long) TR ("par exemple Debian 13"));
+	y += 44;
+	wz_label (P, y, "Emplacement :");
+	W.loc = wz_put (P, ui_textbox (X2, y, CW - 190 - 112, CTL, 0));
+	ui_w_set_text (W.loc, (long) g_base);
+	W.locBrowse = wz_put (P, ui_pushbutton (WZ_X + CW - 104, y, 104, CTL, (long) TR ("Parcourir…"), 0));
+	y += 44;
+	W.folderNote = wz_put (P, ui_label (X2, y, CW - 190, 44, (long) "", ULB_WRAP | ULB_DIM));
+	// 2. système et micrologiciel
+	P = W.page[1]; y = WZ_TOP;
+	wz_put (P, ui_label (WZ_X, y, CW, 22, (long) TR ("Type de système"), ULB_BOLD));
+	y += 28;
+	W.osLinux = wz_put (P, ui_radio (WZ_X + 12, y, CW - 12, 26, (long) TR ("Linux : 2 Go, 2 cœurs, disque et réseau virtio"), 1));
+	W.osWin = wz_put (P, ui_radio (WZ_X + 12, y + 30, CW - 12, 26, (long) TR ("Windows : 4 Go, 2 cœurs, UEFI, disque SATA, carte e1000"), 1));
+	W.osOther = wz_put (P, ui_radio (WZ_X + 12, y + 60, CW - 12, 26, (long) TR ("Autre système (DOS, BSD...) : du matériel que tous connaissent"), 1));
+	y += 104;
+	wz_put (P, ui_label (WZ_X, y, CW, 22, (long) TR ("Micrologiciel"), ULB_BOLD));
+	y += 28;
+	W.fwBios = wz_put (P, ui_radio (WZ_X + 12, y, CW - 12, 26, (long) TR ("BIOS (SeaBIOS) : l'amorçage classique (MBR)"), 2));
+	W.fwUefi = wz_put (P, ui_radio (WZ_X + 12, y + 30, CW - 12, 26, (long) TR ("UEFI (edk2) : l'amorçage GPT, Windows 11"), 2));
+	y += 66;
+	char fw[VM_PATH_MAX];
+	snprintf (fw, sizeof fw, "%s/%s", VM_QEMU_SHARE, VM_UEFI_CODE);
+	W.fwNote = wz_put (P, ui_label (WZ_X, y, CW, 40, (long) (vm_exists (fw) ? "" : TR ("Le micrologiciel UEFI vient avec le paquet qemu, qui n'est pas installé.")), ULB_WRAP | ULB_DIM));
+	// 3. mémoire
+	P = W.page[2]; y = WZ_TOP;
+	wz_label (P, y, "Mémoire (Mo) :");
+	W.memNum = wz_put (P, ui_numeric (X2, y, 140, CTL, 64, W.memMax, 2048));
+	y += 44;
+	W.memSlider = wz_put (P, ui_slider (WZ_X, y, CW, CTL, 64, W.memMax, 2048));
+	y += 44;
+	W.memNote = wz_put (P, ui_label (WZ_X, y, CW, 44, (long) "", ULB_WRAP | ULB_DIM));
+	// 4. processeurs
+	P = W.page[3]; y = WZ_TOP;
+	int hc = g_host_cores > 0 ? g_host_cores : 64;
+	wz_label (P, y, "Processeurs virtuels :");
+	W.cpus = wz_put (P, ui_numeric (X2, y, 120, CTL, 1, hc > 16 ? 16 : hc, 1));
+	y += 44;
+	wz_label (P, y, "Cœurs par processeur :");
+	W.cores = wz_put (P, ui_numeric (X2, y, 120, CTL, 1, hc, 2));
+	y += 44;
+	W.cpuNote = wz_put (P, ui_label (WZ_X, y, CW, 24, (long) "", ULB_DIM));
+	y += 44;
+	W.accel = wz_put (P, ui_checkbox (WZ_X, y, CW, 26, (long) TR ("Accélération matérielle (hyperviseur Korin)"), 1));
+	y += 30;
+	W.accelNote = wz_put (P, ui_label (WZ_X + 28, y, CW - 28, 64, (long) hv_text (false), ULB_WRAP | ULB_DIM));
+	// 5. réseau
+	P = W.page[4]; y = WZ_TOP;
+	W.netNone = wz_put (P, ui_radio (WZ_X, y, CW, 26, (long) TR ("Pas de réseau"), 3));
+	W.netNat = wz_put (P, ui_radio (WZ_X, y + 30, CW, 26, (long) TR ("Réseau NAT : la machine sort par la connexion de Korin"), 3));
+	ui_w_set_value (W.netNat, 1);
+	y += 76;
+	wz_label (P, y, "Carte réseau :");
+	W.nic = wz_put (P, ui_dropdown (X2, y, CW - 190, CTL, (long) TR ("virtio-net (rapide ; Linux)|Intel e1000 (Windows, la plupart des systèmes)|Realtek RTL8139 (systèmes anciens)")));
+	// 6. disque dur
+	P = W.page[5]; y = WZ_TOP;
+	W.dkNew = wz_put (P, ui_radio (WZ_X, y, CW, 26, (long) TR ("Créer un disque dur virtuel"), 4));
+	ui_w_set_value (W.dkNew, 1);
+	y += 32;
+	wz_label (P, y, "Taille (Go) :");
+	W.dkSize = wz_put (P, ui_numeric (X2, y, 120, CTL, 1, 4096, 20));
+	wz_put (P, ui_label (X2 + 132, y + 6, CW - 190 - 132, 20, (long) TR ("disk.qcow2, grandit à la demande"), ULB_DIM));
+	y += 46;
+	W.dkOld = wz_put (P, ui_radio (WZ_X, y, CW, 26, (long) TR ("Utiliser un disque dur virtuel existant"), 4));
+	y += 32;
+	W.dkPath = wz_put (P, ui_textbox (WZ_X + 28, y, CW - 28 - 112, CTL, 0));
+	W.dkBrowse = wz_put (P, ui_pushbutton (WZ_X + CW - 104, y, 104, CTL, (long) TR ("Parcourir…"), 0));
+	y += 46;
+	W.dkNone = wz_put (P, ui_radio (WZ_X, y, CW, 26, (long) TR ("Ajouter un disque plus tard"), 4));
+	y += 44;
+	wz_label (P, y, "Bus du disque :");
+	W.dkBus = wz_put (P, ui_dropdown (X2, y, CW - 190, CTL, (long) TR ("virtio (rapide ; Linux)|SATA (Windows, tous les systèmes)")));
+	// 7. installation
+	P = W.page[6]; y = WZ_TOP;
+	W.isoYes = wz_put (P, ui_radio (WZ_X, y, CW, 26, (long) TR ("Installer un système depuis une image de DVD (ISO)"), 5));
+	y += 32;
+	W.isoPath = wz_put (P, ui_textbox (WZ_X + 28, y, CW - 28 - 112, CTL, 0));
+	ui_textbox_hint (W.isoPath, (long) TR ("le fichier .iso"));
+	W.isoBrowse = wz_put (P, ui_pushbutton (WZ_X + CW - 104, y, 104, CTL, (long) TR ("Parcourir…"), 0));
+	y += 46;
+	W.isoNo = wz_put (P, ui_radio (WZ_X, y, CW, 26, (long) TR ("Installer un système plus tard"), 5));
+	ui_w_set_value (W.isoNo, 1);
+	// 8. son et affichage
+	P = W.page[7]; y = WZ_TOP;
+	wz_label (P, y, "Son :");
+	W.sound = wz_put (P, ui_dropdown (X2, y, CW - 190, CTL, (long) TR ("Aucun|Intel HD Audio|AC97")));
+	y += 44;
+	wz_label (P, y, "Affichage :");
+	W.display = wz_put (P, ui_dropdown (X2, y, CW - 190, CTL, (long) TR ("Standard (VGA)|virtio-vga")));
+	y += 44;
+	W.tablet = wz_put (P, ui_checkbox (WZ_X, y, CW, 26, (long) TR ("Tablette USB : la souris passe de Korin à la machine sans être capturée"), 1));
+	// 9. résumé
+	P = W.page[8]; y = WZ_TOP;
+	W.summary = wz_put (P, ui_textarea (WZ_X, y, CW, WZ_H - WZ_TOP - 120, UTF_READONLY | UTA_VSCROLL));
+	W.startAfter = wz_put (P, ui_checkbox (WZ_X, WZ_H - 106, CW, 26, (long) TR ("Démarrer la machine une fois créée"), 0));
+	// en bas : Précédent, Suivant, Terminer, Annuler
+	ui_fill (0, WZ_H - 56, WZ_W, 1, jet (TJ_LINE));
+	long by = (long) WZ_H - CTL - 12;
+	long e = ui_dialog_button (d, 0, (long) TR ("Annuler"), 0, 0, WZ_W - 16);
+	W.finish = ui_pushbutton (e - 120, by, 120, CTL, (long) TR ("Terminer"), 0);
+	W.next = ui_pushbutton (e - 248, by, 120, CTL, (long) TR ("Suivant >"), UB_DEFAULT);
+	W.prev = ui_pushbutton (e - 376, by, 120, CTL, (long) TR ("< Précédent"), 0);
+	ui_dialog_cancel (d, 0);
+	ui_w_set_value (W.osLinux, 1);
+	wz_preset (VM_OS_LINUX);
+	wz_mem_note ();
+	wz_note_folder ();
+	wz_enable ();
+	wz_show (0);
+	ui_w_focus (W.name);
+	long r = ui_dialog_run (d, (long) wz_fn, 0);
+	vm_config c;
+	char dir[VM_PATH_MAX];
+	int disk = 2, start = 0;
+	if (r == 1)
+		wz_collect (&c, dir, sizeof dir, &disk, &start);
+	ui_dialog_end (d);
+	if (r != 1)
+		return;
+	// la machine : son dossier, vm.ini, ses variables UEFI, son disque
+	char t[900];
+	if (vm_mkdirs (dir) != 0)
+	{
+		snprintf (t, sizeof t, TR ("Le dossier %s n'a pas pu être créé."), dir);
+		ui_message ((long) TR ("Nouvelle machine virtuelle"), (long) t, UM_OK);
+		return;
+	}
+	char ini[VM_PATH_MAX + 8];
+	snprintf (ini, sizeof ini, "%s/%s", dir, VM_INI);
+	if (vm_config_save (&c, ini) != 0)
+	{
+		snprintf (t, sizeof t, TR ("Le réglage n'a pas pu être écrit dans %s."), ini);
+		ui_message ((long) TR ("Nouvelle machine virtuelle"), (long) t, UM_OK);
+		return;
+	}
+	if (c.uefi)
+		ensure_efivars (dir);		// (sans QEMU : refaite au premier démarrage)
+	check_qemu ();
+	bool disk_later = false;
+	if (disk == 0)
+	{
+		char p[VM_PATH_MAX];
+		vm_resolve (dir, c.disk, p, sizeof p);
+		if (g_img_ok)
+			create_disk (p, c.disk_size_gb, false);
+		else
+			disk_later = true;
+	}
+	size_t bl = strlen (g_base);
+	if (strncmp (dir, g_base, bl) || dir[bl] != '/')
+		extra_add (dir);
+	scan_vms ();
+	scpy (g_sel, dir, sizeof g_sel);
+	if (disk_later)
+		snprintf (t, sizeof t, TR ("« %s » est créée. QEMU n'est pas installé : son disque sera créé au premier démarrage."), c.name);
+	else
+		snprintf (t, sizeof t, TR ("« %s » est créée."), c.name);
+	status (t);
+	Vm *v = find_vm (dir);
+	if (start && v)
+		act_start (v);
+}
+
+// ---- le dialogue « Paramètres » ----------------------------------------------------------------------------------
+
+enum { PS_W = 800, PS_H = 540, PS_X = 236, PS_TOP = 64 };
+enum { PG_FW, PG_MEM, PG_CPU, PG_DISK, PG_DVD, PG_NET, PG_SOUND, PG_DISPLAY, PG_NAME, PG_ACCEL, PG_N };
+static const char *const PS_ROWS[] = {
+	"#Matériel", "Micrologiciel", "Mémoire", "Processeur", "Disque dur", "DVD", "Réseau", "Son", "Affichage",
+	"#Gestion", "Nom", "Accélération",
+};
+static const int PS_PAGE_OF_ROW[] = { -1, PG_FW, PG_MEM, PG_CPU, PG_DISK, PG_DVD, PG_NET, PG_SOUND, PG_DISPLAY, -1, PG_NAME, PG_ACCEL };
+enum { PS_NROWS = sizeof PS_ROWS / sizeof PS_ROWS[0] };
+
+struct Settings
+{
+	Vm *v;
+	vm_config c;			// les réglages en cours d'édition
+	long dlg, side, title, page[PG_N], ok, apply, runNote;
+	int cur;
+	long fwBios, fwUefi;
+	long memNum, memSlider;
+	long cpus, cores, cpuNote;
+	long dkPath, dkBrowse, dkRemove, dkInfo, dkBus, dkGrow, dkGrowBtn, dkCreateSize, dkCreateBtn;
+	long isoPath, isoBrowse, isoEject;
+	long netNone, netNat, nic;
+	long sound, display, tablet;
+	long name, nameNote;
+	long acHw, acSw, acNote;
+	int memMax;
+	bool dirty;
+};
+static Settings S;
+
+static void ps_disk_info ()
+{
+	char t[600], p[VM_PATH_MAX], s1[32];
+	if (!S.c.disk[0])
+		scpy (t, TR ("La machine n'a pas de disque dur."), sizeof t);
+	else
+	{
+		vm_resolve (S.v->dir, S.c.disk, p, sizeof p);
+		long long fs = vm_file_size (p);
+		if (fs < 0)
+			snprintf (t, sizeof t, TR ("Taille : %d Go ; le fichier n'existe pas encore (créé au démarrage)."), S.c.disk_size_gb);
+		else
+		{
+			size_text (fs, s1, sizeof s1);
+			snprintf (t, sizeof t, TR ("Taille : %d Go ; le fichier occupe %s (%s)."), S.c.disk_size_gb, s1, vm_disk_format (p));
+		}
+	}
+	ui_w_set_text (S.dkInfo, (long) t);
+	ui_w_set_text (S.dkPath, (long) S.c.disk);
+}
+
+static void ps_enable ()
+{
+	bool off = !running (S.v);
+	long hw[] = { S.fwBios, S.fwUefi, S.memNum, S.memSlider, S.cpus, S.cores, S.dkBrowse, S.dkRemove, S.dkBus,
+		      S.netNone, S.netNat, S.nic, S.sound, S.display, S.tablet, S.acHw, S.acSw };
+	for (long w : hw)
+		ui_w_enable (w, off);
+	bool disk = S.c.disk[0] != 0;
+	bool qcow = disk && !strcmp (vm_disk_format (S.c.disk), "qcow2");
+	ui_w_enable (S.dkGrow, off && qcow && g_img_ok);
+	ui_w_enable (S.dkGrowBtn, off && qcow && g_img_ok);
+	ui_w_enable (S.dkCreateSize, off && !disk);
+	ui_w_enable (S.dkCreateBtn, off && !disk);
+	ui_w_enable (S.dkRemove, off && disk);
+	ui_w_enable (S.nic, off && ui_w_get_value (S.netNat));
+	ui_w_enable (S.isoEject, S.c.iso[0] != 0);
+	ui_w_show (S.runNote, !off && S.cur != PG_DVD && S.cur != PG_NAME);
+}
+
+static void ps_show (int pg)
+{
+	S.cur = pg;
+	for (int i = 0; i < PG_N; i++)
+		ui_w_show (S.page[i], i == pg);
+	for (int r = 0; r < PS_NROWS; r++)
+		if (PS_PAGE_OF_ROW[r] == pg)
+		{
+			ui_w_set_text (S.title, (long) TR (PS_ROWS[r]));
+			if (ui_w_get_value (S.side) != r)
+				ui_w_set_value (S.side, r);
+		}
+	ps_enable ();
+	ui_fill (PS_X - 8, 0, PS_W - PS_X + 8, PS_H - 56, jet (TJ_FACE));
+	ui_w_draw (0);
+	ui_update_all ();
+}
+
+// les widgets -> S.c
+static void ps_collect ()
+{
+	vm_config &c = S.c;
+	c.uefi = ui_w_get_value (S.fwUefi) != 0;
+	c.memory_mb = (int) ui_w_get_value (S.memNum);
+	c.cpus = (int) ui_w_get_value (S.cpus);
+	c.cores = (int) ui_w_get_value (S.cores);
+	c.disk_sata = ui_w_get_value (S.dkBus) == 1;
+	c.net = ui_w_get_value (S.netNat) != 0;
+	c.nic = (int) ui_w_get_value (S.nic);
+	c.sound = (int) ui_w_get_value (S.sound);
+	c.display = (int) ui_w_get_value (S.display);
+	c.tablet = ui_w_get_value (S.tablet) != 0;
+	c.accel_hw = ui_w_get_value (S.acHw) != 0;
+	vm_config_clamp (&c, S.memMax, g_host_cores);
+}
+
+// S.c -> la machine (vm.ini), le nom compris ; le DVD de la machine qui tourne suit -> true
+static bool ps_apply ()
+{
+	ps_collect ();
+	Vm *v = S.v;
+	const char *nm = (const char *) ui_w_get_text (S.name);
+	char name[VM_NAME_MAX];
+	scpy (name, nm, sizeof name);
+	if (!vm_name_ok (name))
+	{
+		ps_show (PG_NAME);
+		ui_message ((long) TR ("Paramètres"), (long) TR ("Ce nom n'est pas permis : ni « / », ni « : », ni « \\ », ni « * ? \" < > | », 63 octets au plus."), UM_OK);
+		return false;
+	}
+	if (running (v) && strcmp (S.c.iso, v->c.iso))		// le DVD change pendant la marche
+	{
+		if (!live_medium (v, S.c.iso[0] ? S.c.iso : 0))
+			return false;
+	}
+	char keep[VM_NAME_MAX];
+	scpy (keep, v->c.name, sizeof keep);
+	if (running (v))
+	{
+		// (machine en marche : seuls le DVD et le nom changent ; le reste attend l'arrêt)
+		scpy (v->c.iso, S.c.iso, sizeof v->c.iso);
+	}
+	else
+	{
+		v->c = S.c;
+		scpy (v->c.name, keep, sizeof v->c.name);
+	}
+	if (!save_vm (v))
+		return false;
+	if (strcmp (name, keep) && !rename_vm (v, name))
+		return false;
+	S.c = v->c;
+	S.dirty = false;
+	ui_w_enable (S.apply, 0);
+	return true;
+}
+
+static long ps_fn (long dlg, long w, long code)
+{
+	bool changed = false;
+	if (code == UN_CHANGE && w == S.side)
+	{
+		long r = ui_w_get_value (S.side);
+		if (r >= 0 && r < PS_NROWS && PS_PAGE_OF_ROW[r] >= 0)
+			ps_show (PS_PAGE_OF_ROW[r]);
+		return dlg;
+	}
+	if (code == UN_ACTIVATE && w == S.apply) { ps_apply (); ps_disk_info (); ps_enable (); return dlg; }
+	if (code == UN_ACTIVATE && w == S.ok)
+	{
+		if (!S.dirty || ps_apply ())
+			ui_dialog_close (dlg, 1);
+		return dlg;
+	}
+	if (code == UN_ACTIVATE && w == S.dkBrowse)
+	{
+		char got[VM_PATH_MAX], d[VM_PATH_MAX], start[VM_PATH_MAX];
+		scpy (start, S.v->dir, sizeof start);
+		ui_file_filter ((long) TR ("Disques virtuels|*.qcow2;*.img;*.raw;*.vmdk;*.vdi;*.vhdx;*.vhd|Tous les fichiers|*"));
+		long r = ui_file_open ((long) start, (long) got, sizeof got);
+		ui_file_filter (0);
+		if (r == 1)
+		{
+			norm_path (got, d, sizeof d);
+			size_t dl = strlen (S.v->dir);	// (dans le dossier de la machine : un chemin relatif)
+			if (!strncmp (d, S.v->dir, dl) && d[dl] == '/') scpy (S.c.disk, d + dl + 1, sizeof S.c.disk);
+			else scpy (S.c.disk, d, sizeof S.c.disk);
+			long long s = vm_file_size (d);
+			if (s > 0) S.c.disk_size_gb = (int) ((s + (1ll << 30) - 1) >> 30);
+			ps_disk_info ();
+			changed = true;
+		}
+	}
+	else if (code == UN_ACTIVATE && w == S.dkRemove)
+	{
+		if (ui_message ((long) TR ("Disque dur"), (long) TR ("Retirer le disque de la machine ? Le fichier n'est pas effacé."), UM_YESNO) == 1)
+		{
+			S.c.disk[0] = 0;
+			ps_disk_info ();
+			changed = true;
+		}
+	}
+	else if (code == UN_ACTIVATE && w == S.dkCreateBtn)
+	{
+		scpy (S.c.disk, "disk.qcow2", sizeof S.c.disk);
+		S.c.disk_size_gb = (int) ui_w_get_value (S.dkCreateSize);
+		char p[VM_PATH_MAX];
+		vm_resolve (S.v->dir, S.c.disk, p, sizeof p);
+		if (vm_exists (p))
+			ui_message ((long) TR ("Disque dur"), (long) TR ("Le dossier de la machine a déjà un disk.qcow2 : il est repris tel quel."), UM_OK);
+		else if (g_img_ok)
+			create_disk (p, S.c.disk_size_gb, false);
+		ps_disk_info ();
+		changed = true;
+	}
+	else if (code == UN_ACTIVATE && w == S.dkGrowBtn)
+	{
+		long gb = ui_w_get_value (S.dkGrow);
+		char p[VM_PATH_MAX], size[24], out[1024], t[1400];
+		vm_resolve (S.v->dir, S.c.disk, p, sizeof p);
+		if (gb <= S.c.disk_size_gb)
+			ui_message ((long) TR ("Disque dur"), (long) TR ("Le disque ne fait que grandir : donnez une taille plus grande que l'actuelle."), UM_OK);
+		else if (!vm_exists (p))
+		{
+			S.c.disk_size_gb = (int) gb;	// (pas encore créé : il le sera à cette taille)
+			ps_disk_info ();
+			changed = true;
+		}
+		else
+		{
+			snprintf (t, sizeof t, TR ("Agrandir le disque à %ld Go ? Il faudra ensuite agrandir la partition dans le système de la machine."), gb);
+			if (ui_message ((long) TR ("Disque dur"), (long) t, UM_YESNO) == 1)
+			{
+				snprintf (size, sizeof size, "%ldG", gb);
+				char *argv[] = { (char *) VM_QEMU_IMG, (char *) "resize", p, size, 0 };
+				int r = vm_tool (argv, out, sizeof out);
+				if (r == 0)
+				{
+					S.c.disk_size_gb = (int) gb;
+					S.v->c.disk_size_gb = (int) gb;
+					save_vm (S.v);
+				}
+				else
+				{
+					snprintf (t, sizeof t, TR ("qemu-img resize a échoué (%d) :\n%s"), r, out);
+					ui_message ((long) TR ("Disque dur"), (long) t, UM_OK);
+				}
+				ps_disk_info ();
+			}
+		}
+	}
+	else if (code == UN_ACTIVATE && w == S.isoBrowse)
+	{
+		char p[VM_PATH_MAX];
+		if (choose_iso (p, sizeof p)) { scpy (S.c.iso, p, sizeof S.c.iso); ui_w_set_text (S.isoPath, (long) p); changed = true; }
+	}
+	else if (code == UN_ACTIVATE && w == S.isoEject)
+	{
+		S.c.iso[0] = 0;
+		ui_w_set_text (S.isoPath, (long) "");
+		changed = true;
+	}
+	else if (code == UN_CHANGE && w == S.memSlider) { long m = (ui_w_get_value (w) + 32) / 64 * 64; if (m < 64) m = 64; ui_w_set_value (S.memNum, m); changed = true; }
+	else if (code == UN_CHANGE && w == S.memNum) { ui_w_set_value (S.memSlider, ui_w_get_value (w)); changed = true; }
+	else if (code == UN_CHANGE && (w == S.cpus || w == S.cores))
+	{
+		long c = ui_w_get_value (S.cpus), k = ui_w_get_value (S.cores);
+		while (g_host_cores > 0 && c * k > g_host_cores && k > 1) k--;
+		while (g_host_cores > 0 && c * k > g_host_cores && c > 1) c--;
+		if (k != ui_w_get_value (S.cores)) ui_w_set_value (S.cores, k);
+		if (c != ui_w_get_value (S.cpus)) ui_w_set_value (S.cpus, c);
+		char t[200];
+		snprintf (t, sizeof t, TR ("Soit %ld processeur(s) logique(s) ; l'ordinateur a %d cœur(s)."), c * k, g_host_cores);
+		ui_w_set_text (S.cpuNote, (long) t);
+		changed = true;
+	}
+	else if (code == UN_CHANGE)
+		changed = true;
+	if (changed)
+	{
+		S.dirty = true;
+		ui_w_enable (S.apply, 1);
+		ps_enable ();
+	}
+	return dlg;
+}
+
+static long ps_label (long page, long y, const char *t)
+{
+	return ui_w_set_parent (ui_label (PS_X, y + 6, 180, 20, (long) TR (t), 0), page);
+}
+
+static void settings (Vm *v)
+{
+	memset (&S, 0, sizeof S);
+	S.v = v;
+	S.c = v->c;
+	S.memMax = mem_max ();
+	if (S.c.memory_mb > S.memMax)
+		S.memMax = S.c.memory_mb;
+	char title[VM_NAME_MAX + 40];
+	snprintf (title, sizeof title, TR ("Paramètres de %s"), v->c.name);
+	long d = ui_dialog_begin (PS_W, PS_H, (long) title);
+	if (!d)
+		return;
+	S.dlg = d;
+	long CW = PS_W - PS_X - 20, X2 = PS_X + 190, y, P;
+	ui_fill (0, 0, PS_X - 16, PS_H - 56, jet (TJ_SUNKEN));
+	ui_label (16, 16, PS_X - 40, 24, (long) v->c.name, ULB_TITLE);
+	S.side = ui_list (8, 48, PS_X - 32, PS_H - 120, UL_SIDEBAR | UL_NOSORT);
+	for (int r = 0; r < PS_NROWS; r++)
+		ui_list_add (S.side, (long) TR (PS_ROWS[r]), r);
+	S.title = ui_label (PS_X, 16, CW - 120, 26, (long) "", ULB_TITLE);
+	S.runNote = ui_label (PS_X, 44, CW, 20, (long) TR ("La machine tourne : arrêtez-la pour changer ce réglage."), ULB_DIM);
+	for (int i = 0; i < PG_N; i++)
+		S.page[i] = ui_panel (PS_X - 4, PS_TOP - 4, CW + 8, PS_H - PS_TOP - 64, 0);
+	// micrologiciel
+	P = S.page[PG_FW]; y = PS_TOP + 8;
+	S.fwBios = ui_w_set_parent (ui_radio (PS_X, y, CW, 26, (long) TR ("BIOS (SeaBIOS) : l'amorçage classique (MBR)"), 11), P);
+	S.fwUefi = ui_w_set_parent (ui_radio (PS_X, y + 30, CW, 26, (long) TR ("UEFI (edk2) : l'amorçage GPT, Windows 11"), 11), P);
+	ui_w_set_value (S.c.uefi ? S.fwUefi : S.fwBios, 1);
+	ui_w_set_parent (ui_label (PS_X, y + 70, CW, 60, (long) TR ("Un système installé démarre en général avec le micrologiciel de son installation : changer de micrologiciel l'empêche souvent de démarrer."), ULB_WRAP | ULB_DIM), P);
+	// mémoire
+	P = S.page[PG_MEM]; y = PS_TOP + 8;
+	ps_label (P, y, "Mémoire (Mo) :");
+	S.memNum = ui_w_set_parent (ui_numeric (X2, y, 140, CTL, 64, S.memMax, S.c.memory_mb), P);
+	S.memSlider = ui_w_set_parent (ui_slider (PS_X, y + 44, CW, CTL, 64, S.memMax, S.c.memory_mb), P);
+	char t[300];
+	snprintf (t, sizeof t, TR ("L'ordinateur a %d Mo de mémoire ; une machine en reçoit %d Mo au plus, pour laisser de la place à Korin."), g_host_mb, S.memMax);
+	ui_w_set_parent (ui_label (PS_X, y + 88, CW, 44, (long) t, ULB_WRAP | ULB_DIM), P);
+	// processeur
+	P = S.page[PG_CPU]; y = PS_TOP + 8;
+	int hc = g_host_cores > 0 ? g_host_cores : 64;
+	ps_label (P, y, "Processeurs virtuels :");
+	S.cpus = ui_w_set_parent (ui_numeric (X2, y, 120, CTL, 1, hc > 16 ? 16 : hc, S.c.cpus), P);
+	ps_label (P, y + 44, "Cœurs par processeur :");
+	S.cores = ui_w_set_parent (ui_numeric (X2, y + 44, 120, CTL, 1, hc, S.c.cores), P);
+	snprintf (t, sizeof t, TR ("Soit %d processeur(s) logique(s) ; l'ordinateur a %d cœur(s)."), S.c.cpus * S.c.cores, g_host_cores);
+	S.cpuNote = ui_w_set_parent (ui_label (PS_X, y + 88, CW, 24, (long) t, ULB_DIM), P);
+	// disque dur
+	P = S.page[PG_DISK]; y = PS_TOP + 8;
+	ps_label (P, y, "Fichier :");
+	S.dkPath = ui_w_set_parent (ui_textbox (X2, y, CW - 190 - 112, CTL, UTF_READONLY), P);
+	S.dkBrowse = ui_w_set_parent (ui_pushbutton (PS_X + CW - 104, y, 104, CTL, (long) TR ("Parcourir…"), 0), P);
+	S.dkInfo = ui_w_set_parent (ui_label (X2, y + 38, CW - 190, 40, (long) "", ULB_WRAP | ULB_DIM), P);
+	y += 84;
+	ps_label (P, y, "Bus :");
+	S.dkBus = ui_w_set_parent (ui_dropdown (X2, y, CW - 190, CTL, (long) TR ("virtio (rapide ; Linux)|SATA (Windows, tous les systèmes)")), P);
+	ui_w_set_value (S.dkBus, S.c.disk_sata);
+	y += 48;
+	ps_label (P, y, "Agrandir à (Go) :");
+	S.dkGrow = ui_w_set_parent (ui_numeric (X2, y, 120, CTL, 1, 16384, S.c.disk_size_gb > 0 ? S.c.disk_size_gb : 20), P);
+	S.dkGrowBtn = ui_w_set_parent (ui_pushbutton (X2 + 132, y, 120, CTL, (long) TR ("Agrandir"), 0), P);
+	y += 48;
+	ps_label (P, y, "Nouveau disque (Go) :");
+	S.dkCreateSize = ui_w_set_parent (ui_numeric (X2, y, 120, CTL, 1, 4096, 20), P);
+	S.dkCreateBtn = ui_w_set_parent (ui_pushbutton (X2 + 132, y, 120, CTL, (long) TR ("Créer"), 0), P);
+	y += 48;
+	S.dkRemove = ui_w_set_parent (ui_pushbutton (X2, y, 200, CTL, (long) TR ("Retirer le disque"), 0), P);
+	ps_disk_info ();
+	// DVD
+	P = S.page[PG_DVD]; y = PS_TOP + 8;
+	ps_label (P, y, "Image (ISO) :");
+	S.isoPath = ui_w_set_parent (ui_textbox (X2, y, CW - 190 - 112, CTL, UTF_READONLY), P);
+	ui_w_set_text (S.isoPath, (long) S.c.iso);
+	ui_textbox_hint (S.isoPath, (long) TR ("lecteur vide"));
+	S.isoBrowse = ui_w_set_parent (ui_pushbutton (PS_X + CW - 104, y, 104, CTL, (long) TR ("Parcourir…"), 0), P);
+	S.isoEject = ui_w_set_parent (ui_pushbutton (X2, y + 44, 120, CTL, (long) TR ("Éjecter"), 0), P);
+	ui_w_set_parent (ui_label (PS_X, y + 90, CW, 44, (long) TR ("Le DVD se change aussi pendant la marche de la machine : l'image va dans son lecteur dès OK ou Appliquer."), ULB_WRAP | ULB_DIM), P);
+	// réseau
+	P = S.page[PG_NET]; y = PS_TOP + 8;
+	S.netNone = ui_w_set_parent (ui_radio (PS_X, y, CW, 26, (long) TR ("Pas de réseau"), 13), P);
+	S.netNat = ui_w_set_parent (ui_radio (PS_X, y + 30, CW, 26, (long) TR ("Réseau NAT : la machine sort par la connexion de Korin"), 13), P);
+	ui_w_set_value (S.c.net ? S.netNat : S.netNone, 1);
+	ps_label (P, y + 76, "Carte réseau :");
+	S.nic = ui_w_set_parent (ui_dropdown (X2, y + 76, CW - 190, CTL, (long) TR ("virtio-net (rapide ; Linux)|Intel e1000 (Windows, la plupart des systèmes)|Realtek RTL8139 (systèmes anciens)")), P);
+	ui_w_set_value (S.nic, S.c.nic);
+	// son
+	P = S.page[PG_SOUND]; y = PS_TOP + 8;
+	ps_label (P, y, "Carte son :");
+	S.sound = ui_w_set_parent (ui_dropdown (X2, y, CW - 190, CTL, (long) TR ("Aucun|Intel HD Audio|AC97")), P);
+	ui_w_set_value (S.sound, S.c.sound);
+	ui_w_set_parent (ui_label (PS_X, y + 44, CW, 44, (long) TR ("Le son de la machine passe par le mélangeur de Korin (AudioKit)."), ULB_WRAP | ULB_DIM), P);
+	// affichage
+	P = S.page[PG_DISPLAY]; y = PS_TOP + 8;
+	ps_label (P, y, "Carte graphique :");
+	S.display = ui_w_set_parent (ui_dropdown (X2, y, CW - 190, CTL, (long) TR ("Standard (VGA)|virtio-vga")), P);
+	ui_w_set_value (S.display, S.c.display);
+	S.tablet = ui_w_set_parent (ui_checkbox (PS_X, y + 44, CW, 26, (long) TR ("Tablette USB : la souris passe de Korin à la machine sans être capturée"), S.c.tablet), P);
+	// nom
+	P = S.page[PG_NAME]; y = PS_TOP + 8;
+	ps_label (P, y, "Nom :");
+	S.name = ui_w_set_parent (ui_textbox (X2, y, CW - 190, CTL, 0), P);
+	ui_w_set_text (S.name, (long) v->c.name);
+	snprintf (t, sizeof t, TR ("Dossier : %s"), v->dir);
+	S.nameNote = ui_w_set_parent (ui_label (PS_X, y + 44, CW, 60, (long) t, ULB_WRAP | ULB_DIM), P);
+	// accélération
+	P = S.page[PG_ACCEL]; y = PS_TOP + 8;
+	S.acHw = ui_w_set_parent (ui_radio (PS_X, y, CW, 26, (long) TR ("Accélération matérielle (hyperviseur Korin) ; repli logiciel s'il manque"), 14), P);
+	S.acSw = ui_w_set_parent (ui_radio (PS_X, y + 30, CW, 26, (long) TR ("Logicielle : l'émulation de QEMU (TCG), partout, plus lente"), 14), P);
+	ui_w_set_value (S.c.accel_hw ? S.acHw : S.acSw, 1);
+	S.acNote = ui_w_set_parent (ui_label (PS_X, y + 70, CW, 64, (long) hv_text (false), ULB_WRAP | ULB_DIM), P);
+	// en bas : OK, Annuler, Appliquer (OK est à l'app : les réglages refusés gardent le dialogue ouvert)
+	ui_fill (0, PS_H - 56, PS_W, 1, jet (TJ_LINE));
+	long by = (long) PS_H - CTL - 12;
+	S.apply = ui_pushbutton (PS_W - 16 - 120, by, 120, CTL, (long) TR ("Appliquer"), 0);
+	long e = ui_dialog_button (d, 0, (long) TR ("Annuler"), 0, 0, PS_W - 16 - 128);
+	S.ok = ui_pushbutton (e - 120, by, 120, CTL, (long) TR ("OK"), UB_DEFAULT);
+	ui_w_enable (S.apply, 0);
+	ui_dialog_cancel (d, 0);
+	ps_show (PG_FW);
+	long r = ui_dialog_run (d, (long) ps_fn, 0);
+	ui_dialog_end (d);
+	if (r == 1)
+		status (running (v) ? TR ("Paramètres enregistrés : le matériel changera au prochain démarrage.") : TR ("Paramètres enregistrés."));
+	scan_vms ();
+}
+
+// ---- main --------------------------------------------------------------------------------------------------------
+
+int main (int argc, char **argv)
+{
+	(void) argc; (void) argv;
+	if (!uikit_open (&ui))
+		return 1;
+	{
+		char lang[96];
+		snprintf (lang, sizeof lang, "/apps/vmmanager.app/lang-%s.txt", (const char *) ui_lang ());
+		ui_tr_load ((long) lang);
+	}
+	s_jet = (const unsigned *) ui_tokens ();
+	home_path ("VMs", g_base, sizeof g_base);
+	home_path ("etc/vmmanager.txt", g_extra_file, sizeof g_extra_file);
+	g_host_mb = vm_host_mb ();
+	g_host_cores = vm_host_cores ();
+	check_qemu ();
+	if (ui_window_ex (-1, -1, WIN_W, WIN_H, (long) TR ("Machines virtuelles"), WF_RESIZABLE) <= 0)
+		return 1;
+	ui_min_size (780, 500);
+	g_tb = ui_toolbar (8, 6, WIN_W - FRAME_CAP_W - 16, 0);
+	g_tNew = ui_toolbar_add (g_tb, (long) "\xE2\x98\x90", (long) TR ("Nouvelle"), 0);		// ☐ (glyph-tb-new)
+	g_tConnect = ui_toolbar_add (g_tb, 0, (long) TR ("Se connecter"), UTB_SEP);
+	g_tStart = ui_toolbar_add (g_tb, (long) "\xE2\x96\xB6", (long) TR ("Démarrer"), UTB_SEP);	// ▶ (glyph-tb-play)
+	g_tPause = ui_toolbar_add (g_tb, 0, (long) TR ("Suspendre"), 0);
+	g_tStop = ui_toolbar_add (g_tb, 0, (long) TR ("Arrêter"), 0);
+	g_tOff = ui_toolbar_add (g_tb, (long) "\xE2\x9C\x95", (long) TR ("Éteindre"), 0);		// ✕ (glyph-tb-cross)
+	g_tSettings = ui_toolbar_add (g_tb, 0, (long) TR ("Paramètres"), UTB_SEP);
+	ui_w_tip (g_tNew, (long) TR ("Nouvelle machine virtuelle (Ctrl+N)"));
+	ui_w_tip (g_tConnect, (long) TR ("Met la fenêtre de la machine devant"));
+	ui_w_tip (g_tStop, (long) TR ("Demande au système de la machine de s'arrêter (ACPI)"));
+	ui_w_tip (g_tOff, (long) TR ("Coupe la machine sans attendre son système"));
+	g_head = ui_label (0, 0, 10, 22, (long) TR ("Machines virtuelles"), ULB_BOLD);
+	g_list = ui_list (0, 0, 10, 10, UL_HEADER | UL_NOSORT | UL_STRIPES);
+	ui_list_column (g_list, (long) TR ("Nom"), 220, 0);
+	ui_list_column (g_list, (long) TR ("État"), 120, 0);
+	ui_list_column (g_list, (long) TR ("Processeurs"), 100, ULC_RIGHT);
+	ui_list_column (g_list, (long) TR ("Mémoire"), 90, ULC_RIGHT);
+	ui_list_column (g_list, (long) TR ("Durée de fonctionnement"), 180, ULC_RIGHT);
+	ui_list_column (g_list, (long) TR ("Système"), 110, 0);
+	g_details = ui_view (0, 0, 10, 10, 0);
+	ui_view_on (g_details, (long) details_paint, 0, 0, 0);
+	g_actions = ui_view (0, 0, 10, 10, 0);
+	ui_view_on (g_actions, (long) actions_paint, (long) actions_mouse, 0, 0);
+	g_status = ui_label (0, 0, 10, 22, (long) "", ULB_DIM);
+	ui_menu ((long) MENUS);
+	ui_on_resize ((long) lay_out, 0);
+	scan_vms ();
+	poll_vms ();
+	refresh_all ();
+	lay_out (ui.w, ui.h);
+	if (!g_qemu_ok)
+		status (TR ("QEMU n'est pas installé (paquet qemu) : les machines se créent et se règlent, mais ne démarrent pas."));
+	long last_poll = now_ms (), last_scan = last_poll;
+	for (;;)
+	{
+		long t = ui_event (250);
+		if (t == WEV_CLOSE)
+			break;
+		int act = A_NONE;
+		if (t == WEV_MENU)
+			act = (int) ui_ev_field (&ui, EV_CODE);
+		else if (t > 0)
+		{
+			bool press = t == WEV_KEY && ui_ev_field (&ui, EV_KIND) != 0;
+			long code = 0, taken = 0;
+			long w = uikit_w_event (&code, &taken);
+			if (w == g_list && code == UN_CHANGE)
+			{
+				long d = -1, row = ui_w_get_value (g_list);
+				if (row >= 0) uikit_list_get (g_list, row, &d);
+				if (d >= 0 && d < g_nvm) scpy (g_sel, g_vm[d]->dir, sizeof g_sel);
+				refresh_actions ();
+			}
+			else if (w == g_list && code == UN_ACTIVATE)
+				act = running (selected ()) ? A_CONNECT : A_SETTINGS;
+			else if (w == g_list && code == UN_CONTEXT)
+			{
+				long d = -1, row = ui_w_get_value (g_list);
+				if (row >= 0) uikit_list_get (g_list, row, &d);
+				if (d >= 0 && d < g_nvm) scpy (g_sel, g_vm[d]->dir, sizeof g_sel);
+				refresh_actions ();
+				ui_view_flush ();
+				context_menu ();
+			}
+			else if (code == UN_ACTIVATE && w == g_tNew) act = A_NEW;
+			else if (code == UN_ACTIVATE && w == g_tConnect) act = A_CONNECT;
+			else if (code == UN_ACTIVATE && w == g_tStart) act = A_START;
+			else if (code == UN_ACTIVATE && w == g_tPause) act = A_PAUSE;
+			else if (code == UN_ACTIVATE && w == g_tStop) act = A_STOP;
+			else if (code == UN_ACTIVATE && w == g_tOff) act = A_OFF;
+			else if (code == UN_ACTIVATE && w == g_tSettings) act = A_SETTINGS;
+			else if (press && !taken)
+			{
+				long id = ui_menu_key (0);
+				if (id >= 0) act = (int) id;
+				else if (ui_ev_field (&ui, EV_CODE) == KEY_DELETE) act = A_DELETE;
+			}
+		}
+		else
+			ui_w_idle ();
+		if (g_pending != A_NONE)
+		{
+			act = g_pending;
+			g_pending = A_NONE;
+		}
+		bool dirty = false;
+		if (act != A_NONE)
+		{
+			do_action (act);
+			dirty = true;
+		}
+		long n = now_ms ();
+		if (n - last_scan >= 5000)
+		{
+			scan_vms ();
+			last_scan = n;
+			dirty = true;
+		}
+		if (dirty || n - last_poll >= 1000)
+		{
+			poll_vms ();
+			last_poll = n;
+			refresh_all ();
+		}
+		if (g_crashed)
+		{
+			Vm *v = g_crashed;
+			g_crashed = 0;
+			char log[VM_PATH_MAX + 16], tail[1200], msg[1600];
+			snprintf (log, sizeof log, "%s/%s", v->dir, VM_LOG);
+			vm_tail (log, tail, sizeof tail, 8);
+			snprintf (msg, sizeof msg, TR ("QEMU s'est arrêté juste après le démarrage de « %s ». La fin de son journal (%s) :\n\n%s"), v->c.name, log, tail);
+			ui_message ((long) TR ("Machines virtuelles"), (long) msg, UM_OK);
+		}
+		ui_view_flush ();
+	}
+	for (int i = 0; i < g_nvm; i++)
+		qmp_close (&g_vm[i]->q);		// (les machines continuent : l'app rouverte les retrouve)
+	return 0;
+}

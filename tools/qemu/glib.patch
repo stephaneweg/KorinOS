@@ -1,0 +1,27 @@
+diff --git a/meson.build b/meson.build
+index 8f3f686..9760e7c 100644
+--- a/meson.build
++++ b/meson.build
+@@ -2690,9 +2690,12 @@ subdir('glib')
+ subdir('gobject')
+ subdir('gthread')
+ subdir('gmodule')
++# Korin OS (tools/qemu/glib.patch du depot de Korin) : libglib seule pour QEMU ; ni gio ni girepository
++if host_system != 'korin'
+ subdir('gio')
+ subdir('girepository')
+ subdir('fuzzing')
++endif
+ if get_option('tests')
+   subdir('tests')
+ endif
+@@ -2735,7 +2738,9 @@ endif
+ rst2html5 = find_program('rst2html5', 'rst2html5.py', required: get_option('documentation'))
+ 
+ gnome = import('gnome')
++if host_system != 'korin'
+ subdir('docs/reference')
++endif
+ 
+ summary({
+   'host cpu' : host_machine.cpu_family(),

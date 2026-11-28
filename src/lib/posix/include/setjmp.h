@@ -24,11 +24,13 @@ typedef _JBTYPE sigjmp_buf[_JBLEN + 1 + ((sizeof (_JBTYPE) + sizeof (sigset_t) -
 #define _SAVEMASK	_JBLEN
 #define _SIGMASK	(_JBLEN + 1)
 
+/* (savemask nul : pas d'appel au noyau ; QEMU en fait un a chaque entree dans le processeur virtuel et a
+ * chaque changement de coroutine, 28/11/2026) */
 #define sigsetjmp(env, savemask) \
 	__extension__ ({ \
 		sigjmp_buf *__sjb = &(env); \
 		((*__sjb)[_SAVEMASK] = (savemask), \
-		 sigprocmask (SIG_SETMASK, 0, (sigset_t *) ((*__sjb) + _SIGMASK)), \
+		 ((*__sjb)[_SAVEMASK] ? sigprocmask (SIG_SETMASK, 0, (sigset_t *) ((*__sjb) + _SIGMASK)) : 0), \
 		 setjmp (*__sjb)); \
 	})
 

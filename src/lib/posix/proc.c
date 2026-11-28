@@ -85,6 +85,32 @@ int setpgid (pid_t a, pid_t b)
 }
 pid_t setsid (void) { return (pid_t) POSIX_SYS (__armpi_sys2 (SYS_SETPGID, -1, 0)); }
 
+/* daemon : le fils continue seul (session a lui, entrees-sorties sur /dev/null) ; QEMU (-daemonize, 28/11/2026) */
+int daemon (int nochdir, int noclose)
+{
+	pid_t p = fork ();
+	if (p < 0)
+		return -1;
+	if (p > 0)
+		_exit (0);
+	setsid ();
+	if (!nochdir)
+		chdir ("/");
+	if (!noclose)
+	{
+		int fd = open ("/dev/null", O_RDWR);
+		if (fd >= 0)
+		{
+			dup2 (fd, 0);
+			dup2 (fd, 1);
+			dup2 (fd, 2);
+			if (fd > 2)
+				close (fd);
+		}
+	}
+	return 0;
+}
+
 /* ---- les fils ---- */
 #define MAX_CHILDREN	64
 static int s_children[MAX_CHILDREN];

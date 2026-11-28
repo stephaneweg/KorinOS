@@ -12,3 +12,4 @@
 /devtools/rust/bin
 /devtools/bin
 /apps/godot.app/templates
+/apps/qemu/bin

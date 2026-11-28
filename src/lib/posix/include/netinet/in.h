@@ -83,6 +83,24 @@ extern const struct in6_addr in6addr_loopback;
 #define INADDR_BROADCAST	((in_addr_t) 0xFFFFFFFF)
 #define INADDR_NONE		((in_addr_t) 0xFFFFFFFF)
 #define INADDR_LOOPBACK		((in_addr_t) 0x7F000001)	/* host byte order */
+/* les classes d'adresses (comme la glibc, ordre de l'hote) : libslirp de QEMU (28/11/2026) */
+#define IN_CLASSA(a)		((((in_addr_t) (a)) & 0x80000000) == 0)
+#define IN_CLASSA_NET		0xff000000
+#define IN_CLASSA_NSHIFT	24
+#define IN_CLASSA_HOST		(0xffffffff & ~IN_CLASSA_NET)
+#define IN_CLASSA_MAX		128
+#define IN_CLASSB(a)		((((in_addr_t) (a)) & 0xc0000000) == 0x80000000)
+#define IN_CLASSB_NET		0xffff0000
+#define IN_CLASSB_NSHIFT	16
+#define IN_CLASSB_HOST		(0xffffffff & ~IN_CLASSB_NET)
+#define IN_CLASSB_MAX		65536
+#define IN_CLASSC(a)		((((in_addr_t) (a)) & 0xe0000000) == 0xc0000000)
+#define IN_CLASSC_NET		0xffffff00
+#define IN_CLASSC_NSHIFT	8
+#define IN_CLASSC_HOST		(0xffffffff & ~IN_CLASSC_NET)
+#define IN_CLASSD(a)		((((in_addr_t) (a)) & 0xf0000000) == 0xe0000000)
+#define IN_MULTICAST(a)		IN_CLASSD (a)
+#define IN_LOOPBACKNET		127
 
 #define INET_ADDRSTRLEN		16
 #define INET6_ADDRSTRLEN	46

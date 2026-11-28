@@ -2952,6 +2952,22 @@ static void on_alt (int s, siginfo_t *si, void *uc)
 #endif
 }
 
+#if defined(__x86_64__)
+/* makecontext et swapcontext (ucontext.c, le PC : les coroutines de QEMU) : une pile a soi, aller et
+ * retour, puis la fin de la fonction reprend uc_link */
+static ucontext_t s_uc_main, s_uc_co;
+static volatile int s_uc_step;
+static char s_uc_stack[65536] __attribute__ ((aligned (16)));
+
+static void uc_func (int a, int b)
+{
+	char here;
+	s_uc_step = (a == 7 && b == -3 && &here >= s_uc_stack && &here < s_uc_stack + sizeof s_uc_stack) ? 1 : -1;
+	swapcontext (&s_uc_co, &s_uc_main);
+	s_uc_step = s_uc_step == 1 ? 2 : -2;
+}
+#endif
+
 static void on_thread (int s)
 {
 	(void) s;
@@ -3713,6 +3729,27 @@ static void group_signal (void)
 	CHECK ("pthread_kill (SIGRTMIN)", pthread_kill (t, SIGRTMIN) == 0, "");
 	pthread_join (t, 0);
 	CHECK ("SIGRTMIN delivered", s_rt == SIGRTMIN, "%d", s_rt);
+
+#if defined(__x86_64__)
+	s_uc_step = 0;
+	CHECK ("getcontext", getcontext (&s_uc_co) == 0, "%d", errno);
+	s_uc_co.uc_stack.ss_sp = s_uc_stack;
+	s_uc_co.uc_stack.ss_size = sizeof s_uc_stack;
+	s_uc_co.uc_link = &s_uc_main;
+	makecontext (&s_uc_co, (void (*) (void)) uc_func, 2, 7, -3);
+	int ucr = swapcontext (&s_uc_main, &s_uc_co);
+	CHECK ("makecontext + swapcontext: the function runs on its stack", ucr == 0 && s_uc_step == 1, "%d %d", ucr, s_uc_step);
+	ucr = swapcontext (&s_uc_main, &s_uc_co);
+	CHECK ("swapcontext back, then uc_link at the end", ucr == 0 && s_uc_step == 2, "%d %d", ucr, s_uc_step);
+	sigjmp_buf jb;
+	volatile int jumped = 0;
+	if (!sigsetjmp (jb, 0))
+	{
+		jumped = 1;
+		siglongjmp (jb, 1);
+	}
+	CHECK ("sigsetjmp (env, 0) / siglongjmp", jumped == 1, "%d", jumped);
+#endif
 
 	int q = membarrier (MEMBARRIER_CMD_QUERY, 0, 0);
 	CHECK ("membarrier query", q > 0 && (q & MEMBARRIER_CMD_PRIVATE_EXPEDITED), "%d", q);
