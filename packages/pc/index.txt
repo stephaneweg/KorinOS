@@ -1,11 +1,11 @@
 # index des paquets de Korin OS pour PC -- tools/pkg/mkrepo.py (docs/PAQUETS.md)
 [repo]
 name = korin-packages
-date = 2026-11-28 15:56
+date = 2026-11-28 22:38
 abi = 632
 packages = 117
 board = pc
-serial = 70
+serial = 71
 
 [avdemo]
 title = Avalonia
@@ -1085,18 +1085,18 @@ content = 8da376b40e0276219bd684e5d1b8e8969a185ff3ae58f85a70f4790de29006d6
 
 [gcemu]
 title = GameCube
-version = 1.0.5
+version = 1.0.6
 category = Émulateurs
 author = Korin OS
 summary = 
-size = 434298
-installed = 954552
-sha256 = 26386b7394ea7d64234fce09543354c7b4272d0c4563cbc96b8eb80402d36e98
-file = pkgs/gcemu-1.0.5.opk
+size = 437297
+installed = 958648
+sha256 = 472adb7f23a79eb496bc72344188305f0424162a1d765b6ef8abca5dbc9232ef
+file = pkgs/gcemu-1.0.6.opk
 needs = abi >= 626
 required = 0
 restart = 0
-content = d1483c3e326a506cf341c09b838783a3b742cb89f2d631624fce8d622234eb95
+content = 192a4e1e792944760ae340b6f125f0f99cea3c6d42057c52d1eefbf6639a3e44
 
 [gpiolab]
 title = GPIO Lab
