@@ -66,7 +66,7 @@ Deleting is final: Files has no trash (on Google Drive, what you delete goes to 
 3. Go to the destination folder, on the same volume or another one (a USB drive, a network share, Google Drive…).
 4. **Edit > Paste** (Ctrl+V), or **Paste** in the menu of a right-click on an empty spot.
 
-You can also **drag** an item out of the window, and **drop** files on Files (from another Files window, for example): they go into the folder you release them on, otherwise into the current folder. Dropping **copies**; hold **Shift** when releasing to **move** instead.
+You can also **drag** an item out of the window, and **drop** files on Files (from another Files window, for example): they go into the folder you release them on, otherwise into the current folder. Dropping **copies**; hold **Shift** when releasing to **move** instead. An entry dragged from the **Archiver** is **extracted** where you release it, with the same progress band as a copy.
 
 Moving on the same volume is instant. Otherwise Files copies, then (for **Cut**) deletes the original. Pasting into the original folder makes a copy named "name (copy)". If an item with the same name already exists, a message asks whether to **replace** it (a folder: put its contents into it), skip it (**No**) or stop everything (**Cancel**).
 

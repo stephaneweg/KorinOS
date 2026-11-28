@@ -66,7 +66,7 @@ La suppression est définitive : il n'y a pas de corbeille dans Fichiers (sur Go
 3. Allez dans le dossier de destination, sur le même volume ou un autre (une clé, un partage réseau, Google Drive…).
 4. **Édition > Coller** (Ctrl+V), ou **Coller** dans le menu d'un clic droit dans le vide.
 
-On peut aussi **faire glisser** un élément hors de la fenêtre, et **déposer** des fichiers sur Fichiers (depuis une autre fenêtre de Fichiers, par exemple) : ils vont dans le dossier sur lequel on les lâche, sinon dans le dossier courant. Déposer **copie** ; avec **Maj** tenue au moment de lâcher, les éléments sont **déplacés**.
+On peut aussi **faire glisser** un élément hors de la fenêtre, et **déposer** des fichiers sur Fichiers (depuis une autre fenêtre de Fichiers, par exemple) : ils vont dans le dossier sur lequel on les lâche, sinon dans le dossier courant. Déposer **copie** ; avec **Maj** tenue au moment de lâcher, les éléments sont **déplacés**. Une entrée glissée depuis l'**Archiveur** est **extraite** là où on la lâche, avec la même bande de progression qu'une copie.
 
 Déplacer sur un même volume est immédiat. Sinon, Fichiers copie, puis (pour **Couper**) efface l'original. Coller dans le dossier d'origine fait une copie nommée « nom (copie) ». Si un élément du même nom existe déjà, un message demande s'il faut le **remplacer** (un dossier : y mettre ce qu'il contient), le laisser (**Non**) ou tout arrêter (**Annuler**).
 

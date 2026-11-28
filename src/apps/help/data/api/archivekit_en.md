@@ -1,6 +1,6 @@
 # ArchiveKit: compression and archives
 
-**ArchiveKit** compresses and decompresses (deflate, zlib, gzip), computes CRC-32 and Adler-32 checksums, reads ZIP (ZIP64 included; stored, Deflate and LZMA methods), tar, tar.gz, gz and 7z archives, and writes ZIP, tar, tar.gz and gz. It works on the card as well as in memory: it is how Letters, Sheet and Slides open `.docx`, `.xlsx`, `.pptx`, `.odt`... files, which are ZIPs. The kit is written in C (it was in assembly), in `/lib/archivekit.so`; it uses AppKit for files. The **Archiver** app and the `arc` Terminal tool are built on it.
+**ArchiveKit** compresses and decompresses (deflate, zlib, gzip), computes CRC-32 and Adler-32 checksums, reads ZIP (ZIP64 included; stored, Deflate, Deflate64, BZip2 and LZMA methods), tar, tar.gz, gz and 7z archives, and writes ZIP, tar, tar.gz and gz. It works on the card as well as in memory: it is how Letters, Sheet and Slides open `.docx`, `.xlsx`, `.pptx`, `.odt`... files, which are ZIPs. The kit is written in C (it was in assembly), in `/lib/archivekit.so`; it uses AppKit for files. The **Archiver** app and the `arc` Terminal tool are built on it.
 
 A damaged file never crashes the kit: sizes and offsets are bounded by the source, each entry is checked against its CRC, and the function returns an error.
 
@@ -26,6 +26,7 @@ With `pibuild`, nothing to add to the link; with plain `gcc`, add `-larchivekit`
 | `AR_E_METHOD` | -38 | unknown method (Deflate64, bzip2, LZMA) |
 | `AR_E_CORRUPT` | -74 | damaged or truncated data |
 | `AR_E_CRC` | -84 | wrong checksum |
+| `AR_E_CANCEL` | -125 | stopped by the `ar_progress` function (kit 37) |
 | `AR_E_FORMAT` | -95 | not a known format |
 | `E_NOENT` | -2 | (from AppKit) file or entry missing |
 
@@ -83,7 +84,7 @@ The format is recognised from the first bytes: ZIP (with or without data in fron
 | `ar_extract_all` | archive, folder | files written; names climbing up through `..` are skipped |
 | `ar_test` | archive, index | 0: the entry reads and its checksum is right |
 
-The `ar_entry` record (`long info[8]`, `ARE_*` constants in bytes): `info[0]` name (pointer), `info[1]` original size, `info[2]` size in the archive, `info[3]` date (UTC seconds since 1970, 0: none), `info[4]` 1 for a folder, `info[5]` method (0 stored, 8 deflate, 14 LZMA; 7z: the 7z method identifier, `0x21` LZMA2, `0x30101` LZMA, `0x30401` PPMd), `info[6]` announced CRC-32, `info[7]` flags (`ARF_ENCRYPTED`).
+The `ar_entry` record (`long info[8]`, `ARE_*` constants in bytes): `info[0]` name (pointer), `info[1]` original size, `info[2]` size in the archive, `info[3]` date (UTC seconds since 1970, 0: none), `info[4]` 1 for a folder, `info[5]` method (0 stored, 8 deflate, 9 deflate64, 12 bzip2, 14 LZMA; 7z: the 7z method identifier, `0x21` LZMA2, `0x30101` LZMA, `0x30401` PPMd), `info[6]` announced CRC-32, `info[7]` flags (`ARF_ENCRYPTED`).
 
 ## Creating an archive
 
@@ -107,6 +108,7 @@ At level 0, an entry is stored as is: this is how the `mimetype` of an ODF docum
 |---|---|---|
 | `ar_formats` | array of `ARFI_SIZE` (128) bytes per format (0: count), slots | number of formats |
 | `ar_format_name` | `AR_FMT_*` | "ZIP", "TAR", "TAR.GZ", "GZIP", "7Z", 0 if unknown |
+| `ar_progress` | archive, function (0: none), context | 0; the function `long f (long context, long bytes)` is called after each chunk written by `ar_extract`, `ar_load`, `ar_test` (bytes: those of the current entry); a non-zero result stops the entry (`AR_E_CANCEL`, the file of `ar_extract` removed). Kit 37 and later: check `armpi_kit_version (armpi_kit_open ("archivekit", 1)) >= 37` |
 | `ar_strerror` | negative error | text (in French) |
 
 An `ar_formats` record: identifier (`ARFI_ID`, `long`), readable (`ARFI_READ`), writable (`ARFI_WRITE`), name (`ARFI_NAME`, 16 bytes), extensions separated by a space (`ARFI_EXT`, 88 bytes, "zip docx xlsx..."). 7z is readable (`ARFI_READ` = 1) but not writable (`ARFI_WRITE` = 0; `ar_create` returns `AR_E_INVAL`).
@@ -296,7 +298,7 @@ int main (void)
 - **Dates**: a ZIP date has no time zone; it is read as UTC.
 - **No encryption**: an encrypted entry is listed, but reading it returns `AR_E_CRYPT`.
 - **ZIP64 is read, not written**: beyond 4 GiB per entry, `AR_E_FBIG`.
-- **7z is read only**, by the LZMA SDK decoder (public domain): copy, LZMA, LZMA2, PPMd, with the BCJ, BCJ2, ARM, ARMT, ARM64, PPC, SPARC, IA64, RISC-V and Delta filters. AES (password-protected archives): `AR_E_CRYPT`, at opening if the names themselves are encrypted; BZip2, Deflate, Zstd: `AR_E_METHOD` when read (the list stays readable).
+- **7z is read only**, by the LZMA SDK decoder (public domain): copy, LZMA, LZMA2, PPMd, Deflate, Deflate64, BZip2, with the BCJ, BCJ2, ARM, ARMT, ARM64, PPC, SPARC, IA64, RISC-V and Delta filters. AES (password-protected archives): `AR_E_CRYPT`, at opening if the names themselves are encrypted; Zstd, Brotli: `AR_E_METHOD` when read (the list stays readable).
 - **A solid 7z archive** compresses several files in one piece: to read a file, the kit decodes from the start of its block. Read in order (`ar_extract_all`), the files of a block cost a single decoding; in reverse order, each one restarts the block. Memory: the archive's dictionary (no more than the block), and the whole block for BCJ2. The `ARE_PACKED` of a file in a block is its share of the block's packed size.
 
 ## See also

@@ -259,9 +259,13 @@ par le décodeur du LZMA SDK (domaine public, `src/kits/archivekit/lzma/`, repri
 `vendor` de `kit.conf`), les blocs sont décodés en flux par morceaux de 256 Ko ; un fichier d'un bloc solide se lit
 en décodant le bloc depuis son début, l'état reste ouvert pour le fichier suivant. Copie, LZMA, LZMA2, PPMd, filtres
 BCJ, ARM, ARMT, ARM64, PPC, SPARC, IA64, RISC-V, Delta ; BCJ2 par le SDK, le bloc entier en mémoire ; AES : `AR_E_CRYPT`,
-BZip2, Deflate, Zstd : `AR_E_METHOD`. `ARE_METHOD` d'une entrée 7z : l'identifiant de méthode du 7z.
+Deflate (l'inflate du kit), Deflate64 et BZip2 (`ar_more.c`, décodés en entier puis filtrés) ; Zstd, Brotli :
+`AR_E_METHOD`. `ARE_METHOD` d'une entrée 7z : l'identifiant de méthode du 7z.
 Le même décodeur LZMA lit les ZIP de méthode 14 (7-Zip `-tzip -mm=LZMA`, `zipfile.ZIP_LZMA` de Python ; `zip_lzma`, `ar_7z.c`) ;
-Deflate64, BZip2, PPMd, XZ, Zstd d'un ZIP : `AR_E_METHOD`.
+Deflate64 (9) et BZip2 (12) d'un ZIP : `ar_more.c`, décodeurs écrits ici, en flux ; PPMd, XZ, Zstd : `AR_E_METHOD`.
+`ar_progress` (version 37) : une fonction de l'appelant suit chaque morceau écrit (puits `SKK_PROG` qui enveloppe le
+vrai) et peut arrêter l'entrée (`AR_E_CANCEL`, -125) ; le kit en assembleur la garde sans effet. Glisser-déposer :
+l'Archiveur glisse `UDT_ARCHIVE` (l'archive, puis le nom de l'entrée), Fichiers l'extrait dans son thread de copie.
 
 **Sommes et bloc de mémoire** (enveloppe `AR_RAW` 0, `AR_ZLIB` 1, `AR_GZIP` 2 ; `AR_AUTO` 3 en
 lecture ; niveau 0..9, -1 : 6) :
