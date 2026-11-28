@@ -116,18 +116,58 @@ __attribute__((unused)) static void hmac(const u8 *key, u64 klen, const u8 *m1, 
 	sha_end(&s, out);
 }
 
-/* PBKDF2-HMAC-SHA-256, un bloc de 32 octets */
+/* les tours des empreintes neuves (N12, 28/11/2026 : 20 000 avant ; 600 000, la recommandation de l'OWASP pour
+ * PBKDF2-HMAC-SHA-256). Une empreinte garde son nombre de tours (« pbkdf2-sha256$<tours>$... ») : les anciennes
+ * restent bonnes, authd les récrit à ce nombre à la première connexion réussie */
+#define PWHASH_ITER 600000
+
+/* PBKDF2-HMAC-SHA-256, un bloc de 32 octets. Les états de la clé (ipad, opad) sont calculés une fois : chaque tour
+ * ne fait plus que deux compressions (le message de 32 octets et son remplissage tiennent dans un bloc), au lieu de
+ * quatre (le résultat est le même que hmac () tour à tour) */
 __attribute__((unused)) static void pbkdf2(const char *pw, const u8 *salt, u64 slen, u32 iter, u8 out[32])
 {
-	u8 u[32], blk[4] = {0, 0, 0, 1};
+	u8 u[32], blk[4] = {0, 0, 0, 1}, k[64], pad[64], b[64];
 	u64 plen = (u64)str_len(pw);
+	struct sha s, si, so;
 	hmac((const u8 *)pw, plen, salt, slen, blk, 4, u);
 	memcpy(out, u, 32);
+	memset(k, 0, 64);
+	if (plen > 64) {
+		sha_init(&s);
+		sha_add(&s, pw, plen);
+		sha_end(&s, k);
+	} else
+		memcpy(k, pw, plen);
+	for (int i = 0; i < 64; i++)
+		pad[i] = k[i] ^ 0x36;
+	sha_init(&si);
+	sha_block(&si, pad);
+	for (int i = 0; i < 64; i++)
+		pad[i] = k[i] ^ 0x5c;
+	sha_init(&so);
+	sha_block(&so, pad);
+	/* un bloc : 32 octets, 0x80, des zéros, la longueur en bits (64 + 32 octets, la clé comprise) */
+	memset(b, 0, 64);
+	b[32] = 0x80;
+	b[62] = (u8)((96 * 8) >> 8);
+	b[63] = (u8)(96 * 8);
 	for (u32 i = 1; i < iter; i++) {
-		hmac((const u8 *)pw, plen, u, 32, 0, 0, u);
+		memcpy(b, u, 32);
+		s = si;
+		sha_block(&s, b);
+		for (int j = 0; j < 8; j++)
+			b[4 * j] = (u8)(s.h[j] >> 24), b[4 * j + 1] = (u8)(s.h[j] >> 16), b[4 * j + 2] = (u8)(s.h[j] >> 8),
+			b[4 * j + 3] = (u8)s.h[j];
+		s = so;
+		sha_block(&s, b);
+		for (int j = 0; j < 8; j++)
+			u[4 * j] = (u8)(s.h[j] >> 24), u[4 * j + 1] = (u8)(s.h[j] >> 16), u[4 * j + 2] = (u8)(s.h[j] >> 8),
+			u[4 * j + 3] = (u8)s.h[j];
 		for (int j = 0; j < 32; j++)
 			out[j] ^= u[j];
 	}
+	memset(k, 0, 64);
+	memset(pad, 0, 64);
 }
 
 #endif

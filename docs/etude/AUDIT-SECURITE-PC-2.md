@@ -483,3 +483,15 @@ Comptes par gravité : **1 critique, 4 hautes, 6 moyennes, 8 basses** (19 consta
 * **N1, fermé (28/11/2026)** : vfs applique ses règles par défaut (`access = enforce` sans clé ; `access = log` pour le
   journal seul) : E73 (quatre journaux du ZBook sans refus en usage normal) et E74 faits
   ([DURCISSEMENT-N3-N5.md](DURCISSEMENT-N3-N5.md) §11).
+* **N12, corrigé (28/11/2026)** : les empreintes neuves ont 600 000 tours (`PWHASH_ITER`, `src/svc/authd/pwhash.h` :
+  authd, l'installateur, osinstall) ; une empreinte d'avant reste bonne (son nombre de tours est dans la ligne) et
+  authd la récrit à 600 000 à la première vérification réussie ; `AUTH_SALT` donne le même nombre pour un compte qui
+  n'existe pas. PBKDF2 calcule une fois les états de la clé (2 compressions par tour au lieu de 4 : 0,4 s, mêmes
+  empreintes que l'ancien code et que la RFC 7914). Essayé sous QEMU (connexion avec une empreinte à 20 000 tours,
+  récrite, puis sudo).
+* **N13, en partie** : authd écrit `/etc/shadow.new` (un secret de vfs) puis le renomme en `shadow.ini` : une coupure
+  ne laisse plus un fichier vide. Les autres chemins « ouverts en cas d'échec » : à revoir.
+* **N19, en partie** : pkg refuse une redirection de https vers http, et arrête la réception à la taille de l'archive
+  dans l'index signé (16 Mo pour l'index et sa signature, qui n'en ont pas). Reste la date d'expiration signée de
+  l'index (un intermédiaire peut encore rejouer le dernier index, sans pouvoir revenir en arrière : K2) : à décider,
+  un index expiré gèle aussi les mises à jour si rien n'est publié pendant longtemps.

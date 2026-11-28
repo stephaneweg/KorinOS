@@ -1078,11 +1078,11 @@ static void empreinte (const char *pw, char *o, size_t cap)
 	if (!pw[0]) { o[0] = 0; return; }
 	u8 salt[16], h[32];
 	sysc (SYS_GETRANDOM_, (long) salt, 16);
-	pbkdf2 (pw, salt, 16, 20000, h);
+	pbkdf2 (pw, salt, 16, PWHASH_ITER, h);
 	char sh[33], hh[65];
 	for (int i = 0; i < 16; i++) snprintf (sh + 2 * i, 3, "%02x", salt[i]);
 	for (int i = 0; i < 32; i++) snprintf (hh + 2 * i, 3, "%02x", h[i]);
-	snprintf (o, cap, "pbkdf2-sha256$20000$%s$%s", sh, hh);
+	snprintf (o, cap, "pbkdf2-sha256$%d$%s$%s", PWHASH_ITER, sh, hh);
 }
 
 // ---- 7 Résumé --------------------------------------------------------------------------------------------------------
