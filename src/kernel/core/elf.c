@@ -70,8 +70,10 @@ int elf_load(struct vm_space *vm, struct mm *mm, const void *image, uint64_t siz
 					return r;
 				}
 				mm_count_owned(mm, 1);
-			} else
+			} else {
 				vm_map_page(vm, va, phys, VM_W | VM_X); /* page de deux segments : droits réunis */
+				mm_note_wx(mm, va); /* (W^X, journal : noté au nom du programme lancé, spawn_common) */
+			}
 			uint64_t lo = va > ph->vaddr ? va : ph->vaddr;
 			uint64_t hi = va + PAGE_SIZE;
 			if (hi > ph->vaddr + ph->filesz)

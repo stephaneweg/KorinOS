@@ -509,3 +509,25 @@ Fait sans que le noyau connaisse le bus (remarque de l'utilisateur : le noyau re
 Reste de l'étape 3 : les tampons des clients que les pilotes reçoivent en DMA (`BUF_INFO`, `SVC_MAP_CALLER`) et le GPU
 (affichage, maître du bus jamais coupé) ; W^X ; la fenêtre des tampons à adresse tirée ; le matériel accordé appareil
 par appareil (pcid le déclarant au noyau).
+
+---
+
+## 9. Étape 3 : W^X, en journal (28/11/2026)
+
+Le noyau note, sans rien refuser, une demande de page à la fois inscriptible et exécutable, une fois par process et par
+sorte de demande (« w^x : <programme> (pid, uid) : VM_MAP | VM_PROTECT | SHM_MAP | deux segments du programme sur une
+page, <adresse> (<taille>) inscriptible et exécutable ») : `mm.c` (`wx_note`), `elf.c` (la page de deux segments, notée
+au nom du programme lancé : `mm_note_wx`, puis `spawn_common` ou exec).
+
+Premiers relevés sous QEMU :
+
+* **Jet** : ses **trois** process réservent 16 Mo RWX pour le JIT de JavaScriptCore (`VM_MAP`) : l'interface, le
+  process web (dans le bac) et le process réseau. Seul le process web exécute du JavaScript : au refus, couper le JIT de
+  l'interface et du process réseau (`JSC_useJIT=false` pour eux seuls), et ne permettre RWX qu'au process web.
+* **.NET** (`dotnet-skia`) : `VM_PROTECT` RWX d'une page (son W^X est coupé dans le port :
+  `DOTNET_EnableWriteXorExecute=0`) ; le réactiver demande que le noyau projette deux fois un objet partagé avec des
+  droits différents (double projection).
+* Rien d'autre sur le bureau (Elegant, Terminal, services, apps de la session).
+
+Suite : le journal du ZBook (émulateurs, Python/ctypes, rg, QBasic, l'hôte Linux, dlopen), puis le refus avec une liste
+d'exceptions protégée (comme `wxneeded` d'OpenBSD ou l'autorisation `allow-jit` de macOS).

@@ -57,6 +57,7 @@ struct mm {
 	/* ASLR (étape 1 de docs/etude/DURCISSEMENT-N3-N5.md) : tirés à la création (un process lancé, exec), recopiés
 	 * par fork : le début des recherches dans l'arène, et le décalage des kits (kits.c) */
 	uint64_t arena_off, kit_off;
+	uint64_t wx_elf; /* (W^X, journal) une page de deux segments W et X du programme (elf.c), noté par spawn_common */
 };
 
 #define BUF_GRANTS 16
@@ -96,6 +97,20 @@ static struct process *cur_proc(void)
 static int vm_prot(uint32_t prot)
 {
 	return (prot & PROT_WRITE ? VM_W : 0) | (prot & PROT_EXEC ? VM_X : 0);
+}
+
+void mm_note_wx(struct mm *mm, uint64_t va)
+{
+	if (mm && !mm->wx_elf)
+		mm->wx_elf = va ? va : 1;
+}
+
+uint64_t mm_take_wx(struct mm *mm)
+{
+	uint64_t v = mm ? mm->wx_elf : 0;
+	if (mm)
+		mm->wx_elf = 0;
+	return v;
 }
 
 uint64_t mm_kit_off(struct mm *mm)
@@ -590,6 +605,20 @@ static uint64_t find_gap(struct mm *mm, uint64_t hint, uint64_t len)
 	return a ? a : gap_in(mm, VM_HIGH_BASE, VM_HIGH_END, len);
 }
 
+/* W^X, en journal (étape 3 de docs/etude/DURCISSEMENT-N3-N5.md) : une page à la fois inscriptible et exécutable (prot 6
+ * ou 7 : le code qu'on y écrit s'exécute) est notée, une fois par process et par sorte de demande ; rien n'est refusé
+ * (le journal dit d'abord qui en a besoin : les JIT, puis le refus avec une liste d'exceptions) */
+enum { WX_VM_MAP = 1, WX_VM_PROTECT = 2, WX_SHM_MAP = 4, WX_ELF = 8 };
+void wx_note(struct process *p, int kind, uint64_t addr, uint64_t len)
+{
+	if (!p || (p->wx_seen & kind))
+		return;
+	p->wx_seen |= (uint8_t)kind;
+	kprintf("w^x : %s (pid %d, uid %d) : %s, %lx (%lu Ko) inscriptible et exécutable\n", p->name, p->pid, p->uid,
+		kind == WX_VM_MAP ? "VM_MAP" : kind == WX_VM_PROTECT ? "VM_PROTECT" : kind == WX_SHM_MAP ? "SHM_MAP" :
+		"deux segments du programme sur une page", addr, len >> 10);
+}
+
 int64_t sys_vm_map(uint64_t addr, uint64_t size, uint64_t prot, uint64_t flags)
 {
 	struct process *p = cur_proc();
@@ -597,6 +626,8 @@ int64_t sys_vm_map(uint64_t addr, uint64_t size, uint64_t prot, uint64_t flags)
 	if (!mm || size == 0 || (prot & ~7ULL))
 		return E_INVAL;
 	uint64_t len = ALIGN_UP(size, PAGE_SIZE);
+	if ((prot & 6) == 6)
+		wx_note(p, WX_VM_MAP, addr, len);
 	int fixed = (flags & (VM_FIXED | VM_FIXED_NOREPLACE)) != 0;
 	if (fixed && ((addr & (PAGE_SIZE - 1)) || !in_fixed(mm, addr, len)))
 		return E_INVAL;
@@ -679,6 +710,8 @@ int64_t sys_vm_protect(uint64_t addr, uint64_t size, uint64_t prot)
 	uint64_t len = ALIGN_UP(size, PAGE_SIZE);
 	if (!mm || (addr & (PAGE_SIZE - 1)) || (prot & ~7ULL) || len == 0)
 		return E_INVAL;
+	if ((prot & 6) == 6)
+		wx_note(p, WX_VM_PROTECT, addr, len);
 	int64_t ret = 0;
 	int shoot = 0;
 	struct freelist fl = {0};
@@ -1323,6 +1356,8 @@ int64_t mm_map_shared(struct ipc_obj *obj, uint64_t addr, uint64_t size, uint64_
 	if (!mm || size == 0 || (prot & ~7ULL) || (off & (PAGE_SIZE - 1)))
 		return E_INVAL;
 	uint64_t len = ALIGN_UP(size, PAGE_SIZE);
+	if ((prot & 6) == 6)
+		wx_note(p, WX_SHM_MAP, addr, len);
 	int fixed = (flags & (VM_FIXED | VM_FIXED_NOREPLACE)) != 0;
 	if (fixed && ((addr & (PAGE_SIZE - 1)) || !in_fixed(mm, addr, len)))
 		return E_INVAL;
