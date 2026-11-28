@@ -9,6 +9,7 @@
 #include <korin/ipc.h>
 #include <korin/lib.h>
 #include <korin/mm.h>
+#include <korin/nvmm.h>
 #include <korin/proc.h>
 #include <korin/sched.h>
 #include <korin/signal.h>
@@ -231,6 +232,8 @@ static int64_t dispatch(uint64_t nr, const uint64_t a[6])
 	case SYS_SETITIMER: return sys_setitimer(a[0], (int64_t)a[1], (int64_t)a[2], a[3]);
 	case SYS_FORK: return sys_fork();
 	case SYS_EXEC: return sys_exec(a[0], a[1], a[2]);
+	/* hyperviseur (PC, option hv : src/kernel/arch/x86_64/nvmm) */
+	case SYS_HV: return sys_hv(a[0], a[1], a[2]);
 	}
 	return E_NOSYS;
 }

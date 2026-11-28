@@ -82,6 +82,14 @@ for f in $C; do
 	$CC $CFLAGS -c "$f" -o "$o"
 	OBJS="$OBJS $o"
 done
+# l'hyperviseur (NVMM, en grande partie de NetBSD : docs/etude/HYPERVISEUR.md) ; éteint sans l'option hv de boot.cfg
+NV=src/kernel/arch/x86_64/nvmm
+for f in nvmm.c nvmm_x86.c nvmm_x86_svm.c nvmm_x86_vmx.c nvmm_x86_asm.c; do
+	o="$OBJ/$(basename "$f" .c).o"
+	$CC $CFLAGS -I$NV/include -I$NV/abi -I$NV -Wno-unused-parameter -Wno-sign-compare -Wno-missing-field-initializers \
+		-c "$NV/$f" -o "$o"
+	OBJS="$OBJS $o"
+done
 
 # trampoline des autres cœurs : binaire plat, mis en objet (symboles
 # _binary_smp_trampoline_bin_start / _end)
@@ -111,7 +119,9 @@ UCFLAGS="-std=gnu11 -O2 -ffreestanding -nostdlib -static -fno-pie -no-pie -fno-s
 $CC $UCFLAGS -fno-tree-loop-distribute-patterns -c src/kernel/arch/pc/initrd/lib/mem.c -o "$OBJ/initrd_mem.o"
 for f in src/kernel/arch/pc/initrd/*.c; do
 	n=$(basename "$f" .c)
-	$CC $UCFLAGS "$f" "$OBJ/initrd_mem.o" -o "$INITRD/$n"
+	X="" # (hvtest : les structures de l'hyperviseur, src/kernel/arch/x86_64/nvmm/abi)
+	[ "$n" = hvtest ] && X="-Isrc/lib/nvmm -I$NV/abi"
+	$CC $UCFLAGS $X "$f" "$OBJ/initrd_mem.o" -o "$INITRD/$n"
 	NAMES="$NAMES $n"
 done
 # kits écrits en C, communs au Pi et au PC (tools/kits/build_c.sh)

@@ -2,6 +2,7 @@
  * Ordre : copie du bloc de démarrage, GDT, cœur 0, IDT, tables de pages,
  * console GOP, pages physiques, ACPI, APIC, initrd, autres cœurs, puis init
  * (ou, avec l'option « monitor », le clavier PS/2 et le moniteur). */
+#include <korin/nvmm.h>
 #include <korin/arch.h>
 #include <korin/boot.h>
 #include <korin/console.h>
@@ -346,6 +347,7 @@ void kmain(uint64_t bootinfo_phys)
 	cpu_no_smep = cmdline_has("nosmep");      /* (SMEP, UMIP : cpu_protect ; retour en arrière) */
 	cpu_no_umip = cmdline_has("noumip");
 	cpu_no_smap = cmdline_has("nosmap");
+	nvmm_korin_boot(cmdline_has("hv")); /* (hyperviseur : seulement sur demande, src/kernel/arch/x86_64/nvmm) */
 	/* capacités de la table de vfs : hors d'elles, refusé (depuis pc 2026.11.127, journal du ZBook vu) ; « caps=log » : seulement
 	 * noté, comme avant */
 	caps_enforce = !cmdline_has("caps=log");

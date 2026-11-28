@@ -232,6 +232,9 @@ SYS_KLOG_FROM		= 0x98		; (position, tampon, max) -> octets du journal du noyau a
 					; octet rendu, les donnees suivent (max les compte) ; auditd (E56) ; PC seulement
 SYS_DMA_RELEASE		= 0x99		; (pid) -> 0 / E_SRCH : les pages DMA d'un pilote fini, mises de cote par le noyau, rendues :
 					; pcid, une fois le maitre du bus de ses fonctions coupe (sinon 10 s) ; PC (DEV_MAP)
+SYS_HV			= 0x9A		; (op, arguments, taille) -> 0 / E_* : l'hyperviseur (NVMM), PC seulement, eteint sans
+					; l'option hv de boot.cfg (E_NODEV) ; op 31 : etat (0 eteint, 1 SVM, 2 VMX, 3 sans
+					; materiel) ; docs/etude/HYPERVISEUR.md, src/kernel/arch/x86_64/nvmm (Pi : E_NOSYS)
 SPAWN_UID		= 2		; options de SPAWN_IMAGE / SPAWN_PRELOADED (params+16) : l'uid du fils dans
 					; les bits 32-63 ; appelant d'uid 0 seulement (E_PERM)
 SPAWN_SVC		= 4		; avec le bit 0 (droits) : seulement ceux d'un service (SVC_REGISTER, SVC_MAP_CALLER), noyau du PC

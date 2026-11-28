@@ -11,6 +11,7 @@
 #include <korin/kheap.h>
 #include <korin/lib.h>
 #include <korin/mm.h>
+#include <korin/nvmm.h>
 #include <korin/pmm.h>
 #include <korin/proc.h>
 #include <korin/sched.h>
@@ -303,6 +304,7 @@ void proc_finished(struct process *p)
 	image_proc_exit(p);
 	ws_proc_exit(p);
 	ipc_proc_exit(p);
+	nvmm_korin_proc_exit(p); /* ses machines virtuelles (PC) */
 	mm_destroy(p);
 	vm_destroy(p->vm);
 	p->vm = 0;
