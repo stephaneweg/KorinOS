@@ -532,6 +532,17 @@ Premiers relevés sous QEMU :
 Suite : le journal du ZBook (émulateurs, Python/ctypes, rg, QBasic, l'hôte Linux, dlopen), puis le refus avec une liste
 d'exceptions protégée (comme `wxneeded` d'OpenBSD ou l'autorisation `allow-jit` de macOS).
 
+**gcemu en W^X (28/11/2026)** : décision de l'utilisateur : garder le JIT des émulateurs, mais sans page RWX. Deux
+manières : les pages écrites puis passées en exécution (`mprotect`), ou une double projection (une vue RW, une vue RX
+des mêmes pages). gcemu prend la première : son JIT x86-64 n'écrit que sur le thread de la machine, qui seul exécute ce
+code, donc écrire et exécuter ne se recouvrent jamais. Le tampon de 32 Mo est alloué RW (`code_alloc`, `main.cpp`) puis
+passé RX ; `compile` ouvre en écriture la place d'un bloc (256 Ko depuis `a.p`), la referme avant de relier les sorties
+qui l'attendaient ; `linkTo` et `unlink` (appelé aussi pendant l'exécution, quand le jeu réécrit son code : `icbi`) ouvrent
+les 4 octets du saut qu'ils changent (`codeProtect`, `gc.h`). Essai : `tools/emu/gcwx_test.cpp` (une boucle, un appel,
+du code qui se modifie : mêmes résultats en W^X et en RWX, 43 `mprotect` pour 8 blocs ; sans bascule, faute de page),
+sur Linux et sur Korin (QEMU : aucune ligne « w^x », le NX du noyau arrête le process sans bascule). Le JIT AArch64 du
+Pi garde son tampon RWX. Si le coût des `mprotect` se voit (une zone qui traduit beaucoup), la double projection.
+
 ---
 
 ## 10. À étudier : restreindre chaque programme et ses interlocuteurs (28/11/2026)

@@ -31,8 +31,11 @@ typedef signed char s8; typedef short s16; typedef int s32; typedef long long s6
 enum { MEM1_SIZE = 24 * 1024 * 1024, LCACHE_SIZE = 16 * 1024, MEM1_GUARD = 64 * 1024 };	// (MEM1_GUARD: gc_mem.cpp)
 enum { CPU_HZ = 486000000, BUS_HZ = 162000000, TB_HZ = BUS_HZ / 4, CYC_PER_TB = CPU_HZ / TB_HZ };
 
-// The host's writable and executable memory, for the JIT's code (Onyx: kapi_code_alloc) -> 0 none.
+// The host's memory for the JIT's code (Onyx: kapi_code_alloc) -> 0 none. Writable and executable, unless the host
+// gives codeProtect too (W^X, Korin on the PC: 28/11/2026): then writable only, and the JIT (x86-64) turns a range
+// writable while it writes there, executable again before any of it runs (codeProtect (p, len, true / false)).
 extern void *(*codeAlloc) (u32 size);
+extern bool (*codeProtect) (void *p, u32 len, bool writable);
 struct Jit;
 
 static inline u32 bswap32 (u32 v) { return __builtin_bswap32 (v); }

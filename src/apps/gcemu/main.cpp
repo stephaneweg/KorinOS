@@ -14,6 +14,7 @@
 //   rien n'est jamais ecrit a cote du disque, SD1 est intouchable. Un <disque>.sav n'y est que lu, la premiere fois.
 //
 #include <new>
+#include <stdint.h>
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -74,11 +75,27 @@ static inline void relax () { for (int i = 0; i < 64; i++) __asm__ volatile ("pa
 static inline void relax () { for (int i = 0; i < 64; i++) __asm__ volatile ("yield"); }
 #endif
 
+// la mémoire du code du JIT. Sur le PC, W^X (28/11/2026) : écrite, jamais exécutable en même temps ; le JIT x86-64 la
+// passe en écriture le temps d'écrire un bloc ou un lien, puis en exécution (code_protect). Le JIT AArch64 du Pi
+// écrit encore dans un tampon RWX
+#if defined(__x86_64__)
+static void *code_alloc (unsigned n)
+{
+	void *p = mmap (0, n, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+	return p == MAP_FAILED ? 0 : p;
+}
+static bool code_protect (void *p, gc::u32 n, bool writable)
+{
+	uintptr_t a = (uintptr_t) p & ~(uintptr_t) 4095, e = ((uintptr_t) p + n + 4095) & ~(uintptr_t) 4095;
+	return mprotect ((void *) a, e - a, writable ? PROT_READ | PROT_WRITE : PROT_READ | PROT_EXEC) == 0;
+}
+#else
 static void *code_alloc (unsigned n)
 {
 	void *p = mmap (0, n, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
 	return p == MAP_FAILED ? 0 : p;
 }
+#endif
 static bool disc_read (void *, gc::u32 off, gc::u32 len, gc::u8 *dst)
 {
 	return !fseeko (g_disc, off, SEEK_SET) && fread (dst, 1, len, g_disc) == len;
@@ -188,6 +205,9 @@ static long load (void *, const unsigned char *, long n)
 		g_gxsDone = g_gxsCount;
 	}
 	gc::codeAlloc = code_alloc;
+#if defined(__x86_64__)
+	gc::codeProtect = code_protect;
+#endif
 	if (g_m->jitEnable ()) g_jit = g_m->jit;
 	if (!g_wantJit) g_m->jit = 0;
 	static bool traced;
