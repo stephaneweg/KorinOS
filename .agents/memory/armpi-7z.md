@@ -35,3 +35,16 @@ main et publier pour le PC.
   prend un 7z qui contient un ZIP rangé tel quel pour ce ZIP. Faits en chemin : PPMd du 7z à 5 octets de propriétés ou
   plus (py7zr en écrit 7 ; son PPMd a une marque de fin au milieu, 7-Zip échoue aussi) ; l'Archiveur 1.0.11 nomme les
   méthodes qu'il ne lit pas. Diagnostic chez l'utilisateur : `arc f` (le 7Z listé = nouveau kit), `hexdump -n 64`.
+* **28/11 soir** (demande de l'utilisateur) : **Deflate64 et BZip2** (ZIP 9, 12 ; 7z 0x40109, 0x40202 ; le 7z lit aussi
+  Deflate 0x40108) dans `ar_more.c`, décodeurs écrits ici, en flux (piège trouvé : les longueurs des distances de
+  Deflate64 se recopient à rebours, les zones se recouvrent). **`ar_progress`** (kit 37, abi 633) : puits `SKK_PROG`
+  qui enveloppe le vrai, `AR_E_CANCEL` -125 ; stub sans effet dans l'asm. **Archiveur** : bande de progression comme
+  Fichiers (pied de 64 px), glisser une entrée -> `UDT_ARCHIVE` (3, `ws_ext.inc` : l'archive puis le nom, « / » =
+  dossier, 464 octets au plus) ; **Fichiers** : `M_EXTRACT`, extrait dans son thread de copie (bande, Annuler,
+  conflits). Le dépôt Fichiers -> Archiveur (ajouter) existait déjà ; pas de dépôt sur une ligne de dossier de la
+  liste (UIKit n'a pas de test de ligne). Publiés : pc 2026.11.137, archiver 1.0.12, help 1.0.10.
+* **Essai du bureau dans le cloud sans tout construire** : arbre fait du paquet `pc` publié (+ apps publiées) et des
+  binaires changés, `korin.efi` et `kernel.elf` du paquet dans un `esp` à part, `mkkorindisk.py --esp --sysroot
+  --korin-mb 400`, `qemu_nvme.py --boot-disk` avec OVMF à shell (`setup.sh qemu`, 4 min) et une tablette USB
+  (`abs:`, `btn:`) ; `etc/session` de l'image lance les apps (chemin et argument). L'ordre d'ouverture des fenêtres
+  varie d'un démarrage à l'autre : capture de départ. **`PC_QUICK=1` ne reconstruit pas les kits** (build_c.sh avant).
