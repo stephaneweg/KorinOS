@@ -1,11 +1,11 @@
 # index des paquets de Korin OS pour PC -- tools/pkg/mkrepo.py (docs/PAQUETS.md)
 [repo]
 name = korin-packages
-date = 2026-11-28 23:10
+date = 2026-11-28 23:11
 abi = 633
 packages = 117
 board = pc
-serial = 72
+serial = 73
 
 [avdemo]
 title = Avalonia
@@ -770,18 +770,18 @@ content = c97b00ab2c25f2682008e94fa8663bac3106866f2e35911bed4362f463e49ea5
 
 [archiver]
 title = Archiveur
-version = 1.0.11
+version = 1.0.12
 category = Accessoires
 author = Korin OS
 summary = 
-size = 141551
-installed = 289518
-sha256 = 192fd4dc2f8457e8d69f60427edda8e7007e516df69ca91471183ea1bb0e6796
-file = pkgs/archiver-1.0.11.opk
+size = 143928
+installed = 294251
+sha256 = 77b3917b49693762e684e61fc5e0f1074299acdab6aee717248364d6b2957273
+file = pkgs/archiver-1.0.12.opk
 needs = abi >= 626
 required = 0
 restart = 0
-content = a151fd22d0d0269b0b8a747a19e8f6517f4f1b2620303ae03c0884b4cebb622a
+content = 4ca2b8595ccf9aa05ce50ef0b94b77fc43d4c44078ac9011f76b7cf670b11084
 
 [arkanoid]
 title = Arkanoid
