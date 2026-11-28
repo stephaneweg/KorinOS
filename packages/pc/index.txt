@@ -5,7 +5,7 @@ date = 2026-11-28 15:56
 abi = 632
 packages = 117
 board = pc
-serial = 69
+serial = 70
 
 [avdemo]
 title = Avalonia
@@ -1115,18 +1115,18 @@ content = dd8e885c6ca4e9fd1819b2bcb5d77d8be54416ea6f3b3101de2bad16dc89bd7e
 
 [help]
 title = Aide
-version = 1.0.8
+version = 1.0.9
 category = Système
 author = Korin OS
 summary = 
-size = 522729
-installed = 1071777
-sha256 = 9e792e40a299d14f729dd67c2034e014db1f0ca664ff46b6b1d73597553477ce
-file = pkgs/help-1.0.8.opk
+size = 522769
+installed = 1071867
+sha256 = a9a7bfe8789d80ced2b88ea8ee00b487a107ba17a69142f86b3817d8aaaa8f82
+file = pkgs/help-1.0.9.opk
 needs = abi >= 626
 required = 0
 restart = 0
-content = 8ebcbdc1b8d3835465c06ed1e4a3df4b47143068e4e814e1506f69414901d90b
+content = 918ff9dd3b3f65749fbef4dc4b184449b534f8d29da5e642e2904b8ba1c0c861
 
 [iconedit]
 title = Éditeur d'icônes
