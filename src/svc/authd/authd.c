@@ -81,7 +81,7 @@
 #define SVC_OP_END 0xFFFF
 
 #define E_ACCES -13
-#define ITERATIONS 20000
+#define ITERATIONS PWHASH_ITER /* (pwhash.h : 600 000 ; N12) */
 #define FILE_MAX 8192
 
 static u8 msg[MSG_SIZE];
@@ -310,6 +310,8 @@ static int empreinte_de(const char *name)
 	return 0;
 }
 
+static long ecrire_mdp(const char *name, const char *pw);
+
 /* le mot de passe est-il le bon pour le compte ? (pas de mot de passe : oui pour tout) */
 static int verifier(const char *name, const char *pw)
 {
@@ -338,7 +340,14 @@ static int verifier(const char *name, const char *pw)
 	u8 diff = 0;
 	for (int i = 0; i < 32; i++)
 		diff |= got[i] ^ want[i];
-	return diff == 0;
+	memset(got, 0, sizeof got);
+	if (diff)
+		return 0;
+	/* une empreinte d'avant (moins de tours que ITERATIONS) : récrite avec le mot de passe qui vient d'être
+	 * prouvé (N12) ; un échec d'écriture ne change pas la réponse */
+	if (iter < ITERATIONS)
+		ecrire_mdp(name, pw);
+	return 1;
 }
 
 static void hex(const u8 *b, int n, char *o)
@@ -415,11 +424,20 @@ static long ecrire_mdp(const char *name, const char *pw)
 	}
 	if (!fait)
 		o = str_cat(o, ligne_cpt);
-	long fd = sys_open("/etc/shadow.ini", O_WRITE | O_CREATE | O_TRUNC);
+	/* écrit à côté puis renommé (N13) : une coupure pendant l'écriture laisse l'ancien fichier entier, pas un
+	 * shadow.ini vide (plus de mot de passe nulle part). /etc/shadow.new est un secret de vfs comme shadow.ini */
+	long fd = sys_open("/etc/shadow.new", O_WRITE | O_CREATE | O_TRUNC);
 	if (fd < 0)
 		return fd;
-	long r = sys_write(fd, nouveau, (u64)(o - nouveau));
+	u64 n = (u64)(o - nouveau);
+	long r = sys_write(fd, nouveau, n);
 	sys_close(fd);
+	if (r >= 0 && (u64)r != n)
+		r = E_IO;
+	if (r >= 0)
+		r = vfs_rename("/etc/shadow.new", "/etc/shadow.ini");
+	if (r < 0)
+		sys_unlink("/etc/shadow.new");
 	return r < 0 ? r : 0;
 }
 
@@ -1027,7 +1045,7 @@ static long traiter(void)
 			hmac(fake, 32, (const u8 *)who, (u64)str_len(who), 0, 0, h);
 			memcpy(salt, h, 16);
 			sl = 16;
-			iter = 20000;
+			iter = ITERATIONS; /* (comme un vrai compte : le nombre de tours ne dit pas qui existe) */
 		}
 		if (op == AUTH_SALT) {
 			memset(key, 0, sizeof key);

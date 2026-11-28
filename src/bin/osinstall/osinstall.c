@@ -567,14 +567,26 @@ static void hexs(const u8 *b, u64 n, char *o)
 	*o = 0;
 }
 
-/* « pbkdf2-sha256$20000$<sel>$<empreinte> » (comme authd) */
+/* « pbkdf2-sha256$600000$<sel>$<empreinte> » (comme authd : PWHASH_ITER, N12) */
 static void pw_hash(const char *pw, char *o)
 {
 	u8 salt[16], h[32];
 	rnd(salt, 16);
-	pbkdf2(pw, salt, 16, 20000, h);
+	pbkdf2(pw, salt, 16, PWHASH_ITER, h);
 	o[0] = 0;
-	str_cat(o, "pbkdf2-sha256$20000$");
+	str_cat(o, "pbkdf2-sha256$");
+	{
+		char t[12], d[12];
+		int n = 0, v = PWHASH_ITER;
+		do
+			t[n++] = (char)('0' + v % 10);
+		while ((v /= 10));
+		for (int i = 0; i < n; i++)
+			d[i] = t[n - 1 - i];
+		d[n] = '$';
+		d[n + 1] = 0;
+		str_cat(o + str_len(o), d);
+	}
 	hexs(salt, 16, o + str_len(o));
 	str_cat(o + str_len(o), "$");
 	hexs(h, 32, o + str_len(o));

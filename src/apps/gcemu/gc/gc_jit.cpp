@@ -29,6 +29,7 @@
 namespace gc {
 
 void *(*codeAlloc) (u32 size) = 0;
+bool (*codeProtect) (void *p, u32 len, bool writable) = 0;
 
 #if defined(__aarch64__)
 

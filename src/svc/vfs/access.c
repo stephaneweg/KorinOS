@@ -22,6 +22,7 @@
 
 static const char *const secrets[] = {"/etc/shadow.ini", "/etc/wifi.txt", "/etc/wifi.bak", "/etc/remote.txt",
 				      "/etc/smbd.ini", "/etc/smbfs.ini", "/etc/web/certs",
+				      "/etc/shadow.new", /* (shadow.ini en cours d'écriture par authd, puis renommé : N13) */
 				      "/var/log/auth.log", "/var/log/auth.log.1", /* (le journal d'audit, E56) */ 0};
 /* refusés aux autres que l'uid 0 quel que soit le mode (sauf « off ») : les fichiers du coffre */
 static const char *const toujours[] = {"/var/keyvault", "/etc/keyvault", "/etc/shadow.ini",

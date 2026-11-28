@@ -230,6 +230,15 @@ struct Jit
 	static bool isS (u32 mk, int r) { return (mk >> r) & 1; }
 
 	Jit (Machine *mm, void *mem, u32 size);
+	// W^X (codeProtect): the code is executable, never writable at the same time; a range turns writable while the
+	// JIT writes there (the block being translated: WINDOW bytes from a.p; a link's 4 bytes), executable again before
+	// any guest code runs. Without codeProtect (Windows, Onyx): the buffer is both, nothing to do
+	enum { WINDOW = 1 << 18 };			// (compile flushes everything when less than this is left: a block fits)
+	static void writable (u8 *p, u32 n, bool w)
+	{
+		if (codeProtect && !codeProtect (p, n, w)) __builtin_trap ();	// (never run code that could not be sealed)
+	}
+	static void patchSite (u8 *site, const void *to) { writable (site, 4, true); Asm::patch (site, to); writable (site, 4, false); }
 	void flushAll ();
 	u8 *lookup (u32 key);
 	u8 *compile (u32 pc, u32 key);
@@ -1646,6 +1655,7 @@ Jit::Jit (Machine *mm, void *mem, u32 size)
 	}
 	codeStart = code + STUB_BYTES;
 	flushAll ();
+	writable (code, (u32) (codeEnd - code), false);			// (W^X: the stubs and the constants, executable)
 }
 
 void Jit::flushAll ()
@@ -1683,7 +1693,7 @@ void Jit::unlink (u32 i)
 	Fast &f = fast[(b.key >> 2) & ((1u << FAST_BITS) - 1)];
 	if (f.key == b.key && f.code == b.code) { f.key = NOKEY; f.code = exitStub; }
 	for (u32 k = linkHead[hashOf (b.key)]; k != NONE; k = links[k].next)	// (the exits to it: to their stubs)
-		if (links[k].key == b.key) Asm::patch (links[k].site, links[k].stub);
+		if (links[k].key == b.key) patchSite (links[k].site, links[k].stub);
 	if (m->jitBlocks) m->jitBlocks--;
 }
 
@@ -1697,7 +1707,7 @@ void Jit::addLink (u32 key, u8 *site, u8 *stub)
 void Jit::linkTo (u32 key, u8 *to)
 {
 	for (u32 k = linkHead[hashOf (key)]; k != NONE; k = links[k].next)
-		if (links[k].key == key) Asm::patch (links[k].site, to);
+		if (links[k].key == key) patchSite (links[k].site, to);
 }
 
 void Jit::invalidate (u32 pa, u32 len)
@@ -1764,6 +1774,8 @@ u8 *Jit::compile (u32 pc, u32 key)
 	cacheReset ();
 	dmode = !(key & 2) ? 0 : stdMap ? 1 : 2;
 	u8 *start = a.p;
+	u32 win = codeEnd - a.p < WINDOW ? (u32) (codeEnd - a.p) : (u32) WINDOW;
+	writable (start, win, true);					// (W^X: the block's room, writable while it is written)
 	u32 i = nBlocks++;
 	Block &b = blocks[i];
 	b.runs = 0;
@@ -1791,6 +1803,7 @@ u8 *Jit::compile (u32 pc, u32 key)
 	b.pageNext = pageHead[pa >> 12]; pageHead[pa >> 12] = i;
 	Fast &f = fast[(key >> 2) & ((1u << FAST_BITS) - 1)];
 	f.key = key; f.code = start;
+	writable (start, win, false);					// (sealed: executable)
 	linkTo (key, start);						// (the exits waiting for it, its own loop)
 	m->jitBlocks++; m->jitCompiles++;
 	return start;

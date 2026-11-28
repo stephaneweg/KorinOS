@@ -920,9 +920,25 @@ static inline bool url_parse (const char *u, Url &o)
 	cpy (o.path, *e ? e : "/", sizeof o.path);
 	return true;
 }
-// GET url -> le corps dans sink ; suit les redirections (GitHub Pages)
-static inline bool http_get (const char *first, Sink &sink, u64 want, const char *what, Report &r)
+// (N19) au plus tant d'octets : la taille de l'archive dans l'index signé (want), ou PKG_FETCH_MAX pour ce qui n'a pas
+// de taille connue (l'index, sa signature : moins de 1 Mo) ; au-delà, la réception s'arrête (un intermédiaire ne
+// remplit plus le disque)
+#define PKG_FETCH_MAX (16ull << 20)
+struct LimitSink : Sink
 {
+	Sink &to; u64 left; bool over;
+	LimitSink (Sink &s, u64 lim) : to (s), left (lim), over (false) {}
+	bool put (const void *d, size_t k) override
+	{
+		if ((u64) k > left) { over = true; return false; }
+		left -= (u64) k;
+		return to.put (d, k);
+	}
+};
+// GET url -> le corps dans sink ; suit les redirections (GitHub Pages), jamais de https vers http (N19)
+static inline bool http_get (const char *first, Sink &outer, u64 want, const char *what, Report &r)
+{
+	LimitSink sink (outer, want ? want : PKG_FETCH_MAX);
 	char url[2176]; cpy (url, first, sizeof url);
 	for (int hop = 0; hop < 6; hop++)
 	{
@@ -954,31 +970,33 @@ static inline bool http_get (const char *first, Sink &sink, u64 want, const char
 			if (strstr (loc, "://")) cpy (url, loc, sizeof url);
 			else if (loc[0] == '/') snprintf (url, sizeof url, "%s://%s:%d%s", u.scheme, u.host, u.port, loc);
 			else { char *s = strrchr (was, '/'); if (s) s[1] = 0; snprintf (url, sizeof url, "%s%s", was, loc); }
+			if (tls && !starts (url, "https://")) { r.sayf ("%s : redirection de https vers http refusée", what); return false; }
 			continue;
 		}
 		if (status != 200) { r.sayf ("%s : HTTP %d", what, status); return false; }
+		if (clen > 0 && (u64) clen > sink.left) { r.sayf ("%s : %lld octets annoncés, plus que prévu : refusé", what, clen); return false; }
 		u64 done = 0, total = want ? want : clen > 0 ? (u64) clen : 0;
 		r.step (what, 0, total);
 		if (chunked)
 		{
 			for (;;)
 			{
-				if (!c.line (l, sizeof l)) { r.sayf ("%s : réception coupée", what); return false; }
+				if (!c.line (l, sizeof l)) { r.sayf (sink.over ? "%s : plus d'octets que prévu : refusé" : "%s : réception coupée", what); return false; }
 				u64 k = strtoull (l, 0, 16);
 				if (!k) return true;
-				if (!c.body (k, sink, &done, total, what) || !c.line (l, sizeof l)) { r.sayf ("%s : réception coupée", what); return false; }
+				if (!c.body (k, sink, &done, total, what) || !c.line (l, sizeof l)) { r.sayf (sink.over ? "%s : plus d'octets que prévu : refusé" : "%s : réception coupée", what); return false; }
 			}
 		}
 		if (clen >= 0)
 		{
-			if (!c.body ((u64) clen, sink, &done, total, what)) { r.sayf ("%s : réception coupée", what); return false; }
+			if (!c.body ((u64) clen, sink, &done, total, what)) { r.sayf (sink.over ? "%s : plus d'octets que prévu : refusé" : "%s : réception coupée", what); return false; }
 			return true;
 		}
 		for (;;)					// sans longueur : jusqu'a la fin de la connexion
 		{
 			if (c.rp == c.wp && !c.fill ()) return true;
 			int k = c.wp - c.rp;
-			if (!sink.put (c.in + c.rp, (size_t) k)) return false;
+			if (!sink.put (c.in + c.rp, (size_t) k)) { if (sink.over) r.sayf ("%s : plus d'octets que prévu : refusé", what); return false; }
 			c.rp += k; done += (u64) k; r.step (what, done, total);
 		}
 	}
