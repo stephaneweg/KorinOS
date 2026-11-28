@@ -1,11 +1,11 @@
 # index des paquets de Korin OS pour PC -- tools/pkg/mkrepo.py (docs/PAQUETS.md)
 [repo]
 name = korin-packages
-date = 2026-11-28 12:37
+date = 2026-11-28 12:41
 abi = 632
 packages = 117
 board = pc
-serial = 59
+serial = 60
 
 [avdemo]
 title = Avalonia
@@ -1205,18 +1205,18 @@ content = 9dcc6ae967cf3770ce2c99171be88fcde48a3415e593ca9e6fbeae8163173869
 
 [koton]
 title = Koton
-version = 1.0.13
+version = 1.0.14
 category = Musique
 author = Korin OS
 summary = Le studio de musique
-size = 2168024
-installed = 4241143
-sha256 = 8dcb52abb8843f578507f10e970bd8bff5a997b5c0deab238093a17f84f1561b
-file = pkgs/koton-1.0.13.opk
+size = 2168289
+installed = 4245288
+sha256 = 6fdf132caa0d54b0f70110e0375b8f8323276bfaad806e099ac9287ea10aa934
+file = pkgs/koton-1.0.14.opk
 needs = llm, abi >= 626
 required = 0
 restart = 0
-content = 3f465c6d834001dfedc8e7fcc127d2e71d9e934dea7baf1f066627a64295ef34
+content = af65d6406a44e0458aba1473f7f772d5a1c13f74c42040428577c4f40f92fa1b
 
 [letters]
 title = Letters
