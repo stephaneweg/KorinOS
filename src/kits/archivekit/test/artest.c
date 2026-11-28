@@ -42,6 +42,7 @@
 #define AR_FMT_TAR 2
 #define AR_FMT_TGZ 3
 #define AR_FMT_GZIP 4
+#define AR_FMT_7Z 5
 
 /* rangs de archivekit.abi */
 enum {
@@ -1457,6 +1458,50 @@ static void test_crafted_archives(void)
 	C1(AR_FREE, b);
 }
 
+/* ---- 7z (kit en C seulement : l'asm rend AR_E_FORMAT, ces lignes diffèrent) : les archives de z7data.h,
+ * faites par 7-Zip (mkz7.py) : relues, comparées aux fichiers d'origine (taille, FNV-1a), lues à rebours
+ * (le bloc solide repris), tronquées et abîmées */
+#include "z7data.h"
+
+static void test_7z(void)
+{
+	ps("== 7z\n");
+	for (unsigned k = 0; k < sizeof z7_arcs / sizeof z7_arcs[0]; k++) {
+		const unsigned char *d = z7_arcs[k].d;
+		long n = z7_arcs[k].n;
+		ps(z7_arcs[k].name);
+		nl();
+		inspect(d, n, 1);
+		long a = C2(AR_OPEN_MEM, d, n);
+		ck(a > 0 && C1(AR_FORMAT, a) == AR_FMT_7Z, "7z : format");
+		if (a <= 0)
+			continue;
+		long cnt = C1(AR_COUNT, a);
+		for (unsigned f = 0; f < sizeof z7_files / sizeof z7_files[0]; f++) {
+			long i = C2(AR_FIND, a, z7_files[f].name);
+			ck(i >= 0, "7z : un fichier manque");
+			if (i < 0)
+				continue;
+			long b = C2(AR_LOAD, a, i);
+			ck(b > 0, "7z : ar_load");
+			if (b <= 0)
+				continue;
+			long bn = C1(AR_BYTES, b);
+			ck(bn == z7_files[f].size && fnv((const void *)C1(AR_DATA, b), bn) == z7_files[f].fnv,
+			   "7z : octets relus");
+			C1(AR_FREE, b);
+		}
+		long dd = C2(AR_FIND, a, "d");
+		long e[8];
+		ck(dd >= 0 && !C3(AR_ENTRY, a, dd, e) && e[4] == 1, "7z : le dossier vide");
+		for (long i = cnt - 1; i >= 0; i--)
+			ck(!C2(AR_TEST, a, i), "7z : ar_test a rebours");
+		C1(AR_CLOSE, a);
+		damaged_archive(d, n);
+	}
+	ck(C1(AR_CREATE_MEM, AR_FMT_7Z) < 0, "7z : ne s'ecrit pas");
+}
+
 static void test_misc(void)
 {
 	ps("== questions\n");
@@ -1729,6 +1774,7 @@ static void run(const char *line)
 	test_archives();
 	test_crafted_archives();
 	test_misc();
+	test_7z();
 	int files = has_flag(line, 'f');
 	for (int i = 0; i < AR_COUNT_FN; i++)
 		if (!called[i] && i != AR_OPEN && i != AR_PROBE) { /* (ces deux-là : -f) */
