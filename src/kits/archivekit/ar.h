@@ -233,6 +233,7 @@ u8 *rd_name(struct reader *a, const u8 *raw, u64 n, int utf8, int *slash);
 long z7_open(struct reader *a);
 void z7_close(struct reader *a);
 long z7_entry(struct reader *a, struct entry *e, struct sink *k);
+long zip_lzma(struct reader *a, u64 off, u64 pack, u64 size, struct sink *k, u32 *crc);
 long ar_close(long a);
 long ar_vfs(void *msg);
 

@@ -1,6 +1,6 @@
 # ArchiveKit: compression and archives
 
-**ArchiveKit** compresses and decompresses (deflate, zlib, gzip), computes CRC-32 and Adler-32 checksums, reads ZIP (ZIP64 included), tar, tar.gz, gz and 7z archives, and writes ZIP, tar, tar.gz and gz. It works on the card as well as in memory: it is how Letters, Sheet and Slides open `.docx`, `.xlsx`, `.pptx`, `.odt`... files, which are ZIPs. The kit is written in C (it was in assembly), in `/lib/archivekit.so`; it uses AppKit for files. The **Archiver** app and the `arc` Terminal tool are built on it.
+**ArchiveKit** compresses and decompresses (deflate, zlib, gzip), computes CRC-32 and Adler-32 checksums, reads ZIP (ZIP64 included; stored, Deflate and LZMA methods), tar, tar.gz, gz and 7z archives, and writes ZIP, tar, tar.gz and gz. It works on the card as well as in memory: it is how Letters, Sheet and Slides open `.docx`, `.xlsx`, `.pptx`, `.odt`... files, which are ZIPs. The kit is written in C (it was in assembly), in `/lib/archivekit.so`; it uses AppKit for files. The **Archiver** app and the `arc` Terminal tool are built on it.
 
 A damaged file never crashes the kit: sizes and offsets are bounded by the source, each entry is checked against its CRC, and the function returns an error.
 
@@ -83,7 +83,7 @@ The format is recognised from the first bytes: ZIP (with or without data in fron
 | `ar_extract_all` | archive, folder | files written; names climbing up through `..` are skipped |
 | `ar_test` | archive, index | 0: the entry reads and its checksum is right |
 
-The `ar_entry` record (`long info[8]`, `ARE_*` constants in bytes): `info[0]` name (pointer), `info[1]` original size, `info[2]` size in the archive, `info[3]` date (UTC seconds since 1970, 0: none), `info[4]` 1 for a folder, `info[5]` method (0 stored, 8 deflate; 7z: the 7z method identifier, `0x21` LZMA2, `0x30101` LZMA, `0x30401` PPMd), `info[6]` announced CRC-32, `info[7]` flags (`ARF_ENCRYPTED`).
+The `ar_entry` record (`long info[8]`, `ARE_*` constants in bytes): `info[0]` name (pointer), `info[1]` original size, `info[2]` size in the archive, `info[3]` date (UTC seconds since 1970, 0: none), `info[4]` 1 for a folder, `info[5]` method (0 stored, 8 deflate, 14 LZMA; 7z: the 7z method identifier, `0x21` LZMA2, `0x30101` LZMA, `0x30401` PPMd), `info[6]` announced CRC-32, `info[7]` flags (`ARF_ENCRYPTED`).
 
 ## Creating an archive
 

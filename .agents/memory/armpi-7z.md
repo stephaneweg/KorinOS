@@ -29,3 +29,9 @@ main et publier pour le PC.
   à version de kit égale, `pub.py` garde celui de l'initrd, que le noyau lit d'abord ; l'initrd publié refait membre
   par membre), **help 1.0.8** (guide de l'API), **archiver 1.0.10** (`setup.sh root`, `base toolchains` : 18 min sur 4 cœurs ; `ARCH=x86_64 tools/posix/build.sh`, `tools/pc/apps.sh archiver`, `pub.py archiver --tree build/pc/apps/sdroot` ; l'ancien source reconstruit ne retombe pas sur l'archiver 1.0.9 publié, lié à une libposix plus ancienne). Le kit publié avant était identique octet pour octet à celui de main
   recompilé (construction reproductible). Pi : rien de publié (versions.ini du Pi non monté).
+* **28/11 après-midi** : l'« archive 7z » de l'utilisateur était un **ZIP LZMA** nommé `.7z` (`50 4B 03 04 3F 00 02 00 0E 00` :
+  version 63, drapeau 1 = marque de fin, méthode 14 ; c'est ce qu'écrit 7-Zip par `-tzip -mm=LZMA`). Ajouté : `zip_lzma`
+  (ar_7z.c, appelé par rd_entry d'ar_read.c). Indices : « Info » de l'Archiveur dit le format du kit ; un ancien kit (sans 7z)
+  prend un 7z qui contient un ZIP rangé tel quel pour ce ZIP. Faits en chemin : PPMd du 7z à 5 octets de propriétés ou
+  plus (py7zr en écrit 7 ; son PPMd a une marque de fin au milieu, 7-Zip échoue aussi) ; l'Archiveur 1.0.11 nomme les
+  méthodes qu'il ne lit pas. Diagnostic chez l'utilisateur : `arc f` (le 7Z listé = nouveau kit), `hexdump -n 64`.

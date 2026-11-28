@@ -53,7 +53,7 @@ Lire une archive (format reconnu aux premiers octets) :
 - `ar_open (chemin)`, `ar_open_mem (tampon, octets)`, `ar_close (a)` ; `ar_probe (chemin)` → `AR_FMT_*` sans tout lire.
 - `ar_format (a)`, `ar_count (a)`, `ar_name (a, i)`, `ar_entry_size (a, i)`.
 - `ar_entry (a, i, (long) info)` avec `long info[8]` : indices `ARE_x / 8` (`ARE_NAME`, `ARE_SIZE`, `ARE_PACKED`,
-  `ARE_TIME` secondes UTC, `ARE_DIR`, `ARE_METHOD` 0/8 (7z : l'identifiant de méthode du 7z, `0x21` LZMA2), `ARE_CRC`, `ARE_FLAGS` & `ARF_ENCRYPTED`).
+  `ARE_TIME` secondes UTC, `ARE_DIR`, `ARE_METHOD` 0/8/14 LZMA (7z : l'identifiant de méthode du 7z, `0x21` LZMA2), `ARE_CRC`, `ARE_FLAGS` & `ARF_ENCRYPTED`).
 - `ar_find (a, nom)` : indice (exact, puis sans casse ASCII) ou `E_NOENT`.
 - `ar_read (a, i, buf, cap)`, `ar_load (a, i)` (tampon du kit, un 0 suit les données), `ar_test (a, i)`.
 - `ar_extract (a, i, chemin)`, `ar_extract_all (a, dossier)` (saute les noms en `..`).

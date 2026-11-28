@@ -1,6 +1,6 @@
 # ArchiveKit : compression et archives
 
-**ArchiveKit** compresse et décompresse (deflate, zlib, gzip), calcule les sommes CRC-32 et Adler-32, lit les archives ZIP (ZIP64 compris), tar, tar.gz, gz et 7z, et écrit des ZIP, tar, tar.gz et gz. Il travaille sur la carte comme en mémoire : c'est par lui que Letters, Sheet et Slides ouvrent les `.docx`, `.xlsx`, `.pptx`, `.odt`... qui sont des ZIP. Le kit est en C (il était en assembleur), dans `/lib/archivekit.so` ; il se sert d'AppKit pour les fichiers. L'app **Archiveur** et l'outil `arc` du Terminal sont bâtis dessus.
+**ArchiveKit** compresse et décompresse (deflate, zlib, gzip), calcule les sommes CRC-32 et Adler-32, lit les archives ZIP (ZIP64 compris ; méthodes stockée, Deflate et LZMA), tar, tar.gz, gz et 7z, et écrit des ZIP, tar, tar.gz et gz. Il travaille sur la carte comme en mémoire : c'est par lui que Letters, Sheet et Slides ouvrent les `.docx`, `.xlsx`, `.pptx`, `.odt`... qui sont des ZIP. Le kit est en C (il était en assembleur), dans `/lib/archivekit.so` ; il se sert d'AppKit pour les fichiers. L'app **Archiveur** et l'outil `arc` du Terminal sont bâtis dessus.
 
 Un fichier abîmé ne fait jamais planter le kit : tailles et positions sont bornées par la source, chaque entrée est vérifiée par son CRC, et la fonction rend une erreur.
 
@@ -83,7 +83,7 @@ Le format est reconnu aux premiers octets : ZIP (avec ou sans données devant, Z
 | `ar_extract_all` | archive, dossier | fichiers écrits ; les noms qui remontent par `..` sont sautés |
 | `ar_test` | archive, indice | 0 : l'entrée se lit et sa somme est bonne |
 
-La fiche de `ar_entry` (`long info[8]`, constantes `ARE_*` en octets) : `info[0]` nom (pointeur), `info[1]` taille d'origine, `info[2]` taille dans l'archive, `info[3]` date (secondes UTC depuis 1970, 0 : aucune), `info[4]` 1 pour un dossier, `info[5]` méthode (0 stocké, 8 deflate ; 7z : l'identifiant de la méthode du 7z, `0x21` LZMA2, `0x30101` LZMA, `0x30401` PPMd), `info[6]` CRC-32 annoncé, `info[7]` drapeaux (`ARF_ENCRYPTED`).
+La fiche de `ar_entry` (`long info[8]`, constantes `ARE_*` en octets) : `info[0]` nom (pointeur), `info[1]` taille d'origine, `info[2]` taille dans l'archive, `info[3]` date (secondes UTC depuis 1970, 0 : aucune), `info[4]` 1 pour un dossier, `info[5]` méthode (0 stocké, 8 deflate, 14 LZMA ; 7z : l'identifiant de la méthode du 7z, `0x21` LZMA2, `0x30101` LZMA, `0x30401` PPMd), `info[6]` CRC-32 annoncé, `info[7]` drapeaux (`ARF_ENCRYPTED`).
 
 ## Créer une archive
 

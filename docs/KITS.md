@@ -260,6 +260,8 @@ par le décodeur du LZMA SDK (domaine public, `src/kits/archivekit/lzma/`, repri
 en décodant le bloc depuis son début, l'état reste ouvert pour le fichier suivant. Copie, LZMA, LZMA2, PPMd, filtres
 BCJ, ARM, ARMT, ARM64, PPC, SPARC, IA64, RISC-V, Delta ; BCJ2 par le SDK, le bloc entier en mémoire ; AES : `AR_E_CRYPT`,
 BZip2, Deflate, Zstd : `AR_E_METHOD`. `ARE_METHOD` d'une entrée 7z : l'identifiant de méthode du 7z.
+Le même décodeur LZMA lit les ZIP de méthode 14 (7-Zip `-tzip -mm=LZMA`, `zipfile.ZIP_LZMA` de Python ; `zip_lzma`, `ar_7z.c`) ;
+Deflate64, BZip2, PPMd, XZ, Zstd d'un ZIP : `AR_E_METHOD`.
 
 **Sommes et bloc de mémoire** (enveloppe `AR_RAW` 0, `AR_ZLIB` 1, `AR_GZIP` 2 ; `AR_AUTO` 3 en
 lecture ; niveau 0..9, -1 : 6) :

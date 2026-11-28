@@ -1473,7 +1473,7 @@ static void test_7z(void)
 		nl();
 		inspect(d, n, 1);
 		long a = C2(AR_OPEN_MEM, d, n);
-		ck(a > 0 && C1(AR_FORMAT, a) == AR_FMT_7Z, "7z : format");
+		ck(a > 0 && C1(AR_FORMAT, a) == (z7_arcs[k].name[0] == 'z' ? AR_FMT_ZIP : AR_FMT_7Z), "7z : format");
 		if (a <= 0)
 			continue;
 		long cnt = C1(AR_COUNT, a);

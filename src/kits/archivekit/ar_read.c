@@ -1081,6 +1081,20 @@ static long rd_entry(long h, long i, u8 *out, u64 cap, struct sink *k)
 		return AR_E_CORRUPT;
 	if (method == 8)
 		goto defl;
+	if (method == 14 && a->fmt == AR_FMT_ZIP) { /* LZMA (7-Zip : -tzip -mm=LZMA), ar_7z.c */
+		struct sink f = {SKK_FIXED, (u64)out, 0, cap};
+		if (!k) {
+			if (e->size > cap)
+				return AR_E_SPACE;
+			k = &f;
+		}
+		r = zip_lzma(a, off, pack, e->size, k, &crc);
+		if (r < 0)
+			return r;
+		if (k->kind != SKK_PROBE && crc != e->crc)
+			return AR_E_CRC;
+		return r;
+	}
 	if (method)
 		return AR_E_METHOD;
 	/* stocké */

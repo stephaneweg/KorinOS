@@ -771,3 +771,105 @@ fail:
 	z->err = r;
 	return r;
 }
+
+/* --- ZIP, méthode 14 (LZMA, APPNOTE 5.8) ---------------------------------------------- */
+
+/* les octets compressés d'une entrée ZIP (off, pack dans la source), taille d'origine size, vers le
+ * puits k ; *crc : la somme de ce qui est sorti -> octets, erreur. Devant le flux LZMA : version (2
+ * octets), taille des propriétés (2, ici 5), propriétés ; le drapeau 1 de l'entrée dit qu'une marque de
+ * fin le termine, sinon la taille le borne. */
+long zip_lzma(struct reader *a, u64 off, u64 pack, u64 size, struct sink *k, u32 *crc)
+{
+	u8 h[9];
+	*crc = 0;
+	if (pack < 9)
+		return AR_E_CORRUPT;
+	long r = src_read(a, off, h, 9);
+	if (r)
+		return r;
+	if (h[2] != 5 || h[3])
+		return AR_E_METHOD;
+	CLzmaProps lp;
+	if (LzmaProps_Decode(&lp, h + 4, 5) != SZ_OK)
+		return AR_E_METHOD;
+	off += 9;
+	pack -= 9;
+	ISzAlloc al;
+	al.Alloc = z_alloc;
+	al.Free = z_free;
+	CLzmaDec lz;
+	LzmaDec_CONSTRUCT(&lz)
+	if (LzmaDec_AllocateProbs(&lz, h + 4, 5, &al) != SZ_OK)
+		return AR_E_NOMEM;
+	u64 dsz = lp.dicSize; /* (pas plus grand que l'entrée) */
+	if (dsz > size)
+		dsz = size;
+	if (dsz < 4096)
+		dsz = 4096;
+	u8 *dic = dsz == (size_t)dsz ? ar_alloc(dsz) : 0;
+	u8 *ib = ar_alloc(Z7_IBUF);
+	u8 *ob = ar_alloc(Z7_OBUF);
+	if (!dic || !ib || !ob) {
+		r = AR_E_NOMEM;
+		goto out;
+	}
+	lz.dic = dic;
+	lz.dicBufSize = (SizeT)dsz;
+	LzmaDec_Init(&lz);
+	u64 ipos = 0, iend = 0, done = 0;
+	int marked = 0;
+	for (;;) {
+		if (ipos == iend && pack) {
+			u64 n = pack < Z7_IBUF ? pack : Z7_IBUF;
+			r = src_read(a, off, ib, n);
+			if (r)
+				goto out;
+			off += n;
+			pack -= n;
+			ipos = 0;
+			iend = n;
+		}
+		/* une sortie de plus que prévu : la marque de fin, ou des octets en trop */
+		u64 want = size - done < Z7_OBUF ? size - done + 1 : Z7_OBUF;
+		SizeT outl = (SizeT)want, inl = (SizeT)(iend - ipos);
+		ELzmaStatus st;
+		if (LzmaDec_DecodeToBuf(&lz, ob, &outl, ib + ipos, &inl, LZMA_FINISH_ANY, &st) != SZ_OK) {
+			r = AR_E_CORRUPT;
+			goto out;
+		}
+		ipos += inl;
+		if (outl > size - done) {
+			r = AR_E_CORRUPT; /* plus long que la taille annoncée */
+			goto out;
+		}
+		if (outl) {
+			*crc = crc32_upd(*crc, ob, outl);
+			done += outl;
+			r = sink_write(k, ob, outl);
+			if (r == AR_STOP) {
+				r = (long)size;
+				goto out;
+			}
+			if (r)
+				goto out;
+		}
+		if (st == LZMA_STATUS_FINISHED_WITH_MARK) {
+			marked = 1;
+			break;
+		}
+		if (done == size && (st == LZMA_STATUS_MAYBE_FINISHED_WITHOUT_MARK || (ipos == iend && !pack)))
+			break;
+		if (!outl && !inl && ipos == iend && !pack) {
+			r = AR_E_CORRUPT; /* tronquée */
+			goto out;
+		}
+	}
+	(void)marked;
+	r = done == size ? (long)size : AR_E_CORRUPT;
+out:
+	LzmaDec_FreeProbs(&lz, &al);
+	ar_mfree(dic);
+	ar_mfree(ib);
+	ar_mfree(ob);
+	return r;
+}

@@ -1,4 +1,4 @@
-"""mkz7 : les archives 7z d'essai d'artest (z7data.h), faites par l'outil 7z de l'hôte (7-Zip 23.01 ici).
+"""mkz7 : les archives 7z (et un ZIP LZMA) d'essai d'artest (z7data.h), faites par l'outil 7z de l'hôte (7-Zip 23.01 ici).
 
     python3 -I src/kits/archivekit/test/mkz7.py     (depuis la racine du dépôt ; 7z dans le PATH)
 
@@ -49,6 +49,7 @@ ARCHIVES = [
     ("delta", ["-m0=Delta:4", "-m1=LZMA2"]),
     ("arm64", ["-m0=ARM64", "-m1=LZMA2"]),
     ("copy", ["-m0=Copy", "-mhc=off"]),
+    ("zip_lzma", ["-tzip", "-mm=LZMA"]),  # (un ZIP, méthode 14 : lu par ar_7z.c lui aussi)
 ]
 
 
@@ -68,8 +69,8 @@ def main():
         out = ["/* z7data.h -- généré par mkz7.py (archives 7z d'essai d'artest) : ne pas modifier. */"]
         names = []
         for name, opts in ARCHIVES:
-            arc = os.path.join(tmp, name + ".7z")
-            subprocess.run(["7z", "a", "-bd", "-y", "-mtc=off", "-mta=off"] + opts + [arc, "a.txt", "sub", "d",
+            arc = os.path.join(tmp, name + (".zip" if "-tzip" in opts else ".7z"))
+            subprocess.run(["7z", "a", "-bd", "-y"] + ([] if "-tzip" in opts else ["-mtc=off", "-mta=off"]) + opts + [arc, "a.txt", "sub", "d",
                             "é — ü.txt"], cwd=src, check=True, stdout=subprocess.DEVNULL)
             d = open(arc, "rb").read()
             out.append("static const unsigned char z7_%s[%d] = {" % (name, len(d)))
