@@ -15,7 +15,10 @@
 set -eu
 . "$(dirname "$0")/env.sh"
 S=$SRC/qemu-$QEMU_VER
-I=$OUT/install
+# la construction avec nvmm (NVMM_DIR=… build.sh) si elle existe : sans l'option hv du noyau, -accel nvmm échoue
+# proprement et -accel tcg prend le relais ; QEMU_INSTALL pour en choisir une autre
+I=${QEMU_INSTALL:-$OUT/install-nvmm}
+[ -x "$I/bin/qemu-system-x86_64" ] || I=$OUT/install
 [ -x "$I/bin/qemu-system-x86_64" ] || { echo "stage.sh : pas de $I/bin/qemu-system-x86_64 (sh tools/qemu/build.sh)" >&2; exit 1; }
 T=$ROOT/build/pc/qemu/sdroot
 A=$T/apps/qemu

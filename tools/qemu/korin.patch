@@ -209,3 +209,18 @@ index 6371422c4..c41c4e08a 100644
  
  vnc_ss = ss.source_set()
  vnc_ss.add(files(
+diff --git a/util/memfd.c b/util/memfd.c
+index 07beab174..03289f794 100644
+--- a/util/memfd.c
++++ b/util/memfd.c
+@@ -59,7 +59,9 @@ int qemu_memfd_create(const char *name, size_t size, bool hugetlb,
+ 
+     htsize = htsize << MFD_HUGE_SHIFT;
+ 
+-#ifdef CONFIG_LINUX
++    /* (Korin : memfd_create de libposix, la memoire partagee du noyau ; MAP_SHARED d'un fichier n'y est pas
++     * permis en ecriture : sans memfd, les surfaces de l'affichage ne se font pas) */
++#if defined(CONFIG_LINUX) || defined(CONFIG_KORIN)
+     int mfd = -1;
+     unsigned int flags = MFD_CLOEXEC;
+ 
