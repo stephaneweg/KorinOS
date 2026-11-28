@@ -1,5 +1,8 @@
 # CPython sous Korin : le portage (étapes 1 à 3, 5 à 9)
 
+> **État au 28/11/2026** : sur le PC (ZBook), Python est en usage réel, Claude Code s'en sert massivement et il marche.
+> Les mentions « QEMU seulement » des sections ci-dessous datent des étapes ; le Pi reste sans essai.
+
 Suite de l'étude [PYTHON.md](PYTHON.md) (§2 construction, §2.5 bis `dlopen`, §9 étapes). Commencé le 11/11/2026 :
 **CPython 3.14.10** tourne sous QEMU, avec OpenSSL, zlib, SQLite, expat, libffi et libmpdec, la bibliothèque standard
 dans un zip, et `python3` hôte de `dlopen` (les modules d'extension se chargent en `.so`). Étape 3 le 12/11/2026 :

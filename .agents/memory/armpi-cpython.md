@@ -1,12 +1,14 @@
 ---
 name: armpi-cpython
-description: "CPython 3.14.10 porté sous Korin (étapes 1-2 dans main 59c119e8 ; étape 3 tree-sitter/cffi/pip sur claude/python-step3-fd7473) ; QEMU seulement"
+description: "CPython 3.14.10 porté sous Korin (étapes 1-2 dans main 59c119e8 ; étape 3 tree-sitter/cffi/pip sur claude/python-step3-fd7473) ; marche sur le PC (ZBook), utilisé massivement par Claude Code (28/11) ; Pi sans essai"
 metadata:
   node_type: memory
   type: project
   originSessionId: b91c21c1-20c1-4bdd-a790-686c14303c3d
   modified: 2026-11-12T00:36:01.515Z
 ---
+
+**28/11/2026 : sur le PC (ZBook), Python marche en usage réel, Claude Code s'en sert massivement (constat de l'utilisateur). Ne plus le dire « QEMU seulement » pour le PC.**
 
 Port de CPython 3.14.10 (12/11/2026) : tools/python/build.sh (WSL, ~8 min), korin.patch (3 retouches), docs/PYTHON-PORT.md. Étapes 1 et 2 faites **sous QEMU seulement** : step2.py 17/17, REPL dans le Terminal, regrtest résumé dans PYTHON-PORT.md. Le port est dans main depuis le 12/11 (59c119e8, avec l étude PYTHON.md) ; les correctifs de libposix et vfs (openpty, waitid WNOWAIT, poll des tubes par V_PIPE_ROOM, bind port 0, setenv, signal par défaut = WIFSIGNALED...) **sont dans main** (7bf4fc18, f0293f88, 57cf62a5), poussés à la demande de l'utilisateur, car une autre session porte kits/noyau/services en C pour x86-64 ([[armpi-x86-pc]]).
 

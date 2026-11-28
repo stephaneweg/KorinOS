@@ -18,7 +18,8 @@ recopie que l'essentiel.
 ## 1. Où en est le chantier
 
 Les étapes 0 à 9 sont dans `main` (poussé sur GitHub : `f1e632ec` pour l'étape 6, `c4462131` pour l'étape 9).
-**Tout a été essayé sous QEMU, rien sur le Pi.**
+Les essais de ces étapes ont été faits sous QEMU. **Sur le PC (ZBook), Python est en usage réel** : Claude Code s'en sert
+massivement et il marche (constat de l'utilisateur, 28/11/2026). Rien n'a été essayé sur le Pi.
 
 | Étape (§9) | État | Où |
 |---|---|---|

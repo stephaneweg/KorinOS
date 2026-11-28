@@ -77,7 +77,7 @@
 - [Agent IA sur Korin](armpi-agent-ia-korin.md) — abonnement seulement ; Mistral Vibe avec façade native Korin préférée ; AGENTS.md + compétences
 - [dlopen](armpi-dlopen.md) — vrai dlopen dans libposix, hôte -rdynamic, modules -shared ; dans main depuis le 11/11 (06ef7995, 5fb03d1a), essayé sur le Pi
 - [Renommage des noms français](armpi-renommage-francais.md) — au fur et à mesure du portage de chaque kit en C ; tools/rename_ids.py, comparaison des binaires
-- [CPython](armpi-cpython.md) — 3.14.10 étapes 1-2 dans main (59c119e8) ; étape 3 (tree-sitter, cffi, pip) sur claude/python-step3-fd7473 ; essayé sous QEMU q35 (PC) ; grille des applications (WF_APPGRID), dash flat
+- [CPython](armpi-cpython.md) — 3.14.10 étapes 1-2 dans main (59c119e8) ; étape 3 (tree-sitter, cffi, pip) sur claude/python-step3-fd7473 ; marche sur le ZBook, utilisé massivement par Claude Code (28/11) ; grille des applications (WF_APPGRID), dash flat
 - [Rust pour Korin](armpi-rust.md) — cible aarch64-unknown-korin (croisée, WSL), branche claude/rust-target-06eed0 (12/11), QEMU seulement ; pièges build-std, dérouleur partagé
 - [Modules Rust de Python](armpi-python-rust-ext.md) — étape 5 dans main (e68c0a7d, 12/11) : cdylib pyo3, build-rust-ext.sh, caisses patchées, OpenSSL exporté ; essayé sous QEMU q35 (PC) ; grille des applications (WF_APPGRID), dash flat
 - [cargo dans Korin](armpi-cargo.md) — Rust dans Korin PC (20/11) : cargo 0.98.0 tourne sous QEMU, /devtools/rust/bin au PATH, cibles intégrées à rustc 1.97.1, LLVM puis rustc tournent dans Korin PC : cargo build/run, macros procédurales, build.rs (21/11, claude/epic-dirac-9trnk0, QEMU)
