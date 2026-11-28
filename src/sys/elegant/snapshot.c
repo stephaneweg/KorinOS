@@ -47,6 +47,27 @@ static void copy_rect(u8 *dst, long dp, const u8 *src, long sp, long n, long row
 	}
 }
 
+/* la couche sûre (la carte d'élévation, l'écran de connexion) noircie dans la copie de l'appelant (dst, pas dp
+ * octets, l'écran à partir de 0, 0), dans la zone x0, y0, x1, y1 recopiée : une capture ne lit pas leur repère secret
+ * (A5 ; screenshot et korin-mcp sont lancés par n'importe quel compte) */
+static void mask_secure(u8 *dst, long dp, long x0, long y0, long x1, long y1)
+{
+	for (long i = 0; i < win_count; i++) {
+		const struct win *w = win_z[i];
+		if (w->mini || !w->secure)
+			continue;
+		long x, y, wd, ht;
+		win_outer(w, &x, &y, &wd, &ht);
+		long a0 = x > x0 ? x : x0, b0 = y > y0 ? y : y0;
+		long a1 = x + wd < x1 ? x + wd : x1, b1 = y + ht < y1 ? y + ht : y1;
+		for (long r = b0; r < b1 && a1 > a0; r++) {
+			u32 *d = (u32 *)(dst + r * dp) + a0;
+			for (long k = 0; k < a1 - a0; k++)
+				d[k] = 0x00202020;
+		}
+	}
+}
+
 /* WS_OP_SNAPSHOT : b = génération déjà vue -> 1 si copie (0 : rien de neuf) ; a largeur,
  * b hauteur, c génération, d numéro du tampon (buf_map) ; données : x0, y0, x1, y1 de la zone
  * recopiée (64 bits chacun) */
@@ -96,6 +117,7 @@ long req_snapshot(void)
 			long dp = scr_w << 2;
 			copy_rect(c->adr + y0 * dp + (x0 << 2), dp,
 				  (const u8 *)bb + y0 * bb_pitch + (x0 << 2), bb_pitch, w, h);
+			mask_secure(c->adr, dp, x0, y0, x1, y1);
 			return 1;
 		}
 	}
@@ -126,6 +148,8 @@ long req_win_thumb(void)
 	struct win *w = win_by_id(M64(msg, WM_A), -1);
 	if (!w)
 		return E_BADF;
+	if (w->secure) /* (A5 : pas de vignette de la carte d'élévation) */
+		return E_PERM;
 	u64 cw = (u64)w->w, ch = (u64)w->h; /* contenu borné à l'écran */
 	if (cw > (u64)scr_w)
 		cw = (u64)scr_w;

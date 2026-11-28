@@ -322,6 +322,8 @@ long req_win_read(void)
 	struct win *w = win_by_id(id, -1);
 	if (!w)
 		return E_BADF;
+	if (w->secure) /* (la carte d'élévation, l'écran de connexion : jamais lus, leur repère secret non plus : A5) */
+		return E_PERM;
 	M64(msg, WM_A) = w->gen;
 	M64(msg, WM_B) = w->cgen;
 	if (!rw || !rh)
