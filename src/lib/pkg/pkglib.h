@@ -1171,8 +1171,8 @@ public:
 			}
 			free (seen);
 			if (ser < last) { r.sayf ("l'index de ce dépôt (n° %llu) est plus ancien que le dernier vu (n° %llu) : refusé", ser, last); return E_SIG; }
-			if (ser > last)
-			{
+			if (ser > last && (getuid () == 0 || g_pkgroot[0]))	// (un compte n'écrit pas /var/pkg, E72 : le noter
+			{								//  y était refusé ; pkg élevé le note)
 				u64 ol = 0;
 				char *old = read_file (RP (PKG_VAR "/serial.txt"), &ol);
 				char *out = (char *) malloc (ol + 800); size_t k = 0;
