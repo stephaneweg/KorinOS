@@ -56,7 +56,8 @@ Rien n'a été ajouté à UIKit.
 
 ## Ce qui manque
 
-* **Comptes réels** : Gmail, Outlook et OAuth, iCloud, Yahoo, GMX n'ont jamais été essayés. `oauth.h` n'a pas tourné du tout.
+* **Comptes réels** : Gmail et Outlook essayés par l'utilisateur sur ses comptes, ils marchent (28/11/2026) ; iCloud,
+  Yahoo, GMX pas encore.
 * **IDLE** : non utilisé, comme dans Onyx.
 * **Reprendre un brouillon** : un brouillon se lit, il ne se rouvre pas pour être modifié (Onyx non plus).
 * **Texte à écrire** : `ui_textarea` ne coupe pas aux mots : les longues lignes défilent à l'horizontale.

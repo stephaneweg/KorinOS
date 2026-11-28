@@ -65,9 +65,8 @@ DejaVu, à connaître** :
 
 ## Ce qui manque
 
-* **Rien n'a été essayé contre Telegram** : ni compte, ni numéro, ni serveur réel. Tout est vérifié contre `tgsrv.py`, écrit
-  d'après `mtproto.h` et la documentation publique : une erreur de compréhension commune aux deux passerait. Les clés RSA de
-  production et les adresses des centres de données n'ont jamais servi.
+* **Essayé contre Telegram** : l'utilisateur l'a essayé sur son propre compte, il marche (28/11/2026). Les essais
+  automatiques restent contre `tgsrv.py` (`tools/nettest/`), jamais contre la production.
 * Photo collée (`Ctrl+V` d'une image) : le presse-papiers d'ARMPI n'a que du texte. Coller du texte marche.
 * Une seule instance n'est pas garantie : Onyx passait par `kapi_ipc_lookup`, ici rien ; deux lancements partageraient
   `session.dat`.

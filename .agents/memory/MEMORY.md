@@ -39,7 +39,7 @@
 - [Paquets](armpi-paquets.md) — pkg, pkgd, pkgman, dépôt packages/ de KorinOS, gros paquets split + Release, comment publier ; **avant chaque publication : git fetch origin main, voir ce qui a changé, fusionner** (règle de l'utilisateur, 21/11)
 - [Ports de novembre](armpi-ports-novembre.md) — 2048, invaders, arkanoid, cartes, presse-papier, agenda, notes, pdf, photos, paint et courier C++ sur claude/onyx-apps
 - [Ports de novembre 2](armpi-ports-novembre2.md) — jeux, taskman, archiver, iconedit, fractales, disks, Manette, impression, icones ; dans main, paquets 2026.11.1 publies
-- [Mail, IRC, Telegram](armpi-mail-irc-telegram.md) — ports d'Onyx, dans main, QEMU sur serveurs tools/nettest ; ne jamais lancer sans cible locale ; à adapter au chrome sans barre
+- [Mail, IRC, Telegram](armpi-mail-irc-telegram.md) — ports d'Onyx, dans main ; mail (Gmail, Outlook) et telegram marchent sur les vrais comptes de l'utilisateur, impression sur son imprimante HP (28/11) ; essais auto sur tools/nettest, jamais sans cible locale ; à adapter au chrome sans barre
 - [Vitesse de la SD](armpi-vitesse-sd.md) — sonde du DMA et cache fatfs dans main et sur le Pi, hello.dll 2,25 s ; UHS derrière /etc/sd_uhs à essayer
 - [Cache de fatfs](armpi-cache-fatfs.md) — dans main et sur le Pi ; lecture à la demande écartée sur mesure ; actif par défaut, 256 Mo pour sd0
 - [Transfert d'appel](armpi-transfert-appel.md) — SVC_FORWARD dans main depuis le 04/11, dans armpi 2026.11.14+, utilisé sur le Pi ; tests de pages libres de posixtest variables

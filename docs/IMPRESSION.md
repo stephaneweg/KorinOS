@@ -82,5 +82,7 @@ Dans l'applet : adresse `10.0.2.2:8631`, Ajouter, Essai. Le serveur écrit chaqu
 `--stop` : à l'arrêt ; `--none` : ni PWG ni PDF. Sous QEMU les grosses pages sont lentes (une image de 13 Mo : une minute avant
 l'envoi) ; attendre.
 
-Non essayé : une **vraie imprimante** ; la **recherche mDNS** de bout en bout (QEMU ne transmet pas la multidiffusion : seul
+Essayé par l'utilisateur sur sa **vraie imprimante HP** : l'impression marche (28/11/2026).
+
+Non essayé ici : la **recherche mDNS** de bout en bout (QEMU ne transmet pas la multidiffusion : seul
 « aucune trouvée » l'a été). Le Wi-Fi du Pi ne reçoit peut-être pas les réponses ; elles sont en unicast (bit QU).
