@@ -105,7 +105,7 @@ du mois = of the month
 AAAA-MM-JJ = YYYY-MM-DD
 valeur (* et ? permis ; vide : toute valeur) = value (* and ? allowed; empty: any value)
 % de charge = % charge
-Rattraper un passage manqué (Korin éteint) = Catch up a missed run (Korin was off)
+Rattraper si Korin était éteint = Catch up if Korin was off
 Seulement sur secteur = Only on mains power
 Seulement avec le réseau = Only with a network
 Activée = Enabled
@@ -148,3 +148,8 @@ Lancées en administrateur, que quelqu'un soit connecté ou non ; les changer de
 Lancées sous votre compte, pendant que votre session est ouverte. = Run under your account, while your session is open.
 Double-cliquez sur une tâche pour la modifier. = Double-click a task to edit it.
 Aucune tâche : « Nouvelle tâche… » lance un programme, un script ou une app au moment voulu. = No tasks: "New task…" runs a program, a script or an app at the right moment.
+Choisir… = Choose…
+Choisir une application = Choose an application
+Rechercher… = Search…
+Choisir = Choose
+Aucune application choisie = No application chosen

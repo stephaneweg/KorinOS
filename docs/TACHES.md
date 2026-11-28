@@ -98,8 +98,9 @@ panne ne les relance pas.
 Réglages › **Tâches planifiées** : « Mes tâches » ou « Tâches du système » en tête, la liste (tâche, quand, dernier
 passage, prochain, rafraîchis chaque seconde depuis les `.state`), et Nouvelle tâche, Modifier, Exécuter maintenant,
 Activer / Désactiver, Sortie (le `.log`), Supprimer. Le dialogue d'une tâche n'a que des listes et des champs
-simples : quoi lancer (une application de la liste, un programme ou un script avec Choisir…, une ligne de bash),
-quand (à intervalles, chaque jour, certains jours avec une case par jour, chaque mois, une fois, au démarrage, à
+simples : quoi lancer (une application, choisie avec Choisir… dans une liste qu'on filtre en tapant, un programme ou
+un script avec Choisir…, une ligne de bash),
+quand (à intervalles, chaque jour, certains jours avec une case par jour, chaque mois, une fois avec un calendrier, au démarrage, à
 l'extinction, à un événement choisi parmi des phrases : « Le réseau est connecté », « Un volume est monté »,
 « La batterie descend sous un seuil »… ou un sujet du bus), les options, et une phrase qui dit ce qui va se
 passer (« Lancera « sauvegarde.sh » du lundi au vendredi à 18:30, sur secteur seulement. »). Il ne montre que le

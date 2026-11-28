@@ -469,12 +469,15 @@ static int tb_tick (void)
 /* ---- le dialogue d'une tâche ---- */
 
 static struct {
-	long name, kind, app, path, browse, cmd;
-	long when, n, unit, at, time, days[7], le, mday, dumois, date;
+	long name, kind, app, appbtn, path, browse, cmd;
+	long when, every, n, unit, at, time, days[7], le, mday, dumois, date;
 	long event, topic, value, pct, pctl;
 	long catchup, ac, net, delay, timeout, notify, enabled, summary;
-	int napps;
-	char app_names[APP_MAX][APP_NAME];
+	long fields[12];	/* les champs de texte : Entrée y vaut Enregistrer */
+	int nfields;
+	int app_sel;		/* l'application choisie (rang dans apps, -1 : aucune) */
+	long dw, dh;		/* la taille du dialogue (le fond repeint par dl_update) */
+	long rx, ry, ch;	/* la ligne sous « Quand » : son début, sa hauteur */
 } dl;
 
 enum { K_APP, K_PROGRAM, K_SHELL };			/* les éléments de la liste « Lancer » */
@@ -490,10 +493,9 @@ static const char *dl_collect (struct task *t)
 	long k = ui_w_get_value (dl.kind);
 	t->kind = k == K_APP ? TK_APP : k == K_SHELL ? TK_SHELL : TK_PROGRAM;
 	if (k == K_APP) {
-		long a = ui_w_get_value (dl.app);
 		t->run[0] = 0;
-		if (a >= 0 && a < dl.napps)
-			snprintf (t->run, sizeof t->run, "%s", dl.app_names[a]);
+		if (dl.app_sel >= 0 && dl.app_sel < apps_n)
+			snprintf (t->run, sizeof t->run, "%s", apps[dl.app_sel].name);
 	} else
 		snprintf (t->run, sizeof t->run, "%s", txt (k == K_SHELL ? dl.cmd : dl.path));
 	char line[TK_TOPIC + TK_VALUE + 40];
@@ -524,9 +526,11 @@ static const char *dl_collect (struct task *t)
 	case W_MONTHLY:
 		snprintf (line, sizeof line, "monthly %s %s", txt (dl.mday), tm);
 		break;
-	case W_ONCE:
-		snprintf (line, sizeof line, "once %s %s", txt (dl.date), tm);
+	case W_ONCE: {
+		long dv = ui_w_get_value (dl.date);	/* (sélecteur de date : a << 16 | m << 8 | j) */
+		snprintf (line, sizeof line, "once %04ld-%02ld-%02ld %s", dv >> 16, (dv >> 8) & 0xFF, dv & 0xFF, tm);
 		break;
+	}
 	case W_STARTUP:
 		snprintf (line, sizeof line, "startup");
 		break;
@@ -564,7 +568,7 @@ static const char *dl_collect (struct task *t)
 		switch (ui_w_get_value (dl.when)) {
 		case W_EVERY: return "Donnez un nombre (1 ou plus).";
 		case W_MONTHLY: return "Donnez un jour du mois (1 à 31) et une heure (HH:MM).";
-		case W_ONCE: return "Donnez une date (AAAA-MM-JJ) et une heure (HH:MM).";
+		case W_ONCE: return "Donnez une heure (HH:MM, de 00:00 à 23:59).";
 		case W_EVENT: return ui_w_get_value (dl.event) == P_BATTERY ? "Donnez un seuil de 1 à 100 %."
 			: "Donnez le sujet du bus (korin.net.state, korin.usb.* …).";
 		default: return "Donnez une heure (HH:MM, de 00:00 à 23:59).";
@@ -573,14 +577,16 @@ static const char *dl_collect (struct task *t)
 	return 0;
 }
 
-/* les widgets montrés selon les choix, et la phrase du résumé */
+/* les widgets montrés selon les choix (placés sur la ligne de « Quand » selon le mode), et la phrase du résumé */
 static void dl_update (void)
 {
 	long k = ui_w_get_value (dl.kind), w = ui_w_get_value (dl.when), p = ui_w_get_value (dl.event);
 	ui_w_show (dl.app, k == K_APP);
+	ui_w_show (dl.appbtn, k == K_APP);
 	ui_w_show (dl.path, k == K_PROGRAM);
 	ui_w_show (dl.browse, k == K_PROGRAM);
 	ui_w_show (dl.cmd, k == K_SHELL);
+	ui_w_show (dl.every, w == W_EVERY);
 	ui_w_show (dl.n, w == W_EVERY);
 	ui_w_show (dl.unit, w == W_EVERY);
 	int timed = w == W_DAILY || w == W_WEEKLY || w == W_MONTHLY || w == W_ONCE;
@@ -598,14 +604,18 @@ static void dl_update (void)
 	ui_w_show (dl.pct, w == W_EVENT && p == P_BATTERY);
 	ui_w_show (dl.pctl, w == W_EVENT && p == P_BATTERY);
 	ui_w_enable (dl.catchup, timed || w == W_EVERY);
+	/* « à HH:MM » juste après ce qui le précède : rien (chaque jour), les jours, « le n du mois », la date */
+	long ax = w == W_WEEKLY ? 7 * 50 + 6 : w == W_MONTHLY ? 166 : w == W_ONCE ? 176 : 0;
+	ui_w_move (dl.at, dl.rx + ax, dl.ry + 6, 22, 20);
+	ui_w_move (dl.time, dl.rx + ax + 24, dl.ry, 80, dl.ch);
 
 	struct task t;
 	memset (&t, 0, sizeof t);
 	const char *bad = dl_collect (&t);
 	char s[600], what[200], when[200];
 	if (k == K_APP) {
-		long a = ui_w_get_value (dl.app);
-		snprintf (what, sizeof what, "%s « %s »", TR ("Ouvrira l'application"), a >= 0 && a < apps_n ? apps[a].label : "?");
+		long a = dl.app_sel;
+		snprintf (what, sizeof what, "%s « %s »", TR ("Ouvrira l'application"), a >= 0 && a < apps_n ? apps[a].label : "…");
 	} else if (k == K_SHELL)
 		snprintf (what, sizeof what, "%s", TR ("Lancera la commande"));
 	else {
@@ -627,7 +637,99 @@ static void dl_update (void)
 			snprintf (s + strlen (s), sizeof s - strlen (s), " %s", TR ("(désactivée : elle ne partira pas seule)"));
 	}
 	ui_w_set_text (dl.summary, (long) s);
+	/* le fond repeint : un widget caché garde sinon ses pixels sous ceux qui prennent sa place (28/11 : les
+	 * contrôles de « Quand » se chevauchaient) ; le trait au-dessus des boutons avec */
+	ui_fill (0, 0, dl.dw, dl.dh, tok (TJ_FACE));
+	ui_fill (0, dl.dh - dl.ch - 24, dl.dw, 1, tok (TJ_LINE));
 	ui_w_draw (0);
+	ui_update_all ();
+}
+
+/* le choix d'une application : une liste qu'on filtre en tapant (le menu d'une liste déroulante ne défile pas et
+ * dépasse l'écran avec beaucoup d'applications) ; cur : celle choisie -> son rang dans apps (-1 : Annuler) */
+static struct {
+	long filter, list;
+	int map[APP_MAX], n;
+} ac;
+
+static int ac_order (const void *a, const void *b)
+{
+	return strcasecmp (apps[*(const int *) a].label, apps[*(const int *) b].label);
+}
+
+/* needle dans hay, sans la casse (ASCII) */
+static int ac_match (const char *hay, const char *needle)
+{
+	size_t n = strlen (needle);
+	if (!n)
+		return 1;
+	for (; *hay; hay++)
+		if (!strncasecmp (hay, needle, n))
+			return 1;
+	return 0;
+}
+
+static void ac_fill (int cur)
+{
+	static int sorted[APP_MAX];
+	for (long i = 0; i < apps_n; i++)
+		sorted[i] = (int) i;
+	qsort (sorted, apps_n, sizeof sorted[0], ac_order);
+	ui_list_clear (ac.list);
+	ac.n = 0;
+	long sel = 0;
+	const char *f = txt (ac.filter);
+	for (long i = 0; i < apps_n; i++) {
+		int a = sorted[i];
+		if (!ac_match (apps[a].label, f) && !ac_match (apps[a].name, f))
+			continue;
+		if (a == cur)
+			sel = ac.n;
+		ac.map[ac.n++] = a;
+		ui_list_add (ac.list, (long) apps[a].label, 0);
+	}
+	ui_w_set_value (ac.list, ac.n ? sel : -1);
+	ui_w_draw (ac.list);
+}
+
+static long ac_fn (long d, long w, long code)
+{
+	if (w == ac.filter && code == UN_CHANGE)
+		ac_fill (-1);
+	else if (code == UN_ACTIVATE && (w == ac.list || w == ac.filter) && ui_w_get_value (ac.list) >= 0)
+		ui_dialog_close (d, 1);
+	return 0;
+}
+
+static int app_choose (int cur)
+{
+	enum { CW = 420, CHT = 480, M = 16, CH = 30 };
+	long d = ui_dialog_begin (CW, CHT, (long) TR ("Choisir une application"));
+	if (!d)
+		return -1;
+	ui_label (M, 14, CW - 2 * M - 40, 24, (long) TR ("Choisir une application"), ULB_BOLD);
+	ac.filter = ui_textbox (M, 48, CW - 2 * M, CH, 0);
+	ui_textbox_hint (ac.filter, (long) TR ("Rechercher…"));
+	long ly = 48 + CH + 8;
+	ac.list = ui_list (M, ly, CW - 2 * M, CHT - ly - CH - 36, UL_NOSORT);
+	ac_fill (cur);
+	long bt = ui_dialog_button (d, 0, (long) TR ("Choisir"), 1, UB_DEFAULT, CW - 12);
+	ui_dialog_button (d, 1, (long) TR ("Annuler"), 0, 0, bt);
+	ui_dialog_cancel (d, 0);
+	ui_fill (0, CHT - CH - 24, CW, 1, tok (TJ_LINE));
+	ui_w_focus (ac.filter);
+	long r = ui_dialog_run (d, (long) ac_fn, 0);
+	long row = ui_w_get_value (ac.list);
+	int res = r == 1 && row >= 0 && row < ac.n ? ac.map[row] : -1;
+	ui_dialog_end (d);
+	ui_w_draw (0);
+	return res;
+}
+
+/* le nom de l'application choisie, dans son champ */
+static void dl_show_app (void)
+{
+	ui_w_set_text (dl.app, (long) (dl.app_sel >= 0 && dl.app_sel < apps_n ? apps[dl.app_sel].label : ""));
 }
 
 static long dl_fn (long d, long w, long code)
@@ -643,23 +745,40 @@ static long dl_fn (long d, long w, long code)
 		if (ui_file_open ((long) p, (long) p, sizeof p) == 1)
 			ui_w_set_text (dl.path, (long) p);
 		dl_update ();
+	} else if (w == dl.appbtn && code == UN_ACTIVATE) {
+		int a = app_choose (dl.app_sel);
+		if (a >= 0) {
+			dl.app_sel = a;
+			dl_show_app ();
+		}
+		dl_update ();
 	} else if (code == UN_CHANGE)
 		dl_update ();
-	else if (code == UN_ACTIVATE && w != dl.browse && w != dl.cmd)
-		ui_dialog_close (d, 1);
+	else if (code == UN_ACTIVATE) {
+		/* Entrée dans un champ : Enregistrer (les boutons du bas ont leur réponse : Annuler n'enregistre pas) */
+		for (int i = 0; i < dl.nfields; i++)
+			if (w == dl.fields[i])
+				ui_dialog_close (d, 1);
+	}
 	return 0;
 }
 
 /* t : la tâche à remplir (ses valeurs de départ) -> 1 : Enregistrer, 2 : à reprendre (le message est dit), 0 : Annuler */
 static int task_dialog (const char *title, struct task *t)
 {
-	enum { DW = 620, DH = 560, M = 16, LW = 120, CH = 30, RW = DW - 2 * M - LW };
+	/* (le titre en haut, à gauche de la case de fermeture : rien dessous ne la touche) */
+	enum { DW = 620, DH = 580, M = 16, LW = 120, CH = 30, RW = DW - 2 * M - LW };
 	long d = ui_dialog_begin (DW, DH, (long) TR (title));
 	if (!d)
 		return 0;
-	long x = M + LW, y = 16;
+	dl.dw = DW;
+	dl.dh = DH;
+	dl.ch = CH;
+	dl.nfields = 0;
+	ui_label (M, 14, DW - 2 * M - 40, 24, (long) TR (title), ULB_BOLD);
+	long x = M + LW, y = 52;
 	ui_label (M, y + 6, LW, 20, (long) TR ("Nom"), 0);
-	dl.name = ui_textbox (x, y, RW, CH, 0);
+	dl.name = dl.fields[dl.nfields++] = ui_textbox (x, y, RW, CH, 0);
 	ui_w_set_text (dl.name, (long) t->name);
 	ui_textbox_hint (dl.name, (long) TR ("Sauvegarde des notes, Nettoyage…"));
 	y += 42;
@@ -672,22 +791,17 @@ static int task_dialog (const char *title, struct task *t)
 	dl.kind = ui_dropdown (x, y, 260, CH, (long) items_k);
 	ui_w_set_value (dl.kind, t->kind == TK_APP ? K_APP : t->kind == TK_SHELL ? K_SHELL : K_PROGRAM);
 	y += 38;
+	/* l'application : son nom (lecture seule) et « Choisir… » ; le programme ; la commande */
 	applis_load ();
-	static char app_items[APP_MAX * (APP_LABEL + 1)];
-	app_items[0] = 0;
-	dl.napps = 0;
-	long app_sel = 0;
-	for (long i = 0; i < apps_n && dl.napps < APP_MAX; i++) {
-		size_t n = strlen (app_items);
-		snprintf (app_items + n, sizeof app_items - n, "%s%s", n ? "|" : "", apps[i].label);
-		snprintf (dl.app_names[dl.napps], APP_NAME, "%s", apps[i].name);
-		if (t->kind == TK_APP && !strcmp (t->run, apps[i].name))
-			app_sel = dl.napps;
-		dl.napps++;
-	}
-	dl.app = ui_dropdown (x, y, RW, CH, (long) (app_items[0] ? app_items : "-"));
-	ui_w_set_value (dl.app, app_sel);
-	dl.path = ui_textbox (x, y, RW - 108, CH, 0);
+	dl.app_sel = -1;
+	for (long i = 0; i < apps_n && t->kind == TK_APP; i++)
+		if (!strcmp (t->run, apps[i].name))
+			dl.app_sel = (int) i;
+	dl.app = ui_textbox (x, y, RW - 108, CH, UTF_READONLY);
+	ui_textbox_hint (dl.app, (long) TR ("Aucune application choisie"));
+	dl_show_app ();
+	dl.appbtn = ui_pushbutton (DW - M - 100, y, 100, CH, (long) TR ("Choisir…"), 0);
+	dl.path = dl.fields[dl.nfields++] = ui_textbox (x, y, RW - 108, CH, 0);
 	ui_textbox_hint (dl.path, (long) TR ("/home/moi/bin/sauvegarde.sh, ou un programme et ses arguments"));
 	dl.browse = ui_pushbutton (DW - M - 100, y, 100, CH, (long) TR ("Choisir…"), 0);
 	dl.cmd = ui_textbox (x, y, RW, CH, UTF_MONO);
@@ -712,42 +826,45 @@ static int task_dialog (const char *title, struct task *t)
 		: wt == TW_ONCE ? W_ONCE : wt == TW_STARTUP ? W_STARTUP : wt == TW_SHUTDOWN ? W_SHUTDOWN
 		: tk_is_event (wt) ? W_EVENT : W_DAILY);
 	y += 38;
+	/* la ligne du mode : un seul de ses groupes est montré (dl_update), « à HH:MM » placé après lui */
+	dl.rx = x;
+	dl.ry = y;
 	char b[64];
 	/* toutes les [n] [unité] */
-	dl.n = ui_textbox (x, y, 70, CH, UTF_RIGHT);
+	dl.every = ui_label (x, y + 6, 80, 20, (long) TR ("toutes les"), 0);
+	dl.n = dl.fields[dl.nfields++] = ui_textbox (x + 84, y, 70, CH, UTF_RIGHT);
 	snprintf (b, sizeof b, "%ld", w0 && wt == TW_EVERY ? w0->n : 1L);
 	ui_w_set_text (dl.n, (long) b);
 	char items_u[100];
 	snprintf (items_u, sizeof items_u, "%s|%s|%s", TR ("minutes"), TR ("heures"), TR ("jours"));
-	dl.unit = ui_dropdown (x + 78, y, 150, CH, (long) items_u);
+	dl.unit = ui_dropdown (x + 162, y, 150, CH, (long) items_u);
 	ui_w_set_value (dl.unit, w0 && wt == TW_EVERY ? (w0->unit == 60 ? 0 : w0->unit == 3600 ? 1 : 2) : 1);
-	/* les jours (lundi d'abord), le jour du mois, la date */
+	/* les jours (lundi d'abord) */
 	static const char *const dn[7] = { "Lu", "Ma", "Me", "Je", "Ve", "Sa", "Di" };
 	for (int i = 0; i < 7; i++) {
 		int on = w0 && wt == TW_WEEKLY ? (w0->days >> day_order[i]) & 1 : i < 5;
 		dl.days[i] = ui_checkbox (x + i * 50, y + 4, 48, 22, (long) TR (dn[i]), on);
 	}
+	/* le [n] du mois */
 	dl.le = ui_label (x, y + 6, 24, 20, (long) TR ("le"), 0);
-	dl.mday = ui_textbox (x + 26, y, 54, CH, UTF_RIGHT);
+	dl.mday = dl.fields[dl.nfields++] = ui_textbox (x + 26, y, 54, CH, UTF_RIGHT);
 	snprintf (b, sizeof b, "%d", w0 && wt == TW_MONTHLY ? w0->mday : 1);
 	ui_w_set_text (dl.mday, (long) b);
-	dl.dumois = ui_label (x + 88, y + 6, 120, 20, (long) TR ("du mois"), ULB_DIM);
-	dl.date = ui_textbox (x, y, 130, CH, 0);
-	ui_textbox_hint (dl.date, (long) TR ("AAAA-MM-JJ"));
-	if (w0 && wt == TW_ONCE) {
-		snprintf (b, sizeof b, "%04d-%02d-%02d", w0->year, w0->month, w0->day);
-		ui_w_set_text (dl.date, (long) b);
-	} else {
-		struct tk_tm n;
-		tk_civil (clock_get (0) + clock_get (1) + 86400, &n);
-		snprintf (b, sizeof b, "%04d-%02d-%02d", n.year, n.month, n.day);
-		ui_w_set_text (dl.date, (long) b);
-	}
-	/* à HH:MM (à droite des jours) */
-	dl.at = ui_label (x + 356, y + 6, 22, 20, (long) TR ("à"), 0);
-	dl.time = ui_textbox (x + 380, y, 80, CH, 0);
+	dl.dumois = ui_label (x + 88, y + 6, 76, 20, (long) TR ("du mois"), 0);
+	/* une date : le sélecteur (son calendrier) ; demain par défaut */
+	struct tk_tm today, tmw;
+	tk_civil (clock_get (0) + clock_get (1), &today);
+	tk_civil (clock_get (0) + clock_get (1) + 86400, &tmw);
+	long dv = w0 && wt == TW_ONCE ? (long) w0->year << 16 | w0->month << 8 | w0->day
+		: (long) tmw.year << 16 | tmw.month << 8 | tmw.day;
+	dl.date = ui_datepicker (x, y, 170, CH, dv);
+	ui_datepicker_today (dl.date, (long) today.year << 16 | today.month << 8 | today.day);
+	/* à HH:MM (placé par dl_update) */
+	dl.at = ui_label (x, y + 6, 22, 20, (long) TR ("à"), 0);
+	dl.time = dl.fields[dl.nfields++] = ui_textbox (x + 24, y, 80, CH, 0);
 	snprintf (b, sizeof b, "%02d:%02d", w0 && tk_is_calendar (wt) ? w0->hour : 3, w0 && tk_is_calendar (wt) ? w0->min : 0);
 	ui_w_set_text (dl.time, (long) b);
+	ui_textbox_hint (dl.time, (long) "HH:MM");
 	/* l'événement */
 	static char items_e[1200];
 	items_e[0] = 0;
@@ -758,15 +875,16 @@ static int task_dialog (const char *title, struct task *t)
 	dl.event = ui_dropdown (x, y, RW, CH, (long) items_e);
 	ui_w_set_value (dl.event, w0 && tk_is_event (wt) ? preset_of (w0) : 0);
 	y += 38;
-	dl.topic = ui_textbox (x, y, 240, CH, UTF_MONO);
+	/* sous l'événement : le sujet et la valeur (« Un autre sujet du bus… »), ou le seuil de la batterie */
+	dl.topic = dl.fields[dl.nfields++] = ui_textbox (x, y, 240, CH, UTF_MONO);
 	ui_textbox_hint (dl.topic, (long) TR ("korin.usb.device.*"));
-	dl.value = ui_textbox (x + 248, y, RW - 248, CH, UTF_MONO);
+	dl.value = dl.fields[dl.nfields++] = ui_textbox (x + 248, y, RW - 248, CH, UTF_MONO);
 	ui_textbox_hint (dl.value, (long) TR ("valeur (* et ? permis ; vide : toute valeur)"));
 	if (w0 && tk_is_event (wt) && preset_of (w0) == P_CUSTOM) {
 		ui_w_set_text (dl.topic, (long) w0->topic);
 		ui_w_set_text (dl.value, (long) w0->value);
 	}
-	dl.pct = ui_textbox (x, y, 60, CH, UTF_RIGHT);
+	dl.pct = dl.fields[dl.nfields++] = ui_textbox (x, y, 60, CH, UTF_RIGHT);
 	snprintf (b, sizeof b, "%ld", w0 && wt == TW_BATTERY ? w0->n : 20L);
 	ui_w_set_text (dl.pct, (long) b);
 	dl.pctl = ui_label (x + 66, y + 6, 200, 20, (long) TR ("% de charge"), ULB_DIM);
@@ -776,7 +894,7 @@ static int task_dialog (const char *title, struct task *t)
 	ui_label (M, y, DW - 2 * M, 20, (long) TR ("Options"), ULB_BOLD);
 	y += 26;
 	long y0 = y, cw = 300;
-	dl.catchup = ui_checkbox (M, y, cw, 24, (long) TR ("Rattraper un passage manqué (Korin éteint)"), t->catchup);
+	dl.catchup = ui_checkbox (M, y, cw, 24, (long) TR ("Rattraper si Korin était éteint"), t->catchup);
 	y += 30;
 	dl.ac = ui_checkbox (M, y, cw, 24, (long) TR ("Seulement sur secteur"), t->ac_only);
 	y += 30;
@@ -786,12 +904,12 @@ static int task_dialog (const char *title, struct task *t)
 	long rx = M + cw + 10, rl = 130;
 	y = y0;
 	ui_label (rx, y + 6, rl, 20, (long) TR ("Attendre (s)"), 0);
-	dl.delay = ui_textbox (rx + rl, y, 70, CH, UTF_RIGHT);
+	dl.delay = dl.fields[dl.nfields++] = ui_textbox (rx + rl, y, 70, CH, UTF_RIGHT);
 	snprintf (b, sizeof b, "%ld", t->delay);
 	ui_w_set_text (dl.delay, (long) b);
 	y += 36;
 	ui_label (rx, y + 6, rl, 20, (long) TR ("Arrêter après (min)"), 0);
-	dl.timeout = ui_textbox (rx + rl, y, 70, CH, UTF_RIGHT);
+	dl.timeout = dl.fields[dl.nfields++] = ui_textbox (rx + rl, y, 70, CH, UTF_RIGHT);
 	snprintf (b, sizeof b, "%ld", t->timeout / 60);
 	ui_w_set_text (dl.timeout, (long) b);
 	ui_textbox_hint (dl.timeout, (long) "0");

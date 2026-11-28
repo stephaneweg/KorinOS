@@ -506,6 +506,10 @@ ukr ui_popup_ex(long x, long y, long labels, long w, long fl, long cx, long cy)
 {
 	struct pop p;
 	long bufid = 0, result, s, n, h, r, hit, kind, code, d, steps, item, ev;
+	/* armé : un relâché choisit. Pas avant un appui dans le menu ou un vrai déplacement : le menu remonté pour
+	 * tenir dans l'écran (une longue liste déroulante en bas) passe sous le pointeur, et le relâché du clic qui
+	 * l'a ouvert y choisirait la ligne qui s'y trouve (28/11/2026) */
+	long armed = 0, ax = -1, ay = -1;
 	ukr out;
 	u8 c;
 	uk.capture = 0; /* (ouvert sur un appui : le relâché ne reviendra pas au widget) */
@@ -568,8 +572,20 @@ wait:
 		goto wait;
 	hit = pop_hit(&p, LDSW(uk.pev, EV_X), LDSW(uk.pev, EV_Y)); /* libellé sous le pointeur */
 	kind = LDW(uk.pev, 4); /* 0 déplacement, 1 appui, 2 relâché */
-	if (kind == 2)
+	if (!armed) {
+		long ex = LDSW(uk.pev, EV_X), ey = LDSW(uk.pev, EV_Y);
+		if (ax < 0) { /* (la première position vue) */
+			ax = ex;
+			ay = ey;
+		}
+		if (kind == 1 || ex - ax > 4 || ax - ex > 4 || ey - ay > 4 || ay - ey > 4)
+			armed = 1;
+	}
+	if (kind == 2) {
+		if (!armed)
+			goto wait; /* (le relâché du clic qui a ouvert le menu, même s'il tombe sur une ligne) */
 		goto release;
+	}
 	if (kind == 1 && hit == -2) { /* appui hors du menu : abandon (-2), position gardée */
 		uk.pop_click[0] = LDSW(uk.pev, EV_X) + p.x - UK_OMBRE;
 		uk.pop_click[1] = LDSW(uk.pev, EV_Y) + p.y - UK_OMBRE;
@@ -601,6 +617,7 @@ resume: /* --- reprise : état gardé dans uk_pp */
 	bufid = uk.pp[9];
 	uk.pop_fl = uk.pp[10] & ~4L;
 	uk.pop_rh = uk.pp[11];
+	armed = 1; /* (un menu repris a déjà servi) */
 	result = -1;
 	if (!(fl & 8))
 		goto redraw;
