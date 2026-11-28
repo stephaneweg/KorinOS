@@ -137,3 +137,8 @@ de plus de 100 Mo ne passe pas par une branche : split. pub.py lit versions.ini 
 retire les archives qu'aucun index de main ne cite (garde keep = jet-sdk-1.4.8-*.zip et celles de moins de 6 h) ;
 lancé à la demande de l'utilisateur le 25/11 : 131 archives retirées (5 Go), il en reste 74 (2,9 Go). Journaux d'un
 run : mcp__github__get_job_logs. Changer keep quand le SDK de Jet change de version (jet-sdk-get.sh).
+
+**Piège (28/11/2026)** : publier une app (`[app.x]`) avec un arbre partiel (`--tree` ne contenant que `main`) lui fait
+perdre son titre et sa catégorie : mkrepo les lit dans `apps/<x>.app/app.txt` de l'arbre, sinon « Autres » et le nom du
+paquet. Jet 1.4.14 à 1.4.21 étaient ainsi en « Autres », titre « jet » ; corrigé par 1.4.22 (`--meta`, app.txt dans
+l'arbre). Toujours mettre l'app.txt dans un arbre partiel.
