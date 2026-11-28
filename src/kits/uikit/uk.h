@@ -198,7 +198,7 @@ struct uk_state {
 	long pop_key;            /* uk_pop_rac : raccourci de la ligne */
 	u8 pop_label[128] __attribute__((aligned(8)));     /* uk_pop_lib */
 	long pop_click[2];       /* uk_pop_clic */
-	long pp[12];             /* uk_pp : menu gardé ouvert */
+	long pp[14];             /* uk_pp : menu gardé ouvert (12, 13 : défilement) */
 	u8 msg[WS_MSG] __attribute__((aligned(8)));        /* uk_msg */
 	/* widgets */
 	long clip[4];            /* uk_clip : x0, y0, x1, y1 */

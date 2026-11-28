@@ -28,3 +28,5 @@ Choix à garder : la poignée est l'id d'Elegant ; `ui_w_event` route puis **ren
 - ui_popup_ex : un relâché ne choisit qu'après un appui dans le menu ou un déplacement (sinon le menu remonté sous le
   pointeur prenait le relâché du clic d'ouverture).
 - Essai QEMU du PC : Réglages ouvert sur un volet par `/apps/control.app/main tasks` tapé au moniteur après la connexion.
+- Depuis le 28/11, un menu (ui_popup_ex) plus haut que l'écran défile : bandes à flèche en haut et en bas (le pointeur
+  dessus fait défiler), molette, flèches du clavier ; `uk.pp[12..13]` gardent le défilement d'un menu repris.

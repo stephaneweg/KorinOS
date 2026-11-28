@@ -271,7 +271,25 @@ struct pop {
 	long win;       /* x25 : fenêtre du menu */
 	long surf;      /* x26 : tampon partagé, mappé */
 	long hover;     /* x27 : libellé sous le pointeur */
+	/* défilement (28/11/2026) : un menu plus haut que l'écran n'en montre qu'une partie, entre deux bandes à flèche
+	 * (le pointeur dessus fait défiler, la molette et les flèches du clavier aussi) */
+	long scroll;    /* 1 : le menu défile */
+	long first;     /* premier libellé montré */
+	long last;      /* après le dernier montré (popup_draw) */
 };
+
+#define UK_POP_ARW 18 /* hauteur d'une bande à flèche */
+
+/* le haut et le bas de la zone des libellés (corps, sans l'ombre) */
+static long pop_top(struct pop *p)
+{
+	return UK_POP_PAD + (p->scroll ? UK_POP_ARW : 0);
+}
+
+static long pop_bottom(struct pop *p)
+{
+	return p->height - UK_POP_PAD - (p->scroll ? UK_POP_ARW : 0);
+}
 
 /* un libellé « - » est un séparateur */
 static int pop_is_sep(long s)
@@ -324,8 +342,8 @@ static long pop_sub(struct pop *p, long n)
 static ukr pop_row_y(struct pop *p, long n)
 {
 	ukr r;
-	long y = p->y + UK_POP_PAD, s = p->labels, i, h;
-	for (i = 0; ULT(i, n); i++) {
+	long y = p->y + pop_top(p), s = pop_item(p, p->first), i, h;
+	for (i = p->first; i < n; i++) {
 		h = uk.pop_rh;
 		if (pop_is_sep(s))
 			h = UK_POP_SEP;
@@ -347,9 +365,11 @@ static long pop_hit(struct pop *p, long x, long y)
 	y -= UK_OMBRE;
 	if (x < 0 || x >= p->width || y < 0 || y >= p->height)
 		return -2;
-	y -= UK_POP_PAD;
-	s = p->labels;
-	for (i = 0; ULT(i, p->count); i++) {
+	if (y >= pop_bottom(p))
+		return -1; /* (la bande du bas, la marge) */
+	y -= pop_top(p);
+	s = pop_item(p, p->first);
+	for (i = p->first; ULT(i, p->count); i++) {
 		h = uk.pop_rh;
 		if (pop_is_sep(s))
 			h = UK_POP_SEP;
@@ -367,6 +387,28 @@ static long pop_hit(struct pop *p, long x, long y)
 		s = pop_skip(s);
 	}
 	return -1;
+}
+
+/* uk_pop_scroll_by : défile de n libellés (négatif : vers le haut), borné -> 1 s'il a bougé. Le dernier
+ * premier possible : celui d'où les derniers libellés remplissent la zone. */
+static long pop_scroll_by(struct pop *p, long n)
+{
+	long room = pop_bottom(p) - pop_top(p), maxf = p->count, h, f0 = p->first;
+	if (!p->scroll)
+		return 0;
+	while (maxf > 0) { /* en remontant depuis la fin, tant que ça tient */
+		h = pop_is_sep(pop_item(p, maxf - 1)) ? UK_POP_SEP : uk.pop_rh;
+		if (h > room)
+			break;
+		room -= h;
+		maxf--;
+	}
+	p->first += n;
+	if (p->first > maxf)
+		p->first = maxf;
+	if (p->first < 0)
+		p->first = 0;
+	return p->first != f0;
 }
 
 /* ui_shadow (uk_ombre) : largeur, hauteur : ombre (trois anneaux transparents)
@@ -393,9 +435,11 @@ static void popup_draw(struct pop *p)
 	menu = (u32)LDW(j, TJ_MENU);
 	ui_shadow(p->width + 2 * UK_OMBRE, p->height + 2 * UK_OMBRE); /* ombre, contour, corps */
 	ui_rbox(UK_OMBRE, UK_OMBRE, p->width, p->height, 8, menu, menu);
-	s = p->labels;
-	ly = UK_OMBRE + UK_POP_PAD; /* y de la ligne */
-	for (i = 0; ULT(i, p->count); i++, s = pop_skip(s)) {
+	s = pop_item(p, p->first);
+	ly = UK_OMBRE + pop_top(p); /* y de la ligne */
+	for (i = p->first; ULT(i, p->count); i++, s = pop_skip(s)) {
+		if (ly + (pop_is_sep(s) ? UK_POP_SEP : uk.pop_rh) > UK_OMBRE + pop_bottom(p))
+			break; /* (la suite : sous la bande du bas) */
 		if (pop_is_sep(s)) { /* séparateur */
 			ui_fill(UK_OMBRE + 10, ly + UK_POP_SEP / 2, p->width - 20, 1, JET(TJ_LINE));
 			ly += UK_POP_SEP;
@@ -477,6 +521,17 @@ static void popup_draw(struct pop *p)
 			p->width + UK_OMBRE - 30 - uk.pop_x);
 		ly += uk.pop_rh;
 	}
+	p->last = i;
+	if (p->scroll) { /* les flèches : pleines s'il y a de quoi défiler de ce côté */
+		long cx = UK_OMBRE + LSR(p->width, 1), r;
+		u32 up = (u32)LDW(j, p->first > 0 ? TJ_TEXT2 : TJ_LINE);
+		u32 dn = (u32)LDW(j, p->last < p->count ? TJ_TEXT2 : TJ_LINE);
+		long ty = UK_OMBRE + UK_POP_PAD + 6, by = UK_OMBRE + p->height - UK_POP_PAD - 6;
+		for (r = 0; r < 6; r++) { /* triangles de 6 lignes */
+			ui_fill(cx - r, ty + r, 2 * r + 1, 1, up);
+			ui_fill(cx - r, by - r, 2 * r + 1, 1, dn);
+		}
+	}
 	STX(uk.msg, WM_A, p->win);
 	STX(uk.msg, WM_B, 0);
 	STX(uk.msg, WM_C, 0);
@@ -510,6 +565,7 @@ ukr ui_popup_ex(long x, long y, long labels, long w, long fl, long cx, long cy)
 	 * tenir dans l'écran (une longue liste déroulante en bas) passe sous le pointeur, et le relâché du clic qui
 	 * l'a ouvert y choisirait la ligne qui s'y trouve (28/11/2026) */
 	long armed = 0, ax = -1, ay = -1;
+	long autoscroll = 0; /* -1, 1 : le pointeur est sur une bande à flèche */
 	ukr out;
 	u8 c;
 	uk.capture = 0; /* (ouvert sur un appui : le relâché ne reviendra pas au widget) */
@@ -535,6 +591,17 @@ ukr ui_popup_ex(long x, long y, long labels, long w, long fl, long cx, long cy)
 	result = -1;
 	if (!p.count)
 		goto ret;
+	p.scroll = 0;
+	p.first = 0;
+	p.last = p.count;
+	if (ui_screen(UKA(scr)) >= 0) { /* plus haut que l'écran : il défile (des lignes entières entre les bandes) */
+		n = LDX(uk.scr, 8) - 2 * UK_OMBRE - 16;
+		if (p.height > n && n > 2 * UK_POP_PAD + 2 * UK_POP_ARW + uk.pop_rh) {
+			p.scroll = 1;
+			p.height = 2 * UK_POP_PAD + 2 * UK_POP_ARW
+				   + (n - 2 * UK_POP_PAD - 2 * UK_POP_ARW) / uk.pop_rh * uk.pop_rh;
+		}
+	}
 	if (ui_screen(UKA(scr)) >= 0) { /* dans l'écran (avec l'ombre) */
 		n = LDX(uk.scr, 0) - p.width - UK_OMBRE;
 		if (p.x > n)
@@ -561,17 +628,35 @@ ukr ui_popup_ex(long x, long y, long labels, long w, long fl, long cx, long cy)
 	p.hover = -1;
 	popup_draw(&p);
 wait:
-	ev = SYS2(SYS_EV_WAIT, UKA(pev), 30000);
-	if (!ev)
-		goto done; /* (30 s sans rien : abandon) */
+	ev = SYS2(SYS_EV_WAIT, UKA(pev), autoscroll ? 70 : 30000);
+	if (!ev) {
+		if (!autoscroll)
+			goto done; /* (30 s sans rien : abandon) */
+		if (pop_scroll_by(&p, autoscroll))
+			popup_draw(&p);
+		goto wait;
+	}
 	if (LDW(uk.pev, EV_WIN) != p.win)
 		goto wait; /* (événements de l'autre fenêtre : perdus) */
 	if ((u32)ev == WEV_KEY)
 		goto key;
+	if ((u32)ev == WEV_WHEEL && p.scroll) { /* molette : 3 lignes par cran (vers le haut : positif) */
+		if (pop_scroll_by(&p, -3 * LDSW(uk.pev, EV_Y)))
+			popup_draw(&p);
+		goto wait;
+	}
 	if ((u32)ev != WEV_MOUSE)
 		goto wait;
 	hit = pop_hit(&p, LDSW(uk.pev, EV_X), LDSW(uk.pev, EV_Y)); /* libellé sous le pointeur */
 	kind = LDW(uk.pev, 4); /* 0 déplacement, 1 appui, 2 relâché */
+	autoscroll = 0; /* sur une bande à flèche : défile tant qu'il y reste */
+	if (p.scroll && hit == -1) {
+		long ey = LDSW(uk.pev, EV_Y) - UK_OMBRE;
+		if (ey >= 0 && ey < pop_top(&p))
+			autoscroll = -1;
+		else if (ey >= pop_bottom(&p) && ey < p.height)
+			autoscroll = 1;
+	}
 	if (!armed) {
 		long ex = LDSW(uk.pev, EV_X), ey = LDSW(uk.pev, EV_Y);
 		if (ax < 0) { /* (la première position vue) */
@@ -617,6 +702,9 @@ resume: /* --- reprise : état gardé dans uk_pp */
 	bufid = uk.pp[9];
 	uk.pop_fl = uk.pp[10] & ~4L;
 	uk.pop_rh = uk.pp[11];
+	p.scroll = uk.pp[12];
+	p.first = uk.pp[13];
+	p.last = p.count;
 	armed = 1; /* (un menu repris a déjà servi) */
 	result = -1;
 	if (!(fl & 8))
@@ -662,6 +750,8 @@ chosen: /* un choix : sous-menu (« > ») et menu à garder ouvert ? */
 	uk.pp[9] = bufid;
 	uk.pp[10] = uk.pop_fl;
 	uk.pp[11] = uk.pop_rh;
+	uk.pp[12] = p.scroll;
+	uk.pp[13] = p.first;
 	uk_target_back();
 	out = pop_row_y(&p, result); /* y (écran) de la ligne choisie */
 	/* r1 = y ; r2 = son libellé (x2 laissé par uk_pop_row_y, comme l'asm) */
@@ -711,6 +801,12 @@ key:
 			break;
 		if (--steps == 0)
 			break;
+	}
+	if (p.scroll) { /* (la ligne choisie, montrée) */
+		if (p.hover < p.first)
+			p.first = p.hover;
+		else if (p.hover >= p.last)
+			pop_scroll_by(&p, p.hover - p.last + 1);
 	}
 	popup_draw(&p);
 	goto wait;
