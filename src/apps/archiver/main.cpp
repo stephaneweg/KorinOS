@@ -310,7 +310,33 @@ static const char *method_7z (int m)
 	case 0x40109: return "Deflate64";
 	case 0x40202: return "BZip2";
 	case 0x4F71101: return "Zstd";
-	default: return "?";
+	case 0x4F71102: return "Brotli";
+	case 0x4F71104: return "LZ4";
+	case 0x6F10701: return "AES";
+	default:
+		{
+			static char b[24]; snprintf (b, sizeof b, "? (%X)", (unsigned) m);	// (le numero : de quoi la reconnaitre)
+			return b;
+		}
+	}
+}
+// ZIP : les numeros de methode de l'APPNOTE (0 et 8 seulement se lisent)
+static const char *method_zip (int m)
+{
+	switch (m)
+	{
+	case 9: return "Deflate64";
+	case 12: return "BZip2";
+	case 14: return "LZMA";
+	case 93: return "Zstd";
+	case 95: return "XZ";
+	case 98: return "PPMd";
+	case 99: return "AES";
+	default:
+		{
+			static char b[24]; snprintf (b, sizeof b, "? (%d)", m);
+			return b;
+		}
 	}
 }
 static bool writable () { return g_arc && g_fmt != AR_FMT_GZIP && g_fmt != AR_FMT_7Z; }	// (7z : lu seulement)
@@ -415,7 +441,7 @@ static void row_text (int k, char *o, int cap)
 		if (n.size) { int v = (int) (100 - n.packed * 100 / n.size); snprintf (r, sizeof r, "%d %%", v < 0 ? 0 : v); }
 	}
 	date_text (n.time, d, sizeof d);
-	const char *m = n.dir ? "" : n.crypt ? TR ("Chiffré") : g_fmt == AR_FMT_7Z ? method_7z (n.method) : n.method == 8 ? "Deflate" : n.method == 0 ? (g_fmt == AR_FMT_TAR || g_fmt == AR_FMT_TGZ ? "Tar" : TR ("Stocké")) : "?";
+	const char *m = n.dir ? "" : n.crypt ? TR ("Chiffré") : g_fmt == AR_FMT_7Z ? method_7z (n.method) : n.method == 8 ? "Deflate" : n.method == 0 ? (g_fmt == AR_FMT_TAR || g_fmt == AR_FMT_TGZ ? "Tar" : TR ("Stocké")) : method_zip (n.method);
 	snprintf (o, (size_t) cap, "%s\t%s\t%s\t%s\t%s\t%s", nm, s, p, r, d, m);
 }
 static void list_fill ()

@@ -407,7 +407,7 @@ static long z_start(struct z7 *z, u32 fo)
 		break;
 	}
 	case M_PPMD: {
-		if (c->PropsSize != 5)
+		if (c->PropsSize < 5) /* (comme 7-Zip : 5 octets ou plus ; py7zr en écrit 7) */
 			return AR_E_METHOD;
 		unsigned order = pr[0];
 		u32 mem = z_le32(pr + 1);
