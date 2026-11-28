@@ -1,11 +1,11 @@
 # index des paquets de Korin OS pour PC -- tools/pkg/mkrepo.py (docs/PAQUETS.md)
 [repo]
 name = korin-packages
-date = 2026-11-28 13:38
+date = 2026-11-28 13:39
 abi = 632
 packages = 117
 board = pc
-serial = 64
+serial = 65
 
 [avdemo]
 title = Avalonia
@@ -1114,19 +1114,19 @@ restart = 0
 content = dd8e885c6ca4e9fd1819b2bcb5d77d8be54416ea6f3b3101de2bad16dc89bd7e
 
 [help]
-title = help
-version = 1.0.7
-category = Autres
+title = Aide
+version = 1.0.8
+category = Système
 author = Korin OS
 summary = 
-size = 521842
-installed = 1069698
-sha256 = c9fb375de28e97cd8790cb4f1dfe910408473b53cd568da05aafb67355a70ced
-file = pkgs/help-1.0.7.opk
+size = 522729
+installed = 1071777
+sha256 = 9e792e40a299d14f729dd67c2034e014db1f0ca664ff46b6b1d73597553477ce
+file = pkgs/help-1.0.8.opk
 needs = abi >= 626
 required = 0
 restart = 0
-content = fd9fe9e7d0120d51ab187516d2657654fc9d5be85936a0576bd374dd59ef00c1
+content = 8ebcbdc1b8d3835465c06ed1e4a3df4b47143068e4e814e1506f69414901d90b
 
 [iconedit]
 title = Éditeur d'icônes
