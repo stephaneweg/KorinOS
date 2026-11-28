@@ -25,6 +25,9 @@
 #   import = appkit,uikit      kits appelés par celui-ci : relais et prototypes générés
 #                              (tools/kits/abi2import.py), #include "<kit>_import.h"
 #   arch = x86_64              construit pour ces architectures seulement (GpuKit : le Pi garde l'asm)
+#   vendor = lzma/LzmaDec.c,...  sources reprises telles quelles d'une bibliothèque (chemins depuis le
+#                              dossier du kit) : compilées sans les avertissements (-w), avec
+#   vendor_cflags = ...        leurs options (ex. -include <kit>/lzma_conf.h : symboles cachés)
 set -e
 cd "$(dirname "$0")/../.."
 
@@ -71,6 +74,8 @@ for k in $KITS; do
 	RET=$(conf "$k" ret | tr -d ' ')
 	FP_FILES=$(conf "$k" fp_files | tr ',' ' ')
 	IMPORTS=$(conf "$k" import | tr ',' ' ')
+	VENDOR=$(conf "$k" vendor | tr ',' ' ')
+	VENDOR_CFLAGS=$(conf "$k" vendor_cflags)
 	mkdir -p "$GEN/$k"
 	for im in $IMPORTS; do
 		python3 -I tools/kits/abi2import.py "src/kits/$im/$im.abi" "$GEN/$k" >/dev/null
@@ -97,6 +102,11 @@ for k in $KITS; do
 			FA=$AFLAGS
 			case " $FP_FILES " in *" $(basename "$f") "*) FA=$(echo "$AFLAGS" | sed 's/-mgeneral-regs-only//') ;; esac
 			$CC $CFLAGS $FA -I"$GEN/$k" -c "$f" -o "$o"
+			OBJS="$OBJS $o"
+		done
+		for v in $VENDOR; do
+			o="$O/v_$(basename "$v" .c).o"
+			$CC $CFLAGS -w $AFLAGS -Isrc/kits $VENDOR_CFLAGS -c "src/kits/$k/$v" -o "$o"
 			OBJS="$OBJS $o"
 		done
 		$CC -c "$GEN/${k}_table.S" -o "$O/table.o"

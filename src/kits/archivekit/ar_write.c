@@ -8,7 +8,7 @@
 
 #define WR_NAMEMAX 3900
 #define WR_SIZE (8192 - 16)
-#define AR_NFORMATS 4
+#define AR_NFORMATS 5
 
 #define ZIP_LOCAL 0x04034B50u
 #define ZIP_CENTRAL 0x02014B50u
@@ -38,11 +38,12 @@ struct writer {
 };
 
 static const char s_longlink[] = "././@LongLink";
-static const char ar_fmtnames[] = "ZIP\0TAR\0TAR.GZ\0GZIP";
+static const char ar_fmtnames[] = "ZIP\0TAR\0TAR.GZ\0GZIP\0" "7Z";
 static const char ar_extensions[] = "zip jar docx xlsx pptx odt ods odp epub apk\0"
 				    "tar\0"
 				    "tar.gz tgz\0"
-				    "gz";
+				    "gz\0"
+				    "7z";
 static const char ar_errors[] = "\x02"
 				"fichier ou dossier introuvable\0"
 				"\x05"
@@ -909,7 +910,7 @@ long ar_formats(long arr, long places)
 		u64 *q = (u64 *)rec;
 		q[0] = i + 1;
 		q[1] = 1;
-		q[2] = 1;
+		q[2] = i + 1 != AR_FMT_7Z; /* (le 7z se lit seulement) */
 		const char *s = (const char *)ar_format_name((long)i + 1);
 		u8 *d = rec + 24;
 		do

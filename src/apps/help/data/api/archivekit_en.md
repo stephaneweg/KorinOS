@@ -1,6 +1,6 @@
 # ArchiveKit: compression and archives
 
-**ArchiveKit** compresses and decompresses (deflate, zlib, gzip), computes CRC-32 and Adler-32 checksums, reads ZIP (ZIP64 included), tar, tar.gz and gz archives, and writes ZIP, tar, tar.gz and gz. It works on the card as well as in memory: it is how Letters, Sheet and Slides open `.docx`, `.xlsx`, `.pptx`, `.odt`... files, which are ZIPs. The kit is written in assembly, in `/lib/archivekit.so`; it uses AppKit for files. The **Archiver** app and the `arc` Terminal tool are built on it.
+**ArchiveKit** compresses and decompresses (deflate, zlib, gzip), computes CRC-32 and Adler-32 checksums, reads ZIP (ZIP64 included), tar, tar.gz, gz and 7z archives, and writes ZIP, tar, tar.gz and gz. It works on the card as well as in memory: it is how Letters, Sheet and Slides open `.docx`, `.xlsx`, `.pptx`, `.odt`... files, which are ZIPs. The kit is written in C (it was in assembly), in `/lib/archivekit.so`; it uses AppKit for files. The **Archiver** app and the `arc` Terminal tool are built on it.
 
 A damaged file never crashes the kit: sizes and offsets are bounded by the source, each entry is checked against its CRC, and the function returns an error.
 
@@ -63,7 +63,7 @@ The kit can also provide the output: it returns a **buffer**, read with `ar_data
 
 ## Reading an archive
 
-The format is recognised from the first bytes: ZIP (with or without data in front, ZIP64, data descriptors), tar (ustar, GNU, pax), tar.gz, gz (several members included). CP437 names of old ZIPs are converted to UTF-8.
+The format is recognised from the first bytes: ZIP (with or without data in front, ZIP64, data descriptors), tar (ustar, GNU, pax), tar.gz, gz (several members included), 7z (read only). CP437 names of old ZIPs are converted to UTF-8.
 
 | Function | Arguments | Result |
 |---|---|---|
@@ -71,7 +71,7 @@ The format is recognised from the first bytes: ZIP (with or without data in fron
 | `ar_open_mem` | buffer, bytes | archive; the buffer stays the caller's, untouched until `ar_close` |
 | `ar_close` | archive | 0 (0: no effect) |
 | `ar_probe` | path | `AR_FMT_*` from the first bytes, without reading it all; `AR_E_FORMAT` otherwise |
-| `ar_format` | archive | `AR_FMT_ZIP` (1), `AR_FMT_TAR` (2), `AR_FMT_TGZ` (3), `AR_FMT_GZIP` (4) |
+| `ar_format` | archive | `AR_FMT_ZIP` (1), `AR_FMT_TAR` (2), `AR_FMT_TGZ` (3), `AR_FMT_GZIP` (4), `AR_FMT_7Z` (5) |
 | `ar_count` | archive | number of entries |
 | `ar_entry` | archive, index, `long info[8]` | 0; the entry's record (below) |
 | `ar_name` | archive, index | name (UTF-8, `/` between parts, valid until `ar_close`) |
@@ -83,7 +83,7 @@ The format is recognised from the first bytes: ZIP (with or without data in fron
 | `ar_extract_all` | archive, folder | files written; names climbing up through `..` are skipped |
 | `ar_test` | archive, index | 0: the entry reads and its checksum is right |
 
-The `ar_entry` record (`long info[8]`, `ARE_*` constants in bytes): `info[0]` name (pointer), `info[1]` original size, `info[2]` size in the archive, `info[3]` date (UTC seconds since 1970, 0: none), `info[4]` 1 for a folder, `info[5]` method (0 stored, 8 deflate), `info[6]` announced CRC-32, `info[7]` flags (`ARF_ENCRYPTED`).
+The `ar_entry` record (`long info[8]`, `ARE_*` constants in bytes): `info[0]` name (pointer), `info[1]` original size, `info[2]` size in the archive, `info[3]` date (UTC seconds since 1970, 0: none), `info[4]` 1 for a folder, `info[5]` method (0 stored, 8 deflate; 7z: the 7z method identifier, `0x21` LZMA2, `0x30101` LZMA, `0x30401` PPMd), `info[6]` announced CRC-32, `info[7]` flags (`ARF_ENCRYPTED`).
 
 ## Creating an archive
 
@@ -106,10 +106,10 @@ At level 0, an entry is stored as is: this is how the `mimetype` of an ODF docum
 | Function | Arguments | Result |
 |---|---|---|
 | `ar_formats` | array of `ARFI_SIZE` (128) bytes per format (0: count), slots | number of formats |
-| `ar_format_name` | `AR_FMT_*` | "ZIP", "TAR", "TAR.GZ", "GZIP", 0 if unknown |
+| `ar_format_name` | `AR_FMT_*` | "ZIP", "TAR", "TAR.GZ", "GZIP", "7Z", 0 if unknown |
 | `ar_strerror` | negative error | text (in French) |
 
-An `ar_formats` record: identifier (`ARFI_ID`, `long`), readable (`ARFI_READ`), writable (`ARFI_WRITE`), name (`ARFI_NAME`, 16 bytes), extensions separated by a space (`ARFI_EXT`, 88 bytes, "zip docx xlsx...").
+An `ar_formats` record: identifier (`ARFI_ID`, `long`), readable (`ARFI_READ`), writable (`ARFI_WRITE`), name (`ARFI_NAME`, 16 bytes), extensions separated by a space (`ARFI_EXT`, 88 bytes, "zip docx xlsx..."). 7z is readable (`ARFI_READ` = 1) but not writable (`ARFI_WRITE` = 0; `ar_create` returns `AR_E_INVAL`).
 
 ## Example: compressing in memory and writing a .gz
 
@@ -296,6 +296,8 @@ int main (void)
 - **Dates**: a ZIP date has no time zone; it is read as UTC.
 - **No encryption**: an encrypted entry is listed, but reading it returns `AR_E_CRYPT`.
 - **ZIP64 is read, not written**: beyond 4 GiB per entry, `AR_E_FBIG`.
+- **7z is read only**, by the LZMA SDK decoder (public domain): copy, LZMA, LZMA2, PPMd, with the BCJ, BCJ2, ARM, ARMT, ARM64, PPC, SPARC, IA64, RISC-V and Delta filters. AES (password-protected archives): `AR_E_CRYPT`, at opening if the names themselves are encrypted; BZip2, Deflate, Zstd: `AR_E_METHOD` when read (the list stays readable).
+- **A solid 7z archive** compresses several files in one piece: to read a file, the kit decodes from the start of its block. Read in order (`ar_extract_all`), the files of a block cost a single decoding; in reverse order, each one restarts the block. Memory: the archive's dictionary (no more than the block), and the whole block for BCJ2. The `ARE_PACKED` of a file in a block is its share of the block's packed size.
 
 ## See also
 

@@ -27,6 +27,7 @@ typedef uint64_t u64;
 #define AR_FMT_TAR 2
 #define AR_FMT_TGZ 3
 #define AR_FMT_GZIP 4
+#define AR_FMT_7Z 5
 #define AR_E_IO (-5)
 #define AR_E_NOMEM (-12)
 #define AR_E_CRYPT (-13)
@@ -219,11 +220,19 @@ struct reader {
 	u8 *lng;          /* nom long du tar en attente (bloc de RD_LONG octets) */
 	u64 probe;        /* 1 : on veut seulement le format */
 	u64 rawlen;       /* taille de l'archive sur la carte */
-	u8 pad2[256 - 136];
+	void *z7;         /* 7z : l'état du lecteur (ar_7z.c) */
+	u8 pad2[256 - 144];
 	char base[256]; /* nom de base du fichier */
 };
 
 long src_read(struct reader *a, u64 pos, void *buf, u64 n);
+struct entry *rd_add(struct reader *a);
+u8 *rd_name(struct reader *a, const u8 *raw, u64 n, int utf8, int *slash);
+
+/* ---- 7z (ar_7z.c) */
+long z7_open(struct reader *a);
+void z7_close(struct reader *a);
+long z7_entry(struct reader *a, struct entry *e, struct sink *k);
 long ar_close(long a);
 long ar_vfs(void *msg);
 

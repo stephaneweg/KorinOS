@@ -1460,14 +1460,16 @@ static void test_crafted_archives(void)
 static void test_misc(void)
 {
 	ps("== questions\n");
-	static unsigned char fi[4 * 128 + 8];
+	/* (5 formats depuis le 7z, kit en C seulement : l'asm en dit 4, la seule différence attendue) */
+	static unsigned char fi[9 * 128 + 8];
 	memset(fi, 0xEE, sizeof fi);
 	ps("formats");
 	kv("compter", C2(AR_FORMATS, 0, 0));
 	kv("deux", C2(AR_FORMATS, fi, 2));
 	kv("tous", C2(AR_FORMATS, fi, 9));
 	nl();
-	for (int i = 0; i < 4; i++) {
+	long nf = C2(AR_FORMATS, 0, 0);
+	for (int i = 0; i < nf && i < 9; i++) {
 		const long *q = (const long *)(fi + i * 128);
 		ps(" ");
 		pd(q[0]);

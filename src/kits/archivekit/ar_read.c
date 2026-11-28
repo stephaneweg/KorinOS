@@ -1,5 +1,5 @@
 /* ar_read.c - lire une archive : ZIP (avec ZIP64), tar, tar.gz, gz, sur la
- * carte ou dans un tampon (d'après ar_read.inc). Les entrées sont listées à
+ * carte ou dans un tampon (d'après ar_read.inc) ; 7z : ar_7z.c. Les entrées sont listées à
  * l'ouverture ; rien n'est cru sans vérification : tailles et positions sont
  * bornées par la source, et le contenu est vérifié par son CRC à la lecture.
  *
@@ -98,7 +98,7 @@ long src_read(struct reader *a, u64 pos, void *buf, u64 n)
 }
 
 /* -> une entrée de plus (à zéro), 0 si plus de mémoire */
-static struct entry *rd_add(struct reader *a)
+struct entry *rd_add(struct reader *a)
 {
 	if (a->n >= a->cap) {
 		u64 nc = a->cap << 1;
@@ -162,7 +162,7 @@ static int utf8_ok(const u8 *p, u64 n)
 /* nom brut, octets, 1 : UTF-8 sûr -> nom propre (dans les noms de l'archive),
  * *slash = 1 : il finissait par / ; 0 si plus de mémoire.
  * \ devient /, sans / ni ./ au début, sans // ; CP437 converti en UTF-8. */
-static u8 *rd_name(struct reader *a, const u8 *raw, u64 n, int utf8, int *slash)
+u8 *rd_name(struct reader *a, const u8 *raw, u64 n, int utf8, int *slash)
 {
 	if (!utf8)
 		utf8 = utf8_ok(raw, n);
@@ -869,6 +869,9 @@ static long rd_open(u8 *mem, long fd, u64 len, const char *path, u64 probe)
 		r = rd_zip(a);
 	} else if ((w & 0xFFFF) == 0x8B1F) {
 		r = rd_gz(a);
+	} else if (n >= 32 && w == 0xAFBC7A37u && rd16(head + 4) == 0x1C27) { /* 7z BC AF 27 1C */
+		a->fmt = AR_FMT_7Z;
+		r = a->probe ? 0 : z7_open(a);
 	} else if (n >= 512 && (tar_sum_ok(head) || (tar_zero(head) && !(len & 511) && len >= 1024))) {
 		a->fmt = AR_FMT_TAR;
 		r = a->probe ? 0 : rd_tar(a);
@@ -927,6 +930,7 @@ long ar_close(long h)
 	if (!a)
 		return AR_E_INVAL;
 	a->magic = 0;
+	z7_close(a);
 	if (a->fd >= 0)
 		f_close(a->fd);
 	ar_mfree(a->tbl);
@@ -1043,6 +1047,15 @@ static long rd_entry(long h, long i, u8 *out, u64 cap, struct sink *k)
 		return 0;
 	if (e->flags & 2)
 		return AR_E_CRYPT;
+	if (a->fmt == AR_FMT_7Z) {
+		struct sink f = {SKK_FIXED, (u64)out, 0, cap};
+		if (!k) {
+			if (e->size > cap)
+				return AR_E_SPACE;
+			k = &f;
+		}
+		return z7_entry(a, e, k);
+	}
 	u64 off = e->off;   /* données */
 	u64 pack = e->pack; /* octets dans la source */
 	u32 method = e->method;

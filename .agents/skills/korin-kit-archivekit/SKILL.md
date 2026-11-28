@@ -1,11 +1,11 @@
 ---
 name: korin-kit-archivekit
-description: ArchiveKit de Korin OS (fonctions ar_*) — deflate/inflate, zlib, gzip, CRC-32, Adler-32, lecture de ZIP (ZIP64), tar, tar.gz, gz sur la carte ou en mémoire, écriture de ZIP, tar, tar.gz, gz. À charger pour compresser, décompresser, lister, extraire ou créer une archive, ou ouvrir le ZIP d'un .docx/.xlsx/.odt.
+description: ArchiveKit de Korin OS (fonctions ar_*) — deflate/inflate, zlib, gzip, CRC-32, Adler-32, lecture de ZIP (ZIP64), tar, tar.gz, gz et 7z sur la carte ou en mémoire, écriture de ZIP, tar, tar.gz, gz. À charger pour compresser, décompresser, lister, extraire ou créer une archive, ou ouvrir le ZIP d'un .docx/.xlsx/.odt.
 ---
 
 # ArchiveKit : compression et archives
 
-Kit en assembleur, `/lib/archivekit.so` (36 fonctions), qui importe AppKit pour les fichiers. L'app Archiveur et
+Kit en C (`ar_*.c`, Pi et PC ; `archivekit.asm`, la version d'avant, n'a pas le 7z), `/lib/archivekit.so` (36 fonctions), qui importe AppKit pour les fichiers. L'app Archiveur et
 la commande `arc` sont bâties dessus. Un fichier abîmé ne fait jamais planter le kit : la fonction rend une erreur.
 
 ## Où lire
@@ -36,7 +36,7 @@ opaques**. Résultat négatif = erreur ; `ar_strerror (e)` rend le texte en fran
 
 Constantes — enveloppe : `AR_RAW` 0, `AR_ZLIB` 1, `AR_GZIP` 2, `AR_AUTO` 3 (décompression seulement). Niveau : 0
 `AR_STORE` … 9 `AR_BEST`, -1 ou `AR_DEFAULT` = 6. Formats : `AR_FMT_ZIP` 1, `AR_FMT_TAR` 2, `AR_FMT_TGZ` 3,
-`AR_FMT_GZIP` 4. Erreurs : `AR_E_IO` -5, `AR_E_NOMEM` -12, `AR_E_CRYPT` -13, `AR_E_INVAL` -22, `AR_E_FBIG` -27,
+`AR_FMT_GZIP` 4, `AR_FMT_7Z` 5 (lu seulement). Erreurs : `AR_E_IO` -5, `AR_E_NOMEM` -12, `AR_E_CRYPT` -13, `AR_E_INVAL` -22, `AR_E_FBIG` -27,
 `AR_E_SPACE` -28, `AR_E_METHOD` -38, `AR_E_CORRUPT` -74, `AR_E_CRC` -84, `AR_E_FORMAT` -95, `E_NOENT` -2.
 
 Sommes : `ar_crc32 (crc, données, octets)` (0 au début), `ar_adler32 (adler, données, octets)` (1 au début) ; par
@@ -53,7 +53,7 @@ Lire une archive (format reconnu aux premiers octets) :
 - `ar_open (chemin)`, `ar_open_mem (tampon, octets)`, `ar_close (a)` ; `ar_probe (chemin)` → `AR_FMT_*` sans tout lire.
 - `ar_format (a)`, `ar_count (a)`, `ar_name (a, i)`, `ar_entry_size (a, i)`.
 - `ar_entry (a, i, (long) info)` avec `long info[8]` : indices `ARE_x / 8` (`ARE_NAME`, `ARE_SIZE`, `ARE_PACKED`,
-  `ARE_TIME` secondes UTC, `ARE_DIR`, `ARE_METHOD` 0/8, `ARE_CRC`, `ARE_FLAGS` & `ARF_ENCRYPTED`).
+  `ARE_TIME` secondes UTC, `ARE_DIR`, `ARE_METHOD` 0/8 (7z : l'identifiant de méthode du 7z, `0x21` LZMA2), `ARE_CRC`, `ARE_FLAGS` & `ARF_ENCRYPTED`).
 - `ar_find (a, nom)` : indice (exact, puis sans casse ASCII) ou `E_NOENT`.
 - `ar_read (a, i, buf, cap)`, `ar_load (a, i)` (tampon du kit, un 0 suit les données), `ar_test (a, i)`.
 - `ar_extract (a, i, chemin)`, `ar_extract_all (a, dossier)` (saute les noms en `..`).

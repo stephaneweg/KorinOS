@@ -1,6 +1,6 @@
 //
 // archiver -- le gestionnaire d'archives d'Onyx (user/Apps/archiver) sur UIKit et ArchiveKit : ouvrir une archive (ZIP, tar,
-// tar.gz, gz), parcourir ses dossiers (l'arbre a gauche, la liste a droite, chercher dans tous les noms), extraire le choix
+// tar.gz, gz ; 7z en lecture seule), parcourir ses dossiers (l'arbre a gauche, la liste a droite, chercher dans tous les noms), extraire le choix
 // ou tout (dossiers gardes ou a plat, dans un dossier au nom de l'archive), ouvrir un fichier avec son application (extrait
 // dans /tmp), verifier l'archive, en creer une, la changer : ajouter des fichiers et des dossiers (boutons, ou un depot sur
 // la fenetre), nouveau dossier, renommer, supprimer. ArchiveKit n'ecrit pas sur place : un changement recrit l'archive dans
@@ -20,6 +20,9 @@
 #include <initializer_list>
 #include <uikit.h>
 #include <archivekit_abi.h>
+#ifndef AR_FMT_7Z
+#define AR_FMT_7Z	5			// (un en-tete d'avant le 7z)
+#endif
 
 extern char **environ;
 #define TR(s)	((const char *) ui_tr ((long) (s)))	// (data/lang-en.txt : le source est en francais)
@@ -294,7 +297,23 @@ static void recent_show ()
 }
 
 // ---- la vue ------------------------------------------------------------------------------------------------------
-static bool writable () { return g_arc && g_fmt != AR_FMT_GZIP; }
+// 7z : ARE_METHOD est l'identifiant de la methode du 7z (DOC/Methods.txt du LZMA SDK)
+static const char *method_7z (int m)
+{
+	switch (m)
+	{
+	case 0: return TR ("Stocké");
+	case 0x21: return "LZMA2";
+	case 0x30101: return "LZMA";
+	case 0x30401: return "PPMd";
+	case 0x40108: return "Deflate";
+	case 0x40109: return "Deflate64";
+	case 0x40202: return "BZip2";
+	case 0x4F71101: return "Zstd";
+	default: return "?";
+	}
+}
+static bool writable () { return g_arc && g_fmt != AR_FMT_GZIP && g_fmt != AR_FMT_7Z; }	// (7z : lu seulement)
 static int  sel_node ()
 {
 	long v = ui_w_get_value (g_list);
@@ -396,7 +415,7 @@ static void row_text (int k, char *o, int cap)
 		if (n.size) { int v = (int) (100 - n.packed * 100 / n.size); snprintf (r, sizeof r, "%d %%", v < 0 ? 0 : v); }
 	}
 	date_text (n.time, d, sizeof d);
-	const char *m = n.dir ? "" : n.crypt ? TR ("Chiffré") : n.method == 8 ? "Deflate" : n.method == 0 ? (g_fmt == AR_FMT_TAR || g_fmt == AR_FMT_TGZ ? "Tar" : TR ("Stocké")) : "?";
+	const char *m = n.dir ? "" : n.crypt ? TR ("Chiffré") : g_fmt == AR_FMT_7Z ? method_7z (n.method) : n.method == 8 ? "Deflate" : n.method == 0 ? (g_fmt == AR_FMT_TAR || g_fmt == AR_FMT_TGZ ? "Tar" : TR ("Stocké")) : "?";
 	snprintf (o, (size_t) cap, "%s\t%s\t%s\t%s\t%s\t%s", nm, s, p, r, d, m);
 }
 static void list_fill ()
@@ -661,7 +680,7 @@ static void cmd_extract (bool all)
 	if (sub)
 	{
 		char nm[160]; scpy (nm, base_of (g_path), sizeof nm);
-		for (const char *suf : { ".tar.gz", ".tgz", ".zip", ".tar", ".gz" })
+		for (const char *suf : { ".tar.gz", ".tgz", ".zip", ".tar", ".gz", ".7z" })
 			if (ends_ci (nm, suf)) { nm[strlen (nm) - strlen (suf)] = 0; break; }
 		scat (dest, "/", sizeof dest); scat (dest, nm, sizeof dest);
 	}
@@ -954,7 +973,7 @@ static void cmd_new ()
 static void cmd_open ()
 {
 	static char p[PATH_MAX_];
-	ui_file_filter ((long) "*.zip;*.tar;*.gz;*.tgz");
+	ui_file_filter ((long) "*.zip;*.tar;*.gz;*.tgz;*.7z");
 	long r = ui_file_open ((long) g_lastDir, (long) p, sizeof p);
 	ui_file_filter (0);
 	ui_w_draw (0);
@@ -977,7 +996,7 @@ static void on_drop ()
 	}
 	if (!na) return;
 	if (!g_arc) { arc_open (adds[0]); return; }
-	if (!writable ()) { message ("Une archive gz ne garde qu'un seul fichier."); return; }
+	if (!writable ()) { message (g_fmt == AR_FMT_7Z ? "Une archive 7z se lit seulement : ArchiveKit ne sait pas l'écrire." : "Une archive gz ne garde qu'un seul fichier."); return; }
 	char t[200]; snprintf (t, sizeof t, TR ("Ajouter %d élément(s) à l'archive ?"), na);
 	if (!ask (t)) return;
 	char into[PATH_MAX_]; node_path (g_folder, into, sizeof into);

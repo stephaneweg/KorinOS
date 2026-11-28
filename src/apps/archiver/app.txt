@@ -1,10 +1,10 @@
-# Manifeste de l'Archiveur, l'Archiver d'Onyx (ZIP, tar, tar.gz, gz sur ArchiveKit)
+# Manifeste de l'Archiveur, l'Archiver d'Onyx (ZIP, tar, tar.gz, gz sur ArchiveKit ; 7z en lecture)
 name     = Archiveur
 category = Accessoires
-opens    = zip tar gz tgz
-description = L'Archiveur ouvre, crée et modifie les archives ZIP, tar, tar.gz et gz, et en extrait les fichiers.
-keywords = archive zip dézipper décompresser compresser extraire tar gz tgz
-help = Menu Extraire > Tout extraire... ou Extraire le choix... (Ctrl+E).
+opens    = zip tar gz tgz 7z
+description = L'Archiveur ouvre, crée et modifie les archives ZIP, tar, tar.gz et gz, et en extrait les fichiers ; il ouvre aussi les archives 7z, en lecture seule.
+keywords = archive zip 7z 7-zip dézipper décompresser compresser extraire tar gz tgz
+help = Menu Extraire > Tout extraire... ou Extraire le choix... (Ctrl+E) ; une archive 7z s'ouvre et s'extrait, mais ne se modifie pas.
 help = Menu Fichier > Nouvelle archive... (Ctrl+N) crée un ZIP, tar, tar.gz ou gz.
 help = Menu Archive > Ajouter des fichiers... ou Ajouter un dossier... ; déposer des fichiers sur la fenêtre les ajoute aussi.
 help = Menu Archive > Vérifier (Ctrl+T) contrôle l'archive.
