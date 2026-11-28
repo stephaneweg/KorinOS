@@ -16,7 +16,7 @@ static struct {
 } homes[HOMES_MAX];
 static int nhomes;
 static long session_uid = -1;
-static int mode_acces = ACCESS_LOG;
+static int mode_acces = ACCESS_ENFORCE; /* (E74, 28/11/2026 : refus par défaut ; « access = log » : journal seul) */
 static u64 loaded_ms;
 static int loaded;
 static char hbuf[4096];
@@ -115,7 +115,7 @@ static void charger(void)
 		}
 	}
 	char autologin[32] = "";
-	mode_acces = ACCESS_LOG;
+	mode_acces = ACCESS_ENFORCE; /* (E74 : sans clé access, les refus sont appliqués) */
 	n = vol_lire(root, "etc/system.ini", hbuf, sizeof hbuf - 1);
 	if (n > 0) {
 		hbuf[n] = 0;
@@ -125,7 +125,7 @@ static void charger(void)
 			if (k && !strcmp(k, "autologin"))
 				copie(autologin, sizeof autologin, v);
 			else if (k && !strcmp(k, "access"))
-				mode_acces = !strcmp(v, "enforce") ? ACCESS_ENFORCE : !strcmp(v, "off") ? ACCESS_OFF : ACCESS_LOG;
+				mode_acces = !strcmp(v, "log") ? ACCESS_LOG : !strcmp(v, "off") ? ACCESS_OFF : ACCESS_ENFORCE;
 		}
 	}
 	for (int i = 0; i < nhomes && session_uid < 0; i++)
@@ -168,7 +168,7 @@ static void a_jour(void)
 	}
 }
 
-/* « access = » de /etc/system.ini : ACCESS_LOG (défaut), ACCESS_ENFORCE, ACCESS_OFF */
+/* « access = » de /etc/system.ini : ACCESS_ENFORCE (défaut depuis E74), ACCESS_LOG, ACCESS_OFF */
 int acces_mode(void)
 {
 	a_jour();

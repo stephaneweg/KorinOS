@@ -531,3 +531,32 @@ Premiers relevés sous QEMU :
 
 Suite : le journal du ZBook (émulateurs, Python/ctypes, rg, QBasic, l'hôte Linux, dlopen), puis le refus avec une liste
 d'exceptions protégée (comme `wxneeded` d'OpenBSD ou l'autorisation `allow-jit` de macOS).
+
+---
+
+## 10. À étudier : restreindre chaque programme et ses interlocuteurs (28/11/2026)
+
+Après la comparaison avec SerenityOS, Redox, MINIX 3, Haiku et le Hurd (décision de l'utilisateur : à mettre au plan,
+à étudier) :
+
+* **`unveil` et `pledge`, à la SerenityOS / OpenBSD** : un programme déclare lui-même les seuls chemins dont il a
+  besoin (`unveil`, appliqué par vfs) et les familles d'appels système qu'il garde (`pledge`, appliqué par le noyau),
+  puis se verrouille, sans retour. Le bac à sable de Jet (§7) en est une version figée ; vfs prévoyait déjà « une sorte
+  d'unveil » (`path.c`). Premiers candidats : les visionneuses (images, PDF), Koton et ses greffons, cdmhost, les
+  services qui lisent le réseau (oauthd, netd, smbfs). À étudier : la forme des familles d'appels (comme les
+  « promesses » d'OpenBSD) ; l'héritage par fork et spawn ; les kits, qui font des appels pour le programme.
+* **La liste de contacts, à la MINIX 3** : pour chaque service, les services qu'il a le droit d'ouvrir (`SVC_OPEN`) ;
+  netd n'a pas à parler au coffre, un pilote USB qu'à usbd et hidmanager. La table des capacités de vfs (§6) peut la
+  porter ; le noyau la vérifie à `SVC_OPEN`. À étudier : le relevé de qui parle à qui (un journal d'abord, comme pour
+  les capacités).
+* Reprises possibles aussi, plus petites : les appels système acceptés seulement depuis libposix et les kits, et le
+  pointeur de pile vérifié à chaque appel (SerenityOS) ; un service qui renonce à toute nouvelle ouverture après son
+  démarrage (l'espace de noms vide de Redox).
+
+## 11. Fait : vfs en refus par défaut (E73, E74 ; 28/11/2026)
+
+Quatre journaux du ZBook en usage réel (pc 2026.11.126 à .130) sans aucune ligne « acces refuse (journal seulement) » :
+`homes.c` passe le défaut à `ACCESS_ENFORCE` (sans clé `access`, les refus sont appliqués) ; `access = log` dans
+`/etc/system.ini` revient au journal seul, `access = off` coupe les règles (sauf les fichiers du système et les secrets,
+protégés dans tous les modes). Sous QEMU : écrire dans `/etc` refusé, le dossier du compte, `/tmp`, la lecture de `/etc`,
+Fichiers, `tasks` normaux. Ferme le reste du constat N1 de l'audit.
