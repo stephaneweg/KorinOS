@@ -495,3 +495,10 @@ Comptes par gravité : **1 critique, 4 hautes, 6 moyennes, 8 basses** (19 consta
   dans l'index signé (16 Mo pour l'index et sa signature, qui n'en ont pas). Reste la date d'expiration signée de
   l'index (un intermédiaire peut encore rejouer le dernier index, sans pouvoir revenir en arrière : K2) : à décider,
   un index expiré gèle aussi les mises à jour si rien n'est publié pendant longtemps.
+* **Nouveau (audit d'une autre session, 28/11/2026), corrigé : le compteur de références des pages faisait le tour.**
+  `extra[]` est sur 16 bits (`src/kernel/core/pmm.c`) et `pmm_ref` l'augmentait sans contrôle : un programme sans droits
+  projetait 4000 fois en privé la page d'un memfd puis faisait 17 fork ; le compteur repartait à zéro et la page était
+  rendue encore projetée (use-after-free physique ; confirmé sous QEMU : panique « pmm_free : page déjà libre » à la fin
+  des fils). Le noyau du Pi refusait déjà (`pmm.asm`, `pmm_ref` à 65 535). `pmm_ref` refuse maintenant au-delà de
+  65 535 et chaque appelant échoue proprement : `vm_fork` (fork : ENOMEM), la faute d'une projection privée, l'image
+  d'un programme, l'épinglage de `SVC_MAP_CALLER`. Essai : `tools/pc/reftest.c` (« fork 16 refusé », pas de panique).

@@ -16,7 +16,10 @@ void pmm_init(const struct mem_region *regions, int count);
 uint64_t pmm_alloc(void);          /* adresse physique, 0 si plus rien */
 uint64_t pmm_alloc_contig(uint64_t pages); /* pages contiguës, 0 si aucune place */
 void pmm_free(uint64_t phys);      /* un détenteur de moins ; libre au dernier */
-void pmm_ref(uint64_t phys);       /* un détenteur de plus (fork) */
+/* un détenteur de plus (fork, copie sur écriture, épinglage) -> 1 ; 0 : refusé, le compteur (16 bits) est plein :
+ * l'appelant échoue (E_NOMEM) au lieu de le faire repartir à zéro (la page rendue encore projetée : 28/11/2026, comme
+ * pmm_ref du Pi, pmm.asm) */
+int pmm_ref(uint64_t phys);
 unsigned pmm_extra_refs(uint64_t phys);
 /* (kheap) pages du tas : marquées, et rendues seulement par kfree (vérifié par pmm_free, pmm_ref) */
 void pmm_heap_mark(uint64_t phys, uint64_t pages, int on);
