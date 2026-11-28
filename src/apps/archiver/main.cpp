@@ -17,11 +17,17 @@
 #include <dirent.h>
 #include <spawn.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <initializer_list>
+#include <armpi/kit.h>
 #include <uikit.h>
 #include <archivekit_abi.h>
 #ifndef AR_FMT_7Z
 #define AR_FMT_7Z	5			// (un en-tete d'avant le 7z)
+#endif
+#define AR_E_CANCEL_	(-125)			// (AR_E_CANCEL, kit 37 : arrete par ar_progress)
+#ifndef UDT_ARCHIVE
+#define UDT_ARCHIVE	3			// des entrees d'une archive (src/inc/ws_ext.inc) : Fichiers les extrait
 #endif
 
 extern char **environ;
@@ -40,6 +46,7 @@ typedef unsigned long u64;
 #define ROW1		40			// la barre de boutons
 #define ROW2		34			// le chemin, la recherche
 #define FOOT		30
+#define BAND_H		64			// le pied devient la bande de progression d'un travail (comme Fichiers)
 #define TREE_W		210
 #define CTRL_H		28
 #define RECENT_MAX	8
@@ -243,8 +250,10 @@ static char g_lastDir[PATH_MAX_] = "HOME:";
 static char g_recent[RECENT_MAX][PATH_MAX_]; static int g_nrecent;
 static bool g_quit, g_cancel, g_busy;
 static long g_ww, g_wh;
+static long g_foot = FOOT;		// hauteur du pied : FOOT, BAND_H pendant un travail
+static long g_lx, g_ly, g_lw, g_lh;	// la liste (glisser une entree vers Fichiers)
 static long g_btn[8];				// barre : Ouvrir Nouvelle Extraire Tout Ajouter Supprimer Verifier Infos
-static long g_back, g_up, g_pathl, g_find, g_tree, g_list, g_status, g_right, g_bar, g_bcancel;
+static long g_back, g_up, g_pathl, g_find, g_tree, g_list, g_status, g_right, g_bar, g_bcancel, g_bline1, g_bline2;
 static long g_welcome, g_wopen, g_wnew, g_wlist;
 static const char *BTN_TEXT[8] = { "Ouvrir", "Nouvelle", "Extraire", "Tout extraire", "Ajouter", "Supprimer", "Vérifier", "Infos" };
 enum { C_OPEN = 1, C_NEW, C_EXTRACT, C_EXTRACT_ALL, C_ADD_FILE, C_ADD_DIR, C_DELETE, C_RENAME, C_NEWDIR, C_TEST, C_INFO, C_CLOSE, C_QUIT, C_OPENITEM, C_UP, C_BACK };
@@ -549,42 +558,131 @@ static bool arc_open (const char *path, bool quiet = false)
 	return true;
 }
 
-// ---- le travail : une barre, Annuler ----------------------------------------------------------------------------
-static void busy_begin (const char *what, long max)
+// ---- le travail : une bande de progression, Annuler (comme la copie de Fichiers) ----------------------------------
+// En octets (extraire, verifier : ArchiveKit dit l'avancement dans un fichier, ar_progress, kit 37) ou en elements
+// (ecrire une archive). La bande remplace le pied ; elle suit le travail sans le ralentir (au plus 12 fois par seconde).
+static bool g_prog_ok;				// le kit a ar_progress (version 37)
+static void lay_out (long w, long h);
+static struct
+{
+	const char *verb;			// « Extraction de « %s » », ... (traduit)
+	bool bytes;				// en octets, sinon en elements
+	u64 total, at;				// a faire, fait
+	long nfiles, ifile;			// fichiers : leur nombre, celui en cours (1..)
+	char name[200];
+	long last, ts, rate;			// derniere mise a jour (ms) ; debit : echantillon, octets/s
+	u64 cs;
+} bz;
+static long now_ms ()
+{
+	struct timespec t; clock_gettime (CLOCK_MONOTONIC, &t);
+	return (long) t.tv_sec * 1000 + t.tv_nsec / 1000000;
+}
+static void band_text ()
+{
+	char l1[400], l2[300], a[32], b[32], r[32];
+	if (bz.name[0] && bz.nfiles > 1) snprintf (l1, sizeof l1, TR ("%s « %s » (fichier %ld sur %ld)"), bz.verb, bz.name, bz.ifile, bz.nfiles);
+	else if (bz.name[0]) snprintf (l1, sizeof l1, TR ("%s « %s »"), bz.verb, bz.name);
+	else snprintf (l1, sizeof l1, "%s", bz.verb);
+	set_text (g_bline1, l1);
+	ui_w_set_value (g_bar, bz.total ? (long) (bz.at * 1000 / bz.total) : 0);
+	if (!bz.bytes) { snprintf (l2, sizeof l2, TR ("%ld sur %ld"), (long) bz.at, (long) bz.total); set_text (g_bline2, l2); return; }
+	long now = now_ms ();
+	if (now - bz.ts >= 1000)
+	{					// debit : moyenne glissante, un echantillon par seconde
+		long inst = (long) ((bz.at - bz.cs) * 1000 / (u64) (now - bz.ts));
+		bz.rate = bz.rate ? (bz.rate * 2 + inst) / 3 : inst;
+		bz.ts = now; bz.cs = bz.at;
+	}
+	size_text (bz.at, a, sizeof a); size_text (bz.total, b, sizeof b);
+	int k = snprintf (l2, sizeof l2, TR ("%s sur %s"), a, b);
+	if (bz.rate > 0 && k > 0 && k < (int) sizeof l2 - 1)
+	{
+		size_text ((u64) bz.rate, r, sizeof r);
+		long sec = (long) ((bz.total > bz.at ? bz.total - bz.at : 0) / (u64) bz.rate);
+		char t[80];
+		if (sec < 60) snprintf (t, sizeof t, "%s", TR ("moins d'une minute restante"));
+		else if (sec < 3600) snprintf (t, sizeof t, TR ("environ %ld min restantes"), (sec + 30) / 60);
+		else snprintf (t, sizeof t, TR ("environ %ld h %02ld restantes"), sec / 3600, sec / 60 % 60);
+		snprintf (l2 + k, sizeof l2 - (size_t) k, " - %s/s - %s", r, t);
+	}
+	set_text (g_bline2, l2);
+}
+static void foot_paint ()
+{
+	ui_fill (0, g_wh - g_foot, g_ww, g_foot, jet (J_FACE));
+	if (g_foot == BAND_H) ui_fill (0, g_wh - g_foot, g_ww, 1, jet (J_LIGNE));
+}
+// verb : ce qui se fait (« Extraction de », ...) ; total : octets (bytes) ou elements ; nfiles : fichiers (0 : sans)
+static void busy_begin (const char *verb, u64 total, bool bytes, long nfiles = 0)
 {
 	g_busy = true; g_cancel = false;
-	set_text (g_status, TR (what));
-	ui_w_show (g_right, false);
-	ui_w_set_range (g_bar, 0, max > 0 ? max : 1, 0, 0);
-	ui_w_set_value (g_bar, 0);
-	ui_w_show (g_bar, true); ui_w_show (g_bcancel, true);
+	memset (&bz, 0, sizeof bz);
+	bz.verb = TR (verb); bz.bytes = bytes; bz.total = total; bz.nfiles = nfiles;
+	bz.ts = bz.last = now_ms ();
+	g_foot = BAND_H;
+	ui_w_show (g_status, false); ui_w_show (g_right, false);
+	ui_w_show (g_bline1, true); ui_w_show (g_bline2, true); ui_w_show (g_bar, true); ui_w_show (g_bcancel, true);
+	ui_w_set_range (g_bar, 0, 1000, 0, 0);
+	lay_out (g_ww, g_wh);
+	ui_fill (0, ROW1 + ROW2, g_ww, g_wh - ROW1 - ROW2, jet (J_FACE));
+	foot_paint ();
+	band_text ();
 	ui_w_draw (0); ui_view_flush ();
 	ui_cursor (UC_WAIT);
 }
 static void busy_end ()
 {
 	g_busy = false;
-	ui_w_show (g_bar, false); ui_w_show (g_bcancel, false); ui_w_show (g_right, true);
+	ui_w_show (g_bar, false); ui_w_show (g_bcancel, false); ui_w_show (g_bline1, false); ui_w_show (g_bline2, false);
+	ui_w_show (g_status, true); ui_w_show (g_right, true);
 	ui_cursor (UC_ARROW);
-	ui_fill (0, g_wh - FOOT, g_ww, FOOT, jet (J_FACE));
+	g_foot = FOOT;
+	lay_out (g_ww, g_wh);
+	ui_fill (0, ROW1 + ROW2, g_ww, g_wh - ROW1 - ROW2, jet (J_FACE));
 	ui_w_draw (0);
 	update_status ();
 }
 // les evenements arrives pendant le travail : Annuler, fermer -> false : on s'arrete
-static bool pump (long v)
+static bool pump_events ()
 {
-	ui_w_set_value (g_bar, v);
 	for (;;)
 	{
 		long t = ui_event (0);
 		if (t <= 0) break;
 		if (t == WEV_CLOSE) { g_quit = g_cancel = true; break; }
+		if (t == WEV_RESIZE || t == WEV_THEME) continue;
 		long code = 0, taken = 0;
 		long w = uikit_w_event (&code, &taken);
 		if (w == g_bcancel && code == UN_ACTIVATE) g_cancel = true;
 	}
 	ui_view_flush ();
 	return !g_cancel;
+}
+// le travail est a « at » ; force : la bande tout de suite (sinon au plus toutes les 80 ms) -> false : on s'arrete
+static bool busy_at (u64 at, bool force = false)
+{
+	bz.at = at;
+	long now = now_ms ();
+	if (!force && now - bz.last < 80) return !g_cancel;
+	bz.last = now;
+	band_text ();
+	return pump_events ();
+}
+// un autre fichier : son nom, son rang (1..)
+static bool busy_file (const char *name, long i)
+{
+	scpy (bz.name, name, sizeof bz.name);
+	bz.ifile = i;
+	return busy_at (bz.at, true);
+}
+static bool pump (long v) { return busy_at ((u64) v, true); }	// (en elements)
+// ar_progress : pendant un fichier, ses octets ecrits ; non nul : Annuler (AR_E_CANCEL)
+static u64 g_prog_base;
+static long on_progress (long ctx, long bytes)
+{
+	(void) ctx;
+	return busy_at (g_prog_base + (u64) bytes) ? 0 : 1;
 }
 
 // ---- extraire ----------------------------------------------------------------------------------------------------
@@ -638,13 +736,18 @@ static int run_jobs (const char *dest, bool replace)
 	int done = 0, skipped = 0, bad = 0, firstErr = 0;
 	mkdirs (dest);
 	u64 sum = 0;
-	long scale = g_jobbytes >> 30 ? 1024 : 1;		// (ui_progress prend des long : 1 Ko de grain au-dela du Go)
-	busy_begin ("Extraction...", (long) g_jobbytes / scale + 1);
+	long nf = 0;
+	for (int i = 0; i < g_njobs; i++) nf += !g_n[g_jobs[i].node].dir;
+	busy_begin ("Extraction de", g_jobbytes, true, nf);
+	if (g_prog_ok) ar_progress (g_arc, (long) on_progress, 0);
+	long fi = 0;
 	for (int i = 0; i < g_njobs; i++)
 	{
-		if (!pump ((long) sum / scale)) break;
 		const Job &j = g_jobs[i];
 		const Node &n = g_n[j.node];
+		if (!n.dir && !busy_file (n.name, ++fi)) break;
+		if (n.dir && !busy_at (sum)) break;
+		g_prog_base = sum;
 		sum += n.size;
 		if (!safe_rel (j.rel)) { skipped++; continue; }
 		char to[PATH_MAX_ + 128]; snprintf (to, sizeof to, "%s/%s", dest, j.rel);
@@ -652,10 +755,11 @@ static int run_jobs (const char *dest, bool replace)
 		if (n.crypt) { bad++; if (!firstErr) firstErr = -13; continue; }
 		if (!replace && exists (to)) { skipped++; continue; }
 		long r = ar_extract (g_arc, n.entry, (long) to);
+		if (r == AR_E_CANCEL_) break;			// (Annuler pendant le fichier : il est retire)
 		if (r < 0) { bad++; if (!firstErr) firstErr = (int) r; continue; }
 		done++;
-		set_text (g_status, n.name);
 	}
+	if (g_prog_ok) ar_progress (g_arc, 0, 0);
 	busy_end ();
 	char t[300];
 	if (g_quit) return done;
@@ -744,7 +848,7 @@ static bool save_changed (const Change &c)
 	long cnt = ar_count (g_arc);
 	long w = ar_create ((long) tmp, g_fmt);
 	if (w < 0 || !w) { error_of ("Impossible d'écrire l'archive", w); return false; }
-	busy_begin ("Écriture de l'archive...", cnt + c.nadds + 1);
+	busy_begin ("Écriture de l'archive...", (u64) (cnt + c.nadds + 1), false);
 	long err = 0;
 	for (long i = 0; i < cnt && !err; i++)
 	{
@@ -873,13 +977,20 @@ static void cmd_test ()
 	if (!g_arc) return;
 	long cnt = ar_count (g_arc), bad = 0, first = 0;
 	char firstName[300] = "";
-	busy_begin ("Vérification...", cnt + 1);
+	u64 total = 0, sum = 0;
+	for (long i = 0; i < cnt; i++) { long z = ar_entry_size (g_arc, i); if (z > 0) total += (u64) z; }
+	busy_begin ("Vérification de", total, true, cnt);
+	if (g_prog_ok) ar_progress (g_arc, (long) on_progress, 0);
 	for (long i = 0; i < cnt; i++)
 	{
-		if (!pump (i)) break;
+		if (!busy_file ((const char *) ar_name (g_arc, i), i + 1)) break;
+		g_prog_base = sum;
+		long z = ar_entry_size (g_arc, i); if (z > 0) sum += (u64) z;
 		long r = ar_test (g_arc, i);
+		if (r == AR_E_CANCEL_) break;
 		if (r < 0) { if (!bad) { first = r; scpy (firstName, (const char *) ar_name (g_arc, i), sizeof firstName); } bad++; }
 	}
+	if (g_prog_ok) ar_progress (g_arc, 0, 0);
 	busy_end ();
 	if (g_quit) return;
 	char t[500];
@@ -982,7 +1093,7 @@ static void cmd_new ()
 	static const long LEVEL[4] = { AR_DEFAULT, AR_FAST, AR_BEST, AR_STORE };
 	long w = ar_create ((long) path, FMT_ID[f]);
 	if (w < 0 || !w) { error_of ("Impossible de créer l'archive", w); return; }
-	busy_begin ("Création de l'archive...", g_nsources + 1);
+	busy_begin ("Création de l'archive...", (u64) (g_nsources + 1), false);
 	long err = 0;
 	for (int i = 0; i < g_nsources && !err; i++)
 	{
@@ -1016,7 +1127,7 @@ static void on_drop ()
 	{
 		char *e = s; while (*e && *e != '\n' && *e != '\r') e++;
 		char c = *e; *e = 0;
-		if (*s) adds[na++] = s;
+		if (*s && (!g_arc || strcmp (s, g_path))) adds[na++] = s;	// (l'archive ouverte ne s'ajoute pas a elle-meme)
 		s = c ? e + 1 : e;
 		while (*s == '\n' || *s == '\r') s++;
 	}
@@ -1028,6 +1139,39 @@ static void on_drop ()
 	char into[PATH_MAX_]; node_path (g_folder, into, sizeof into);
 	Change c = {}; c.adds = adds; c.nadds = na; c.into = into;
 	save_changed (c);
+}
+// ---- glisser une entree vers Fichiers : UDT_ARCHIVE (l'archive, puis le nom de l'entree, « / » final pour un
+// dossier) ; Fichiers l'extrait dans le dossier vise (l'icone d'un dossier, ou le fond de la vue)
+static bool g_dpress; static long g_dx, g_dy;
+static void drag_start (long x, long y)
+{
+	int k = sel_node ();
+	if (k <= 0 || !g_path[0]) return;
+	char nm[PATH_MAX_], b[PATH_MAX_ + 8];
+	node_path (k, nm, sizeof nm);
+	int n = snprintf (b, sizeof b, "%s\n%s%s\n", g_path, nm, g_n[k].dir ? "/" : "");
+	if (n <= 0 || n >= 460) { set_text (g_status, TR ("Chemin trop long pour être glissé.")); return; }	// (WS_DRAG_MAX)
+	ui_drag_start ((long) b, -1, UDT_ARCHIVE);
+	long gw = g_lw < 320 ? g_lw : 320;
+	ui_drag_image (g_lx, y - 11, gw, 22, x - g_lx < gw ? x - g_lx : gw - 1, 11);
+}
+// un evenement de la souris, avant la liste : un appui sur une ligne puis un deplacement, bouton tenu -> glisser
+static void drag_watch ()
+{
+	long kind = ui_ev_field (&ui, EV_KIND), x = ui_ev_field (&ui, EV_X), y = ui_ev_field (&ui, EV_Y);
+	bool held = (ui_ev_field (&ui, EV_CODE) & 1) != 0;
+	if (kind == 1)
+	{
+		g_dpress = held && g_arc && !g_busy && x >= g_lx && x < g_lx + g_lw && y >= g_ly + 26 && y < g_ly + g_lh;
+		g_dx = x; g_dy = y;
+		return;
+	}
+	if (kind || !held) { g_dpress = false; return; }
+	if (g_dpress && labs (x - g_dx) + labs (y - g_dy) >= 8)
+	{
+		g_dpress = false;
+		drag_start (x, y);
+	}
 }
 static void cmd_add_menu ()
 {
@@ -1167,15 +1311,21 @@ static void lay_out (long w, long h)
 	long fw = w < 640 ? 130 : 210;
 	ui_w_move (g_find, w - fw - 8, y, fw, CTRL_H);
 	ui_w_move (g_pathl, 78, y, w - fw - 8 - 78 - 8, CTRL_H);
-	long top = ROW1 + ROW2, bh = h - top - FOOT;
+	long top = ROW1 + ROW2, bh = h - top - g_foot;
 	long tw = w >= 640 ? TREE_W : 0;
 	if (g_arc) ui_w_show (g_tree, tw > 0);
 	ui_w_move (g_tree, 8, top, tw ? tw : 8, bh);
-	ui_w_move (g_list, tw ? tw + 14 : 8, top, tw ? w - tw - 22 : w - 16, bh);
+	g_lx = tw ? tw + 14 : 8; g_ly = top; g_lw = tw ? w - tw - 22 : w - 16; g_lh = bh;
+	ui_w_move (g_list, g_lx, g_ly, g_lw, g_lh);
 	ui_w_move (g_status, 12, h - FOOT + 4, w / 2 - 12, 22);
 	ui_w_move (g_right, w / 2, h - FOOT + 4, w / 2 - 12, 22);
-	ui_w_move (g_bar, w / 2, h - FOOT + 8, w / 2 - 104, 14);
-	ui_w_move (g_bcancel, w - 96, h - FOOT + 3, 88, 24);
+	{					// la bande : deux lignes, la barre entre elles, Annuler a droite
+		long by = h - BAND_H, bw = w - 12 - 112;
+		ui_w_move (g_bline1, 12, by + 6, bw, 20);
+		ui_w_move (g_bar, 12, by + 28, bw, 10);
+		ui_w_move (g_bline2, 12, by + 40, bw, 20);
+		ui_w_move (g_bcancel, w - 100, by + (BAND_H - 28) / 2, 88, 28);
+	}
 	ui_w_move (g_welcome, 24, ROW1 + 10, w - 48, 140);
 	ui_w_move (g_wopen, 24, ROW1 + 112 - 2, 0, 0);
 	ui_w_move (g_wnew, 0, 0, 0, 0);
@@ -1190,6 +1340,7 @@ static void on_resize (long w, long h) { ui_fill (0, 0, w, h, jet (J_FACE)); lay
 int main (int argc, char **argv)
 {
 	if (!uikit_open (&ui) || !archivekit_kit_open ()) return 1;
+	g_prog_ok = armpi_kit_version (armpi_kit_open ("archivekit", 1)) >= 37;	// (ar_progress)
 	{ char lang[80]; snprintf (lang, sizeof lang, "/apps/archiver.app/lang-%s.txt", (const char *) ui_lang ()); ui_tr_load ((long) lang); }
 	for (int i = 0; i < 8; i++) BTN_TEXT[i] = TR (BTN_TEXT[i]);
 	s_jet = (const unsigned *) ui_tokens ();
@@ -1220,9 +1371,11 @@ int main (int argc, char **argv)
 	ui_list_column (g_list, (long) TR ("Méthode"), 86, 0);
 	g_status = ui_label (0, 0, 100, 22, (long) "", ULB_DIM);
 	g_right = ui_label (0, 0, 100, 22, (long) "", ULB_DIM | ULB_RIGHT);
-	g_bar = ui_progress (0, 0, 100, 14, 1, 0);
-	g_bcancel = ui_pushbutton (0, 0, 88, 24, (long) "Annuler", 0);
-	ui_w_show (g_bar, false); ui_w_show (g_bcancel, false);
+	g_bar = ui_progress (0, 0, 100, 10, 1, 0);
+	g_bcancel = ui_pushbutton (0, 0, 88, 28, (long) "Annuler", 0);
+	g_bline1 = ui_label (0, 0, 100, 20, (long) "", 0);
+	g_bline2 = ui_label (0, 0, 100, 20, (long) "", ULB_DIM);
+	ui_w_show (g_bar, false); ui_w_show (g_bcancel, false); ui_w_show (g_bline1, false); ui_w_show (g_bline2, false);
 	g_welcome = ui_view (0, 0, 100, 100, 0);
 	ui_view_on (g_welcome, (long) welcome_paint, 0, 0, 0);
 	g_wopen = ui_pushbutton (0, 0, 190, 30, (long) "Ouvrir une archive...", UB_DEFAULT);
@@ -1246,6 +1399,7 @@ int main (int argc, char **argv)
 		else if (t == WEV_DROP) on_drop ();
 		else if (t > 0)
 		{
+			if (t == WEV_MOUSE) drag_watch ();
 			bool press = t == WEV_KEY && ui_ev_field (&ui, EV_KIND) != 0;
 			long code = 0, taken = 0;
 			long w = uikit_w_event (&code, &taken);

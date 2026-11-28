@@ -30,6 +30,8 @@
 #include <sys/statvfs.h>
 #include <uikit.h>
 #include <buskit_abi.h>
+#include <archivekit_abi.h>
+#include <armpi/kit.h>
 #include <netkit_abi.h>
 
 extern char **environ;
@@ -3240,6 +3242,10 @@ static void rename_sel (void)
 #define M_CUT		1
 #define M_DROP		2
 #define M_DEL		3			/* supprimer un dossier et son contenu (delete_sel) */
+#define M_EXTRACT	4			/* extraire des entrees d'une archive (depot de l'Archiveur, UDT_ARCHIVE) */
+#ifndef UDT_ARCHIVE
+#define UDT_ARCHIVE	3
+#endif
 
 static void refresh (void);
 
@@ -3258,8 +3264,10 @@ struct batch					/* un collage (un lot) */
 	int all;				/* rien d'ignore au collage */
 	int move;				/* des elements a deplacer (titre de la bande) */
 	int err, erread, cancelled;		/* le resultat (thread) */
+	long arerr;				/* M_EXTRACT : l'erreur d'ArchiveKit (errname : l'entree) */
 	char errname[256];
 	char dir[CP_PATH];			/* le dossier de destination */
+	char arc[CP_PATH];			/* M_EXTRACT : l'archive ; it[].src : ses entrees */
 	struct cp_item it[CP_MAX];
 };
 
@@ -3278,6 +3286,7 @@ static struct
 	int err;				/* premiere erreur (errno), 0 : aucune */
 	int erread;				/* 1 : en lisant (sinon en ecrivant) */
 	char errname[256];
+	long arerr;				/* M_EXTRACT : erreur d'ArchiveKit */
 } job;
 static pthread_mutex_t job_mx = PTHREAD_MUTEX_INITIALIZER;	/* job.cur, la file */
 static struct batch *q_head, *q_tail;	/* en attente */
@@ -3466,6 +3475,130 @@ static int rm_tree (const char *p)
 }
 
 /* le thread : les lots de la file, l'un apres l'autre ; s'arrete quand elle est vide */
+/* ---- extraire (M_EXTRACT) : les entrees d'une archive glissees depuis l'Archiveur (UDT_ARCHIVE) ----
+ * Dans le thread de copie : la meme bande, Annuler, le rapport. Une entree « a/b » (fichier ou dossier) va
+ * dans le dossier de depot sous son dernier nom (« b », et ce qu'il contient sous « b/... »). */
+
+/* nom d'entree, element glisse (sans « / » final) -> 1 : l'entree est cet element, ou dedans */
+static int ex_match (const char *name, const char *it)
+{
+	size_t l = strlen (it);
+	return !strncmp (name, it, l) && (!name[l] || name[l] == '/');
+}
+
+/* un nom relatif sur : ni « / » au debut, ni « .. », ni « : » (un volume) */
+static int ex_safe (const char *r)
+{
+	if (!*r || *r == '/')
+		return 0;
+	for (const char *p = r; *p;)
+	{
+		const char *e = p;
+		while (*e && *e != '/')
+			e++;
+		if ((e - p == 2 && p[0] == '.' && p[1] == '.') || memchr (p, ':', (size_t) (e - p)))
+			return 0;
+		p = *e ? e + 1 : e;
+	}
+	return 1;
+}
+
+/* les dossiers de p (le dernier compris si last) */
+static void ex_mkdirs (const char *p, int last)
+{
+	char q[CP_PATH];
+	str_copy_n (q, p, sizeof q);
+	for (char *c = q + 1; *c; c++)
+		if (*c == '/' && c[-1] != ':')
+		{
+			*c = 0;
+			mkdir (q, 0777);
+			*c = '/';
+		}
+	if (last)
+		mkdir (q, 0777);
+}
+
+static unsigned long long ex_base;		/* octets des entrees deja faites (thread) */
+static long ex_progress (long ctx, long bytes)	/* ar_progress (kit 37) */
+{
+	(void) ctx;
+	job.copied = ex_base + (unsigned long long) bytes;
+	return job.cancel;
+}
+
+static void ex_fail (long e, const char *name)
+{
+	if (!job.err)
+	{
+		job.err = EIO;
+		job.arerr = e;
+		job.erread = 1;
+		str_copy_n (job.errname, base_name (name), sizeof job.errname);
+	}
+}
+
+static void ex_run (struct batch *b)
+{
+	long a = ar_open ((long) b->arc);
+	if (a < 0)
+	{
+		ex_fail (a, b->arc);
+		return;
+	}
+	long cnt = ar_count (a), info[8];
+	for (long e = 0; e < cnt; e++)
+	{
+		const char *nm = (const char *) ar_name (a, e);
+		for (long i = 0; i < b->n; i++)
+			if (ex_match (nm, b->it[i].src) && !ar_entry (a, e, (long) info))
+			{
+				job.total += (unsigned long long) info[1];
+				job.nfiles += !info[4];
+				break;
+			}
+	}
+	job.phase = 1;
+	int prog = armpi_kit_version (armpi_kit_open ("archivekit", 1)) >= 37;
+	if (prog)
+		ar_progress (a, (long) ex_progress, 0);
+	for (long i = 0; i < b->n && !job.cancel; i++)
+	{
+		const char *it = b->it[i].src, *sl = strrchr (it, '/');
+		size_t pl = sl ? (size_t) (sl - it) + 1 : 0;	/* (le dossier de l'element dans l'archive : retire) */
+		for (long e = 0; e < cnt && !job.cancel; e++)
+		{
+			const char *nm = (const char *) ar_name (a, e);
+			if (!ex_match (nm, it) || ar_entry (a, e, (long) info))
+				continue;
+			char dst[CP_PATH];
+			if (!ex_safe (nm + pl) || !cp_join (dst, b->dir, nm + pl))
+				continue;
+			if (info[4])
+			{			/* un dossier */
+				ex_mkdirs (dst, 1);
+				continue;
+			}
+			ex_mkdirs (dst, 0);
+			cp_set_cur (nm);
+			job.files++;
+			ex_base = job.copied;
+			long r = ar_extract (a, e, (long) dst);
+			if (r == -125)		/* (AR_E_CANCEL : Annuler pendant le fichier) */
+				break;
+			if (r < 0)
+			{
+				ex_fail (r, nm);
+				break;
+			}
+			job.copied = ex_base + (unsigned long long) info[1];
+		}
+	}
+	if (prog)
+		ar_progress (a, 0, 0);
+	ar_close (a);
+}
+
 static void *cp_thread (void *a)
 {
 	(void) a;
@@ -3491,11 +3624,15 @@ static void *cp_thread (void *a)
 		job.cur[0] = 0;
 		job.serial++;
 		job.del = b->mode == M_DEL;
+		job.arerr = 0;
 		pthread_mutex_unlock (&job_mx);
-		for (long i = 0; i < b->n; i++)
-			cp_count (b->it[i].src);
+		if (b->mode == M_EXTRACT)
+			ex_run (b);
+		else
+			for (long i = 0; i < b->n; i++)
+				cp_count (b->it[i].src);
 		job.phase = 1;
-		for (long i = 0; i < b->n && !job.cancel; i++)
+		for (long i = 0; i < b->n && !job.cancel && b->mode != M_EXTRACT; i++)
 		{
 			if (job.del)
 			{
@@ -3510,6 +3647,7 @@ static void *cp_thread (void *a)
 		}
 		pthread_mutex_lock (&job_mx);
 		b->err = job.err;
+		b->arerr = job.arerr;
 		b->erread = job.erread;
 		str_copy_n (b->errname, job.errname, sizeof b->errname);
 		b->cancelled = job.cancel;
@@ -3615,6 +3753,10 @@ static void band_text (long npend, int kind, long now)
 		k = snprintf (bd_l1, sizeof bd_l1, TR ("Préparation… %ld fichiers"), (long) job.nfiles);
 	else if (job.closing)
 		k = snprintf (bd_l1, sizeof bd_l1, TR ("Finalisation de « %s »…"), nm);
+	else if (kind == 3 && job.nfiles > 1)
+		k = snprintf (bd_l1, sizeof bd_l1, TR ("Extraction de « %s » (fichier %ld sur %ld)"), nm, (long) job.files, (long) job.nfiles);
+	else if (kind == 3)
+		k = snprintf (bd_l1, sizeof bd_l1, TR ("Extraction de « %s »"), nm);
 	else if (job.nfiles > 1)
 		k = snprintf (bd_l1, sizeof bd_l1, TR (kind == 2 ? "Suppression de « %s » (fichier %ld sur %ld)" :
 			kind ? "Déplacement de « %s » (fichier %ld sur %ld)" : "Copie de « %s » (fichier %ld sur %ld)"),
@@ -3746,9 +3888,15 @@ static int cp_stop_for_quit (void)
 /* un lot fini : son erreur, le presse-papiers (deplaces), le dossier relu */
 static void cp_report (struct batch *b)
 {
-	const char *title = b->mode == M_COPY ? "Copier" : b->mode == M_CUT ? "Déplacer" : b->mode == M_DEL ? "Supprimer" : "Déposer";
+	const char *title = b->mode == M_COPY ? "Copier" : b->mode == M_CUT ? "Déplacer" : b->mode == M_DEL ? "Supprimer" :
+		b->mode == M_EXTRACT ? "Extraire" : "Déposer";
 	char m[700], eb[48];
-	if (b->err)
+	if (b->err && b->arerr)
+	{
+		snprintf (m, sizeof m, TR ("Impossible d'extraire « %s » : %s."), b->errname, (const char *) ar_strerror (b->arerr));
+		ui_message ((long) title, (long) m, UM_OK);
+	}
+	else if (b->err)
 	{
 		snprintf (m, sizeof m, TR (b->erread == 2 ? "Impossible de supprimer « %s » : %s." : b->erread ?
 			"Impossible de lire « %s » : %s." : "Impossible d'écrire « %s » : %s."),
@@ -3765,6 +3913,8 @@ static void cp_report (struct batch *b)
 	chg_publish ();
 	if (b->mode == M_DEL)
 		set_msg (b->cancelled ? "Suppression annulée" : b->err ? "Suppression interrompue" : "Supprimé");
+	else if (b->mode == M_EXTRACT)
+		set_msg (b->cancelled ? "Extraction annulée" : b->err ? "Extraction interrompue" : "Extrait");
 	else
 		set_msg (b->cancelled ? "Copie annulée" : b->err ? "Copie interrompue" : b->move ? "Déplacé" : "Copié");
 	free (b);
@@ -3781,7 +3931,7 @@ static void cp_poll (void)
 	for (struct batch *b = q_head; b; b = b->next)
 		np++;
 	struct batch *kb = q_cur ? q_cur : q_head;
-	int move = !kb ? 0 : kb->mode == M_DEL ? 2 : kb->move;
+	int move = !kb ? 0 : kb->mode == M_DEL ? 2 : kb->mode == M_EXTRACT ? 3 : kb->move;
 	static long shown = -1;			/* lot dont l'element ecrit est deja dans la liste */
 	int here = q_cur && job.serial != shown && job.files > 0 && (job.copied || job.closing)
 		&& !strcmp (q_cur->dir, path);
@@ -5460,13 +5610,91 @@ static void drag_ghost (long i)
 
 /* des fichiers deposes (UDT_FILES) : dans le dossier pointe, sinon le dossier courant ; deplaces
  * sur un meme volume, copies d'un volume a l'autre */
+/* un depot de l'Archiveur (UDT_ARCHIVE) : l'archive, puis ses entrees (« / » final : un dossier), dans dir ;
+ * les conflits de noms comme pour une copie -> elements mis en file */
+static int extract_list (char *list, const char *dir)
+{
+	const char *title = "Extraire";
+	char msgb[700];
+	char *nl = strchr (list, '\n');
+	if (!nl)
+		return 0;
+	*nl = 0;
+	if (!archivekit_kit_open ())
+	{
+		ui_message ((long) title, (long) TR ("ArchiveKit est absent (/lib/archivekit.so)."), UM_OK);
+		return 0;
+	}
+	struct batch *b = (struct batch *) calloc (1, sizeof *b);
+	if (!b)
+		return 0;
+	b->mode = M_EXTRACT;
+	b->all = 1;
+	str_copy_n (b->dir, dir, CP_PATH);
+	str_copy_n (b->arc, list, CP_PATH);
+	for (char *s = nl + 1; *s;)
+	{
+		char *e = s;
+		while (*e && *e != '\n' && *e != '\r')
+			e++;
+		char c = *e;
+		*e = 0;
+		char *ent = s;
+		s = c ? e + 1 : e;
+		size_t l = strlen (ent);
+		if (!l || l >= CP_PATH)
+			continue;
+		int isd = ent[l - 1] == '/';
+		while (l && ent[l - 1] == '/')
+			ent[--l] = 0;
+		if (!l)
+			continue;
+		const char *name = base_name (ent);
+		char dst[CP_PATH];
+		struct stat ds;
+		if (!cp_join (dst, dir, name))
+			continue;
+		if (stat (dst, &ds) == 0)
+		{
+			if (S_ISDIR (ds.st_mode) != isd)
+			{
+				snprintf (msgb, sizeof msgb, TR ("Un élément nommé « %s » existe déjà dans ce dossier."), name);
+				ui_message ((long) title, (long) msgb, UM_OK);
+				continue;
+			}
+			snprintf (msgb, sizeof msgb, TR (isd ? "Le dossier « %s » existe déjà ici. Y mettre ce qu'il contient ?"
+				: "« %s » existe déjà dans ce dossier. Le remplacer ?"), name);
+			long a = ui_message ((long) title, (long) msgb, UM_YESNOCANCEL);
+			if (a == 0)
+			{
+				b->n = 0;
+				break;
+			}
+			if (a != 1)
+				continue;
+		}
+		if (b->n >= CP_MAX)
+			break;
+		struct cp_item *it = &b->it[b->n++];
+		str_copy_n (it->src, ent, CP_PATH);
+		str_copy_n (it->dst, dst, CP_PATH);
+	}
+	long queued = b->n;
+	if (!queued || !cp_enqueue (b))
+	{
+		free (b);
+		return 0;
+	}
+	return (int) queued;
+}
+
 static void on_drop (void)
 {
 	if (is_recent ())
 		return;				/* (rien ne se depose dans Recents) */
 	static char b[8192];
 	long kind = 0, n = uikit_drop_get (b, sizeof b - 1, &kind);
-	if (n <= 0 || kind != UDT_FILES)
+	if (n <= 0 || (kind != UDT_FILES && kind != UDT_ARCHIVE))
 		return;
 	b[n] = 0;
 	char dir[CP_PATH];
@@ -5480,7 +5708,10 @@ static void on_drop (void)
 	else
 		str_copy_n (fullpath, path, sizeof fullpath);
 	str_copy_n (dir, fullpath, sizeof dir);
-	paste_list (b, M_DROP, dir);
+	if (kind == UDT_ARCHIVE)
+		extract_list (b, dir);		/* (des entrees de l'Archiveur : extraites ici) */
+	else
+		paste_list (b, M_DROP, dir);
 	drop_move = 0;
 	if (dual)
 		other_stale = 1;		/* (la source est peut-etre dans l'autre vue) */

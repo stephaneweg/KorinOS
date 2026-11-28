@@ -43,6 +43,9 @@
 #define M_SPARC 0x3030805
 #define M_PPMD 0x30401
 #define M_AES 0x6F10701
+#define M_DEFLATE 0x40108
+#define M_DEFLATE64 0x40109
+#define M_BZIP2 0x40202
 
 /* ce qui produit les octets du bloc */
 enum { K_COPY = 1, K_LZMA, K_LZMA2, K_PPMD, K_WHOLE };
@@ -405,6 +408,35 @@ static long z_start(struct z7 *z, u32 fo)
 		z->kind = K_LZMA2;
 		dsz = pr[0] == 40 ? 0xFFFFFFFFu : (u64)(2 | (pr[0] & 1)) << (pr[0] / 2 + 11);
 		break;
+	}
+	case M_DEFLATE:
+	case M_DEFLATE64:
+	case M_BZIP2: { /* tout le flux en mémoire (ar_inflate.c, ar_more.c), le filtre par-dessus */
+		if (z->funpack != (size_t)z->funpack)
+			return AR_E_NOMEM;
+		z->whole = ar_alloc(z->funpack ? z->funpack : 1);
+		if (!z->whole)
+			return AR_E_NOMEM;
+		struct sink k = {SKK_FIXED, (u64)z->whole, 0, z->funpack};
+		long r2;
+		if (c->MethodID == M_DEFLATE) {
+			struct infl *s = ar_alloc(sizeof(struct infl));
+			if (!s)
+				return AR_E_NOMEM;
+			rd_ifbegin(z->a, s, z->ppos, z->pleft, 0, 0, &k, AR_RAW);
+			r2 = if_run(s);
+			ar_mfree(s);
+		} else {
+			u32 crc;
+			r2 = more_entry(z->a, c->MethodID == M_BZIP2 ? MO_BZIP2 : MO_DEFLATE64, z->ppos, z->pleft,
+					z->funpack, &k, &crc);
+		}
+		if (r2 < 0)
+			return r2 == AR_E_SPACE ? AR_E_CORRUPT : r2;
+		if ((u64)r2 != z->funpack)
+			return AR_E_CORRUPT;
+		z->kind = K_WHOLE;
+		return 0;
 	}
 	case M_PPMD: {
 		if (c->PropsSize < 5) /* (comme 7-Zip : 5 octets ou plus ; py7zr en écrit 7) */

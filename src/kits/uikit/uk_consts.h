@@ -259,6 +259,7 @@
 #define WEV_DROP 9
 #define UDT_TEXT 1
 #define UDT_FILES 2
+#define UDT_ARCHIVE 3
 #define WS_OP_SURFACE_ATTACH 25
 #define WS_OP_SURFACE_DAMAGE 26
 #define WS_SIG_DAMAGE 1

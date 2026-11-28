@@ -127,6 +127,14 @@ long sink_write(struct sink *k, const void *data, u64 n)
 {
 	const u8 *p = data;
 	u64 pos, room;
+	if (k->kind == SKK_PROG) {
+		struct psink *ps = (struct psink *)k;
+		long r = sink_write((struct sink *)k->ptr, data, n);
+		k->pos += n;
+		if (!r && n && ps->fn(ps->ctx, (long)k->pos))
+			return AR_E_CANCEL;
+		return r;
+	}
 	if (k->kind == SKK_FD) {
 		while (n) {
 			long r = f_write((long)k->ptr, (long)p, (long)n);
