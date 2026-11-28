@@ -87,6 +87,10 @@ int64_t sys_buf_map(uint64_t n);
 int64_t sys_buf_free(uint64_t n);
 int64_t sys_buf_info(uint64_t n, uint64_t out);
 int64_t sys_dma_alloc(uint64_t size, uint64_t phys_out);
+struct process;
+void wx_note(struct process *p, int kind, uint64_t addr, uint64_t len); /* W^X, journal (mm.c) */
+void mm_note_wx(struct mm *mm, uint64_t va);  /* (elf.c) une page W et X du programme chargé */
+uint64_t mm_take_wx(struct mm *mm);            /* -> son adresse (0 : aucune), effacée */
 int64_t sys_dma_release(int64_t pid); /* pcid : le maître du bus coupé, les pages DMA d'un pilote fini rendues */
 int64_t sys_vm_map(uint64_t addr, uint64_t size, uint64_t prot, uint64_t flags);
 int64_t sys_vm_unmap(uint64_t addr, uint64_t size);

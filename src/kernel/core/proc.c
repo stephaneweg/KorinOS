@@ -262,6 +262,9 @@ static int spawn_common(const char *name, const void *image, uint64_t size, stru
 	if (r == 0) {
 		mm_set_brk(p->mm, end);
 		r = setup_stack(p, args, &sp, &argp);
+		uint64_t wx = mm_take_wx(p->mm);
+		if (wx)
+			wx_note(p, 8, wx, PAGE_SIZE); /* (W^X, journal : deux segments du programme sur une page) */
 	}
 	struct thread *t = r ? 0 : thread_create(p, p->name, user_start, 0);
 	if (!t) {
@@ -780,6 +783,9 @@ static int64_t sys_exec_image(struct thread *t, struct process *p, uint64_t path
 	if (!r) {
 		mm_set_brk(tmp.mm, end);
 		r = setup_stack(&tmp, args, &sp, &argp);
+		uint64_t wx = mm_take_wx(tmp.mm);
+		if (wx && !r)
+			wx_note(p, 8, wx, PAGE_SIZE); /* (W^X, journal : au nom du process qui fait exec) */
 	}
 	kfree(img);
 	kfree(args);

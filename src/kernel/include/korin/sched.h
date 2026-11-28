@@ -43,6 +43,7 @@ struct process {
 	uint32_t caps;        /* capacités déclarées (opérations RU_x) : la table de vfs au lancement (SPAWN_CAPS) ;
 			       * RIGHTS_ALL sans table. Hors d'elles : au journal, refusé si caps_enforce */
 	uint32_t caps_seen;   /* les opérations hors capacités déjà notées */
+	uint8_t wx_seen;      /* W^X (journal) : les sortes de demandes W et X ensemble déjà notées (mm.c, wx_note) */
 	int uid;             /* à qui sont ses fichiers (0 : system) ; hérité du père (SYS_SETUID, SPAWN_UID) */
 	uint64_t flags;      /* PROC_FLAGS */
 	uint64_t start_ms;
