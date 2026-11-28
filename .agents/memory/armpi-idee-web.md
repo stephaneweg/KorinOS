@@ -67,3 +67,7 @@ maker, project, stage ; palettes pour les 12 (css/palette.css + palettes/<id>.cs
 WebStudio 1.1.0 : liste et pastilles dans Nouveau site, Site › Palette…, --new NOM MODELE PALETTE. Outils (scratchpad,
 pas dans le dépôt) : engine.py (les couleurs d'un CSS -> variables, vérifié pixel à pixel), mock.py (captures « Orbe »).
 Piège : build/pc/apps/sdroot garde les dossiers de modèles retirés -> les effacer avant sysroot_apps.
+**28/11 : webd, connexions** (demande de l'utilisateur, après comparaison avec Apache et IIS) : keep-alive 5 s
+(`IDLE_MS`, en-tête `Keep-Alive: timeout=5`) au lieu de 15 ; au-delà de MAX_CONNS (128), BUSY_MAX (16) connexions
+reçoivent un 503 (`Retry-After: 5`, requête lue 2 s au plus pour éviter le RST), les suivantes fermées. Vérifié sous
+Linux (ASan, --dev, 148 connexions : 16 × 503, 4 fermées), pas en HTTPS ni sous Korin. versions.ini : webd 1.0.10, pas publié.

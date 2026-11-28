@@ -9,8 +9,10 @@ Première version (14/11/2026) : fichiers statiques. PHP et .NET viendront par d
 
 ## 1. Ce qu'il sert
 
-* **HTTP/1.1** : `GET`, `HEAD`, `OPTIONS` (les autres : 405) ; la connexion est gardée (1 000 requêtes, 15 s
-  d'attente) ; un thread par connexion, 128 au plus.
+* **HTTP/1.1** : `GET`, `HEAD`, `OPTIONS` (les autres : 405) ; la connexion est gardée (1 000 requêtes, 5 s
+  d'attente, dit par `Keep-Alive: timeout=5`, comme Apache) ; un thread par connexion, 128 au plus, tous sites
+  confondus. Au-delà, 16 connexions de plus reçoivent **503** (`Retry-After: 5`, « occupé » au journal) ; les
+  suivantes sont fermées sans réponse (28/11/2026).
 * **Hôtes virtuels** : chaque site a ses liaisons (schéma, nom d'hôte, port) ; une requête va au site dont l'hôte
   correspond à `Host`, sinon au site lié à `*` sur ce port, sinon au premier site du port.
 * **Fichiers** : type MIME par l'extension, `ETag` et `Last-Modified` (304), plages d'octets (206 : vidéos), page

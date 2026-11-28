@@ -30,12 +30,16 @@ pthread_cond_t g_reload_cv = PTHREAD_COND_INITIALIZER;
 int g_dev;
 int g_dev_lan;
 static int g_nconns;
+static int g_nbusy;			/* connexions en trop, qui reçoivent un 503 */
 
 #define HEAD_MAX	16384
 #define CHUNK		65536
-#define IDLE_MS		15000		/* attente de la requête suivante d'une connexion gardée */
+#define IDLE_MS		5000		/* attente de la requête suivante d'une connexion gardée (5 s, comme Apache) */
 #define PART_MS		10000		/* attente de la suite d'une requête commencée */
 #define BODY_MAX	(1 << 20)	/* corps de requête jeté au plus (au-delà : la connexion se ferme) */
+#define BUSY_MAX	16		/* au-delà de MAX_CONNS : connexions qui reçoivent un 503 (au-delà : fermées) */
+#define BUSY_MS		2000		/* attente de la requête d'une connexion en trop */
+#define BUSY_RETRY	"5"		/* Retry-After du 503, en secondes */
 
 static const char reload_script[] =
 	"<script>(function(){var e=new EventSource(\"/__webstudio/reload\");"
@@ -71,6 +75,7 @@ struct conn {
 	int port, scheme;		/* (copiés de l : le tableau des ports est refait au rechargement) */
 	SSL_CTX *ctx;
 	struct conf *conf;
+	int busy;			/* en trop (MAX_CONNS atteint) : un 503 puis la fermeture */
 	char buf[HEAD_MAX + 1];
 	int len;
 };
@@ -166,6 +171,8 @@ static int send_head (struct req *rq, int status, const char *ctype, long long c
 		n += snprintf (h + n, sizeof h - (size_t) n, "Cache-Control: no-store\r\n");
 	if (extra)
 		n += snprintf (h + n, sizeof h - (size_t) n, "%s", extra);
+	if (rq->keep)
+		n += snprintf (h + n, sizeof h - (size_t) n, "Keep-Alive: timeout=%d\r\n", IDLE_MS / 1000);
 	n += snprintf (h + n, sizeof h - (size_t) n, "Connection: %s\r\n\r\n", rq->keep ? "keep-alive" : "close");
 	return conn_write (rq->c, h, (size_t) n);
 }
@@ -195,7 +202,8 @@ static int send_error (struct req *rq, int status, const char *detail)
 		"<!doctype html><html lang=\"fr\"><meta charset=\"utf-8\"><title>%d %s</title>"
 		"<body style=\"font-family:sans-serif;margin:3em\"><h1>%d %s</h1><p>%s</p><hr><small>" WEBD_SERVER
 		"</small></body></html>\n", status, reason (status), status, reason (status), detail ? detail : "");
-	const char *extra = status == 405 ? "Allow: GET, HEAD, OPTIONS\r\n" : NULL;
+	const char *extra = status == 405 ? "Allow: GET, HEAD, OPTIONS\r\n"
+		: status == 503 ? "Retry-After: " BUSY_RETRY "\r\n" : NULL;
 	if (send_head (rq, status, "text/html; charset=utf-8", n, extra) < 0)
 		return -1;
 	return send_body (rq, body, (size_t) n);
@@ -608,6 +616,31 @@ done:
 	return rq.keep;
 }
 
+/* une connexion en trop : sa requête lue (une fois, BUSY_MS au plus : fermer un socket avec des données non lues
+ * enverrait un RST, et le client ne verrait pas la réponse), puis 503 et la fermeture */
+static void send_busy (struct conn *c)
+{
+	struct req rq;
+	memset (&rq, 0, sizeof rq);
+	rq.c = c;
+	long t0 = now_ms ();
+	int r = conn_read (c, c->buf, HEAD_MAX, BUSY_MS);
+	c->buf[r > 0 ? r : 0] = 0;
+	if (sscanf (c->buf, "%15s %2047s", rq.method, rq.target) != 2) {
+		strcpy (rq.method, "-");
+		strcpy (rq.target, "-");
+	}
+	rq.head = !strcmp (rq.method, "HEAD");
+	send_error (&rq, 503, "Le serveur est occupé : réessayez dans quelques secondes.");
+	log_request ("-", rq.method, rq.target, rq.status, rq.sent, now_ms () - t0, "occupé");
+}
+
+/* la place d'une connexion rendue (busy : une des BUSY_MAX) */
+static void conn_release (int busy)
+{
+	__atomic_sub_fetch (busy ? &g_nbusy : &g_nconns, 1, __ATOMIC_SEQ_CST);
+}
+
 static void *conn_thread (void *arg)
 {
 	struct conn *c = arg;
@@ -619,9 +652,12 @@ static void *conn_thread (void *arg)
 			ERR_clear_error ();
 		}
 	}
-	for (int n = 0; ok && n < 1000 && !g_quit && !c->l->stop; n++)
-		if (!handle (c))
-			break;
+	if (ok && c->busy)
+		send_busy (c);
+	else
+		for (int n = 0; ok && n < 1000 && !g_quit && !c->l->stop; n++)
+			if (!handle (c))
+				break;
 	if (c->ssl) {
 		if (ok)
 			SSL_shutdown (c->ssl);
@@ -629,8 +665,9 @@ static void *conn_thread (void *arg)
 	}
 	close (c->fd);
 	conf_unref (c->conf);
+	int busy = c->busy;
 	free (c);
-	__atomic_sub_fetch (&g_nconns, 1, __ATOMIC_SEQ_CST);
+	conn_release (busy);
 	return NULL;
 }
 
@@ -644,18 +681,25 @@ static void *accept_thread (void *arg)
 		int fd = accept (l->fd, NULL, NULL);
 		if (fd < 0)
 			continue;
+		/* MAX_CONNS servies ; au-delà, BUSY_MAX reçoivent un 503 ; au-delà encore, fermées sans réponse */
+		int busy = 0;
 		if (__atomic_add_fetch (&g_nconns, 1, __ATOMIC_SEQ_CST) > MAX_CONNS) {
 			__atomic_sub_fetch (&g_nconns, 1, __ATOMIC_SEQ_CST);
-			close (fd);
-			continue;
+			busy = 1;
+			if (__atomic_add_fetch (&g_nbusy, 1, __ATOMIC_SEQ_CST) > BUSY_MAX) {
+				conn_release (busy);
+				close (fd);
+				continue;
+			}
 		}
 		struct conn *c = calloc (1, sizeof *c);
 		if (!c) {
-			__atomic_sub_fetch (&g_nconns, 1, __ATOMIC_SEQ_CST);
+			conn_release (busy);
 			close (fd);
 			continue;
 		}
 		c->fd = fd;
+		c->busy = busy;
 		c->l = l;
 		c->port = l->port;
 		c->scheme = l->scheme;
@@ -671,7 +715,7 @@ static void *accept_thread (void *arg)
 			conf_unref (c->conf);
 			close (fd);
 			free (c);
-			__atomic_sub_fetch (&g_nconns, 1, __ATOMIC_SEQ_CST);
+			conn_release (busy);
 		}
 		pthread_attr_destroy (&at);
 	}
