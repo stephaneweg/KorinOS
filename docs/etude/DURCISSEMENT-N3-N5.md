@@ -563,6 +563,13 @@ Après la comparaison avec SerenityOS, Redox, MINIX 3, Haiku et le Hurd (décisi
 * Reprises possibles aussi, plus petites : les appels système acceptés seulement depuis libposix et les kits, et le
   pointeur de pile vérifié à chaque appel (SerenityOS) ; un service qui renonce à toute nouvelle ouverture après son
   démarrage (l'espace de noms vide de Redox).
+* **Un repère visuel de confiance (28/11/2026, idée de l'utilisateur, « pas pour l'instant »)** : en plus des deux mots
+  du repère secret (`/etc/secure-mark`, A5) : (1) un motif dessiné tiré du même secret (formes et couleurs, comme une
+  identicône), ou une image choisie par l'utilisateur, sur la carte d'élévation et l'écran de connexion ; (2) un témoin
+  dans la barre du haut (le losange devient un cadenas aux couleurs du repère) tant que la couche sûre d'Elegant est
+  ouverte, Elegant faisant sortir du plein écran toute fenêtre qui couvrirait la barre ; plus tard, une touche
+  qu'aucune app n'intercepte pour vérifier une carte. Pas sur le fond d'écran : une app plein écran le couvre et lit
+  son fichier.
 
 ## 11. Fait : vfs en refus par défaut (E73, E74 ; 28/11/2026)
 
