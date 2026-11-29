@@ -8,5 +8,6 @@ set(CMAKE_SYSTEM_PROCESSOR x86_64)
 set(CMAKE_C_COMPILER /devtools/gcc/bin/gcc)
 set(CMAKE_CXX_COMPILER /devtools/gcc/bin/g++)
 set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
-set(CMAKE_C_FLAGS_INIT "-D_GNU_SOURCE")
-set(CMAKE_CXX_FLAGS_INIT "-D_GNU_SOURCE")
+#  * le malloc de newlib refuse les blocs de 2 Go et plus : ggml les prend par mmap des 1 Go (patch 0001).
+set(CMAKE_C_FLAGS_INIT "-D_GNU_SOURCE -DGGML_KORIN_BIGALLOC=0x40000000UL")
+set(CMAKE_CXX_FLAGS_INIT "-D_GNU_SOURCE -DGGML_KORIN_BIGALLOC=0x40000000UL")

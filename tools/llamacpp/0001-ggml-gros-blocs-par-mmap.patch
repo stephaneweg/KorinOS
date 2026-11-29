@@ -1,0 +1,49 @@
+diff --git a/ggml/src/ggml.c b/ggml/src/ggml.c
+index c616fa39b..e0fea24da 100644
+--- a/ggml/src/ggml.c
++++ b/ggml/src/ggml.c
+@@ -342,6 +342,10 @@ void ggml_log_callback_default(enum ggml_log_level level, const char * text, voi
+ #endif
+ #endif
+ 
++#ifdef GGML_KORIN_BIGALLOC
++#include <sys/mman.h>
++#endif
++
+ void * ggml_aligned_malloc(size_t size) {
+ #if defined(__s390x__)
+     const int alignment = 256;
+@@ -357,6 +361,18 @@ void * ggml_aligned_malloc(size_t size) {
+         return NULL;
+     }
+     void * aligned_memory = NULL;
++  #ifdef GGML_KORIN_BIGALLOC
++    // Korin : le malloc de newlib refuse tout bloc de 2 Go ou plus (taille convertie en int) ; les gros blocs
++    // (poids d'un modele) passent par mmap, paresseux et aligne sur une page
++    if (size >= GGML_KORIN_BIGALLOC) {
++        void * m = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
++        if (m == MAP_FAILED) {
++            GGML_LOG_ERROR("%s: mmap failed (attempted to allocate %6.2f MB)\n", __func__, size/(1024.0*1024.0));
++            return NULL;
++        }
++        return m;
++    }
++  #endif
+   #ifdef GGML_USE_CPU_HBM
+     int result = hbw_posix_memalign(&aligned_memory, alignment, size);
+   #elif defined(__APPLE__) && !defined(GGML_TSAN_ENABLED)
+@@ -403,6 +419,14 @@ void ggml_aligned_free(void * ptr, size_t size) {
+     GGML_UNUSED(size);
+ #if defined(_MSC_VER) || defined(__MINGW32__)
+     _aligned_free(ptr);
++#elif GGML_KORIN_BIGALLOC
++    if (ptr != NULL) {
++        if (size >= GGML_KORIN_BIGALLOC) {
++            munmap(ptr, size);
++        } else {
++            free(ptr);
++        }
++    }
+ #elif GGML_USE_CPU_HBM
+     if (ptr != NULL) {
+         hbw_free(ptr);
