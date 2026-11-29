@@ -204,6 +204,17 @@ la configuration 0x50, comme nouveau) le temps de la lire, puis le remet. Essay�
 « pas de GPU NVIDIA », la carte VGA de QEMU laissée) ; sa ligne dans la table des capacités de vfs (`G_PCI`) est
 dans pc à partir de la version qui la porte.
 
+**Premier journal du ZBook (29/11, pc 2026.11.141)** : `01:00.0`, `10de:1fbc` rév. a1, sous-système `103c:886d`,
+classe 030000 ; BAR0 `0x6d000000` (registres), BAR1 `0x60_4000_0000` et BAR3 `0x60_5000_0000` (64 bits,
+préchargeables), BAR5 E/S `0x3000` (tailles non mesurées par pcid pour un affichage) ; MSI (1 vecteur, 64 bits), pas
+de MSI-X ; lien PCIe 4 x8 (16 GT/s) ; **D0** ; `PMC_BOOT_0 = 167000a1` (TU117, rév. a1), `PMC_ENABLE = 40000101` ;
+**VRAM 4096 Mo** ; WPR2 pas en place (FWSEC-FRTS à faire) ; falcons GSP et SEC2 arrêtés (CPUCTL `0x10` : HALTED),
+prêts pour le booter ; VBIOS lisible par la fenêtre PROM sans rien couper : image x86 (60 Ko), image EFI (71 Ko,
+« dernière »), table BIT à `0x1b0` (17 entrées). L'entrée `p` pointe la table des falcons à `0xf154`, au-delà de
+l'image 0 : comme nouveau (`nvbios_addr`), dans l'**image de données de NVIDIA** (type 0xe0) qui suit l'image EFI ;
+la première sonde arrêtait sa copie à l'image « dernière » : la seconde copie toute la fenêtre, cherche cette image,
+et lit la table des falcons (l'entrée de FWSEC, type 0x85).
+
 Les étapes 0 à 3 décident de tout : si GSP démarre et qu'une copie passe, le reste est du travail connu (le même
 chemin que pour l'Intel, plus NVK).
 

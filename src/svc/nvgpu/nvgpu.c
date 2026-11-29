@@ -66,7 +66,7 @@ static u32 cfg(unsigned off, unsigned size)
 
 static const char *gen_name(u32 boot0)
 {
-	switch ((boot0 >> 20) & 0x1ff) {
+	switch ((boot0 >> 20) & 0x1f0) { /* (l'architecture : 0x167 = TU117 est un Turing) */
 	case 0x160: return "Turing (TU10x/TU11x)";
 	case 0x170: return "Ampere (GA10x)";
 	case 0x190: return "Ada (AD10x)";
@@ -232,6 +232,77 @@ static u32 show_images(void)
 	return end;
 }
 
+/* au-delà de la « dernière » image : les images de données de NVIDIA (type 0xe0, Turing : les micro-programmes
+ * des falcons, dont FWSEC), cherchées tous les 512 octets -> la position de la première (0 : aucune) ; *top : la fin
+ * de la dernière vue */
+static u32 imaged_addr, image0_size;
+
+static void show_data_images(u32 from, u32 *top)
+{
+	for (u32 o = (from + 511) & ~511u; o + 0x40 < PROM_SIZE; o += 512) {
+		if (r16(o) != 0xAA55)
+			continue;
+		u32 pcir = o + r16(o + 0x18);
+		if (pcir + 0x18 >= PROM_SIZE || r32(pcir) != 0x52494350)
+			continue;
+		u32 len = r16(pcir + 0x10) * 512u;
+		u32 npde = pcir + ((r16(pcir + 0x0a) + 0x0f) & ~0x0fu);
+		if (npde + 0x10 < PROM_SIZE && r32(npde) == 0x4544504e)
+			len = r16(npde + 0x08) * 512u;
+		u8 type = rom[pcir + 0x14];
+		slog("image au-delà de la dernière à %05x : %u Ko, type %02x%s\n", o, len >> 10, type,
+		     type == 0xe0 ? " (données NVIDIA : falcons, FWSEC)" : "");
+		if (type == 0xe0 && !imaged_addr)
+			imaged_addr = o;
+		if (o + len > *top)
+			*top = o + len;
+		if (len)
+			o += len - 512;
+	}
+}
+
+/* une adresse du VBIOS -> sa position dans la copie (nouveau, nvbios_addr : au-delà de l'image 0, dans l'image de
+ * données) */
+static u32 vb_addr(u32 a)
+{
+	if (a >= image0_size && imaged_addr)
+		return a - image0_size + imaged_addr;
+	return a;
+}
+
+/* la table des micro-programmes des falcons (BIT « p », version 2 : son adresse en +0) : ses entrées (type,
+ * position du descripteur) ; nouveau (fwsec.c) y prend FWSEC */
+static void show_falcon_table(u32 bitp)
+{
+	u32 t = vb_addr(r32(bitp));
+	if (t + 4 >= PROM_SIZE) {
+		slog("table des falcons : %05x hors de la copie\n", t);
+		return;
+	}
+	u8 ver = rom[t], hdr = rom[t + 1], len = rom[t + 2], cnt = rom[t + 3];
+	slog("table des falcons (BIT p -> %05x, dans la copie %05x) : version %u, en-tête %u, %u entrées de %u octets\n",
+	     r32(bitp), t, ver, hdr, cnt, len);
+	char line[400];
+	int n = 0;
+	for (u32 i = 0; i < cnt && i < 32; i++) {
+		u32 e = t + hdr + i * len;
+		if (e + 6 > PROM_SIZE)
+			break;
+		u8 type = rom[e];
+		u32 data = r32(e + 2), at = vb_addr(data);
+		n += snprintf(line + n, sizeof line - n, " %02x->%05x", type, at);
+		if (type == 0x85)
+			slog("entrée %02x (FWSEC pour nouveau) : descripteur à %05x (%05x dans la copie), en-tête %08x %08x\n",
+			     type, data, at, at + 8 < PROM_SIZE ? r32(at) : 0, at + 8 < PROM_SIZE ? r32(at + 4) : 0);
+		if (n > 300) {
+			slog("falcons :%s\n", line);
+			n = 0;
+		}
+	}
+	if (n)
+		slog("falcons :%s\n", line);
+}
+
 /* la table BIT (« \xffBIT ») : ses entrées (identifiant, version, taille, position) ; « p » (PMU / falcons, dont
  * FWSEC sur Turing) et « I » (init) servent à l'étape 2 */
 static void show_bit(u32 size)
@@ -247,6 +318,7 @@ static void show_bit(u32 size)
 		return;
 	}
 	u8 hlen = rom[bit + 8], elen = rom[bit + 9], cnt = rom[bit + 10];
+	u32 bitp = 0;
 	slog("table BIT à %05x : version %04x, %u entrées de %u octets\n", bit, r16(bit + 6), cnt, elen);
 	char line[400];
 	int n = 0;
@@ -259,6 +331,8 @@ static void show_bit(u32 size)
 			continue;
 		n += snprintf(line + n, sizeof line - n, " %c(v%u,%u@%04x)", id >= 32 && id < 127 ? id : '?', ver,
 			      r16(p + 2), r16(p + 4));
+		if (id == 'p' && ver == 2 && r16(p + 2) >= 4)
+			bitp = r16(p + 4);
 		if (n > 300) {
 			slog("BIT :%s\n", line);
 			n = 0;
@@ -266,6 +340,8 @@ static void show_bit(u32 size)
 	}
 	if (n)
 		slog("BIT :%s\n", line);
+	if (bitp)
+		show_falcon_table(bitp);
 }
 
 static void save_rom(u32 size)
@@ -303,11 +379,26 @@ static void show_vbios(void)
 		     want_rom ? "" : " ; relancer avec « nvgpu probe rom »");
 		return;
 	}
+	image0_size = r16(r16(0x18) + 0x10) * 512u; /* (la taille de l'image 0, PCIR) */
 	u32 size = show_images();
 	if (!size || size > PROM_SIZE)
 		size = PROM_SIZE;
-	show_bit(size);
-	save_rom(size);
+	u32 top = size;
+	show_data_images(size, &top);
+	if (!imaged_addr)
+		slog("pas d'image de données NVIDIA (0xe0) au-delà de la dernière : FWSEC introuvable par ce chemin\n");
+	show_bit(top);
+	/* la copie : toute la fenêtre jusqu'à sa dernière page non vide (FF ou 00), pas seulement les images */
+	u32 last = PROM_SIZE;
+	while (last > top) {
+		int empty = 1;
+		for (u32 i = last - 4096; i < last && empty; i++)
+			empty = rom[i] == 0xff || rom[i] == 0;
+		if (!empty)
+			break;
+		last -= 4096;
+	}
+	save_rom(last > top ? last : top);
 }
 
 static int probe(void)
