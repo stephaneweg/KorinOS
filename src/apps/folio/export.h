@@ -194,7 +194,7 @@ static void ex_box (Ex &e, Box *b)
 			auto xAt = [&] (int k) { return (float) (k < ln.end ? q->xs[k] : k == q->len ? wmax (q->xs[k], ln.xEnd64) : ln.xEnd64) / 64.0f; };
 			if (l == 0 && tg && tg < TAG_COUNT)						// the tag
 			{
-				float tx = bx - TAG_X;
+				float tx = bx - (float) TAG_X;
 				unsigned c = TAG_COLORS[tg];
 				if (tg == TAG_TODO)
 				{

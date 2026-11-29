@@ -1475,7 +1475,7 @@ static void command (long id)
 	if (id == 118) { versions_menu (); return; }
 	if (id == M_TEMPLATES) { cmd_templates (); return; }
 	if (id == M_TEXTTABLE) { table_dialog (); return; }
-	if (id >= M_TBLOP && id <= M_TBLOP + TO_SELECT) { cmd_table ((int) (id - M_TBLOP)); return; }
+	if (id >= M_TBLOP && id <= (long) M_TBLOP + (long) TO_SELECT) { cmd_table ((int) (id - M_TBLOP)); return; }
 	if (id == M_SAVETPL) { save_as_template (); return; }
 	if (id == M_EXPORT) { cmd_export (); return; }
 	if (id == M_PRINT) { cmd_print (); return; }
