@@ -31,6 +31,8 @@ HOME:/documents/folio/Travail.folio/
     notebook.xml          nom, couleur, sections et groupes de sections, dans l'ordre
     s<id>/section.xml     les pages de la section : identifiant, niveau (page ou sous-page), titre
     s<id>/<id>.xml        une page : <Page>, <Title>, <Outline x y w>, <OE> (paragraphe), <T> (texte et format)
+    media/<empreinte>/<nom>  les images et fichiers joints, copiés dans le carnet (empreinte : SHA-1 des octets,
+                          20 chiffres ; le même fichier collé deux fois n'est gardé qu'une fois, il garde son nom)
     trash/                les pages et sections supprimées (la corbeille de l'étape 2)
     .lock                 tant qu'un Folio a le carnet ouvert
 ```
@@ -51,13 +53,19 @@ traduire. `HOME:/documents/folio/.open` garde les carnets ouverts d'une fois sur
 * Les adresses web reconnues en tapant ; un clic les ouvre dans Jet.
 * L'enregistrement automatique (une seconde après la dernière frappe, et en quittant).
 * La recherche dans tous les carnets ouverts (Ctrl+E), sans casse ni accents.
+* **Images et fichiers joints** (`<Image>`, `<InsertedFile>` dans la page) : Ctrl+V colle d'abord des fichiers copiés
+  dans Fichiers (une image devient une image, le reste un fichier joint), puis une image du presse-papiers (gardée en
+  PNG), puis du texte ; Insertion › Image… et Fichier joint… ; des fichiers déposés depuis Fichiers se posent là où on
+  les lâche. Une image se choisit d'un clic (huit poignées ; celle du coin change sa taille, proportions gardées), se
+  déplace à la souris ou aux flèches, se copie (Ctrl+C : l'image, ou le fichier pour Fichiers), se coupe, se supprime ;
+  un double-clic ou Entrée ouvre le fichier dans son app (`ui_assoc_open`). JPEG par `jpeg.c` (celui de Slides).
 * Les couleurs du document lisibles en Onyx Noir (la page suit le thème).
 
 ## Essayer (Korin PC sous QEMU)
 
 Vérifié le 29/11/2026 dans le cloud, sur Korin PC (QEMU q35, disque NVMe d'essai), en Givre et en Onyx Noir :
 premier carnet, titre, conteneurs, styles, listes tapées, indicateurs, lien, nouvelle page, page relue depuis son
-fichier, recherche. Pas encore essayé sur le Pi : la carte du Pi ne se construit pas dans le cloud aujourd'hui
+fichier, recherche ; image et PDF insérés, image copiée puis collée par le presse-papiers, page relue avec ses objets. Pas encore essayé sur le Pi : la carte du Pi ne se construit pas dans le cloud aujourd'hui
 (l'UIKit en assembleur n'a pas `ui_menu_states`, `vfs` ne s'assemble plus ; sans rapport avec Folio).
 
 ```sh
@@ -78,4 +86,6 @@ arrondit et le texte dessiné déborde de la mise en page sur un long mot.
 
 Ce qui manque à UIKit et les étapes suivantes sont dans l'étude (§10 et §13) : images collées, fichiers joints,
 tableaux, liens `[[page]]`, résumé des indicateurs, modèles, versions, corbeille visible, export PDF, encre, chiffrement
-d'un passage, morceaux de documents, mode poche. Le presse-papiers ne porte encore que le texte (celui de Letters).
+d'un passage, morceaux de documents, mode poche. Le texte collé est celui de Letters (son propre format entre ses
+fenêtres, sinon du texte brut) : le texte riche d'autres apps (`rtf`, `html`) attend que Letters, Jet et clipd le
+donnent. Les médias que plus rien ne cite ne sont pas encore effacés (le ramasse-miettes vient avec la corbeille).

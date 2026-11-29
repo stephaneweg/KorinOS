@@ -42,4 +42,5 @@ ouvrir DocumentKit et ArchiveKit au démarrage (`documentkit_kit_open`), sinon a
 pixels entiers (21 demi-points = 14 px). Essayé sous QEMU **PC** seulement : la carte du Pi ne se construit pas dans le
 cloud (UIKit asm sans `ui_menu_states`, `vfs` : « Address cannot be reached ») ; le réseau `usb-net` de l'image
 d'essai ne marche pas (usbnet : « pas une interface ECM ») : Folio lancé par etc/session, piloté par qemu_nvme.py.
-Reste de l'étape 1 et la suite : README de l'app et §13 de l'étude.
+Images et fichiers joints faits le 29/11 (media/<sha1>/<nom>, Ctrl+V fichiers > image > texte, dépôt, Insertion),
+essayés sous QEMU PC (dialogue d'ouverture piloté en tapant le chemin dans « Nom »). Reste : README de l'app et §13.

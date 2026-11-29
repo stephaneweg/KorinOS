@@ -90,3 +90,11 @@ Folio, le carnet de notes de Korin OS : carnets, sections, pages libres, indicat
 Section = Section
 1 page = 1 page
 Résultats : 1 page = Results: 1 page
+Image = Picture
+Image… = Picture…
+Fichier joint = Attached file
+Fichier joint… = Attach a file…
+Images|*.png;*.jpg;*.jpeg;*.bmp|Tous les fichiers|* = Pictures|*.png;*.jpg;*.jpeg;*.bmp|All files|*
+%lld octets = %lld bytes
+%lld Ko = %lld KB
+%lld,%lld Mo = %lld.%lld MB

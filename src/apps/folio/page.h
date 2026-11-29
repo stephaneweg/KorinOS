@@ -79,6 +79,7 @@ enum { TITLE_X = 56, TITLE_Y = 28, TITLE_W = 640, FIRST_Y = 140,
 static Page *g_page;				// the page shown (0: none)
 static Box *g_act;				// the box edited (its document is wr::g_doc), 0: none
 static Box *g_hover;				// the box under the mouse
+static Box *g_obj;				// the image or file chosen (0: none)
 static long g_pview;				// the page's view
 static int g_vw, g_vh;				// its size
 static int g_sy;				// scrolled (px)
@@ -107,6 +108,7 @@ static void layout_use (Doc *d)
 }
 static bool box_empty (Box *b)
 {
+	if (b->kind != BK_TEXT) return false;
 	Doc *d = box_doc (b);
 	return d->n == 1 && d->p[0]->len == 0 && d->p[0]->pf.tag == 0 && d->p[0]->pf.list == LS_NONE;
 }
@@ -130,7 +132,8 @@ static void act_leave ()
 }
 static void act_enter (Box *b)
 {
-	if (g_act == b) return;
+	g_obj = 0;
+	if (g_act == b || b->kind != BK_TEXT) return;
 	act_leave ();
 	std::swap (g_doc, b->doc);
 	g_act = b;
@@ -147,6 +150,8 @@ static void box_place (Box *b)
 }
 static void box_layout (Box *b)
 {
+	if (b->kind == BK_IMAGE) return;			// (its size is its own)
+	if (b->kind == BK_FILE) { b->w = 132; b->h = 112; return; }
 	box_place (b);
 	Doc *d = box_doc (b);
 	layout_use (d);
@@ -359,8 +364,137 @@ static void box_frame (Box *b, bool strong)
 	}
 }
 
+// ---- images and files ---------------------------------------------------------------------------------------------
+static std::string media_path (const Box *b) { return g_page->nb->path + "/" + b->src; }
+static void image_load (Box *b)
+{
+	if (b->pxTried) return;
+	b->pxTried = true;
+	int n = 0;
+	char *d = read_all (media_path (b), &n);
+	if (!d) return;
+	int w = 0, h = 0;
+	b->px = image_pixels ((const unsigned char *) d, (unsigned) n, &w, &h);
+	delete[] d;
+	if (b->px) { b->iw = w; b->ih = h; }
+}
+static void obj_handles (int x, int y, int w, int h)
+{
+	unsigned a = jet (J_ACCENT);
+	ui_frame (x - 1, y - 1, w + 2, h + 2, a);
+	static const int HX[8] = { 0, 1, 2, 0, 2, 0, 1, 2 }, HY[8] = { 0, 0, 0, 1, 1, 2, 2, 2 };
+	for (int i = 0; i < 8; i++)
+	{
+		int cx = x + HX[i] * w / 2 - 5, cy = y + HY[i] * h / 2 - 5;
+		ui_fill (cx, cy, 10, 10, a);
+		ui_fill (cx + 2, cy + 2, 6, 6, jet (J_SURFACE));
+	}
+}
+static void draw_image (Box *b)
+{
+	int x = s_ox + b->x, y = s_oy + b->y, w = b->w, h = b->h;
+	if (y > g_vh || y + h < 0) return;
+	image_load (b);
+	if (!b->px)
+	{
+		ui_fill (x, y, w, h, jet (J_CREUX));
+		ui_frame (x, y, w, h, jet (J_LIGNE_FORTE));
+		ui_text_fit ((long) b->name.c_str (), x + 8, y + 20, jet (J_TEXTE2), 12, (long) ui.font, w - 16);
+	}
+	else
+	{
+		if (b->cw != w || b->ch != h || !b->cache)		// (scaled once to its size: an average down, the nearest up)
+		{
+			delete[] b->cache;
+			b->cache = new unsigned[(size_t) w * h];
+			b->cw = w; b->ch = h;
+			for (int j = 0; j < h; j++)
+			{
+				int sy0 = (int) ((long long) j * b->ih / h), sy1 = wmax (sy0 + 1, (int) ((long long) (j + 1) * b->ih / h));
+				for (int i = 0; i < w; i++)
+				{
+					int sx0 = (int) ((long long) i * b->iw / w), sx1 = wmax (sx0 + 1, (int) ((long long) (i + 1) * b->iw / w));
+					unsigned a = 0, r = 0, g = 0, bl = 0, n = 0;
+					for (int yy = sy0; yy < wmin (sy1, sy0 + 4) && yy < b->ih; yy++)
+						for (int xx = sx0; xx < wmin (sx1, sx0 + 4) && xx < b->iw; xx++)
+						{ unsigned p = b->px[(size_t) yy * b->iw + xx]; a += p >> 24; r += p >> 16 & 255; g += p >> 8 & 255; bl += p & 255; n++; }
+					if (!n) n = 1;
+					b->cache[(size_t) j * w + i] = (a / n) << 24 | (r / n) << 16 | (g / n) << 8 | (bl / n);
+				}
+			}
+		}
+		long pw = 0, ph = 0;
+		uint32_t *cv = uikit_canvas_pixels (g_pview, &pw, &ph);
+		int x0 = wmax (x, 0), y0 = wmax (y, 0), x1 = wmin (x + w, (int) pw), y1 = wmin (y + h, wmin (g_vh, (int) ph));
+		for (int j = y0; j < y1; j++)
+		{
+			const unsigned *sp = b->cache + (size_t) (j - y) * w;
+			uint32_t *dp = cv + (size_t) j * pw;
+			for (int i = x0; i < x1; i++)
+			{
+				unsigned p = sp[i - x], al = p >> 24;
+				if (al >= 255) dp[i] = p & 0xFFFFFF;
+				else if (al) dp[i] = (uint32_t) ui_mix (dp[i] & 0xFFFFFF, p & 0xFFFFFF, (int) al + 1);
+			}
+		}
+	}
+	if (b == g_obj) obj_handles (x, y, w, h);
+	else if (b == g_hover) ui_frame (x - 1, y - 1, w + 2, h + 2, jet (J_LIGNE_FORTE));
+}
+// A file's badge: its kind's colour (the document's colours), its extension.
+static unsigned file_color (const std::string &ext)
+{
+	if (ext == "pdf") return 0xD93A3F;
+	if (ext == "xlsx" || ext == "xls" || ext == "ods" || ext == "csv") return 0x1E8A5A;
+	if (ext == "docx" || ext == "doc" || ext == "odt" || ext == "rtf" || ext == "txt" || ext == "md") return 0x2F6FD0;
+	if (ext == "pptx" || ext == "odp") return 0xC85A12;
+	if (ext == "mp3" || ext == "opus" || ext == "wav" || ext == "ogg" || ext == "flac") return 0x7448D0;
+	if (ext == "png" || ext == "jpg" || ext == "jpeg" || ext == "bmp" || ext == "gif" || ext == "webp") return 0x0B7F7A;
+	return 0x6B7480;
+}
+static std::string file_ext (const std::string &name)
+{
+	size_t d = name.find_last_of ('.');
+	std::string e = d == std::string::npos || d + 6 < name.size () ? "" : name.substr (d + 1);
+	for (char &c : e) c = (char) lower ((unsigned char) c);
+	return e;
+}
+static std::string size_text (long long n)
+{
+	char t[32];
+	if (n < 1024) snprintf (t, sizeof t, TR ("%lld octets"), n);
+	else if (n < 1024 * 1024) snprintf (t, sizeof t, TR ("%lld Ko"), (n + 512) / 1024);
+	else { long long d = (n * 10 + 512 * 1024) / (1024 * 1024); snprintf (t, sizeof t, TR ("%lld,%lld Mo"), d / 10, d % 10); }
+	return t;
+}
+static void draw_file (Box *b)
+{
+	int x = s_ox + b->x, y = s_oy + b->y;
+	if (y > g_vh || y + 112 < 0) return;
+	if (b == g_obj) ui_rbox (x, y, 132, 112, 8, jet (J_ACCENT_CLAIR), jet (J_ACCENT_CLAIR));
+	else if (b == g_hover) ui_rbox (x, y, 132, 112, 8, jet (J_CREUX), jet (J_CREUX));
+	int ix = x + 44, iy = y + 6;					// the page: its edges, its folded corner
+	ui_rbox (ix, iy, 44, 54, 3, jet (J_LIGNE_FORTE), jet (J_LIGNE_FORTE));
+	ui_rbox (ix + 1, iy + 1, 42, 52, 2, jet (J_SURFACE), jet (J_SURFACE));
+	ui_fill (ix + 30, iy + 1, 13, 12, jet (J_LIGNE));
+	std::string ext = file_ext (b->name);
+	std::string up = ext; for (char &c : up) c = (char) (c >= 'a' && c <= 'z' ? c - 32 : c);
+	if (up.empty ()) up = "?";
+	unsigned c = doc_color (file_color (ext));
+	ui_rbox (ix - 4, iy + 28, 36, 16, 3, c, c);
+	int tw = (int) ui_text_width ((long) up.c_str (), 10, (long) ui.font_b);
+	ui_text ((long) up.c_str (), ix - 4 + (36 - tw) / 2, iy + 40, 0xFFFFFF, 10, (long) ui.font_b, 0);
+	int nw = (int) ui_text_width ((long) b->name.c_str (), 12, (long) ui.font);
+	ui_text_fit ((long) b->name.c_str (), x + wmax (4, (132 - nw) / 2), y + 80, jet (J_TEXTE1), 12, (long) ui.font, 124);
+	std::string sz = size_text (b->size);
+	int sw = (int) ui_text_width ((long) sz.c_str (), 12, (long) ui.font);
+	ui_text ((long) sz.c_str (), x + (132 - sw) / 2, y + 98, jet (J_TEXTE3), 12, (long) ui.font, 0);
+}
+
 static void draw_box (Box *b)
 {
+	if (b->kind == BK_IMAGE) { draw_image (b); return; }
+	if (b->kind == BK_FILE) { draw_file (b); return; }
 	Doc *d = box_doc (b);
 	layout_use (d);
 	if (!b->title && (b == g_act || b == g_hover)) box_frame (b, b == g_act);
@@ -439,7 +573,7 @@ static Pos box_hit (Box *b, int px, int py, bool *atEnd)
 	while (l + 1 < q->nln && rel >= q->ln[l].y64 + q->ln[l].h64) l++;
 	return mkpos (i, offset_at_x (q, l, x64, atEnd));
 }
-enum { HIT_NONE, HIT_TEXT, HIT_BAR, HIT_RESIZE, HIT_TAG };
+enum { HIT_NONE, HIT_TEXT, HIT_BAR, HIT_RESIZE, HIT_TAG, HIT_OBJ, HIT_OBJSIZE };
 static Box *box_at (int px, int py, int *part, int *para)
 {
 	if (!g_page) return 0;
@@ -447,6 +581,13 @@ static Box *box_at (int px, int py, int *part, int *para)
 	for (size_t k = g_page->boxes.size (); k-- > 0; )
 	{
 		Box *b = g_page->boxes[k];
+		if (b->kind != BK_TEXT)
+		{
+			if (b == g_obj && b->kind == BK_IMAGE && px >= b->x + b->w - 8 && px < b->x + b->w + 8 && py >= b->y + b->h - 8 && py < b->y + b->h + 8)
+			{ *part = HIT_OBJSIZE; return b; }
+			if (px >= b->x && px < b->x + b->w && py >= b->y && py < b->y + b->h) { *part = HIT_OBJ; return b; }
+			continue;
+		}
 		int x0 = b->x - PAD_L, x1 = b->x + b->w + PAD_R, y0 = b->y - PAD_T, y1 = b->y + b->h + PAD_B;
 		if (b->title) { x0 = b->x - 8; y0 = b->y - 4; y1 = title_bottom () - 2; x1 = b->x + b->w; }
 		bool framed = !b->title && (b == g_act || b == g_hover);
@@ -479,8 +620,8 @@ static std::string url_at (Box *b, Pos p)
 }
 
 // ---- the mouse -----------------------------------------------------------------------------------------------------------
-enum { MM_NONE, MM_SELECT, MM_MOVE, MM_RESIZE, MM_LINK };
-static int m_mode, m_x0, m_y0, m_bx, m_by, m_bw;
+enum { MM_NONE, MM_SELECT, MM_MOVE, MM_RESIZE, MM_LINK, MM_OBJMOVE, MM_OBJSIZE };
+static int m_mode, m_x0, m_y0, m_bx, m_by, m_bw, m_bh;
 static std::string m_url;
 
 static void wake () { g_caretOn = true; g_blinkAt = ticks (); if (g_pview) ui_view_dirty (g_pview); }
@@ -520,13 +661,25 @@ static long page_mouse (long, long kind, long mx, long my, long info)
 		if (b != g_hover) { g_hover = b; ui_view_dirty (g_pview); }
 		bool link = false;
 		if (b && part == HIT_TEXT) { bool ae; link = !url_at (b, box_hit (b, px, py, &ae)).empty (); }
-		ui_cursor (part == HIT_BAR ? UC_MOVE : part == HIT_RESIZE ? UC_HRESIZE : part == HIT_TAG || link ? UC_HAND : UC_TEXT);
+		ui_cursor (part == HIT_BAR || part == HIT_OBJ ? UC_MOVE : part == HIT_RESIZE ? UC_HRESIZE : part == HIT_OBJSIZE ? UC_NWSE
+		           : part == HIT_TAG || link ? UC_HAND : UC_TEXT);
 		return 0;
 	}
 	if (kind == 1 && (buttons & 1))
 	{
 		Box *b = box_at (px, py, &part, &para);
 		m_x0 = px; m_y0 = py; m_mode = MM_NONE;
+		if (b && (part == HIT_OBJ || part == HIT_OBJSIZE))
+		{
+			act_leave ();
+			g_obj = b;
+			m_bx = b->x; m_by = b->y; m_bw = b->w; m_bh = b->h;
+			m_mode = part == HIT_OBJ ? MM_OBJMOVE : MM_OBJSIZE;
+			if (clicks == 2 && part == HIT_OBJ) { m_mode = MM_NONE; ui_assoc_open ((long) media_path (b).c_str ()); }	// (opened by its app)
+			ui_view_dirty (g_pview);
+			return 0;
+		}
+		g_obj = 0;
 		if (b && (part == HIT_BAR || part == HIT_RESIZE))
 		{
 			if (b != g_act) act_enter (b);
@@ -567,13 +720,23 @@ static long page_mouse (long, long kind, long mx, long my, long info)
 			g_act->y = wmax (title_bottom () + (int) BAR_H + 8, m_by + py - m_y0);
 		}
 		else if (m_mode == MM_RESIZE && g_act) { g_act->w = wclamp (m_bw + px - m_x0, 120, 4000); doc_dirty_all (g_doc); }
+		else if (m_mode == MM_OBJMOVE && g_obj)
+		{
+			g_obj->x = wmax (8, m_bx + px - m_x0);
+			g_obj->y = wmax (title_bottom () + 12, m_by + py - m_y0);
+		}
+		else if (m_mode == MM_OBJSIZE && g_obj)		// (its proportions kept)
+		{
+			int w = wclamp (m_bw + px - m_x0, 24, 4000);
+			g_obj->w = w; g_obj->h = wmax (8, (int) ((long long) w * m_bh / wmax (1, m_bw)));
+		}
 		wake ();
 		return 0;
 	}
 	if (kind == 2)
 	{
 		if (m_mode == MM_LINK && !m_url.empty ()) open_url (m_url);
-		if (m_mode == MM_MOVE || m_mode == MM_RESIZE) page_touch ();
+		if (m_mode == MM_MOVE || m_mode == MM_RESIZE || ((m_mode == MM_OBJMOVE || m_mode == MM_OBJSIZE) && (px != m_x0 || py != m_y0))) page_touch ();
 		m_mode = MM_NONE;
 		ui_view_dirty (g_pview);
 	}
@@ -629,10 +792,110 @@ static void goto_first_box ()
 	set_caret (mkpos (0, 0), false);
 }
 
+// ---- images and files put on the page ---------------------------------------------------------------------------
+static void obj_delete ()
+{
+	if (!g_obj || !g_page) return;
+	for (size_t i = 0; i < g_page->boxes.size (); i++) if (g_page->boxes[i] == g_obj) { g_page->boxes.erase (g_page->boxes.begin () + (long) i); break; }
+	if (g_hover == g_obj) g_hover = 0;
+	box_free (g_obj);
+	g_obj = 0;
+	page_touch ();
+	ui_view_dirty (g_pview);
+}
+// Where something pasted goes: in place of an empty note container (the one just started by a click), under the one
+// being edited, under the object chosen, else under everything.
+static void insert_point (int *x, int *y)
+{
+	if (g_act && !g_act->title)
+	{
+		bool empty = box_empty (g_act);
+		box_layout (g_act);
+		*x = g_act->x; *y = empty ? g_act->y : g_act->y + g_act->h + PAD_B + 24;
+		act_leave ();
+		return;
+	}
+	if (g_obj) { *x = g_obj->x; *y = g_obj->y + g_obj->h + 24; return; }
+	act_leave ();
+	*x = TITLE_X;
+	*y = FIRST_Y;
+	for (Box *b : g_page->boxes) if (!b->title) { box_layout (b); *y = wmax (*y, b->y + b->h + PAD_B + 24); }
+}
+// Bytes put on the page at (x, y): an image (when it is one) or an attached file; it is chosen. 0: not kept.
+static Box *obj_add (const unsigned char *b, size_t n, const std::string &name, int x, int y, bool asImage)
+{
+	if (!g_page) return 0;
+	std::string rel = media_add (*g_page->nb, b, n, name);
+	if (rel.empty ()) return 0;
+	Box *o = box_new (false);
+	o->src = rel; o->name = safe_name (name); o->size = (long long) n;
+	o->x = x; o->y = y;
+	int w = 0, h = 0;
+	unsigned *px = asImage ? image_pixels (b, (unsigned) n, &w, &h) : 0;
+	if (px)
+	{
+		o->kind = BK_IMAGE; o->px = px; o->iw = w; o->ih = h; o->pxTried = true;
+		int maxw = wclamp (g_vw - x - 60, 160, 900);			// (a big picture made to fit the page)
+		o->w = wmin (w, maxw); o->h = wmax (8, (int) ((long long) h * o->w / wmax (1, w)));
+	}
+	else { o->kind = BK_FILE; o->w = 132; o->h = 112; }
+	g_page->boxes.push_back (o);
+	g_obj = o;
+	if (o->y + wmin (o->h, 200) > g_sy + g_vh || o->y < g_sy) g_sy = wmax (0, o->y - 60);	// (shown where it went)
+	page_touch ();
+	ui_view_dirty (g_pview);
+	return o;
+}
+static bool is_image_name (const std::string &n) { std::string e = file_ext (n); return e == "png" || e == "jpg" || e == "jpeg" || e == "bmp"; }
+// Files (one path a line) put on the page at (x, y), side by side (x < 0: where pasting goes).
+static int paths_add (const char *list, int x, int y)
+{
+	if (!g_page) return 0;
+	if (x < 0) insert_point (&x, &y);
+	int k = 0, x0 = x;
+	std::string all (list);
+	size_t a = 0;
+	while (a < all.size ())
+	{
+		size_t e = all.find ('\n', a);
+		std::string p = all.substr (a, e == std::string::npos ? std::string::npos : e - a);
+		a = e == std::string::npos ? all.size () : e + 1;
+		while (!p.empty () && (p.back () == '\r' || p.back () == ' ')) p.pop_back ();
+		if (p.empty () || is_dir (p)) continue;
+		int n = 0;
+		char *d = read_all (p, &n);
+		if (!d) continue;
+		Box *o = obj_add ((const unsigned char *) d, (size_t) n, p, x, y, is_image_name (p));
+		delete[] d;
+		if (!o) continue;
+		k++;
+		if (o->kind == BK_FILE) { x += 140; if (x > x0 + 4 * 140) { x = x0; y += 120; } }
+		else { y += o->h + 16; x = x0; }
+	}
+	return k;
+}
+
 static long page_key (long, long hid, long ch, long mods)
 {
 	if (!g_page) return -1;
 	bool shift = (mods & UI_MOD_SHIFT) != 0, ctrl = (mods & UI_MOD_CTRL) != 0, alt = (mods & UI_MOD_ALT) != 0;
+	if (g_obj)					// an image, a file chosen: deleted, moved by the arrows, opened
+	{
+		int step = shift ? 10 : 1;
+		switch (hid)
+		{
+		case KEY_DELETE: case KEY_BACKSPACE: obj_delete (); return 0;
+		case KEY_ESC: g_obj = 0; break;
+		case KEY_ENTER: ui_assoc_open ((long) media_path (g_obj).c_str ()); break;
+		case KEY_LEFT: g_obj->x = wmax (8, g_obj->x - step); page_touch (); break;
+		case KEY_RIGHT: g_obj->x += step; page_touch (); break;
+		case KEY_UP: g_obj->y = wmax (title_bottom () + 12, g_obj->y - step); page_touch (); break;
+		case KEY_DOWN: g_obj->y += step; page_touch (); break;
+		default: return -1;
+		}
+		ui_view_dirty (g_pview);
+		return 0;
+	}
 	if (!g_act)
 	{
 		if (hid == KEY_TAB || hid == KEY_ENTER || hid == KEY_DOWN) { goto_first_box (); wake (); return 0; }
@@ -737,7 +1000,7 @@ static void page_create_view (int x, int y, int w, int h)
 static void page_show (Page *p)
 {
 	act_leave ();
-	g_page = p; g_hover = 0; g_sy = 0; m_mode = MM_NONE;
+	g_page = p; g_hover = 0; g_obj = 0; g_sy = 0; m_mode = MM_NONE;
 	if (g_pview) ui_view_dirty (g_pview);
 }
 

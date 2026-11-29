@@ -304,8 +304,10 @@ static void notebook_unlock (Notebook &nb)
 }
 
 // ---- a page: its note containers (Letters' documents) -------------------------------------------------------------
+enum { BK_TEXT, BK_IMAGE, BK_FILE };		// a box's kind: note container (or the title), image, attached file
 struct Box
 {
+	int kind;			// BK_*
 	char id[12];
 	int x, y, w;			// on the page (px at 100 %): its text's left, top, width
 	int h;				// its text's height (laid out)
@@ -313,6 +315,12 @@ struct Box
 	Pos caret, anchor;		// its selection, kept while another box is edited
 	bool title;			// the page's title
 	std::vector<int> py;		// each paragraph's top (1/64 px from the box's top), laid out
+	// an image, a file: its copy in the notebook ("media/<hash>/<name>"), its name, its size (bytes)
+	std::string src, name;
+	long long size;
+	unsigned *px; int iw, ih;	// an image's pixels (0xAARRGGBB), read when first drawn
+	unsigned *cache; int cw, ch;	// ... scaled to its size on the page
+	bool pxTried;			// (read once: 0 pixels after it, a file it cannot read)
 };
 struct Page
 {
@@ -327,14 +335,16 @@ struct Page
 static Box *box_new (bool title)
 {
 	Box *b = new Box;
+	b->kind = BK_TEXT;
 	new_id (b->id);
 	b->x = b->y = 0; b->w = 600; b->h = 0;
 	doc_init (b->doc);
 	b->caret = b->anchor = mkpos (0, 0);
 	b->title = title;
+	b->size = 0; b->px = 0; b->iw = b->ih = 0; b->cache = 0; b->cw = b->ch = 0; b->pxTried = false;
 	return b;
 }
-static void box_free (Box *b) { doc_clear (b->doc); delete b; }
+static void box_free (Box *b) { doc_clear (b->doc); delete[] b->px; delete[] b->cache; delete b; }
 static void page_free (Page *p) { if (!p) return; for (Box *b : p->boxes) box_free (b); delete p; }
 
 // The text of a box as plain UTF-8 (paragraphs on lines): the page's title, the search.
@@ -420,6 +430,16 @@ static std::string page_xml (const Page &pg)
 	for (const Box *b : pg.boxes)
 	{
 		const Doc &d = b->doc;
+		if (b->kind != BK_TEXT)
+		{
+			o += b->kind == BK_IMAGE ? " <Image" : " <InsertedFile";
+			xattr (o, "id", b->id); xattr (o, "x", b->x); xattr (o, "y", b->y);
+			if (b->kind == BK_IMAGE) { xattr (o, "w", b->w); xattr (o, "h", b->h); }
+			xattr (o, "src", b->src.c_str ()); xattr (o, "name", b->name.c_str ());
+			char t[24]; snprintf (t, sizeof t, "%lld", b->size); xattr (o, "size", t);
+			o += "/>\n";
+			continue;
+		}
 		if (b->title) o += " <Title>\n";
 		else
 		{
@@ -546,12 +566,25 @@ static Page *page_load (Notebook *nb, int sec, const char *pid)
 				if (x.empty ()) { x.next (); cur = 0; }
 			}
 			else if (x.is ("OE") && cur) doc_put (cur->doc, cur->doc.n, para_read (x, cur->doc));
+			else if ((x.is ("Image") || x.is ("InsertedFile")) && !cur)
+			{
+				Box *o = box_new (false);
+				o->kind = x.is ("Image") ? BK_IMAGE : BK_FILE;
+				std::string id = x.str ("id");
+				if (!id.empty () && id.size () <= 10) snprintf (o->id, sizeof o->id, "%s", id.c_str ());
+				o->x = wclamp (x.num ("x", 40), 0, 20000); o->y = wclamp (x.num ("y", 120), 0, 200000);
+				o->w = wclamp (x.num ("w", 132), 8, 8000); o->h = wclamp (x.num ("h", 112), 8, 8000);
+				o->src = x.str ("src"); o->name = x.str ("name"); o->size = atoll (x.str ("size").c_str ());
+				if (o->src.compare (0, 6, "media/") != 0 || o->src.find ("..") != std::string::npos) { box_free (o); x.skip (); continue; }
+				pg->boxes.push_back (o);
+				if (!x.empty ()) x.skip ();
+			}
 			else x.skip ();
 		}
 	}
 	delete[] buf;
 	if (pg->boxes.empty () || !pg->boxes[0]->title) pg->boxes.insert (pg->boxes.begin (), box_new (true));
-	for (Box *b : pg->boxes) if (b->doc.n == 0) doc_put (b->doc, 0, para_styled (b->doc, b->title ? ST_TITLE : ST_NORMAL));
+	for (Box *b : pg->boxes) if (b->kind == BK_TEXT && b->doc.n == 0) doc_put (b->doc, 0, para_styled (b->doc, b->title ? ST_TITLE : ST_NORMAL));
 	return pg;
 }
 
@@ -592,6 +625,66 @@ static Notebook *notebook_create (const std::string &dir, const std::string &nam
 	nb->secs.push_back (s);
 	if (!notebook_save (*nb) || !section_save (*nb, nb->secs[0])) { delete nb; return 0; }
 	return nb;
+}
+
+// ---- the media: images and files, copied into the notebook -------------------------------------------------------
+// SHA-1 (FIPS 180-4) of the bytes: a file's place in media/ (the same image pasted twice is kept once).
+static std::string sha1_hex (const unsigned char *m, size_t n)
+{
+	unsigned h[5] = { 0x67452301, 0xEFCDAB89, 0x98BADCFE, 0x10325476, 0xC3D2E1F0 };
+	auto rol = [] (unsigned v, int k) { return v << k | v >> (32 - k); };
+	unsigned long long bits = (unsigned long long) n * 8;
+	size_t total = ((n + 8) / 64 + 1) * 64;
+	unsigned char blk[64];
+	for (size_t off = 0; off < total; off += 64)
+	{
+		for (int i = 0; i < 64; i++)
+		{
+			size_t k = off + (size_t) i;
+			blk[i] = k < n ? m[k] : k == n ? 0x80 : 0;
+			if (k >= total - 8) blk[i] = (unsigned char) (bits >> (8 * (total - 1 - k)));
+		}
+		unsigned w[80];
+		for (int i = 0; i < 16; i++) w[i] = (unsigned) blk[4 * i] << 24 | (unsigned) blk[4 * i + 1] << 16 | (unsigned) blk[4 * i + 2] << 8 | blk[4 * i + 3];
+		for (int i = 16; i < 80; i++) w[i] = rol (w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16], 1);
+		unsigned a = h[0], b = h[1], c = h[2], d = h[3], e = h[4];
+		for (int i = 0; i < 80; i++)
+		{
+			unsigned f, k;
+			if (i < 20) { f = (b & c) | (~b & d); k = 0x5A827999; }
+			else if (i < 40) { f = b ^ c ^ d; k = 0x6ED9EBA1; }
+			else if (i < 60) { f = (b & c) | (b & d) | (c & d); k = 0x8F1BBCDC; }
+			else { f = b ^ c ^ d; k = 0xCA62C1D6; }
+			unsigned t = rol (a, 5) + f + e + k + w[i];
+			e = d; d = c; c = rol (b, 30); b = a; a = t;
+		}
+		h[0] += a; h[1] += b; h[2] += c; h[3] += d; h[4] += e;
+	}
+	char o[41];
+	for (int i = 0; i < 5; i++) snprintf (o + 8 * i, 9, "%08x", h[i]);
+	return std::string (o, 40);
+}
+// A file's name made safe for the notebook's folder (no folder, no control character).
+static std::string safe_name (const std::string &name)
+{
+	std::string s;
+	size_t a = name.find_last_of ('/');
+	for (char c : name.substr (a == std::string::npos ? 0 : a + 1)) s += (c == ':' || c == '\\' || (unsigned char) c < 32) ? '-' : c;
+	if (s.empty () || s == "." || s == "..") s = "fichier";
+	return s;
+}
+// The bytes kept in the notebook: "media/<hash>/<name>" (written once; the same bytes reuse it).
+static std::string media_add (const Notebook &nb, const unsigned char *b, size_t n, const std::string &name)
+{
+	std::string rel = "media/" + sha1_hex (b, n).substr (0, 20) + "/" + safe_name (name);
+	std::string abs = nb.path + "/" + rel;
+	struct stat st;
+	if (stat (abs.c_str (), &st) != 0 || (size_t) st.st_size != n)
+	{
+		make_dirs (abs.substr (0, abs.find_last_of ('/')));
+		if (!write_all (abs, std::string ((const char *) b, n))) return std::string ();
+	}
+	return rel;
 }
 
 // The notebooks opened at the last run (one folder per line), in HOME:/documents/folio/.open.

@@ -28,13 +28,14 @@ static long g_nav1, g_nav1Head, g_nav1Foot;
 static long g_secHead, g_pageAdd, g_nav2;
 static long g_status;
 static bool g_navShown = true;
+static int g_pvx, g_pvy;			// the page view's place in the window (a drop's point)
 static int g_tab;
 
 // Accueil's tools
 static long b_undo, b_redo, b_paste, b_cut, b_copy, g_style, b_bold, b_italic, b_under, b_strike, g_color, g_hilite, b_clearf,
             b_bullets, b_numbers, b_outdent, b_indent, b_todo, b_important, b_question, g_tagMenu;
 // Insertion's
-static long b_newPage, b_subPage, b_date, b_time, b_dateTime, b_link;
+static long b_newPage, b_subPage, b_date, b_time, b_dateTime, b_link, b_image, b_file;
 // Affichage's
 static long b_navToggle;
 
@@ -722,6 +723,77 @@ static void insert_link ()
 	insert_text (u + " ");
 }
 
+// ---- the clipboard: files, images, text ----------------------------------------------------------------------------
+static void paste (bool plain)
+{
+	if (!g_page) return;
+	if (!plain)
+	{
+		enum { CAP = 32 << 10 };
+		char *f = new char[CAP];
+		long n = ui_clip_get_files ((long) f, CAP - 1);
+		if (n > 0) { f[n] = 0; paths_add (f, -1, -1); delete[] f; wake (); return; }	// (files copied in Files: attached)
+		delete[] f;
+		long ih = 0, bytes = 0, iw = uikit_call3 ((long (*) ()) ui_clip_get_image, 0, 0, 0, 0, &ih, &bytes);
+		if (iw > 0 && ih > 0 && bytes >= iw * ih * 4)						// (an image: a PNG in the notebook)
+		{
+			unsigned *px = new unsigned[(size_t) bytes / 4 + 1];
+			long h2 = 0, b2 = 0, w2 = uikit_call3 ((long (*) ()) ui_clip_get_image, (long) px, bytes, 0, 0, &h2, &b2);
+			if (w2 > 0 && h2 > 0)
+			{
+				for (long i = 0; i < w2 * h2; i++) px[i] |= 0xFF000000u;			// (the clipboard's pixels: opaque)
+				unsigned len = 0;
+				unsigned char *png = png_make (px, (int) w2, (int) h2, &len);
+				if (png)
+				{
+					int x, y; insert_point (&x, &y);
+					time_t tt = time (0); struct tm tm; gmtime_r (&tt, &tm);
+					char nm[64]; snprintf (nm, sizeof nm, "image-%04d%02d%02d-%02d%02d%02d.png", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec);
+					obj_add (png, len, nm, x, y, true);
+					delete[] png;
+				}
+			}
+			delete[] px;
+			wake ();
+			return;
+		}
+	}
+	if (!g_act)								// (text with no box edited: a new one, where pasting goes)
+	{
+		int x, y; insert_point (&x, &y);
+		Box *b = box_create (x, y);
+		b->y = y;
+		act_enter (b);
+	}
+	ed_paste (plain);
+	wake ();
+}
+static void copy_object (bool cut)
+{
+	if (!g_obj) return;
+	std::string path = media_path (g_obj);
+	if (g_obj->kind == BK_IMAGE && (image_load (g_obj), g_obj->px))
+	{
+		unsigned *px = new unsigned[(size_t) g_obj->iw * g_obj->ih];
+		for (long i = 0; i < (long) g_obj->iw * g_obj->ih; i++) px[i] = g_obj->px[i] & 0xFFFFFF;
+		ui_clip_set_image ((long) px, g_obj->iw, g_obj->ih);
+		delete[] px;
+	}
+	else ui_clip_set_files ((long) path.c_str (), 0);		// (a file: pasted in Files, or on another page)
+	if (cut) obj_delete ();
+}
+static void insert_file (bool image)
+{
+	if (!g_page) return;
+	char b[1024];
+	ui_file_filter (image ? (long) TR ("Images|*.png;*.jpg;*.jpeg;*.bmp|Tous les fichiers|*") : 0);
+	long r = ui_file_open ((long) "HOME:/", (long) b, sizeof b);
+	ui_file_filter (0);
+	if (r != 1) return;
+	paths_add (b, -1, -1);
+	wake ();
+}
+
 // ---- the menus ----------------------------------------------------------------------------------------------------------
 enum {
 	M_NEWPAGE = 1, M_SUBPAGE, M_NEWSECTION, M_NEWGROUP, M_NEWNB, M_OPENNB, M_CLOSENB, M_RENSEC, M_SECCOLOR, M_DELSEC, M_DELPAGE,
@@ -729,7 +801,7 @@ enum {
 	M_BOLD = 40, M_ITALIC, M_UNDER, M_STRIKE, M_NORMAL, M_H1, M_H2, M_H3, M_QUOTE, M_CODE, M_BULLETS, M_NUMBERS, M_INDENT, M_OUTDENT,
 	M_LEFT, M_CENTER, M_RIGHT, M_CLEARF,
 	M_TAG0 = 70, M_TAG1, /* … M_TAG9 = 79 */
-	M_PAGEDOWNLVL = 90, M_PAGEUPLVL, M_PAGEUP, M_PAGEDOWN, M_DATE, M_TIME, M_DATETIME, M_LINK,
+	M_PAGEDOWNLVL = 90, M_PAGEUPLVL, M_PAGEUP, M_PAGEDOWN, M_DATE, M_TIME, M_DATETIME, M_LINK, M_IMAGE, M_FILE,
 	M_NAV = 100, M_ABOUT
 };
 static const char MENUS[] =
@@ -739,7 +811,7 @@ static const char MENUS[] =
 	"I8\tRenommer la section\xE2\x80\xA6\n" "I9\tCouleur de la section\xE2\x80\xA6\n" "I10\tSupprimer la section\xE2\x80\xA6\n"
 	"MÉdition\n" "I20\tAnnuler\tCtrl+Z\n" "I21\tRétablir\tCtrl+Y\n" "-\n" "I22\tCouper\tCtrl+X\n" "I23\tCopier\tCtrl+C\n" "I24\tColler\tCtrl+V\n"
 	"I25\tColler sans mise en forme\tCtrl+Maj+V\n" "-\n" "I26\tTout choisir\tCtrl+A\n" "I27\tRechercher partout\tCtrl+E\n"
-	"MInsertion\n" "I94\tDate\tAlt+Maj+D\n" "I95\tHeure\tAlt+Maj+T\n" "I96\tDate et heure\tAlt+Maj+F\n" "-\n" "I97\tLien\xE2\x80\xA6\tCtrl+K\n"
+	"MInsertion\n" "I98\tImage\xE2\x80\xA6\n" "I99\tFichier joint\xE2\x80\xA6\n" "-\n" "I94\tDate\tAlt+Maj+D\n" "I95\tHeure\tAlt+Maj+T\n" "I96\tDate et heure\tAlt+Maj+F\n" "-\n" "I97\tLien\xE2\x80\xA6\tCtrl+K\n"
 	"MFormat\n" "I40\tGras\tCtrl+B\n" "I41\tItalique\tCtrl+I\n" "I42\tSoulign\xC3\xA9\tCtrl+U\n" "I43\tBarr\xC3\xA9\n" "-\n"
 	"I44\tNormal\tCtrl+Maj+N\n" "I45\tTitre 1\tCtrl+Alt+1\n" "I46\tTitre 2\tCtrl+Alt+2\n" "I47\tTitre 3\tCtrl+Alt+3\n" "I48\tCitation\n" "I49\tCode\n" "-\n"
 	"I50\tListe \xC3\xA0 puces\tCtrl+.\n" "I51\tListe num\xC3\xA9rot\xC3\xA9" "e\tCtrl+/\n" "I52\tAugmenter le retrait\n" "I53\tDiminuer le retrait\n" "-\n"
@@ -772,10 +844,12 @@ static void command (long id)
 	case M_DELPAGE: delete_page (); break;
 	case M_UNDO: if (g_act) { ed_undo (); wake (); } break;
 	case M_REDO: if (g_act) { ed_redo (); wake (); } break;
-	case M_CUT: if (g_act) { ed_cut (); wake (); } break;
-	case M_COPY: if (g_act) ed_copy (); break;
-	case M_PASTE: if (g_act) { ed_paste (false); wake (); } break;
-	case M_PASTEPLAIN: if (g_act) { ed_paste (true); wake (); } break;
+	case M_CUT: if (g_obj) copy_object (true); else if (g_act) { ed_cut (); wake (); } break;
+	case M_COPY: if (g_obj) copy_object (false); else if (g_act) ed_copy (); break;
+	case M_PASTE: paste (false); break;
+	case M_PASTEPLAIN: paste (true); break;
+	case M_IMAGE: insert_file (true); break;
+	case M_FILE: insert_file (false); break;
 	case M_SELALL: cmd_select_all (); break;
 	case M_SEARCH: ui_w_focus (g_search); break;
 	case M_BOLD: cmd_toggle (CF_BOLD); break;
@@ -873,6 +947,8 @@ static void build_tools ()
 	// Insertion
 	b_newPage = tool (1, "+", "Nouvelle page", "Nouvelle page (Ctrl+N)", 0);
 	b_subPage = tool (1, "\xE2\x86\xB3", "Sous-page", "Nouvelle sous-page", 0);
+	b_image = tool (1, "\xE2\x96\xA8", "Image", "Image\xE2\x80\xA6", UTB_SEP);
+	b_file = tool (1, "\xE2\x8E\x98", "Fichier joint", "Fichier joint\xE2\x80\xA6", 0);
 	b_link = tool (1, "\xF0\x9F\x94\x97", "Lien", "Lien (Ctrl+K)", UTB_SEP);
 	b_date = tool (1, "\xF0\x9F\x93\x85", "Date", "Date (Alt+Maj+D)", UTB_SEP);
 	b_time = tool (1, "\xE2\x8C\x9A", "Heure", "Heure (Alt+Maj+T)", 0);
@@ -924,6 +1000,7 @@ static void layout_window (int w, int h)
 		x += n2w;
 	}
 	ui_w_move (g_pview, x, top, w - x, bottom - top);
+	g_pvx = x; g_pvy = top;
 	g_vw = w - x; g_vh = bottom - top;
 	ui_w_move (g_status, 0, bottom, w, STATUS_H);
 	ui_view_dirty (g_pview); ui_view_dirty (g_secHead); ui_view_dirty (g_status);
@@ -1043,6 +1120,7 @@ static void on_widget (long w, long code)
 		else if (w == g_color) cmd_color ((unsigned) ui_w_get_value (g_color), false);
 		else if (w == g_hilite) cmd_color ((unsigned) ui_w_get_value (g_hilite), true);
 		else if (w == b_newPage) command (M_NEWPAGE); else if (w == b_subPage) command (M_SUBPAGE);
+		else if (w == b_image) command (M_IMAGE); else if (w == b_file) command (M_FILE);
 		else if (w == b_link) command (M_LINK); else if (w == b_date) command (M_DATE); else if (w == b_time) command (M_TIME); else if (w == b_dateTime) command (M_DATETIME);
 		else if (w == b_navToggle) toggle_nav ();
 		else return;
@@ -1095,6 +1173,21 @@ int main (int argc, char **argv)
 		long t = ui_event (50);
 		if (t == WEV_CLOSE) break;
 		if (t == WEV_MENU) command (ui_ev_field (&ui, EV_CODE));
+		else if (t == WEV_DROP && g_page)					// (files dropped from Files: where they fell on the page)
+		{
+			static char b[2048];
+			long kind = 0, n = uikit_drop_get (b, sizeof b - 1, &kind);
+			int ex = (int) ui_ev_field (&ui, EV_X) - g_pvx, ey = (int) ui_ev_field (&ui, EV_Y) - g_pvy;
+			if (n > 0 && kind == UDT_FILES)
+			{
+				b[n] = 0;
+				bool in = ex >= 0 && ey >= 0 && ex < g_vw && ey < g_vh;
+				act_leave ();
+				paths_add (b, in ? ex : -1, in ? ey + g_sy : -1);
+				ui_view_dirty (g_pview);
+			}
+			else if (n > 0 && kind == UDT_TEXT && g_act) { b[n] = 0; insert_text (b); }
+		}
 		else if (t > 0)
 		{
 			long code = 0, taken = 0;
