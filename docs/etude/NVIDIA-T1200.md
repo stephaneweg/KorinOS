@@ -8,6 +8,11 @@ du GPU (GSP), faux libdrm de nouveau, NVK ») et suit le modèle du GPU Intel ([
 externes viennent des sources lues le 29/11/2026 (Linux v7.4-rc4, Mesa main 27.0-devel, llama.cpp master) ; les
 chiffres marqués *estimé* sont des calculs, pas des mesures.
 
+**Décision de l'utilisateur (29/11/2026) : la voie Vulkan** (GSP + service `nvgpu` + NVK + Vulkan de llama.cpp). La
+voie CUDA (le Resource Manager ouvert de NVIDIA porté en service, `libcuda` et cuBLAS de Linux par `liblinux`, avec
+UVM) a été regardée et écartée : plus lourde, verrouillée sur une version des bibliothèques fermées de NVIDIA ; à
+reconsidérer seulement si NVK déçoit sur le ZBook.
+
 ## 0. En bref
 
 | Question | Réponse |
