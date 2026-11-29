@@ -32,7 +32,7 @@ typedef unsigned long u64;
 // ---- le dialogue avec vfs et les services de fichiers (src/inc/fs.inc) -----------------------------------------------
 enum { SYS_SVC_OPEN_ = 0x31, SYS_SVC_CALL_ = 0x32 };
 enum { VFS_MOUNT = 20, VFS_UNMOUNT = 21, VFS_VOLUMES = 22, FS_INFO = 19, FS_T_FAT32 = 1, FS_T_EXFAT = 2, FS_T_RAM = 3, FS_T_NET = 4, FS_T_EXT4 = 5,
-       FS_T_FAT16 = 6, FS_T_FAT12 = 7 };
+       FS_T_FAT16 = 6, FS_T_FAT12 = 7, FS_T_ISO9660 = 8, FS_T_UDF = 9 };
 static inline long sys_call (long n, long a = 0, long b = 0)
 {
 	return armpi_syscall (n, a, b, 0, 0, 0, 0);	// (Pi : svc 0 ; PC : syscall)
@@ -94,6 +94,8 @@ static const char *type_text (const Volume &v)
 	case FS_T_EXT4: return "ext4";		// (ext4fs : /home sur le ZBook)
 	case FS_T_FAT16: return "FAT16";	// (fatfs : vieux disques, images ; 29/11/2026)
 	case FS_T_FAT12: return "FAT12";	// (fatfs : disquettes)
+	case FS_T_ISO9660: return "ISO 9660";	// (isofs : images de CD et DVD ; 29/11/2026)
+	case FS_T_UDF: return "UDF";		// (isofs : DVD, Blu-ray, images d'installation de Windows)
 	default: return "?";
 	}
 }

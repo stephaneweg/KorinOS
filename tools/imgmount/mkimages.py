@@ -2,7 +2,8 @@
 
   python3 -I tools/imgmount/mkimages.py DOSSIER
 
-Fabrique dans DOSSIER, par mkfs.fat et mtools (paquets dosfstools et mtools de l'hôte) et tools/mkdisk.py (exFAT) :
+Fabrique dans DOSSIER, par mkfs.fat et mtools (paquets dosfstools et mtools de l'hôte), genisoimage et tools/mkdisk.py
+(exFAT) :
   floppy144.img   disquette 1,44 Mo, FAT12 sans table, étiquette DISQUETTE, fichiers et dossiers aux noms longs
   floppy720.ima   disquette 720 Ko, FAT12
   floppy288.vfd   disquette 2,88 Mo, FAT12
@@ -10,8 +11,9 @@ Fabrique dans DOSSIER, par mkfs.fat et mtools (paquets dosfstools et mtools de l
   dos.img         40 Mo, table MBR : p1 FAT12 de 4 Mo (type 0x01), p2 FAT16 de 32 Mo (type 0x06)
   gpt.img         80 Mo, table GPT : p1 FAT32 de 70 Mo (« Données de base »)
   exfat.img       16 Mo, table MBR : p1 exFAT (tools/mkdisk.py)
-  hybride.iso     8 Mo, comme une ISO hybride : MBR, p1 (0x17) de tout le disque avec un descripteur ISO 9660, p2 EFI (0xEF)
-                  en FAT12
+  hybride.iso     comme une ISO hybride d'installation : une ISO 9660 (Rock Ridge, Joliet ; genisoimage) depuis le secteur 0,
+                  un MBR dans sa zone système : p1 (0x17) l'ISO, p2 (0xEF) une partition EFI en FAT12 à sa suite
+  cdrom.iso       ISO 9660 avec Rock Ridge et Joliet ; dvd-udf.iso : un pont UDF 1.02 + ISO 9660 (genisoimage -udf)
   dos3.img        la disquette de 1,44 Mo sans BPB étendu (DOS 3.x) ; sans55aa.img : sans la signature 55 AA
   raw.bin         1 Mo de zéros (aucun système de fichiers)
 et manifest.json : pour chaque image, ses partitions (premier secteur, secteurs, type) et les fichiers posés (chemin,
@@ -208,29 +210,55 @@ def main():
     finally:
         shutil.rmtree(tmp)
 
-    # une ISO hybride (comme isohybrid) : MBR, p1 (0x17) de tout le disque, le descripteur ISO 9660 au secteur 64 ;
-    # p2 (0xEF) : la partition EFI, en FAT12
+    # une ISO hybride (comme une ISO d'installation) : une vraie ISO 9660 (genisoimage : Rock Ridge et Joliet) depuis le
+    # secteur 0, un MBR dans sa zone système : p1 (0x17) l'ISO, p2 (0xEF) une partition EFI en FAT12 mise à sa suite
     img = os.path.join(out, "hybride.iso")
     if os.path.exists(img):
         os.remove(img)
-    size = 8 * 1024 * 1024
-    n_sec = size // 512
-    mbr(img, [(0, n_sec, 0x17), (4096, 4096, 0xEF)], size)
+    tmp = tempfile.mkdtemp()
+    try:
+        isofl = files_for(78, big=200 * 1024)
+        for path, data in isofl:
+            q = os.path.join(tmp, *path.split("/"))
+            os.makedirs(os.path.dirname(q), exist_ok=True)
+            with open(q, "wb") as f:
+                f.write(data)
+        subprocess.check_call(["genisoimage", "-quiet", "-R", "-J", "-joliet-long", "-V", "KORIN_HYBRIDE", "-o", img, tmp],
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    finally:
+        shutil.rmtree(tmp)
+    iso_sec = os.path.getsize(img) // 512
+    efi = (iso_sec + 2047) // 2048 * 2048
+    n_sec = efi + 4096
+    with open(img, "r+b") as f:
+        f.truncate(n_sec * 512)
+    mbr(img, [(0, iso_sec, 0x17), (efi, 4096, 0xEF)], n_sec * 512)
     with open(img, "r+b") as f:
         f.seek(446)
         f.write(b"\x80")  # (p1 amorçable, comme isohybrid)
-        pvd = bytearray(2048)
-        pvd[0:6] = b"\x01CD001"[:6]
-        pvd[6] = 1
-        pvd[40:72] = b"KORIN_HYBRIDE".ljust(32)
-        struct.pack_into("<I", pvd, 80, size // 2048)
-        struct.pack_into("<H", pvd, 128, 2048)
-        f.seek(64 * 512)
-        f.write(pvd)
-    mkfat(img, 2048, 12, offset=4096, label="EFIBOOT")
+    mkfat(img, 2048, 12, offset=efi, label="EFIBOOT")
     fl = files_for(77, big=100 * 1024) + [("EFI/BOOT/BOOTX64.EFI", b"MZ" + bytes(1000))]
-    populate(img, 4096, fl)
-    record("hybride.iso", [(1, 0, n_sec, "ISO 9660"), (2, 4096, 4096, "FAT12")], {2: fl})
+    populate(img, efi, fl)
+    record("hybride.iso", [(0, 0, n_sec, "ISO 9660"), (1, 0, iso_sec, "ISO 9660"), (2, efi, 4096, "FAT12")],
+           {0: isofl, 1: isofl, 2: fl})
+
+    # des images de disques optiques (genisoimage) : ISO 9660 seul (noms 8.3), Rock Ridge + Joliet, pont UDF 1.02
+    tmp = tempfile.mkdtemp()
+    try:
+        cdfl = files_for(79, big=500 * 1024)
+        for path, data in cdfl:
+            q = os.path.join(tmp, *path.split("/"))
+            os.makedirs(os.path.dirname(q), exist_ok=True)
+            with open(q, "wb") as f:
+                f.write(data)
+        for name, opts, fs in (("cdrom.iso", ["-R", "-J", "-joliet-long", "-V", "KORIN_CD"], "ISO 9660"),
+                               ("dvd-udf.iso", ["-udf", "-R", "-J", "-joliet-long", "-V", "KORIN_DVD"], "UDF")):
+            img = os.path.join(out, name)
+            subprocess.check_call(["genisoimage", "-quiet"] + opts + ["-o", img, tmp], stdout=subprocess.DEVNULL,
+                                  stderr=subprocess.DEVNULL)
+            record(name, [(0, 0, os.path.getsize(img) // 512, fs)], {0: cdfl})
+    finally:
+        shutil.rmtree(tmp)
 
     # de vieilles disquettes : sans BPB étendu (DOS 3.x : ni étiquette ni « FAT12 » en 54), et sans 55 AA
     src = os.path.join(out, "floppy144.img")

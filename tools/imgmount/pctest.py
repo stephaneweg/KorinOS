@@ -58,7 +58,7 @@ def quick():
     files et disks) recopié dans l'arbre d'essai déjà fait (vfs est dans l'initrd : tools/pc/build.sh)"""
     for n in ("imgmount", "eject", "mount", "df"):
         shutil.copy(os.path.join(ROOT, "build", "bin", "x86_64", n), os.path.join(TROOT, "bin", n))
-    for n in ("fatfs", "imgblk", "vfs"):
+    for n in ("fatfs", "imgblk", "vfs", "isofs"):
         shutil.copy(os.path.join(ROOT, "build", "svc", "x86_64", n), os.path.join(TROOT, "sys", "svc", n))
     for app in ("imgmount", "files", "disks"):
         s = os.path.join(PC, "apps", "sdroot", "apps", app + ".app")

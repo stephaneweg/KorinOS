@@ -2,9 +2,11 @@
  *   imgmount                        les images servies (blk.img0…) : leur fichier, et leurs volumes montés
  *   imgmount -l IMAGE               ce qu'il y a dans l'image (table, partitions, systèmes de fichiers), sans la monter
  *   imgmount [-r] IMAGE [PARTITION] sert l'image (le service imgblk, sous un nom libre imgN) et monte ses volumes :
- *                                   sans table (une disquette) sur /media/imgN, une partition K sur /media/imgNpK ;
- *                                   sans PARTITION, chaque volume que Korin sait lire ; -r : en lecture seule
- *   imgmount -u [-f] POINT|imgN     démonte un volume (/media/img0p1, img0p1) ou tous ceux d'une image (img0) ;
+ *                                   sans table (une disquette, une ISO) sur /media/imgN, une partition K sur
+ *                                   /media/imgNpK (PARTITION 0 : le disque entier d'une ISO hybride) ; sans PARTITION,
+ *                                   chaque volume que Korin sait lire ; -r : en lecture seule (ISO 9660, UDF : toujours)
+ *   imgmount -u [-f] POINT|imgN     démonte un volume (/media/img0p1, img0p1, /media/img0) ou tous ceux d'une image
+ *                                   (img0 : aussi ses partitions) ;
  *                                   l'image est libérée d'elle-même dès qu'aucun volume ne s'en sert (imgblk -t)
  * « HOME:/a » devient le chemin du dossier personnel ($HOME). Une image déjà servie (le même fichier) est reprise sous son nom. Le service imgblk se lance avec les droits
  * de l'administrateur (uid 0 : sudo imgmount …) ; monter et démonter, non (vfs permet blk.img* sous /media).
@@ -214,9 +216,14 @@ static void list_disk(void)
 			out_say("partition ");
 			out_putn((u64)p->num);
 		} else
-			out_say("disque entier");
+			out_say(disk.table == DP_TABLE_NONE ? "disque entier" : "disque entier (image hybride)");
 		out_puts(" : ");
 		out_say(dp_fs_name(p->fs));
+		if (p->extra[0]) {
+			out_puts(" (");
+			out_say(p->extra);
+			out_putc(')');
+		}
 		if (p->label[0]) {
 			out_puts(" « ");
 			out_puts(p->label);
@@ -408,24 +415,28 @@ static int do_mount(const char *arg, int ro, const char *partarg)
 		if (partarg[0] == 'p')
 			want = (long)parse_dec(partarg + 1);
 	}
-	int targets = 0;
+	int targets = 0, opt = 0;
 	for (int i = 0; i < disk.n; i++)
-		if ((want < 0 || disk.p[i].num == want) && dp_fs_service(disk.p[i].fs))
+		if (want < 0 ? dp_fs_service(disk.p[i].fs) && !dp_redundant(&disk, i)
+			     : disk.p[i].num == want && dp_fs_service(disk.p[i].fs)) {
 			targets++;
+			opt |= dp_optical_fs(disk.p[i].fs);
+		}
 	if (!targets) {
 		out_puts(path);
 		out_say(" : rien à monter\n");
 		list_disk();
 		return 1;
 	}
-	if (disk.p[0].fs == DP_FS_ISO9660 || disk.p[0].fs == DP_FS_UDF)
+	if (opt) /* (un disque optique : toujours en lecture seule, toute l'image) */
 		ro = 1;
 	long n = serve(path, ro, arg);
 	if (n < 0)
 		return 1;
 	int rc = 0;
 	for (int i = 0; i < disk.n; i++)
-		if ((want < 0 || disk.p[i].num == want) && dp_fs_service(disk.p[i].fs))
+		if (want < 0 ? dp_fs_service(disk.p[i].fs) && !dp_redundant(&disk, i)
+			     : disk.p[i].num == want && dp_fs_service(disk.p[i].fs))
 			rc |= mount_part((int)n, &disk.p[i]);
 	return rc;
 }
@@ -465,7 +476,8 @@ static int do_unmount(const char *arg, int force)
 	vol[0] = aff[0] = 0;
 	str_cat(vol, vu_vol);
 	str_cat(aff, vu_aff);
-	char *e = vu_find(vol);
+	int image = !strncmp(vol, "img", 3) && vol[3] >= '0' && vol[3] <= '9' && !vol[4] && arg[0] != '/';
+	char *e = image ? 0 : vu_find(vol); /* (« img2 » : l'image, tous ses volumes ; « /media/img2 » : ce volume) */
 	if (e) { /* un volume */
 		long part;
 		int n;

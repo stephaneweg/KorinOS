@@ -437,7 +437,7 @@ arrêtait donc tout le système, jusqu'aux 30 s après lesquelles le noyau aband
 - Le thread des montages (`mounts.txt`) ne prend pas le verrou, comme avant. Les appels qui changent
   l'arbre (montage, `/boot`, renommage avec l'index) gardent le verrou pendant leurs appels.
 
-### 4.7 FAT12, FAT16 et les images disque (29/11/2026)
+### 4.7 FAT12, FAT16, les images disque et les disques optiques (29/11/2026)
 
 Demande de l'utilisateur : monter des images de disquettes et de vieux disques, et une app pour le faire.
 
@@ -471,11 +471,11 @@ valent ceux de fsck, et `diskprobe` (plus bas) trouve les mêmes partitions (328
 | Blocages | le fichier est ouvert avant que `blk.<nom>` ne soit servi : ses lectures et écritures vont au service du volume qui le porte (AppKit, descripteur), jamais par vfs ; un `VFS_MOUNT` qui attend l'inscription de fatfs ne dépend donc pas de vfs. Une image sur le volume qu'elle sert est impossible (il n'existe pas avant elle) ; une image dans une image montée marche |
 | Noms | l'image N (le premier `blk.imgN` libre, 0 à 9) : sans table sur `/media/imgN`, la partition K sur `/media/imgNpK` (la convention de `mounts.txt` : le nom interne est le dernier composant). vfs permet à un compte de monter une source `blk.img*` sur `/media/<nom>` et de la démonter (`source_amovible`) |
 | Droits | lancer imgblk (un service de `/sys/svc`) demande l'uid 0 : init2 le refuse à une app (E33). L'app passe par `ui_elevate` (la carte d'authd, mot de passe du compte) le temps du lancement puis revient à son uid ; la commande demande `sudo`. Monter et démonter, non |
-| Table | `src/lib/diskprobe` (inclus par l'app et la commande) lit la table exactement comme `blkserv` (mêmes numéros, mêmes refus) et reconnaît le système de chaque partition par son secteur de démarrage ou son superbloc : FAT12/16/32, exFAT, ext4 (montés par fatfs, ext4fs), ext2/3, NTFS, ISO 9660, UDF, échange Linux, vide (montrés, pas montés). `blkserv` refuse en plus une table MBR dont un indicateur d'amorçage n'est ni 0x00 ni 0x80, ou sans partition (une disquette de DOS sans BPB étendu : disque entier) |
-| Limites | vfs tient 8 volumes en tout (`VOL_MAX`, et `VFS_VOLUMES` en rend 8) ; la table pleine ne laisse plus le service lancé orphelin (`monter` vérifie la place avant de le lancer, 29/11/2026). Pas de service ISO 9660 : une ISO hybride se monte par sa partition FAT (EFI), pas par son système ISO |
+| Table | `src/lib/diskprobe` (inclus par l'app et la commande) lit la table exactement comme `blkserv` (mêmes numéros, mêmes refus) et reconnaît le système de chaque partition par son secteur de démarrage ou son superbloc : FAT12/16/32, exFAT, ext4 (montés par fatfs, ext4fs), ISO 9660 et UDF (isofs, plus bas ; avec Joliet, Rock Ridge, « ISO 9660 » d'un pont UDF dans `extra`), ext2/3, NTFS, échange Linux, vide (montrés, pas montés). Une image hybride (une table devant un ISO 9660 ou un UDF) a aussi son disque entier (numéro 0) en tête ; la partition qui ne fait que recouvrir l'ISO (`dp_redundant`) n'est pas montée en plus. `blkserv` refuse en plus une table MBR dont un indicateur d'amorçage n'est ni 0x00 ni 0x80, ou sans partition (une disquette de DOS sans BPB étendu : disque entier) |
+| Limites | vfs tient 8 volumes en tout (`VOL_MAX`, et `VFS_VOLUMES` en rend 8) ; la table pleine ne laisse plus le service lancé orphelin (`monter` vérifie la place avant de le lancer, 29/11/2026) |
 
 L'app **Images disque** (`src/apps/imgmount`, aide `help_fr.md`) : ouvrir une image (ou `imgmount FICHIER` : ouverte et
-montée ; Fichiers : clic droit « Monter l'image », et les extensions `img ima vfd flp dsk vhd hdd` de son
+montée ; Fichiers : clic droit « Monter l'image », et les extensions `img ima vfd flp dsk vhd hdd iso udf` de son
 `app.txt`), sa table et ses partitions, Monter (lecture seule au choix), Démonter, Ouvrir dans Fichiers ; l'état se
 relit du système (`BLK_STATS`, `VFS_VOLUMES`, le bus `korin.storage.volume.*`). Fichiers et Disques montrent les
 volumes `blk.img…` comme amovibles, avec Éjecter ; `eject /media/img0p1` aussi. La commande **imgmount**
@@ -490,6 +490,33 @@ puis les images tirées du disque d'essai (`run --persist`, `extract`) : `fsck.f
 écrits par Korin. L'app : carte d'élévation, montage, Démonter, Ouvrir une image… (dialogue, chemin `HOME:/…`),
 « Monter l'image » et double-clic dans Fichiers, éjection depuis le panneau de Fichiers et depuis Disques, thèmes Givre et
 Onyx Noir. Pas essayé : le Pi (fatfs, imgblk et la commande y sont les mêmes sources ; l'app se compile pour AArch64).
+
+**isofs : les disques optiques** (29/11/2026, `src/svc/isofs`) : service de fichiers en lecture seule, monté par vfs (ajouté à
+sa liste de services de fichiers) sur une image servie par imgblk (imgmount le choisit pour ISO 9660 et UDF, et sert alors
+l'image en lecture seule). La lecture est dans `isor.c` (sans appel système : le banc de l'hôte l'essaie tel quel), le
+protocole dans `isofs.c` (comme ext4fs).
+
+| Point | Choix |
+|---|---|
+| ISO 9660 | niveaux 1 à 3 ; un fichier en plusieurs extents (drapeau 0x80 des enregistrements : plus de 4 Go) ; l'enregistrement étendu sauté ; noms 8.3 sans « ;1 », en minuscules (comme Linux) |
+| Joliet | le descripteur supplémentaire (séquences `%/@`, `%/C`, `%/E`) : noms UTF-16 → UTF-8, sans « ;1 » |
+| Rock Ridge | SUSP (SP et son décalage, CE : suite dans un autre bloc) ; NM (noms POSIX, en plusieurs morceaux), PX (droits), TF (date de modification, formes courte et longue), CL et RE (dossiers au-delà de 8 niveaux déplacés : vus à leur place, `rr_moved` caché), SL (lien symbolique : pas montré, Korin n'a pas de liens) |
+| UDF | 1.02 à 2.60 : suite de reconnaissance (BEA01, NSR02, NSR03), ancre au bloc 256 (blocs de 2048, 512, 4096 ou 1024 octets), suite principale des descripteurs (partitions, volume logique), cartes de type 1 et 2 (« *UDF Metadata Partition » : le fichier des métadonnées, ou son miroir ; « *UDF Sparable Partition » lue comme physique), FSD, File Entry et Extended File Entry, allocations courtes, longues, étendues, intégrées, suites d'allocation (258), extents non enregistrés lus comme des zéros, FID (effacés et parents sautés), noms OSTA CS0 (8 et 16 bits), étiquette = nom du volume logique. **Pas lu** : la partition virtuelle (VAT, disques à écriture unique gravés par paquets) |
+| Choix de l'arbre | UDF s'il y en a un (une ISO d'installation de Windows n'a qu'un README dans sa partie ISO 9660), sinon Rock Ridge, sinon Joliet, sinon ISO 9660 ; une UDF illisible retombe sur la partie ISO |
+| Service | toute écriture (ouvrir pour écrire, créer, effacer, renommer, dater) : `E_ROFS` ; `FS_INFO` : `FS_T_ISO9660` (8) ou `FS_T_UDF` (9), 0 octet libre, l'étiquette ; `FS_SYNC` : 0 fichier à écrire ; cache de 512 blocs de 2048 octets pour dossiers et descripteurs, lectures de 8 Ko et plus à côté, par 64 Ko ; les noms : casse exacte, sinon sans la casse ASCII ; pas de bit d'exécution (vfs le tient par `.exec` et `/etc/exec.txt`) |
+| Extension `.iso` | aussi déclarée par l'émulateur GameCube : `/etc/fileassoc.ini` la donne à Images disque (« les extensions que plusieurs applications déclarent »), qui passe un disque de GameCube ou de Wii (marques en 0x1C, 0x18) à `gcemu` |
+
+Vérifié par `src/svc/isofs/test/hosttest.py` (isor.c compilé pour Linux, AddressSanitizer et UBSan) : genisoimage (ISO
+9660 seul, Joliet, Rock Ridge avec `rr_moved`, pont UDF 1.02), xorriso (Rock Ridge, Joliet, nom de 204 caractères, lien
+sauté), pycdlib (son UDF : structures 1.02), mkudffs (UDF 1.02, 1.50, 2.01 vides ; blocs de 512 octets ; 2.50 de BD-R
+à partition virtuelle : refusé), une partition de métadonnées UDF 2.50 fabriquée par le banc (`to_metadata` : un fichier de
+métadonnées qui couvre la partition physique, cohérent avec isor mais pas fait par un autre outil), un MBR devant l'ISO ;
+2 007 fichiers dans 12 niveaux et un dossier de 2 000 fichiers relus octet pour octet, noms, dates ; `--big` : 4,5 Go en
+ISO 9660 niveau 3 (2 extents) et en UDF, relus octet pour octet (SHA-256) : 43 vérifications, 0 échec (avec `--big` et
+pycdlib). Sous QEMU : une ISO Rock Ridge + Joliet, un pont UDF, une ISO hybride (ISO sur `/media/imgN` et sa partition EFI
+FAT12 sur `/media/imgNp2`) montées ensemble, listées, copiées vers `/tmp`, écritures refusées, démontées ; l'app (double-clic
+sur une `.iso` dans Fichiers, l'image hybride) ; Disques nomme ISO 9660. Pas essayé : une vraie image de Windows (pas
+téléchargée ici ; à ma connaissance en UDF 1.02, le cas vérifié), une vraie UDF 2.50 d'un autre fabricant, le Pi.
 
 ## 5. Descripteur dans appkit
 

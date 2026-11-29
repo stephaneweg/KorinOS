@@ -29,9 +29,9 @@ int main(int argc, char **argv)
 	if (dp_probe(rd, f, sectors, &d) < 0)
 		return 1;
 	for (int i = 0; i < d.n; i++)
-		printf("%d %llu %llu %s \"%s\" %llu [%s]\n", d.p[i].num, (unsigned long long)d.p[i].first,
+		printf("%d %llu %llu %s \"%s\" %llu [%s]%s%s\n", d.p[i].num, (unsigned long long)d.p[i].first,
 		       (unsigned long long)d.p[i].count, dp_fs_name(d.p[i].fs), d.p[i].label,
-		       (unsigned long long)d.p[i].fs_bytes, dp_type_name(&d.p[i]));
+		       (unsigned long long)d.p[i].fs_bytes, dp_type_name(&d.p[i]), d.p[i].extra[0] ? " " : "", d.p[i].extra);
 	printf("table %s%s%s\n", d.table == DP_TABLE_MBR ? "mbr" : d.table == DP_TABLE_GPT ? "gpt" : "aucune",
 	       d.note[0] ? " : " : "", d.note);
 	return 0;

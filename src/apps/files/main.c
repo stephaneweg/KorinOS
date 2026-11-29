@@ -2960,10 +2960,10 @@ static void open_sel (void)
 		set_msg ("Programme lancé");
 }
 
-/* une image disque, d'après son nom : disquettes (.img .ima .vfd .flp), disques (.dsk .vhd .hdd .raw), .iso */
+/* une image disque, d'après son nom : disquettes (.img .ima .vfd .flp), disques (.dsk .vhd .hdd .raw), .iso, .udf */
 static int is_disk_image (const char *name)
 {
-	static const char *const ext[] = { ".img", ".ima", ".vfd", ".flp", ".dsk", ".vhd", ".hdd", ".raw", ".iso", 0 };
+	static const char *const ext[] = { ".img", ".ima", ".vfd", ".flp", ".dsk", ".vhd", ".hdd", ".raw", ".iso", ".udf", 0 };
 	for (int i = 0; ext[i]; i++)
 		if (str_ends (name, ext[i]))
 			return 1;

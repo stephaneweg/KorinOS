@@ -42,6 +42,7 @@ struct dp_part {
 	int fs;              /* DP_FS_* */
 	char label[64];      /* étiquette du système de fichiers, en UTF-8 ("" : aucune) */
 	uint64_t fs_bytes;   /* taille vue par le système de fichiers (0 : inconnue) */
+	char extra[48];      /* ce qu'il porte de plus : « Joliet, Rock Ridge », « + ISO 9660 » (un pont UDF)… ("" : rien) */
 };
 
 struct dp_disk {
@@ -56,12 +57,17 @@ struct dp_disk {
 /* secteur, nombre (au plus 8), destination -> 0, ou < 0 : illisible */
 typedef long (*dp_read_fn)(void *ctx, uint64_t sector, unsigned n, void *buf);
 
-/* l'image de sectors secteurs -> 0 (d rempli), < 0 : le secteur 0 est illisible */
+/* l'image de sectors secteurs -> 0 (d rempli), < 0 : le secteur 0 est illisible. Une image hybride (une table de
+ * partitions devant un ISO 9660 ou un UDF, comme les ISO d'installation) : son disque entier (num 0) en premier, puis
+ * ses partitions */
 long dp_probe(dp_read_fn rd, void *ctx, uint64_t sectors, struct dp_disk *d);
 
 /* le système de fichiers qui commence au secteur first (count secteurs) -> DP_FS_*, label et fs_bytes de p */
 int dp_detect(dp_read_fn rd, void *ctx, uint64_t first, uint64_t count, struct dp_part *p);
 
+int dp_optical_fs(int fs);          /* ISO 9660 ou UDF (isofs, toujours en lecture seule) */
+/* la partition i d'une image hybride qui ne fait que recouvrir le disque entier optique (p[0]) : pas à monter en plus */
+int dp_redundant(const struct dp_disk *d, int i);
 const char *dp_fs_name(int fs);    /* « FAT12 », « exFAT », « ext4 », « vide », « inconnu »… (en français) */
 const char *dp_fs_service(int fs); /* le service de fichiers qui le monte (« fatfs », « ext4fs »), 0 : aucun */
 const char *dp_type_name(const struct dp_part *p); /* le type de la partition : « FAT16 (0x06) », « EFI »… */

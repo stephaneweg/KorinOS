@@ -2,7 +2,8 @@
  * .img .ima .vfd .flp, disque .img .dsk .bin .raw .vhd fixe, .iso), voir ce qu'il contient (table MBR ou GPT,
  * partitions, système de fichiers de chacune : src/lib/diskprobe), le servir comme périphérique bloc (le service
  * imgblk, « blk.imgN » et ses partitions « blk.imgNpK », src/svc/imgblk) et monter un volume : la partition K de
- * l'image N sur /media/imgNpK, une image sans table (une disquette) sur /media/imgN ; en lecture seule au choix ;
+ * l'image N sur /media/imgNpK, une image sans table (une disquette, une ISO) ou la partie ISO d'une image hybride sur
+ * /media/imgN ; en lecture seule au choix (ISO 9660 et UDF, par isofs : toujours) ;
  * démonter ; plusieurs images à la fois.
  *  * imgblk est un service : le lancer demande l'uid 0 (init2 refuse un service à une app) ; l'app passe par
  *    ui_elevate le temps du lancement, puis revient à son uid. Monter et démonter n'en demandent pas (vfs permet à un
@@ -284,10 +285,13 @@ static int mountable (const struct dp_part *p) { return dp_fs_service (p->fs) !=
 
 static void part_fs_text (const struct dp_part *p, char *o, int cap)
 {
+	char x[80] = "";
+	if (p->extra[0])
+		snprintf (x, sizeof x, " (%s)", TR (p->extra));
 	if (p->label[0])
-		snprintf (o, (size_t) cap, "%s « %s »", TR (dp_fs_name (p->fs)), p->label);
+		snprintf (o, (size_t) cap, "%s%s « %s »", TR (dp_fs_name (p->fs)), x, p->label);
 	else
-		snprintf (o, (size_t) cap, "%s", TR (dp_fs_name (p->fs)));
+		snprintf (o, (size_t) cap, "%s%s", TR (dp_fs_name (p->fs)), x);
 }
 
 static void fill_list (void)
@@ -305,14 +309,19 @@ static void fill_list (void)
 		int whole = m->disk.table == DP_TABLE_NONE;
 		if (whole)
 		{
-			snprintf (kind, sizeof kind, "%s", TR (m->bytes <= 2949120 && m->disk.p[0].fs == DP_FS_FAT12 ? "disquette" : "disque entier"));
+			snprintf (kind, sizeof kind, "%s", TR (m->bytes <= 2949120 && m->disk.p[0].fs == DP_FS_FAT12 ? "disquette"
+								 : dp_optical_fs (m->disk.p[0].fs) ? "disque optique" : "disque entier"));
 			part_fs_text (&m->disk.p[0], fs, sizeof fs);
 			snprintf (where, sizeof where, "%s", m->point[0]);
 		}
-		else if (m->disk.n == 1)
-			snprintf (kind, sizeof kind, TR ("%s, 1 partition"), m->disk.table == DP_TABLE_GPT ? "GPT" : "MBR");
 		else
-			snprintf (kind, sizeof kind, TR ("%s, %d partitions"), m->disk.table == DP_TABLE_GPT ? "GPT" : "MBR", m->disk.n);
+		{
+			int np = m->disk.n - (m->disk.p[0].num == 0);	/* (le disque entier d'une image hybride n'en est pas une) */
+			if (np == 1)
+				snprintf (kind, sizeof kind, TR ("%s, 1 partition"), m->disk.table == DP_TABLE_GPT ? "GPT" : "MBR");
+			else
+				snprintf (kind, sizeof kind, TR ("%s, %d partitions"), m->disk.table == DP_TABLE_GPT ? "GPT" : "MBR", np);
+		}
 		char name[300];
 		if (m->n >= 0)
 			snprintf (name, sizeof name, "%s   [img%d%s]", base_name (m->path), m->n, m->ro ? TR (", lecture seule") : "");
@@ -338,7 +347,10 @@ static void fill_list (void)
 				snprintf (t, sizeof t, TR ("type 0x%02X"), p->type);
 			else
 				snprintf (t, sizeof t, "%s", TR (dp_type_name (p)));
-			snprintf (row, sizeof row, "      %s %d\t%s\t%s\t%s\t%s", TR ("Partition"), p->num, t, fs, sz, m->point[j]);
+			if (!p->num)		/* (une image hybride : l'ISO sur le disque entier) */
+				snprintf (row, sizeof row, "      %s\t%s\t%s\t%s\t%s", TR ("Image entière"), TR ("hybride"), fs, sz, m->point[j]);
+			else
+				snprintf (row, sizeof row, "      %s %d\t%s\t%s\t%s\t%s", TR ("Partition"), p->num, t, fs, sz, m->point[j]);
 			ui_list_add (w_list, (long) row, 2);
 			if (i == ki && kp == j)
 				sel = nrows;
@@ -362,7 +374,8 @@ static int targets (int r, int *out)
 		out[n++] = rows[r].part;
 	else
 		for (int j = 0; j < m->disk.n; j++)
-			out[n++] = j;
+			if (!dp_redundant (&m->disk, j))	/* (la p1 d'une ISO hybride : le disque entier suffit) */
+				out[n++] = j;
 	return n;
 }
 
@@ -537,7 +550,9 @@ static void do_mount (void)
 		want += !m->vol[t[k]][0] && mountable (&m->disk.p[t[k]]);
 	if (!want)
 		return;
-	int ro = ui_w_get_value (w_ro) != 0 || m->disk.p[0].fs == DP_FS_ISO9660;
+	int ro = ui_w_get_value (w_ro) != 0;
+	for (int k = 0; k < nt; k++)	/* (un disque optique : toujours en lecture seule, toute l'image) */
+		ro |= dp_optical_fs (m->disk.p[t[k]].fs);
 	if (serve (m, ro) < 0)
 		return;
 	char msg[600] = "";
@@ -670,6 +685,28 @@ static void do_forget (void)
 	status (TR ("Image retirée de la liste."));
 }
 
+/* un disque de GameCube ou de Wii (ses marques en 0x1C, 0x18) : l'émulateur GameCube l'ouvre (.iso est aux deux apps :
+ * /etc/fileassoc.ini le donne à celle-ci, qui passe la main) -> 1 si lancé */
+static int game_disc (const char *path)
+{
+	unsigned char h[32];
+	int fd = open (path, O_RDONLY);
+	if (fd < 0)
+		return 0;
+	ssize_t n = read (fd, h, sizeof h);
+	close (fd);
+	if (n < 32)
+		return 0;
+	uint32_t gc = (uint32_t) h[0x1C] << 24 | h[0x1D] << 16 | h[0x1E] << 8 | h[0x1F];
+	uint32_t wii = (uint32_t) h[0x18] << 24 | h[0x19] << 16 | h[0x1A] << 8 | h[0x1B];
+	if (gc != 0xC2339F3Du && wii != 0x5D1C9EA3u)
+		return 0;
+	char prog[] = "/apps/gcemu.app/main";
+	char *argv[] = { prog, (char *) path, 0 };
+	pid_t pid;
+	return posix_spawn (&pid, prog, 0, 0, argv, environ) == 0;
+}
+
 /* « Ouvrir une image… », ou un chemin donné (argv) ; mount : ses volumes montés aussitôt */
 static void open_path (const char *in, int mount)
 {
@@ -786,7 +823,13 @@ int main (int argc, char **argv)
 	ui_update_all ();
 	for (int i = 1; i < argc; i++)		/* imgmount FICHIER... : ouvert et monté */
 		if (argv[i][0] && argv[i][0] != '-')
+		{
+			char ap[464];
+			absolute (argv[i], ap, sizeof ap);
+			if (argc == 2 && game_disc (ap))	/* (un disque de console seul : à l'émulateur, et rien ici) */
+				return 0;
 			open_path (argv[i], 1);
+		}
 	int idle = 0;
 	for (;;)
 	{

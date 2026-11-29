@@ -17,8 +17,8 @@ dossier (`/tmp`, `/media/usb0`, `/net/net0`…). Référence : `docs/FICHIERS.md
 | `mount POINT` (ou `mount usb0`) | remonte un volume (une clé éjectée mais encore branchée, une ligne de `/etc/mounts.txt`) |
 | `mount POINT SOURCE SERVICE [ROOTPATH]` | monte une source dans un dossier (`mount /media/img2 blk.img2p1 fatfs`) |
 | `eject [-f] [/media/usb0 ou usb0]` | écrit ce qui reste puis démonte la clé (ou le volume d'une image, `/media/img0p1`) ; refuse si des fichiers sont ouverts, sauf `-f` |
-| `imgmount -l IMAGE` | la table de partitions d'une image disque et le système de fichiers de chaque partition (FAT12, FAT16, FAT32, exFAT, ext4…) |
-| `sudo imgmount [-r] IMAGE [PARTITION]` | sert l'image (service `imgblk`, uid 0) et monte ses volumes : `/media/img0` (disquette, sans table), `/media/img0p1`… ; `imgmount` les liste, `imgmount -u img0` démonte (l'image est ensuite libérée) |
+| `imgmount -l IMAGE` | la table de partitions d'une image disque et le système de fichiers de chaque partition (FAT12, FAT16, FAT32, exFAT, ext4, ISO 9660 avec Joliet et Rock Ridge, UDF…) |
+| `sudo imgmount [-r] IMAGE [PARTITION]` | sert l'image (service `imgblk`, uid 0) et monte ses volumes : `/media/img0` (disquette, ISO, sans table), `/media/img0p1`… ; une ISO (ISO 9660, UDF : service `isofs`) est toujours en lecture seule ; `imgmount` les liste, `imgmount -u img0` démonte (l'image est ensuite libérée) |
 
 Les clés USB se montent d'elles-mêmes au branchement (`/media/usb0`, `/media/usb1`…). Seules les clés s'éjectent, jamais la
 carte. Une commande accepte le point de montage (`/media/usb0`) ou le nom du volume (`usb0`) ; le volume système

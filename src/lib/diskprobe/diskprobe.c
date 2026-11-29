@@ -1,4 +1,4 @@
-/* diskprobe.c : voir diskprobe.h. La table suit read_table et read_gpt de src/svc/common/blkserv.c (à garder
+/* diskprobe.c : voir diskprobe.h (memcmp, memcpy, memmove, memset : ceux du programme qui l'inclut). La table suit read_table et read_gpt de src/svc/common/blkserv.c (à garder
  * ensemble) ; le type FAT suit fat_mount de src/svc/fatfs/fat32.c. */
 #include "diskprobe.h"
 
@@ -156,6 +156,105 @@ static void dp_exfat(dp_read_fn rd, void *ctx, uint64_t first, const unsigned ch
 	}
 }
 
+/* ISO 9660 et UDF : la suite des descripteurs de volume depuis le bloc 16 de 2048 octets (CD001 : ISO 9660, Joliet ;
+ * BEA01, NSR02, NSR03 : UDF) -> 1 si l'un d'eux ; UDF l'emporte (l'arbre qu'isofs lit), son étiquette est le nom du
+ * volume logique ; Rock Ridge : la marque SP dans le « . » de la racine */
+static int dp_optical(dp_read_fn rd, void *ctx, uint64_t first, uint64_t count, struct dp_part *p)
+{
+	unsigned char b[2048], pvd[2048];
+	int iso = 0, joliet = 0, udf = 0;
+	for (uint64_t s = 16; s < 48 && (s + 1) * 4 <= count; s++) {
+		if (rd(ctx, first + s * 4, 4, b) < 0)
+			break;
+		if (dp_eq(b + 1, "CD001", 5)) {
+			if (b[0] == 1 && !iso) {
+				memcpy(pvd, b, 2048);
+				iso = 1;
+			} else if (b[0] == 2 && b[88] == '%' && b[89] == '/' && (b[90] == '@' || b[90] == 'C' || b[90] == 'E')) {
+				joliet = 1;
+			}
+			continue;
+		}
+		if (dp_eq(b + 1, "NSR02", 5) || dp_eq(b + 1, "NSR03", 5)) {
+			udf = 1;
+			continue;
+		}
+		if (dp_eq(b + 1, "BEA01", 5) || dp_eq(b + 1, "TEA01", 5) || dp_eq(b + 1, "BOOT2", 5))
+			continue;
+		break;
+	}
+	if (!iso && !udf)
+		return 0;
+	int rr = 0;
+	if (iso) {
+		p->fs_bytes = (uint64_t)dp_le32(pvd + 80) * dp_le16(pvd + 128);
+		dp_blank(p->label, 33, pvd + 40, 32);
+		uint64_t root = dp_le32(pvd + 156 + 2); /* le « . » de la racine : SP (SUSP) -> Rock Ridge */
+		if ((root + 1) * 4 <= count && rd(ctx, first + root * 4, 4, b) >= 0 && b[0] >= 34) {
+			unsigned nl = b[32], su = 33 + nl + !(nl & 1);
+			rr = su + 7 <= b[0] && b[su] == 'S' && b[su + 1] == 'P' && b[su + 4] == 0xBE && b[su + 5] == 0xEF;
+		}
+	}
+	p->fs = udf ? DP_FS_UDF : DP_FS_ISO9660;
+	char *e = p->extra;
+	const char *parts[3] = {0, 0, 0};
+	int n = 0;
+	if (udf && iso)
+		parts[n++] = "ISO 9660";
+	if (joliet)
+		parts[n++] = "Joliet";
+	if (rr)
+		parts[n++] = "Rock Ridge";
+	for (int i = 0; i < n; i++) {
+		const char *q = parts[i];
+		if (i) {
+			*e++ = ',';
+			*e++ = ' ';
+		}
+		while (*q)
+			*e++ = *q++;
+	}
+	*e = 0;
+	if (udf) { /* l'ancre (bloc 256), la suite principale des descripteurs, le volume logique (6) : son nom */
+		if (257 * 4 > count || rd(ctx, first + 256 * 4, 4, b) < 0 || dp_le16(b) != 2)
+			return 1;
+		uint64_t vds = dp_le32(b + 20), n2 = dp_le32(b + 16) / 2048;
+		for (uint64_t i = 0; i < n2 && i < 32 && (vds + i + 1) * 4 <= count; i++) {
+			if (rd(ctx, first + (vds + i) * 4, 4, b) < 0)
+				break;
+			unsigned tag = dp_le16(b);
+			if (tag == 8)
+				break;
+			if (tag == 5 && !p->fs_bytes)
+				p->fs_bytes = (uint64_t)dp_le32(b + 192) * 2048;
+			if (tag == 6) {
+				unsigned l = b[84 + 127];
+				if (l > 127)
+					l = 127;
+				if (l > 1 && (b[84] == 8 || b[84] == 16)) {
+					char lab[64];
+					if (b[84] == 16) {
+						unsigned char t16[128];
+						for (unsigned k = 0; k + 1 < l; k += 2) { /* (UTF-16 grand-boutiste -> petit) */
+							t16[k] = b[85 + k + 1];
+							t16[k + 1] = b[85 + k];
+						}
+						dp_utf16(lab, sizeof lab, t16, (l - 1) / 2);
+					} else {
+						unsigned k = 0;
+						for (; k + 1 < l && k < sizeof lab - 1; k++)
+							lab[k] = (char)(b[85 + k] < 0x20 || b[85 + k] > 0x7E ? '_' : b[85 + k]);
+						lab[k] = 0;
+					}
+					memcpy(p->label, lab, sizeof p->label < sizeof lab ? sizeof p->label : sizeof lab);
+					p->label[sizeof p->label - 1] = 0;
+				}
+			}
+		}
+	}
+	return 1;
+}
+
 int dp_detect(dp_read_fn rd, void *ctx, uint64_t first, uint64_t count, struct dp_part *p)
 {
 	unsigned char b[8 * 512];
@@ -166,6 +265,8 @@ int dp_detect(dp_read_fn rd, void *ctx, uint64_t first, uint64_t count, struct d
 		return p->fs;
 	if (count < 8) /* (le reste à zéro : un très petit disque) */
 		memset(b + count * 512, 0, (8 - count) * 512);
+	if (count >= 72 && dp_optical(rd, ctx, first, count, p)) /* (d'abord : le MBR d'une ISO hybride n'est pas un FAT) */
+		return p->fs;
 	if (dp_eq(b + 3, "EXFAT   ", 8)) {
 		dp_exfat(rd, ctx, first, b, p);
 		return p->fs;
@@ -191,19 +292,6 @@ int dp_detect(dp_read_fn rd, void *ctx, uint64_t first, uint64_t count, struct d
 	if (dp_eq(b + 4086, "SWAPSPACE2", 10) || dp_eq(b + 4086, "SWAP-SPACE", 10)) {
 		p->fs = DP_FS_SWAP;
 		return p->fs;
-	}
-	/* ISO 9660 et UDF : les descripteurs de volume à partir de l'octet 32768 (secteur 64) */
-	if (count >= 72 && rd(ctx, first + 64, 8, b) >= 0) {
-		if (dp_eq(b + 1, "CD001", 5) && b[0] == 1) {
-			p->fs = DP_FS_ISO9660;
-			dp_blank(p->label, 33, b + 40, 32);
-			p->fs_bytes = (uint64_t)dp_le32(b + 80) * dp_le16(b + 128);
-			return p->fs;
-		}
-		if (dp_eq(b + 1, "BEA01", 5) || dp_eq(b + 2048 + 1, "NSR02", 5) || dp_eq(b + 2048 + 1, "NSR03", 5)) {
-			p->fs = DP_FS_UDF;
-			return p->fs;
-		}
 	}
 	/* vide : le début n'est que des zéros */
 	if (rd(ctx, first, count >= 8 ? 8 : (unsigned)count, b) >= 0) {
@@ -380,6 +468,18 @@ long dp_probe(dp_read_fn rd, void *ctx, uint64_t sectors, struct dp_disk *d)
 	}
 	for (int i = 0; i < d->n; i++)
 		dp_detect(rd, ctx, d->p[i].first, d->p[i].count, &d->p[i]);
+	/* une image hybride : un ISO 9660 ou un UDF sur le disque entier, la table devant lui (le disque entier, num 0, en
+	   tête : il se monte sur /media/imgN) */
+	struct dp_part whole;
+	memset(&whole, 0, sizeof whole);
+	if (dp_detect(rd, ctx, 0, sectors, &whole) == DP_FS_ISO9660 || whole.fs == DP_FS_UDF) {
+		if (d->n == DP_PARTS)
+			d->n--;
+		memmove(&d->p[1], &d->p[0], (unsigned)d->n * sizeof d->p[0]);
+		d->p[0] = whole;
+		d->p[0].count = sectors;
+		d->n++;
+	}
 	return 0;
 }
 
@@ -402,6 +502,16 @@ const char *dp_fs_name(int fs)
 	}
 }
 
+int dp_optical_fs(int fs)
+{
+	return fs == DP_FS_ISO9660 || fs == DP_FS_UDF;
+}
+
+int dp_redundant(const struct dp_disk *d, int i)
+{
+	return d->n && d->p[0].num == 0 && i > 0 && d->p[i].first == 0 && dp_optical_fs(d->p[i].fs) && dp_optical_fs(d->p[0].fs);
+}
+
 const char *dp_fs_service(int fs)
 {
 	switch (fs) {
@@ -410,6 +520,8 @@ const char *dp_fs_service(int fs)
 	case DP_FS_FAT32:
 	case DP_FS_EXFAT: return "fatfs";
 	case DP_FS_EXT4: return "ext4fs";
+	case DP_FS_ISO9660:
+	case DP_FS_UDF: return "isofs";
 	default: return 0;
 	}
 }

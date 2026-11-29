@@ -551,7 +551,7 @@ static long monter_ligne(char *line)
 	/* le service : un service de systèmes de fichiers de /sys/svc, jamais un chemin (E24, F2) ni un autre service
 	 * (27/11/2026 : « [a-z0-9]+ » laissait un compte qui monte une clé faire lancer par vfs, en uid 0 et avec les
 	 * droits, n'importe quel /sys/svc/<x> : étape 0 de docs/etude/DURCISSEMENT-N3-N5.md) ; ramfs : le système seul */
-	static const char *const fs_svcs[] = {"fatfs", "ext4fs", "smbfs", "gdrivefs", "ramfs", 0};
+	static const char *const fs_svcs[] = {"fatfs", "ext4fs", "smbfs", "gdrivefs", "ramfs", "isofs", 0}; /* (isofs : 29/11/2026) */
 	int ok = 0;
 	for (int i = 0; fs_svcs[i] && !ok; i++)
 		ok = !strcmp(svc, fs_svcs[i]) && (mount_uid <= 0 || strcmp(svc, "ramfs"));

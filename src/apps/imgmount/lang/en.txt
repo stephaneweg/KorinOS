@@ -65,3 +65,6 @@ MBR protecteur sans en-tête GPT lisible = protective MBR without a readable GPT
 en-tête GPT refusé = GPT header refused
 entrées GPT refusées = GPT entries refused
 GPT : CRC faux = GPT: wrong CRC
+disque optique = optical disc
+Image entière = Whole image
+hybride = hybrid

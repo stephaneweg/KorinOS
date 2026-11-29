@@ -220,6 +220,10 @@ const char *vu_type_name(u64 t)
 		return "FAT16";
 	if (t == FS_T_FAT12)
 		return "FAT12";
+	if (t == FS_T_ISO9660)
+		return "ISO9660";
+	if (t == FS_T_UDF)
+		return "UDF";
 	return "?";
 }
 
