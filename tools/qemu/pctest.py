@@ -80,7 +80,7 @@ def prep(a):
     subprocess.check_call([tc, "-specs=" + os.path.join(PC, "posix", "lib", "posix.specs"), "-O2", "-s",
                            os.path.join(ROOT, "tools", "qemu", "test", "usr2.c"),
                            "-o", os.path.join(TROOT, "bin", "usr2")])
-    for f in ("disp.sh", "vm.sh"):		# (des lignes de plus de 255 caractères : trop longues pour telnet)
+    for f in ("disp.sh", "vm.sh", "dns.sh", "dns.ipxe"):		# (des lignes de plus de 255 caractères : trop longues pour telnet)
         shutil.copy(os.path.join(ROOT, "tools", "qemu", "test", f), os.path.join(home, f))
     # l'OVMF de Linux ne lance pas le shell UEFI (startup.nsh) : le chargeur au chemin de secours
     boot = os.path.join(TROOT, "EFI", "BOOT")

@@ -1,0 +1,38 @@
+diff -ru a/src/slirp.c b/src/slirp.c
+--- a/src/slirp.c	2025-05-27 22:38:05.000000000 +0000
++++ b/src/slirp.c	2026-11-29 11:41:20.273070034 +0000
+@@ -491,10 +491,34 @@
+     return found ? 0 : -1;
+ }
+ 
++#ifdef __armpi__
++/* Korin : pas de /etc/resolv.conf ; le serveur DNS de l'hôte est celui que netd a reçu par DHCP (net_info de
++ * NetKit, champ NI_DNS, en ordre de l'hôte). Sans lui, slirp renvoyait les requêtes DNS de l'invité vers
++ * 127.0.0.1:53, où rien n'écoute (« could not resolve host name » dans la VM). */
++void *__armpi_netkit(unsigned rank);
++static int korin_dns_addr(struct in_addr *pdns_addr)
++{
++    unsigned info[12];
++    long (*ni)(void *) = (long (*)(void *))__armpi_netkit(14);
++
++    if (ni == NULL || ni(info) < 0 || info[3] == 0) {
++        return -1;
++    }
++    pdns_addr->s_addr = htonl(info[3]);
++    return 0;
++}
++#endif
++
+ int get_dns_addr(struct in_addr *pdns_addr)
+ {
+     static struct stat dns_addr_stat;
+ 
++#ifdef __armpi__
++    if (korin_dns_addr(pdns_addr) == 0) {
++        return 0;
++    }
++#endif
++
+     if (dns_addr.s_addr != 0) {
+         int ret;
+         ret = get_dns_addr_cached(pdns_addr, &dns_addr, sizeof(dns_addr),

@@ -27,3 +27,6 @@ simultanées par deux agents : noyau/initrd abîmés (un seul agent à la fois s
 **29/11 : -accel nvmm marche** avec la ligne du front end (vm.sh nvmm 2) après deux correctifs : alias
 smram-region du q35 gardé sans SMM (korin.patch : sinon la RAM couvre la VGA, écran noir) et la parade du noyau
 contre l'AMD-V émulé par QEMU (docs/etude/HYPERVISEUR.md §6). Voir [[armpi-hyperviseur]].
+**29/11 : DNS dans la VM** (signalé par l'utilisateur, sur le ZBook : IP reçue mais « could not resolve host
+name ») : libslirp lit /etc/resolv.conf, absent de Korin ; tools/qemu/slirp.patch prend NI_DNS de net_info.
+Pour l'avoir : `sh tools/qemu/deps.sh slirp`, puis build.sh (avec et sans NVMM_DIR), stage.sh. Essai : dns.sh.
