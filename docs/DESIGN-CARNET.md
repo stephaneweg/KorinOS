@@ -698,6 +698,9 @@ Une portion de texte (quelques caractères ou plusieurs paragraphes) remplacée 
 
 ### Les morceaux de documents incorporés
 
+**Codé le 29/11 pour Sheet** (`src/apps/folio/sheetobj.h`, détail dans son README) : `embed/<id>.xlsx` dans le carnet,
+`x-sheet` = un `.xlsx` de la plage ; pas encore les graphiques ni les morceaux liés.
+
 Un objet incorporé est un petit document entier, rangé dans `media/` (un `.xlsx` d'une plage, un `.pptx` d'une
 diapositive, un `.rtf`), avec une image de son dernier rendu. Il a deux états :
 

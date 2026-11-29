@@ -90,6 +90,13 @@ static void (*g_onPageChange) ();		// main's: the page changed (to be written; t
 static const char *g_emptyText;			// what the view says with no page (0: nothing)
 static void (*g_onSecure) (const char *id, bool menu, int x, int y);	// secure.h's: a secured passage clicked twice, or its menu
 static bool (*g_secureShown) (const char *id);	// ... shown in clear
+// sheetobj.h's: a piece of Sheet laid out, drawn, clicked, a key on it, its menu
+static void (*g_sheetLayout) (Box *b);
+static void (*g_sheetDraw) (Box *b, int x, int y);
+static void (*g_sheetMouse) (Box *b, int x, int y, int clicks);
+static bool (*g_sheetKey) (Box *b, long hid, long ch, long mods);
+static void (*g_sheetMenu) (Box *b, int vx, int vy);
+static bool (*g_sheetOnLabel) (Box *b, int x);	// ... x of its label on « Open in Sheet »
 
 static void page_touch ()
 {
@@ -154,6 +161,7 @@ static void box_place (Box *b)
 static void box_layout (Box *b)
 {
 	if (b->kind == BK_IMAGE) return;			// (its size is its own)
+	if (b->kind == BK_SHEET) { if (g_sheetLayout) g_sheetLayout (b); return; }
 	if (b->kind == BK_FILE) { b->w = 132; b->h = 112; return; }
 	box_place (b);
 	Doc *d = box_doc (b);
@@ -527,6 +535,7 @@ static void draw_box (Box *b)
 {
 	if (b->kind == BK_IMAGE) { draw_image (b); return; }
 	if (b->kind == BK_FILE) { draw_file (b); return; }
+	if (b->kind == BK_SHEET) { if (g_sheetDraw) g_sheetDraw (b, s_ox + b->x, s_oy + b->y); return; }
 	Doc *d = box_doc (b);
 	layout_use (d);
 	if (!b->title && (b == g_act || b == g_hover)) box_frame (b, b == g_act);
@@ -605,7 +614,7 @@ static Pos box_hit (Box *b, int px, int py, bool *atEnd)
 	while (l + 1 < q->nln && rel >= q->ln[l].y64 + q->ln[l].h64) l++;
 	return mkpos (i, offset_at_x (q, l, x64, atEnd));
 }
-enum { HIT_NONE, HIT_TEXT, HIT_BAR, HIT_RESIZE, HIT_TAG, HIT_OBJ, HIT_OBJSIZE };
+enum { HIT_NONE, HIT_TEXT, HIT_BAR, HIT_RESIZE, HIT_TAG, HIT_OBJ, HIT_OBJSIZE, HIT_CELL };
 static Box *box_at (int px, int py, int *part, int *para)
 {
 	if (!g_page) return 0;
@@ -613,6 +622,13 @@ static Box *box_at (int px, int py, int *part, int *para)
 	for (size_t k = g_page->boxes.size (); k-- > 0; )
 	{
 		Box *b = g_page->boxes[k];
+		if (b->kind == BK_SHEET)				// (its label above: moves it; its cells: chosen)
+		{
+			if (px >= b->x && px < b->x + wmax (b->w, 420) && py >= b->y - 24 && py < b->y)		// (its label, « Open in Sheet »)
+			{ *part = b == g_obj && g_sheetOnLabel && g_sheetOnLabel (b, px - b->x) ? HIT_CELL : HIT_OBJ; if (*part == HIT_CELL || px < b->x + b->w) return b; }
+			if (px >= b->x && px < b->x + b->w && py >= b->y && py < b->y + b->h) { *part = HIT_CELL; return b; }
+			continue;
+		}
 		if (b->kind != BK_TEXT)
 		{
 			if (b == g_obj && b->kind == BK_IMAGE && px >= b->x + b->w - 8 && px < b->x + b->w + 8 && py >= b->y + b->h - 8 && py < b->y + b->h + 8)
@@ -712,7 +728,7 @@ static long page_mouse (long, long kind, long mx, long my, long info)
 		if (b != g_hover) { g_hover = b; ui_view_dirty (g_pview); }
 		bool link = false;
 		if (b && part == HIT_TEXT) { bool ae; link = !url_at (b, box_hit (b, px, py, &ae)).empty (); }
-		ui_cursor (part == HIT_BAR || part == HIT_OBJ ? UC_MOVE : part == HIT_RESIZE ? UC_HRESIZE : part == HIT_OBJSIZE ? UC_NWSE
+		ui_cursor (part == HIT_CELL ? UC_ARROW : part == HIT_BAR || part == HIT_OBJ ? UC_MOVE : part == HIT_RESIZE ? UC_HRESIZE : part == HIT_OBJSIZE ? UC_NWSE
 		           : part == HIT_TAG || link ? UC_HAND : UC_TEXT);
 		return 0;
 	}
@@ -730,13 +746,24 @@ static long page_mouse (long, long kind, long mx, long my, long info)
 	{
 		Box *b = box_at (px, py, &part, &para);
 		m_x0 = px; m_y0 = py; m_mode = MM_NONE;
+		if (b && part == HIT_CELL)
+		{
+			act_leave ();
+			bool was = g_obj == b;
+			g_obj = b;
+			if (g_sheetLayout) g_sheetLayout (b);
+			if (g_sheetMouse && (was || py >= b->y)) g_sheetMouse (b, px - b->x, py - b->y, clicks);
+			m_mode = MM_NONE;
+			ui_view_dirty (g_pview);
+			return 0;
+		}
 		if (b && (part == HIT_OBJ || part == HIT_OBJSIZE))
 		{
 			act_leave ();
 			g_obj = b;
 			m_bx = b->x; m_by = b->y; m_bw = b->w; m_bh = b->h;
 			m_mode = part == HIT_OBJ ? MM_OBJMOVE : MM_OBJSIZE;
-			if (clicks == 2 && part == HIT_OBJ) { m_mode = MM_NONE; ui_assoc_open ((long) media_path (b).c_str ()); }	// (opened by its app)
+			if (clicks == 2 && part == HIT_OBJ && b->kind != BK_SHEET) { m_mode = MM_NONE; ui_assoc_open ((long) media_path (b).c_str ()); }	// (opened by its app)
 			ui_view_dirty (g_pview);
 			return 0;
 		}
@@ -820,6 +847,7 @@ static void page_context (int vx, int vy)
 	if (!g_page) return;
 	int px = vx - s_ox, py = vy + g_sy, part = HIT_NONE, para = -1;
 	Box *b = box_at (px, py, &part, &para);
+	if (b && b->kind == BK_SHEET && g_sheetMenu) { act_leave (); g_obj = b; g_sheetMenu (b, vx, vy); ui_view_dirty (g_pview); return; }
 	if (!b || b->kind != BK_TEXT || part != HIT_TEXT) return;
 	bool ae = false;
 	Pos p = box_hit (b, px, py, &ae);
@@ -968,6 +996,7 @@ static long page_key (long, long hid, long ch, long mods)
 {
 	if (!g_page) return -1;
 	bool shift = (mods & UI_MOD_SHIFT) != 0, ctrl = (mods & UI_MOD_CTRL) != 0, alt = (mods & UI_MOD_ALT) != 0;
+	if (g_obj && g_obj->kind == BK_SHEET && g_sheetKey && g_sheetKey (g_obj, hid, ch, mods)) { ui_view_dirty (g_pview); return 0; }
 	if (g_obj)					// an image, a file chosen: deleted, moved by the arrows, opened
 	{
 		int step = shift ? 10 : 1;
@@ -975,7 +1004,7 @@ static long page_key (long, long hid, long ch, long mods)
 		{
 		case KEY_DELETE: case KEY_BACKSPACE: obj_delete (); return 0;
 		case KEY_ESC: g_obj = 0; break;
-		case KEY_ENTER: ui_assoc_open ((long) media_path (g_obj).c_str ()); break;
+		case KEY_ENTER: if (g_obj->kind != BK_SHEET) ui_assoc_open ((long) media_path (g_obj).c_str ()); break;
 		case KEY_LEFT: g_obj->x = wmax (8, g_obj->x - step); page_touch (); break;
 		case KEY_RIGHT: g_obj->x += step; page_touch (); break;
 		case KEY_UP: g_obj->y = wmax (title_bottom () + 12, g_obj->y - step); page_touch (); break;

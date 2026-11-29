@@ -1,6 +1,6 @@
 ---
 name: armpi-carnet
-description: Folio, carnet de notes classe OneNote : étude et maquettes validées le 29/11 ; étape 1, images et fichiers, passages chiffrés codés (src/apps/folio), essayés sous QEMU PC ; demandes de l'utilisateur (presse-papiers complet, chiffrement d'un passage, morceaux de documents)
+description: Folio, carnet de notes classe OneNote : étude et maquettes validées le 29/11 ; étape 1, images et fichiers, passages chiffrés, morceaux de Sheet codés (src/apps/folio), essayés sous QEMU PC ; demandes de l'utilisateur (presse-papiers complet, chiffrement d'un passage, morceaux de documents)
 metadata:
   type: project
 ---
@@ -48,4 +48,8 @@ essayés sous QEMU PC (dialogue d'ouverture piloté en tapant le chemin dans « 
 64 Mio/3 + AES-256-GCM par OpenSSL (Folio lié à OpenSSL : plus de pibuild, 3,8 Mo), `<Secure>` dans la page ; vérifié :
 le clair absent de toute l'image disque. Pièges : Entrée dans un champ de dialogue maison ne valide pas (rappel
 `dlg_fn`) ; le clic droit sur une `ui_view` arrive en UN_CONTEXT au programme, pas à sa fonction de souris ; ☐ (U+2610)
-dans `ui_toolbar_add` devient l'icône « nouveau » ; DejaVu n'a pas de cadenas. Reste : README de l'app et §13.
+dans `ui_toolbar_add` devient l'icône « nouveau » ; DejaVu n'a pas de cadenas.
+**Morceaux de Sheet faits le 29/11** (sheetobj.h) : moteur de Sheet inclus (`ss`, condfmt.h + ops.h, sans UI),
+`embed/<id>.xlsx`, `x-sheet` = .xlsx de la plage ajouté au Copier de Sheet (`clip_xlsx`, version de sheet augmentée) ;
+essayé sous QEMU PC, Sheet → Folio compris (Sheet lancé après Folio dans etc/session ; carnet d'essai préparé pour
+éviter le dialogue). Pas encore : graphiques, fusions, bordures, morceaux liés. Reste : README de l'app et §13.

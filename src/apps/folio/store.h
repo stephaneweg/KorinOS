@@ -305,7 +305,7 @@ static void notebook_unlock (Notebook &nb)
 }
 
 // ---- a page: its note containers (Letters' documents) -------------------------------------------------------------
-enum { BK_TEXT, BK_IMAGE, BK_FILE };		// a box's kind: note container (or the title), image, attached file
+enum { BK_TEXT, BK_IMAGE, BK_FILE, BK_SHEET };	// a box's kind: note container (or the title), image, attached file, a piece of Sheet
 struct Box
 {
 	int kind;			// BK_*
@@ -322,7 +322,10 @@ struct Box
 	unsigned *px; int iw, ih;	// an image's pixels (0xAARRGGBB), read when first drawn
 	unsigned *cache; int cw, ch;	// ... scaled to its size on the page
 	bool pxTried;			// (read once: 0 pixels after it, a file it cannot read)
+	void *ext;			// a piece of Sheet: its workbook (sheetobj.h), 0 until read
+	long long extMtime;		// ... its file's date when read (changed by Sheet: read again)
 };
+static void (*g_extFree) (Box *b);		// (sheetobj.h: a workbook freed)
 // A secured passage (DESIGN-CARNET.md §14): Argon2id of the password and its salt, AES-256-GCM; all in base64. Its
 // place in the text is a field (Letters' FK_APP) whose argument is its id; the page keeps the passages by id.
 struct Secret
@@ -382,10 +385,10 @@ static Box *box_new (bool title)
 	doc_init (b->doc);
 	b->caret = b->anchor = mkpos (0, 0);
 	b->title = title;
-	b->size = 0; b->px = 0; b->iw = b->ih = 0; b->cache = 0; b->cw = b->ch = 0; b->pxTried = false;
+	b->size = 0; b->px = 0; b->iw = b->ih = 0; b->cache = 0; b->cw = b->ch = 0; b->pxTried = false; b->ext = 0; b->extMtime = 0;
 	return b;
 }
-static void box_free (Box *b) { doc_clear (b->doc); delete[] b->px; delete[] b->cache; delete b; }
+static void box_free (Box *b) { if (b->ext && g_extFree) g_extFree (b); doc_clear (b->doc); delete[] b->px; delete[] b->cache; delete b; }
 static void page_free (Page *p) { if (!p) return; for (Box *b : p->boxes) box_free (b); delete p; }
 
 // The text of a box as plain UTF-8 (paragraphs on lines): the page's title, the search.
@@ -489,6 +492,13 @@ static std::string page_xml (const Page &pg)
 	for (const Box *b : pg.boxes)
 	{
 		const Doc &d = b->doc;
+		if (b->kind == BK_SHEET)
+		{
+			o += " <Embedded kind=\"sheet\""; xattr (o, "id", b->id); xattr (o, "x", b->x); xattr (o, "y", b->y);
+			xattr (o, "src", b->src.c_str ()); xattr (o, "name", b->name.c_str ());
+			o += "/>\n";
+			continue;
+		}
 		if (b->kind != BK_TEXT)
 		{
 			o += b->kind == BK_IMAGE ? " <Image" : " <InsertedFile";
@@ -648,6 +658,19 @@ static Page *page_load (Notebook *nb, int sec, const char *pid)
 				if (x.empty ()) { x.next (); cur = 0; }
 			}
 			else if (x.is ("OE") && cur) doc_put (cur->doc, cur->doc.n, para_read (x, cur->doc));
+			else if (x.is ("Embedded") && !cur)
+			{
+				Box *o = box_new (false);
+				o->kind = BK_SHEET;
+				std::string id = x.str ("id");
+				if (!id.empty () && id.size () <= 10) snprintf (o->id, sizeof o->id, "%s", id.c_str ());
+				o->x = wclamp (x.num ("x", 40), 0, 20000); o->y = wclamp (x.num ("y", 120), 0, 200000);
+				o->w = 200; o->h = 60;
+				o->src = x.str ("src"); o->name = x.str ("name");
+				if (x.str ("kind") != "sheet" || o->src.compare (0, 6, "embed/") != 0 || o->src.find ("..") != std::string::npos) { box_free (o); if (!x.empty ()) x.skip (); continue; }
+				pg->boxes.push_back (o);
+				if (!x.empty ()) x.skip ();
+			}
 			else if ((x.is ("Image") || x.is ("InsertedFile")) && !cur)
 			{
 				Box *o = box_new (false);

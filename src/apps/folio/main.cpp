@@ -13,6 +13,7 @@
 #include <string>
 #include <vector>
 #include "secure.h"
+#include "sheetobj.h"
 
 using namespace fo;
 using namespace wr;
@@ -34,7 +35,7 @@ static int g_tab;
 static long b_undo, b_redo, b_paste, b_cut, b_copy, g_style, b_bold, b_italic, b_under, b_strike, g_color, g_hilite, b_clearf,
             b_bullets, b_numbers, b_outdent, b_indent, b_todo, b_important, b_question, g_tagMenu, b_secure;
 // Insertion's
-static long b_newPage, b_subPage, b_date, b_time, b_dateTime, b_link, b_image, b_file;
+static long b_newPage, b_subPage, b_date, b_time, b_dateTime, b_link, b_image, b_file, b_table;
 // Affichage's
 static long b_navToggle;
 
@@ -317,7 +318,17 @@ static void status_paint (long, long w, long h)
 	}
 	ui_text_fit ((long) path.c_str (), 200, 17, jet (J_TEXTE3), 12, (long) ui.font, (int) w - 520);
 	int shown = secure_shown_seconds ();
-	if (shown >= 0)
+	SheetObj *so = g_obj && g_obj->kind == BK_SHEET && g_obj->ext ? (SheetObj *) g_obj->ext : 0;
+	if (so && so->r >= 0 && shown < 0)				// (a table's cell chosen: its name and what it holds)
+	{
+		char nm[16]; ss::cell_name (so->r, so->c, nm);
+		ss::Buf e; ss::Sheet *sh = sheet_of (so);
+		ss::cell_edit_text (so->book, sh, sh->cells.get (so->r, so->c), e);
+		std::string line = std::string (nm) + "   " + (so->editing ? so->edit : std::string (e.str ()));
+		int tw = wmin ((int) ui_text_width ((long) line.c_str (), 12, (long) ui.font), (int) w / 2);
+		ui_text_fit ((long) line.c_str (), (int) w - 24 - tw, 17, jet (J_TEXTE1), 12, (long) ui.font, tw + 2);
+	}
+	else if (shown >= 0)
 	{
 		snprintf (t, sizeof t, TR ("Texte protégé affiché : %d s"), shown);
 		int tw = (int) ui_text_width ((long) t, 12, (long) ui.font);
@@ -738,6 +749,17 @@ static void paste (bool plain)
 	if (!g_page) return;
 	if (!plain)
 	{
+		static const char XS[] = "x-sheet\0";				// (a block copied in Sheet: a table that computes)
+		long rank = 0, xn = uikit_call3 ((long (*) ()) ui_clip_take, (long) XS, 0, 0, 0, &rank, 0);
+		if (xn > 0)
+		{
+			char *d = new char[(size_t) xn];
+			long got = uikit_call3 ((long (*) ()) ui_clip_take, (long) XS, (long) d, xn, 0, &rank, 0);
+			if (got > 0) { int x, y; insert_point (&x, &y); sheet_add (d, (size_t) got, x, y); }
+			delete[] d;
+			wake ();
+			return;
+		}
 		enum { CAP = 32 << 10 };
 		char *f = new char[CAP];
 		long n = ui_clip_get_files ((long) f, CAP - 1);
@@ -780,6 +802,7 @@ static void paste (bool plain)
 static void copy_object (bool cut)
 {
 	if (!g_obj) return;
+	if (g_obj->kind == BK_SHEET) { sheet_copy (g_obj); if (cut) obj_delete (); return; }
 	std::string path = media_path (g_obj);
 	if (g_obj->kind == BK_IMAGE && (image_load (g_obj), g_obj->px))
 	{
@@ -810,7 +833,7 @@ enum {
 	M_BOLD = 40, M_ITALIC, M_UNDER, M_STRIKE, M_NORMAL, M_H1, M_H2, M_H3, M_QUOTE, M_CODE, M_BULLETS, M_NUMBERS, M_INDENT, M_OUTDENT,
 	M_LEFT, M_CENTER, M_RIGHT, M_CLEARF,
 	M_TAG0 = 70, M_TAG1, /* … M_TAG9 = 79 */
-	M_PAGEDOWNLVL = 90, M_PAGEUPLVL, M_PAGEUP, M_PAGEDOWN, M_DATE, M_TIME, M_DATETIME, M_LINK, M_IMAGE, M_FILE,
+	M_PAGEDOWNLVL = 90, M_PAGEUPLVL, M_PAGEUP, M_PAGEDOWN, M_DATE, M_TIME, M_DATETIME, M_LINK, M_IMAGE, M_FILE, M_TABLE = 60,
 	M_NAV = 100, M_ABOUT
 };
 static const char MENUS[] =
@@ -820,7 +843,7 @@ static const char MENUS[] =
 	"I8\tRenommer la section\xE2\x80\xA6\n" "I9\tCouleur de la section\xE2\x80\xA6\n" "I10\tSupprimer la section\xE2\x80\xA6\n"
 	"MÉdition\n" "I20\tAnnuler\tCtrl+Z\n" "I21\tRétablir\tCtrl+Y\n" "-\n" "I22\tCouper\tCtrl+X\n" "I23\tCopier\tCtrl+C\n" "I24\tColler\tCtrl+V\n"
 	"I25\tColler sans mise en forme\tCtrl+Maj+V\n" "-\n" "I26\tTout choisir\tCtrl+A\n" "I27\tRechercher partout\tCtrl+E\n" "-\n" "I28\tS\xC3\xA9" "curiser la s\xC3\xA9lection\xE2\x80\xA6\tCtrl+Maj+L\n"
-	"MInsertion\n" "I98\tImage\xE2\x80\xA6\n" "I99\tFichier joint\xE2\x80\xA6\n" "-\n" "I94\tDate\tAlt+Maj+D\n" "I95\tHeure\tAlt+Maj+T\n" "I96\tDate et heure\tAlt+Maj+F\n" "-\n" "I97\tLien\xE2\x80\xA6\tCtrl+K\n"
+	"MInsertion\n" "I60\tTableau calcul\xC3\xA9\n" "I98\tImage\xE2\x80\xA6\n" "I99\tFichier joint\xE2\x80\xA6\n" "-\n" "I94\tDate\tAlt+Maj+D\n" "I95\tHeure\tAlt+Maj+T\n" "I96\tDate et heure\tAlt+Maj+F\n" "-\n" "I97\tLien\xE2\x80\xA6\tCtrl+K\n"
 	"MFormat\n" "I40\tGras\tCtrl+B\n" "I41\tItalique\tCtrl+I\n" "I42\tSoulign\xC3\xA9\tCtrl+U\n" "I43\tBarr\xC3\xA9\n" "-\n"
 	"I44\tNormal\tCtrl+Maj+N\n" "I45\tTitre 1\tCtrl+Alt+1\n" "I46\tTitre 2\tCtrl+Alt+2\n" "I47\tTitre 3\tCtrl+Alt+3\n" "I48\tCitation\n" "I49\tCode\n" "-\n"
 	"I50\tListe \xC3\xA0 puces\tCtrl+.\n" "I51\tListe num\xC3\xA9rot\xC3\xA9" "e\tCtrl+/\n" "I52\tAugmenter le retrait\n" "I53\tDiminuer le retrait\n" "-\n"
@@ -859,6 +882,7 @@ static void command (long id)
 	case M_PASTE: paste (false); break;
 	case M_PASTEPLAIN: paste (true); break;
 	case M_IMAGE: insert_file (true); break;
+	case M_TABLE: sheet_insert_new (); wake (); break;
 	case M_FILE: insert_file (false); break;
 	case M_SELALL: cmd_select_all (); break;
 	case M_SEARCH: ui_w_focus (g_search); break;
@@ -958,6 +982,7 @@ static void build_tools ()
 	// Insertion
 	b_newPage = tool (1, "+", "Nouvelle page", "Nouvelle page (Ctrl+N)", 0);
 	b_subPage = tool (1, "\xE2\x86\xB3", "Sous-page", "Nouvelle sous-page", 0);
+	b_table = tool (1, "\xE2\x96\xA6", "Tableau calcul\xC3\xA9", "Tableau calcul\xC3\xA9 (les formules de Sheet)", UTB_SEP);
 	b_image = tool (1, "\xE2\x96\xA8", "Image", "Image\xE2\x80\xA6", UTB_SEP);
 	b_file = tool (1, "\xE2\x8E\x98", "Fichier joint", "Fichier joint\xE2\x80\xA6", 0);
 	b_link = tool (1, "\xF0\x9F\x94\x97", "Lien", "Lien (Ctrl+K)", UTB_SEP);
@@ -1137,6 +1162,7 @@ static void on_widget (long w, long code)
 		else if (w == g_color) cmd_color ((unsigned) ui_w_get_value (g_color), false);
 		else if (w == g_hilite) cmd_color ((unsigned) ui_w_get_value (g_hilite), true);
 		else if (w == b_newPage) command (M_NEWPAGE); else if (w == b_subPage) command (M_SUBPAGE);
+		else if (w == b_table) command (M_TABLE);
 		else if (w == b_image) command (M_IMAGE); else if (w == b_file) command (M_FILE);
 		else if (w == b_link) command (M_LINK); else if (w == b_date) command (M_DATE); else if (w == b_time) command (M_TIME); else if (w == b_dateTime) command (M_DATETIME);
 		else if (w == b_navToggle) toggle_nav ();
@@ -1146,6 +1172,12 @@ static void on_widget (long w, long code)
 	}
 }
 
+// Sheet's clock (TODAY, NOW): the system's, in UTC.
+static void sheet_clock (int *y, int *mo, int *d, int *h, int *mi, int *sec)
+{
+	time_t t = time (0); struct tm tm; gmtime_r (&t, &tm);
+	*y = tm.tm_year + 1900; *mo = tm.tm_mon + 1; *d = tm.tm_mday; *h = tm.tm_hour; *mi = tm.tm_min; *sec = tm.tm_sec;
+}
 static void quit ()
 {
 	mask_all ();
@@ -1167,6 +1199,11 @@ int main (int argc, char **argv)
 	L.zoom = 100;
 	g_onChange = on_edit;
 	g_appField = app_field;			// (secured passages: secure.h)
+	g_extFree = sheet_obj_free;		// (pieces of Sheet: sheetobj.h)
+	g_sheetLayout = sheet_layout; g_sheetDraw = sheet_draw; g_sheetMouse = sheet_mouse; g_sheetKey = sheet_key; g_sheetMenu = sheet_menu;
+	g_sheetOnLabel = [] (Box *b, int x) { int bx = open_btn_x (b); return x >= bx && x < bx + open_btn_w (); };
+	ss::g_now = sheet_clock;
+	ss::fn_init ();
 	g_onSecure = on_secure;
 	g_secureShown = [] (const char *id) { return g_revealed.count (id) != 0; };
 	g_onPageChange = on_page_change;
@@ -1228,6 +1265,7 @@ int main (int argc, char **argv)
 		if (g_page && g_page->dirty && ticks () - g_page->changedAt >= 100) save_page ();
 		bool shownBefore = !g_revealed.empty ();
 		secure_tick ();
+		sheet_tick ();
 		if (shownBefore != !g_revealed.empty ()) status_dirty ();			// (shown, or just masked again)
 		else if (shownBefore) { static unsigned last; if (ticks () - last >= 100) { last = ticks (); status_dirty (); } }
 		ui_view_flush ();

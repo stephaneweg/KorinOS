@@ -354,6 +354,29 @@ static void editor_copy (bool cut)
 	ui_clip_set ((long) (e.t.b + e.s0 ()), e.s1 () - e.s0 ());
 	if (cut) { e.insert ("", 0); gv_changed (); }
 }
+// The block copied as a workbook of its own (.xlsx: its values, formulas, styles, columns' widths, at A1), for the
+// other apps: Folio puts it on a page as a table that still computes (docs/DESIGN-CARNET.md, screen q).
+static char *clip_xlsx (Sheet *src, int *len)
+{
+	if (!g_clip.full || g_clip.rows * (long long) g_clip.cols > 100000) return 0;
+	Book tb; book_init (tb);
+	Sheet *t = book_add_sheet (tb, src->name);
+	bool cut = g_clip.cut; g_clip.cut = false;			// (a cut's formulas: placed as a copy's, at A1)
+	Rect one = { 0, 0, 0, 0 };
+	paste_range (tb, t, 0, 0, one);
+	g_clip.cut = cut;
+	for (int c = 0; c < g_clip.cols && g_clip.src.c0 + c < MAXC; c++) t->colW[c] = src->colW[g_clip.src.c0 + c];
+	for (int r = 0; r < g_clip.rows && r < 1000; r++)
+	{
+		RowInfo *ri = row_info (src, g_clip.src.r0 + r);
+		if (ri && (ri->fl & (RF_CUSTOM | RF_AUTO))) { RowInfo *d = row_add (t, r); d->h = ri->h; d->fl = ri->fl; }
+	}
+	cols_changed (t); rows_changed (t);
+	recalc (tb);
+	char *d = xlsx_write (tb, len);
+	book_clear (tb);
+	return d;
+}
 static void cmd_copy ()
 {
 	if (g_ed.on) { editor_copy (false); return; }
@@ -361,7 +384,10 @@ static void cmd_copy ()
 	Rect r = used_sel ();
 	if (g_wholeCols || g_wholeRows) copy_range (g_b, s, gv_sel (), false); else copy_range (g_b, s, r, false);
 	char *t = clip_text (g_b, s, r);
-	ui_clip_set ((long) t, -1);
+	long id = ui_clip_put ((long) "text", (long) t, (long) strlen (t), 0);	// (the text for every app; the block itself for Folio)
+	int xn = 0; char *xd = id > 0 ? clip_xlsx (s, &xn) : 0;
+	if (xd) { ui_clip_put ((long) "x-sheet", (long) xd, xn, id); free (xd); }
+	if (id <= 0) ui_clip_set ((long) t, -1);
 	free (g_clip.text); g_clip.text = t;
 	g_copyMarquee = true; g_copyRect = r; g_copySheet = s->id;
 	gv_dirty ();

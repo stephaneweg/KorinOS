@@ -13,6 +13,7 @@ texte riche est le moteur de Letters, repris tel quel.
 | `store.h` | les carnets sur le disque : `notebook.xml`, `section.xml`, une page par fichier XML (écrit à côté puis renommé) |
 | `page.h` | la page (une `ui_view`) : titre, date, conteneurs de notes posés librement, curseur, souris, clavier, indicateurs, liens |
 | `secure.h` | les passages protégés : Argon2id et AES-256-GCM (OpenSSL), dialogues, affichage d'une minute, menu d'un passage |
+| `sheetobj.h` | les morceaux de Sheet : un classeur dans le carnet, calculé par le moteur de Sheet, dessiné, modifié sur place |
 | `main.cpp` | la fenêtre (disposition B) : ruban, volet des carnets, liste des pages, barre d'état, menus, recherche, enregistrement |
 
 ## Le moteur de Letters
@@ -62,6 +63,31 @@ traduire. `HOME:/documents/folio/.open` garde les carnets ouverts d'une fois sur
   un double-clic ou Entrée ouvre le fichier dans son app (`ui_assoc_open`). JPEG par `jpeg.c` (celui de Slides).
 * Les couleurs du document lisibles en Onyx Noir (la page suit le thème).
 
+## Les morceaux de Sheet (tableaux calculés)
+
+Une plage copiée dans Sheet (Ctrl+C) se colle dans Folio (Ctrl+V) comme un tableau qui calcule encore ; Insertion ›
+Tableau calculé en pose un vide. C'est un classeur à part, gardé dans le carnet en `embed/<id>.xlsx` (Sheet l'ouvre
+comme un autre fichier) et dans la page en `<Embedded kind="sheet" src="embed/<id>.xlsx" x y/>`.
+
+* **Sheet** copie maintenant, à côté du texte, la plage elle-même : un `.xlsx` de la plage posée en A1 (valeurs,
+  formules, styles, largeurs des colonnes, hauteurs des lignes), format `x-sheet` du presse-papiers (`clip_xlsx`,
+  `src/apps/sheet/main.cpp`). Ctrl+Maj+V dans Folio colle seulement le texte. Une formule qui visait une cellule hors
+  de la plage la vise toujours, vide dans le morceau.
+* **Le calcul** est celui de Sheet : `../sheet/condfmt.h` et `../sheet/ops.h` (classeur, formules, fonctions, formats
+  de nombres, XLSX, ODS ; aucun ne dessine), inclus comme Letters ; `sheetobj.h` dessine aux couleurs du thème
+  (remplissages et couleurs du classeur passés par `doc_color` en Onyx Noir).
+* **Sur la page** : une étiquette « Sheet · incorporé » ; choisi d'un clic, le tableau montre ses en-têtes, une
+  ligne et une colonne de plus pour grandir, et « Ouvrir dans Sheet ». Une cellule se choisit d'un clic ou aux flèches,
+  se modifie en tapant (ou Entrée, F2, double-clic ; Entrée ou Tab garde, Échap oublie), Suppr la vide ; le classeur
+  est recalculé et écrit. La barre d'état montre la cellule et sa formule. Clic droit : Ouvrir dans Sheet, Recalculer,
+  Copier le tableau, Supprimer le tableau. Ctrl+C sur le tableau le copie (texte et `x-sheet`).
+* **Ouvrir dans Sheet** lance Sheet sur `embed/<id>.xlsx` ; quand Sheet l'enregistre, Folio le relit (date du fichier,
+  vue chaque seconde).
+
+Pas encore : les graphiques de Sheet (`chart.h` dessine par UIKit : à reprendre pour Folio), les cellules fusionnées
+et les bordures (une grille fine les remplace), les morceaux liés à un fichier d'origine (bandeau « Mettre à jour »),
+les autres apps (Letters, Cardfile, Slides). Seule la première feuille d'un classeur collé est montrée.
+
 ## Les passages protégés
 
 On choisit du texte dans une note, puis Édition › Sécuriser la sélection… (Ctrl+Maj+L, ou le bouton « Sécuriser » du
@@ -94,7 +120,8 @@ binaire passe de 440 Ko à 3,8 Mo. La protection d'une section entière vient à
 Vérifié le 29/11/2026 dans le cloud, sur Korin PC (QEMU q35, disque NVMe d'essai), en Givre et en Onyx Noir :
 premier carnet, titre, conteneurs, styles, listes tapées, indicateurs, lien, nouvelle page, page relue depuis son
 fichier, recherche ; image et PDF insérés, image copiée puis collée par le presse-papiers, page relue avec ses objets ;
-mot de passe sécurisé, affiché, masqué de lui-même, protection retirée, image disque fouillée. Pas encore essayé sur le Pi : la carte du Pi ne se construit pas dans le cloud aujourd'hui
+mot de passe sécurisé, affiché, masqué de lui-même, protection retirée, image disque fouillée ; tableau calculé saisi
+(`=SUM`), relu de son `.xlsx`, copié-collé ; plage copiée dans Sheet (avec ses styles) collée dans Folio. Pas encore essayé sur le Pi : la carte du Pi ne se construit pas dans le cloud aujourd'hui
 (l'UIKit en assembleur n'a pas `ui_menu_states`, `vfs` ne s'assemble plus ; sans rapport avec Folio).
 
 ```sh
