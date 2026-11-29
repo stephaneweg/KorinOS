@@ -1023,9 +1023,9 @@ S('g', 'g. Nouveau carnet', [SW, SH], ['Nom, couleur, emplacement'], st => {
   ['d-s-blue', 'd-s-teal', 'd-s-green', 'd-s-olive', 'd-s-yellow', 'd-s-orange', 'd-s-red', 'd-s-pink', 'd-s-violet', 'd-s-lavender', 'd-s-brown', 'd-s-gray'].forEach((c, i) => b += swatch(20 + i * 36, 146, c, 26, i === 1));
   b += T(20, 190, 'Emplacement', { size: 13, c: 'text2', h: 20 });
   b += RADIO(20, 218, true, 'Mon dossier', { b: true });
-  b += T(44, 238, 'HOME:/carnets : vous seul le voyez', { size: 12, c: 'text3', h: 18, w: 520 });
+  b += T(44, 238, 'HOME:/documents/folio : vous seul le voyez', { size: 12, c: 'text3', h: 18, w: 520 });
   b += RADIO(20, 266, false, 'Dossier public');
-  b += T(44, 286, 'PUBLIC:/carnets : partagé avec les autres comptes de cet ordinateur', { size: 12, c: 'text3', h: 18, w: 540 });
+  b += T(44, 286, 'PUBLIC:/documents/folio : partagé avec les autres comptes de cet ordinateur', { size: 12, c: 'text3', h: 18, w: 540 });
   b += RADIO(20, 314, false, 'Autre dossier');
   b += FIELD(44, 338, dw - 44 - 20 - 116, '/media/usb0/Carnets', { ph: true });
   b += BTN(dw - 20 - 108, 338, 108, 'Choisir…');
@@ -1232,7 +1232,7 @@ S('m', 'm. Premier lancement et Notes', [SW, SH], ['Premier lancement', 'Notes :
     c += T(32, 108, 'Nom du carnet', { size: 13, c: 'text2', h: 20 });
     c += FIELD(32, 130, cw - 64, 'Mon carnet', { focus: true, caret: 10 + MW('Mon carnet', 14) + 1 });
     c += T(32, 176, 'Emplacement', { size: 13, c: 'text2', h: 20 });
-    c += A(32, 198, cw - 64 - 120, 32, 'background:var(--sunken);border-radius:8px', A(10, 8, 16, 16, '', G('home', 16, 'text2')) + T(34, 0, 'Mon dossier · HOME:/carnets', { h: 32, size: 14, w: 380 }));
+    c += A(32, 198, cw - 64 - 120, 32, 'background:var(--sunken);border-radius:8px', A(10, 8, 16, 16, '', G('home', 16, 'text2')) + T(34, 0, 'Mon dossier · HOME:/documents/folio', { h: 32, size: 14, w: 380 }));
     c += BTN(cw - 32 - 112, 198, 112, 'Changer…');
     c += T(32, 240, 'Il contiendra une section « Notes rapides » et une page « Pour commencer ».', { size: 13, c: 'text3', h: 20, w: cw - 64 });
     c += BTN(cw - 32 - 200, 280, 200, 'Créer mon carnet', { primary: true });

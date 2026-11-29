@@ -2,9 +2,8 @@
 
 Étude du 29/11/2026, pour la ligne **Carnet de notes** de `docs/BUREAUTIQUE.md` (« À venir », demandé le 19/11) :
 un carnet de la classe de **OneNote d'Office** (version bureau), natif pour Korin (C++ sur l'UIKit de l'OS), Pi et PC.
-Elle suit la forme de `docs/DESIGN-CAO.md` (§1 à §14). **Rien n'est écrit, rien n'est validé** : l'utilisateur valide
-les maquettes avant le code. **Réponses de l'utilisateur du 29/11 au §12** : nom **Folio**, navigation **B**, page **sombre** en Onyx Noir, import
-de OneNote **prévu pour la compatibilité** (détail au §12 bis). La validation des maquettes elles-mêmes reste à venir.
+Elle suit la forme de `docs/DESIGN-CAO.md` (§1 à §14). **Maquettes et réponses validées par l'utilisateur le 29/11** (§12 bis) ; le code commence. **Réponses de l'utilisateur du 29/11 au §12** : nom **Folio**, navigation **B**, page **sombre** en Onyx Noir, import
+de OneNote **prévu pour la compatibilité** (détail au §12 bis). Maquettes validées le même jour.
 
 Le 29/11, trois exigences de l'utilisateur ont été ajoutées en cours d'étude : **couper, copier, coller partout**
 (écran o), **chiffrer un passage** (écran p), **des morceaux de documents de la suite sur la page** (écran q). Le stockage, le moteur, le chiffrement et le format des objets incorporés sont dans la partie technique (§14).
@@ -155,8 +154,8 @@ cocher dans le volet coche dans la page. « Créer une page de résumé » est l
 
 ### g. Nouveau carnet
 
-Dialogue de 620 × 600 : nom, couleur (12 pastilles), emplacement (mon dossier `HOME:/carnets`, le dossier public
-`PUBLIC:/carnets`, un autre dossier par `ui_folder_choose`), une phrase qui dit qu'un carnet est un dossier
+Dialogue de 620 × 600 : nom, couleur (12 pastilles), emplacement (mon dossier `HOME:/documents/folio`, le dossier public
+`PUBLIC:/documents/folio`, un autre dossier par `ui_folder_choose`), une phrase qui dit qu'un carnet est un dossier
 « Nom.folio » montré comme un document. « Ouvrir un carnet existant… » en bas à gauche.
 
 ### h. Modèles de page
@@ -291,7 +290,7 @@ propose de le retrouver. **Recommandation : incorporer par défaut**, lier sur d
 
 ## 6. Le stockage, en bref
 
-Un carnet est un dossier **`Nom.folio`** (dans `HOME:/carnets` par défaut). Le détail est au §14 : `notebook.xml` (nom, couleur, ordre), un sous-dossier par section (`section.xml` : nom, couleur, ordre des
+Un carnet est un dossier **`Nom.folio`** (dans `HOME:/documents/folio` par défaut). Le détail est au §14 : `notebook.xml` (nom, couleur, ordre), un sous-dossier par section (`section.xml` : nom, couleur, ordre des
 pages), **un fichier par page** (seule la page touchée s'écrit), `media/` (images, fichiers joints, audio),
 `versions/`, `trash/`. Noms de fichiers par identifiant, pas par titre (FAT32, exFAT, pas de liens symboliques).
 Écriture dans un fichier à côté puis `rename`. Un fichier verrou dit qu'une fenêtre écrit ; un second écrivain
@@ -522,7 +521,19 @@ des modèles.
    exports .docx et PDF de OneNote viennent en étape 5. Les fichiers `.one` et `.onepkg` viennent en étape 6, lus
    d'après [MS-ONESTORE] et [MS-ONE], avec le format CAB et LZX à ajouter à ArchiveKit.
 
-Questions 5 à 10 : pas encore de réponse ; les recommandations sont prises par défaut, sauf avis contraire.
+5. **La page est une surface libre**, comme OneNote ; montrée en colonne sur le Pi.
+6. **Protection** : le passage d'abord (étape 4), la **section entière ensuite** (étape 6). Le mot de passe d'un
+   passage est **retenu 15 minutes, en mémoire seulement**, jamais sur le disque.
+7. **Objets** : **incorporés par défaut, liés sur demande** ; Sheet et son graphique d'abord, puis Letters, Cardfile,
+   Slides.
+8. **Aucun lien entre Notes et Folio** : « ce sont deux finalités différentes », Notes sert aux post-its. Pas
+   d'« Envoyer au carnet » ni d'« Envoyer vers Notes » ; le second état de l'écran m et l'encadré sur Notes du premier
+   lancement sont abandonnés.
+9. **Emplacement par défaut : `HOME:/documents/folio`** (pas `HOME:/carnets`, la recommandation) ; le dossier public est
+   `PUBLIC:/documents/folio`.
+10. **Équations : après la version complète**, comme objet incorporé.
+
+**Maquettes validées par l'utilisateur le 29/11** (« les maquettes me conviennent »).
 
 ## 13. Étapes proposées
 
@@ -532,7 +543,7 @@ Questions 5 à 10 : pas encore de réponse ; les recommandations sont prises par
 | 1 | **Première version utile** : stockage (dossier, une page par fichier, enregistrement auto, verrou), fenêtre B, carnets, sections, groupes, pages et sous-pages (créer, renommer, glisser), conteneurs, texte riche, styles, listes, indicateurs et Ctrl+1 à 9, URL reconnues et ouvertes dans Jet, couper-copier-coller (texte, riche, URL, image), Ctrl+F | L |
 | 2 | Images, fichiers joints, tableaux, liens `[[ ]]`, recherche Ctrl+E (index), résumé des indicateurs, modèles, couleur et lignes de page, versions, corbeille, export PDF, impression, mode poche | L |
 | 3 | Encre et dessin : stylos, surligneur, gomme, lasso, formes, règle, encre en forme, doigt sur le Pi | L |
-| 4 | Chiffrement d'un passage ; bouton de collage complet (cartes de lien, fichiers en pièces jointes ou images) ; Notes « Envoyer au carnet » | M |
+| 4 | Chiffrement d'un passage ; bouton de collage complet (cartes de lien, fichiers en pièces jointes ou images) | M |
 | 5 | Audio ; impression de fichier (rendu par le Lecteur PDF) ; objets incorporés : plage de Sheet et graphique, puis Letters, Cardfile, Slides ; liés et mis à jour ; import des exports .docx et PDF de OneNote | L |
 | 6 | Import des fichiers `.one` et `.onepkg` de OneNote (CAB et LZX dans ArchiveKit), protection d'une section, rétroliens, équations | M à L |
 
@@ -547,7 +558,7 @@ que l'enregistrement automatique n'écrive que la page changée. ArchiveKit ne s
 existante, et réécrire une section pleine d'images à chaque frappe coûterait trop cher sur la carte du Pi.
 
 ```
-HOME:/carnets/Travail.folio/            le carnet (nom provisoire, question 1 ; Fichiers l'ouvre dans l'app)
+HOME:/documents/folio/Travail.folio/    le carnet (Fichiers l'ouvre dans Folio)
     notebook.xml                         nom, couleur, ordre des sections et des groupes, réglages
     Projets/                             un groupe de sections (un sous-dossier)
         Réunions.section/
