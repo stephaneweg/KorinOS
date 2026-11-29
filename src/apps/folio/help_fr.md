@@ -53,6 +53,12 @@ Le PDF garde le texte (on peut le chercher et le copier) et les liens. Une page 
 coupée entre deux lignes ; « Une longue page pour chaque page » la garde d'un seul tenant. Les passages sécurisés
 sortent toujours masqués.
 
+## Sur le Pi (écran étroit)
+
+La page montre ses conteneurs l'un sous l'autre, sans les déplacer (sur un grand écran, ils retrouvent leur place). ☰
+ouvre les sections et les pages ; il se referme quand vous choisissez une page. « … » au bout du ruban donne les outils
+qui n'y tiennent pas.
+
 ## Les fichiers
 
 Un carnet est un dossier « Nom.folio », dans `HOME:/documents/folio` par défaut. Chaque page s'enregistre seule, une

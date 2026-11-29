@@ -194,6 +194,11 @@ segmenté ; les outils les moins fréquents passent dans « … ». Les conteneu
 560 px), qui se ferme au toucher d'une page. *État 3* : dessin au doigt, l'interrupteur « Doigt : dessine » ; un doigt
 trace, deux doigts font défiler (gt911 les change déjà en molette) ; une bulle l'explique la première fois.
 
+**Codé le 29/11** (`src/apps/folio/main.cpp`, `page.h`) : sous 900 px de large, pas de barre d'état, le tiroir ☰
+(sections 256 et pages, la page rétrécie à côté, refermé au choix d'une page ou au toucher de la page), « … » au bout
+du ruban, les conteneurs montrés en une colonne (leurs places gardées et écrites). Pas encore : le segmenté du ruban,
+le dessin au doigt (étape 3).
+
 ### m. Premier lancement, et Notes
 
 Aucun carnet : une carte au milieu de la page, nom « Mon carnet », emplacement, un bouton principal ; « Ouvrir un

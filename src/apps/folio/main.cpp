@@ -31,6 +31,7 @@ static long g_nav1, g_nav1Head, g_nav1Foot;
 static long g_secHead, g_pageAdd, g_nav2;
 static long g_status;
 static bool g_navShown = true;
+static bool g_pocketOnce;			// (the drawer closed the first time the pocket layout is taken)
 static int g_tab;
 
 // Accueil's tools
@@ -460,6 +461,7 @@ static void select_section (int nb, int sec, int pg = 0)
 }
 
 // ---- pages ----------------------------------------------------------------------------------------------------------
+static void drawer_close ();
 // A new page after the one shown (sub: its subpage), made from template tpl ("": the section's default template, if any).
 static void new_page (bool sub, const std::string &tpl = "", int color = -1, int rules = -1)
 {
@@ -484,6 +486,7 @@ static void new_page (bool sub, const std::string &tpl = "", int color = -1, int
 	g_searching = false;
 	nav2_fill ();
 	show_page_at (at);
+	drawer_close ();
 	if (g_page)
 	{
 		act_enter (g_page->boxes[0]);
@@ -1226,6 +1229,7 @@ template <class S, class P> static void ex_each (int scope, S onSection, P onPag
 {
 	Notebook *nb = cur_nb ();
 	if (!nb) return;
+	struct ColumnOff { bool was; ColumnOff () : was (g_column) { if (was) { column_leave (); g_column = false; } } ~ColumnOff () { g_column = was; } } col;	// (pocket: the pages as they are)
 	Page *keep = g_page;
 	if (scope == EX_PAGE) { if (keep) onPage (0, page_title_text ()); return; }
 	for (int si = 0; si < (int) nb->secs.size (); si++)
@@ -1465,6 +1469,7 @@ static const char MENUS[] =
 	"MAffichage\n" "I100\tVolet des carnets\n";
 
 static void toggle_nav () { g_navShown = !g_navShown; layout_window ((int) ui.w, (int) ui.h); }
+static void drawer_close () { if (g_column && g_navShown) { g_navShown = false; layout_window ((int) ui.w, (int) ui.h); } }	// (pocket)
 
 static void command (long id)
 {
@@ -1539,33 +1544,54 @@ static void command (long id)
 }
 
 // ---- the window --------------------------------------------------------------------------------------------------
-struct Tool { long w; int width, gap; };
+struct Tool { long w; int width, gap; const char *tip; bool hidden; };	// (tip: a button's, its line in « … »; 0: not a button)
 static std::vector<Tool> g_rowTools[3];
+static long g_more[3];					// « … » : the tools that do not fit in the row (the Pi, a narrow window)
 static long tool (int tab, const char *glyph, const char *label, const char *tip, int fl, int width = 0)
 {
 	long b = ui_toolbar_add (g_tools[tab], (long) glyph, (long) label, fl & ~UTB_SEP);
 	if (tip) ui_w_tip (b, (long) TR (tip));
 	int wd = width ? width : label ? 40 + (int) ui_text_width ((long) TR (label), 13, (long) ui.font) : (int) ui_metric (UMT_CTL);
-	g_rowTools[tab].push_back ({ b, wd, fl & UTB_SEP ? 14 : 2 });
+	g_rowTools[tab].push_back ({ b, wd, fl & UTB_SEP ? 14 : 2, tip, false });
 	return b;
 }
 static long tool_widget (int tab, long w, int width, int gap)
 {
 	ui_w_set_parent (w, g_tools[tab]);
-	g_rowTools[tab].push_back ({ w, width, gap });
+	g_rowTools[tab].push_back ({ w, width, gap, 0, false });
 	return w;
 }
 static void place_row (int tab, int y, int h, int w)
 {
-	int x = 8;
+	int x = 8, total = 8, mw = (int) ui_metric (UMT_CTL);
+	for (Tool &t : g_rowTools[tab]) total += t.gap + t.width;
+	int room = total <= w - 8 ? w - 8 : w - 8 - mw - 8;		// (« … » at the end when they do not all fit)
+	bool full = false;
 	for (Tool &t : g_rowTools[tab])
 	{
-		bool fits = x + t.gap + t.width <= w - 8;
+		bool fits = !full && x + t.gap + t.width <= room;
+		if (!fits) full = true;
+		t.hidden = !fits;
 		ui_w_show (t.w, fits);
 		if (!fits) continue;
 		ui_w_move (t.w, x + t.gap, y, t.width, h);
 		x += t.gap + t.width;
 	}
+	ui_w_show (g_more[tab], total > w - 8);
+	if (total > w - 8) ui_w_move (g_more[tab], w - 8 - mw, y, mw, h);
+}
+static void on_widget (long w, long code);
+// « … » : the hidden buttons of the row, in a menu.
+static void more_menu (int tab)
+{
+	std::vector<long> ws;
+	std::string items;
+	for (const Tool &t : g_rowTools[tab])
+		if (t.hidden && t.tip) { items += TR (t.tip); items += '\0'; ws.push_back (t.w); }
+	if (ws.empty ()) return;
+	items += '\0';
+	long k = ui_popup_local ((int) ui.w - 300, RIB1 + RIB2, (long) items.data (), 290);
+	if (k >= 0 && k < (long) ws.size ()) on_widget (ws[(size_t) k], UN_ACTIVATE);
 }
 
 static void build_tools ()
@@ -1613,6 +1639,7 @@ static void build_tools ()
 	// Affichage
 	b_navToggle = tool (2, "\xE2\x96\xA4", "Volet des carnets", "Montrer ou cacher le volet des carnets", UTB_TOGGLE);
 	ui_w_set_value (b_navToggle, 1);
+	for (int i = 0; i < 3; i++) { g_more[i] = ui_toolbar_add (g_tools[i], (long) "\xE2\x80\xA6", 0, 0); ui_w_tip (g_more[i], (long) TR ("Les autres outils")); }
 }
 
 static void layout_window (int w, int h)
@@ -1633,8 +1660,11 @@ static void layout_window (int w, int h)
 		if (i == g_tab) place_row (i, RIB1 + 1 + 6, RIB2 - 12, w);
 		else for (Tool &t : g_rowTools[i]) ui_w_show (t.w, false);
 	}
-	int top = RIB1 + 1 + RIB2, bottom = h - STATUS_H, x = 0;
-	bool nav1 = g_navShown && w >= 900;
+	bool pocket = w < 900;						// (the Pi's 800 x 600, a narrow window: the pocket layout)
+	if (pocket != g_column) { if (!pocket) column_leave (); g_column = pocket; if (pocket && g_navShown && !g_pocketOnce) g_navShown = false; g_pocketOnce = true; }
+	ui_w_show (g_saved, !pocket || w >= 760);
+	int top = RIB1 + 1 + RIB2, bottom = h - (pocket ? 0 : STATUS_H), x = 0;
+	bool nav1 = g_navShown;						// (pocket: the drawer, sections and pages, over a narrowed page)
 	ui_w_show (g_nav1, nav1); ui_w_show (g_nav1Head, nav1); ui_w_show (g_nav1Foot, nav1);
 	if (nav1)
 	{
@@ -1645,8 +1675,8 @@ static void layout_window (int w, int h)
 		ui_fill (NAV1_W - 1, top, 1, bottom - top, jet (J_LIGNE));
 		x = NAV1_W;
 	}
-	bool nav2 = g_navShown || w >= 900;
-	int n2w = w < 900 ? 240 : NAV2_W;
+	bool nav2 = g_navShown || !pocket;
+	int n2w = pocket ? wmin ((int) NAV2_W, wmax (200, w - x - 240)) : NAV2_W;
 	ui_w_show (g_secHead, nav2); ui_w_show (g_pageAdd, nav2); ui_w_show (g_nav2, nav2);
 	if (nav2)
 	{
@@ -1673,7 +1703,8 @@ static void layout_window (int w, int h)
 	ui_w_move (g_pview, x, top, w - x - tsw, bottom - top);
 	g_pvx = x; g_pvy = top;
 	g_vw = w - x - tsw; g_vh = bottom - top;
-	ui_w_move (g_status, 0, bottom, w, STATUS_H);
+	ui_w_show (g_status, !pocket);
+	if (!pocket) ui_w_move (g_status, 0, bottom, w, STATUS_H);
 	ui_view_dirty (g_pview); ui_view_dirty (g_secHead); ui_view_dirty (g_status);
 	ui_w_draw (0);
 	ui_view_flush ();
@@ -1725,6 +1756,7 @@ static void on_widget (long w, long code)
 		page_context ((int) ui_ev_field (&ui, EV_X) - g_pvx, (int) ui_ev_field (&ui, EV_Y) - g_pvy);
 		return;
 	}
+	for (int i = 0; i < 3; i++) if (w == g_more[i] && code == UN_ACTIVATE) { more_menu (i); return; }
 	if (w == g_bSide && code == UN_ACTIVATE) toggle_nav ();
 	else if (w == g_tabs && code == UN_CHANGE) { g_tab = (int) ui_w_get_value (g_tabs); layout_window ((int) ui.w, (int) ui.h); }
 	else if ((w == g_tagScope && code == UN_CHANGE) || (w == g_tagRefresh && code == UN_ACTIVATE)) { tagsum_scan (); tagsum_fill (); }
@@ -1789,6 +1821,7 @@ static void on_widget (long w, long code)
 		if (g_searching) { open_hit ((int) r); return; }
 		if (g_trashShown) { if (r >= 0 && r != g_trashSel) show_trash_entry ((int) r); return; }
 		if (r >= 0 && r != g_pg) show_page_at ((int) r);
+		if (code != UN_CONTEXT && r >= 0) drawer_close ();		// (pocket: the drawer closes)
 		if (code == UN_CONTEXT && r >= 0)
 		{
 			static const char ITEMS[] = "Nouvelle page dessous\0Nouvelle sous-page\0-\0Abaisser en sous-page\0Remonter d'un niveau\0Monter\0Descendre\0-\0Supprimer la page\0";
@@ -1861,6 +1894,7 @@ int main (int argc, char **argv)
 	ss::g_now = sheet_clock;
 	ss::fn_init ();
 	g_onSecure = on_secure;
+	g_onPageTouch = drawer_close;
 	g_onPageLink = open_page_by_title;
 	g_onBanner = on_banner;
 	g_onWikiStart = wiki_choose;

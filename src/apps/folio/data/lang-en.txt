@@ -289,3 +289,4 @@ Sans bordure = No border
 Ombrer les cellules = Shade the cells
 Retirer l'ombrage = Remove the shading
 Choisir le tableau = Select the table
+Les autres outils = More tools

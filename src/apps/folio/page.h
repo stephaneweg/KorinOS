@@ -164,9 +164,30 @@ static void act_enter (Box *b)
 }
 
 // ---- layout ----------------------------------------------------------------------------------------------------------
+// ---- the pocket layout (the Pi, a narrow window): the boxes shown in one column -------------------------------------
+// The page is not changed: each box keeps its own place (Box::hx, hy, hw, hh, written to the page), shown in the order
+// of its place (top to bottom, then left to right), as wide as the view. Moving a box, resizing it: on the PC.
+static bool g_column;
+static void (*g_onPageTouch) ();		// (pocket: a touch on the page closes the drawer)
+enum { COL_X = 40, COL_GAP = 20 };
+static void column_leave ()
+{
+	if (!g_page) return;
+	for (Box *b : g_page->boxes)
+		if (b->inCol) { b->x = b->hx; b->y = b->hy; b->w = b->hw; if (b->kind == BK_IMAGE) b->h = b->hh; b->inCol = false; doc_dirty_all (b == g_act ? g_doc : b->doc); }
+}
+// A box made in the pocket layout: its own place under the others.
+static void column_adopt (Box *b)
+{
+	if (!g_column || !g_page || b->inCol) return;
+	int bottom = 140;
+	for (Box *o : g_page->boxes) if (o != b && !o->title) bottom = wmax (bottom, box_y (o) + box_h (o));
+	b->hx = 56; b->hy = bottom + 24; b->hw = b->kind == BK_TEXT ? 600 : b->w; b->hh = b->h; b->inCol = true;
+}
+
 static void box_place (Box *b)
 {
-	if (b->title) { b->x = TITLE_X; b->y = TITLE_Y; b->w = TITLE_W; }
+	if (b->title) { b->x = g_column ? COL_X : (int) TITLE_X; b->y = TITLE_Y; b->w = g_column ? wmax (g_vw - COL_X - 16, 200) : (int) TITLE_W; }
 }
 // ---- tables in the text (Letters' tables: a run of paragraphs, each in a cell) -------------------------------------
 // A paragraph's left edge in its box (1/64 px): a cell's inside, else the box's.
@@ -287,10 +308,27 @@ static int page_height ()
 	if (g_page) for (Box *b : g_page->boxes) h = wmax (h, b->y + b->h + PAD_B);
 	return h + 240;
 }
+static int title_bottom ();
 static void layout_page ()
 {
 	if (!g_page) return;
-	for (Box *b : g_page->boxes) box_layout (b);
+	if (!g_column) { for (Box *b : g_page->boxes) box_layout (b); return; }
+	std::vector<Box *> order;
+	for (Box *b : g_page->boxes)
+	{
+		if (!b->inCol) { b->hx = b->x; b->hy = b->y; b->hw = b->w; b->hh = b->h; b->inCol = true; }	// (its own place, kept)
+		if (b->title) box_layout (b); else order.push_back (b);
+	}
+	std::stable_sort (order.begin (), order.end (), [] (const Box *a, const Box *b) { return a->hy / 40 != b->hy / 40 ? a->hy < b->hy : a->hx < b->hx; });
+	int cw = wmax (g_vw - COL_X - 16, 200), y = title_bottom () + 40;
+	for (Box *b : order)
+	{
+		b->x = COL_X; b->y = y + (b->kind == BK_SHEET ? 24 : 0);
+		if (b->kind == BK_TEXT) { if (b->w != cw) { b->w = cw; doc_dirty_all (b == g_act ? g_doc : b->doc); } }
+		else if (b->kind == BK_IMAGE) { b->w = wmin (b->hw, cw); b->h = b->hw > 0 ? (int) ((long long) b->hh * b->w / b->hw) : b->hh; }
+		box_layout (b);
+		y = b->y + b->h + COL_GAP + (b->kind == BK_TEXT ? BAR_H + PAD_B : 0);
+	}
 }
 static void clamp_scroll ()
 {
@@ -505,7 +543,7 @@ static void box_frame (Box *b, bool strong)
 	ui_fill (x, y - BAR_H - 1, w, BAR_H + 1, jet (J_CREUX));
 	ui_frame (x, y - BAR_H - 1, w, BAR_H + 2, line);
 	for (int k = -1; k <= 1; k++) ui_fill (x + w / 2 + k * 5 - 1, y - BAR_H / 2 - 2, 2, 2, jet (J_TEXTE3));
-	if (strong)
+	if (strong && !g_column)					// (its width's handle; pocket: none)
 	{
 		int hx = x + w - 4, hy = y + h / 2 - 11;
 		ui_rbox (hx, hy, 8, 22, 3, line, line);
@@ -748,17 +786,17 @@ static void page_paint (long, long w, long h)
 	// the title, its line, the date and time
 	Box *t = g_page->boxes[0];
 	int ly = s_oy + title_bottom ();
-	ui_fill (s_ox + TITLE_X, ly, TITLE_W, 1, jet (J_LIGNE_FORTE));
+	ui_fill (s_ox + t->x, ly, t->w, 1, jet (J_LIGNE_FORTE));
 	if (g_page->created)
 	{
 		time_t tt = (time_t) g_page->created; struct tm tm; gmtime_r (&tt, &tm);
 		char dt[80], hm[16];
 		snprintf (dt, sizeof dt, "%s %d %s %d", TR (DAYS_FR[tm.tm_wday]), tm.tm_mday, TR (MONTHS_FR[tm.tm_mon]), tm.tm_year + 1900);
 		snprintf (hm, sizeof hm, "%02d:%02d", tm.tm_hour, tm.tm_min);
-		int x2 = (int) ui_text ((long) dt, s_ox + TITLE_X, ly + 22, jet (J_TEXTE2), 13, (long) ui.font, 0);
+		int x2 = (int) ui_text ((long) dt, s_ox + t->x, ly + 22, jet (J_TEXTE2), 13, (long) ui.font, 0);
 		ui_text ((long) hm, x2 + 24, ly + 22, jet (J_TEXTE2), 13, (long) ui.font, 0);
 	}
-	if (box_empty (t) && g_act != t) ui_text ((long) TR ("Titre de la page"), s_ox + TITLE_X, s_oy + TITLE_Y + 28, jet (J_TEXTE3), 26, (long) ui.font, 0);
+	if (box_empty (t) && g_act != t) ui_text ((long) TR ("Titre de la page"), s_ox + t->x, s_oy + TITLE_Y + 28, jet (J_TEXTE3), 26, (long) ui.font, 0);
 	for (Box *b : g_page->boxes) draw_box (b);
 	if (g_bannerText) draw_banner ((int) w);
 	// a thin scroll bar
@@ -904,6 +942,7 @@ static Box *box_create (int px, int py)
 	b->w = wclamp (g_vw - b->x - 60, 200, 700);
 	doc_put (b->doc, 0, para_styled (b->doc, ST_NORMAL));
 	g_page->boxes.push_back (b);
+	column_adopt (b);
 	return b;
 }
 
@@ -948,6 +987,7 @@ static long page_mouse (long, long kind, long mx, long my, long info)
 		           : part == HIT_TAG || link ? UC_HAND : UC_TEXT);
 		return 0;
 	}
+	if (kind == 1 && g_onPageTouch) g_onPageTouch ();
 	if (kind == 1 && (buttons & 2) && !(buttons & 1))		// (the right button: as UN_CONTEXT, a passage's, a table's menu)
 	{
 		page_context ((int) mx, (int) my + (g_bannerText ? 48 : 0));
@@ -973,7 +1013,7 @@ static long page_mouse (long, long kind, long mx, long my, long info)
 			act_leave ();
 			g_obj = b;
 			m_bx = b->x; m_by = b->y; m_bw = b->w; m_bh = b->h;
-			m_mode = part == HIT_OBJ ? MM_OBJMOVE : MM_OBJSIZE;
+			m_mode = g_column ? MM_NONE : part == HIT_OBJ ? MM_OBJMOVE : MM_OBJSIZE;
 			if (clicks == 2 && part == HIT_OBJ && b->kind != BK_SHEET) { m_mode = MM_NONE; ui_assoc_open ((long) media_path (b).c_str ()); }	// (opened by its app)
 			ui_view_dirty (g_pview);
 			return 0;
@@ -982,7 +1022,7 @@ static long page_mouse (long, long kind, long mx, long my, long info)
 		if (b && (part == HIT_BAR || part == HIT_RESIZE))
 		{
 			if (b != g_act) act_enter (b);
-			m_mode = part == HIT_BAR ? MM_MOVE : MM_RESIZE; m_bx = b->x; m_by = b->y; m_bw = b->w;
+			if (!g_column) { m_mode = part == HIT_BAR ? MM_MOVE : MM_RESIZE; m_bx = b->x; m_by = b->y; m_bw = b->w; }	// (pocket: on the PC)
 		}
 		else if (b && part == HIT_TAG)
 		{
@@ -1196,6 +1236,7 @@ static Box *obj_add (const unsigned char *b, size_t n, const std::string &name, 
 	}
 	else { o->kind = BK_FILE; o->w = 132; o->h = 112; }
 	g_page->boxes.push_back (o);
+	column_adopt (o);
 	g_obj = o;
 	if (o->y + wmin (o->h, 200) > g_sy + g_vh || o->y < g_sy) g_sy = wmax (0, o->y - 60);	// (shown where it went)
 	page_touch ();
@@ -1244,10 +1285,11 @@ static long page_key (long, long hid, long ch, long mods)
 		case KEY_DELETE: case KEY_BACKSPACE: obj_delete (); return 0;
 		case KEY_ESC: g_obj = 0; break;
 		case KEY_ENTER: if (g_obj->kind != BK_SHEET) ui_assoc_open ((long) media_path (g_obj).c_str ()); break;
-		case KEY_LEFT: g_obj->x = wmax (8, g_obj->x - step); page_touch (); break;
-		case KEY_RIGHT: g_obj->x += step; page_touch (); break;
-		case KEY_UP: g_obj->y = wmax (title_bottom () + 12, g_obj->y - step); page_touch (); break;
-		case KEY_DOWN: g_obj->y += step; page_touch (); break;
+		case KEY_LEFT: case KEY_RIGHT: case KEY_UP: case KEY_DOWN: if (g_column) break;	// (pocket: moved on the PC)
+			if (hid == KEY_LEFT) { g_obj->x = wmax (8, g_obj->x - step); page_touch (); break; }
+			if (hid == KEY_RIGHT) { g_obj->x += step; page_touch (); break; }
+			if (hid == KEY_UP) { g_obj->y = wmax (title_bottom () + 12, g_obj->y - step); page_touch (); break; }
+			g_obj->y += step; page_touch (); break;
 		default: return -1;
 		}
 		ui_view_dirty (g_pview);

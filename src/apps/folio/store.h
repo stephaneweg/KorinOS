@@ -327,7 +327,14 @@ struct Box
 	bool pxTried;			// (read once: 0 pixels after it, a file it cannot read)
 	void *ext;			// a piece of Sheet: its workbook (sheetobj.h), 0 until read
 	long long extMtime;		// ... its file's date when read (changed by Sheet: read again)
+	// the pocket layout (page.h, g_column): the box shown in one column, its own place kept here and written
+	bool inCol;
+	int hx, hy, hw, hh;
 };
+static inline int box_x (const Box *b) { return b->inCol ? b->hx : b->x; }	// (its place on the page, as written)
+static inline int box_y (const Box *b) { return b->inCol ? b->hy : b->y; }
+static inline int box_w (const Box *b) { return b->inCol ? b->hw : b->w; }
+static inline int box_h (const Box *b) { return b->inCol ? b->hh : b->h; }
 static void (*g_extFree) (Box *b);		// (sheetobj.h: a workbook freed)
 // A secured passage (DESIGN-CARNET.md §14): Argon2id of the password and its salt, AES-256-GCM; all in base64. Its
 // place in the text is a field (Letters' FK_APP) whose argument is its id; the page keeps the passages by id.
@@ -392,6 +399,7 @@ static Box *box_new (bool title)
 	b->caret = b->anchor = mkpos (0, 0);
 	b->title = title;
 	b->size = 0; b->px = 0; b->iw = b->ih = 0; b->cache = 0; b->cw = b->ch = 0; b->pxTried = false; b->ext = 0; b->extMtime = 0;
+	b->inCol = false; b->hx = b->hy = b->hw = b->hh = 0;
 	return b;
 }
 static void box_free (Box *b) { if (b->ext && g_extFree) g_extFree (b); doc_clear (b->doc); delete[] b->px; delete[] b->cache; delete b; }
@@ -547,7 +555,7 @@ static std::string page_xml (const Page &pg)
 		const Doc &d = b->doc;
 		if (b->kind == BK_SHEET)
 		{
-			o += " <Embedded kind=\"sheet\""; xattr (o, "id", b->id); xattr (o, "x", b->x); xattr (o, "y", b->y);
+			o += " <Embedded kind=\"sheet\""; xattr (o, "id", b->id); xattr (o, "x", box_x (b)); xattr (o, "y", box_y (b));
 			xattr (o, "src", b->src.c_str ()); xattr (o, "name", b->name.c_str ());
 			o += "/>\n";
 			continue;
@@ -555,8 +563,8 @@ static std::string page_xml (const Page &pg)
 		if (b->kind != BK_TEXT)
 		{
 			o += b->kind == BK_IMAGE ? " <Image" : " <InsertedFile";
-			xattr (o, "id", b->id); xattr (o, "x", b->x); xattr (o, "y", b->y);
-			if (b->kind == BK_IMAGE) { xattr (o, "w", b->w); xattr (o, "h", b->h); }
+			xattr (o, "id", b->id); xattr (o, "x", box_x (b)); xattr (o, "y", box_y (b));
+			if (b->kind == BK_IMAGE) { xattr (o, "w", box_w (b)); xattr (o, "h", box_h (b)); }
 			xattr (o, "src", b->src.c_str ()); xattr (o, "name", b->name.c_str ());
 			char t[24]; snprintf (t, sizeof t, "%lld", b->size); xattr (o, "size", t);
 			o += "/>\n";
@@ -565,7 +573,7 @@ static std::string page_xml (const Page &pg)
 		if (b->title) o += " <Title>\n";
 		else
 		{
-			o += " <Outline"; xattr (o, "id", b->id); xattr (o, "x", b->x); xattr (o, "y", b->y); xattr (o, "w", b->w);
+			o += " <Outline"; xattr (o, "id", b->id); xattr (o, "x", box_x (b)); xattr (o, "y", box_y (b)); xattr (o, "w", box_w (b));
 			o += ">\n";
 		}
 		for (int i = 0; i < d.n; )

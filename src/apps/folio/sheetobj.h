@@ -443,6 +443,7 @@ static Box *sheet_add (const char *data, size_t n, int x, int y)
 	make_dirs (p.substr (0, p.find_last_of ('/')));
 	if (!write_all (p, std::string (data, n))) { box_free (o); return 0; }
 	g_page->boxes.push_back (o);
+	column_adopt (o);
 	g_obj = o;
 	sheet_layout (o);
 	if (o->x + o->w > g_vw - 24) o->x = wmax (24, g_vw - 24 - o->w);	// (inside the page's width when it fits)

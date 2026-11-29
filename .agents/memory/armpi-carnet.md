@@ -70,3 +70,9 @@ montées dans versions.ini.
 **Diagrammes (décision du 29/11)** : objet Diagramme dans Folio (SVG dans le carnet) **et** une nouvelle app de
 bureautique de diagrammes (organigrammes, schémas : boîtes, liens, flèches) ; maquettes du designer d'abord ; après le
 lot 4 de l'étape 2 ; moteur commun aux deux (DESIGN-CARNET.md §12 bis question 11, étape 3 bis).
+**Lot 4 fait (29/11, sur la branche, pas encore dans main ni publié)** : tableaux dans le texte (ceux de Letters ;
+`table_layout`/`draw_table`/`box_hit` dans page.h, `<OE><Table>` dans store.h, export PDF) et mode poche (< 900 px :
+tiroir, « … », colonne avec places gardées dans `Box::hx…`). Pièges : le clic droit sur la vue arrive tantôt en
+UN_CONTEXT, tantôt à la fonction de souris (bouton 2) : les deux appellent `page_context` ; `ui_popup_local` d'un long
+menu se remonte seul. **Essai à 800 × 600 sous QEMU PC** : `-vga none -device VGA,xres=800,yres=600,edid=on` et un
+fichier de variables UEFI neuf (scratchpad/tools/pocket_run.py).
