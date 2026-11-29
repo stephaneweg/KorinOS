@@ -2441,6 +2441,8 @@ static void turn ()
 		{
 			if (g_tick - lastWatch >= 25) { lastWatch = g_tick; ui_view_dirty (g_vWatch); }
 			if (g_vp.ended && g_surfaced) { g_vp.free_surface (); g_surfaced = false; ui_view_dirty (g_vWatch); }
+			// (going on after the end -- Space, the arrows, a figure, not only « Revoir »: the surface back)
+			else if (!g_vp.ended && !g_surfaced) { watch_place (); ui_view_dirty (g_vWatch); }
 		}
 		if (g_vp.ended && !g_vpEnded) { g_vpEnded = true; video_save_pos (); }
 		if (g_tick - g_vpSaveT > 1500) { g_vpSaveT = g_tick; if (!g_vp.paused) video_save_pos (); }

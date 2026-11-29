@@ -21,15 +21,50 @@ hors du selfhost), utilisable par toutes les applications par sa table `kit_fn`.
   MP4 / ISO BMFF (fragmenté compris), RIFF (WAV). Pas de FLAC ni de MP3 nus : ce sont des fichiers
   audio, pour AudioKit (`MK_ARMPI` les retire de `av_demux.c`).
 * **Vidéo** : libvpx 1.15.2 (VP8, VP9 ; NEON), dav1d 1.5.1 (AV1, 8 bits, assembleur AArch64),
-  I420 non compressé. Un seul thread de décodage (dav1d : ses threads factices d'Onyx).
+  I420 non compressé ; FFmpeg pour H.264, H.265 et le reste. Sur le PC, VP8 et VP9 passent aussi
+  par FFmpeg (`av_codec.c` : libvpx n'y a que son C). libvpx et dav1d décodent sur un seul thread
+  (dav1d : ses threads factices d'Onyx) ; **FFmpeg sur plusieurs cœurs** depuis le 28/11/2026 (plus bas).
 * **Conversion** : YUV 4:2:0 → XRGB8888 (`av_yuv_to_rgb` d'Onyx, NEON, octet haut à 0) ; à une
-  autre taille : bilinéaire (16.16) dans le kit.
+  autre taille : bilinéaire (16.16) dans le kit. Sur le PC : libswscale, conversion et mise à
+  l'échelle en une passe, par son assembleur (`av__ff_convert`) ; l'octet haut y vaut 0xFF
+  (Elegant l'ignore : `WS_SF_XRGB8888`).
 * **Son** : **pas de codec audio dans MediaKit** (règle de l'utilisateur). Les paquets de la
   piste audio sont décodés par AudioKit (Opus, Vorbis, MP3, FLAC : `ak_codec_*`, en assembleur),
   le PCM brut est converti dans le kit. Le
   rééchantillonnage d'av (Catmull-Rom, repli des canaux en stéréo) rend du s16 stéréo à la
   fréquence voulue.
-* Pas de FFmpeg (H.264, H.265, AAC : GPL-2, à décider plus tard).
+
+### Plusieurs cœurs et assembleur x86 (28/11/2026)
+
+Une grosse vidéo (un `.mkv` H.264 ou H.265 en 1080p) saccadait : un seul cœur, et sur le PC FFmpeg,
+libvpx, dav1d et la conversion en C seul, sans SIMD.
+
+* **Threads du kit** : `tools/mediakit/mk_thread.c`, un petit pthread sur les threads et les futex
+  du noyau (`SYS_THREAD_CREATE_EX`, `SYS_THREAD_JOIN`, `SYS_FUTEX_*`), sans libposix : create, join,
+  self, setname_np, once, mutex, conditions, et `sysconf(_SC_NPROCESSORS_ONLN)` (`SYS_SYSINFO`). Un
+  thread du kit a une pile de 2 Mio (`VM_MAP`) et le registre de thread de l'appelant (comme
+  `emu_thread` d'EmuKit). FFmpeg est construit avec `--enable-pthreads` ; son décodeur vidéo prend
+  autant de threads que de cœurs, 8 au plus (images en parallèle et tranches), le son un seul.
+* **Assembleur x86 de FFmpeg** (nasm : SSE2 à AVX2), choisi à l'exécution (`cpuid`, `xgetbv` : ce
+  que le processeur a et ce que le noyau sauve), sans AVX-512 ; le C reste en x86-64 de base. Jet
+  garde ses réglages (`FLAVOR=jet` : un seul fil, Tiger Lake fixé).
+* **Recherche dans un Matroska dont les Cues ne sont pas encore lues** (en fin de fichier : la
+  recherche se fait en deux temps) : `mk_seek` rendait 0 ; il rend maintenant le temps du premier
+  paquet atteint.
+
+Mesures sous QEMU q35, 4 cœurs, sans KVM (TCG : seulement le rapport compte), `mediatest`, décodage
+et conversion à la taille de l'image :
+
+| Fichier | Avant | Après |
+|---|---|---|
+| H.264 1920 × 1080, 8 Mbit/s + AAC (`.mkv`) | 4,1 images/s | 61,9 images/s |
+| H.265 1920 × 1080 (`.mkv`) | 4,6 images/s | 34,0 images/s |
+| VP9 1280 × 720 + Opus (`.webm`) | — | 122,2 images/s |
+| H.264 1080p, **un seul cœur** (`--smp 1`) | 4,1 images/s | 16,0 images/s |
+
+Le Pi : le kit se construit avec les mêmes threads (`mk_thread.c`, `--enable-pthreads`), lié sans
+erreur le 28/11/2026, **mais n'a été essayé ni sous QEMU raspi4b ni sur le Pi** : `prebuilt/mediakit.so`
+n'est pas remplacé.
 
 ### Le point de branchement de l'API audio par paquets
 
@@ -165,7 +200,7 @@ vérifié : [src/apps/media/README.md](../src/apps/media/README.md). Il prend Me
 |---|---|
 | `videos.h` : `av_demux_*`, `av_decoder_supported_track` | `mk_open`, `mk_info`, `mk_close` (`probe_video`) |
 | `thumbs.h` : `av_demux_seek`, `av_decoder_*`, `av_yuv_to_rgb` | une poignée à elles : `mk_seek`, `mk_video_next`, `mk_video_convert`, le recadrage reste au programme |
-| `watch.h`, `av_player_*` | la boucle de `mediaplayer` dans un thread (`src/apps/media/watch.h`) : surface attachée, AudioKit, horloge du son |
+| `watch.h`, `av_player_*` | deux threads (`src/apps/media/watch.h`) : un décodeur qui convertit 3 à 8 images d'avance, un lecteur qui tient le son et copie chaque image dans la surface à son heure ; une poignée MediaKit chacun |
 | `decode.h`, `codecs.c`, `midi.h` (MeltySynth) | **AudioKit** : `ak_play` (fichiers, MIDI, FM Song), `ak_dec_*`, rien dans MediaKit |
 | imagekit, `kapi_*` | `image.c` (stb_image), `jpegsave.h`, POSIX, pthread |
 
@@ -176,8 +211,10 @@ avec son codec.
 
 * H.264 / H.265 / AAC (FFmpeg, à décider) ; FLAC, MP3, Vorbis dans les conteneurs vidéo : muets
   jusqu'à l'API par paquets d'AudioKit.
-* Un seul thread de décodage ; `mediaplayer` décode dans sa boucle (une vidéo lourde ralentit
-  l'interface), `media` dans un thread à lui, sans images d'avance.
+* libvpx et dav1d sur un seul thread (le PC : VP8, VP9 par FFmpeg ; AV1 encore en C seul, sur un
+  cœur) ; `mediaplayer` décode dans sa boucle (une vidéo lourde ralentit l'interface) ; `media`
+  décode d'avance (`src/apps/media/watch.h`).
+* Le kit du Pi avec ses threads : à essayer, puis à mettre dans `prebuilt/`.
 * Pas de double tampon dans la surface (déchirure possible pendant qu'Elegant compose).
 * Recherche dans un WebM sans Cues : seulement au début.
 * Sur le PocketTerm : vérifier VP9 480p et AV1 360p à 24-30 images/s, le son (prise jack, HDMI ou

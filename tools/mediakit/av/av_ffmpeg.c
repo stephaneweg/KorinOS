@@ -33,6 +33,7 @@ static void av_unlock(av_lock_t *l) { __atomic_store_n(l, 0, __ATOMIC_RELEASE); 
 #include <libavutil/imgutils.h>
 
 #ifdef MK_ARMPI
+long mk_cpu_count(void);			/* (mk_thread.c) */
 static av_lock_t av__ff_lock = AV_LOCK_INIT;
 static void av__ff_init(void)
 {
@@ -153,7 +154,18 @@ static void *ff_open(const struct av_track *t)
 		f->c->bits_per_coded_sample = t->bits_coded ? t->bits_coded : t->bits;
 	}
 	f->c->bit_rate = t->bit_rate;
+#ifdef MK_ARMPI
+	/* l'image sur plusieurs coeurs (images en parallele, tranches : mk_thread.c) ; au plus 8 (au-dela,
+	 * plus de memoire et de retard que de gain) ; le son sur un seul */
+	if (t->kind == AV_VIDEO) {
+		long n = mk_cpu_count();
+		f->c->thread_count = n > 8 ? 8 : (int) n;
+		f->c->thread_type = FF_THREAD_FRAME | FF_THREAD_SLICE;
+	} else
+		f->c->thread_count = 1;
+#else
 	f->c->thread_count = 1;
+#endif
 	av_lock(&av__ff_lock);
 	av__ff_init();
 	r = avcodec_open2(f->c, codec, NULL);
@@ -378,6 +390,66 @@ static void ff_flush(void *c)
 	}
 	f->next = AV_NOTIME;
 }
+
+#ifdef MK_ARMPI
+/* MediaKit (mk_video_convert) : une image en 4:2:0 8 bits -> XRGB8888 (octet haut ignore par Elegant) a la
+ * taille voulue, en une passe par libswscale (son assembleur : le PC) ; *ctx garde le contexte d'une image
+ * a l'autre (rendu par av__ff_convert_free). -> 0, < 0 : rien fait (le chemin d'av_yuv.c reste) */
+struct ffconv {
+	struct SwsContext *sws;
+	int sw, sh, dw, dh, cs, full;
+};
+
+int av__ff_convert(void **ctx, const struct av_frame *f, uint8_t *dst, int stride, int w, int h)
+{
+	struct ffconv *k = (struct ffconv *) *ctx;
+	if (f->pix != AV_PIX_I420 || w <= 0 || h <= 0)
+		return -1;
+	if (k == NULL) {
+		k = (struct ffconv *) calloc(1, sizeof *k);
+		if (k == NULL)
+			return -1;
+		*ctx = k;
+	}
+	if (k->sws == NULL || k->sw != f->width || k->sh != f->height || k->dw != w || k->dh != h) {
+		sws_freeContext(k->sws);
+		/* (bilineaire : comme le chemin d'av_yuv.c ; FAST_BILINEAR pour reduire : l'image vient presque
+		 * toujours plus grande que la fenetre) */
+		int fl = w < f->width && h < f->height ? SWS_FAST_BILINEAR : SWS_BILINEAR;
+		k->sws = sws_getContext(f->width, f->height, AV_PIX_FMT_YUV420P, w, h, AV_PIX_FMT_BGRA,
+					fl, NULL, NULL, NULL);
+		if (k->sws == NULL)
+			return -1;
+		k->sw = f->width; k->sh = f->height; k->dw = w; k->dh = h; k->cs = -1; k->full = -1;
+	}
+	if (k->cs != f->colorspace || k->full != f->full_range) {
+		int cs = f->colorspace == AV_CS_BT709 ? SWS_CS_ITU709 : f->colorspace == AV_CS_BT2020 ? SWS_CS_BT2020 : SWS_CS_ITU601;
+		sws_setColorspaceDetails(k->sws, sws_getCoefficients(cs), f->full_range ? 1 : 0,
+					 sws_getCoefficients(SWS_CS_DEFAULT), 1, 0, 1 << 16, 1 << 16);
+		k->cs = f->colorspace;
+		k->full = f->full_range;
+	}
+	{
+		const uint8_t *src[4] = { f->plane[0], f->plane[1], f->plane[2], NULL };
+		int ss[4] = { f->stride[0], f->stride[1], f->stride[2], 0 };
+		uint8_t *d[4] = { dst, NULL, NULL, NULL };
+		int ds[4] = { stride, 0, 0, 0 };
+		if (sws_scale(k->sws, src, ss, 0, f->height, d, ds) <= 0)
+			return -1;
+	}
+	return 0;
+}
+
+void av__ff_convert_free(void **ctx)
+{
+	struct ffconv *k = (struct ffconv *) *ctx;
+	if (k == NULL)
+		return;
+	sws_freeContext(k->sws);
+	free(k);
+	*ctx = NULL;
+}
+#endif
 
 /* the entries the lists show (av_codec_list); av_ff_any_codec decodes whatever FFmpeg does */
 #define FF_IMPL(var, codec, kind, name, w, h, fps) \
