@@ -194,6 +194,16 @@ Les niveaux 2 et 3 sont un chantier à part, après le pilote ; ils servent auss
 | 6 | llama.cpp avec `GGML_VULKAN` (`glslc` pour Korin, ou construction croisée) ; Gemma 4 E4B puis 26B-A4B | ZBook |
 | 7 | Colibri, niveau 2 (§ 8) | ZBook |
 
+**Étape 1, la sonde (écrite le 29/11, `src/svc/nvgpu/nvgpu.c`)** : `sudo nvgpu probe` au Terminal (un compte ne fait
+pas lancer un service de `/sys/svc`, E33). En lecture seule : la fonction PCI (identité, BAR, ROM d'extension, MSI,
+lien PCIe, état d'énergie : hors de D0, elle s'arrête sans rien toucher), `PMC_BOOT_0` et la VRAM vue du GPU, WPR2,
+les falcons GSP, SEC2 et PMU, la table des moteurs (PTOP) ; le VBIOS lu par la fenêtre PROM (BAR0 + 0x300000) : ses
+images, la table BIT et ses entrées, et une copie dans `/home/public/nvgpu-vbios.rom` (à envoyer avec le journal :
+l'étape 2 y cherche FWSEC). Si la fenêtre PROM est vide : `sudo nvgpu probe rom` coupe le reflet de la ROM (bit 0 de
+la configuration 0x50, comme nouveau) le temps de la lire, puis le remet. Essayée sous QEMU (pas de NVIDIA :
+« pas de GPU NVIDIA », la carte VGA de QEMU laissée) ; sa ligne dans la table des capacités de vfs (`G_PCI`) est
+dans pc à partir de la version qui la porte.
+
 Les étapes 0 à 3 décident de tout : si GSP démarre et qu'une copie passe, le reste est du travail connu (le même
 chemin que pour l'Intel, plus NVK).
 
