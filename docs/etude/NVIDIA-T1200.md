@@ -297,6 +297,22 @@ UNLOADING_GUEST_DRIVER (réponse en 227 ms, boîte 0x80000000), GSP remis à zé
 **WPR2 levé**, GPU rendu dans l'état de départ. Les étapes 0 à 2 sont faites ; suite : étape 3, mémoire et canaux (une
 copie par le moteur de copie, vérifiée).
 
+**Étape 3, écrite le 29/11 (pas encore essayée sur le ZBook)** : `sudo nvgpu copy` (`copy.h`, avec `rmobj.h` : les
+objets de RM, `mmu.h` : PRAMIN et tables de pages, `chan.h` : le canal ; `gsp.h` coupé en `gsp_boot` /
+`gsp_shutdown`, `nvgpu gsp` inchangé). Après le démarrage de GSP-RM, comme nouveau en client de GSP (`rm/r535`) :
+`FIFO_GET_DEVICE_INFO_TABLE` et `CE_GET_FAULT_METHOD_BUFFER_SIZE` sur le sous-appareil interne, une liste de copie sans
+moteur graphique ; un client, son appareil et son sous-appareil ; `FERMI_VASPACE_A` **externe** puis
+`DMA_SET_PAGE_DIRECTORY` (le chemin de nouveau pour ses propres canaux ; `COPY_SERVER_RESERVED_PDES` ne lui sert que pour
+le contexte doré) ; nos tables GP100 (pages de 4 Ko) en VRAM écrites par PRAMIN (`ptsys` : en mémoire du PC) ;
+l'invalidation du TLB par `0xb830a0..b0` ; le canal `TURING_CHANNEL_GPFIFO_A` (bloc d'instance et USERD en VRAM,
+paramètres de `r535_chan_alloc`), `BIND`, `GPFIFO_SCHEDULE`, le jeton (`(liste << 16) | canal`, comparé à
+`GET_WORK_SUBMIT_TOKEN`), `TURING_DMA_COPY_A` ; la copie A → B (VRAM, au début du tas de nouveau, 16 Mo) → C de 1 Mo,
+sémaphores de la copie et de l'hôte, sonnette `0xbb0090`, C et B (relue par PRAMIN) comparés à A, le débit
+(64 × 1 Mo dans chaque sens, heures du GPU) ; tout libéré dans l'ordre inverse, puis l'arrêt de « gsp ». BAR1 pas faite
+(sa table est à RM). Journal : `/home/public/nvgpu-copy.log`. Banc d'essai : faux RM (chaque paramètre vérifié contre
+r535), fausse VRAM derrière PRAMIN, fausse MMU (format ver2 de NVIDIA), faux hôte et faux moteur de copie qui exécutent
+la GPFIFO ; tailles des structures vérifiées contre les en-têtes de nouveau.
+
 Les étapes 0 à 3 décident de tout : si GSP démarre et qu'une copie passe, le reste est du travail connu (le même
 chemin que pour l'Intel, plus NVK).
 
