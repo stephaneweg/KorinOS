@@ -313,6 +313,17 @@ sémaphores de la copie et de l'hôte, sonnette `0xbb0090`, C et B (relue par PR
 r535), fausse VRAM derrière PRAMIN, fausse MMU (format ver2 de NVIDIA), faux hôte et faux moteur de copie qui exécutent
 la GPFIFO ; tailles des structures vérifiées contre les en-têtes de nouveau.
 
+**Étape 3 RÉUSSIE sur le ZBook (29/11, pc 2026.11.145)** : `sudo nvgpu copy`, 2,6 s en tout. La table des moteurs
+de RM : GR0, CE0 à CE4, NVDEC0, SEC2, NVENC0 ; copie sans graphique sur les listes 8 à 10 : **CE2** choisi (liste 8,
+PBDMA 9). Client, appareil, sous-appareil, `FERMI_VASPACE_A` externe et `DMA_SET_PAGE_DIRECTORY` avec nos tables GP100
+en VRAM (par PRAMIN, sans souci), canal 0 alloué, BIND, SCHEDULE, jeton `0x00080000` (le nôtre = celui de RM), objet
+`TURING_DMA_COPY_A`, sonnette `0xbb0090` (`0xb65000` déjà mis par RM). **La copie A -> B (VRAM) -> C, 1 Mo, est
+identique octet pour octet, B relue par PRAMIN aussi** ; débit mesuré à l'heure du GPU : **12,1 Go/s vers la VRAM,
+12,8 Go/s depuis** (PCIe 4 x8 : ~15,75 Go/s en théorie). Pas de contexte graphique doré, pas de faute, tout libéré, GSP
+arrêté, WPR2 levé. Les étapes 0 à 3 sont faites : le GPU exécute ce que Korin lui donne. Suite : étape 4, le service
+`nvgpu` (GSP-RM démarré une fois, objets et canaux à la demande) et le calcul (canal GR avec contexte doré, objet
+`TURING_COMPUTE_A`), puis `nvkmd_korin` branché dessus (étape 5).
+
 Les étapes 0 à 3 décident de tout : si GSP démarre et qu'une copie passe, le reste est du travail connu (le même
 chemin que pour l'Intel, plus NVK).
 
