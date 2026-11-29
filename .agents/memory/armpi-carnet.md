@@ -1,6 +1,6 @@
 ---
 name: armpi-carnet
-description: Carnet de notes classe OneNote (nom proposé Binder) : étude et maquettes du 29/11, en attente de validation ; demandes de l'utilisateur (presse-papiers complet, chiffrement d'un passage, morceaux de documents)
+description: Folio, carnet de notes classe OneNote : étude et maquettes du 29/11, nom et choix tranchés, maquettes à valider ; demandes de l'utilisateur (presse-papiers complet, chiffrement d'un passage, morceaux de documents)
 metadata:
   type: project
 ---
@@ -22,10 +22,10 @@ https://claude.ai/artifact/MJTXVQNPANVdhUxQsyH3m8. **Rien n'est validé, rien n'
 - **Morceaux de documents** sur la page (plage de Sheet calculée, diapositive, passage de Letters…) : « un conteneur de
   bouts de documents, un patchwork de données ». Proposé : incorporés par défaut, liés sur demande.
 
-**Questions ouvertes** (§12 de l'étude, avec recommandations) : nom (Binder recommandé, sinon Folio, Notebook),
-navigation B (deux colonnes à gauche) ou A (onglets en haut), page sombre en Onyx Noir, surface libre, import OneNote
-(.docx/PDF en v2, `.one` seulement s'il y a de vrais carnets), protection de section, Notes « Envoyer au carnet »,
-`HOME:/carnets`, équations plus tard.
+**Décisions de l'utilisateur (29/11, §12 bis)** : nom **Folio** (folio.app, .folio, x-folio ; pas Binder, la
+recommandation) ; navigation **B** (deux colonnes à gauche) ; page **sombre en Onyx Noir** (suit le thème) ; import de
+OneNote **prévu pour la compatibilité** sans carnet à reprendre (exports .docx/PDF étape 5, `.one`/`.onepkg` étape 6).
+Questions 5 à 10 sans réponse : recommandations par défaut. Validation des maquettes elles-mêmes : pas encore dite.
 
 **Écarts trouvés par le designer** : `FRAME_CAP_W` = 102 px + 5 de marge (pas 96) ; barre de menus de 30 px ; fenêtre
 agrandie 1920 × 1050 (plus de panel en vue normale depuis le 23/11). Sheet, Slides et Letters ne copient que du texte

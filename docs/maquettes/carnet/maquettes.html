@@ -388,7 +388,7 @@ const PAGES = [
 ];
 
 // ---------- la barre de menus d'Elegant (menubar.c : 30 px à la grande échelle, texte 14) ----------
-const APP = 'Binder';
+const APP = 'Folio';
 const MENUS = ['Fichier', 'Édition', 'Affichage', 'Insertion', 'Format', 'Indicateurs', 'Dessin', 'Page', 'Fenêtre', 'Aide'];
 function MENUBAR(W, o = {}) {
   const h = o.poche ? 36 : 30;
@@ -1029,12 +1029,12 @@ S('g', 'g. Nouveau carnet', [SW, SH], ['Nom, couleur, emplacement'], st => {
   b += RADIO(20, 314, false, 'Autre dossier');
   b += FIELD(44, 338, dw - 44 - 20 - 116, '/media/usb0/Carnets', { ph: true });
   b += BTN(dw - 20 - 108, 338, 108, 'Choisir…');
-  b += A(20, 388, dw - 40, 116, 'background:var(--sunken);border-radius:8px', A(12, 12, 16, 16, '', G('info', 16, 'text2')) + `<div class="flow" style="left:38px;top:10px;width:${dw - 100}px;font-size:13px;line-height:19px;color:var(--text1)">Le carnet est un dossier, « Chantier Quai Perrache.binder ». Fichiers le montre comme un seul document : un double-clic l'ouvre ici. Ne le modifiez pas à la main. Pour le déplacer plus tard : Fichier › Déplacer le carnet.</div>`);
+  b += A(20, 388, dw - 40, 116, 'background:var(--sunken);border-radius:8px', A(12, 12, 16, 16, '', G('info', 16, 'text2')) + `<div class="flow" style="left:38px;top:10px;width:${dw - 100}px;font-size:13px;line-height:19px;color:var(--text1)">Le carnet est un dossier, « Chantier Quai Perrache.folio ». Fichiers le montre comme un seul document : un double-clic l'ouvre ici. Ne le modifiez pas à la main. Pour le déplacer plus tard : Fichier › Déplacer le carnet.</div>`);
   b += A(20, 514, dw - 40, 22, '', T(0, 0, 'Sur une clé USB, gardez le carnet fermé avant de la retirer.', { size: 12, c: 'text3', h: 22, w: dw - 40 }));
   const btns = BTN(20, dh - 48, 220, 'Ouvrir un carnet existant…', { ghost: true, c: 'x-accent-text' }) + BTN(dw - 20 - 160 - 8 - 104, dh - 48, 104, 'Annuler') + BTN(dw - 20 - 160, dh - 48, 160, 'Créer le carnet', { primary: true });
   const over = DIALOG(dx, dy, dw, dh, 'Nouveau carnet', b, btns);
   return DESK({ page: PAGE_R12({}), over });
-}, ['Fichier › Nouveau carnet. Nom (le nom du dossier), couleur, emplacement : le dossier personnel par défaut, le dossier public, ou un autre dossier (clé USB, partage /net…) choisi par <code>ui_folder_choose</code>. L\'utilisateur ne voit jamais l\'intérieur du dossier ; Fichiers montre « .binder » comme un document. Dialogue <code>WF_MODAL</code> de 620 × 600, bouton principal en bas à droite.']);
+}, ['Fichier › Nouveau carnet. Nom (le nom du dossier), couleur, emplacement : le dossier personnel par défaut, le dossier public, ou un autre dossier (clé USB, partage /net…) choisi par <code>ui_folder_choose</code>. L\'utilisateur ne voit jamais l\'intérieur du dossier ; Fichiers montre « .folio » comme un document. Dialogue <code>WF_MODAL</code> de 620 × 600, bouton principal en bas à droite.']);
 
 // h. modèles
 function THUMB(kind) {
@@ -1073,7 +1073,7 @@ S('h', 'h. Modèles de page', [SW, SH], ['Galerie'], st => {
   b += CHK(240, oy + 78, false, 'Modèle par défaut des nouvelles pages de « Maison Lemaire »', { size: 13, w: 600 });
   const btns = BTN(20, dh - 48, 280, 'Enregistrer la page comme modèle…', { ghost: true, c: 'x-accent-text', size: 13 }) + BTN(dw - 20 - 150 - 8 - 104, dh - 48, 104, 'Annuler') + BTN(dw - 20 - 150, dh - 48, 150, 'Créer la page', { primary: true });
   return DESK({ tab: 'Insertion', rib: { templ: true }, page: PAGE_R12({}), over: DIALOG(dx, dy, dw, dh, 'Nouvelle page à partir d\'un modèle', b, btns) });
-}, ['Insertion › Modèles de page (ou la flèche de « Ajouter une page »). Catégories à gauche, aperçus dessinés par l\'app avec les couleurs du thème, couleur de page et lignes de règle en bas. Le choix peut devenir le modèle par défaut d\'une section (le compte rendu de chantier, ici). Un modèle est une page gardée dans <code>HOME:/binder/templates</code>.']);
+}, ['Insertion › Modèles de page (ou la flèche de « Ajouter une page »). Catégories à gauche, aperçus dessinés par l\'app avec les couleurs du thème, couleur de page et lignes de règle en bas. Le choix peut devenir le modèle par défaut d\'une section (le compte rendu de chantier, ici). Un modèle est une page gardée dans <code>HOME:/folio/templates</code>.']);
 
 // i. menus contextuels
 S('i', 'i. Menus d\'une section et d\'une page', [SW, SH], ['Section', 'Page', 'Glisser une page'], st => {
@@ -1277,7 +1277,7 @@ S('n', 'n. Exporter et imprimer', [SW, SH], ['Exporter'], st => {
   b += RADIO(20, 134, false, 'Le carnet « Atelier Ferrand » (86 pages)', { w: 520 });
   b += T(20, 172, 'Format', { size: 13, c: 'text2', h: 20 });
   b += DD(20, 194, 300, 'PDF (.pdf)');
-  b += T(332, 194, 'Aussi : Markdown, paquet Binder (.zip)', { size: 12, c: 'text3', h: 32, w: 290 });
+  b += T(332, 194, 'Aussi : Markdown, paquet Folio (.zip)', { size: 12, c: 'text3', h: 32, w: 290 });
   b += CHK(20, 244, true, 'Couper en feuilles A4 (sinon, une longue page par page)', { size: 14, w: 580 });
   b += CHK(20, 274, true, 'Inclure les sous-pages', { size: 14, w: 580 });
   b += CHK(20, 304, false, 'Garder la couleur de page', { size: 14, w: 580 });
@@ -1288,7 +1288,7 @@ S('n', 'n. Exporter et imprimer', [SW, SH], ['Exporter'], st => {
   b += BTN(dw - 20 - 108, 458, 108, 'Choisir…');
   const btns = BTN(20, dh - 48, 140, 'Imprimer…', { ghost: true, g: 'print', c: 'x-accent-text', gc: 'x-accent-text' }) + BTN(dw - 20 - 130 - 8 - 104, dh - 48, 104, 'Annuler') + BTN(dw - 20 - 130, dh - 48, 130, 'Exporter', { primary: true });
   return DESK({ page: PAGE_R12({}), over: DIALOG(dx, dy, dw, dh, 'Exporter', b, btns) });
-}, ['Fichier › Exporter (Ctrl+Maj+E) : la page, la section ou le carnet ; PDF par <code>pdfwrite.h</code> de Letters (le texte reste du texte), Markdown et images (pour Obsidian, ou un autre outil), ou un paquet Binder. Imprimer passe par PrinterKit et le même dessin (<code>pdfprint.h</code>). Les passages chiffrés sortent masqués.']);
+}, ['Fichier › Exporter (Ctrl+Maj+E) : la page, la section ou le carnet ; PDF par <code>pdfwrite.h</code> de Letters (le texte reste du texte), Markdown et images (pour Obsidian, ou un autre outil), ou un paquet Folio. Imprimer passe par PrinterKit et le même dessin (<code>pdfprint.h</code>). Les passages chiffrés sortent masqués.']);
 
 // o. couper, copier, coller
 function PASTECHIP(x, y, open) { return A(x, y, 46, 28, `background:var(--raised);border:1px solid var(--line-strong);border-radius:6px;z-index:15;${open ? 'box-shadow:0 0 0 2px var(--accent-light)' : ''}`, A(6, 5, 16, 16, '', G('paste', 16, 'text2')) + A(26, 7, 12, 12, '', G('down', 12, 'text3')), 'hit'); }
@@ -1353,7 +1353,7 @@ S('p', 'p. Chiffrer un passage', [SW, SH], ['Choisir un mot, « Sécuriser »', 
     b += T(20, 104, 'Mot de passe', { size: 13, c: 'text2', h: 20 }) + FIELD(20, 126, dw - 40, '●●●●●●●●●●●', { focus: true });
     b += T(20, 168, 'Encore une fois', { size: 13, c: 'text2', h: 20 }) + FIELD(20, 190, dw - 40, '●●●●●●●●●●●');
     b += T(20, 232, 'Indice (facultatif, visible de tous)', { size: 13, c: 'text2', h: 20 }) + FIELD(20, 254, dw - 40, 'la date de la signature', {});
-    b += A(20, 300, dw - 40, 92, 'background:var(--sunken);border-radius:8px', A(12, 12, 16, 16, '', G('warn', 16, 'warning')) + `<div class="flow" style="left:38px;top:9px;width:${dw - 100}px;font-size:13px;line-height:19px">Sans ce mot de passe, personne ne pourra relire ce texte, pas même Binder. Le texte protégé n'est ni cherché, ni exporté, ni imprimé en clair.</div>`);
+    b += A(20, 300, dw - 40, 92, 'background:var(--sunken);border-radius:8px', A(12, 12, 16, 16, '', G('warn', 16, 'warning')) + `<div class="flow" style="left:38px;top:9px;width:${dw - 100}px;font-size:13px;line-height:19px">Sans ce mot de passe, personne ne pourra relire ce texte, pas même Folio. Le texte protégé n'est ni cherché, ni exporté, ni imprimé en clair.</div>`);
     const btns = BTN(dw - 20 - 130 - 8 - 104, dh - 48, 104, 'Annuler') + BTN(dw - 20 - 130, dh - 48, 130, 'Sécuriser', { primary: true });
     return DESK(Object.assign({}, base, { rib: { lock: true }, page: PAGE_CODES({ select: 'w' }), over: DIALOG(dx, dy, dw, dh, 'Sécuriser le texte choisi', b, btns) }));
   }

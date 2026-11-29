@@ -3,8 +3,8 @@
 Étude du 29/11/2026, pour la ligne **Carnet de notes** de `docs/BUREAUTIQUE.md` (« À venir », demandé le 19/11) :
 un carnet de la classe de **OneNote d'Office** (version bureau), natif pour Korin (C++ sur l'UIKit de l'OS), Pi et PC.
 Elle suit la forme de `docs/DESIGN-CAO.md` (§1 à §14). **Rien n'est écrit, rien n'est validé** : l'utilisateur valide
-les maquettes avant le code. Le nom de l'app reste à choisir (question 1) ; les maquettes disent **Binder**, la
-recommandation.
+les maquettes avant le code. **Réponses de l'utilisateur du 29/11 au §12** : nom **Folio**, navigation **B**, page **sombre** en Onyx Noir, import
+de OneNote **prévu pour la compatibilité** (détail au §12 bis). La validation des maquettes elles-mêmes reste à venir.
 
 Le 29/11, trois exigences de l'utilisateur ont été ajoutées en cours d'étude : **couper, copier, coller partout**
 (écran o), **chiffrer un passage** (écran p), **des morceaux de documents de la suite sur la page** (écran q). Le stockage, le moteur, le chiffrement et le format des objets incorporés sont dans la partie technique (§14).
@@ -74,7 +74,7 @@ viendront de `tools/icons`.
 | Objets d'autres apps | Feuille Excel incorporée (aperçu, ouverture dans Excel), impression de fichier | Notion : blocs et incorporations web | **Morceaux de la suite** : plage de Sheet calculée sur place, graphique, diapositive, passage de Letters, fiche de Cardfile (écran q) | La suite est à nous : on peut aller plus loin que l'aperçu figé de OneNote |
 | Protection | **Section entière** par mot de passe | Evernote : chiffrer un **texte choisi** ; Apple Notes : une note | **Un passage** (Evernote), la section entière plus tard (question 6) | Un code d'alarme ne doit pas fermer toute une section |
 | Thème sombre | Page sombre en option | Apple Notes, Evernote : la page suit | **La page suit le thème** ; couleurs du document en deux valeurs ; « Thème de la page » pour forcer le papier clair | Une page blanche dans Onyx Noir éblouit ; Letters, lui, imite le papier |
-| Stockage | `.one` par section dans OneDrive | Obsidian : dossiers Markdown ; Apple Notes, Evernote : base fermée | **Un dossier par carnet** (`Nom.binder`), une page par fichier, format documenté | Lisible sans l'app, sauvegardable avec une copie |
+| Stockage | `.one` par section dans OneDrive | Obsidian : dossiers Markdown ; Apple Notes, Evernote : base fermée | **Un dossier par carnet** (`Nom.folio`), une page par fichier, format documenté | Lisible sans l'app, sauvegardable avec une copie |
 | Versions, corbeille | Versions de page, corbeille 60 jours | Notion : historique ; Obsidian : greffon | **Comme OneNote** (écran k) | Sans bouton Enregistrer, il faut pouvoir revenir |
 
 **Ce qu'on refuse, et pourquoi.** Le ruban complet de OneNote (six onglets, des centaines de commandes : la moitié
@@ -86,7 +86,7 @@ ligne dans la v1 (le dossier peut vivre sur un partage `/net`, avec un seul écr
 
 | Zone | 1920 × 1080 (ZBook) | 800 × 600 (Pi, mode poche) |
 |---|---|---|
-| Barre de menus d'Elegant | 30 px : Korin OS, **Binder**, Fichier, Édition, Affichage, Insertion, Format, Indicateurs, Dessin, Page, Fenêtre, Aide | 36 px : ◆, Binder, Fichier, Édition, Insertion, Page, Aide ; compteur, Wi-Fi, heure |
+| Barre de menus d'Elegant | 30 px : Korin OS, **Folio**, Fichier, Édition, Affichage, Insertion, Format, Indicateurs, Dessin, Page, Fenêtre, Aide | 36 px : ◆, Folio, Fichier, Édition, Insertion, Page, Aide ; compteur, Wi-Fi, heure |
 | Ruban, rangée 1 | 40 px : volet (32), retour et avance (32), recherche 420 px avec la portée, **onglets** Accueil, Insertion, Dessin, Historique, Affichage (texte 14, trait accent de 3 px sous l'onglet choisi), « Enregistré » ; **112 px libres** à droite | 44 px : ☰, retour, chemin « section › page », recherche, annuler (contrôles 36) ; 112 px libres |
 | Ruban, rangée 2 | 44 px : les outils de l'onglet, contrôles de 32, glyphes 20 | 44 px : segmenté Accueil / Insertion / Dessin (276 px) puis 7 outils de 36 |
 | Volet des carnets | 256 px, SUNKEN : arbre des carnets, groupes, sections (lignes de 30), corbeille ; pied 48 px « Section » et « Notes rapides » | tiroir (☰) de 560 px : sections 240 + pages 320, lignes de 36 |
@@ -157,7 +157,7 @@ cocher dans le volet coche dans la page. « Créer une page de résumé » est l
 
 Dialogue de 620 × 600 : nom, couleur (12 pastilles), emplacement (mon dossier `HOME:/carnets`, le dossier public
 `PUBLIC:/carnets`, un autre dossier par `ui_folder_choose`), une phrase qui dit qu'un carnet est un dossier
-« Nom.binder » montré comme un document. « Ouvrir un carnet existant… » en bas à gauche.
+« Nom.folio » montré comme un document. « Ouvrir un carnet existant… » en bas à gauche.
 
 ### h. Modèles de page
 
@@ -201,14 +201,14 @@ Aucun carnet : une carte au milieu de la page, nom « Mon carnet », emplacement
 carnet existant », « Importer depuis OneNote » (selon la question 5) ; une phrase sur Notes. Le carnet créé a une
 section « Notes rapides » et une page « Pour commencer ». *État 2* : dans **Notes** (l'app existante, `src/apps/notes`),
 « Envoyer au carnet » (Ctrl+Maj+B) met la note dans une section choisie ; par défaut la note quitte Notes, une case la
-garde. **Partage des rôles** : Notes reste le pense-bête du bureau (épinglé par l'applet *stickies*) ; Binder garde
+garde. **Partage des rôles** : Notes reste le pense-bête du bureau (épinglé par l'applet *stickies*) ; Folio garde
 ce qui se classe. Rien n'épingle de page sur le bureau ; une page peut seulement être « envoyée vers Notes »
 (Page › Envoyer vers Notes, en texte simple) si l'utilisateur le veut (question 8).
 
 ### n. Exporter et imprimer
 
 Dialogue de 640 × 600 : la page, la section ou le carnet ; PDF (le texte reste du texte, `pdfwrite.h` de Letters),
-Markdown et images (pour un autre outil), paquet Binder (`.zip`, pour donner un carnet) ; feuilles A4 ou longue page,
+Markdown et images (pour un autre outil), paquet Folio (`.zip`, pour donner un carnet) ; feuilles A4 ou longue page,
 sous-pages, couleur de page, fichiers joints ; les passages chiffrés **sortent masqués**. « Imprimer… » passe par
 PrinterKit (`pdfprint.h`, même dessin).
 
@@ -224,14 +224,14 @@ Ce que fait **Ctrl+V** selon le presse-papiers (formats de `clipd`) :
 | `rtf` (Letters) | texte riche | prendre le style ; texte seul |
 | `image` | **un objet image** | — (« Enregistrer l'image… » au clic droit) |
 | `files` (copiés dans Fichiers) | **des pièces jointes**, copiées dans le carnet | images sur la page (si ce sont des images) ; impression de fichier (PDF) ; liens vers les fichiers, sans copie |
-| `x-binder` (copié dans Binder) | les morceaux tels quels : conteneurs, encre, tableaux, objets, en gardant leurs places relatives | texte seul |
+| `x-folio` (copié dans Folio) | les morceaux tels quels : conteneurs, encre, tableaux, objets, en gardant leurs places relatives | texte seul |
 | `x-sheet` (une plage de Sheet, à définir) | **un tableau calculé** (formules) | lié au fichier ; tableau de valeurs ; image ; texte |
 | `x-slides`, `x-letters`, `x-cardfile` (à définir) | une diapositive, un passage, une fiche, incorporés | image ; texte |
 
 Dans le vide de la page, Ctrl+V crée un conteneur au point du dernier clic. **Ctrl+X / Ctrl+C** copient ce qui est
-choisi en plusieurs formats à la fois (`x-binder`, `html`, `rtf`, `text`, et `image` pour de l'encre ou un objet),
+choisi en plusieurs formats à la fois (`x-folio`, `html`, `rtf`, `text`, et `image` pour de l'encre ou un objet),
 pour que Letters, Jet, l'Éditeur ou Paint reçoivent chacun le meilleur. Un passage chiffré se copie **chiffré** dans
-`x-binder` et masqué (« •••• ») dans les autres formats. Le **bouton de collage** (46 × 28, sous ce qui vient
+`x-folio` et masqué (« •••• ») dans les autres formats. Le **bouton de collage** (46 × 28, sous ce qui vient
 d'arriver) reste jusqu'à la frappe suivante ; Ctrl seul l'ouvre au clavier (comme Office). La forme choisie devient
 celle par défaut pour ce format jusqu'à la fin de la session. **Ctrl+Maj+V** : texte seul ; **Ctrl+Alt+V** : « Coller
 spécial… », la liste des formats présents.
@@ -291,12 +291,12 @@ propose de le retrouver. **Recommandation : incorporer par défaut**, lier sur d
 
 ## 6. Le stockage, en bref
 
-Un carnet est un dossier **`Nom.binder`** (dans `HOME:/carnets` par défaut). Le détail est au §14 : `notebook.xml` (nom, couleur, ordre), un sous-dossier par section (`section.xml` : nom, couleur, ordre des
+Un carnet est un dossier **`Nom.folio`** (dans `HOME:/carnets` par défaut). Le détail est au §14 : `notebook.xml` (nom, couleur, ordre), un sous-dossier par section (`section.xml` : nom, couleur, ordre des
 pages), **un fichier par page** (seule la page touchée s'écrit), `media/` (images, fichiers joints, audio),
 `versions/`, `trash/`. Noms de fichiers par identifiant, pas par titre (FAT32, exFAT, pas de liens symboliques).
 Écriture dans un fichier à côté puis `rename`. Un fichier verrou dit qu'une fenêtre écrit ; un second écrivain
-(un autre PC sur le même partage) ouvre le carnet en lecture seule, avec un bandeau. Fichiers montre `.binder` comme
-un document (double-clic : Binder) ; « Montrer dans Fichiers » montre le dossier qui le contient.
+(un autre PC sur le même partage) ouvre le carnet en lecture seule, avec un bandeau. Fichiers montre `.folio` comme
+un document (double-clic : Folio) ; « Montrer dans Fichiers » montre le dossier qui le contient.
 
 ## 7. Le tactile et le Pi
 
@@ -399,10 +399,10 @@ anticrénelée), `ui_font_get` (italique, gras, Serif, Mono), `ui_metric` (`UMT_
 **Manques, du plus bloquant au plus petit** (nouvelles fonctions en fin de `uikit.abi`) :
 
 1. **Un moteur de texte riche partagé.** UIKit n'a pas de texte riche (`richtextbox` n'existe pas) ; Letters a le
-   sien dans l'app (`layout.h`, `edit.h`, `font.h`, `view.h` sur une `ui_view`). Binder en a besoin, paragraphe par
+   sien dans l'app (`layout.h`, `edit.h`, `font.h`, `view.h` sur une `ui_view`). Folio en a besoin, paragraphe par
    paragraphe, dans plusieurs conteneurs, avec listes, indicateurs, liens, blocs masqués et objets au fil du texte.
    **Proposé : sortir le moteur de Letters dans une bibliothèque commune** (C++, statique d'abord), que Letters et
-   Binder partagent ; un kit plus tard si une troisième app le veut.
+   Folio partagent ; un kit plus tard si une troisième app le veut.
 2. **Des listes réordonnables.** `UL_DRAG` sort le texte d'une ligne vers une autre fenêtre ; il n'y a ni ligne
    d'insertion, ni niveau par décalage, ni dépôt sur une ligne. Proposé : `UL_REORDER` (ligne d'insertion, niveau 0
    ou 1 selon le décalage horizontal, dépôt « dans » une ligne) qui rend `UN_MOVE` (source, cible, niveau) ;
@@ -421,8 +421,8 @@ anticrénelée), `ui_font_get` (italique, gras, Serif, Mono), `ui_metric` (`UMT_
    pas de ligne d'insertion quand on glisse un fichier de Fichiers sur la page. Proposé : `WEV_DRAG_OVER` (entrée,
    mouvement, sortie ; x, y, genre). `WS_DRAG_MAX` (464 octets) suffit pour des chemins, pas pour un texte riche :
    des types `UDT_URL` et `UDT_CLIP` (« les données sont dans clipd, copie n ») le contourneraient.
-7. **Le presse-papiers.** Un format **`html`** (que Jet donne et que Binder lit) et l'URL de la source ; des formats
-   de la suite à définir (`x-sheet` avec formules, `x-slides`, `x-letters`, `x-cardfile`, `x-binder`) ; et une copie
+7. **Le presse-papiers.** Un format **`html`** (que Jet donne et que Folio lit) et l'URL de la source ; des formats
+   de la suite à définir (`x-sheet` avec formules, `x-slides`, `x-letters`, `x-cardfile`, `x-folio`) ; et une copie
    **sensible** : `clipd` garde les dix dernières copies, or « copier le texte en clair » ne doit ni entrer dans
    l'historique ni durer : proposé `ui_clip_put` avec un drapeau « sensible, 30 s ».
 8. **Le toucher.** gt911 change le doigt en souris : l'app ne sait pas si un appui vient du doigt ou de la souris.
@@ -433,7 +433,7 @@ anticrénelée), `ui_font_get` (italique, gras, Serif, Mono), `ui_metric` (`UMT_
 10. **Un bandeau** (`ui_notice`, manque 9 de la CAO) : versions, corbeille, objet lié changé, carnet en lecture
     seule ; et l'**infobulle riche** (nom et touche).
 11. **Ouvrir une URL** : `ui_assoc_open` ouvre des fichiers ; il faut `ui_open_url` (Jet, ou le navigateur réglé).
-12. **Le dossier-document** : Fichiers, `ui_file_open` et `fileassoc.ini` doivent traiter un dossier `*.binder` comme
+12. **Le dossier-document** : Fichiers, `ui_file_open` et `fileassoc.ini` doivent traiter un dossier `*.folio` comme
     un fichier (comme les paquets `.app`).
 13. **Un tiroir** (`UPN_DRAWER`, manque 11 de la CAO) pour le Pi.
 
@@ -443,12 +443,12 @@ des modèles.
 
 **Hors d'UIKit, mais demandé par l'app :**
 
-* **Objets incorporés** : le calcul de Sheet (formules, formats, graphiques) doit être appelable par Binder, donc sorti
+* **Objets incorporés** : le calcul de Sheet (formules, formats, graphiques) doit être appelable par Folio, donc sorti
   de l'app dans une bibliothèque commune ; de même le dessin d'une diapositive de Slides et le modèle de Cardfile
   (`model.h`, déjà partagé avec Letters). « Ouvrir dans Sheet » demande une ligne de commande (`sheet --range`), un
   retour (fichier surveillé, ou un message sur le bus) et un moyen de savoir qu'un fichier lié a changé (date et
   empreinte : il n'y a pas d'avis de changement dans le VFS).
-* **Impression de fichier** : MuPDF est en **AGPL** et ne vit que dans le Lecteur PDF. Binder ne s'y lie pas : il
+* **Impression de fichier** : MuPDF est en **AGPL** et ne vit que dans le Lecteur PDF. Folio ne s'y lie pas : il
   demande au Lecteur de rendre les pages en PNG (ligne de commande à ajouter, `pdf --render`), dans son process.
 * **Audio** : capture par AudioKit ; encodage par `ak_enc_*` d'AudioKit (WAV, MP3, Opus), comme l'Enregistreur.
 * **Chiffrement** : `libcrypto` d'OpenSSL est déjà dans Korin (chiffrement authentifié et dérivation lente d'un mot de
@@ -457,7 +457,7 @@ des modèles.
 
 ## 11. Les risques
 
-* **Le moteur de texte.** C'est l'essentiel du travail ; si on le réécrit au lieu de partager celui de Letters, Binder
+* **Le moteur de texte.** C'est l'essentiel du travail ; si on le réécrit au lieu de partager celui de Letters, Folio
   coûte deux fois plus et les deux apps divergent.
 * **La surface libre sur un petit écran.** Des conteneurs posés côte à côte ne tiennent pas dans 800 px : on les
   montre en colonne sur le Pi. La règle de mise en colonne (ordre de lecture) doit rester prévisible.
@@ -470,7 +470,7 @@ des modèles.
   ne doit jamais toucher le disque. Un mot de passe perdu ne se
   retrouve pas : l'aide le dit.
 * **Les objets incorporés.** Ils demandent que Sheet, Slides et Cardfile exposent leur calcul et leur dessin ; c'est un
-  chantier de la suite autant que de Binder. On commence par Sheet (plage et graphique), le plus utile.
+  chantier de la suite autant que de Folio. On commence par Sheet (plage et graphique), le plus utile.
 * **Deux écrivains sur un même carnet** (partage `/net`, clé USB passée d'un PC à l'autre) : verrou et lecture seule en
   v1 ; pas de fusion automatique.
 * **L'import de OneNote** (question 5) : le format `.one` est documenté ([MS-ONESTORE]) mais long à lire ; mal fait,
@@ -501,7 +501,7 @@ des modèles.
 7. **Les objets incorporés : incorporés par défaut, liés sur demande ?** *Recommandation : oui.* Et dans quel ordre ?
    *Recommandation : plage de Sheet et graphique d'abord, puis passage de Letters, fiche de Cardfile, diapositive de
    Slides.*
-8. **Notes et Binder.** « Envoyer au carnet » **déplace** la note (elle va dans la corbeille de Notes) ou la
+8. **Notes et Folio.** « Envoyer au carnet » **déplace** la note (elle va dans la corbeille de Notes) ou la
    **copie** ? *Recommandation : déplace, avec une case pour garder.* Et dans l'autre sens, « Envoyer vers Notes »
    (une page en texte simple, épinglable sur le bureau) ? *Recommandation : oui, plus tard.*
 9. **L'emplacement par défaut** : `HOME:/carnets` ou `HOME:/documents/carnets` ? *Recommandation : `HOME:/carnets`*
@@ -509,6 +509,20 @@ des modèles.
    état dans `HOME:/letters`).
 10. **Les équations** : dans quelle étape ? *Recommandation : après la version complète*, comme objet incorporé
     (saisie linéaire, Alt+=) ; c'est trop pour une première version.
+
+## 12 bis. Réponses de l'utilisateur (29/11)
+
+1. **Nom : Folio** (`folio.app`, carnets en `.folio`, format du presse-papiers `x-folio`). Ce n'est pas la
+   recommandation (Binder) : c'est le choix de l'utilisateur.
+2. **Navigation : B**, deux colonnes à gauche (carnets et sections, puis pages). A reste un réglage possible.
+3. **Onyx Noir : la page est sombre.** Elle suit le thème du bureau. « Thème de la page » (menu Page) garde le choix du
+   papier clair, comme dans les maquettes.
+4. **Import de OneNote : à prévoir pour la compatibilité.** L'utilisateur n'a pas de carnet à reprendre. Le format des
+   pages suit donc le vocabulaire du schéma XML de OneNote (§14), pour que l'import soit une traduction de noms. Les
+   exports .docx et PDF de OneNote viennent en étape 5. Les fichiers `.one` et `.onepkg` viennent en étape 6, lus
+   d'après [MS-ONESTORE] et [MS-ONE], avec le format CAB et LZX à ajouter à ArchiveKit.
+
+Questions 5 à 10 : pas encore de réponse ; les recommandations sont prises par défaut, sauf avis contraire.
 
 ## 13. Étapes proposées
 
@@ -519,8 +533,8 @@ des modèles.
 | 2 | Images, fichiers joints, tableaux, liens `[[ ]]`, recherche Ctrl+E (index), résumé des indicateurs, modèles, couleur et lignes de page, versions, corbeille, export PDF, impression, mode poche | L |
 | 3 | Encre et dessin : stylos, surligneur, gomme, lasso, formes, règle, encre en forme, doigt sur le Pi | L |
 | 4 | Chiffrement d'un passage ; bouton de collage complet (cartes de lien, fichiers en pièces jointes ou images) ; Notes « Envoyer au carnet » | M |
-| 5 | Audio ; impression de fichier (rendu par le Lecteur PDF) ; objets incorporés : plage de Sheet et graphique, puis Letters, Cardfile, Slides ; liés et mis à jour | L |
-| 6 | Selon les réponses : import de OneNote, protection d'une section, rétroliens, équations | M à L |
+| 5 | Audio ; impression de fichier (rendu par le Lecteur PDF) ; objets incorporés : plage de Sheet et graphique, puis Letters, Cardfile, Slides ; liés et mis à jour ; import des exports .docx et PDF de OneNote | L |
+| 6 | Import des fichiers `.one` et `.onepkg` de OneNote (CAB et LZX dans ArchiveKit), protection d'une section, rétroliens, équations | M à L |
 
 S : moins d'un jour, M : quelques jours, L : une à deux semaines.
 
@@ -533,7 +547,7 @@ que l'enregistrement automatique n'écrive que la page changée. ArchiveKit ne s
 existante, et réécrire une section pleine d'images à chaque frappe coûterait trop cher sur la carte du Pi.
 
 ```
-HOME:/carnets/Travail.binder/            le carnet (nom provisoire, question 1 ; Fichiers l'ouvre dans l'app)
+HOME:/carnets/Travail.folio/            le carnet (nom provisoire, question 1 ; Fichiers l'ouvre dans l'app)
     notebook.xml                         nom, couleur, ordre des sections et des groupes, réglages
     Projets/                             un groupe de sections (un sous-dossier)
         Réunions.section/
@@ -630,7 +644,7 @@ que du texte brut (`ui_clip_set`). Le carnet en a besoin dans les deux sens :
 
 | Copié depuis | Formats mis dans la copie | Collé dans le carnet |
 |---|---|---|
-| le carnet | `x-notebook` (le XML des objets : texte riche, encre, tableaux, objets incorporés), `rtf`, `text`, `image` (si c'est un seul dessin ou une seule image) | à l'identique |
+| le carnet | `x-folio` (le XML des objets : texte riche, encre, tableaux, objets incorporés), `rtf`, `text`, `image` (si c'est un seul dessin ou une seule image) | à l'identique |
 | Letters | **à ajouter** : `rtf` (Letters sait déjà écrire du RTF), `text` | texte riche |
 | Sheet | **à ajouter** : `x-sheet` (la plage : valeurs, formules, formats, largeurs), `text` (séparé par des tabulations), `image` (l'aperçu) | un morceau de Sheet incorporé ; Ctrl+Maj+V : un tableau du carnet (valeurs seules) |
 | Slides | **à ajouter** : `x-slides` (la diapositive), `image` | une diapositive incorporée, ou son image |
@@ -638,7 +652,7 @@ que du texte brut (`ui_clip_set`). Le carnet en a besoin dans les deux sens :
 | Jet, Mail | `url`, `text` | un lien cliquable, qui s'ouvre dans Jet |
 | une capture d'écran | `image` | une image |
 
-L'ordre de préférence au collage est `x-notebook`, `x-sheet`, `x-slides`, `rtf`, `files`, `image`, `url`, `text`.
+L'ordre de préférence au collage est `x-folio`, `x-sheet`, `x-slides`, `rtf`, `files`, `image`, `url`, `text`.
 Ctrl+Maj+V ne prend que `text`. Une adresse reconnue dans du texte collé devient un lien.
 
 ### Le texte chiffré (« Sécuriser »)
