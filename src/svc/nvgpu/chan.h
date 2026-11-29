@@ -457,6 +457,14 @@ static int chan_kick(struct chan *c)
 	vram_wr32(c->userd.addr + USERD_GP_PUT, c->gp_put);
 	u32 back = vram_rd32(c->userd.addr + USERD_GP_PUT);
 	__sync_synchronize();
+	/* la sonnette ne marche que si 0xb65000 bit 31 est mis (tu102_fifo_init_pbdmas, sans GSP) ; sous GSP-RM, RM
+	 * devrait l'avoir fait : on le note, et on le met s'il manque (une fois) */
+	if (!c->gp_sent) {
+		u32 db = rd(0xb65000);
+		slog("   sonnette : 0xb65000 = %08x%s\n", db, db & 0x80000000u ? "" : " : bit 31 absent, mis (comme nouveau sans GSP)");
+		if (!(db & 0x80000000u))
+			mask(0xb65000, 0x80000000u, 0x80000000u);
+	}
 	wr(TU102_USERMODE + USERMODE_DOORBELL, c->token);
 	c->gp_sent++;
 	slog("   GPFIFO[%u] = %08x %08x (GPU %lx, %u mots) ; GP_PUT <- %u (relu %u) ; sonnette 0x%06x <- %08x\n", e,
