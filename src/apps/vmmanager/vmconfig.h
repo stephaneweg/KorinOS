@@ -4,9 +4,9 @@
  * (cc -DVMCONFIG_TEST vmconfig.c -o vmconfig_test && ./vmconfig_test).
  *
  * vm.ini : une ligne « clé = valeur » par réglage, « # » en tête de ligne commente. Les clés :
- *   name, os (linux | windows | other | korin), firmware (bios | uefi), memory_mb, cpus, cores, disk (chemin, relatif au
- *   dossier de la machine ou absolu ; vide : aucun), disk_size_gb, disk_bus (virtio | sata | nvme), iso (vide : aucune),
- *   net (none | nat), nic (virtio | e1000 | rtl8139 | usb-net), sound (none | hda | ac97), display (std | virtio),
+ *   name, os (linux | windows | other | korin | dos | win9x), machine (q35 | pc), firmware (bios | uefi), memory_mb, cpus, cores, disk (chemin, relatif au
+ *   dossier de la machine ou absolu ; vide : aucun), disk_size_gb, disk_bus (virtio | sata | nvme), iso (vide : aucune), floppy (0 | 1 : un lecteur A:), floppy_image (la disquette, vide : aucune), floppy_ro (0 | 1),
+ *   net (none | nat), nic (virtio | e1000 | rtl8139 | usb-net | ne2k_pci | ne2k_isa | pcnet), sound (none | hda | ac97 | sb16), display (std | virtio | cirrus),
  *   tablet (0 | 1), accel (hw | tcg), created (AAAA-MM-JJ HH:MM).
  * Une clé inconnue est gardée telle quelle et réécrite (un réglage d'une version plus récente n'est pas perdu).
  */
@@ -35,15 +35,21 @@ extern "C" {
 #define VM_PATH_MAX	256
 #define VM_EXTRA_MAX	16
 
-enum vm_os { VM_OS_LINUX, VM_OS_WINDOWS, VM_OS_OTHER, VM_OS_KORIN };
+enum vm_os { VM_OS_LINUX, VM_OS_WINDOWS, VM_OS_OTHER, VM_OS_KORIN, VM_OS_DOS, VM_OS_WIN9X, VM_OS_N };
 enum vm_bus { VM_BUS_VIRTIO, VM_BUS_SATA, VM_BUS_NVME };
-enum vm_nic { VM_NIC_VIRTIO, VM_NIC_E1000, VM_NIC_RTL8139, VM_NIC_USB };
+enum vm_nic { VM_NIC_VIRTIO, VM_NIC_E1000, VM_NIC_RTL8139, VM_NIC_USB, VM_NIC_NE2K_PCI, VM_NIC_NE2K_ISA, VM_NIC_PCNET,
+	      VM_NIC_N };
+enum vm_sound { VM_SND_NONE, VM_SND_HDA, VM_SND_AC97, VM_SND_SB16, VM_SND_N };
+enum vm_display { VM_DISP_STD, VM_DISP_VIRTIO, VM_DISP_CIRRUS, VM_DISP_N };
+enum vm_machine { VM_MACH_Q35, VM_MACH_PC };
+#define VM_FLOPPY_DEV	"floppy0"	/* le lecteur A : son nom pour QMP (-drive if=floppy,index=0) */
 #define VM_KORIN_LOG	"korin-debug.log"	/* le journal du noyau d'une machine Korin OS (port 0xE9 : -debugcon) */
 
 struct vm_config
 {
 	char name[VM_NAME_MAX];
 	int os;				/* VM_OS_* */
+	int machine;			/* VM_MACH_* : q35 (PCIe, AHCI), pc (i440fx : les systèmes anciens) */
 	int uefi;			/* 0 : BIOS (SeaBIOS), 1 : UEFI (OVMF / edk2) */
 	int memory_mb;
 	int cpus;			/* processeurs virtuels (sockets) */
@@ -52,10 +58,14 @@ struct vm_config
 	int disk_size_gb;		/* sa taille (celle de la création ; qemu-img info la donne au juste) */
 	int disk_bus;			/* VM_BUS_* : virtio-blk, SATA (AHCI du q35 : Windows sans pilote virtio), NVMe (Korin) */
 	char iso[VM_PATH_MAX];		/* l'image du DVD (vide : lecteur vide) */
+	int floppy;			/* 1 : un lecteur de disquette (A:), même vide */
+	char floppy_image[VM_PATH_MAX];	/* la disquette qui y est (la dernière mise ; vide : aucune) */
+	int floppy_ro;			/* 1 : disquette protégée en écriture */
 	int net;			/* 0 : aucun, 1 : NAT (QEMU user, slirp) */
-	int nic;			/* VM_NIC_* : virtio-net, e1000, rtl8139, usb-net (Korin : sur le xHCI) */
-	int sound;			/* 0 : aucun, 1 : Intel HDA, 2 : AC97 */
-	int display;			/* 0 : std (VGA), 1 : virtio-vga */
+	int nic;			/* VM_NIC_* : virtio-net, e1000, rtl8139, usb-net (Korin : sur le xHCI), ne2k_pci,
+					   ne2k_isa, pcnet */
+	int sound;			/* VM_SND_* : aucun, Intel HDA, AC97, Sound Blaster 16 (et AdLib) */
+	int display;			/* VM_DISP_* : std (VGA), virtio-vga, cirrus */
 	int tablet;			/* tablette USB (pointeur absolu) */
 	int accel_hw;			/* 1 : matérielle (hyperviseur Korin, repli logiciel), 0 : logicielle (TCG) */
 	char created[24];
@@ -65,11 +75,15 @@ struct vm_config
 };
 
 /* les noms des valeurs dans vm.ini, dans l'ordre des énumérations */
-extern const char *const vm_os_keys[4];		/* linux windows other korin */
-extern const char *const vm_bus_keys[3];	/* virtio sata nvme */
-extern const char *const vm_nic_keys[4];	/* virtio e1000 rtl8139 usb-net */
-extern const char *const vm_nic_devices[4];	/* virtio-net-pci e1000 rtl8139 usb-net */
-extern const char *const vm_sound_keys[3];	/* none hda ac97 */
+extern const char *const vm_os_keys[VM_OS_N];		/* linux windows other korin dos win9x */
+extern const char *const vm_bus_keys[3];		/* virtio sata nvme */
+extern const char *const vm_nic_keys[VM_NIC_N];		/* virtio e1000 rtl8139 usb-net ne2k_pci ne2k_isa pcnet */
+extern const char *const vm_nic_devices[VM_NIC_N];	/* virtio-net-pci e1000 rtl8139 usb-net ne2k_pci ne2k_isa pcnet */
+extern const char *const vm_sound_keys[VM_SND_N];	/* none hda ac97 sb16 */
+extern const char *const vm_display_keys[VM_DISP_N];	/* std virtio cirrus */
+
+/* le nom QMP du lecteur de DVD : « ide2-cd0 » sur q35 (AHCI), « ide1-cd0 » sur pc (le maître du second IDE) */
+const char *vm_cd_device (const struct vm_config *c);
 
 /* les préréglages d'un type de système (garde le nom) */
 void vm_config_preset (struct vm_config *c, int os);

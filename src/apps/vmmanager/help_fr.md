@@ -28,13 +28,19 @@ Un double-clic sur une machine (ou sur sa miniature) montre son écran : **Se co
 **Nouvelle machine virtuelle…** (Ctrl+N) ouvre l'assistant. Les étapes sont à gauche ; **Suivant** et **Précédent** passent de l'une à l'autre, **Terminer** crée la machine avec ce qui est choisi (les pages qu'on n'a pas vues gardent leurs valeurs par défaut).
 
 1. **Nom et emplacement** : la machine est un dossier, `HOME:/VMs/<nom>` par défaut.
-2. **Système et micrologiciel** : Linux, Windows ou Autre choisit des réglages adaptés pour la suite ; BIOS ou UEFI.
+2. **Système et micrologiciel** : Linux, Windows, **DOS / Windows 3.x**, **Windows 95 / 98**, Autre ou Korin OS choisit des réglages adaptés pour la suite ; BIOS ou UEFI ; la **machine** : **q35** (PCIe, AHCI : les systèmes récents) ou **pc** (i440fx, IDE, ISA : DOS, Windows 3.x et 9x).
 3. **Mémoire** : en Mo ; une machine ne reçoit pas plus que la mémoire de l'ordinateur, moins la part de Korin.
 4. **Processeurs** : processeurs virtuels et cœurs de chacun, sans dépasser les cœurs de l'ordinateur ; l'accélération matérielle.
-5. **Réseau** : aucun, ou NAT (la machine sort par la connexion de Korin) avec la carte virtio-net, Intel e1000 ou Realtek RTL8139.
+5. **Réseau** : aucun, ou NAT (la machine sort par la connexion de Korin) avec la carte virtio-net, Intel e1000, Realtek RTL8139, NE2000 (PCI ou ISA) ou AMD PCnet.
 6. **Disque dur virtuel** : un nouveau disque (un fichier qcow2 qui grandit à mesure qu'il se remplit), un disque existant, ou aucun.
-7. **Installation** : l'image ISO du système à installer, ou plus tard.
-8. **Son et affichage** : Intel HD Audio ou AC97, affichage standard (VGA) ou virtio-vga, tablette USB.
+7. **Installation** : l'image ISO du système à installer, ou plus tard ; un **lecteur de disquette** (A:) et la disquette de démarrage.
+8. **Son et affichage** : Intel HD Audio, AC97 ou Sound Blaster 16 (avec l'AdLib), affichage standard (VGA), virtio-vga ou Cirrus Logic, tablette USB.
+
+Les préréglages anciens : **DOS / Windows 3.x** (machine pc, BIOS, 32 Mo, 1 processeur, disque IDE, disquette, Sound Blaster 16, NE2000 ISA, Cirrus Logic, sans USB) et **Windows 95 / 98** (pc, 128 Mo, Sound Blaster 16, AMD PCnet, Cirrus Logic).
+
+## Les disquettes
+
+Une machine qui a un lecteur de disquette (assistant, page **Installation**, ou **Paramètres › Disquette**) démarre sur la disquette qui y est, puis sur le disque dur. Pour installer un système depuis plusieurs disquettes (Windows 3.11, par exemple), changez de disquette pendant la marche, quand le programme d'installation le demande : **Changer de disquette…** (Ctrl+F, volet Actions, menu **Machine**, menu du bouton droit) s'ouvre dans le dossier de la disquette d'avant ; **Éjecter la disquette** vide le lecteur. La disquette en cours est dans le volet de détails (**Résumé**, **Disque**) et la dernière est retenue dans `vm.ini`. Les images : `.img`, `.ima`, `.vfd`, `.dsk` (720 Ko, 1,44 Mo, 2,88 Mo…) ; **Paramètres › Disquette** la protège en écriture.
 9. **Résumé**, puis **Terminer** : le dossier, son `vm.ini` et le disque sont créés (le disque, au premier démarrage si QEMU n'est pas encore installé).
 
 ## Une machine Korin OS
@@ -63,7 +69,7 @@ Fermer Machines virtuelles n'arrête pas les machines : rouverte, l'app les retr
 
 ## Paramètres
 
-**Paramètres…** (Ctrl+P) montre les réglages à la manière d'Hyper-V : à gauche **Matériel** (Micrologiciel, Mémoire, Processeur, Disque dur, DVD, Réseau, Son, Affichage) et **Gestion** (Nom, Accélération). Le matériel ne change que machine arrêtée ; le DVD et le nom changent à tout moment.
+**Paramètres…** (Ctrl+P) montre les réglages à la manière d'Hyper-V : à gauche **Matériel** (Micrologiciel et machine, Mémoire, Processeur, Disque dur, DVD, Disquette, Réseau, Son, Affichage) et **Gestion** (Nom, Accélération). Le matériel ne change que machine arrêtée ; le DVD, la disquette et le nom changent à tout moment.
 
 - **Disque dur** : un autre fichier (qcow2, img, vmdk, vdi, vhdx), **Agrandir** (le disque grandit ; agrandissez ensuite la partition dans le système de la machine), **Créer** un disque s'il n'y en a pas, **Retirer le disque** (le fichier reste).
 - **Accélération** : **matérielle** par l'hyperviseur de Korin quand il est là, sinon l'émulation logicielle de QEMU, plus lente.

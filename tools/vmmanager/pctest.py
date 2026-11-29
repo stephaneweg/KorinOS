@@ -1,6 +1,6 @@
 """pctest : Machines virtuelles (src/apps/vmmanager) sur Korin PC sous QEMU q35, comme tools/godot/pctest.py.
 
-  python3 -I tools/vmmanager/pctest.py prep [--mb 400] [--qemu-dir DOSSIER] [--fresh]
+  python3 -I tools/vmmanager/pctest.py prep [--mb 400] [--qemu-dir DOSSIER] [--fresh] [--floppies]
       build/pc/vmtest/root : une COPIE de build/pc/sysroot (sans python, dotnet, gcc ; refaite par
       tools/pc/sysroot.sh et sysroot_apps.sh si elle manque, sous le verrou build/pc.lock), puis l'app
       (build/pc/apps/sdroot/apps/vmmanager.app, sh tools/pc/apps.sh vmmanager) et son icône, telnetd (mot de passe
@@ -33,6 +33,8 @@ def load(name, path):
 
 
 def locked(fn):
+    if os.environ.get("VMTEST_HAVE_LOCK") == "1":	# (l'appelant tient déjà build/pc.lock)
+        return fn()
     for _ in range(900):
         try:
             os.mkdir(LOCK)
@@ -70,6 +72,9 @@ def prep(a):
         if os.path.isdir(q):
             shutil.rmtree(q)
         shutil.copytree(a.qemu_dir, q)
+    if a.floppies:		# (deux disquettes d'essai : tools/vmmanager/mkfloppies.sh, dans HOME:/disquettes)
+        subprocess.check_call(["sh", os.path.join(ROOT, "tools", "vmmanager", "mkfloppies.sh"),
+                               os.path.join(TROOT, "home", "disquettes")])
     iso = os.path.join(TROOT, "home", "iso")
     os.makedirs(iso, exist_ok=True)
     with open(os.path.join(iso, "essai.iso"), "wb") as f:
@@ -96,6 +101,7 @@ def main():
     ap.add_argument("cmd", nargs="*")
     ap.add_argument("--mb", type=int, default=400)
     ap.add_argument("--qemu-dir", default="")
+    ap.add_argument("--floppies", action="store_true", help="prep : deux disquettes d'essai dans HOME:/disquettes")
     ap.add_argument("--fresh", action="store_true", help="prep : refaire build/pc/sysroot (sysroot.sh, sysroot_apps.sh)")
     ap.add_argument("--port", type=int, default=2398)
     ap.add_argument("--hostfwd", action="append", default=[])

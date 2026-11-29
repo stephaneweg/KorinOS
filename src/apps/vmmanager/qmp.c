@@ -126,7 +126,10 @@ const char *qmp_disk_entry (const char *json, char *seg, size_t cap)
 	{
 		const char *name = p + 11, *next = strstr (p + 11, "\"device\": \"");
 		size_t n = next ? (size_t) (next - p) : strlen (p);
-		if (strncmp (name, "ide2-cd0\"", 9) && strncmp (name, "pflash", 6))
+		/* (pas les lecteurs de DVD « ide1-cd0 », « ide2-cd0 », ni les disquettes « floppy0 », ni les micrologiciels) */
+		const char *q = strchr (name, '"');
+		int cd = q && q - name >= 4 && !strncmp (q - 4, "-cd", 3);
+		if (!cd && strncmp (name, "floppy", 6) && strncmp (name, "pflash", 6))
 		{
 			if (n >= cap)
 				n = cap - 1;

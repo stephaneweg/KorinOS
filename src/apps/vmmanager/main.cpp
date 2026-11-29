@@ -54,6 +54,7 @@ enum
 	A_CONNECT = 10, A_START, A_STOP, A_OFF, A_PAUSE, A_RESET, A_INSERT, A_EJECT, A_SETTINGS, A_RENAME, A_DELETE,
 	A_FOLDER, A_LOG, A_KLOG,
 	A_OPEN,				// double-clic : se connecter ; arrêtée : démarrer, puis se connecter
+	A_FLOPPY = 26, A_FLOPPY_EJECT,	// insérer ou changer de disquette ; l'éjecter
 };
 
 enum { ST_OFF, ST_STARTING, ST_RUNNING, ST_PAUSED, ST_STOPPING };
@@ -155,20 +156,30 @@ static const char *state_text (int st)
 
 static const char *os_text (int os)
 {
-	return os == VM_OS_LINUX ? "Linux" : os == VM_OS_WINDOWS ? "Windows" : os == VM_OS_KORIN ? "Korin OS" : TR ("Autre système");
+	return os == VM_OS_LINUX ? "Linux" : os == VM_OS_WINDOWS ? "Windows" : os == VM_OS_KORIN ? "Korin OS"
+		: os == VM_OS_DOS ? "DOS / Windows 3.x" : os == VM_OS_WIN9X ? "Windows 9x" : TR ("Autre système");
 }
 static const char *nic_text (int n)
 {
-	static const char *t[4] = { "virtio-net", "Intel e1000", "Realtek RTL8139", "USB (usb-net)" };
-	return t[n >= 0 && n < 4 ? n : 0];
+	static const char *t[VM_NIC_N] = { "virtio-net", "Intel e1000", "Realtek RTL8139", "USB (usb-net)", "NE2000 PCI",
+					   "NE2000 ISA", "AMD PCnet" };
+	return t[n >= 0 && n < VM_NIC_N ? n : 0];
+}
+static const char *machine_text (int m)
+{
+	return m == VM_MACH_PC ? TR ("pc (i440fx, IDE)") : TR ("q35 (PCIe, AHCI)");
+}
+static const char *display_text (int d)
+{
+	return d == VM_DISP_VIRTIO ? "virtio-vga" : d == VM_DISP_CIRRUS ? "Cirrus Logic GD5446" : TR ("Standard (VGA)");
 }
 static const char *bus_text (int b)
 {
-	return b == VM_BUS_NVME ? "NVMe" : b == VM_BUS_SATA ? "SATA" : "virtio";
+	return b == VM_BUS_NVME ? "NVMe" : b == VM_BUS_SATA ? "SATA / IDE" : "virtio";
 }
 static const char *sound_text (int s)
 {
-	return s == 1 ? "Intel HD Audio" : s == 2 ? "AC97" : TR ("Aucun");
+	return s == VM_SND_HDA ? "Intel HD Audio" : s == VM_SND_AC97 ? "AC97" : s == VM_SND_SB16 ? "Sound Blaster 16, AdLib" : TR ("Aucun");
 }
 
 // l'état de l'accélération matérielle (l'hyperviseur du noyau, SYS_HV) ; court : le volet de détails
@@ -549,6 +560,8 @@ static bool can (int a, const Vm *v)
 	case A_RESET: return running (v) && v->state == ST_RUNNING;
 	case A_INSERT: return v != 0;
 	case A_EJECT: return v && v->c.iso[0];
+	case A_FLOPPY: return v && v->c.floppy;
+	case A_FLOPPY_EJECT: return v && v->c.floppy && v->c.floppy_image[0];
 	case A_SETTINGS: return v != 0;
 	case A_RENAME: return v && !running (v);
 	case A_DELETE: return v && !running (v);
@@ -776,10 +789,85 @@ static bool live_medium (Vm *v, const char *path)
 	if (path)
 	{
 		qmp_json_quote (path, q, sizeof q);
-		snprintf (args, sizeof args, "{\"device\": \"ide2-cd0\", \"filename\": %s, \"format\": \"raw\", \"read-only-mode\": \"read-only\"}", q);
+		snprintf (args, sizeof args, "{\"device\": \"%s\", \"filename\": %s, \"format\": \"raw\", \"read-only-mode\": \"read-only\"}",
+			  vm_cd_device (&v->c), q);
 		return vm_cmd (v, "blockdev-change-medium", args) == 0;
 	}
-	return vm_cmd (v, "eject", "{\"device\": \"ide2-cd0\", \"force\": true}") == 0;
+	snprintf (args, sizeof args, "{\"device\": \"%s\", \"force\": true}", vm_cd_device (&v->c));
+	return vm_cmd (v, "eject", args) == 0;
+}
+
+// la disquette de la machine qui tourne (le lecteur A : floppy0) : l'image mise (path), protégée ou non, ou éjectée (0)
+static bool live_floppy (Vm *v, const char *path, bool ro)
+{
+	char args[VM_PATH_MAX * 2 + 160], q[VM_PATH_MAX * 2 + 4];
+	if (path)
+	{
+		qmp_json_quote (path, q, sizeof q);
+		snprintf (args, sizeof args, "{\"device\": \"%s\", \"filename\": %s, \"format\": \"raw\", \"read-only-mode\": \"%s\"}",
+			  VM_FLOPPY_DEV, q, ro ? "read-only" : "read-write");
+		return vm_cmd (v, "blockdev-change-medium", args) == 0;
+	}
+	snprintf (args, sizeof args, "{\"device\": \"%s\", \"force\": true}", VM_FLOPPY_DEV);
+	return vm_cmd (v, "eject", args) == 0;
+}
+
+// cur : la disquette d'avant (le dialogue s'ouvre dans son dossier : la suivante est à côté)
+static bool choose_floppy (char *out, size_t cap, const char *cur)
+{
+	char start[VM_PATH_MAX], got[VM_PATH_MAX];
+	home_path ("", start, sizeof start);
+	if (cur && cur[0] == '/')
+	{
+		scpy (start, cur, sizeof start);
+		char *b = strrchr (start, '/');
+		if (b && b > start)
+			*b = 0;
+		if (!vm_is_dir (start))
+			home_path ("", start, sizeof start);
+	}
+	ui_file_filter ((long) TR ("Images de disquette|*.img;*.ima;*.vfd;*.dsk;*.flp|Tous les fichiers|*"));
+	long r = ui_file_open ((long) start, (long) got, sizeof got);
+	ui_file_filter (0);
+	if (r != 1)
+		return false;
+	norm_path (got, out, cap);
+	// (une disquette : 160 Ko à 2,88 Mo ; une autre taille est sans doute une erreur)
+	long long sz = vm_file_size (out);
+	if (sz > 0 && (sz < 160 * 1024 || sz > 2880 * 1024))
+	{
+		char t[400];
+		snprintf (t, sizeof t, TR ("Ce fichier fait %lld Ko : ce n'est sans doute pas une image de disquette (de 160 Ko à 2,88 Mo). La mettre quand même ?"), sz / 1024);
+		if (ui_message ((long) TR ("Disquette"), (long) t, UM_YESNO) != 1)
+			return false;
+	}
+	return true;
+}
+
+static void act_floppy (Vm *v)
+{
+	char p[VM_PATH_MAX];
+	if (!choose_floppy (p, sizeof p, v->c.floppy_image))
+		return;
+	if (running (v) && !live_floppy (v, p, v->c.floppy_ro))
+		return;
+	scpy (v->c.floppy_image, p, sizeof v->c.floppy_image);
+	if (save_vm (v))
+	{
+		const char *b = strrchr (p, '/');
+		char t[400];
+		snprintf (t, sizeof t, TR ("La disquette %s est dans le lecteur A."), b ? b + 1 : p);
+		status (t);
+	}
+}
+
+static void act_floppy_eject (Vm *v)
+{
+	if (running (v) && !live_floppy (v, 0, false))
+		return;
+	v->c.floppy_image[0] = 0;
+	if (save_vm (v))
+		status (TR ("Le lecteur de disquette est vide."));
 }
 
 static bool choose_iso (char *out, size_t cap)
@@ -954,6 +1042,8 @@ static void do_action (int a)
 	case A_PAUSE: if (vm_cmd (v, "stop", 0) == 0) { v->state = ST_PAUSED; status (TR ("La machine est en pause.")); } break;
 	case A_RESET: act_reset (v); break;
 	case A_INSERT: act_insert (v); break;
+	case A_FLOPPY: act_floppy (v); break;
+	case A_FLOPPY_EJECT: act_floppy_eject (v); break;
 	case A_EJECT: act_eject (v); break;
 	case A_SETTINGS: settings (v); break;
 	case A_RENAME: act_rename (v); break;
@@ -998,6 +1088,11 @@ static void build_rows ()
 	add (A_RESET, TR ("Redémarrer"), false);
 	add (A_INSERT, TR ("Insérer un disque (ISO)…"), false);
 	add (A_EJECT, TR ("Éjecter le DVD"), false);
+	if (v->c.floppy)
+	{
+		add (A_FLOPPY, v->c.floppy_image[0] ? TR ("Changer de disquette…") : TR ("Insérer une disquette…"), false);
+		add (A_FLOPPY_EJECT, TR ("Éjecter la disquette"), false);
+	}
 	add (A_RENAME, TR ("Renommer…"), false);
 	add (A_DELETE, TR ("Supprimer…"), false);
 	add (A_FOLDER, TR ("Ouvrir le dossier"), false);
@@ -1249,7 +1344,13 @@ static void details_paint (long, long w, long h)
 		else
 			scpy (a, TR ("Aucun"), sizeof a);
 		kv (x, top + 6 * L, cw, TR ("Disque dur"), a);
-		kv (x, top + 7 * L, cw, TR ("Dossier"), v->dir);
+		if (c.floppy)				// (la disquette en cours, à la place du dossier)
+		{
+			const char *fb = strrchr (c.floppy_image, '/');
+			kv (x, top + 7 * L, cw, TR ("Disquette (A:)"), c.floppy_image[0] ? (fb ? fb + 1 : c.floppy_image) : TR ("Vide"));
+		}
+		else
+			kv (x, top + 7 * L, cw, TR ("Dossier"), v->dir);
 		break;
 	}
 	case TAB_MEMORY:
@@ -1340,6 +1441,12 @@ static void details_paint (long, long w, long h)
 		if (c.iso[0]) scpy (a, c.iso, sizeof a);
 		else scpy (a, TR ("Vide"), sizeof a);
 		kv (16, top + 5 * L, cw, TR ("DVD"), a);
+		if (c.floppy)
+		{
+			if (c.floppy_image[0]) snprintf (a, sizeof a, "%s%s%s", c.floppy_image, c.floppy_ro ? " " : "", c.floppy_ro ? TR ("(protégée en écriture)") : "");
+			else scpy (a, TR ("Vide"), sizeof a);
+			kv (16, top + 6 * L, cw, TR ("Disquette (A:)"), a);
+		}
 		break;
 	}
 	}
@@ -1430,6 +1537,8 @@ static const char MENUS[] =
 	"-\n"
 	"I16\tInsérer un disque (ISO)…\n"
 	"I17\tÉjecter le DVD\n"
+	"I26\tInsérer / changer de disquette…\tCtrl+F\n"
+	"I27\tÉjecter la disquette\n"
 	"-\n"
 	"I19\tRenommer…\tF2\n"
 	"I20\tSupprimer…\n"
@@ -1453,9 +1562,9 @@ static void refresh_actions ()
 	ui_w_enable (g_tConnect, can (A_CONNECT, v));
 	ui_w_enable (g_tSettings, can (A_SETTINGS, v));
 	static const int ids[] = { A_CONNECT, A_START, A_STOP, A_OFF, A_PAUSE, A_RESET, A_INSERT, A_EJECT, A_SETTINGS,
-				   A_RENAME, A_DELETE, A_FOLDER, A_LOG, A_KLOG };
-	long pairs[2 * 14], sig = 0;
-	for (int i = 0; i < 14; i++)
+				   A_RENAME, A_DELETE, A_FOLDER, A_LOG, A_KLOG, A_FLOPPY, A_FLOPPY_EJECT };
+	long pairs[2 * 16], sig = 0;
+	for (int i = 0; i < 16; i++)
 	{
 		bool ok = can (ids[i], v) || (ids[i] == A_START && v && !running (v));
 		pairs[2 * i] = ids[i];
@@ -1464,7 +1573,7 @@ static void refresh_actions ()
 	}
 	if (sig != g_menu_sig)
 	{
-		ui_menu_states ((long) pairs, 14);
+		ui_menu_states ((long) pairs, 16);
 		g_menu_sig = sig;
 	}
 }
@@ -1501,12 +1610,17 @@ static void context_menu ()
 	Vm *v = selected ();
 	if (!v)
 		return;
-	static const int ids[] = { A_CONNECT, A_START, A_STOP, A_OFF, A_PAUSE, A_RESET, -1, A_SETTINGS, A_INSERT, A_EJECT,
-				   A_RENAME, A_DELETE };
+	static const int all[] = { A_CONNECT, A_START, A_STOP, A_OFF, A_PAUSE, A_RESET, -1, A_SETTINGS, A_INSERT, A_EJECT,
+				   A_FLOPPY, A_FLOPPY_EJECT, A_RENAME, A_DELETE };
+	int ids[sizeof all / sizeof all[0]], nid = 0;
+	for (int id : all)
+		if ((id != A_FLOPPY && id != A_FLOPPY_EJECT) || v->c.floppy)	// (la disquette : s'il y a un lecteur)
+			ids[nid++] = id;
 	static char items[1024];
 	size_t n = 0;
-	for (int id : ids)
+	for (int k = 0; k < nid; k++)
 	{
+		int id = ids[k];
 		const char *t = "-";
 		for (int i = 0; id > 0 && i < g_nrows; i++)
 			if (g_rows[i].id == id && !g_rows[i].section)
@@ -1517,7 +1631,7 @@ static void context_menu ()
 	items[n] = 0;
 	long mx = ui_ev_field (&ui, EV_X), my = ui_ev_field (&ui, EV_Y);
 	long r = ui_popup_local (mx, my, (long) items, 240);
-	if (r >= 0 && r < (long) (sizeof ids / sizeof ids[0]) && ids[r] > 0)
+	if (r >= 0 && r < nid && ids[r] > 0)
 		do_action (ids[r]);
 }
 
@@ -1547,7 +1661,8 @@ struct Wizard
 	int cur;
 	// les widgets
 	long name, loc, locBrowse, folderNote;
-	long osLinux, osWin, osOther, osKorin, fwBios, fwUefi, fwNote;
+	long osLinux, osWin, osOther, osKorin, osDos, osWin9x, fwBios, fwUefi, fwNote, machine;
+	long fdDrive, fdPath, fdBrowse;
 	long memNum, memSlider, memNote;
 	long cpus, cores, cpuNote, accel, accelNote;
 	long netNone, netNat, nic;
@@ -1574,6 +1689,14 @@ static const char *const WZ_KHELP[2] = {
 };
 
 static bool wz_korin () { return W.osKorin && ui_w_get_value (W.osKorin) != 0; }
+
+// la mémoire du curseur : par 4 Mo jusqu'à 64, par 16 jusqu'à 512, puis par 64
+static long mem_round (long m)
+{
+	long step = m <= 64 ? 4 : m <= 512 ? 16 : 64;
+	m = (m + step / 2) / step * step;
+	return m < 16 ? 16 : m;
+}
 
 static int mem_max ()
 {
@@ -1627,8 +1750,12 @@ static void wz_enable ()
 	ui_w_enable (W.isoPath, iso);
 	ui_w_enable (W.isoBrowse, iso);
 	ui_w_enable (W.nic, ui_w_get_value (W.netNat) != 0);
-	bool k = wz_korin ();				// (Korin OS : UEFI seulement)
+	bool k = wz_korin ();				// (Korin OS : UEFI seulement, sur q35)
 	ui_w_enable (W.fwBios, !k);
+	ui_w_enable (W.machine, !k);
+	bool fd = ui_w_get_value (W.fdDrive) != 0;
+	ui_w_enable (W.fdPath, fd);
+	ui_w_enable (W.fdBrowse, fd);
 }
 
 // le préréglage d'un type de système dans les pages qui suivent
@@ -1650,12 +1777,15 @@ static void wz_preset (int os)
 	ui_w_set_value (W.sound, c.sound);
 	ui_w_set_value (W.display, c.display);
 	ui_w_set_value (W.tablet, c.tablet);
+	ui_w_set_value (W.machine, c.machine);
+	ui_w_set_value (W.fdDrive, c.floppy);
 	wz_cpu_note ();
 }
 
 static int wz_os ()
 {
-	return wz_korin () ? VM_OS_KORIN : ui_w_get_value (W.osWin) ? VM_OS_WINDOWS : ui_w_get_value (W.osLinux) ? VM_OS_LINUX : VM_OS_OTHER;
+	return wz_korin () ? VM_OS_KORIN : ui_w_get_value (W.osWin) ? VM_OS_WINDOWS : ui_w_get_value (W.osLinux) ? VM_OS_LINUX
+		: ui_w_get_value (W.osDos) ? VM_OS_DOS : ui_w_get_value (W.osWin9x) ? VM_OS_WIN9X : VM_OS_OTHER;
 }
 
 // la configuration des pages -> c ; dir : le dossier ; *disk : 0 créer, 1 existant, 2 aucun
@@ -1701,6 +1831,10 @@ static void wz_collect (vm_config *c, char *dir, size_t cap, int *disk, int *sta
 	c->sound = (int) ui_w_get_value (W.sound);
 	c->display = (int) ui_w_get_value (W.display);
 	c->tablet = ui_w_get_value (W.tablet) != 0;
+	c->machine = c->os == VM_OS_KORIN ? VM_MACH_Q35 : (int) ui_w_get_value (W.machine);
+	c->floppy = c->os != VM_OS_KORIN && ui_w_get_value (W.fdDrive) != 0;
+	if (c->floppy)
+		norm_path ((const char *) ui_w_get_text (W.fdPath), c->floppy_image, sizeof c->floppy_image);
 	vm_config_clamp (c, W.memMax, g_host_cores);
 	if (start)
 		*start = ui_w_get_value (W.startAfter) != 0;
@@ -1730,13 +1864,17 @@ static void wz_summary ()
 	char net[64];
 	if (c.net) snprintf (net, sizeof net, TR ("NAT, %s"), nic_text (c.nic));
 	else scpy (net, TR ("aucun"), sizeof net);
+	char fd[VM_PATH_MAX + 40];
+	if (!c.floppy) scpy (fd, TR ("aucun lecteur"), sizeof fd);
+	else if (c.floppy_image[0]) snprintf (fd, sizeof fd, TR ("A: %s (démarrage)"), c.floppy_image);
+	else scpy (fd, TR ("A: vide"), sizeof fd);
 	snprintf (t, sizeof t,
-		"%s : %s\n%s : %s\n%s : %s, %s\n%s : %s\n%s : %d × %d = %d\n%s : %s\n%s : %s\n%s : %s\n%s : %s\n%s : %s\n%s : %s%s\n",
-		TR ("Nom"), c.name, TR ("Dossier"), dir, TR ("Système"), os_text (c.os), c.uefi ? "UEFI" : "BIOS",
+		"%s : %s\n%s : %s\n%s : %s, %s, %s\n%s : %s\n%s : %d × %d = %d\n%s : %s\n%s : %s\n%s : %s\n%s : %s\n%s : %s\n%s : %s\n%s : %s%s\n",
+		TR ("Nom"), c.name, TR ("Dossier"), dir, TR ("Système"), os_text (c.os), c.uefi ? "UEFI" : "BIOS", machine_text (c.machine),
 		TR ("Mémoire"), mem, TR ("Processeurs"), c.cpus, c.cores, c.cpus * c.cores,
 		TR ("Accélération"), c.accel_hw ? TR ("matérielle (hyperviseur Korin), repli logiciel") : TR ("logicielle (TCG)"),
 		TR ("Réseau"), net, TR ("Disque dur"), dk, TR ("DVD"), c.iso[0] ? c.iso : TR ("vide (installer plus tard)"),
-		TR ("Son"), sound_text (c.sound), TR ("Affichage"), c.display ? "virtio-vga" : TR ("standard (VGA)"),
+		TR ("Disquette"), fd, TR ("Son"), sound_text (c.sound), TR ("Affichage"), display_text (c.display),
 		c.tablet ? TR (", tablette USB") : "");
 	ui_w_set_text (W.summary, (long) t);
 }
@@ -1950,6 +2088,16 @@ static bool wz_valid (int n)
 			return false;
 		}
 	}
+	if (n == 6 && ui_w_get_value (W.fdDrive))
+	{
+		char p[VM_PATH_MAX];
+		norm_path ((const char *) ui_w_get_text (W.fdPath), p, sizeof p);
+		if (p[0] && (!vm_exists (p) || vm_is_dir (p)))
+		{
+			ui_message ((long) TR ("Nouvelle machine virtuelle"), (long) TR ("L'image de la disquette de démarrage est introuvable : choisissez-la, ou laissez le champ vide."), UM_OK);
+			return false;
+		}
+	}
 	if (n == 6 && ui_w_get_value (W.isoYes))
 	{
 		char p[VM_PATH_MAX];
@@ -2004,7 +2152,13 @@ static long wz_fn (long dlg, long w, long code)
 			wz_note_folder ();
 		}
 	}
-	else if (code == UN_CHANGE && (w == W.osLinux || w == W.osWin || w == W.osOther || w == W.osKorin) && ui_w_get_value (w))
+	else if (code == UN_ACTIVATE && w == W.fdBrowse)
+	{
+		char p[VM_PATH_MAX];
+		if (choose_floppy (p, sizeof p, 0)) ui_w_set_text (W.fdPath, (long) p);
+	}
+	else if (code == UN_CHANGE && (w == W.osLinux || w == W.osWin || w == W.osOther || w == W.osKorin || w == W.osDos
+				       || w == W.osWin9x) && ui_w_get_value (w))
 	{
 		wz_preset (wz_os ());
 		wz_steps_names ();
@@ -2020,7 +2174,7 @@ static long wz_fn (long dlg, long w, long code)
 		if (ui_elevate ((long) TR ("Lire le noyau et l'initrd sur la partition de démarrage, pour la machine Korin OS")) == 0)
 			k_boot_check ();
 	}
-	else if (code == UN_CHANGE && w == W.memSlider) { long m = (ui_w_get_value (w) + 32) / 64 * 64; if (m < 64) m = 64; ui_w_set_value (W.memNum, m); }
+	else if (code == UN_CHANGE && w == W.memSlider) ui_w_set_value (W.memNum, mem_round (ui_w_get_value (w)));
 	else if (code == UN_CHANGE && w == W.memNum) ui_w_set_value (W.memSlider, ui_w_get_value (w));
 	else if (code == UN_CHANGE && (w == W.cpus || w == W.cores))
 	{
@@ -2182,24 +2336,29 @@ static void wizard ()
 	wz_put (P, ui_label (WZ_X, y, CW, 22, (long) TR ("Type de système"), ULB_BOLD));
 	y += 28;
 	W.osLinux = wz_put (P, ui_radio (WZ_X + 12, y, CW - 12, 26, (long) TR ("Linux : 2 Go, 2 cœurs, disque et réseau virtio"), 1));
-	W.osWin = wz_put (P, ui_radio (WZ_X + 12, y + 30, CW - 12, 26, (long) TR ("Windows : 4 Go, 2 cœurs, UEFI, disque SATA, carte e1000"), 1));
-	W.osOther = wz_put (P, ui_radio (WZ_X + 12, y + 60, CW - 12, 26, (long) TR ("Autre système (DOS, BSD...) : du matériel que tous connaissent"), 1));
-	W.osKorin = wz_put (P, ui_radio (WZ_X + 12, y + 90, CW - 12, 26, (long) TR ("Korin OS : une copie du système qui tourne (UEFI, disque NVMe, réseau USB)"), 1));
-	y += 132;
-	wz_put (P, ui_label (WZ_X, y, CW, 22, (long) TR ("Micrologiciel"), ULB_BOLD));
-	y += 28;
-	W.fwBios = wz_put (P, ui_radio (WZ_X + 12, y, CW - 12, 26, (long) TR ("BIOS (SeaBIOS) : l'amorçage classique (MBR)"), 2));
-	W.fwUefi = wz_put (P, ui_radio (WZ_X + 12, y + 30, CW - 12, 26, (long) TR ("UEFI (edk2) : l'amorçage GPT, Windows 11"), 2));
-	y += 66;
+	W.osWin = wz_put (P, ui_radio (WZ_X + 12, y + 27, CW - 12, 26, (long) TR ("Windows : 4 Go, 2 cœurs, UEFI, disque SATA, carte e1000"), 1));
+	W.osDos = wz_put (P, ui_radio (WZ_X + 12, y + 54, CW - 12, 26, (long) TR ("DOS / Windows 3.x : PC i440fx, 32 Mo, disquette, Sound Blaster 16, NE2000"), 1));
+	W.osWin9x = wz_put (P, ui_radio (WZ_X + 12, y + 81, CW - 12, 26, (long) TR ("Windows 95 / 98 : PC i440fx, 128 Mo, Sound Blaster 16, PCnet, Cirrus"), 1));
+	W.osOther = wz_put (P, ui_radio (WZ_X + 12, y + 108, CW - 12, 26, (long) TR ("Autre système (BSD...) : du matériel que tous connaissent"), 1));
+	W.osKorin = wz_put (P, ui_radio (WZ_X + 12, y + 135, CW - 12, 26, (long) TR ("Korin OS : une copie du système qui tourne (UEFI, disque NVMe, réseau USB)"), 1));
+	y += 168;
+	wz_put (P, ui_label (WZ_X, y, CW, 22, (long) TR ("Micrologiciel et machine"), ULB_BOLD));
+	y += 26;
+	W.fwBios = wz_put (P, ui_radio (WZ_X + 12, y, 250, 26, (long) TR ("BIOS (SeaBIOS)"), 2));
+	W.fwUefi = wz_put (P, ui_radio (WZ_X + 270, y, CW - 270, 26, (long) TR ("UEFI (edk2) : GPT, Windows 11"), 2));
+	y += 32;
+	wz_label (P, y, "Machine :", 120);
+	W.machine = wz_put (P, ui_dropdown (WZ_X + 120, y, CW - 120, CTL, (long) TR ("q35 : PCIe, AHCI (les systèmes récents)|pc : i440fx, IDE, ISA (DOS, Windows 3.x / 9x)")));
+	y += 38;
 	char fw[VM_PATH_MAX];
 	snprintf (fw, sizeof fw, "%s/%s", VM_QEMU_SHARE, VM_UEFI_CODE);
-	W.fwNote = wz_put (P, ui_label (WZ_X, y, CW, 40, (long) (vm_exists (fw) ? "" : TR ("Le micrologiciel UEFI vient avec le paquet qemu, qui n'est pas installé.")), ULB_WRAP | ULB_DIM));
+	W.fwNote = wz_put (P, ui_label (WZ_X, y, CW, 36, (long) (vm_exists (fw) ? "" : TR ("Le micrologiciel UEFI vient avec le paquet qemu, qui n'est pas installé.")), ULB_WRAP | ULB_DIM));
 	// 3. mémoire
 	P = W.page[2]; y = WZ_TOP;
 	wz_label (P, y, "Mémoire (Mo) :");
-	W.memNum = wz_put (P, ui_numeric (X2, y, 140, CTL, 64, W.memMax, 2048));
+	W.memNum = wz_put (P, ui_numeric (X2, y, 140, CTL, 16, W.memMax, 2048));
 	y += 44;
-	W.memSlider = wz_put (P, ui_slider (WZ_X, y, CW, CTL, 64, W.memMax, 2048));
+	W.memSlider = wz_put (P, ui_slider (WZ_X, y, CW, CTL, 16, W.memMax, 2048));
 	y += 44;
 	W.memNote = wz_put (P, ui_label (WZ_X, y, CW, 44, (long) "", ULB_WRAP | ULB_DIM));
 	// 4. processeurs
@@ -2223,7 +2382,7 @@ static void wizard ()
 	ui_w_set_value (W.netNat, 1);
 	y += 76;
 	wz_label (P, y, "Carte réseau :");
-	W.nic = wz_put (P, ui_dropdown (X2, y, CW - 190, CTL, (long) TR ("virtio-net (rapide ; Linux)|Intel e1000 (Windows, la plupart des systèmes)|Realtek RTL8139 (systèmes anciens)|USB usb-net (Korin OS)")));
+	W.nic = wz_put (P, ui_dropdown (X2, y, CW - 190, CTL, (long) TR ("virtio-net (rapide ; Linux)|Intel e1000 (Windows, la plupart des systèmes)|Realtek RTL8139 (systèmes anciens)|USB usb-net (Korin OS)|NE2000 PCI|NE2000 ISA (DOS, Windows 3.x)|AMD PCnet (Windows 9x)")));
 	// 6. disque dur
 	P = W.page[5]; y = WZ_TOP;
 	W.dkNew = wz_put (P, ui_radio (WZ_X, y, CW, 26, (long) TR ("Créer un disque dur virtuel"), 4));
@@ -2241,7 +2400,7 @@ static void wizard ()
 	W.dkNone = wz_put (P, ui_radio (WZ_X, y, CW, 26, (long) TR ("Ajouter un disque plus tard"), 4));
 	y += 44;
 	wz_label (P, y, "Bus du disque :");
-	W.dkBus = wz_put (P, ui_dropdown (X2, y, CW - 190, CTL, (long) TR ("virtio (rapide ; Linux)|SATA (Windows, tous les systèmes)|NVMe (Korin OS)")));
+	W.dkBus = wz_put (P, ui_dropdown (X2, y, CW - 190, CTL, (long) TR ("virtio (rapide ; Linux)|SATA / IDE (Windows, DOS, tous les systèmes)|NVMe (Korin OS)")));
 	// 7. installation
 	P = W.page[6]; y = WZ_TOP;
 	W.isoYes = wz_put (P, ui_radio (WZ_X, y, CW, 26, (long) TR ("Installer un système depuis une image de DVD (ISO)"), 5));
@@ -2252,6 +2411,14 @@ static void wizard ()
 	y += 46;
 	W.isoNo = wz_put (P, ui_radio (WZ_X, y, CW, 26, (long) TR ("Installer un système plus tard"), 5));
 	ui_w_set_value (W.isoNo, 1);
+	y += 44;
+	W.fdDrive = wz_put (P, ui_checkbox (WZ_X, y, CW, 26, (long) TR ("Un lecteur de disquette (A:) ; démarrer sur cette disquette :"), 0));
+	y += 32;
+	W.fdPath = wz_put (P, ui_textbox (WZ_X + 28, y, CW - 28 - 112, CTL, 0));
+	ui_textbox_hint (W.fdPath, (long) TR ("l'image de la disquette (.img, .ima, .vfd), ou rien : lecteur vide"));
+	W.fdBrowse = wz_put (P, ui_pushbutton (WZ_X + CW - 104, y, 104, CTL, (long) TR ("Parcourir…"), 0));
+	y += 40;
+	wz_put (P, ui_label (WZ_X + 28, y, CW - 28, 40, (long) TR ("Les disquettes se changent pendant la marche : « Changer de disquette… » dans le volet Actions."), ULB_WRAP | ULB_DIM));
 	// 6 et 7 de Korin OS : ce qui se recopie, et rien à installer
 	W.kPage = ui_panel (WZ_X - 4, WZ_TOP - 4, CW + 8, WZ_H - WZ_TOP - 64, 0);
 	W.kInst = ui_panel (WZ_X - 4, WZ_TOP - 4, CW + 8, WZ_H - WZ_TOP - 64, 0);
@@ -2281,10 +2448,10 @@ static void wizard ()
 	// 8. son et affichage
 	P = W.page[7]; y = WZ_TOP;
 	wz_label (P, y, "Son :");
-	W.sound = wz_put (P, ui_dropdown (X2, y, CW - 190, CTL, (long) TR ("Aucun|Intel HD Audio|AC97")));
+	W.sound = wz_put (P, ui_dropdown (X2, y, CW - 190, CTL, (long) TR ("Aucun|Intel HD Audio|AC97|Sound Blaster 16 et AdLib (DOS, Windows 3.x / 9x)")));
 	y += 44;
 	wz_label (P, y, "Affichage :");
-	W.display = wz_put (P, ui_dropdown (X2, y, CW - 190, CTL, (long) TR ("Standard (VGA)|virtio-vga")));
+	W.display = wz_put (P, ui_dropdown (X2, y, CW - 190, CTL, (long) TR ("Standard (VGA)|virtio-vga|Cirrus Logic GD5446 (Windows 3.x / 9x)")));
 	y += 44;
 	W.tablet = wz_put (P, ui_checkbox (WZ_X, y, CW, 26, (long) TR ("Tablette USB : la souris passe de Korin à la machine sans être capturée"), 1));
 	// 9. résumé
@@ -2383,12 +2550,13 @@ static void wizard ()
 // ---- le dialogue « Paramètres » ----------------------------------------------------------------------------------
 
 enum { PS_W = 800, PS_H = 540, PS_X = 236, PS_TOP = 64 };
-enum { PG_FW, PG_MEM, PG_CPU, PG_DISK, PG_DVD, PG_NET, PG_SOUND, PG_DISPLAY, PG_NAME, PG_ACCEL, PG_N };
+enum { PG_FW, PG_MEM, PG_CPU, PG_DISK, PG_DVD, PG_FLOPPY, PG_NET, PG_SOUND, PG_DISPLAY, PG_NAME, PG_ACCEL, PG_N };
 static const char *const PS_ROWS[] = {
-	"#Matériel", "Micrologiciel", "Mémoire", "Processeur", "Disque dur", "DVD", "Réseau", "Son", "Affichage",
+	"#Matériel", "Micrologiciel", "Mémoire", "Processeur", "Disque dur", "DVD", "Disquette", "Réseau", "Son", "Affichage",
 	"#Gestion", "Nom", "Accélération",
 };
-static const int PS_PAGE_OF_ROW[] = { -1, PG_FW, PG_MEM, PG_CPU, PG_DISK, PG_DVD, PG_NET, PG_SOUND, PG_DISPLAY, -1, PG_NAME, PG_ACCEL };
+static const int PS_PAGE_OF_ROW[] = { -1, PG_FW, PG_MEM, PG_CPU, PG_DISK, PG_DVD, PG_FLOPPY, PG_NET, PG_SOUND, PG_DISPLAY, -1, PG_NAME,
+				      PG_ACCEL };
 enum { PS_NROWS = sizeof PS_ROWS / sizeof PS_ROWS[0] };
 
 struct Settings
@@ -2397,7 +2565,8 @@ struct Settings
 	vm_config c;			// les réglages en cours d'édition
 	long dlg, side, title, page[PG_N], ok, apply, runNote;
 	int cur;
-	long fwBios, fwUefi;
+	long fwBios, fwUefi, machine;
+	long fdDrive, fdPath, fdBrowse, fdEject, fdRo;
 	long memNum, memSlider;
 	long cpus, cores, cpuNote;
 	long dkPath, dkBrowse, dkRemove, dkInfo, dkBus, dkGrow, dkGrowBtn, dkCreateSize, dkCreateBtn;
@@ -2435,7 +2604,7 @@ static void ps_disk_info ()
 static void ps_enable ()
 {
 	bool off = !running (S.v);
-	long hw[] = { S.fwBios, S.fwUefi, S.memNum, S.memSlider, S.cpus, S.cores, S.dkBrowse, S.dkRemove, S.dkBus,
+	long hw[] = { S.fwBios, S.fwUefi, S.machine, S.fdDrive, S.memNum, S.memSlider, S.cpus, S.cores, S.dkBrowse, S.dkRemove, S.dkBus,
 		      S.netNone, S.netNat, S.nic, S.sound, S.display, S.tablet, S.acHw, S.acSw };
 	for (long w : hw)
 		ui_w_enable (w, off);
@@ -2448,7 +2617,13 @@ static void ps_enable ()
 	ui_w_enable (S.dkRemove, off && disk);
 	ui_w_enable (S.nic, off && ui_w_get_value (S.netNat));
 	ui_w_enable (S.isoEject, S.c.iso[0] != 0);
-	ui_w_show (S.runNote, !off && S.cur != PG_DVD && S.cur != PG_NAME);
+	bool fd = ui_w_get_value (S.fdDrive) != 0;
+	ui_w_enable (S.fdBrowse, fd);
+	ui_w_enable (S.fdEject, fd && S.c.floppy_image[0]);
+	ui_w_enable (S.fdRo, fd);
+	if (S.c.os == VM_OS_KORIN)
+		ui_w_enable (S.machine, 0);		// (Korin OS : q35)
+	ui_w_show (S.runNote, !off && S.cur != PG_DVD && S.cur != PG_FLOPPY && S.cur != PG_NAME);
 }
 
 static void ps_show (int pg)
@@ -2474,6 +2649,9 @@ static void ps_collect ()
 {
 	vm_config &c = S.c;
 	c.uefi = ui_w_get_value (S.fwUefi) != 0;
+	c.machine = (int) ui_w_get_value (S.machine);
+	c.floppy = ui_w_get_value (S.fdDrive) != 0;
+	c.floppy_ro = ui_w_get_value (S.fdRo) != 0;
 	c.memory_mb = (int) ui_w_get_value (S.memNum);
 	c.cpus = (int) ui_w_get_value (S.cpus);
 	c.cores = (int) ui_w_get_value (S.cores);
@@ -2506,12 +2684,19 @@ static bool ps_apply ()
 		if (!live_medium (v, S.c.iso[0] ? S.c.iso : 0))
 			return false;
 	}
+	if (running (v) && v->c.floppy && (strcmp (S.c.floppy_image, v->c.floppy_image) || S.c.floppy_ro != v->c.floppy_ro))
+	{								// la disquette aussi
+		if (!live_floppy (v, S.c.floppy_image[0] ? S.c.floppy_image : 0, S.c.floppy_ro))
+			return false;
+	}
 	char keep[VM_NAME_MAX];
 	scpy (keep, v->c.name, sizeof keep);
 	if (running (v))
 	{
-		// (machine en marche : seuls le DVD et le nom changent ; le reste attend l'arrêt)
+		// (machine en marche : seuls le DVD, la disquette et le nom changent ; le reste attend l'arrêt)
 		scpy (v->c.iso, S.c.iso, sizeof v->c.iso);
+		scpy (v->c.floppy_image, S.c.floppy_image, sizeof v->c.floppy_image);
+		v->c.floppy_ro = S.c.floppy_ro;
 	}
 	else
 	{
@@ -2627,13 +2812,24 @@ static long ps_fn (long dlg, long w, long code)
 		char p[VM_PATH_MAX];
 		if (choose_iso (p, sizeof p)) { scpy (S.c.iso, p, sizeof S.c.iso); ui_w_set_text (S.isoPath, (long) p); changed = true; }
 	}
+	else if (code == UN_ACTIVATE && w == S.fdBrowse)
+	{
+		char p[VM_PATH_MAX];
+		if (choose_floppy (p, sizeof p, S.c.floppy_image)) { scpy (S.c.floppy_image, p, sizeof S.c.floppy_image); ui_w_set_text (S.fdPath, (long) p); changed = true; }
+	}
+	else if (code == UN_ACTIVATE && w == S.fdEject)
+	{
+		S.c.floppy_image[0] = 0;
+		ui_w_set_text (S.fdPath, (long) "");
+		changed = true;
+	}
 	else if (code == UN_ACTIVATE && w == S.isoEject)
 	{
 		S.c.iso[0] = 0;
 		ui_w_set_text (S.isoPath, (long) "");
 		changed = true;
 	}
-	else if (code == UN_CHANGE && w == S.memSlider) { long m = (ui_w_get_value (w) + 32) / 64 * 64; if (m < 64) m = 64; ui_w_set_value (S.memNum, m); changed = true; }
+	else if (code == UN_CHANGE && w == S.memSlider) { ui_w_set_value (S.memNum, mem_round (ui_w_get_value (w))); changed = true; }
 	else if (code == UN_CHANGE && w == S.memNum) { ui_w_set_value (S.memSlider, ui_w_get_value (w)); changed = true; }
 	else if (code == UN_CHANGE && (w == S.cpus || w == S.cores))
 	{
@@ -2693,11 +2889,15 @@ static void settings (Vm *v)
 	S.fwUefi = ui_w_set_parent (ui_radio (PS_X, y + 30, CW, 26, (long) TR ("UEFI (edk2) : l'amorçage GPT, Windows 11"), 11), P);
 	ui_w_set_value (S.c.uefi ? S.fwUefi : S.fwBios, 1);
 	ui_w_set_parent (ui_label (PS_X, y + 70, CW, 60, (long) TR ("Un système installé démarre en général avec le micrologiciel de son installation : changer de micrologiciel l'empêche souvent de démarrer."), ULB_WRAP | ULB_DIM), P);
+	ps_label (P, y + 136, "Machine :");
+	S.machine = ui_w_set_parent (ui_dropdown (X2, y + 136, CW - 190, CTL, (long) TR ("q35 : PCIe, AHCI (les systèmes récents)|pc : i440fx, IDE, ISA (DOS, Windows 3.x / 9x)")), P);
+	ui_w_set_value (S.machine, S.c.machine);
+	ui_w_set_parent (ui_label (PS_X, y + 176, CW, 44, (long) TR ("Changer de machine change le matériel que voit le système installé : un vieux système va sur pc."), ULB_WRAP | ULB_DIM), P);
 	// mémoire
 	P = S.page[PG_MEM]; y = PS_TOP + 8;
 	ps_label (P, y, "Mémoire (Mo) :");
-	S.memNum = ui_w_set_parent (ui_numeric (X2, y, 140, CTL, 64, S.memMax, S.c.memory_mb), P);
-	S.memSlider = ui_w_set_parent (ui_slider (PS_X, y + 44, CW, CTL, 64, S.memMax, S.c.memory_mb), P);
+	S.memNum = ui_w_set_parent (ui_numeric (X2, y, 140, CTL, 16, S.memMax, S.c.memory_mb), P);
+	S.memSlider = ui_w_set_parent (ui_slider (PS_X, y + 44, CW, CTL, 16, S.memMax, S.c.memory_mb), P);
 	char t[300];
 	snprintf (t, sizeof t, TR ("L'ordinateur a %d Mo de mémoire ; une machine en reçoit %d Mo au plus, pour laisser de la place à Korin."), g_host_mb, S.memMax);
 	ui_w_set_parent (ui_label (PS_X, y + 88, CW, 44, (long) t, ULB_WRAP | ULB_DIM), P);
@@ -2718,7 +2918,7 @@ static void settings (Vm *v)
 	S.dkInfo = ui_w_set_parent (ui_label (X2, y + 38, CW - 190, 40, (long) "", ULB_WRAP | ULB_DIM), P);
 	y += 84;
 	ps_label (P, y, "Bus :");
-	S.dkBus = ui_w_set_parent (ui_dropdown (X2, y, CW - 190, CTL, (long) TR ("virtio (rapide ; Linux)|SATA (Windows, tous les systèmes)|NVMe (Korin OS)")), P);
+	S.dkBus = ui_w_set_parent (ui_dropdown (X2, y, CW - 190, CTL, (long) TR ("virtio (rapide ; Linux)|SATA / IDE (Windows, DOS, tous les systèmes)|NVMe (Korin OS)")), P);
 	ui_w_set_value (S.dkBus, S.c.disk_bus);
 	y += 48;
 	ps_label (P, y, "Agrandir à (Go) :");
@@ -2740,24 +2940,35 @@ static void settings (Vm *v)
 	S.isoBrowse = ui_w_set_parent (ui_pushbutton (PS_X + CW - 104, y, 104, CTL, (long) TR ("Parcourir…"), 0), P);
 	S.isoEject = ui_w_set_parent (ui_pushbutton (X2, y + 44, 120, CTL, (long) TR ("Éjecter"), 0), P);
 	ui_w_set_parent (ui_label (PS_X, y + 90, CW, 44, (long) TR ("Le DVD se change aussi pendant la marche de la machine : l'image va dans son lecteur dès OK ou Appliquer."), ULB_WRAP | ULB_DIM), P);
+	// disquette
+	P = S.page[PG_FLOPPY]; y = PS_TOP + 8;
+	S.fdDrive = ui_w_set_parent (ui_checkbox (PS_X, y, CW, 26, (long) TR ("Un lecteur de disquette (A:)"), S.c.floppy), P);
+	ps_label (P, y + 40, "Disquette :");
+	S.fdPath = ui_w_set_parent (ui_textbox (X2, y + 40, CW - 190 - 112, CTL, UTF_READONLY), P);
+	ui_w_set_text (S.fdPath, (long) S.c.floppy_image);
+	ui_textbox_hint (S.fdPath, (long) TR ("lecteur vide"));
+	S.fdBrowse = ui_w_set_parent (ui_pushbutton (PS_X + CW - 104, y + 40, 104, CTL, (long) TR ("Parcourir…"), 0), P);
+	S.fdEject = ui_w_set_parent (ui_pushbutton (X2, y + 84, 120, CTL, (long) TR ("Éjecter"), 0), P);
+	S.fdRo = ui_w_set_parent (ui_checkbox (PS_X, y + 128, CW, 26, (long) TR ("Protégée en écriture (le système de la machine ne peut pas l'écrire)"), S.c.floppy_ro), P);
+	ui_w_set_parent (ui_label (PS_X, y + 166, CW, 64, (long) TR ("La disquette se change pendant la marche de la machine (dès OK ou Appliquer, ou « Changer de disquette… »). Le lecteur lui-même ne s'ajoute ou ne se retire que machine arrêtée. Images : .img, .ima, .vfd, .dsk (720 Ko, 1,44 Mo, 2,88 Mo…)."), ULB_WRAP | ULB_DIM), P);
 	// réseau
 	P = S.page[PG_NET]; y = PS_TOP + 8;
 	S.netNone = ui_w_set_parent (ui_radio (PS_X, y, CW, 26, (long) TR ("Pas de réseau"), 13), P);
 	S.netNat = ui_w_set_parent (ui_radio (PS_X, y + 30, CW, 26, (long) TR ("Réseau NAT : la machine sort par la connexion de Korin"), 13), P);
 	ui_w_set_value (S.c.net ? S.netNat : S.netNone, 1);
 	ps_label (P, y + 76, "Carte réseau :");
-	S.nic = ui_w_set_parent (ui_dropdown (X2, y + 76, CW - 190, CTL, (long) TR ("virtio-net (rapide ; Linux)|Intel e1000 (Windows, la plupart des systèmes)|Realtek RTL8139 (systèmes anciens)|USB usb-net (Korin OS)")), P);
+	S.nic = ui_w_set_parent (ui_dropdown (X2, y + 76, CW - 190, CTL, (long) TR ("virtio-net (rapide ; Linux)|Intel e1000 (Windows, la plupart des systèmes)|Realtek RTL8139 (systèmes anciens)|USB usb-net (Korin OS)|NE2000 PCI|NE2000 ISA (DOS, Windows 3.x)|AMD PCnet (Windows 9x)")), P);
 	ui_w_set_value (S.nic, S.c.nic);
 	// son
 	P = S.page[PG_SOUND]; y = PS_TOP + 8;
 	ps_label (P, y, "Carte son :");
-	S.sound = ui_w_set_parent (ui_dropdown (X2, y, CW - 190, CTL, (long) TR ("Aucun|Intel HD Audio|AC97")), P);
+	S.sound = ui_w_set_parent (ui_dropdown (X2, y, CW - 190, CTL, (long) TR ("Aucun|Intel HD Audio|AC97|Sound Blaster 16 et AdLib (DOS, Windows 3.x / 9x)")), P);
 	ui_w_set_value (S.sound, S.c.sound);
 	ui_w_set_parent (ui_label (PS_X, y + 44, CW, 44, (long) TR ("Le son de la machine passe par le mélangeur de Korin (AudioKit)."), ULB_WRAP | ULB_DIM), P);
 	// affichage
 	P = S.page[PG_DISPLAY]; y = PS_TOP + 8;
 	ps_label (P, y, "Carte graphique :");
-	S.display = ui_w_set_parent (ui_dropdown (X2, y, CW - 190, CTL, (long) TR ("Standard (VGA)|virtio-vga")), P);
+	S.display = ui_w_set_parent (ui_dropdown (X2, y, CW - 190, CTL, (long) TR ("Standard (VGA)|virtio-vga|Cirrus Logic GD5446 (Windows 3.x / 9x)")), P);
 	ui_w_set_value (S.display, S.c.display);
 	S.tablet = ui_w_set_parent (ui_checkbox (PS_X, y + 44, CW, 26, (long) TR ("Tablette USB : la souris passe de Korin à la machine sans être capturée"), S.c.tablet), P);
 	// nom

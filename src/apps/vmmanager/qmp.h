@@ -56,8 +56,8 @@ int qmp_json_str (const char *json, const char *key, char *out, size_t cap);
 int qmp_json_num (const char *json, const char *key, long long *out);
 /* l'id d'une réponse (le dernier "id" de la ligne : QEMU le met à la fin) -> 1 trouvé */
 int qmp_reply_id (const char *json, char *out, size_t cap);
-/* dans la réponse de query-block ou de query-blockstats : l'entrée du disque (la première dont "device" n'est ni le
- * DVD « ide2-cd0 » ni un micrologiciel « pflash* »), copiée dans seg -> seg ; 0 : aucune */
+/* dans la réponse de query-block ou de query-blockstats : l'entrée du disque (la première dont "device" n'est ni un
+ * DVD « ide?-cd? », ni une disquette « floppy* », ni un micrologiciel « pflash* »), copiée dans seg -> seg ; 0 : aucune */
 const char *qmp_disk_entry (const char *json, char *seg, size_t cap);
 /* l'objet de "key" retiré de la ligne (query-blockstats : « parent », dont les compteurs précèdent ceux du disque) */
 void qmp_json_drop (char *json, const char *key);
