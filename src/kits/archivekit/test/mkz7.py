@@ -50,6 +50,9 @@ ARCHIVES = [
     ("arm64", ["-m0=ARM64", "-m1=LZMA2"]),
     ("copy", ["-m0=Copy", "-mhc=off"]),
     ("zip_lzma", ["-tzip", "-mm=LZMA"]),  # (un ZIP, méthode 14 : lu par ar_7z.c lui aussi)
+    ("zip_bzip2", ["-tzip", "-mm=BZip2"]),  # (ZIP 12, ar_more.c)
+    ("zip_deflate64", ["-tzip", "-mm=Deflate64"]),  # (ZIP 9, ar_more.c)
+    ("bzip2", ["-m0=BZip2"]),  # (7z 0x40202, avec BCJ sur b.bin)
 ]
 
 

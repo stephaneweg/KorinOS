@@ -21,7 +21,7 @@
 - [FreeBASIC](armpi-freebasic.md) — fbc dans /gcc, GCC en backend, gfxlib2 sur UIKit, .bi des kits ; dans main, essayé sur le Pi (31/10)
 - [Pas de pont pour Onyx](armpi-pas-de-pont-onyx.md) — règle limitée aux apps Onyx ; ports tiers : couche d'adaptation UIKit permise
 - [UIKit multi-fenêtres](armpi-uikit-fenetres.md) — bloc par fenêtre, WF_MODAL bloque tout le programme, listes déroulantes = menus ; pièges d'essai QEMU
-- [Media Player](armpi-media-player.md) — port d'Onyx dans src/apps/media (media.app), à côté de mediaplayer asm ; dans main ; essayé sous QEMU seulement
+- [Media Player](armpi-media-player.md) — port d'Onyx dans src/apps/media (media.app), à côté de mediaplayer asm ; dans main ; essayé sous QEMU seulement ; 28/11 : décodage d'avance, FFmpeg multicœur + asm x86 (PC), kit Pi pas essayé
 - [Circuits](armpi-circuits.md) — port d'Onyx dans src/apps/circuits ; dans main, QEMU seulement ; pièges VNC et dock
 - [Résolution à chaud](armpi-resolution-chaud.md) — minuteur dans Elegant, liste annotée par l'EDID ; dans main, à valider sur le Pi
 - [Émulateurs](armpi-emulateurs.md) — NES GBC SNES GBA N64 gamelib en asm, dans main ; EmuKit, mapping dans HIDManager, WEV_PAD au focus, trois vues
@@ -155,6 +155,6 @@
 - [Qt 6](armpi-qt.md) — 24/11 : qtbase et Qt Quick croisés, QPA korin sur UIKit (barre de menus globale), style korin, impression par PrinterKit (25/11), essayés sous QEMU PC ; paquets qtbase/qtshadertools/qtsvg/qtdeclarative-dev 6.10.2 publiés (25/11)
 - [MuseScore](armpi-musescore.md) — 25/11 : MuseScore Studio 4.7.7 sur Qt de Korin, son par AudioKit, menus dans la barre globale, français ; converti, affiché, joué, imprimé sous QEMU PC ; musescore 4.7.7-0.1 publié (25/11), catégorie Musique
 - [Boîte à rythmes](armpi-drums.md) — 24/11 : app drums (MIDI canal 10, 61 percussions comme Koton, mesures et signatures), paquets PC drums et drums-samples 1.0.0 publiés ; Pi pas publié
-- [7z](armpi-7z.md) — 28/11 : lecture du 7z dans ArchiveKit (LZMA SDK 26.06 tel quel dans lzma/, ar_7z.c en flux), Archiveur ; pc 2026.11.134, help 1.0.8, archiver 1.0.10 publiés ; Pi pas publié
+- [7z](armpi-7z.md) — 28/11 : 7z, ZIP LZMA, Deflate64, BZip2 dans ArchiveKit (37, ar_progress) ; bande de progression et glisser-déposer Archiveur <-> Fichiers ; pc 2026.11.137, archiver 1.0.12, help 1.0.10 ; essai du bureau depuis les paquets publiés
 - [QEMU](armpi-qemu.md) — 28-29/11 : QEMU 10.2.1 dans Korin PC (tools/qemu, docs/QEMU.md) : -display korin, -audiodev korin, slirp, QMP TCP, nvmm ; vu en TCG et en nvmm sous QEMU ; front end src/apps/vmmanager
 - [Hyperviseur](armpi-hyperviseur.md) — 28-29/11 : NVMM de NetBSD dans le noyau PC (module isolé, SYS_HV, option hv), libnvmm, -accel nvmm vérifié sous AMD-V émulé ; VT-x à essayer sur le ZBook

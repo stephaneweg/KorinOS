@@ -57,4 +57,8 @@ kit_fn ar_formats		; x0 = tableau de ARFI_SIZE octets par format (0 : compter), 
 kit_fn ar_format_name		; x0 = AR_FMT_* -> chaine (ZIP, TAR, TAR.GZ, GZIP, 7Z), 0 si inconnu
 kit_fn ar_probe			; x0 = chemin -> AR_FMT_* d'apres ses premiers octets, AR_E_FORMAT sinon
 kit_fn ar_strerror		; x0 = erreur negative -> chaine en francais
+; --- ajoutees (version 37, 28/11/2026)
+kit_fn ar_progress		; x0 = archive, x1 = fonction (0 : aucune), x2 = contexte -> 0 ; la fonction (x0 = contexte,
+				;   x1 = octets ecrits de l'entree en cours -> 0 : continuer, sinon AR_E_CANCEL) est appelee
+				;   apres chaque morceau d'ar_extract, ar_load, ar_test ; kit en C seulement (asm : sans effet)
 kit_end

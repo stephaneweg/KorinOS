@@ -688,6 +688,11 @@ ar_inflate_new:
 .nomem:	mov	x0,AR_E_NOMEM
 .out:	ar_leave
 
+; x0 = archive, x1 = fonction, x2 = contexte -> 0 : la progression n'est que dans le kit en C
+ar_progress:
+	mov	x0,0
+	ret
+
 include 'ar_deflate.inc'
 include 'ar_inflate.inc'
 include 'ar_read.inc'

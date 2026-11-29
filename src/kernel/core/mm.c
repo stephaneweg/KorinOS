@@ -379,10 +379,14 @@ int mm_fault(struct process *p, uint64_t addr, int write, int exec)
 				if (phys) { /* au-delà de la taille de l'objet : faute (SIGBUS) */
 					int fl = vm_prot(prot);
 					if (rg->cow) {
-						pmm_ref(phys); /* page privée à la première écriture */
-						ret = vm_map_page(p->vm, va, phys, fl | VM_COW);
-						if (ret)
-							pmm_free(phys);
+						/* page privée à la première écriture ; compteur plein : faute (SIGSEGV), pas un tour */
+						if (!pmm_ref(phys))
+							ret = -1;
+						else {
+							ret = vm_map_page(p->vm, va, phys, fl | VM_COW);
+							if (ret)
+								pmm_free(phys);
+						}
 					} else
 						ret = vm_map_page(p->vm, va, phys, fl | VM_SHARED);
 					if (ret == 0 && write && rg->cow) {
@@ -425,8 +429,10 @@ uint64_t mm_pin_page(struct process *p, uint64_t va, int write)
 		uint64_t phys = 0;
 		if ((fl & VM_PRESENT) && (!write || (fl & VM_W))) {
 			phys = vm_translate(p->vm, va) & ~(PAGE_SIZE - 1);
-			if (phys)
-				pmm_ref(phys);
+			if (phys && !pmm_ref(phys)) { /* (compteur plein : pas d'épinglage) */
+				spin_unlock_irqrestore(&p->mm->lock, f);
+				return 0;
+			}
 		}
 		spin_unlock_irqrestore(&p->mm->lock, f);
 		if (phys)

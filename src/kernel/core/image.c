@@ -216,7 +216,8 @@ int image_map(struct image *im, struct vm_space *vm, struct mm *mm, uint64_t *en
 			if (congruent && va >= ph.vaddr && va + PAGE_SIZE <= ph.vaddr + ph.filesz) {
 				uint64_t pg = im->pages[fo / PAGE_SIZE];
 				if (w) { /* copie sur écriture : une référence de plus */
-					pmm_ref(pg);
+					if (!pmm_ref(pg))
+						return E_NOMEM;
 					if (vm_map_page(vm, va, pg, fl | VM_COW)) {
 						pmm_free(pg);
 						return E_NOMEM;

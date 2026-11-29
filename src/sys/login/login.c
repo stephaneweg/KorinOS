@@ -452,9 +452,10 @@ static void draw_prompt(void)
 		ui_text((long)t, (W - tw) / 2, fy + FIELD_H + 30, ERR, 13, (long)ui.font, 0);
 	}
 	if (!g_mark[0]) {
-		const char *ma, *mc;
-		if (secure_mark(&ma, &mc))
-			str_cat(str_cat(str_cat(str_cat(g_mark, TR("Repère : ")), TR(ma)), " · "), TR(mc));
+		const char *ma, *mc, *mt;
+		if (secure_mark(&ma, &mc, &mt))
+			str_cat(str_cat(str_cat(str_cat(str_cat(str_cat(g_mark, TR("Repère : ")), TR(ma)), " · "), TR(mc)), " · "),
+				TR(mt));
 	}
 	if (g_mark[0]) {
 		tw = ui_text_width((long)g_mark, 13, (long)ui.font);

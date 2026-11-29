@@ -63,6 +63,8 @@ WS_DRAG_MAX		= 464
 WEV_DROP		= 9		; +8 x, +12 y (contenu), +16 genre, +20 octets
 UDT_TEXT		= 1		; texte UTF-8
 UDT_FILES		= 2		; chemins de fichiers, un par ligne
+UDT_ARCHIVE		= 3		; des entrees d'une archive : son chemin, puis un nom par ligne (« / » final :
+					;   un dossier) ; l'Archiveur les glisse, Fichiers les extrait la ou on les depose
 
 ; Surface attachee a une fenetre (docs/DESIGN-ELEGANT.md 17) : le programme
 ; cree un tampon partage (BUF_CREATE) et dit a Elegant que le contenu de sa

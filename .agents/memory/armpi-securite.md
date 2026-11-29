@@ -169,3 +169,17 @@ DejaVu trouvée dans /res/fonts) et musescore 4.7.7-0.5 (Qt refait, mscore ; exp
 plus rien ne lit /fonts sur le PC (mis à jour sur le ZBook le 27/11 : tout s'affiche). Cloud : CoreCLR après un changement de libposix : effacer
 obj/coreclr-x64/CMakeCache.txt ; build-skia.sh d'Avalonia veut un sysroot de WebKit qui a les en-têtes de libposix ;
 la chaîne Qt + MuseScore (JOBS=2, 4 cœurs) : 3 h et ~45 Go (host-obj et x86_64/obj effaçables une fois installés).
+
+**28-29/11 (session du durcissement)** : faits et publiés (pc 2026.11.138, pkgman 1.0.30) : compteur de références des
+pages du PC borné (`pmm_ref` refuse à 65 535, `tools/pc/reftest.c`), N12 (600 000 tours, empreinte récrite à la
+connexion), N13 en partie (shadow.ini écrit puis renommé), N19 en partie (pas de https -> http, réception bornée ;
+expiration de l'index : décision de l'utilisateur en attente). Sur main, **pas encore publiés** (pc 2026.11.139) :
+couche sûre noircie dans les captures (Elegant), repère de trois mots (korinrt `secure_mark`, 17 bits, un ancien
+repère reçoit un objet), la carte montre le programme vérifié (authd `exe_verifie`, N6 en partie), avec le nouveau
+MediaKit. Pièges pour publier : `PC_QUICK=1 tools/pc/build.sh` ne refait ni les kits ni `libkorinrt.a` (login et
+authcard liés à un ancien korinrt : login plantait) : construction complète ; l'arbre `build/pc/apps/sdroot` peut
+garder des apps anciennes (files.app du 26/11 écrasait la publiée) : publier pc avec `--only` (sys/svc/authd,
+sys/elegant, sys/authcard, sys/login, lib/mediakit.so, res/lang/en.txt, korin/*, EFI/Korin/korin.efi). Les sources
+tierces de MediaKit (libvpx, dav1d, ffmpeg) se prennent d'Onyx par un clone partiel (build/onyx, révision de
+tools/extra/fetch.sh) ; nasm est là. GitHub Pages garde l'index 10 min (max-age=600) : Logiciels peut ne pas voir une
+publication tout de suite.

@@ -495,3 +495,22 @@ Comptes par gravité : **1 critique, 4 hautes, 6 moyennes, 8 basses** (19 consta
   dans l'index signé (16 Mo pour l'index et sa signature, qui n'en ont pas). Reste la date d'expiration signée de
   l'index (un intermédiaire peut encore rejouer le dernier index, sans pouvoir revenir en arrière : K2) : à décider,
   un index expiré gèle aussi les mises à jour si rien n'est publié pendant longtemps.
+* **Nouveau (audit d'une autre session, 28/11/2026), corrigé : le compteur de références des pages faisait le tour.**
+  `extra[]` est sur 16 bits (`src/kernel/core/pmm.c`) et `pmm_ref` l'augmentait sans contrôle : un programme sans droits
+  projetait 4000 fois en privé la page d'un memfd puis faisait 17 fork ; le compteur repartait à zéro et la page était
+  rendue encore projetée (use-after-free physique ; confirmé sous QEMU : panique « pmm_free : page déjà libre » à la fin
+  des fils). Le noyau du Pi refusait déjà (`pmm.asm`, `pmm_ref` à 65 535). `pmm_ref` refuse maintenant au-delà de
+  65 535 et chaque appelant échoue proprement : `vm_fork` (fork : ENOMEM), la faute d'une projection privée, l'image
+  d'un programme, l'épinglage de `SVC_MAP_CALLER`. Essai : `tools/pc/reftest.c` (« fork 16 refusé », pas de panique).
+* **Nouveau (audit d'une autre session, 28/11/2026) : la carte d'élévation imitable, corrigé en trois parties.**
+  (1) Le repère secret se lisait par une capture (`/bin/screenshot`, `korin-mcp` : de confiance pour Elegant, lancés
+  par tout compte) : Elegant noircit la couche sûre dans la copie de `WS_OP_SNAPSHOT` et refuse `WS_OP_WIN_READ` et
+  `WS_OP_WIN_THUMB` d'une fenêtre sûre. (2) Le repère n'avait que 8 bits : trois mots (64 animaux, 32 couleurs,
+  64 objets : 17 bits) ; un repère d'avant garde ses deux mots et reçoit un objet. (3) N6, en partie : la carte
+  montre le programme qui demande (« Demandé par : /apps/x.app/main »), vérifié par authd (chemin déclaré et empreinte
+  du noyau comparée au fichier, `exe_verifie`), ou « un programme non vérifié » ; la raison reste le texte de l'app.
+  Reste de N6 : l'élévation passe toujours toute l'app en uid 0 (des permissions par opération : plus tard). Essayés
+  sous QEMU (capture pendant une vraie carte : la carte grise dans le BMP ; carte d'un programme qui se dit « Mise à
+  jour du système » ; ancien repère complété). Reste ouvert : toute app ouvre une fenêtre plein écran au-dessus du
+  panel (couche 3) : une fausse carte ne peut plus montrer le repère, mais le témoin de confiance (§10 de
+  DURCISSEMENT-N3-N5.md) est au plan.

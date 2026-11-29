@@ -38,6 +38,7 @@ typedef uint64_t u64;
 #define AR_E_CORRUPT (-74)
 #define AR_E_CRC (-84)
 #define AR_E_FORMAT (-95)
+#define AR_E_CANCEL (-125)
 #define ARE_NAME 0
 #define ARFI_SIZE 128
 
@@ -67,12 +68,21 @@ typedef uint64_t u64;
 #define SKK_GROW 2  /* bloc du kit, qui grandit */
 #define SKK_FD 3    /* fichier */
 #define SKK_PROBE 4 /* tampon fixe, AR_STOP quand il est plein */
+#define SKK_PROG 5  /* un autre puits (ptr), et la progression de l'appelant (struct psink) */
 
 struct sink {
 	u64 kind;
 	u64 ptr; /* tampon, ou descripteur */
 	u64 pos; /* octets écrits */
 	u64 cap;
+};
+
+/* SKK_PROG : ce qui passe va au puits ptr ; après chaque morceau, fn (contexte, octets passés)
+ * de l'appelant (ar_progress) : non nul -> AR_E_CANCEL */
+struct psink {
+	struct sink s;
+	long (*fn)(long ctx, long bytes);
+	long ctx;
 };
 
 /* tampon du kit (ar_deflate_new, ar_inflate_new, ar_load) */
@@ -221,7 +231,9 @@ struct reader {
 	u64 probe;        /* 1 : on veut seulement le format */
 	u64 rawlen;       /* taille de l'archive sur la carte */
 	void *z7;         /* 7z : l'état du lecteur (ar_7z.c) */
-	u8 pad2[256 - 144];
+	long (*prog)(long, long); /* ar_progress : la fonction de l'appelant, son contexte */
+	long pctx;
+	u8 pad2[256 - 160];
 	char base[256]; /* nom de base du fichier */
 };
 
@@ -234,6 +246,12 @@ long z7_open(struct reader *a);
 void z7_close(struct reader *a);
 long z7_entry(struct reader *a, struct entry *e, struct sink *k);
 long zip_lzma(struct reader *a, u64 off, u64 pack, u64 size, struct sink *k, u32 *crc);
+
+/* ---- Deflate64, BZip2 (ar_more.c) */
+#define MO_DEFLATE64 1
+#define MO_BZIP2 2
+long more_entry(struct reader *a, int method, u64 off, u64 pack, u64 size, struct sink *k, u32 *crc);
+void rd_ifbegin(struct reader *a, struct infl *s, u64 pos, u64 n, u8 *out, u64 cap, struct sink *k, u64 wrap);
 long ar_close(long a);
 long ar_vfs(void *msg);
 

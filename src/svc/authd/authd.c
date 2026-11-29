@@ -311,6 +311,7 @@ static int empreinte_de(const char *name)
 }
 
 static long ecrire_mdp(const char *name, const char *pw);
+static long exe_verifie(long pid, char *out, u64 cap, int *script);
 
 /* le mot de passe est-il le bon pour le compte ? (pas de mot de passe : oui pour tout) */
 static int verifier(const char *name, const char *pw)
@@ -626,8 +627,8 @@ static long elever(const struct compte *c, long pid, const char *raison, long mo
 	u64 tok = 0;
 	korin_sys2(SYS_GETRANDOM, &tok, sizeof tok);
 	tok |= 1;
-	/* « jeton|raison|compte|mot de passe demandé (1/0) » */
-	static char args[400];
+	/* « jeton|raison|compte|mot de passe demandé (1/0)[|system|system-ask]|exe:<p|s><chemin vérifié> ou exe:? » */
+	static char args[512];
 	char t[24];
 	dec_to(tok, t);
 	char *o = str_cat(str_cat(args, t), "|");
@@ -641,6 +642,19 @@ static long elever(const struct compte *c, long pid, const char *raison, long mo
 	o = str_cat(o, empreinte_de(c->name) && empreinte[0] ? "1" : "0");
 	if (mode >= 2)
 		o = str_cat(o, mode == 3 ? "|system-ask" : "|system");
+	{ /* (N6) le programme qui demande, vérifié : la carte le montre ; la raison n'est que le texte de l'app */
+		char e[128];
+		int script = 0;
+		long v = exe_verifie(pid, e, sizeof e, &script);
+		o = str_cat(o, "|exe:");
+		if (v == 1) {
+			for (char *q = e; *q; q++)
+				if (*q == '|')
+					*q = '/';
+			o = str_cat(str_cat(o, script ? "s" : "p"), e);
+		} else
+			o = str_cat(o, "?");
+	}
 	long card = ksys(SYS_SPAWN, (long)"/sys/authcard", (long)args, 0, 0, 0, 0);
 	if (card < 0) {
 		journal("elevation", c, pid, "carte /sys/authcard introuvable");
@@ -779,15 +793,17 @@ static int exe_alias(const char *e, const char *c)
 	return 0;
 }
 
-/* l'appelant est-il le vrai /bin/sudo ? Le chemin déclaré par son chargeur ET l'empreinte de son contenu,
- * comparée au fichier : un compte qui scellerait un faux « /bin/sudo » (image à son uid) ne passe pas (A2) */
+/* le programme du process pid, vérifié : le chemin déclaré par son chargeur ET l'empreinte de son contenu,
+ * comparée au fichier à ce chemin (une image créée par un programme peut déclarer n'importe quel chemin) -> 1 et
+ * le chemin dans out (*script : 1 si c'est un interprète qui a déclaré un script) ; 0 : pas d'image, ou pas le
+ * contenu du fichier ; E_NOSYS : pas d'identité des programmes (le Pi) */
 static u8 pex[296] __attribute__((aligned(8)));
-static u8 sudo_buf[4096];
-static int vrai_sudo(long pid)
+static u8 exe_buf[65536];
+static long exe_verifie(long pid, char *out, u64 cap, int *script)
 {
 	long r = korin_sys2(SYS_PROC_EXE, pid, pex);
 	if (r == E_NOSYS)
-		return 1; /* (le Pi : pas d'identité des programmes) */
+		return E_NOSYS;
 	if (r < 0 || !(*(u32 *)pex & 1))
 		return 0;
 	pex[40 + 127] = 0;
@@ -796,23 +812,40 @@ static int vrai_sudo(long pid)
 		c++;
 	if (*c == ':' && c[1] == '/' && !exe_alias(e, c))
 		e = c + 1;
-	if (!str_eq(e, "/bin/sudo"))
+	if ((u64)str_len(e) >= cap)
 		return 0;
-	long fd = sys_open("/bin/sudo", O_READ);
+	copie(out, cap, e);
+	if (script)
+		*script = (*(u32 *)pex & 4) != 0;
+	u8 want[32];
+	memcpy(want, pex + 8, 32);
+	long fd = sys_open(out, O_READ);
 	if (fd < 0)
 		return 0;
 	struct sha s;
 	sha_init(&s);
 	long n;
-	while ((n = sys_read(fd, sudo_buf, sizeof sudo_buf)) > 0)
-		sha_add(&s, sudo_buf, (u64)n);
+	while ((n = sys_read(fd, exe_buf, sizeof exe_buf)) > 0)
+		sha_add(&s, exe_buf, (u64)n);
 	sys_close(fd);
 	u8 h[32];
 	sha_end(&s, h);
 	u8 d = 0;
 	for (int i = 0; i < 32; i++)
-		d |= h[i] ^ pex[8 + i];
+		d |= h[i] ^ want[i];
 	return d == 0;
+}
+
+/* l'appelant est-il le vrai /bin/sudo ? (exe_verifie : un compte qui scellerait un faux « /bin/sudo », image à son
+ * uid, ne passe pas : A2) */
+static int vrai_sudo(long pid)
+{
+	char e[128];
+	int script = 0;
+	long r = exe_verifie(pid, e, sizeof e, &script);
+	if (r == E_NOSYS)
+		return 1; /* (le Pi : pas d'identité des programmes) */
+	return r == 1 && !script && str_eq(e, "/bin/sudo");
 }
 
 /* les mots de passe faux par compte et par origine : après 3, plus d'essai pendant 30 s, puis le double (cinq minutes

@@ -708,7 +708,7 @@ static struct infl *rd_infl(struct reader *a)
 }
 
 /* prêt pour if_run, l'entrée venant de la source */
-static void rd_ifbegin(struct reader *a, struct infl *s, u64 pos, u64 n, u8 *out, u64 cap, struct sink *k, u64 wrap)
+void rd_ifbegin(struct reader *a, struct infl *s, u64 pos, u64 n, u8 *out, u64 cap, struct sink *k, u64 wrap)
 {
 	if (a->mem) {
 		if_begin(s, a->mem + pos, n, out, cap, k, wrap);
@@ -946,6 +946,18 @@ long ar_close(long h)
 	return 0;
 }
 
+/* ar_progress : fonction de l'appelant (contexte, octets de l'entrée en cours -> 0 : continuer,
+ * sinon AR_E_CANCEL), appelée après chaque morceau écrit par ar_extract, ar_load, ar_test (0 : aucune) */
+long ar_progress(long h, long fn, long ctx)
+{
+	struct reader *a = rd_handle(h);
+	if (!a)
+		return AR_E_INVAL;
+	a->prog = (long (*)(long, long))fn;
+	a->pctx = ctx;
+	return 0;
+}
+
 long ar_format(long h)
 {
 	struct reader *a = rd_handle(h);
@@ -1047,6 +1059,16 @@ static long rd_entry(long h, long i, u8 *out, u64 cap, struct sink *k)
 		return 0;
 	if (e->flags & 2)
 		return AR_E_CRYPT;
+	struct psink ps; /* ar_progress : ce qui sort passe par l'appelant */
+	if (k && a->prog) {
+		ps.s.kind = SKK_PROG;
+		ps.s.ptr = (u64)k;
+		ps.s.pos = 0;
+		ps.s.cap = 0;
+		ps.fn = a->prog;
+		ps.ctx = a->pctx;
+		k = &ps.s;
+	}
 	if (a->fmt == AR_FMT_7Z) {
 		struct sink f = {SKK_FIXED, (u64)out, 0, cap};
 		if (!k) {
@@ -1081,14 +1103,18 @@ static long rd_entry(long h, long i, u8 *out, u64 cap, struct sink *k)
 		return AR_E_CORRUPT;
 	if (method == 8)
 		goto defl;
-	if (method == 14 && a->fmt == AR_FMT_ZIP) { /* LZMA (7-Zip : -tzip -mm=LZMA), ar_7z.c */
+	if ((method == 14 || method == 9 || method == 12) && a->fmt == AR_FMT_ZIP) {
+		/* LZMA (7-Zip : -tzip -mm=LZMA ; ar_7z.c), Deflate64, BZip2 (ar_more.c) */
 		struct sink f = {SKK_FIXED, (u64)out, 0, cap};
 		if (!k) {
 			if (e->size > cap)
 				return AR_E_SPACE;
 			k = &f;
 		}
-		r = zip_lzma(a, off, pack, e->size, k, &crc);
+		r = method == 14 ? zip_lzma(a, off, pack, e->size, k, &crc)
+				 : more_entry(a, method == 9 ? MO_DEFLATE64 : MO_BZIP2, off, pack, e->size, k, &crc);
+		if (r == AR_STOP)
+			return (long)e->size;
 		if (r < 0)
 			return r;
 		if (k->kind != SKK_PROBE && crc != e->crc)

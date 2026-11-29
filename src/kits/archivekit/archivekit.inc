@@ -30,7 +30,7 @@ ARE_SIZE	= 8		; taille d'origine
 ARE_PACKED	= 16		; taille dans l'archive
 ARE_TIME	= 24		; date (secondes UTC depuis 1970, 0 : aucune)
 ARE_DIR		= 32		; 1 : un dossier
-ARE_METHOD	= 40		; 0 stocke, 8 deflate, 14 LZMA (ZIP ; tar : 0 ; gz : 8) ; 7z : identifiant de la methode
+ARE_METHOD	= 40		; 0 stocke, 8 deflate, 9 deflate64, 12 bzip2, 14 LZMA (ZIP ; tar : 0 ; gz : 8) ; 7z : identifiant de la methode
 				;   du 7z (0 copie, 0x21 LZMA2, 0x30101 LZMA, 0x30401 PPMd)
 ARE_CRC		= 48		; CRC-32 annonce (0 : aucun)
 ARE_FLAGS	= 56		; ARF_ENCRYPTED
@@ -56,3 +56,4 @@ AR_E_METHOD	= -38		; methode de compression inconnue
 AR_E_CORRUPT	= -74		; donnees abimees ou tronquees
 AR_E_CRC	= -84		; somme de controle fausse
 AR_E_FORMAT	= -95		; pas un format connu
+AR_E_CANCEL	= -125		; arrete par la fonction d'ar_progress

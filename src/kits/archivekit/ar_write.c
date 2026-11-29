@@ -65,7 +65,9 @@ static const char ar_errors[] = "\x02"
 				"\x54"
 				"somme de controle fausse\0"
 				"\x5F"
-				"format inconnu\0";
+				"format inconnu\0"
+				"\x7D"
+				"annule\0";
 static const char s_err_unk[] = "erreur inconnue";
 
 static inline void wr16(u8 *p, u64 v)

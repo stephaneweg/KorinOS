@@ -220,39 +220,83 @@ long user_session_uid(void)
 	return user_uid(0);
 }
 
-/* ---- le repère secret (A5, E39) : deux mots tirés une fois au hasard, que la carte d'élévation et l'écran de
+/* ---- le repère secret (A5, E39) : trois mots tirés une fois au hasard, que la carte d'élévation et l'écran de
  * connexion montrent ; une app ne peut ni lire le fichier (vfs : uid 0 seulement, dans tous les modes) ni capturer
- * l'écran (Elegant, G4) : une fausse carte ne le connaît pas */
-static const char *const sm_animals[16] = {"renard", "hibou", "loutre", "cerf", "lynx", "héron", "blaireau", "phoque",
-					   "colibri", "bison", "panda", "dauphin", "castor", "faucon", "tortue", "koala"};
-static const char *const sm_colors[16] = {"bleu", "rouge", "vert", "doré", "violet", "orange", "argenté", "noir",
-					  "blanc", "rose", "turquoise", "brun", "gris", "jaune", "pourpre", "corail"};
+ * la couche sûre (Elegant : noircie dans les captures, 28/11/2026) : une fausse carte ne le connaît pas */
+static const char *const sm_animals[64] = {
+	"renard", "hibou", "loutre", "cerf", "lynx", "héron", "blaireau", "phoque",
+	"colibri", "bison", "panda", "dauphin", "castor", "faucon", "tortue", "koala",
+	"loup", "ours", "lapin", "écureuil", "hérisson", "cygne", "pélican", "flamant",
+	"manchot", "morse", "baleine", "requin", "pieuvre", "méduse", "crabe", "homard",
+	"zèbre", "girafe", "lion", "tigre", "léopard", "guépard", "éléphant", "rhinocéros",
+	"hippopotame", "chameau", "lama", "kangourou", "wombat", "ornithorynque", "toucan", "perroquet",
+	"corbeau", "pie", "moineau", "rouge-gorge", "cigogne", "grue", "aigle", "vautour",
+	"salamandre", "grenouille", "lézard", "caméléon", "iguane", "scarabée", "papillon", "libellule",
+};
+static const char *const sm_colors[32] = {
+	"bleu", "rouge", "vert", "doré", "violet", "orange", "argenté", "noir",
+	"blanc", "rose", "turquoise", "brun", "gris", "jaune", "pourpre", "corail",
+	"beige", "ocre", "cyan", "indigo", "olive", "kaki", "saumon", "lilas",
+	"ivoire", "émeraude", "cuivré", "bordeaux", "lavande", "menthe", "ambre", "azur",
+};
+static const char *const sm_things[64] = {
+	"lanterne", "boussole", "horloge", "ancre", "clé", "plume", "parapluie", "violon",
+	"tambour", "trompette", "guitare", "piano", "théière", "bougie", "miroir", "échelle",
+	"marteau", "ciseaux", "télescope", "loupe", "globe", "fusée", "voilier", "vélo",
+	"train", "montgolfière", "cerf-volant", "château", "phare", "moulin", "pont", "cabane",
+	"igloo", "volcan", "cascade", "glacier", "désert", "forêt", "île", "lune",
+	"comète", "étoile", "nuage", "arc-en-ciel", "éclair", "flocon", "coquillage", "cristal",
+	"diamant", "couronne", "sablier", "carte", "livre", "crayon", "pinceau", "tasse",
+	"chapeau", "écharpe", "botte", "panier", "cerise", "ballon", "cadenas", "fanal",
+};
 
-int secure_mark(const char **animal, const char **color)
+/* un caractère du fichier <-> un rang : « a » à « p » sont les rangs 0 à 15 (le format d'avant, deux lettres) */
+static const char sm_digits[] = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_";
+
+static int sm_rank(char c, int n)
+{
+	for (int i = 0; i < n; i++)
+		if (sm_digits[i] == c)
+			return i;
+	return -1;
+}
+
+/* le repère : un animal (64), une couleur (32) et un objet (64) : 17 bits (28/11/2026 ; avant : deux mots, 8 bits, et
+ * une capture d'écran le lisait). Fichier : trois caractères de sm_digits. Un repère d'avant (deux lettres) garde ses
+ * deux mots, que l'utilisateur connaît, et reçoit un objet au hasard, écrit à la première lecture par l'uid 0 (la
+ * carte, l'écran de connexion). Pour en tirer un neuf : supprimer /etc/secure-mark (élevé). */
+int secure_mark(const char **animal, const char **color, const char **thing)
 {
 	char b[16];
 	long fd = sys_open("/etc/secure-mark", O_READ);
 	long n = fd >= 0 ? sys_read(fd, b, sizeof b - 1) : -1;
 	if (fd >= 0)
 		sys_close(fd);
-	if (n < 2) {
+	int a = n >= 2 ? sm_rank(b[0], 64) : -1, c = n >= 2 ? sm_rank(b[1], 32) : -1;
+	int t = n >= 3 ? sm_rank(b[2], 64) : -1;
+	if (a < 0 || c < 0 || t < 0) {
 		if (korin_sys0(SYS_GETUID) != 0)
 			return 0;
-		u8 r[2] = {0, 0};
-		if (korin_sys2(SYS_GETRANDOM, r, 2) != 2)
+		u8 r[3] = {0, 0, 0};
+		if (korin_sys2(SYS_GETRANDOM, r, 3) != 3)
 			return 0;
-		b[0] = (char)('a' + (r[0] & 15));
-		b[1] = (char)('a' + (r[1] & 15));
-		b[2] = '\n';
+		if (a < 0 || c < 0) { /* (pas de repère, ou illisible : un neuf) */
+			a = r[0] & 63;
+			c = r[1] & 31;
+		}
+		t = r[2] & 63; /* (un repère d'avant : son objet) */
+		b[0] = sm_digits[a];
+		b[1] = sm_digits[c];
+		b[2] = sm_digits[t];
+		b[3] = '\n';
 		fd = sys_open("/etc/secure-mark", O_WRITE | O_CREATE | O_TRUNC);
 		if (fd < 0)
 			return 0;
-		sys_write(fd, b, 3);
+		sys_write(fd, b, 4);
 		sys_close(fd);
 	}
-	if (b[0] < 'a' || b[0] > 'p' || b[1] < 'a' || b[1] > 'p')
-		return 0;
-	*animal = sm_animals[b[0] - 'a'];
-	*color = sm_colors[b[1] - 'a'];
+	*animal = sm_animals[a];
+	*color = sm_colors[c];
+	*thing = sm_things[t];
 	return 1;
 }

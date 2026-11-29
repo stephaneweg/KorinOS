@@ -187,7 +187,7 @@ void pmm_free(uint64_t phys)
 	spin_unlock_irqrestore(&pmm_lock, f);
 }
 
-void pmm_ref(uint64_t phys)
+int pmm_ref(uint64_t phys)
 {
 	uint64_t f = spin_lock_irqsave(&pmm_lock);
 	uint64_t page = phys / PAGE_SIZE;
@@ -195,8 +195,11 @@ void pmm_ref(uint64_t phys)
 		misuse("pmm_ref : une page libre ou hors carte", phys);
 	if (is_heap(page))
 		misuse("pmm_ref : une page du tas du noyau", phys);
-	extra[page]++;
+	int ok = extra[page] != 0xFFFF; /* plein : refusé (un tour du compteur rendait la page encore projetée) */
+	if (ok)
+		extra[page]++;
 	spin_unlock_irqrestore(&pmm_lock, f);
+	return ok;
 }
 
 unsigned pmm_extra_refs(uint64_t phys)

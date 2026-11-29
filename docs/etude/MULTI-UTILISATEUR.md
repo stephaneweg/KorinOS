@@ -272,9 +272,12 @@ bout de 5 minutes, au redémarrage, à chaque ouverture de session (`/sys/login`
 - trois mots de passe faux bloquent les essais 30 s, puis le double, 5 minutes au plus, par compte ; la connexion
   (login, telnetd, ftpd) a son compteur à elle ;
 - la carte et l'écran de connexion sont dans une **couche sûre** d'Elegant (au-dessus de tout, le clavier ne va
-  qu'à eux tant qu'ils sont ouverts) et montrent le **repère** de l'ordinateur, « Repère : phoque · bleu » par
-  exemple : deux mots tirés au hasard une fois (`/etc/secure-mark`, lisible par l'uid 0 seulement). Une app ne peut
-  ni lire ce fichier ni capturer l'écran : une carte sans le bon repère est une imitation.
+  qu'à eux tant qu'ils sont ouverts) et montrent le **repère** de l'ordinateur, « Repère : phoque · bleu · phare »
+  par exemple : trois mots tirés au hasard une fois (`/etc/secure-mark`, lisible par l'uid 0 seulement ; un animal
+  parmi 64, une couleur parmi 32, un objet parmi 64 : 17 bits ; un repère de deux mots d'avant le 28/11/2026 garde
+  ses deux mots et reçoit un objet). Une app ne peut ni lire ce fichier ni capturer la couche sûre (Elegant la noircit
+  dans les captures et refuse de la lire) : une carte sans le bon repère est une imitation. Un nouveau repère : supprimer
+  `/etc/secure-mark` (élevé), la carte suivante en tire un.
 
 L'élévation **ne donne jamais les droits matériel** : seulement l'uid 0, donc l'écriture dans `/`.
 

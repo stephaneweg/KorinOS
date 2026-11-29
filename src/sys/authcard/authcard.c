@@ -12,6 +12,10 @@
  * « Retenir » ; « ...|system-ask » : avec la case « Garder la version actuelle comme version de secours »
  * (décochée), dont la réponse va à authd (AUTH_CARD d, bit 1), jamais à l'app.
  *
+ * Le programme qui demande (N6, 28/11/2026) : authd ajoute « |exe:p<chemin> » (le chemin vérifié par l'empreinte
+ * du noyau, comparée au fichier), « |exe:s<chemin> » (un interprète qui lance un script) ou « |exe:? » (pas
+ * vérifié) ; la carte le montre sous la raison, qui n'est que le texte de l'app.
+ *
  * Mode coffre (docs/KEYVAULT.md) : « jeton|raison|compte|1|keyvault », lancée par le service keyvault : ouvrir
  * le coffre fermé d'un compte (mot de passe), ou laisser ses secrets à un programme qui a changé (sans mot de
  * passe) ; la réponse va à keyvault (KV_CARD), sans la case « Retenir ».
@@ -84,10 +88,13 @@ int main(int argc, char **argv)
 	static char line[512];
 	/* (posix_spawn du coffre : un seul argument ; SYS_SPAWN d'authd : la ligne entière) */
 	str_copy_n(line, krt_argc == 2 ? krt_argv[1] : krt_line ? krt_line : "", sizeof line);
-	char *part[5];
-	int np = split(line, part, 5);
+	char *part[6];
+	int np = split(line, part, 6);
 	if (np < 4)
 		return 1;
+	const char *exe = 0; /* (N6) « exe:… », le dernier champ d'authd */
+	if (np > 4 && part[np - 1][0] == 'e' && part[np - 1][1] == 'x' && part[np - 1][2] == 'e' && part[np - 1][3] == ':')
+		exe = part[--np] + 4;
 	vault = np == 5 && str_eq(part[4], "keyvault");
 	sys_mode = np == 5 && str_eq(part[4], "system") ? 1 : np == 5 && str_eq(part[4], "system-ask") ? 2 : 0;
 	token = parse_dec(part[0]);
@@ -98,13 +105,13 @@ int main(int argc, char **argv)
 		return 1;
 	ui_init((long)&ui);
 	enum { DW = 420, M = 20 };
-	long DH = (need ? 310 : 220) + (sys_mode == 2 ? 30 : 0) - (sys_mode && need ? 30 : 0);
+	long DH = (need ? 310 : 220) + (sys_mode == 2 ? 30 : 0) - (sys_mode && need ? 30 : 0) + (exe ? 38 : 0);
 	/* le repère secret de cet ordinateur (A5) : une fausse carte ouverte par une app ne le connaît pas */
 	static char mark[128];
-	const char *ma, *mc;
+	const char *ma, *mc, *mt;
 	mark[0] = 0;
-	if (secure_mark(&ma, &mc))
-		str_cat(str_cat(str_cat(str_cat(mark, TR("Repère : ")), TR(ma)), " · "), TR(mc));
+	if (secure_mark(&ma, &mc, &mt))
+		str_cat(str_cat(str_cat(str_cat(str_cat(str_cat(mark, TR("Repère : ")), TR(ma)), " · "), TR(mc)), " · "), TR(mt));
 	int keep = 0, backup = 0; /* (gardées d'un essai à l'autre après un mauvais mot de passe) */
 	for (;;) {
 		long d = ui_dialog_begin(DW, DH, (long)TR(vault ? "Coffre à secrets" : "Autorisation"));
@@ -113,7 +120,19 @@ int main(int argc, char **argv)
 		long y = 20;
 		ui_label(M, y, DW - 2 * M, 44, (long)raison, ULB_WRAP);
 		y += 50;
+		if (exe) { /* (N6) qui demande, vérifié par authd : la raison n'est que le texte de l'app */
+			static char by[200];
+			by[0] = 0;
+			if (exe[0] == 'p' || exe[0] == 's')
+				str_cat(str_cat(str_cat(str_cat(by, TR("Demandé par : ")), exe + 1), exe[0] == 's' ? " " : ""),
+					exe[0] == 's' ? TR("(un script)") : "");
+			else
+				str_cat(by, TR("Demandé par un programme non vérifié : refusez si vous n'êtes pas à l'origine de la demande"));
+			ui_label(M, y, DW - 2 * M, 34, (long)by, ULB_DIM | ULB_WRAP);
+			y += 38;
+		}
 		static char who[96];
+		who[0] = 0;
 		str_cat(str_cat(who, TR("Compte : ")), compte);
 		ui_label(M, y, DW - 2 * M, 20, (long)who, ULB_DIM);
 		y += 30;

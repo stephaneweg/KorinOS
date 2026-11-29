@@ -1,11 +1,11 @@
 # index des paquets de Korin OS pour PC -- tools/pkg/mkrepo.py (docs/PAQUETS.md)
 [repo]
 name = korin-packages
-date = 2026-11-28 22:38
-abi = 632
+date = 2026-11-28 23:39
+abi = 633
 packages = 117
 board = pc
-serial = 71
+serial = 76
 
 [avdemo]
 title = Avalonia
@@ -175,18 +175,18 @@ content = 1ed897c3c1436c173dc1585ff0f13199a42ffae587eca0515ab9e2e50688aede
 
 [pkgman]
 title = Logiciels
-version = 1.0.29
+version = 1.0.30
 category = Système
 author = Korin OS
 summary = Les paquets : la commande pkg, le gestionnaire Logiciels (et son volet dans Réglages), le service pkgd
-size = 4622519
-installed = 11806459
-sha256 = d83b1048563a7826a58dee051b665706cb170be9cdc55798bbc46e9a3fdf6202
-file = pkgs/pkgman-1.0.29.opk
+size = 4623611
+installed = 11810555
+sha256 = 6a008cbad985cb1226cfb36b3a1f32082b10f5cab13ef820e32147429d39686e
+file = pkgs/pkgman-1.0.30.opk
 needs = abi >= 626
 required = 1
 restart = 0
-content = a075f6d7f31425455f032c635e450c66c0c2fc0fcd8c74cd44b4d8f9afe192b3
+content = da14f1b038eee3abaee2f2cd6dec8c37f5be06c7a558a0431bad3742bb992cb6
 
 [soundfonts]
 title = Banque de sons General MIDI
@@ -725,18 +725,18 @@ content = d558ddbf43fe0f2a4e5fe4ba2217bc3f90951861ef25dd96dcb9870193406400
 
 [pc]
 title = Système Korin OS pour PC
-version = 2026.11.136
+version = 2026.11.138
 category = Système
 author = Korin OS
 summary = Le noyau, l'initrd, le chargeur, les services, les kits, Elegant, les commandes de /bin et les apps de base
-size = 34512422
-installed = 102160482
-sha256 = 48876fab06e36087f92dda63e5968dcc8ef857f3763b8648d26f29f9f78c0b8f
-file = pkgs/pc-2026.11.136.opk
+size = 34529711
+installed = 102189669
+sha256 = 74291f38f3b6870d6909672d28003924174d5bd818fbcea919967efebfbe8bd3
+file = pkgs/pc-2026.11.138.opk
 needs = 
 required = 1
 restart = 1
-content = 7ac7180e762a63938c1971781e4588a64f21749366675697098baa4db5ca84b2
+content = b25372939bd21c5e396dd819db6d9ee689d7adc8d9a26dafc95a3ff6a3c0cafd
 
 [2048]
 title = 2048
@@ -770,18 +770,18 @@ content = c97b00ab2c25f2682008e94fa8663bac3106866f2e35911bed4362f463e49ea5
 
 [archiver]
 title = Archiveur
-version = 1.0.11
+version = 1.0.12
 category = Accessoires
 author = Korin OS
 summary = 
-size = 141551
-installed = 289518
-sha256 = 192fd4dc2f8457e8d69f60427edda8e7007e516df69ca91471183ea1bb0e6796
-file = pkgs/archiver-1.0.11.opk
+size = 143928
+installed = 294251
+sha256 = 77b3917b49693762e684e61fc5e0f1074299acdab6aee717248364d6b2957273
+file = pkgs/archiver-1.0.12.opk
 needs = abi >= 626
 required = 0
 restart = 0
-content = a151fd22d0d0269b0b8a747a19e8f6517f4f1b2620303ae03c0884b4cebb622a
+content = 4ca2b8595ccf9aa05ce50ef0b94b77fc43d4c44078ac9011f76b7cf670b11084
 
 [arkanoid]
 title = Arkanoid
@@ -1115,18 +1115,18 @@ content = dd8e885c6ca4e9fd1819b2bcb5d77d8be54416ea6f3b3101de2bad16dc89bd7e
 
 [help]
 title = Aide
-version = 1.0.9
+version = 1.0.10
 category = Système
 author = Korin OS
 summary = 
-size = 522769
-installed = 1071867
-sha256 = a9a7bfe8789d80ced2b88ea8ee00b487a107ba17a69142f86b3817d8aaaa8f82
-file = pkgs/help-1.0.9.opk
+size = 523165
+installed = 1072943
+sha256 = a0bbff3c859e1c3dca356f7caaf098b98bf5cd1326795963f7fba127d6f6875b
+file = pkgs/help-1.0.10.opk
 needs = abi >= 626
 required = 0
 restart = 0
-content = 918ff9dd3b3f65749fbef4dc4b184449b534f8d29da5e642e2904b8ba1c0c861
+content = 9a870106a4bb53014c15ebe69ab92450cca27679f283067a4b8265917b8daef9
 
 [iconedit]
 title = Éditeur d'icônes

@@ -280,9 +280,10 @@ int vm_fork(struct vm_space *parent, struct vm_space *child)
 		if (!cpte)
 			return -12;
 		if (!(*pte & PTE_SHARED)) {
+			if (!pmm_ref(*pte & ADDR_MASK)) /* (trop de détenteurs : le fork échoue, la page n'est pas copiée) */
+				return -12;
 			if (*pte & (PTE_W | PTE_COW))
 				*pte = (*pte & ~PTE_W) | PTE_COW;
-			pmm_ref(*pte & ADDR_MASK);
 		}
 		*cpte = *pte;
 	}
