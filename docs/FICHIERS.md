@@ -455,11 +455,12 @@ fatfs : il prend celui en C (`build.ps1`, `$svc_c`).
 
 Vérifié par `src/svc/fatfs/test/hosttest.py` (fatfs compilé pour Linux par `fathost.c`, les appels système simulés,
 le périphérique bloc = le fichier image) sur les images de `tools/imgmount/mkimages.py` (`mkfs.fat`, `mtools`) :
-disquettes de 720 Ko, 1,44 Mo et 2,88 Mo, FAT16 de 32 Mo sans table, MBR avec une FAT12 et une FAT16, GPT avec une
-FAT32, exFAT ; lecture de ce que mtools a posé (noms longs, accents, sous-dossiers, gros fichier), écritures (petites,
-par 64 Ko, ajout, dossiers aux noms longs, renommage, déplacement d'un dossier, effacement), racine fixe pleine, disque
-plein ; après chaque série `fsck.fat -n` propre, mtools relit chaque fichier octet pour octet, les clusters libres de
-`FS_INFO` valent ceux de fsck (234 vérifications, 0 échec), et `diskprobe` (plus bas) trouve les mêmes partitions.
+disquettes de 720 Ko, 1,44 Mo et 2,88 Mo, une disquette de DOS 3.x (sans BPB étendu) et une sans 55 AA, FAT16 de
+32 Mo sans table, MBR avec une FAT12 et une FAT16, GPT avec une FAT32, exFAT, ISO hybride (sa partition EFI en FAT12) ;
+lecture de ce que mtools a posé (noms longs, accents, sous-dossiers, gros fichier), écritures (petites, par 64 Ko, ajout,
+dossiers aux noms longs, noms 8.3, renommage, déplacement d'un dossier, effacement), racine fixe pleine, disque plein ;
+après chaque série `fsck.fat -n` propre, mtools relit chaque fichier octet pour octet, les clusters libres de `FS_INFO`
+valent ceux de fsck, et `diskprobe` (plus bas) trouve les mêmes partitions (328 vérifications, 0 échec, le 29/11/2026).
 
 **Les images disque** : un fichier est servi comme périphérique bloc par **imgblk** (`src/svc/imgblk`, `blkserv.c` :
 `blk.imgN`, ses partitions MBR ou GPT `blk.imgNpK`, comme une clé), puis chaque volume est monté par vfs.
@@ -482,9 +483,13 @@ volumes `blk.img…` comme amovibles, avec Éjecter ; `eject /media/img0p1` auss
 
 Essayé sous QEMU q35 (`tools/imgmount/pctest.py`, 29/11/2026) : `sudo imgmount` de chaque image, six volumes en même
 temps (FAT12 et FAT16 d'un MBR, FAT32 d'une GPT, exFAT, disquette au nom à espaces, FAT16 sans table), lecture, `cp`,
-`mkdir`, `mv`, `rm`, `diff`, démontage par `imgmount -u` et `eject`, libération par imgblk, lecture seule ; puis les
-images tirées du disque d'essai : `fsck.fat -n` propre, mtools relit les fichiers écrits par Korin. L'app : carte
-d'élévation, montage, Démonter, « Monter l'image » de Fichiers, éjection depuis le panneau de Fichiers.
+`mkdir`, `mv`, `rm`, `diff`, démontage par `imgmount -u` et `eject`, libération par imgblk (aussi d'un imgblk lancé sans
+que rien ne s'y attache), lecture seule (écriture refusée), ISO hybride (la partition EFI montée en lecture seule, la
+partie ISO 9660 montrée), disquette de DOS 3.x, image dans une image montée, table de vfs pleine (refus, rien d'orphelin) ;
+puis les images tirées du disque d'essai (`run --persist`, `extract`) : `fsck.fat -n` propre, mtools relit les fichiers
+écrits par Korin. L'app : carte d'élévation, montage, Démonter, Ouvrir une image… (dialogue, chemin `HOME:/…`),
+« Monter l'image » et double-clic dans Fichiers, éjection depuis le panneau de Fichiers et depuis Disques, thèmes Givre et
+Onyx Noir. Pas essayé : le Pi (fatfs, imgblk et la commande y sont les mêmes sources ; l'app se compile pour AArch64).
 
 ## 5. Descripteur dans appkit
 

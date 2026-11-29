@@ -128,10 +128,14 @@ static int probe (struct img *m)
 	return r < 0 ? -1 : 0;
 }
 
-/* un chemin absolu (comme la commande : imgblk et BLK_STATS comparent des chemins) */
+/* un chemin absolu (comme la commande : imgblk et BLK_STATS comparent des chemins) ; « HOME:/a » (le dialogue de
+ * fichier le rend ainsi) devient « /home/a » : imgblk tourne en uid 0, pour qui HOME: est « / » */
 static void absolute (const char *in, char *out, size_t cap)
 {
-	if (in[0] == '/' || !strncmp (in, "HOME:", 5))
+	const char *home = getenv ("HOME");
+	if (!strncmp (in, "HOME:", 5) && home && home[0] == '/')
+		snprintf (out, cap, "%s%s%s", strcmp (home, "/") ? home : "", in[5] == '/' ? "" : "/", in + 5);
+	else if (in[0] == '/' || !strncmp (in, "HOME:", 5))
 		snprintf (out, cap, "%s", in);
 	else
 	{

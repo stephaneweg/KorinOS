@@ -16,12 +16,15 @@ dossier (`/tmp`, `/media/usb0`, `/net/net0`…). Référence : `docs/FICHIERS.md
 | `df [point-nom-ou-chemin…]` | la place des volumes ; avec un chemin, celle du volume qui le porte |
 | `mount POINT` (ou `mount usb0`) | remonte un volume (une clé éjectée mais encore branchée, une ligne de `/etc/mounts.txt`) |
 | `mount POINT SOURCE SERVICE [ROOTPATH]` | monte une source dans un dossier (`mount /media/img2 blk.img2p1 fatfs`) |
-| `eject [-f] [/media/usb0 ou usb0]` | écrit ce qui reste puis démonte la clé ; refuse si des fichiers sont ouverts, sauf `-f` |
+| `eject [-f] [/media/usb0 ou usb0]` | écrit ce qui reste puis démonte la clé (ou le volume d'une image, `/media/img0p1`) ; refuse si des fichiers sont ouverts, sauf `-f` |
+| `imgmount -l IMAGE` | la table de partitions d'une image disque et le système de fichiers de chaque partition (FAT12, FAT16, FAT32, exFAT, ext4…) |
+| `sudo imgmount [-r] IMAGE [PARTITION]` | sert l'image (service `imgblk`, uid 0) et monte ses volumes : `/media/img0` (disquette, sans table), `/media/img0p1`… ; `imgmount` les liste, `imgmount -u img0` démonte (l'image est ensuite libérée) |
 
 Les clés USB se montent d'elles-mêmes au branchement (`/media/usb0`, `/media/usb1`…). Seules les clés s'éjectent, jamais la
 carte. Une commande accepte le point de montage (`/media/usb0`) ou le nom du volume (`usb0`) ; le volume système
 s'appelle `root`. Les montages permanents sont dans `/etc/mounts.txt`, une ligne `POINT = source, service[, rootpath]`
-(`/tmp = ram:1024M, ramfs`). L'app **Disques** (`disks`) fait la même chose en fenêtres.
+(`/tmp = ram:1024M, ramfs`). L'app **Disques** (`disks`) fait la même chose en fenêtres ; l'app **Images disque**
+(`imgmount`) monte une image disque (disquette, vieux disque) en fenêtres (sa carte d'élévation demande le mot de passe).
 
 ## Formater
 

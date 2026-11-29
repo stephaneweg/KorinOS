@@ -262,7 +262,8 @@ Le noyau ne décide plus de ce qui démarre (`src/svc/init2/init2.asm`, `src/svc
     passent par un **tampon partagé** du client (attaché une fois), sans copie ;
   * pilotes : **`sdblk`** (la carte, par le **canal de blocs** du noyau — appel 93 — tant que le
     pilote SD y reste ; **lecture seule** : la partition personnelle n'est jamais écrite) et
-    **`imgblk`** (un fichier image, lecture et écriture) ;
+    **`imgblk`** (un fichier image, lecture et écriture ; 29/11/2026 : `-r` lecture seule, `-t` arrêté de lui-même
+    sans client, `BLK_STATS` rend le fichier servi : les images disque, [FICHIERS.md](FICHIERS.md) 4.7) ;
   * **`fat32`** (`src/svc/fatfs/fat32.asm`) : le FAT32 du noyau **inclus tel quel**
     (`src/kernel/fat32.asm`, une seule source tant que le noyau le garde) et la gestion des
     fichiers ouverts reprise de `vfs.asm` ; son cache de secteurs est **dans** le tampon

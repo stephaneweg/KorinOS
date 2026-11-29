@@ -235,8 +235,9 @@ static void on_eject ()
 	long r = sys_call (SYS_SVC_CALL_, g_vfs, (long) &m);
 	char n[64], t[160]; up_name (v.name, n, sizeof n);
 	if (r < 0) { snprintf (t, sizeof t, TR ("%s n'a pas pu être éjecté."), n); ui_w_set_text (g_status, (long) t); return; }
-	v.ejected = true; v.chan = 0;
-	snprintf (t, sizeof t, TR ("%s peut être retiré."), n);
+	// (une image : pas de Remonter, imgblk la libère dès qu'aucun de ses volumes n'est monté ; Images disque la remonte)
+	v.ejected = !is_img (v); v.chan = 0;
+	snprintf (t, sizeof t, TR (is_img (v) ? "%s est démonté ; l'image est libérée." : "%s peut être retiré."), n);
 	ui_w_set_text (g_status, (long) t);
 	usleep (200000);					// (le volume part a la fin de son service)
 	refresh (true);

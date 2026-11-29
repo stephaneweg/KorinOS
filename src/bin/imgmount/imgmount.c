@@ -6,7 +6,7 @@
  *                                   sans PARTITION, chaque volume que Korin sait lire ; -r : en lecture seule
  *   imgmount -u [-f] POINT|imgN     démonte un volume (/media/img0p1, img0p1) ou tous ceux d'une image (img0) ;
  *                                   l'image est libérée d'elle-même dès qu'aucun volume ne s'en sert (imgblk -t)
- * Une image déjà servie (le même fichier) est reprise sous son nom. Le service imgblk se lance avec les droits
+ * « HOME:/a » devient le chemin du dossier personnel ($HOME). Une image déjà servie (le même fichier) est reprise sous son nom. Le service imgblk se lance avec les droits
  * de l'administrateur (uid 0 : sudo imgmount …) ; monter et démonter, non (vfs permet blk.img* sous /media).
  * Codes : 0, 1 (refus, erreur), 2 (usage). */
 #include "korinrt.h"
@@ -116,7 +116,16 @@ static void absolute(const char *in, char *out, u64 max)
 	char t[1024]; /* (str_cat copie à l'adresse donnée et rend la fin : on écrit à la suite par elle) */
 	t[0] = 0;
 	char *e = t;
-	if (in[0] != '/' && !(in[0] == 'H' && !strncmp(in, "HOME:", 5))) {
+	const char *home = getenv("HOME"); /* « HOME:/a » -> « /home/a » : imgblk tourne en uid 0, pour qui HOME: est « / » */
+	int done = 0;
+	if (!strncmp(in, "HOME:", 5) && home && home[0] == '/' && str_len(home) < 200) {
+		e = str_cat(t, home);
+		in += 5;
+		if (*in != '/')
+			e = str_cat(e, "/");
+		done = 1;
+	}
+	if (!done && in[0] != '/' && !(in[0] == 'H' && !strncmp(in, "HOME:", 5))) {
 		if (sys_getcwd(t, sizeof t - 2) < 0)
 			t[0] = 0;
 		e = t + str_len(t);

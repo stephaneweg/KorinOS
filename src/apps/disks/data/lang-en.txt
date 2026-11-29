@@ -28,3 +28,4 @@ Remonter = Remount
 Actualiser = Refresh
 Ouvrir = Open
 Réseau = Network
+%s est démonté ; l'image est libérée. = %s is unmounted; the image is released.

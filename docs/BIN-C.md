@@ -275,6 +275,7 @@ octets (asm / C AArch64 / C x86-64).
 | `hexdump` | C Pi, C PC | 43 | 4504 / 4872 / 4512 | PC : entrée vide, usage |
 | `httpd` | C Pi | 6 | 3090 / 4840 / 4032 | client par l'hôte (proxy vers hostfwd 8109) ; boucle locale de netd peu fiable |
 | `httpget` | C (pas essayé) | 0 | 3288 / 4920 / 4064 | demande toujours example.com d'abord : pas essayé |
+| `imgmount` | C seulement (29/11/2026) | — | — / 21424 / 19992 | pas d'asm : nouvelle commande ([FICHIERS.md](FICHIERS.md) 4.7) ; essayée sous QEMU PC (`tools/imgmount/pctest.py`), pas sur le Pi |
 | `journal` | C Pi | 2 | 1908 / 3128 / 2688 | 60 s d'attente ; /journal.txt de la carte d'essai |
 | `kittest` | C Pi | 2 | 2840 / 4328 / 3680 | PC : f_kit_load -1 (pas d'init2) |
 | `ls` | C Pi | 69 | 80936 / 9184 / 9160 | -C, --color, LS_COLORS ; pty (telnet) essayé : mêmes sorties |
