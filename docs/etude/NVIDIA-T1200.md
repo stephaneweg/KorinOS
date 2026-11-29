@@ -247,6 +247,22 @@ seul se relie avec un libdrm vide (`tools/mesa/nvk/korin_nodrm.c`). vktest a mai
 lot et barrière chronologique, **shader compilé par NAK en 466 ms**, RÉUSSI. Reste : le service nvgpu (étape 4) à la
 place du mode à blanc, et VkKit avec deux GPU.
 
+**Étape 2a, FWSEC-FRTS (écrite le 29/11, `src/svc/nvgpu/frts.h`)** : `sudo nvgpu frts` (avec `rom` si la fenêtre
+PROM est vide, `-v` pour chaque registre). La première commande qui écrit dans le GPU ; ligne à ligne d'après nouveau
+(`gsp/tu102.c`, `gsp/fwsec.c`, `falcon/gm200.c`, `falcon/gp102.c`, `devinit/tu102.c`). Avant d'écrire, elle vérifie : un
+Turing, en D0, le démarrage du GPU fini (GFW : `0x118128` bit 0 et `0x118234 = 0xff`), WPR2 pas en place, le falcon GSP
+arrêté et pas en RISC-V, la maîtrise du bus. Puis : la disposition du haut de la VRAM (l'espace de travail du VBIOS par
+`0x625f04`, FRTS = 1 Mo dessous, aligné sur 128 Ko) ; FWSEC pris dans le VBIOS (entrée 0x85, descripteur v2), copié en
+mémoire DMA et patché (DMEMMAPPER : commande 0x15 ; tampon de commande : `read_vbios` {1, 24, 0, 0, 2} et
+`frts_region` {1, 20, adresse >> 12, 0x100, 2}) ; le falcon GSP remis à zéro (0x048, 0x014, 0x3c0, effacement 0x10c,
+0x084), le chargeur `acr/bl.bin` en IMEM (en haut, étiquette 0xfd), son descripteur `flcn_bl_dmem_desc_v2` en DMEM
+(contexte DMA 4, `PHYS_SYS_NCOH`, 0x610 = 5), lancement (boîte 0 = 0, vecteur 0xfd00, CPUCTL = 2), attente de l'arrêt
+(2 s) ; le témoin : `0x001438 >> 16 == 0` et WPR2 (`0x1fa824/828`) posé. Le chargeur vient de linux-firmware
+(`nvidia/tu116/acr/bl.bin`, 1 280 octets, redistribuable : `firmware/pc/nvidia`, dans `/lib/firmware/nvidia`).
+Essayée contre le VBIOS du ZBook dans un faux GPU sur le PC du cloud : FWSEC à `0x44838`, IMEM 0x9a00 (0x400 non
+sûr), DMEM 0x3f0, DMEMMAPPER à +0x360, tampon de commande à +0x3b0, patch conforme ; sous QEMU (pas de NVIDIA) : arrêt
+propre. WPR2 reste en place jusqu'à l'extinction : après l'essai, **éteindre** le PC (pas redémarrer).
+
 Les étapes 0 à 3 décident de tout : si GSP démarre et qu'une copie passe, le reste est du travail connu (le même
 chemin que pour l'Intel, plus NVK).
 

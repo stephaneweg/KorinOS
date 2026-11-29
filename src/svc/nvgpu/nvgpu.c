@@ -13,7 +13,17 @@
  * Ce qu'elle écrit : rien dans le GPU ; le registre de commande PCI (pris par pcid, rendu tel qu'il était) ; avec
  * « rom », le bit 0 de la configuration 0x50 (remis tel qu'il était). Si le GPU n'est pas en D0 (alimenté), elle
  * s'arrête sans rien toucher. Lancée depuis /bin (sans droits), elle se fait lancer par init2 et recopie ses
- * lignes au Terminal (sysfront). Pour le PC seulement (svc.conf : arch = x86_64). */
+ * lignes au Terminal (sysfront). Pour le PC seulement (svc.conf : arch = x86_64).
+ *
+ * Étape 2a, la première qui ÉCRIT dans le GPU :
+ *	sudo nvgpu frts      FWSEC-FRTS, comme nouveau (gsp/tu102.c, gsp/fwsec.c, falcon/gm200.c) : la disposition du
+ *	                     haut de la VRAM (FRTS : 1 Mo sous l'espace de travail du VBIOS), FWSEC pris dans le VBIOS
+ *	                     (entrée 0x85 de la table des falcons, descripteur v2) et patché (commande 0x15 et la région
+ *	                     FRTS), chargé sur le falcon GSP par son chargeur (/lib/firmware/nvidia/tu116/acr/bl.bin, qui
+ *	                     lit l'image par DMA en mémoire du PC), lancé ; puis l'erreur de FWSEC (0x001438) et WPR2
+ *	                     (0x1fa824/828). Le micrologiciel est signé par NVIDIA : il fait le travail, nous le chargeons.
+ *	                     Refuse si WPR2 est déjà en place, si le falcon GSP n'est pas arrêté ou est en RISC-V. WPR2
+ *	                     reste en place jusqu'à l'extinction : après l'essai, ÉTEINDRE le PC (pas redémarrer). */
 #include "korinrt.h"
 #include "pci.h"
 #include "sysfront.h"
@@ -41,6 +51,18 @@
 #define FLCN_HWCFG 0x108
 #define FLCN_HWCFG2 0x0f4
 
+/* étape 2a (FWSEC-FRTS) */
+#define NV_FWSEC_ERR 0x001438	/* 0x001400 + 0xe * 4 : l'erreur de FRTS dans les 16 bits du haut */
+#define NV_VGA_WORKSPACE 0x625f04 /* l'espace de travail du VBIOS (affichage), bit 3 : valide */
+#define FLCN_IRQMCLR 0x014
+#define FLCN_DMACTL 0x10c
+#define FLCN_BOOTVEC 0x104
+#define FLCN_RISCV_ACTIVE 0x1240 /* addr2 (0x1000) + 0x240, bit 0 : le cœur RISC-V tourne (tu102_flcn_riscv_active) */
+#define FLCN_ENGINE 0x3c0
+#define FLCN_FBIF_CTL 0x624
+#define FLCN_FBIF_TRANSCFG 0x600
+#define FW_BL "/lib/firmware/nvidia/tu116/acr/bl.bin"
+
 #define CFG_CMD 0x04
 #define CFG_ROM 0x30
 #define CFG_ROM_SHADOW 0x50
@@ -57,6 +79,18 @@ static u32 rd(u32 off)
 	if (verbose)
 		slog("lit %06x -> %08x\n", off, v);
 	return v;
+}
+
+static void wr(u32 off, u32 v)
+{
+	if (verbose)
+		slog("écrit %06x <- %08x\n", off, v);
+	*(volatile u32 *)(mmio + off) = v;
+}
+
+static void mask(u32 off, u32 m, u32 v)
+{
+	wr(off, (rd(off) & ~m) | v);
 }
 
 static u32 cfg(unsigned off, unsigned size)
@@ -148,6 +182,8 @@ static void show_chip(void)
 	slog("VRAM (0x100ce0 = %08x) : %lu Mo%s\n", m, (unsigned long)(size >> 20), m & 0x40000000 ? " (ECC)" : "");
 	u32 lo = rd(NV_WPR2_LO), hi = rd(NV_WPR2_HI);
 	slog("WPR2 : %08x .. %08x (%s)\n", lo, hi, hi ? "déjà en place" : "pas encore : FWSEC-FRTS à faire, étape 2");
+	slog("démarrage du GPU (GFW) : 0x118128 = %08x, 0x118234 = %08x (fini : bit 0 et ff)\n", rd(0x118128),
+	     rd(0x118234));
 	static const struct { const char *name; u32 base; } fl[] = {
 		{"GSP", FALCON_GSP}, {"SEC2", FALCON_SEC2}, {"PMU", FALCON_PMU}};
 	for (int i = 0; i < 3; i++) {
@@ -233,6 +269,7 @@ static u32 image_len(u32 pcir, int *last)
 /* les images de la ROM (en-tête 55AA, structure « PCIR » ; NVIDIA : « NPDE » pour les tailles étendues) -> octets
  * utiles */
 static u32 imaged_addr, image0_size;
+static u32 fwsec_desc;	/* la position du descripteur de FWSEC dans la copie (0 : pas trouvé) */
 
 static u32 show_images(void)
 {
@@ -295,6 +332,8 @@ static void show_falcon_table(u32 bitp)
 		n += snprintf(line + n, sizeof line - n, " %02x->%05x", type, at);
 		if (type == 0x85 && at + 16 < PROM_SIZE) {
 			u32 h = r32(at);
+			if (!fwsec_desc)
+				fwsec_desc = at;
 			slog("FWSEC (entrée 85) : descripteur à %05x (%05x dans la copie), version %u, en-tête %u octets, "
 			     "image %u octets\n", data, at, (h >> 8) & 0xff, h >> 16, r32(at + 4));
 		}
@@ -403,11 +442,12 @@ static void show_vbios(void)
 	save_rom(last > top ? last : top);
 }
 
-static int probe(void)
+/* trouver, vérifier l'énergie, prendre la fonction et projeter la BAR0 -> 1 prêt, 0 rien à faire, -1 anomalie */
+static int open_gpu(void)
 {
 	int f = find();
 	if (f <= 0)
-		return f < 0 ? 1 : 0;
+		return f < 0 ? -1 : 0;
 	show_pci();
 	int ps = power_state();
 	slog("énergie : D%d%s\n", ps, ps < 0 ? " (pas de capacité PM)" : "");
@@ -420,54 +460,70 @@ static int probe(void)
 	long r = pci_claim(P.addr, &c);
 	if (r < 0) {
 		slog("%s refusé par pcid (%ld) : un autre pilote le tient ?\n", where, r);
-		return 1;
+		return -1;
 	}
 	P = c;
-	int rc = 0;
 	if (!P.bar[0] || (P.bar_flags[0] & PCI_BAR_IO)) {
 		slog("ANOMALIE : pas de BAR0 en mémoire\n");
-		rc = 1;
-	} else {
-		long va = korin_sys2(SYS_DEV_MAP, P.bar[0], BAR0_SIZE);
-		if (va < 0) {
-			slog("ANOMALIE : BAR0 (%lx, 16 Mo) non projetée (%ld)\n", (unsigned long)P.bar[0], va);
-			rc = 1;
-		} else {
-			mmio = (volatile u8 *)va;
-			if (rd(NV_PMC_BOOT_0) == 0xFFFFFFFF) {
-				slog("ANOMALIE : BAR0 ne répond pas (que des 1) : GPU éteint derrière son pont ?\n");
-				rc = 1;
-			} else {
-				show_chip();
-				show_vbios();
-			}
-		}
+		return -2;
 	}
+	long va = korin_sys2(SYS_DEV_MAP, P.bar[0], BAR0_SIZE);
+	if (va < 0) {
+		slog("ANOMALIE : BAR0 (%lx, 16 Mo) non projetée (%ld)\n", (unsigned long)P.bar[0], va);
+		return -2;
+	}
+	mmio = (volatile u8 *)va;
+	if (rd(NV_PMC_BOOT_0) == 0xFFFFFFFF) {
+		slog("ANOMALIE : BAR0 ne répond pas (que des 1) : GPU éteint derrière son pont ?\n");
+		return -2;
+	}
+	return 1;
+}
+
+static void close_gpu(int rc, const char *what)
+{
 	u16 now = (u16)cfg(CFG_CMD, 2);
 	if (now != cmd_before)
 		pci_cfg_write(P.addr, CFG_CMD, 2, cmd_before);
 	pci_release(P.addr);
-	slog("%s rendu ; commande PCI %04x ; fin de la sonde%s\n", where, cfg(CFG_CMD, 2), rc ? " (avec anomalie)" : "");
-	return rc;
+	slog("%s rendu ; commande PCI %04x ; fin %s%s\n", where, cfg(CFG_CMD, 2), what, rc ? " (avec anomalie)" : "");
 }
+
+static int probe(void)
+{
+	int o = open_gpu();
+	if (o == 0 || o == -1)
+		return o ? 1 : 0;
+	if (o > 0) {
+		show_chip();
+		show_vbios();
+	}
+	close_gpu(o < 0, "de la sonde");
+	return o < 0;
+}
+
+#include "frts.h"
 
 int main(int argc, char **argv)
 {
 	slog_name("nvgpu");
-	int want_probe = 0;
+	int want_probe = 0, want_frts = 0;
 	for (int i = 1; i < argc; i++) {
 		if (!strcmp(argv[i], "probe"))
 			want_probe = 1;
+		else if (!strcmp(argv[i], "frts"))
+			want_frts = 1;
 		else if (!strcmp(argv[i], "rom"))
 			want_rom = 1;
 		else if (!strcmp(argv[i], "-v"))
 			verbose = 1;
 	}
-	if (!want_probe) {
+	if (!want_probe && !want_frts) {
 		slog("sudo nvgpu probe [rom] [-v]   la sonde de la NVIDIA, en lecture seule (docs/etude/NVIDIA-T1200.md)\n");
+		slog("sudo nvgpu frts [rom] [-v]    étape 2a : FWSEC-FRTS (écrit dans le GPU ; ensuite, ÉTEINDRE le PC)\n");
 		return 1;
 	}
 	if (!sysfront_rights()) /* (depuis /bin : lancé par init2, ses lignes recopiées ici) */
 		return sysfront_run("/sys/svc/nvgpu", argc, argv, 0);
-	return probe();
+	return want_frts ? frts() : probe();
 }
