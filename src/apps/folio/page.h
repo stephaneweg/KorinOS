@@ -96,6 +96,7 @@ static bool (*g_onWikiStart) (std::string &title);	// ... « [[ » typed: a page
 static void (*g_onBanner) (int button);		// ... a button of the read-only page's banner
 static const char *g_bannerText;			// (the banner of a version, of a page in the recycle bin: 0 none)
 static const char *g_bannerButtons[3];
+static bool g_versionTaken;			// (the page shown: its state before this visit kept as a version)
 static void (*g_onSecure) (const char *id, bool menu, int x, int y);	// secure.h's: a secured passage clicked twice, or its menu
 static bool (*g_secureShown) (const char *id);	// ... shown in clear
 // sheetobj.h's: a piece of Sheet laid out, drawn, clicked, a key on it, its menu
@@ -585,6 +586,26 @@ static void draw_box (Box *b)
 static const char *const MONTHS_FR[12] = { "janvier", "f\xC3\xA9vrier", "mars", "avril", "mai", "juin", "juillet", "ao\xC3\xBBt", "septembre", "octobre", "novembre", "d\xC3\xA9" "cembre" };
 static const char *const DAYS_FR[7] = { "dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi" };
 
+// The banner of a version, of the recycle bin: what is shown, its buttons (the first one: the main one).
+static void draw_banner (int w)
+{
+	ui_fill (0, 0, w, 48, jet (J_CREUX));
+	ui_fill (0, 47, w, 1, jet (J_LIGNE));
+	int bx = w - 16, room = w - 16;
+	for (int i = 0; i < 3; i++) if (g_bannerButtons[i]) room -= (int) ui_text_width ((long) g_bannerButtons[i], 13, (long) ui.font) + 36;
+	ui_text_fit ((long) g_bannerText, 16, 30, jet (J_TEXTE1), 14, (long) ui.font_b, room - 24);
+	for (int i = 2; i >= 0; i--)
+	{
+		if (!g_bannerButtons[i]) continue;
+		int bw = (int) ui_text_width ((long) g_bannerButtons[i], 13, (long) ui.font) + 28;
+		bx -= bw;
+		unsigned bg = i == 0 ? jet (J_ACCENT) : jet (J_LIGNE_FORTE), in = i == 0 ? jet (J_ACCENT) : jet (J_SURFACE);
+		ui_rbox (bx, 8, bw, 32, 8, bg, bg);
+		ui_rbox (bx + 1, 9, bw - 2, 30, 7, in, in);
+		ui_text ((long) g_bannerButtons[i], bx + 14, 29, i == 0 ? (s_jet[TJ_ACCENT_INK / 4] & 0xFFFFFF) : jet (J_TEXTE1), 13, (long) ui.font, 0);
+		bx -= 8;
+	}
+}
 static void page_paint (long, long w, long h)
 {
 	g_vw = (int) w; g_vh = (int) h;
@@ -592,7 +613,8 @@ static void page_paint (long, long w, long h)
 	ui_fill (0, 0, w, h, paper);
 	if (!g_page)
 	{
-		if (g_emptyText) ui_text_wrap ((long) g_emptyText, 56, 64, wmin ((int) w - 112, 560), jet (J_TEXTE2), (long) ui.font, 15, 0);
+		if (g_emptyText) ui_text_wrap ((long) g_emptyText, 56, g_bannerText ? 112 : 64, wmin ((int) w - 112, 560), jet (J_TEXTE2), (long) ui.font, 15, 0);
+		if (g_bannerText) draw_banner ((int) w);
 		return;
 	}
 	layout_page ();
@@ -621,24 +643,7 @@ static void page_paint (long, long w, long h)
 	}
 	if (box_empty (t) && g_act != t) ui_text ((long) TR ("Titre de la page"), s_ox + TITLE_X, s_oy + TITLE_Y + 28, jet (J_TEXTE3), 26, (long) ui.font, 0);
 	for (Box *b : g_page->boxes) draw_box (b);
-	if (g_bannerText)						// the banner: what this page is, its buttons
-	{
-		ui_fill (0, 0, w, 48, jet (J_CREUX));
-		ui_fill (0, 47, w, 1, jet (J_LIGNE));
-		ui_text_fit ((long) g_bannerText, 16, 30, jet (J_TEXTE1), 14, (long) ui.font_b, (int) w - 480);
-		int bx = (int) w - 16;
-		for (int i = 2; i >= 0; i--)
-		{
-			if (!g_bannerButtons[i]) continue;
-			int bw = (int) ui_text_width ((long) g_bannerButtons[i], 13, (long) ui.font) + 28;
-			bx -= bw;
-			unsigned bg = i == 0 ? jet (J_ACCENT) : jet (J_LIGNE_FORTE), in = i == 0 ? jet (J_ACCENT) : jet (J_SURFACE);
-			ui_rbox (bx, 8, bw, 32, 8, bg, bg);
-			ui_rbox (bx + 1, 9, bw - 2, 30, 7, in, in);
-			ui_text ((long) g_bannerButtons[i], bx + 14, 29, i == 0 ? (s_jet[TJ_ACCENT_INK / 4] & 0xFFFFFF) : jet (J_TEXTE1), 13, (long) ui.font, 0);
-			bx -= 8;
-		}
-	}
+	if (g_bannerText) draw_banner ((int) w);
 	// a thin scroll bar
 	int ph = page_height ();
 	if (ph > g_vh)
@@ -781,13 +786,13 @@ static int banner_button_at (int x, int y)
 }
 static long page_mouse (long, long kind, long mx, long my, long info)
 {
-	if (!g_page) return 0;
+	if (!g_page && !g_bannerText) return 0;
 	if (g_bannerText)
 	{
 		if (my < 48) { if (kind == 1 && (info >> 8 & 1)) { int k = banner_button_at ((int) mx, (int) my); if (k >= 0 && g_onBanner) g_onBanner (k); } ui_cursor (UC_ARROW); return 0; }
 		my -= 48;
 	}
-	if (g_page->readOnly) { ui_cursor (UC_ARROW); return 0; }	// (looked at: nothing changes)
+	if (!g_page || g_page->readOnly) { ui_cursor (UC_ARROW); return 0; }	// (looked at: nothing changes)
 	int px = (int) mx - s_ox, py = (int) my + g_sy;
 	int clicks = (int) (info & 255), buttons = (int) (info >> 8 & 255), mods = (int) (info >> 16);
 	bool shift = (mods & UI_MOD_SHIFT) != 0;

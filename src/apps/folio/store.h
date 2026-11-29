@@ -629,10 +629,13 @@ static Para *para_read (Xml &x, Doc &d)
 }
 
 // The boxes of a page file (0: not read).
-static Page *page_load (Notebook *nb, int sec, const char *pid)
+static Page *page_load_path (Notebook *nb, int sec, const char *pid, const std::string &path);
+static Page *page_load (Notebook *nb, int sec, const char *pid) { return page_load_path (nb, sec, pid, page_file (*nb, nb->secs[sec], pid)); }
+// A page read from a file of its own (a version, a page in the recycle bin): from path.
+static Page *page_load_path (Notebook *nb, int sec, const char *pid, const std::string &path)
 {
 	int n = 0;
-	char *buf = read_all (page_file (*nb, nb->secs[sec], pid), &n);
+	char *buf = read_all (path, &n);
 	if (!buf) return 0;
 	Page *pg = new Page;
 	snprintf (pg->id, sizeof pg->id, "%s", pid);
@@ -796,6 +799,128 @@ static std::string media_add (const Notebook &nb, const unsigned char *b, size_t
 		if (!write_all (abs, std::string ((const char *) b, n))) return std::string ();
 	}
 	return rel;
+}
+
+// ---- the recycle bin of a notebook: trash/<id>.xml (a page) or trash/s<id>/ (a section), and <id>.info -------------
+// .info: one value a line, « key=value »: kind (page, section), sec (the section the page was in), title, when (s), level.
+struct TrashEntry { bool section; std::string id, sec, title; long long when; int level; };
+static std::string trash_dir (const Notebook &nb) { return nb.path + "/trash"; }
+static void trash_note (const Notebook &nb, const TrashEntry &e)
+{
+	std::string o = std::string ("kind=") + (e.section ? "section" : "page") + "\nsec=" + e.sec + "\ntitle=" + e.title
+	              + "\nwhen=" + std::to_string (e.when) + "\nlevel=" + std::to_string (e.level) + "\n";
+	make_dirs (trash_dir (nb));
+	write_all (trash_dir (nb) + "/" + e.id + ".info", o);
+}
+static std::vector<TrashEntry> trash_list (const Notebook &nb)
+{
+	std::vector<TrashEntry> v;
+	DIR *d = opendir (trash_dir (nb).c_str ());
+	if (!d) return v;
+	for (struct dirent *de; (de = readdir (d)) != 0; )
+	{
+		std::string n = de->d_name;
+		if (n.size () < 6 || n.compare (n.size () - 5, 5, ".info") != 0) continue;
+		int len = 0;
+		char *b = read_all (trash_dir (nb) + "/" + n, &len);
+		if (!b) continue;
+		TrashEntry e; e.id = n.substr (0, n.size () - 5); e.section = false; e.when = 0; e.level = 0;
+		std::string all (b, (size_t) len);
+		delete[] b;
+		size_t a = 0;
+		while (a < all.size ())
+		{
+			size_t z = all.find ('\n', a); if (z == std::string::npos) z = all.size ();
+			std::string line = all.substr (a, z - a); a = z + 1;
+			size_t eq = line.find ('=');
+			if (eq == std::string::npos) continue;
+			std::string k = line.substr (0, eq), val = line.substr (eq + 1);
+			if (k == "kind") e.section = val == "section";
+			else if (k == "sec") e.sec = val;
+			else if (k == "title") e.title = val;
+			else if (k == "when") e.when = atoll (val.c_str ());
+			else if (k == "level") e.level = atoi (val.c_str ());
+		}
+		v.push_back (e);
+	}
+	closedir (d);
+	for (size_t i = 1; i < v.size (); i++) for (size_t j = i; j > 0 && v[j].when > v[j - 1].when; j--) std::swap (v[j], v[j - 1]);
+	return v;
+}
+// A file or a folder and all it holds, gone.
+static void rm_rf (const std::string &p)
+{
+	struct stat st;
+	if (stat (p.c_str (), &st) != 0) return;
+	if (S_ISDIR (st.st_mode))
+	{
+		DIR *d = opendir (p.c_str ());
+		if (d)
+		{
+			std::vector<std::string> names;
+			for (struct dirent *de; (de = readdir (d)) != 0; ) { std::string n = de->d_name; if (n != "." && n != "..") names.push_back (n); }
+			closedir (d);
+			for (const std::string &n : names) rm_rf (p + "/" + n);
+		}
+		rmdir (p.c_str ());
+	}
+	else unlink (p.c_str ());
+}
+static void trash_forget (const Notebook &nb, const TrashEntry &e)
+{
+	rm_rf (trash_dir (nb) + "/" + (e.section ? "s" + e.id : e.id + ".xml"));
+	unlink ((trash_dir (nb) + "/" + e.id + ".info").c_str ());
+}
+enum { TRASH_DAYS = 60, VERSION_DAYS = 30 };
+static void trash_purge (const Notebook &nb)
+{
+	long long now = (long long) time (0);
+	for (const TrashEntry &e : trash_list (nb)) if (e.when && now - e.when > (long long) TRASH_DAYS * 86400) trash_forget (nb, e);
+}
+
+// ---- the versions of a page: s<sec>/versions/<page>/<seconds>.xml ------------------------------------------------
+static std::string versions_dir (const Notebook &nb, const Section &s, const char *pid) { return sec_dir (nb, s) + "/versions/" + pid; }
+static std::vector<long long> versions_list (const Notebook &nb, const Section &s, const char *pid)
+{
+	std::vector<long long> v;
+	DIR *d = opendir (versions_dir (nb, s, pid).c_str ());
+	if (!d) return v;
+	for (struct dirent *de; (de = readdir (d)) != 0; )
+	{
+		std::string n = de->d_name;
+		if (n.size () > 4 && n.compare (n.size () - 4, 4, ".xml") == 0) v.push_back (atoll (n.c_str ()));
+	}
+	closedir (d);
+	for (size_t i = 1; i < v.size (); i++) for (size_t j = i; j > 0 && v[j] > v[j - 1]; j--) std::swap (v[j], v[j - 1]);
+	return v;
+}
+// The page's file as it is kept as a version (the newest one: 5 minutes old at least).
+static void version_take (const Notebook &nb, const Section &s, const char *pid)
+{
+	long long now = (long long) time (0);
+	std::vector<long long> v = versions_list (nb, s, pid);
+	if (!v.empty () && now - v[0] < 300) return;
+	int n = 0;
+	char *b = read_all (page_file (nb, s, pid), &n);
+	if (!b) return;
+	make_dirs (versions_dir (nb, s, pid));
+	write_all (versions_dir (nb, s, pid) + "/" + std::to_string (now) + ".xml", std::string (b, (size_t) n));
+	delete[] b;
+}
+static void versions_purge (const Notebook &nb)
+{
+	long long now = (long long) time (0);
+	for (const Section &s : nb.secs)
+	{
+		DIR *d = opendir ((sec_dir (nb, s) + "/versions").c_str ());
+		if (!d) continue;
+		std::vector<std::string> pages;
+		for (struct dirent *de; (de = readdir (d)) != 0; ) { std::string n = de->d_name; if (n != "." && n != "..") pages.push_back (n); }
+		closedir (d);
+		for (const std::string &p : pages)
+			for (long long t : versions_list (nb, s, p.c_str ()))
+				if (now - t > (long long) VERSION_DAYS * 86400) unlink ((versions_dir (nb, s, p.c_str ()) + "/" + std::to_string (t) + ".xml").c_str ());
+	}
 }
 
 // The notebooks opened at the last run (one folder per line), in HOME:/documents/folio/.open.

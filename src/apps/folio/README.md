@@ -68,6 +68,13 @@ traduire. `HOME:/documents/folio/.open` garde les carnets ouverts d'une fois sur
   résumé des indicateurs (Ctrl+Maj+S, volet de droite) : par indicateur, dans la section, le carnet ou tous les
   carnets, les éléments non cochés seulement si l'on veut ; un clic ouvre la page. Les caractères tapés avec AltGr
   (`[ { @ # €` en AZERTY) sont acceptés.
+* **Étape 2, lot 2** : la corbeille du carnet, sous ses sections dans le volet : une page ou une section supprimée y
+  reste 60 jours (`trash/<id>.xml` ou `trash/s<id>/`, et `<id>.info` : sa section, son titre, sa date), montrée en
+  lecture seule sous un bandeau (Restaurer, Supprimer pour de bon) ; purgée à l'ouverture du carnet. Les versions d'une
+  page : son état avant chaque visite où elle change, au plus une toutes les 5 minutes
+  (`s<id>/versions/<page>/<secondes>.xml`, 30 jours) ; Page › Versions de la page… ; une version se lit sous un
+  bandeau (Restaurer cette version : la page du moment devient une version elle aussi ; Revenir à l'actuelle).
+  Sécuriser un passage efface les versions de la page (elles avaient le texte en clair).
 
 ## Les morceaux de Sheet (tableaux calculés)
 

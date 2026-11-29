@@ -45,7 +45,15 @@ static int g_nb = -1, g_sec = -1, g_pg = -1;	// the section and page shown (indi
 static std::vector<std::string> g_closedNb;	// (folded notebooks, by path)
 
 // The rows of the notebooks' pane.
-enum { NR_NOTEBOOK, NR_GROUP, NR_SECTION };
+enum { NR_NOTEBOOK, NR_GROUP, NR_SECTION, NR_TRASH };
+// What the page view shows: the page, one of its versions, a page (or a section) of the recycle bin.
+enum { VM_PAGE, VM_VERSION, VM_TRASH };
+static int g_mode = VM_PAGE;
+static bool g_trashShown;			// the pages' list shows the recycle bin of the notebook g_nb
+static std::vector<TrashEntry> g_trash;
+static int g_trashSel = -1;
+static long long g_versionAt;			// the version shown (seconds)
+static std::string g_bannerBuf;
 struct NavRow { int kind, nb, sec; std::string group; };
 static std::vector<NavRow> g_rows;
 
@@ -106,7 +114,9 @@ static void sync_title ()
 }
 static void save_page ()
 {
-	if (!g_page || !g_page->dirty) return;
+	if (!g_page || !g_page->dirty || g_page->readOnly) return;
+	Section *vs = cur_sec ();
+	if (!g_versionTaken && vs) { version_take (*cur_nb (), *vs, g_page->id); g_versionTaken = true; }	// (its state before this visit)
 	bool ok = false;
 	with_docs ([&] { ok = page_save (*g_page); });
 	if (ok)
@@ -158,8 +168,11 @@ static void nav1_fill ()
 			if (!group.empty () && group_folded (nb, group)) continue;
 			g_rows.push_back ({ NR_SECTION, (int) n, (int) s, sec.group });
 			ui_list_add (g_nav1, (long) sec.name.c_str (), (long) g_rows.size () - 1);
-			if ((int) n == g_nb && (int) s == g_sec) selRow = (int) g_rows.size () - 1;
+			if ((int) n == g_nb && (int) s == g_sec && !g_trashShown) selRow = (int) g_rows.size () - 1;
 		}
+		g_rows.push_back ({ NR_TRASH, (int) n, -1, "" });			// (the notebook's recycle bin, last)
+		ui_list_add (g_nav1, (long) TR ("Corbeille"), (long) g_rows.size () - 1);
+		if ((int) n == g_nb && g_trashShown) selRow = (int) g_rows.size () - 1;
 	}
 	ui_w_set_value (g_nav1, selRow);
 	ui_w_draw (g_nav1);
@@ -172,6 +185,14 @@ static long nav1_cell (long, long row, long, long x0, long y0, long w0, long h0,
 	int x = (int) x0, y = (int) y0, w = (int) w0, h = (int) h0, base = y + h / 2 + 5;
 	unsigned ink = sel ? accent_ink () : jet (J_TEXTE1);
 	Notebook *nb = g_nbs[(size_t) r.nb];
+	if (r.kind == NR_TRASH)						// (a bin: its body, its lid)
+	{
+		unsigned c = sel ? ink : jet (J_TEXTE3);
+		ui_fill (x + 27, y + h / 2 - 5, 9, 10, c); ui_fill (x + 28, y + h / 2 - 4, 7, 8, sel ? jet (J_ACCENT) : jet (J_CREUX));
+		ui_fill (x + 25, y + h / 2 - 7, 13, 1, c); ui_fill (x + 29, y + h / 2 - 9, 5, 2, c);
+		ui_text_fit ((long) TR ("Corbeille"), x + 44, base, sel ? ink : jet (J_TEXTE2), 14, (long) ui.font, w - 52);
+		return 1;
+	}
 	if (r.kind == NR_NOTEBOOK)
 	{
 		ui_text ((long) (nb_folded (nb) ? "\xE2\x96\xB8" : "\xE2\x96\xBE"), x + 6, base, sel ? ink : jet (J_TEXTE3), 13, (long) ui.font, 0);
@@ -201,7 +222,13 @@ static long nav1_cell (long, long row, long, long x0, long y0, long w0, long h0,
 static void nav2_fill ()
 {
 	ui_list_clear (g_nav2);
-	if (g_searching)
+	if (g_trashShown && cur_nb ())
+	{
+		g_trash = trash_list (*cur_nb ());
+		for (size_t i = 0; i < g_trash.size (); i++) ui_list_add (g_nav2, (long) g_trash[i].title.c_str (), (long) i);
+		ui_w_set_value (g_nav2, g_trashSel);
+	}
+	else if (g_searching)
 	{
 		for (size_t i = 0; i < g_hits.size (); i++) ui_list_add (g_nav2, (long) g_hits[i].title.c_str (), (long) i);
 		ui_w_set_value (g_nav2, -1);
@@ -226,6 +253,18 @@ static long nav2_cell (long, long row, long, long x0, long y0, long w0, long h0,
 {
 	int x = (int) x0, y = (int) y0, w = (int) w0, h = (int) h0;
 	unsigned ink = sel ? accent_ink () : jet (J_TEXTE1), dim = sel ? accent_ink () : jet (J_TEXTE3);
+	if (g_trashShown)
+	{
+		if (row < 0 || row >= (long) g_trash.size ()) return 0;
+		const TrashEntry &e = g_trash[(size_t) row];
+		std::string t = e.section ? fmt (TR ("Section « %s »"), e.title.c_str ()) : e.title.empty () ? std::string (TR ("Sans titre")) : e.title;
+		int base = y + h / 2 + 5;
+		ui_text_fit ((long) t.c_str (), x + 12, base, ink, 14, (long) ui.font, w - 12 - 56);
+		long long left = (long long) TRASH_DAYS - ((long long) time (0) - e.when) / 86400;
+		char d[16]; snprintf (d, sizeof d, TR ("%lld j"), left < 0 ? 0 : left);
+		ui_text ((long) d, x + w - 46, base, dim, 12, (long) ui.font, 0);
+		return 1;
+	}
 	if (g_searching)
 	{
 		if (row < 0 || row >= (long) g_hits.size ()) return 0;
@@ -251,6 +290,14 @@ static void sechead_paint (long, long w, long h)
 	unsigned c = s ? sec_color (s->color) : jet (J_LIGNE);
 	ui_fill (0, 0, w, h, g_searching ? jet (J_FACE) : ui_mix (jet (J_FACE), c, 28));
 	ui_fill (0, h - 1, w, 1, jet (J_LIGNE));
+	if (g_trashShown)
+	{
+		ui_fill (0, 0, w, h - 1, jet (J_FACE));
+		ui_text ((long) TR ("Corbeille"), 18, 24, jet (J_TEXTE1), 16, (long) ui.font_b, 0);
+		char t[96]; snprintf (t, sizeof t, TR ("Les pages y restent %d jours"), (int) TRASH_DAYS);
+		ui_text ((long) t, 18, 43, jet (J_TEXTE2), 12, (long) ui.font, 0);
+		return;
+	}
 	if (g_searching)
 	{
 		char t[96]; snprintf (t, sizeof t, g_hits.size () == 1 ? TR ("Résultats : 1 page") : TR ("Résultats : %d pages"), (int) g_hits.size ());
@@ -309,7 +356,8 @@ static void status_paint (long, long w, long h)
 	if (Notebook *nb = cur_nb ())
 	{
 		path = nb->name;
-		if (Section *s = cur_sec ())
+		if (g_trashShown) path += " \xE2\x80\xBA " + std::string (TR ("Corbeille"));
+		else if (Section *s = cur_sec ())
 		{
 			if (!s->group.empty ()) path += " \xE2\x80\xBA " + s->group;
 			path += " \xE2\x80\xBA " + s->name;
@@ -373,10 +421,14 @@ static void refresh_tools ()
 }
 
 // ---- moving around ------------------------------------------------------------------------------------------------
+static void banner_off () { g_bannerText = 0; g_bannerButtons[0] = g_bannerButtons[1] = g_bannerButtons[2] = 0; g_mode = VM_PAGE; }
 static void show_page_at (int pg)
 {
 	mask_all ();
 	save_page ();
+	banner_off ();
+	g_trashShown = false;
+	g_versionTaken = false;
 	Page *old = g_page;
 	page_show (0);
 	page_free (old);
@@ -439,9 +491,9 @@ static void delete_page ()
 	Page *old = g_page;
 	page_show (0);
 	page_free (old);
-	// (the notebook's recycle bin comes with step 2: the file is kept aside, not lost)
-	make_dirs (cur_nb ()->path + "/trash");
-	rename (file.c_str (), (cur_nb ()->path + "/trash/" + s->pages[(size_t) g_pg].id + ".xml").c_str ());
+	make_dirs (trash_dir (*cur_nb ()));					// (the notebook's recycle bin: 60 days)
+	TrashEntry te; te.section = false; te.id = s->pages[(size_t) g_pg].id; te.sec = s->id; te.title = t; te.when = (long long) time (0); te.level = s->pages[(size_t) g_pg].level;
+	if (rename (file.c_str (), (trash_dir (*cur_nb ()) + "/" + te.id + ".xml").c_str ()) == 0) trash_note (*cur_nb (), te);
 	int pg = g_pg;
 	s->pages.erase (s->pages.begin () + pg);
 	if (pg < (int) s->pages.size () && pg == 0) s->pages[0].level = 0;
@@ -532,8 +584,10 @@ static void delete_section ()
 	if (ui_message ((long) TR ("Supprimer la section"), (long) q.c_str (), UM_YESNO) != 1) return;
 	save_page ();
 	Page *old = g_page; page_show (0); page_free (old);
-	make_dirs (nb->path + "/trash");
-	rename (sec_dir (*nb, *s).c_str (), (nb->path + "/trash/s" + s->id).c_str ());
+	make_dirs (trash_dir (*nb));
+	TrashEntry te; te.section = true; te.id = s->id; char col[12]; snprintf (col, sizeof col, "%06X", s->color & 0xFFFFFF); te.sec = col;
+	te.title = s->name; te.when = (long long) time (0); te.level = 0;
+	if (rename (sec_dir (*nb, *s).c_str (), (trash_dir (*nb) + "/s" + s->id).c_str ()) == 0) trash_note (*nb, te);
 	nb->secs.erase (nb->secs.begin () + g_sec);
 	notebook_save (*nb);
 	select_section (g_nb, nb->secs.empty () ? -1 : wmax (0, g_sec - 1));
@@ -544,6 +598,8 @@ static void open_notebook (const std::string &path, bool select)
 	Notebook *nb = notebook_load (path);
 	if (!nb) { ui_message ((long) TR ("Ouvrir un carnet"), (long) TR ("Ce dossier n'est pas un carnet de Folio."), UM_OK); return; }
 	notebook_lock (*nb);
+	trash_purge (*nb);				// (what is 60 days in the bin, versions 30 days old: gone)
+	versions_purge (*nb);
 	g_nbs.push_back (nb);
 	open_list_write (g_nbs);
 	if (select) select_section ((int) g_nbs.size () - 1, nb->secs.empty () ? -1 : 0);
@@ -1002,6 +1058,155 @@ static void open_page_id (int nb, int sec, const std::string &pid)
 	show_page_at (pg);
 }
 
+// ---- the recycle bin and the versions -----------------------------------------------------------------------------
+static std::string day_text (long long t, bool hour)
+{
+	time_t tt = (time_t) t; struct tm tm; gmtime_r (&tt, &tm);
+	char b[96];
+	if (hour) snprintf (b, sizeof b, "%s %d %s %d, %02d:%02d", TR (DAYS_FR[tm.tm_wday]), tm.tm_mday, TR (MONTHS_FR[tm.tm_mon]), tm.tm_year + 1900, tm.tm_hour, tm.tm_min);
+	else snprintf (b, sizeof b, "%d %s", tm.tm_mday, TR (MONTHS_FR[tm.tm_mon]));
+	return b;
+}
+static void leave_page ()
+{
+	mask_all ();
+	save_page ();
+	Page *old = g_page; page_show (0); page_free (old);
+	banner_off ();
+}
+// The notebook's bin in the pages' list.
+static void show_trash (int nb)
+{
+	leave_page ();
+	g_nb = nb; g_trashShown = true; g_searching = false; g_trashSel = -1; g_pg = -1;
+	g_emptyText = TR ("Choisissez une page de la corbeille pour la voir, la restaurer ou la supprimer pour de bon.");
+	nav1_fill (); nav2_fill ();
+	refresh_tools (); status_dirty ();
+}
+static void show_trash_entry (int i)
+{
+	Notebook *nb = cur_nb ();
+	if (!nb || i < 0 || i >= (int) g_trash.size ()) return;
+	leave_page ();
+	g_trashSel = i;
+	const TrashEntry &e = g_trash[(size_t) i];
+	long long gone = e.when + (long long) TRASH_DAYS * 86400;
+	g_bannerBuf = fmt (TR ("Dans la corbeille depuis le %s"), day_text (e.when, false).c_str ()) + " \xC2\xB7 " + fmt (TR ("supprim\xC3\xA9" "e pour de bon le %s"), day_text (gone, false).c_str ());
+	g_bannerText = g_bannerBuf.c_str ();
+	g_bannerButtons[0] = TR ("Restaurer"); g_bannerButtons[1] = TR ("Supprimer pour de bon"); g_bannerButtons[2] = 0;
+	g_mode = VM_TRASH;
+	if (e.section) g_emptyText = TR ("Une section supprim\xC3\xA9" "e, avec ses pages : Restaurer la remet dans le carnet.");
+	else
+	{
+		Page *p = page_load_path (nb, 0, e.id.c_str (), trash_dir (*nb) + "/" + e.id + ".xml");
+		if (p) { p->readOnly = true; page_show (p); }
+	}
+	ui_view_dirty (g_pview);
+	refresh_tools ();
+}
+static void trash_restore ()
+{
+	Notebook *nb = cur_nb ();
+	if (!nb || g_trashSel < 0 || g_trashSel >= (int) g_trash.size ()) return;
+	TrashEntry e = g_trash[(size_t) g_trashSel];
+	leave_page ();
+	if (e.section)
+	{
+		Section sec; snprintf (sec.id, sizeof sec.id, "%s", e.id.c_str ()); sec.name = e.title;
+		sec.color = (unsigned) strtoul (e.sec.c_str (), 0, 16); sec.loaded = false;
+		if (rename ((trash_dir (*nb) + "/s" + e.id).c_str (), sec_dir (*nb, sec).c_str ()) != 0) return;
+		unlink ((trash_dir (*nb) + "/" + e.id + ".info").c_str ());
+		nb->secs.push_back (sec);
+		notebook_save (*nb);
+		g_trashShown = false;
+		select_section (g_nb, (int) nb->secs.size () - 1);
+		return;
+	}
+	int si = -1;
+	for (size_t k = 0; k < nb->secs.size (); k++) if (e.sec == nb->secs[k].id) si = (int) k;
+	if (si < 0) si = g_sec >= 0 && g_sec < (int) nb->secs.size () ? g_sec : 0;		// (its section is gone: the one shown)
+	if (si >= (int) nb->secs.size ()) { ui_message ((long) TR ("Restaurer"), (long) TR ("Ce carnet n'a plus de section : cr\xC3\xA9" "ez-en une d'abord."), UM_OK); return; }
+	Section &s = nb->secs[(size_t) si];
+	section_load (*nb, s);
+	make_dirs (sec_dir (*nb, s));
+	if (rename ((trash_dir (*nb) + "/" + e.id + ".xml").c_str (), page_file (*nb, s, e.id.c_str ()).c_str ()) != 0) return;
+	unlink ((trash_dir (*nb) + "/" + e.id + ".info").c_str ());
+	PageRef r; snprintf (r.id, sizeof r.id, "%s", e.id.c_str ()); r.level = 0; r.title = e.title; r.mtime = (long long) time (0);
+	s.pages.push_back (r);
+	section_save (*nb, s);
+	g_trashShown = false;
+	g_sec = si;
+	nav1_fill (); nav2_fill ();
+	show_page_at ((int) s.pages.size () - 1);
+}
+static void trash_delete_forever ()
+{
+	Notebook *nb = cur_nb ();
+	if (!nb || g_trashSel < 0 || g_trashSel >= (int) g_trash.size ()) return;
+	TrashEntry e = g_trash[(size_t) g_trashSel];
+	std::string q = fmt (TR ("Supprimer pour de bon « %s » ? Ce ne sera plus possible de le retrouver."), e.title.c_str ());
+	if (ui_message ((long) TR ("Supprimer pour de bon"), (long) q.c_str (), UM_YESNO) != 1) return;
+	leave_page ();
+	trash_forget (*nb, e);
+	show_trash (g_nb);
+}
+
+// Page > Versions of the page: the versions kept, newest first; one shown read-only.
+static void show_version (long long at)
+{
+	Notebook *nb = cur_nb (); Section *s = cur_sec ();
+	if (!nb || !s || g_pg < 0) return;
+	std::string pid = s->pages[(size_t) g_pg].id;
+	leave_page ();
+	Page *p = page_load_path (nb, g_sec, pid.c_str (), versions_dir (*nb, *s, pid.c_str ()) + "/" + std::to_string (at) + ".xml");
+	if (!p) { show_page_at (g_pg); return; }
+	p->readOnly = true;
+	g_versionAt = at;
+	g_bannerBuf = fmt (TR ("Version du %s \xC2\xB7 lecture seule"), day_text (at, true).c_str ());
+	g_bannerText = g_bannerBuf.c_str ();
+	g_bannerButtons[0] = TR ("Restaurer cette version"); g_bannerButtons[1] = TR ("Revenir \xC3\xA0 l'actuelle"); g_bannerButtons[2] = 0;
+	g_mode = VM_VERSION;
+	page_show (p);
+	refresh_tools ();
+}
+static void versions_menu ()
+{
+	Notebook *nb = cur_nb (); Section *s = cur_sec ();
+	if (!nb || !s || g_pg < 0) return;
+	save_page ();
+	std::vector<long long> v = versions_list (*nb, *s, s->pages[(size_t) g_pg].id);
+	if (v.empty ()) { ui_message ((long) TR ("Versions de la page"), (long) TR ("Cette page n'a pas encore de version : une version est gard\xC3\xA9" "e avant chaque s\xC3\xA9" "ance de travail sur elle."), UM_OK); return; }
+	std::string items;
+	for (size_t i = 0; i < v.size () && i < 24; i++) { items += day_text (v[i], true); items += '\0'; }
+	items += '\0';
+	long k = ui_popup_local (g_pvx + 60, g_pvy + 60, (long) items.data (), 340);
+	if (k >= 0 && k < (long) v.size ()) show_version (v[(size_t) k]);
+}
+static void version_restore ()
+{
+	Notebook *nb = cur_nb (); Section *s = cur_sec ();
+	if (!nb || !s || g_pg < 0) return;
+	std::string pid = s->pages[(size_t) g_pg].id;
+	int n = 0;
+	char *b = read_all (versions_dir (*nb, *s, pid.c_str ()) + "/" + std::to_string (g_versionAt) + ".xml", &n);
+	if (!b) return;
+	leave_page ();
+	int m = 0;									// (the page as it is: a version too, nothing is lost)
+	char *cur = read_all (page_file (*nb, *s, pid.c_str ()), &m);
+	if (cur) { make_dirs (versions_dir (*nb, *s, pid.c_str ())); write_all (versions_dir (*nb, *s, pid.c_str ()) + "/" + std::to_string ((long long) time (0)) + ".xml", std::string (cur, (size_t) m)); delete[] cur; }
+	write_all (page_file (*nb, *s, pid.c_str ()), std::string (b, (size_t) n));
+	delete[] b;
+	s->loaded = false;
+	show_page_at (g_pg);
+	Page *p = g_page;
+	if (p) { s->pages[(size_t) g_pg].title = page_title_text (); section_save (*nb, *s); nav2_fill (); }
+}
+static void on_banner (int k)
+{
+	if (g_mode == VM_TRASH) { if (k == 0) trash_restore (); else if (k == 1) trash_delete_forever (); }
+	else if (g_mode == VM_VERSION) { if (k == 0) version_restore (); else show_page_at (g_pg); }
+}
+
 // ---- the menus ----------------------------------------------------------------------------------------------------------
 enum {
 	M_NEWPAGE = 1, M_SUBPAGE, M_NEWSECTION, M_NEWGROUP, M_NEWNB, M_OPENNB, M_CLOSENB, M_RENSEC, M_SECCOLOR, M_DELSEC, M_DELPAGE,
@@ -1031,7 +1236,7 @@ static const char MENUS[] =
 	"I92\tMonter la page\n" "I93\tDescendre la page\n" "-\n"
 	"SCouleur de page\n" "I110\tAucune\n" "I111\tBleu\n" "I112\tVert\n" "I113\tJaune\n" "I114\tRose\n" "I115\tGris\n" "I116\tSable\n" "E\n"
 	"SLignes de r\xC3\xA8gle\n" "I120\tAucune\n" "I121\tLign\xC3\xA9" "es\n" "I122\tQuadrill\xC3\xA9 5 mm\n" "I123\tQuadrill\xC3\xA9 1 cm\n" "E\n"
-	"-\n" "I11\tSupprimer la page\n"
+	"-\n" "I118\tVersions de la page\xE2\x80\xA6\n" "-\n" "I11\tSupprimer la page\n"
 	"MAffichage\n" "I100\tVolet des carnets\n";
 
 static void toggle_nav () { g_navShown = !g_navShown; layout_window ((int) ui.w, (int) ui.h); }
@@ -1042,6 +1247,7 @@ static void command (long id)
 	if (g_page && !g_page->readOnly && id >= M_PAGECOLOR && id <= M_PAGECOLOR + 6) { g_page->color = (int) (id - M_PAGECOLOR); page_touch (); ui_view_dirty (g_pview); return; }
 	if (g_page && !g_page->readOnly && id >= M_RULES && id <= M_RULES + 3) { g_page->rules = (int) (id - M_RULES); page_touch (); ui_view_dirty (g_pview); return; }
 	if (id == M_TAGSUM) { tagsum_toggle (); return; }
+	if (id == 118) { versions_menu (); return; }
 	switch (id)
 	{
 	case M_NEWPAGE: new_page (false); break;
@@ -1319,9 +1525,10 @@ static void on_widget (long w, long code)
 			notebook_save (*nb);
 			nav1_fill ();
 		}
+		else if (row.kind == NR_TRASH) show_trash (row.nb);
 		else if (row.kind == NR_SECTION)
 		{
-			if (row.nb != g_nb || row.sec != g_sec) select_section (row.nb, row.sec);
+			if (g_trashShown || g_mode != VM_PAGE || row.nb != g_nb || row.sec != g_sec) select_section (row.nb, row.sec);
 			if (code == UN_CONTEXT)
 			{
 				static const char ITEMS[] = "Renommer\0Couleur de la section\0Nouvelle section\0-\0Supprimer la section\0";
@@ -1347,6 +1554,7 @@ static void on_widget (long w, long code)
 	{
 		long r = ui_w_get_value (g_nav2);
 		if (g_searching) { open_hit ((int) r); return; }
+		if (g_trashShown) { if (r >= 0 && r != g_trashSel) show_trash_entry ((int) r); return; }
 		if (r >= 0 && r != g_pg) show_page_at ((int) r);
 		if (code == UN_CONTEXT && r >= 0)
 		{
@@ -1419,6 +1627,7 @@ int main (int argc, char **argv)
 	ss::fn_init ();
 	g_onSecure = on_secure;
 	g_onPageLink = open_page_by_title;
+	g_onBanner = on_banner;
 	g_onWikiStart = wiki_choose;
 	g_secureShown = [] (const char *id) { return g_revealed.count (id) != 0; };
 	g_onPageChange = on_page_change;

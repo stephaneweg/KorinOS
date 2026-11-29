@@ -310,6 +310,9 @@ static void secure_selection ()
 	ed_type (&fc, 1, ED_OTHER, doc_fmt (g_doc, f));
 	for (int i = 0; i < g_doc.nundo; i++) undo_free (g_doc.undo[i]);	// (the undo history held the text in clear)
 	g_doc.nundo = g_doc.uptr = 0;
+	if (g_page->sec >= 0 && g_page->sec < (int) g_page->nb->secs.size ())		// (the page's versions too: gone)
+		rm_rf (versions_dir (*g_page->nb, g_page->nb->secs[(size_t) g_page->sec], g_page->id));
+	g_versionTaken = true;							// (and the page before it: not kept as one)
 	page_touch ();
 	wake ();
 }
