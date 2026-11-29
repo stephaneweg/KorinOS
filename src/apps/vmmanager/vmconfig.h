@@ -94,7 +94,7 @@ struct vm_launch
 {
 	const char *qemu;		/* l'exécutable (0 : VM_QEMU_SYSTEM) */
 	const char *share;		/* les micrologiciels (0 : VM_QEMU_SHARE) */
-	const char *display;		/* -display (0 : « korin ») */
+	const char *display;		/* -display (0 : « korin,show=off » : sans fenêtre au départ ; SIGUSR2 la montre) */
 	const char *audiodev;		/* le pilote de -audiodev (0 : « korin ») */
 	int qmp_port;			/* 0 : pas de -qmp */
 	int hv;				/* 1 : l'hyperviseur de Korin est prêt (sinon « matérielle » devient -accel tcg) */

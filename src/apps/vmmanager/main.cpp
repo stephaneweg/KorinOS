@@ -29,6 +29,7 @@
 #include "vmrun.h"
 #include "qmp.h"
 #include "korinimage.h"
+#include "thumb.h"
 #include <pthread.h>
 
 #define TR(s)	((const char *) ui_tr ((long) (s)))
@@ -52,9 +53,30 @@ enum
 	A_NONE, A_NEW, A_ADD, A_REFRESH,
 	A_CONNECT = 10, A_START, A_STOP, A_OFF, A_PAUSE, A_RESET, A_INSERT, A_EJECT, A_SETTINGS, A_RENAME, A_DELETE,
 	A_FOLDER, A_LOG, A_KLOG,
+	A_OPEN,				// double-clic : se connecter ; arrêtée : démarrer, puis se connecter
 };
 
 enum { ST_OFF, ST_STARTING, ST_RUNNING, ST_PAUSED, ST_STOPPING };
+
+// ce que le volet de détails montre d'une machine qui tourne : QMP (demandes sans attendre) et le noyau
+struct VmStats
+{
+	char accel[16];			// l'accélérateur en marche (query-accelerators)
+	long long mem;			// la mémoire attribuée (query-memory-size-summary)
+	long long rd, wr, rdops, wrops;	// le disque (query-blockstats ; rd < 0 : inconnu)
+	long long vsize;		// sa taille (query-block)
+	char fmt[16];
+	char usernet[2048], network[1024];	// HMP « info usernet », « info network »
+	int cpu10;			// l'usage du processeur, en dixièmes de % de l'ordinateur (-1 : inconnu)
+	int threads;
+	long long heap_kb;
+	long long rt_prev;		// (le temps de ses threads à la mesure d'avant, ms)
+	long rt_ms;
+	int pending;			// demandes en vol
+	bool once;			// les demandes d'une fois faites
+	long last;			// la dernière série (ms)
+	long shot_ms;			// la dernière capture demandée
+};
 
 struct Vm
 {
@@ -69,8 +91,12 @@ struct Vm
 	long spawn_ms;
 	bool user_stop;			// arrêt demandé ici (pas d'alerte « QEMU s'est arrêté »)
 	bool seen;			// (relecture des dossiers)
+	VmStats st;
+	bool connect_pending;		// démarrée par un double-clic : montrer son écran dès qu'elle est prête
 };
 static Vm *g_vm[MAXVM];
+static long g_details;			// le volet de détails (une vue)
+static void vm_on_reply (const char *id, const char *json, void *data);
 static int g_nvm;
 static char g_sel[VM_PATH_MAX];		// le dossier de la machine choisie
 static char g_base[VM_PATH_MAX];	// HOME:/VMs
@@ -263,6 +289,11 @@ static void consider (const char *dir)
 			return;
 		scpy (v->dir, dir, sizeof v->dir);
 		qmp_init (&v->q);
+		v->st.rd = -1;
+		v->st.cpu10 = -1;
+		v->st.heap_kb = -1;
+		v->q.on_reply = vm_on_reply;
+		v->q.reply_data = v;
 		g_vm[g_nvm++] = v;
 	}
 	if (v->seen)
@@ -339,6 +370,56 @@ static bool save_vm (Vm *v)
 
 // ---- la conduite par QMP -----------------------------------------------------------------------------------------
 
+// ---- les mesures du volet de détails : demandes QMP sans attendre (qmp_send), réponses ici ----
+
+static void request_thumb (const Vm *v);
+
+static void vm_on_reply (const char *id, const char *json, void *data)
+{
+	Vm *v = (Vm *) data;
+	if (v->st.pending > 0)
+		v->st.pending--;
+	bool err = strstr (json, "\"error\"") && !strstr (json, "\"return\"");
+	static char seg[16384];
+	long long n;
+	if (!strcmp (id, "ac"))
+	{
+		if (!err) qmp_json_str (json, "enabled", v->st.accel, sizeof v->st.accel);
+	}
+	else if (!strcmp (id, "mm"))
+	{
+		if (qmp_json_num (json, "base-memory", &n)) v->st.mem = n;
+	}
+	else if (!strcmp (id, "nw"))
+		qmp_json_str (json, "return", v->st.network, sizeof v->st.network);
+	else if (!strcmp (id, "un"))
+		qmp_json_str (json, "return", v->st.usernet, sizeof v->st.usernet);
+	else if (!strcmp (id, "bs"))
+	{
+		if (qmp_disk_entry (json, seg, sizeof seg))
+		{
+			if (qmp_json_num (seg, "rd_bytes", &n)) v->st.rd = n;
+			if (qmp_json_num (seg, "wr_bytes", &n)) v->st.wr = n;
+			if (qmp_json_num (seg, "rd_operations", &n)) v->st.rdops = n;
+			if (qmp_json_num (seg, "wr_operations", &n)) v->st.wrops = n;
+		}
+	}
+	else if (!strcmp (id, "bk"))
+	{
+		if (qmp_disk_entry (json, seg, sizeof seg))
+		{
+			if (qmp_json_num (seg, "virtual-size", &n)) v->st.vsize = n;
+			qmp_json_str (seg, "drv", v->st.fmt, sizeof v->st.fmt);
+		}
+	}
+	else if (!strcmp (id, "sd"))
+	{
+		if (!err)
+			request_thumb (v);
+	}
+	ui_view_dirty (g_details);
+}
+
 static void on_qmp_event (const char *name, const char *json, void *data)
 {
 	(void) json;
@@ -395,7 +476,12 @@ static void finished (Vm *v)
 	v->has_run = false;
 	v->mine = false;
 	v->user_stop = false;
+	v->connect_pending = false;
 	v->state = ST_OFF;
+	memset (&v->st, 0, sizeof v->st);
+	v->st.rd = -1;
+	v->st.cpu10 = -1;
+	v->st.heap_kb = -1;
 	if (early)
 		g_crashed = v;
 }
@@ -436,6 +522,12 @@ static void poll_vms ()
 		}
 		if (qmp_ready (&v->q))
 			qmp_pump (&v->q, on_qmp_event, v);
+		// démarrée par un double-clic : son écran, dès que QEMU répond (ou au bout de 15 s)
+		if (v->connect_pending && (qmp_ready (&v->q) || t - v->spawn_ms > 15000))
+		{
+			v->connect_pending = false;
+			kill (v->run.pid, SIGUSR2);
+		}
 	}
 }
 
@@ -448,6 +540,7 @@ static bool can (int a, const Vm *v)
 	{
 	case A_NEW: case A_ADD: case A_REFRESH: return true;
 	case A_CONNECT: return running (v) && v->state != ST_STOPPING;
+	case A_OPEN: return v && (running (v) ? v->state != ST_STOPPING : qemu);
 	case A_START: return v && (!running (v) ? qemu : v->state == ST_PAUSED);
 	case A_STOP: return running (v) && (v->state == ST_RUNNING || v->state == ST_STARTING);
 	case A_OFF: return running (v);
@@ -662,32 +755,17 @@ static void act_reset (Vm *v)
 // la fenêtre de QEMU (celle du process de la machine) devant
 static void act_connect (Vm *v)
 {
-	static unsigned char wins[WE_PER_MSG * WE_SIZE];
-	long first = 0, n, found = 0;
-	do
+	// QEMU démarre sans fenêtre (-display korin,show=off) : SIGUSR2 la montre, ou la remet devant ; la fermer la
+	// cache, la machine continue
+	char t[300];
+	if (kill (v->run.pid, SIGUSR2) != 0)
 	{
-		n = ui_win_details (first, (long) wins);
-		if (n <= 0)
-			break;
-		long k = n - first;
-		if (k > WE_PER_MSG) k = WE_PER_MSG;
-		for (long e = 0; e < k; e++)
-		{
-			unsigned pid, id;
-			memcpy (&pid, wins + e * WE_SIZE + WE_PID, 4);
-			memcpy (&id, wins + e * WE_SIZE + WE_ID, 4);
-			if ((int) pid == v->run.pid)
-				found = id;
-		}
-		first += WE_PER_MSG;
-	} while (first < n);
-	if (found)
-	{
-		ui_raise (found);
+		snprintf (t, sizeof t, TR ("L'écran de la machine ne s'ouvre pas (QEMU, pid %d) : %s"), v->run.pid, strerror (errno));
+		ui_message ((long) TR ("Se connecter"), (long) t, UM_OK);
 		return;
 	}
-	ui_message ((long) TR ("Se connecter"),
-		(long) TR ("La fenêtre de la machine n'est pas ouverte : QEMU démarre encore, ou il tourne sans affichage. Son journal (qemu.log) le dit."), UM_OK);
+	snprintf (t, sizeof t, TR ("L'écran de « %s » est ouvert ; le fermer le cache, la machine continue."), v->c.name);
+	status (t);
 }
 
 // le DVD de la machine qui tourne : l'image mise (path) ou éjectée (0)
@@ -849,7 +927,7 @@ static void do_action (int a)
 	Vm *v = selected ();
 	if (!can (a, v))
 	{
-		if (a == A_START && v && !g_qemu_ok)
+		if ((a == A_START || a == A_OPEN) && v && !g_qemu_ok)
 			no_qemu ();
 		return;
 	}
@@ -859,6 +937,16 @@ static void do_action (int a)
 	case A_ADD: act_add (); break;
 	case A_REFRESH: check_qemu (); scan_vms (); poll_vms (); status (""); break;
 	case A_CONNECT: act_connect (v); break;
+	case A_OPEN:
+		if (running (v))
+			act_connect (v);
+		else
+		{
+			act_start (v);
+			if (running (v))
+				v->connect_pending = true;	// (son écran dès que QEMU répond : poll_vms)
+		}
+		break;
 	case A_START: act_start (v); break;
 	case A_STOP: act_stop (v); break;
 	case A_OFF: act_off (v); break;
@@ -878,7 +966,7 @@ static void do_action (int a)
 // ---- la fenêtre principale ---------------------------------------------------------------------------------------
 
 static long g_tb, g_tNew, g_tStart, g_tStop, g_tOff, g_tPause, g_tConnect, g_tSettings;
-static long g_head, g_list, g_details, g_actions;
+static long g_head, g_list, g_actions;
 static int g_hot = -1;				// la ligne du volet Actions sous la souris
 
 struct ActRow { int id; const char *text; bool section; };
@@ -974,17 +1062,111 @@ static long actions_mouse (long view, long kind, long, long y, long info)
 	return 0;
 }
 
-// le volet de détails
+// ---- le volet de détails : des onglets à la Hyper-V, la miniature de l'écran ----------------------------------------
+
+enum { TAB_SUMMARY, TAB_MEMORY, TAB_CPU, TAB_NET, TAB_DISK, TAB_N };
+static const char *const TAB_NAMES[TAB_N] = { "Résumé", "Mémoire", "Processeur", "Réseau", "Disque" };
+static int g_tab;				// l'onglet montré
+static long g_tabx[TAB_N + 1];			// (leurs bords, pour la souris)
+static long g_tab_y0, g_tab_y1;
+static long g_thumb_x, g_thumb_y, g_thumb_w, g_thumb_h;	// la place de la miniature (dans la vue)
+static long g_thumb_img;			// la miniature (ui_image), 0 : aucune
+static char g_thumb_dir[VM_PATH_MAX];		// de quelle machine
+static int g_thumb_sw, g_thumb_sh;		// la taille de son écran
+
 static void kv (long x, long y, long w, const char *k, const char *v)
 {
-	ui_text_fit ((long) k, x, y, jet (TJ_TEXT2), 13, (long) ui.font, 130);
-	ui_text_fit ((long) v, x + 136, y, jet (TJ_TEXT1), 13, (long) ui.font, w - 140);
+	ui_text_fit ((long) k, x, y, jet (TJ_TEXT2), 13, (long) ui.font, 150);
+	ui_text_fit ((long) v, x + 156, y, jet (TJ_TEXT1), 13, (long) ui.font, w - 160);
+}
+
+static void bytes_or_dash (long long b, char *o, size_t cap)
+{
+	if (b < 0) scpy (o, "—", cap);
+	else size_text (b, o, cap);
+}
+
+// l'accélérateur en marche (QMP), sinon celui qui est demandé
+static const char *accel_text (const Vm *v)
+{
+	static char t[96];
+	if (running (v) && v->st.accel[0])
+	{
+		if (!strcmp (v->st.accel, "nvmm")) snprintf (t, sizeof t, TR ("Matérielle : hyperviseur Korin (%s)"), v->st.accel);
+		else if (!strcmp (v->st.accel, "tcg")) snprintf (t, sizeof t, TR ("Logicielle : émulation de QEMU (%s)"), v->st.accel);
+		else snprintf (t, sizeof t, "%s", v->st.accel);
+		return t;
+	}
+	return v->c.accel_hw ? hv_text (true) : TR ("Logicielle (TCG), choisie");
+}
+
+static void cpu_text (const Vm *v, char *o, size_t cap)
+{
+	const vm_config &c = v->c;
+	if (running (v) && v->st.cpu10 >= 0)
+		snprintf (o, cap, TR ("%d (%d × %d) ; %d,%d %% de l'ordinateur"), c.cpus * c.cores, c.cpus, c.cores, v->st.cpu10 / 10, v->st.cpu10 % 10);
+	else
+		snprintf (o, cap, TR ("%d (%d × %d cœur(s))"), c.cpus * c.cores, c.cpus, c.cores);
+}
+
+// l'image de la machine (Résumé), ou ce qu'elle est
+static void paint_thumb (const Vm *v, long x, long y, long w, long h)
+{
+	g_thumb_x = x;
+	g_thumb_y = y;
+	g_thumb_w = w;
+	g_thumb_h = h;
+	ui_rbox (x, y, w, h, 6, jet (TJ_SUNKEN), jet (TJ_SUNKEN));
+	long ih = 0, px = 0, iw = g_thumb_img && !strcmp (g_thumb_dir, v->dir) && running (v) ? uikit_image_size (g_thumb_img, &ih, &px) : 0;
+	if (iw > 0 && ih > 0)
+	{
+		long dw = w - 8, dh = ih * dw / iw;
+		if (dh > h - 8) { dh = h - 8; dw = iw * dh / ih; }
+		ui_image_draw (g_thumb_img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+		if (v->state == ST_PAUSED)
+			ui_text ((long) TR ("En pause"), x + 10, y + h - 10, jet (TJ_WARNING), 13, (long) ui.font_b, 0);
+		return;
+	}
+	const char *t = !running (v) ? TR ("Arrêtée") : v->state == ST_STARTING ? TR ("Démarrage…") : TR ("En attente de l'écran…");
+	long tw = ui_text_width ((long) t, 14, (long) ui.font_b);
+	ui_text ((long) t, x + (w - tw) / 2, y + h / 2, jet (TJ_TEXT2), 14, (long) ui.font_b, 0);
+	const char *hint = !running (v) ? TR ("Double-clic : démarrer et se connecter") : TR ("Double-clic : se connecter");
+	tw = ui_text_width ((long) hint, 12, (long) ui.font);
+	ui_text ((long) hint, x + (w - tw) / 2, y + h / 2 + 20, jet (TJ_TEXT3), 12, (long) ui.font, 0);
+}
+
+// des lignes de texte (HMP) en police fixe, à partir de y -> y de la suite
+static long mono_lines (const char *text, long x, long y, long w, long ymax)
+{
+	const char *p = text;
+	while (*p && y < ymax)
+	{
+		const char *e = strchr (p, '\n');
+		size_t n = e ? (size_t) (e - p) : strlen (p);
+		char line[200];
+		if (n >= sizeof line) n = sizeof line - 1;
+		memcpy (line, p, n);
+		line[n] = 0;
+		for (char *s = line; *s; s++)
+			if (*s == '\t') *s = ' ';
+		if (line[0])
+		{
+			ui_text_fit ((long) line, x, y, jet (TJ_TEXT1), 12, (long) ui.font_m, w);
+			y += 17;
+		}
+		if (!e)
+			break;
+		p = e + 1;
+	}
+	return y;
 }
 
 static void details_paint (long, long w, long h)
 {
 	ui_fill (0, 0, w, h, jet (TJ_SURFACE));
 	ui_frame (0, 0, w, h, jet (TJ_LINE));
+	g_thumb_w = 0;
+	g_tab_y1 = 0;
 	long y = 0;
 	if (!g_qemu_ok)
 	{
@@ -1004,61 +1186,181 @@ static void details_paint (long, long w, long h)
 	}
 	const vm_config &c = v->c;
 	// l'en-tête : le nom, l'état
-	ui_text_fit ((long) c.name, 16, y + 34, jet (TJ_TEXT1), 18, (long) ui.font_b, w - 220);
+	ui_text_fit ((long) c.name, 16, y + 32, jet (TJ_TEXT1), 18, (long) ui.font_b, w - 220);
 	unsigned dot = v->state == ST_RUNNING ? jet (TJ_SUCCESS) : v->state == ST_PAUSED || v->state == ST_STARTING
 		|| v->state == ST_STOPPING ? jet (TJ_WARNING) : jet (TJ_TEXT3);
-	char st[96];
-	snprintf (st, sizeof st, "%s", state_text (v->state));
+	const char *st = state_text (v->state);
 	long sw = ui_text_width ((long) st, 13, (long) ui.font);
-	ui_vp_disc ((w - sw - 34) * 16, (y + 29) * 16, 5 * 16, dot);
-	ui_text ((long) st, w - sw - 22, y + 34, jet (TJ_TEXT2), 13, (long) ui.font, 0);
-	ui_fill (16, y + 46, w - 32, 1, jet (TJ_LINE));
-	// deux colonnes de réglages
-	char a[VM_PATH_MAX + 64], b[64];
-	long cw = (w - 48) / 2, x1 = 16, x2 = 16 + cw + 16, yy = y + 72, L = 22;
-	kv (x1, yy, cw, TR ("Système"), os_text (c.os));
-	kv (x1, yy + L, cw, TR ("Micrologiciel"), c.uefi ? "UEFI (edk2)" : "BIOS (SeaBIOS)");
-	snprintf (a, sizeof a, TR ("%d × %d cœur(s) = %d"), c.cpus, c.cores, c.cpus * c.cores);
-	kv (x1, yy + 2 * L, cw, TR ("Processeurs"), a);
-	mem_text (c.memory_mb, a, sizeof a);
-	kv (x1, yy + 3 * L, cw, TR ("Mémoire"), a);
-	kv (x1, yy + 4 * L, cw, TR ("Accélération"), c.accel_hw ? hv_text (true) : TR ("Logicielle (TCG), choisie"));
-	if (running (v))
+	ui_vp_disc ((w - sw - 34) * 16, (y + 27) * 16, 5 * 16, dot);
+	ui_text ((long) st, w - sw - 22, y + 32, jet (TJ_TEXT2), 13, (long) ui.font, 0);
+	// les onglets
+	long ty = y + 44, tx = 16;
+	g_tab_y0 = ty;
+	g_tab_y1 = ty + 30;
+	for (int i = 0; i < TAB_N; i++)
 	{
-		long up = (long) time (0) - v->run.started;
-		uptime_text (up, b, sizeof b);
-		snprintf (a, sizeof a, TR ("%s (pid %d, QMP %d%s)"), b, v->run.pid, v->run.port, qmp_ready (&v->q) ? "" : TR (", pas connecté"));
-		kv (x1, yy + 5 * L, cw, TR ("En marche depuis"), a);
+		const char *t = TR (TAB_NAMES[i]);
+		long tw = ui_text_width ((long) t, 13, (long) (i == g_tab ? ui.font_b : ui.font));
+		g_tabx[i] = tx;
+		ui_text ((long) t, tx + 8, ty + 20, i == g_tab ? jet (TJ_TEXT1) : jet (TJ_TEXT2), 13, (long) (i == g_tab ? ui.font_b : ui.font), 0);
+		if (i == g_tab)
+			ui_fill (tx + 4, ty + 27, tw + 8, 3, jet (TJ_ACCENT));
+		tx += tw + 24;
 	}
-	else
-		kv (x1, yy + 5 * L, cw, TR ("Créée le"), c.created[0] ? c.created : "—");
-	if (c.disk[0])
+	g_tabx[TAB_N] = tx;
+	ui_fill (16, ty + 30, w - 32, 1, jet (TJ_LINE));
+	y = ty + 30;
+	long top = y + 26, L = 22, bottom = h - 8;
+	char a[VM_PATH_MAX + 80], b[64], d[64];
+	bool on = running (v);
+	switch (g_tab)
 	{
-		char p[VM_PATH_MAX], s1[32];
-		vm_resolve (v->dir, c.disk, p, sizeof p);
-		long long fs = vm_file_size (p);
-		const char *base = strrchr (p, '/');
-		if (fs >= 0)
+	case TAB_SUMMARY:
+	{
+		long th = bottom - top + 12, tw = th * 16 / 10;
+		if (tw > (w - 32) / 2) { tw = (w - 32) / 2; th = tw * 10 / 16; }
+		paint_thumb (v, 16, y + 10, tw, th);
+		long x = 16 + tw + 20, cw = w - x - 16;
+		kv (x, top, cw, TR ("Système"), os_text (c.os));
+		if (on)
 		{
-			size_text (fs, s1, sizeof s1);
-			snprintf (a, sizeof a, TR ("%s, %d Go (fichier : %s), %s"), base ? base + 1 : p, c.disk_size_gb, s1, bus_text (c.disk_bus));
+			uptime_text ((long) time (0) - v->run.started, b, sizeof b);
+			kv (x, top + L, cw, TR ("Durée de fonctionnement"), b);
 		}
 		else
-			snprintf (a, sizeof a, TR ("%s, %d Go (pas encore créé)"), base ? base + 1 : p, c.disk_size_gb);
+			kv (x, top + L, cw, TR ("Créée le"), c.created[0] ? c.created : "—");
+		kv (x, top + 2 * L, cw, TR ("Accélération"), accel_text (v));
+		cpu_text (v, a, sizeof a);
+		kv (x, top + 3 * L, cw, TR ("Processeurs"), a);
+		mem_text (c.memory_mb, a, sizeof a);
+		kv (x, top + 4 * L, cw, on ? TR ("Mémoire attribuée") : TR ("Mémoire"), a);
+		if (c.net) snprintf (a, sizeof a, TR ("NAT, %s"), nic_text (c.nic));
+		else scpy (a, TR ("Aucun"), sizeof a);
+		kv (x, top + 5 * L, cw, TR ("Réseau"), a);
+		if (c.disk[0])
+		{
+			char p[VM_PATH_MAX], s1[32];
+			vm_resolve (v->dir, c.disk, p, sizeof p);
+			const char *base = strrchr (p, '/');
+			bytes_or_dash (vm_file_size (p), s1, sizeof s1);
+			snprintf (a, sizeof a, "%s, %s (%s)", base ? base + 1 : p, s1, bus_text (c.disk_bus));
+		}
+		else
+			scpy (a, TR ("Aucun"), sizeof a);
+		kv (x, top + 6 * L, cw, TR ("Disque dur"), a);
+		kv (x, top + 7 * L, cw, TR ("Dossier"), v->dir);
+		break;
 	}
-	else
-		scpy (a, TR ("Aucun"), sizeof a);
-	kv (x2, yy, cw, TR ("Disque dur"), a);
-	if (c.iso[0]) { const char *s = strrchr (c.iso, '/'); scpy (a, s ? s + 1 : c.iso, sizeof a); }
-	else scpy (a, TR ("Vide"), sizeof a);
-	kv (x2, yy + L, cw, TR ("DVD"), a);
-	if (c.net) snprintf (a, sizeof a, TR ("NAT, %s"), nic_text (c.nic));
-	else scpy (a, TR ("Aucun"), sizeof a);
-	kv (x2, yy + 2 * L, cw, TR ("Réseau"), a);
-	kv (x2, yy + 3 * L, cw, TR ("Son"), sound_text (c.sound));
-	snprintf (a, sizeof a, "%s%s", c.display ? "virtio-vga" : TR ("Standard (VGA)"), c.tablet ? TR (", tablette USB") : "");
-	kv (x2, yy + 4 * L, cw, TR ("Affichage"), a);
-	kv (x2, yy + 5 * L, cw, TR ("Dossier"), v->dir);
+	case TAB_MEMORY:
+	{
+		long cw = w - 32;
+		mem_text (c.memory_mb, a, sizeof a);
+		kv (16, top, cw, TR ("Mémoire de démarrage"), a);
+		if (on && v->st.mem > 0) size_text (v->st.mem, a, sizeof a);
+		else scpy (a, on ? TR ("(en attente de QEMU)") : "—", sizeof a);
+		kv (16, top + L, cw, TR ("Mémoire attribuée"), a);
+		if (on && v->st.heap_kb >= 0) size_text (v->st.heap_kb * 1024, a, sizeof a);
+		else scpy (a, "—", sizeof a);
+		kv (16, top + 2 * L, cw, TR ("Mémoire du process QEMU"), a);
+		long avail = sysconf (_SC_AVPHYS_PAGES), page = sysconf (_SC_PAGESIZE);
+		mem_text (g_host_mb, b, sizeof b);
+		if (avail > 0 && page > 0) size_text ((long long) avail * page, d, sizeof d);
+		else scpy (d, "?", sizeof d);
+		snprintf (a, sizeof a, TR ("%s, dont %s libres"), b, d);
+		kv (16, top + 3 * L, cw, TR ("Mémoire de l'ordinateur"), a);
+		break;
+	}
+	case TAB_CPU:
+	{
+		long cw = w - 32;
+		snprintf (a, sizeof a, TR ("%d (%d processeur(s) × %d cœur(s))"), c.cpus * c.cores, c.cpus, c.cores);
+		kv (16, top, cw, TR ("Processeurs virtuels"), a);
+		if (on && v->st.cpu10 >= 0) snprintf (a, sizeof a, TR ("%d,%d %% de l'ordinateur (%d cœur(s))"), v->st.cpu10 / 10, v->st.cpu10 % 10, g_host_cores);
+		else scpy (a, on ? TR ("(mesure en cours)") : "—", sizeof a);
+		kv (16, top + L, cw, TR ("Utilisation"), a);
+		if (on && v->st.threads > 0) snprintf (a, sizeof a, "%d", v->st.threads);
+		else scpy (a, "—", sizeof a);
+		kv (16, top + 2 * L, cw, TR ("Threads de QEMU"), a);
+		kv (16, top + 3 * L, cw, TR ("Accélération"), accel_text (v));
+		kv (16, top + 4 * L, cw, TR ("Hyperviseur Korin"), hv_text (true));
+		if (on) snprintf (a, sizeof a, TR ("pid %d, port de commande (QMP) %d%s"), v->run.pid, v->run.port, qmp_ready (&v->q) ? "" : TR (", pas connecté"));
+		else scpy (a, "—", sizeof a);
+		kv (16, top + 5 * L, cw, TR ("Process"), a);
+		break;
+	}
+	case TAB_NET:
+	{
+		long cw = w - 32;
+		kv (16, top, cw, TR ("Carte"), c.net ? nic_text (c.nic) : TR ("Aucune"));
+		kv (16, top + L, cw, TR ("Mode"), c.net ? TR ("NAT : la machine sort par la connexion de Korin") : TR ("Pas de réseau"));
+		if (!c.net)
+			break;
+		kv (16, top + 2 * L, cw, TR ("Adresse de la machine"), TR ("10.0.2.15 (donnée par le DHCP de QEMU), passerelle 10.0.2.2, DNS 10.0.2.3"));
+		long yy = top + 3 * L + 6;
+		if (on && v->st.usernet[0])
+		{
+			ui_text ((long) TR ("Connexions (info usernet)"), 16, yy, jet (TJ_TEXT2), 13, (long) ui.font_b, 0);
+			yy = mono_lines (v->st.usernet, 16, yy + 20, w - 32, bottom);
+		}
+		if (on && v->st.network[0] && yy + 40 < bottom)
+		{
+			ui_text ((long) TR ("Cartes (info network)"), 16, yy + 6, jet (TJ_TEXT2), 13, (long) ui.font_b, 0);
+			mono_lines (v->st.network, 16, yy + 26, w - 32, bottom);
+		}
+		break;
+	}
+	case TAB_DISK:
+	{
+		long cw = w - 32;
+		if (c.disk[0])
+		{
+			char p[VM_PATH_MAX];
+			vm_resolve (v->dir, c.disk, p, sizeof p);
+			kv (16, top, cw, TR ("Fichier"), p);
+			snprintf (a, sizeof a, "%s, %s", on && v->st.fmt[0] ? v->st.fmt : vm_disk_format (p), bus_text (c.disk_bus));
+			kv (16, top + L, cw, TR ("Format et bus"), a);
+			if (on && v->st.vsize > 0) size_text (v->st.vsize, a, sizeof a);
+			else snprintf (a, sizeof a, TR ("%d Go"), c.disk_size_gb);
+			kv (16, top + 2 * L, cw, TR ("Taille du disque"), a);
+			bytes_or_dash (vm_file_size (p), a, sizeof a);
+			kv (16, top + 3 * L, cw, TR ("Taille du fichier"), a);
+			if (on && v->st.rd >= 0)
+			{
+				size_text (v->st.rd, b, sizeof b);
+				size_text (v->st.wr, d, sizeof d);
+				snprintf (a, sizeof a, TR ("%s lus (%lld lectures), %s écrits (%lld écritures)"), b, v->st.rdops, d, v->st.wrops);
+			}
+			else
+				scpy (a, "—", sizeof a);
+			kv (16, top + 4 * L, cw, TR ("Depuis le démarrage"), a);
+		}
+		else
+			kv (16, top, cw, TR ("Disque dur"), TR ("Aucun"));
+		if (c.iso[0]) scpy (a, c.iso, sizeof a);
+		else scpy (a, TR ("Vide"), sizeof a);
+		kv (16, top + 5 * L, cw, TR ("DVD"), a);
+		break;
+	}
+	}
+}
+
+// la souris : un onglet ; un double-clic sur la miniature (se connecter, ou démarrer puis se connecter)
+static long details_mouse (long view, long kind, long x, long y, long info)
+{
+	if (kind != 1 || !((info >> 8) & 1))
+		return 0;
+	if (g_tab_y1 && y >= g_tab_y0 && y < g_tab_y1)
+		for (int i = 0; i < TAB_N; i++)
+			if (x >= g_tabx[i] && x < g_tabx[i + 1] && g_tab != i)
+			{
+				g_tab = i;
+				ui_view_dirty (view);
+				return 0;
+			}
+	if ((info & 0xFF) >= 2 && g_thumb_w && x >= g_thumb_x && x < g_thumb_x + g_thumb_w && y >= g_thumb_y
+	    && y < g_thumb_y + g_thumb_h)
+		g_pending = A_OPEN;
+	return 0;
 }
 
 static void fill_row (const Vm *v, char *row, size_t cap)
@@ -2486,6 +2788,171 @@ static void settings (Vm *v)
 	scan_vms ();
 }
 
+// ---- la miniature : QEMU écrit son écran (screendump, PPM), un thread le lit et le réduit ----------------------------
+
+enum { TH_MAXW = 320, TH_MAXH = 200 };
+static pthread_mutex_t g_thm = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t g_thc = PTHREAD_COND_INITIALIZER;
+static char g_th_req[VM_PATH_MAX + 16], g_th_req_dir[VM_PATH_MAX];
+static bool g_th_want;
+static unsigned char *g_th_bmp;		// le résultat (BMP), à prendre par take_thumb
+static size_t g_th_n;
+static char g_th_dir[VM_PATH_MAX];
+static int g_th_sw, g_th_sh;
+
+static void *thumb_thread (void *)
+{
+	for (;;)
+	{
+		char path[VM_PATH_MAX + 16], dir[VM_PATH_MAX];
+		pthread_mutex_lock (&g_thm);
+		while (!g_th_want)
+			pthread_cond_wait (&g_thc, &g_thm);
+		g_th_want = false;
+		scpy (path, g_th_req, sizeof path);
+		scpy (dir, g_th_req_dir, sizeof dir);
+		pthread_mutex_unlock (&g_thm);
+		size_t n = 0;
+		int w = 0, h = 0, sw = 0, sh = 0;
+		unsigned char *b = thumb_ppm_to_bmp (path, TH_MAXW, TH_MAXH, &n, &w, &h, &sw, &sh);
+		if (!b)
+			continue;
+		pthread_mutex_lock (&g_thm);
+		free (g_th_bmp);
+		g_th_bmp = b;
+		g_th_n = n;
+		scpy (g_th_dir, dir, sizeof g_th_dir);
+		g_th_sw = sw;
+		g_th_sh = sh;
+		pthread_mutex_unlock (&g_thm);
+	}
+	return 0;
+}
+
+static void shot_path (const Vm *v, char *o, size_t cap)
+{
+	char key[96];
+	vm_run_key (v->dir, key, sizeof key);
+	snprintf (o, cap, "%s/%s.ppm", vm_run_dir (), key);
+}
+
+static void request_thumb (const Vm *v)
+{
+	pthread_mutex_lock (&g_thm);
+	shot_path (v, g_th_req, sizeof g_th_req);
+	scpy (g_th_req_dir, v->dir, sizeof g_th_req_dir);
+	g_th_want = true;
+	pthread_cond_signal (&g_thc);
+	pthread_mutex_unlock (&g_thm);
+}
+
+// la miniature réduite par le thread : décodée (UIKit) dans la boucle de l'interface
+static void take_thumb ()
+{
+	pthread_mutex_lock (&g_thm);
+	unsigned char *b = g_th_bmp;
+	size_t n = g_th_n;
+	char dir[VM_PATH_MAX];
+	scpy (dir, g_th_dir, sizeof dir);
+	int sw = g_th_sw, sh = g_th_sh;
+	g_th_bmp = 0;
+	pthread_mutex_unlock (&g_thm);
+	if (!b)
+		return;
+	if (!strcmp (dir, g_sel))
+	{
+		long img = ui_image_decode ((long) b, (long) n);
+		if (img)
+		{
+			if (g_thumb_img)
+				ui_image_free (g_thumb_img);
+			g_thumb_img = img;
+			scpy (g_thumb_dir, dir, sizeof g_thumb_dir);
+			g_thumb_sw = sw;
+			g_thumb_sh = sh;
+			ui_view_dirty (g_details);
+		}
+	}
+	free (b);
+}
+
+// la fenêtre de l'app se voit-elle ? (ni réduite, ni sur un autre espace de travail)
+static bool g_visible = true;
+static void check_visible ()
+{
+	static unsigned char wins[WE_PER_MSG * WE_SIZE];
+	long first = 0, n;
+	int me = (int) getpid ();
+	bool seen = false, vis = false;
+	do
+	{
+		n = ui_win_details (first, (long) wins);
+		if (n <= 0)
+			break;
+		long k = n - first;
+		if (k > WE_PER_MSG) k = WE_PER_MSG;
+		for (long e = 0; e < k; e++)
+		{
+			int pid, state;
+			memcpy (&pid, wins + e * WE_SIZE + WE_PID, 4);
+			memcpy (&state, wins + e * WE_SIZE + WE_STATE, 4);
+			if (pid != me)
+				continue;
+			seen = true;
+			if (!(state & WES_MINI))
+				vis = true;
+		}
+		first += WE_PER_MSG;
+	} while (first < n);
+	g_visible = seen ? vis : true;		// (la liste illisible : on la croit visible)
+}
+
+// les mesures de la machine choisie, toutes les 2 s : le noyau (processeur, mémoire du process), QMP sans attendre
+static void stats_tick ()
+{
+	Vm *v = selected ();
+	long t = now_ms ();
+	if (!v || !running (v) || t - v->st.last < 2000)
+		return;
+	v->st.last = t;
+	long long rt = 0, heap = -1;
+	int thr = 0;
+	if (vm_proc_stats (v->run.pid, &rt, &thr, &heap) == 0)
+	{
+		if (v->st.rt_ms && t > v->st.rt_ms && g_host_cores > 0 && rt >= v->st.rt_prev)
+			v->st.cpu10 = (int) ((rt - v->st.rt_prev) * 1000 / ((long long) (t - v->st.rt_ms) * g_host_cores));
+		v->st.rt_prev = rt;
+		v->st.rt_ms = t;
+		v->st.threads = thr;
+		v->st.heap_kb = heap;
+		ui_view_dirty (g_details);
+	}
+	if (!qmp_ready (&v->q) || (v->st.pending > 0 && t - v->st.shot_ms < 10000))
+		return;				// (des réponses manquent encore : pas de nouvelles demandes)
+	v->st.pending = 0;
+	v->st.shot_ms = t;
+	qmp *q = &v->q;
+	if (!v->st.once)
+	{
+		v->st.once = true;
+		if (qmp_send (q, "query-accelerators", 0, "ac") == 0) v->st.pending++;
+		if (qmp_send (q, "query-memory-size-summary", 0, "mm") == 0) v->st.pending++;
+		if (qmp_send (q, "human-monitor-command", "{\"command-line\": \"info network\"}", "nw") == 0) v->st.pending++;
+	}
+	if (qmp_send (q, "query-blockstats", 0, "bs") == 0) v->st.pending++;
+	if (qmp_send (q, "query-block", 0, "bk") == 0) v->st.pending++;
+	if (v->c.net && qmp_send (q, "human-monitor-command", "{\"command-line\": \"info usernet\"}", "un") == 0) v->st.pending++;
+	if (g_visible && g_tab == TAB_SUMMARY && (v->state == ST_RUNNING || v->state == ST_PAUSED))
+	{
+		char p[VM_PATH_MAX + 16], qp[VM_PATH_MAX * 2], args[VM_PATH_MAX * 2 + 32];
+		vm_mkdirs (vm_run_dir ());
+		shot_path (v, p, sizeof p);
+		qmp_json_quote (p, qp, sizeof qp);
+		snprintf (args, sizeof args, "{\"filename\": %s}", qp);
+		if (qmp_send (q, "screendump", args, "sd") == 0) v->st.pending++;
+	}
+}
+
 // ---- main --------------------------------------------------------------------------------------------------------
 
 int main (int argc, char **argv)
@@ -2516,7 +2983,7 @@ int main (int argc, char **argv)
 	g_tOff = ui_toolbar_add (g_tb, (long) "\xE2\x9C\x95", (long) TR ("Éteindre"), 0);		// ✕ (glyph-tb-cross)
 	g_tSettings = ui_toolbar_add (g_tb, 0, (long) TR ("Paramètres"), UTB_SEP);
 	ui_w_tip (g_tNew, (long) TR ("Nouvelle machine virtuelle (Ctrl+N)"));
-	ui_w_tip (g_tConnect, (long) TR ("Met la fenêtre de la machine devant"));
+	ui_w_tip (g_tConnect, (long) TR ("Ouvre l'écran de la machine : clavier et souris"));
 	ui_w_tip (g_tStop, (long) TR ("Demande au système de la machine de s'arrêter (ACPI)"));
 	ui_w_tip (g_tOff, (long) TR ("Coupe la machine sans attendre son système"));
 	g_head = ui_label (0, 0, 10, 22, (long) TR ("Machines virtuelles"), ULB_BOLD);
@@ -2528,7 +2995,7 @@ int main (int argc, char **argv)
 	ui_list_column (g_list, (long) TR ("Durée de fonctionnement"), 175, ULC_RIGHT);
 	ui_list_column (g_list, (long) TR ("Système"), 110, 0);
 	g_details = ui_view (0, 0, 10, 10, 0);
-	ui_view_on (g_details, (long) details_paint, 0, 0, 0);
+	ui_view_on (g_details, (long) details_paint, (long) details_mouse, 0, 0);
 	g_actions = ui_view (0, 0, 10, 10, 0);
 	ui_view_on (g_actions, (long) actions_paint, (long) actions_mouse, 0, 0);
 	g_status = ui_label (0, 0, 10, 22, (long) "", ULB_DIM);
@@ -2540,7 +3007,9 @@ int main (int argc, char **argv)
 	lay_out (ui.w, ui.h);
 	if (!g_qemu_ok)
 		status (TR ("QEMU n'est pas installé (paquet qemu) : les machines se créent et se règlent, mais ne démarrent pas."));
-	long last_poll = now_ms (), last_scan = last_poll;
+	long last_poll = now_ms (), last_scan = last_poll, last_vis = last_poll;
+	pthread_t th;
+	pthread_create (&th, 0, thumb_thread, 0);
 	for (;;)
 	{
 		long t = ui_event (250);
@@ -2562,7 +3031,7 @@ int main (int argc, char **argv)
 				refresh_actions ();
 			}
 			else if (w == g_list && code == UN_ACTIVATE)
-				act = running (selected ()) ? A_CONNECT : A_SETTINGS;
+				act = A_OPEN;			// (comme Hyper-V : se connecter, et démarrer s'il le faut)
 			else if (w == g_list && code == UN_CONTEXT)
 			{
 				long d = -1, row = ui_w_get_value (g_list);
@@ -2612,6 +3081,13 @@ int main (int argc, char **argv)
 			last_poll = n;
 			refresh_all ();
 		}
+		if (n - last_vis >= 2000)
+		{
+			check_visible ();
+			last_vis = n;
+		}
+		stats_tick ();
+		take_thumb ();
 		if (g_crashed)
 		{
 			Vm *v = g_crashed;

@@ -16,7 +16,14 @@
  *     prend le pointeur (ui_pointer_lock), Ctrl+Alt+G le rend ; molette ;
  *   - fermer la fenêtre : la machine s'arrête (comme -display sdl) ; menus Machine et Affichage dans la barre.
  *
- * Tout se fait sur le fil principal de QEMU (BQL tenu), le seul qui parle à UIKit (korin-uikit.c).
+ * -display korin,show=off (le front end « Machines virtuelles », comme VMConnect d'Hyper-V) : pas de fenêtre au
+ * départ ; la console est tenue quand même (QEMU dessine, le screendump de QMP marche). SIGUSR2 envoyé au process
+ * demande « montre-toi » : la fenêtre s'ouvre (à la taille de l'image, réduite à l'écran, centrée) ou revient
+ * devant. Le bouton fermer la ferme sans arrêter la machine ; un autre SIGUSR2 la rouvre. Sans show=off, SIGUSR2
+ * ramène aussi la fenêtre devant, et fermer arrête la machine comme avant.
+ *
+ * Tout se fait sur le fil principal de QEMU (BQL tenu), le seul qui parle à UIKit (korin-uikit.c) ; le gestionnaire
+ * de SIGUSR2 ne fait que poser un drapeau, lu au tour de rafraîchissement suivant.
  *
  * Copyright (c) 2026 Stéphane Wegener and the Korin OS contributors.
  * SPDX-License-Identifier: GPL-2.0-or-later
@@ -35,6 +42,11 @@
 #include "korin-uikit.h"
 
 #define KORIN_BAND 36
+/* le tour de rafraîchissement quand la fenêtre est fermée (le délai de réponse à SIGUSR2), en ms */
+#define KORIN_HIDDEN_INTERVAL 200
+
+/* SIGUSR2 reçu : « montre-toi » (posé par le gestionnaire, sur n'importe quel fil) */
+static volatile sig_atomic_t korin_show_request;
 
 enum {
     MENU_PAUSE = 1,
@@ -51,6 +63,8 @@ typedef struct KorinConsole {
     DisplaySurface *surface;
     QKbdState *kbd;
     long win;
+    bool show_off;          /* -display korin,show=off : fermer cache, SIGUSR2 montre */
+    bool visible;           /* une fenêtre est voulue */
     char title[256];
     /* la fenêtre : ses pixels, vus par pixman */
     int ww, wh;
@@ -68,6 +82,8 @@ typedef struct KorinConsole {
     bool evlog;             /* KORIN_QEMU_EVLOG=1 : les événements d'UIKit sur stderr */
     /* la souris */
     bool grabbed;
+    bool press_in_image;    /* un appui dans l'image, souris relative non prise */
+    bool grab_pending;      /* l'appui et le relâchement y sont : prendre le pointeur à la fin du tour */
     uint32_t buttons;
     bool have_last;
     int last_x, last_y;
@@ -253,6 +269,7 @@ static void create_window(KorinConsole *k)
              "MAffichage\n"
              "I10\tAgrandir la fenêtre\n"
              "I11\tTaille réelle\n");
+    kui_menu_check(MENU_PAUSE, !runstate_is_running());
     bind_window(k);
 }
 
@@ -301,6 +318,9 @@ static void korin_switch(DisplayChangeListener *dcl, DisplaySurface *s)
     k->sh = surface_height(s);
     k->src = pixman_image_create_bits(surface_format(s), k->sw, k->sh, surface_data(s), surface_stride(s));
     if (!k->win) {
+        if (!k->visible) {
+            return;             /* (show=off : la fenêtre viendra avec SIGUSR2) */
+        }
         create_window(k);
     } else if (k->sw != old_w || k->sh != old_h) {
         int w, h;
@@ -391,12 +411,17 @@ static void on_mouse(KorinConsole *k, const KuiEvent *ev)
         if (ev->y < KORIN_BAND && !k->buttons) {
             return;
         }
-        /* une souris relative (PS/2, sans tablette) : le premier clic dans l'image prend le pointeur */
+        /* Une souris relative (PS/2, sans tablette) : un clic dans l'image (appui puis relâchement) prend le
+         * pointeur, à la fin du tour d'événements. Pas à l'appui : Elegant donne à la fenêtre l'appui sur un
+         * bouton du cadre avec la dernière position vue dans le contenu (vu avec KORIN_QEMU_EVLOG : appui sur
+         * « fermer » rendu en 320, 243) ; prendre le pointeur là empêchait le cadre de recevoir le clic. */
         if (!qemu_input_is_absolute(con) && !k->grabbed) {
-            if (ev->kind == 1 && ev->x >= k->ox && ev->x < k->ox + k->dw && ev->y >= k->oy &&
-                ev->y < k->oy + k->dh) {
-                grab(k, true);
-                k->buttons = b;     /* (ce clic ne va pas à l'invité) */
+            bool in = ev->x >= k->ox && ev->x < k->ox + k->dw && ev->y >= k->oy && ev->y < k->oy + k->dh;
+            if (ev->kind == 1) {
+                k->press_in_image = in;
+            } else if (ev->kind == 2) {
+                k->grab_pending = k->press_in_image && in;
+                k->press_in_image = false;
             }
             return;
         }
@@ -471,10 +496,52 @@ static void on_menu(KorinConsole *k, int id)
     }
 }
 
+/* show=off : la fenêtre est fermée, la machine continue ; un SIGUSR2 la rouvre */
+static void hide_window(KorinConsole *k)
+{
+    if (!k->win) {
+        return;
+    }
+    grab(k, false);
+    qkbd_state_lift_all_keys(k->kbd);
+    kui_window_close(k->win);
+    k->win = 0;
+    if (k->dst) {
+        pixman_image_unref(k->dst);
+        k->dst = NULL;
+    }
+    k->pix = NULL;
+    k->dirty = false;
+    k->visible = false;
+    k->buttons = 0;
+    k->have_last = false;
+    k->press_in_image = k->grab_pending = false;
+    update_displaychangelistener(&k->dcl, KORIN_HIDDEN_INTERVAL);
+}
+
+/* SIGUSR2 : la fenêtre s'ouvre, ou revient devant */
+static void show_window(KorinConsole *k)
+{
+    k->visible = true;
+    update_displaychangelistener(&k->dcl, 0);
+    if (k->win) {
+        kui_raise(k->win);
+        return;
+    }
+    if (!k->surface) {
+        return;                 /* (pas encore d'image : la fenêtre viendra avec elle, korin_switch) */
+    }
+    create_window(k);
+    graphic_hw_update(k->dcl.con);
+    redraw(k);
+    kui_raise(k->win);
+}
+
 static void poll_events(KorinConsole *k)
 {
     KuiEvent ev;
     int t;
+    bool closing = false;
 
     while ((t = kui_poll(&ev, 0)) > 0) {
         if (k->evlog) {
@@ -492,6 +559,12 @@ static void poll_events(KorinConsole *k)
             on_wheel(k, &ev);
             break;
         case KUI_EV_CLOSE:
+            closing = true;
+            k->grab_pending = false;
+            if (k->show_off) {
+                hide_window(k);
+                return;         /* (plus de fenêtre : plus d'événements à lire) */
+            }
             if (!k->opts->has_window_close || k->opts->window_close) {
                 qemu_system_shutdown_request(SHUTDOWN_CAUSE_HOST_UI);
             }
@@ -519,12 +592,23 @@ static void poll_events(KorinConsole *k)
             break;
         }
     }
+    if (k->grab_pending && !closing && k->win) {
+        k->grab_pending = false;
+        grab(k, true);
+    }
 }
 
 static void korin_refresh(DisplayChangeListener *dcl)
 {
     KorinConsole *k = container_of(dcl, KorinConsole, dcl);
 
+    if (korin_show_request) {
+        korin_show_request = 0;
+        show_window(k);
+    }
+    if (!k->win) {
+        return;                 /* (fenêtre fermée : rien à montrer ; screendump fait sa propre mise à jour) */
+    }
     graphic_hw_update(dcl->con);
     if (k->dirty) {
         k->dirty = false;
@@ -561,6 +645,22 @@ static void korin_mouse_mode(Notifier *n, void *data)
     }
 }
 
+static void korin_sigusr2(int sig)
+{
+    korin_show_request = 1;
+}
+
+/* tôt (avant la machine) : un SIGUSR2 qui arrive pendant le démarrage ne tue pas QEMU (action par défaut) */
+static void korin_display_early_init(DisplayOptions *o)
+{
+    struct sigaction sa;
+
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_handler = korin_sigusr2;
+    sigemptyset(&sa.sa_mask);
+    sigaction(SIGUSR2, &sa, NULL);
+}
+
 static void korin_display_init(DisplayState *ds, DisplayOptions *o)
 {
     QemuConsole *con = qemu_console_lookup_by_index(0);
@@ -574,6 +674,9 @@ static void korin_display_init(DisplayState *ds, DisplayOptions *o)
         return;
     }
     kc.opts = o;
+    kc.show_off = o->u.korin.has_show && !o->u.korin.show;
+    kc.visible = !kc.show_off || korin_show_request;
+    korin_show_request = 0;
     kc.evlog = getenv("KORIN_QEMU_EVLOG") != NULL;
     if (qemu_name && *qemu_name) {
         g_strlcpy(kc.title, qemu_name, sizeof(kc.title));
@@ -584,6 +687,9 @@ static void korin_display_init(DisplayState *ds, DisplayOptions *o)
     kc.dcl.con = con;
     kc.kbd = qkbd_state_init(con);
     register_displaychangelistener(&kc.dcl);
+    if (!kc.visible) {
+        update_displaychangelistener(&kc.dcl, KORIN_HIDDEN_INTERVAL);
+    }
     mouse_mode_notifier.notify = korin_mouse_mode;
     qemu_add_mouse_mode_change_notifier(&mouse_mode_notifier);
     qemu_add_vm_change_state_handler(korin_runstate, &kc);
@@ -591,6 +697,7 @@ static void korin_display_init(DisplayState *ds, DisplayOptions *o)
 
 static QemuDisplay qemu_display_korin = {
     .type = DISPLAY_TYPE_KORIN,
+    .early_init = korin_display_early_init,
     .init = korin_display_init,
 };
 

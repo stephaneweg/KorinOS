@@ -74,6 +74,12 @@ def prep(a):
         raise SystemExit("fasm : KORIN_FASM (tools/cloud/setup.sh base)")
     subprocess.check_call([fasm, os.path.join(ROOT, "tools", "qemu", "test", "hello.asm"),
                            os.path.join(home, "hello.elf")])
+    # usr2 (SIGUSR2 à QEMU : -display korin,show=off) dans /bin (exécutable sans chmod)
+    tc = os.path.join(os.environ.get("KORIN_TOOLCHAINS", "/opt/toolchains"), "x86_64-onyx-elf-14.2", "bin",
+                      "x86_64-onyx-elf-gcc")
+    subprocess.check_call([tc, "-specs=" + os.path.join(PC, "posix", "lib", "posix.specs"), "-O2", "-s",
+                           os.path.join(ROOT, "tools", "qemu", "test", "usr2.c"),
+                           "-o", os.path.join(TROOT, "bin", "usr2")])
     for f in ("disp.sh", "vm.sh"):		# (des lignes de plus de 255 caractères : trop longues pour telnet)
         shutil.copy(os.path.join(ROOT, "tools", "qemu", "test", f), os.path.join(home, f))
     # l'OVMF de Linux ne lance pas le shell UEFI (startup.nsh) : le chargeur au chemin de secours

@@ -439,7 +439,7 @@ int vm_build_argv (const struct vm_config *c, const char *dir, const struct vm_l
 		arg (&a, "std");
 	}
 	arg (&a, "-display");
-	arg (&a, "%s", l && l->display ? l->display : "korin");
+	arg (&a, "%s", l && l->display ? l->display : "korin,show=off");	/* (sans fenêtre : Se connecter la montre, SIGUSR2) */
 	if (c->tablet)
 	{
 		arg (&a, "-device");
@@ -533,7 +533,7 @@ int main (void)
 	CHECK (has_seq (argv, n, "-cdrom", "/home/Téléchargements/debian, netinst.iso") && has_seq (argv, n, "-boot", "order=dc"));
 	CHECK (has_seq (argv, n, "-netdev", "user,id=n0") && has_seq (argv, n, "-device", "virtio-net-pci,netdev=n0"));
 	CHECK (has_seq (argv, n, "-audiodev", "korin,id=snd0") && has_seq (argv, n, "-device", "hda-duplex,audiodev=snd0"));
-	CHECK (has_seq (argv, n, "-device", "virtio-vga") && has_seq (argv, n, "-display", "korin"));
+	CHECK (has_seq (argv, n, "-device", "virtio-vga") && has_seq (argv, n, "-display", "korin,show=off"));
 	CHECK (has_seq (argv, n, "-device", "qemu-xhci,id=xhci") && has_seq (argv, n, "-device", "usb-tablet,bus=xhci.0"));
 	CHECK (has_seq (argv, n, "-qmp", "tcp:127.0.0.1:47003,server=on,wait=off"));
 	CHECK (!has_seq (argv, n, "if=pflash,format=raw,readonly=on,file=" VM_QEMU_SHARE "/" VM_UEFI_CODE, 0));

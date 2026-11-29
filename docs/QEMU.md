@@ -116,11 +116,22 @@ fenêtre d'UIKit, cadre et couleurs du thème, titre = `-name`.
 * **Clavier** : les codes de touche de Korin sont ceux du HID (la place de la touche) ; `qemu_input_map_usb_to_qcode`
   les donne à QEMU. La disposition (AZERTY, US…) est celle que règle le système de l'invité, comme sur une vraie
   machine : rien à traduire côté Korin. Ctrl+Alt+P : pause / reprise ; Ctrl+Alt+G : rendre la souris.
-* **Souris** : absolue avec une tablette (`-device usb-tablet`, ce que met le front end) ; sinon (souris PS/2) un
-  clic dans l'image prend le pointeur (`ui_pointer_lock`), Ctrl+Alt+G ou la perte du focus le rendent. Molette.
+* **Souris** : absolue avec une tablette (`-device usb-tablet`, ce que met le front end, et qu'un système invité
+  met en service) ; sinon (souris PS/2) un clic dans l'image (appui puis relâchement, pris à la fin du tour
+  d'événements) prend le pointeur (`ui_pointer_lock`), Ctrl+Alt+G, la perte du focus ou la fermeture le rendent.
+  Molette.
 * **Menus** dans la barre : Machine (Pause, Réinitialiser, Éteindre (ACPI), Arrêter tout de suite), Affichage
   (Agrandir la fenêtre, Taille réelle). Fermer la fenêtre arrête la machine (comme `-display sdl`), sauf
   `-display korin,window-close=off`.
+* **`-display korin,show=off`** (le front end, comme VMConnect d'Hyper-V) : aucune fenêtre au départ ; la console est
+  tenue (QEMU dessine, le `screendump` de QMP marche) et le rafraîchissement passe à 200 ms, sans recopie.
+  **SIGUSR2** envoyé au process (`kill (pid, SIGUSR2)`) : la fenêtre s'ouvre (taille de l'image réduite à l'écran,
+  centrée) ou, si elle est là, revient devant (`ui_raise`). Le bouton fermer la **ferme sans arrêter la machine**
+  (pointeur rendu, touches relâchées) ; un autre SIGUSR2 la rouvre. Les menus Machine et Affichage restent (Arrêter
+  tout de suite arrête QEMU). Sans `show=off`, SIGUSR2 ramène aussi la fenêtre devant et fermer arrête la
+  machine, comme avant. Le gestionnaire de SIGUSR2 (installé dans `early_init`, avant la machine : un signal
+  envoyé pendant le démarrage ne tue pas QEMU) ne pose qu'un drapeau, lu au tour suivant. SIGUSR2 est libre :
+  seul le backend de coroutines `sigaltstack` s'en sert, et QEMU est construit avec `ucontext`.
 * Sans bureau (UIKit refusé) : message et code 1 ; prendre `-display none` ou `-vnc`.
 * `KORIN_QEMU_EVLOG=1` : chaque événement d'UIKit reçu sur stderr (type, sorte, x, y, code, caractère, mods).
 
@@ -163,7 +174,9 @@ QEMU) :
 | `disp.sh` : `-display korin -audiodev korin … -device intel-hda -device hda-duplex -boot n -netdev user,tftp=/home/qemu,bootfile=hello.elf -device e1000 -qmp tcp:0.0.0.0:4444` | la fenêtre « Essai-Korin » s'ouvre aux couleurs du thème, menus Machine et Affichage dans la barre ; **iPXE obtient une adresse par le DHCP de slirp et charge `hello.elf` par son TFTP**, le texte de l'invité s'affiche (capture `build/pc/qemutest/disp-a.png`) ; QMP depuis la machine hôte (redirection de port du QEMU extérieur) : `query-status` running, `query-name` Essai-Korin, `stop` (évènement STOP, paused), `cont` (RESUME, running), `human-monitor-command info usernet`, `system_powerdown` (POWERDOWN), `quit` (SHUTDOWN) ; stderr vide |
 | `vm.sh tcg` : la ligne du front end (`-accel tcg -accel tcg`, q35, 2 cœurs, 128 Mo, disque qcow2 virtio de 1 Go créé par `qemu-img`, virtio-net + TFTP, intel-hda, qemu-xhci + usb-tablet, `-display korin`, QMP) | fenêtre « Machine-essai », iPXE de virtio-net charge `hello.elf` (capture `vm-tcg.png`) ; `query-accelerators` → enabled tcg, present nvmm qtest tcg ; `query-block` → virtio0 ; `soundctl` : client « qemu-system-x86_64 », flux 1 sur la sortie virtuelle (le son n'est pas audible sous QEMU) |
 | `vm.sh nvmm 2` (`-accel nvmm -accel tcg`, image avec `hv`, 29/11) | **marche** : SeaBIOS, iPXE (DHCP et TFTP), `hello.elf` sur l'hyperviseur ; texte dans la fenêtre Korin (`vga-nvmm3.png`) et sur le port série (`-serial file:/tmp/vm-serial.txt`) ; 2 essais sur 3, le troisième arrêté par le script d'essai (telnet), pas par QEMU |
-| clic sur le bouton de fermeture du cadre, invité sans pilote USB (souris PS/2 relative) | **la fenêtre a pris le pointeur** (« Ctrl+Alt+G : rendre la souris », capture `vm-closed.png`) au lieu de se fermer : à comprendre (`KORIN_QEMU_EVLOG=1`) |
+| `vm.sh nvmm 2 off` (`-display korin,show=off`, nvmm, 29/11 ; QEMU extérieur avec `-device usb-tablet,bus=xhci.0` pour que les clics de l'essai bougent le pointeur) | aucune fenêtre au départ (`t-hidden.png`) ; QMP `screendump` en PPM, fenêtre jamais ouverte : 0,25 à 0,55 s, **921 615 octets** (640 × 480, `/tmp/shot.ppm`), sous QEMU imbriqué ; `format: png` : « Enable PNG support with libpng for screendump » (pas de libpng) ; `usr2` (SIGUSR2 par `-pidfile /tmp/vm.pid`) : la fenêtre s'ouvre avec l'écran de l'invité (`t-shown.png`) ; un clic dans l'image prend le pointeur (souris PS/2 : `hello.elf` n'a pas de pilote USB ; `t-grabbed.png`), Ctrl+Alt+G le rend ; le bouton fermer : fenêtre fermée (`t-closed.png`), `query-status` → running ; `usr2` encore : la fenêtre revient (`t-again.png`) |
+| `vm.sh tcg 2 on` puis le bouton fermer | QEMU s'arrête (évènement SHUTDOWN, le pid n'existe plus) : comportement d'avant gardé |
+| essais du 28/11 : le bouton fermer « ne fermait pas » | faux problème : le QEMU extérieur de l'essai n'avait pas de tablette, les clics de `pctest` ne bougeaient pas le pointeur (`KORIN_QEMU_EVLOG=1` : appui rendu au dernier point vu) ; le pointeur est maintenant pris au relâchement, plus à l'appui |
 
 ## 7. Le contrat avec « Machines virtuelles »
 
@@ -173,7 +186,7 @@ Le front end lance :
 /apps/qemu/bin/qemu-system-x86_64 -name <vm> -machine q35 -accel nvmm -accel tcg -smp <cpus>,cores=<c>,threads=1 \
     -m <Mo> -drive file=<disque>,if=virtio,format=qcow2 [-cdrom <iso>] [-bios … | -drive if=pflash,…] \
     -netdev user,id=n0 -device virtio-net-pci,netdev=n0 -audiodev korin,id=snd0 -device intel-hda \
-    -device hda-duplex,audiodev=snd0 -display korin -device qemu-xhci -device usb-tablet \
+    -device hda-duplex,audiodev=snd0 -display korin,show=off -device qemu-xhci -device usb-tablet \
     -qmp tcp:127.0.0.1:<port>,server=on,wait=off
 /apps/qemu/bin/qemu-img create -f qcow2 <fichier> <taille>G
 ```
@@ -182,6 +195,11 @@ Le front end lance :
 * UEFI : `-drive if=pflash,format=raw,readonly=on,file=/apps/qemu/share/qemu/edk2-x86_64-code.fd` et une copie de
   `edk2-i386-vars.fd` par machine (`-drive if=pflash,format=raw,file=<vars>`).
 * QMP : `qmp_capabilities`, puis `query-status`, `stop`, `cont`, `system_powerdown`, `quit`.
+* Montrer l'écran (double-clic) : `kill (pid, SIGUSR2)` ; la fenêtre s'ouvre ou revient devant ; la fermer ne
+  l'arrête pas (`show=off`). Envoyer SIGUSR2 seulement une fois QEMU lancé (son gestionnaire est installé avant
+  la machine ; le QMP qui répond suffit à le savoir).
+* Miniature : `{"execute": "screendump", "arguments": {"filename": "/tmp/<vm>.ppm"}}` (PPM P6 ; pas de PNG, pas de
+  libpng), même fenêtre fermée.
 
 ## 8. Pièges
 
@@ -200,7 +218,8 @@ Le front end lance :
 
 ## 9. Reste
 
-* `-accel nvmm` dans Korin avec l'option `hv` (Mem Assist Failed sous AMD-V imbriqué), puis sur le ZBook (VT-x).
+* `-accel nvmm` sur le ZBook (VT-x).
+* `screendump` en PNG : libpng dans `deps.sh` si le front end en a besoin.
 * Sur le ZBook : `-display korin` au vrai clavier et au touchpad, le son par le HDA, les temps.
 * Plein écran (fenêtre sans cadre `WF_TOP`, comme SDL et Godot), presse-papiers, curseur de l'invité
   (`dpy_cursor_define`), plusieurs consoles (Ctrl+Alt+1…), changement de taille demandé à l'invité

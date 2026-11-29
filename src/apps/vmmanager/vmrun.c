@@ -202,6 +202,48 @@ static int proc_name (int pid, char *name, size_t cap)
 }
 #endif
 
+#ifdef __armpi__
+int vm_proc_stats (int pid, long long *runtime_ms, int *threads, long long *heap_kb)
+{
+	enum { SYS_THREAD_LIST_ = 0x2A, SYS_PROCLIST_FROM_ = 0x1F, ENT = 8, MAXP = 128 };
+	static unsigned long tb[64 * 8];
+	long n = armpi_syscall (SYS_THREAD_LIST_, pid, (long) tb, 64, 0, 0, 0);	/* (THL_* : tid +0, temps +32, ms) */
+	if (n < 0)
+		return -1;
+	long long rt = 0;
+	for (long i = 0; i < n; i++)
+		rt += (long long) tb[i * 8 + 4];
+	*runtime_ms = rt;
+	*threads = (int) n;
+	*heap_kb = -1;
+	static unsigned long raw[MAXP * ENT];
+	long k = 0, from = 0;
+	for (;;)
+	{
+		long want = MAXP - k;
+		if (want <= 0)
+			break;
+		long r = armpi_syscall (SYS_PROCLIST_FROM_, (long) (raw + k * ENT), want, from, 0, 0, 0);
+		if (r <= 0)
+			break;
+		k += r;
+		from = (long) (raw[(k - 1) * ENT] & 0xFFFF);
+		if (r != want)
+			break;
+	}
+	for (long i = 0; i < k; i++)
+		if ((int) raw[i * ENT] == pid)
+			*heap_kb = (long long) raw[i * ENT + 2];	/* (pid, threads, tas en Ko) */
+	return 0;
+}
+#else
+int vm_proc_stats (int pid, long long *runtime_ms, int *threads, long long *heap_kb)
+{
+	(void) pid; (void) runtime_ms; (void) threads; (void) heap_kb;
+	return -1;
+}
+#endif
+
 int vm_pid_alive (int pid)
 {
 	if (pid <= 0 || kill (pid, 0) != 0)

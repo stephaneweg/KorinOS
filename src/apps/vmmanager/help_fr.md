@@ -10,10 +10,18 @@ QEMU vient du paquet **qemu** (dans [Logiciels](help:pkgman), ou `pkg install qe
 
 - **En haut**, la barre d'outils : **Nouvelle**, **Se connecter**, **Démarrer**, **Suspendre**, **Arrêter**, **Éteindre**, **Paramètres**.
 - **Au milieu**, la liste des machines : nom, état (**Arrêtée**, **Démarrage**, **En cours**, **En pause**, **Arrêt en cours**), processeurs, mémoire, durée de fonctionnement et système.
-- **Dessous**, le volet de détails de la machine choisie : système, micrologiciel, processeurs, mémoire, accélération, disque dur et sa taille, DVD, réseau, son, affichage, dossier.
+- **Dessous**, le volet de détails de la machine choisie, en onglets (voir plus bas) : **Résumé**, **Mémoire**, **Processeur**, **Réseau**, **Disque**.
 - **À droite**, le volet **Actions** : d'abord ce qui vaut pour l'ordinateur (**Nouvelle machine virtuelle…**, **Ajouter une machine existante…**, **Actualiser**), puis ce qui vaut pour la machine choisie. Les mêmes actions sont dans le menu **Machine** et dans le menu du bouton droit sur la liste.
 
-Un double-clic sur une machine : **Se connecter** si elle tourne, **Paramètres…** sinon.
+Un double-clic sur une machine (ou sur sa miniature) montre son écran : **Se connecter** si elle tourne ; arrêtée, elle démarre d'abord, puis son écran s'ouvre, comme dans Hyper-V.
+
+## Le volet de détails
+
+- **Résumé** : la **miniature de l'écran** de la machine qui tourne (relue toutes les deux secondes, tant que la fenêtre de Machines virtuelles se voit), son système, sa durée de fonctionnement, l'accélération réellement utilisée (l'hyperviseur Korin ou l'émulation de QEMU), ses processeurs et l'usage qu'elle fait de ceux de l'ordinateur, sa mémoire, son réseau, son disque.
+- **Mémoire** : la mémoire de démarrage, celle que QEMU a attribuée, la mémoire du process de QEMU, celle de l'ordinateur.
+- **Processeur** : les processeurs virtuels, l'utilisation (en % de l'ordinateur), les threads de QEMU, l'accélération, l'état de l'hyperviseur Korin.
+- **Réseau** : la carte, le mode NAT, l'adresse de la machine (10.0.2.15, donnée par le DHCP de QEMU ; passerelle 10.0.2.2, DNS 10.0.2.3) et ses connexions.
+- **Disque** : le fichier, son format, la taille du disque et celle du fichier, les octets lus et écrits depuis le démarrage, le DVD.
 
 ## Créer une machine
 
@@ -45,7 +53,7 @@ Si la partition de démarrage ne se lit pas (elle ne se monte que pour l'adminis
 
 ## Démarrer, arrêter
 
-- **Démarrer** lance QEMU : la machine s'ouvre dans sa propre fenêtre. **Se connecter** remet cette fenêtre devant.
+- **Démarrer** lance QEMU, sans fenêtre : la machine tourne, sa miniature est dans le volet de détails. **Se connecter** (ou un double-clic) ouvre son écran, pour s'en servir au clavier et à la souris ; le fermer le cache seulement, la machine continue.
 - **Arrêter** demande au système de la machine de s'arrêter, comme le bouton d'alimentation d'un PC (ACPI) : il enregistre et s'éteint.
 - **Éteindre** coupe la machine tout de suite, comme si on la débranchait.
 - **Suspendre** fige la machine ; **Reprendre** la relance là où elle était. **Redémarrer** est le bouton de remise à zéro.

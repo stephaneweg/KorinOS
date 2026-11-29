@@ -209,10 +209,34 @@ index 2df87b971..856247d3d 100644
                     'if': 'CONFIG_AUDIO_OSS' },
      'pa':        { 'type': 'AudiodevPaOptions',
 diff --git a/qapi/ui.json b/qapi/ui.json
-index e3da77632..30174e0e8 100644
+index e3da77632..b2b7a73a4 100644
 --- a/qapi/ui.json
 +++ b/qapi/ui.json
-@@ -1513,6 +1513,8 @@
+@@ -1419,6 +1419,23 @@
+ { 'struct'  : 'DisplayCurses',
+   'data'    : { '*charset'       : 'str' } }
+ 
++##
++# @DisplayKorin:
++#
++# Korin OS display options.
++#
++# @show: Open the window at start (default: on).  When off, no
++#     window is opened: the console is still drawn (screendump
++#     works), SIGUSR2 sent to the QEMU process opens the window or
++#     brings it to the front, and its close button only hides it
++#     (the guest keeps running).
++#
++# Since: 10.2
++##
++{ 'struct': 'DisplayKorin',
++  'data': { '*show': 'bool' },
++  'if': 'CONFIG_KORIN_UI' }
++
+ ##
+ # @DisplayCocoa:
+ #
+@@ -1513,6 +1530,8 @@
  #
  # @dbus: Start a D-Bus service for the display.  (Since 7.0)
  #
@@ -221,7 +245,7 @@ index e3da77632..30174e0e8 100644
  # Since: 2.12
  ##
  { 'enum'    : 'DisplayType',
-@@ -1525,7 +1527,8 @@
+@@ -1525,7 +1544,8 @@
      { 'name': 'curses', 'if': 'CONFIG_CURSES' },
      { 'name': 'cocoa', 'if': 'CONFIG_COCOA' },
      { 'name': 'spice-app', 'if': 'CONFIG_SPICE' },
@@ -229,6 +253,16 @@ index e3da77632..30174e0e8 100644
 +    { 'name': 'dbus', 'if': 'CONFIG_DBUS_DISPLAY' },
 +    { 'name': 'korin', 'if': 'CONFIG_KORIN_UI' }
    ]
+ }
+ 
+@@ -1563,7 +1583,8 @@
+       'egl-headless': { 'type': 'DisplayEGLHeadless',
+                         'if': 'CONFIG_OPENGL' },
+       'dbus': { 'type': 'DisplayDBus', 'if': 'CONFIG_DBUS_DISPLAY' },
+-      'sdl': { 'type': 'DisplaySDL', 'if': 'CONFIG_SDL' }
++      'sdl': { 'type': 'DisplaySDL', 'if': 'CONFIG_SDL' },
++      'korin': { 'type': 'DisplayKorin', 'if': 'CONFIG_KORIN_UI' }
+   }
  }
  
 diff --git a/target/i386/nvmm/nvmm-all.c b/target/i386/nvmm/nvmm-all.c
