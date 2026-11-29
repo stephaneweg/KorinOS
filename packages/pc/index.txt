@@ -1,11 +1,11 @@
 # index des paquets de Korin OS pour PC -- tools/pkg/mkrepo.py (docs/PAQUETS.md)
 [repo]
 name = korin-packages
-date = 2026-11-29 11:54
+date = 2026-11-29 17:54
 abi = 633
 packages = 117
 board = pc
-serial = 81
+serial = 82
 
 [avdemo]
 title = Avalonia
@@ -725,18 +725,18 @@ content = d558ddbf43fe0f2a4e5fe4ba2217bc3f90951861ef25dd96dcb9870193406400
 
 [pc]
 title = Système Korin OS pour PC
-version = 2026.11.139
+version = 2026.11.141
 category = Système
 author = Korin OS
 summary = Le noyau, l'initrd, le chargeur, les services, les kits, Elegant, les commandes de /bin et les apps de base
-size = 35362139
-installed = 105007981
-sha256 = 7142c87a57d70b5c35e05bd656e103fe250f8c85a4c04bede775b5058e61fcf6
-file = pkgs/pc-2026.11.139.opk
+size = 35405394
+installed = 105092893
+sha256 = 4ead63c95de0d30760499da55d6f1ff878728dfcbc9e2bdf64d1c06dea5a842b
+file = pkgs/pc-2026.11.141.opk
 needs = 
 required = 1
 restart = 1
-content = 17d36480b9177e6cc788eccfa4c307886a2d9e781982fa47579bb7162bad3fab
+content = 471b1a3389836e82bbf9dc003e8a454003eb6e757b316b72c1b1e6f3df860a27
 
 [2048]
 title = 2048
