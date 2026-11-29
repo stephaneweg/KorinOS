@@ -1,11 +1,11 @@
 # index des paquets de Korin OS pour PC -- tools/pkg/mkrepo.py (docs/PAQUETS.md)
 [repo]
 name = korin-packages
-date = 2026-11-29 03:44
+date = 2026-11-29 03:45
 abi = 633
 packages = 117
 board = pc
-serial = 77
+serial = 78
 
 [avdemo]
 title = Avalonia
@@ -1265,18 +1265,18 @@ content = 305d2f20e84d80fc2b161055dea855698d1d8ff30c6cb9b61d370e9fa02b0e55
 
 [media]
 title = Media Player
-version = 1.0.9
+version = 1.0.10
 category = Multimédia
 author = Korin OS
 summary = 
-size = 325952
-installed = 667875
-sha256 = 8b7c74106be76d47835ddcceeb201e213f66a905fd6db6d51dfdda1296e0d3ab
-file = pkgs/media-1.0.9.opk
+size = 331653
+installed = 680163
+sha256 = cbac563c789d0d5b2d55cb40bca27a5a2f9cfc82973abc646c30f8c794ab6f07
+file = pkgs/media-1.0.10.opk
 needs = abi >= 626
 required = 0
 restart = 0
-content = 3f80740c90f322ab9423c25e84de6a6fa82c4a6786c40b1bacdadb159fca5f6d
+content = 247da9c87abea679c2ee6c728f7f62affd8f44081630225d99a4fbf962c57270
 
 [mediaplayer]
 title = Lecteur multimédia
