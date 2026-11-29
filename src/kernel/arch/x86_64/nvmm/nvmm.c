@@ -67,6 +67,13 @@ static kmutex_t hv_lock;		/* init, table des machines */
 static const struct nvmm_impl *nvmm_impl;
 static struct nvmm_machine *machines[NVMM_MAX_MACHINES];
 
+static int hv_debug; /* option « hvdebug » : les sorties rendues au process, au journal (300 au plus) */
+
+void nvmm_korin_debug(int on)
+{
+	hv_debug = on ? 300 : 0;
+}
+
 void nvmm_korin_boot(int enabled)
 {
 	hv_enabled = enabled;
@@ -867,6 +874,35 @@ static int return_needed(void)
 	return t->kill_pending || p->stop_sig || ((t->sigpending | p->sigpending) & ~t->sigmask);
 }
 
+/* (hvdebug) une sortie rendue au process : raison, adresse, et l'état du vCPU (relu dans sa page) */
+static void debug_exit(struct nvmm_cpu *vcpu, struct nvmm_vcpu_exit *exit)
+{
+	hv_debug--;
+	struct nvmm_comm_page *c = vcpu->comm;
+	uint64_t keep = c->state_wanted;
+	kpreempt_disable();
+	nvmm_korin_cpu_prepare();
+	c->state_wanted = NVMM_X64_STATE_SEGS | NVMM_X64_STATE_GPRS | NVMM_X64_STATE_CRS;
+	nvmm_impl->vcpu_getstate(vcpu);
+	c->state_wanted = keep;
+	kpreempt_enable();
+	struct nvmm_x64_state *st = &c->state;
+	kprintf("hv : vcpu %u sortie %lx rip %lx cs %x/%lx ss %lx rsp %lx cr0 %lx efer %lx", vcpu->cpuid,
+		exit->reason, st->gprs[NVMM_X64_GPR_RIP], st->segs[NVMM_X64_SEG_CS].selector,
+		st->segs[NVMM_X64_SEG_CS].base, st->segs[NVMM_X64_SEG_SS].base, st->gprs[NVMM_X64_GPR_RSP],
+		st->crs[NVMM_X64_CR_CR0], st->msrs[NVMM_X64_MSR_EFER]);
+	if (exit->reason == NVMM_VCPU_EXIT_MEMORY) {
+		kprintf(" gpa %lx prot %d inst %u :", exit->u.mem.gpa, exit->u.mem.prot, exit->u.mem.inst_len);
+		for (unsigned i = 0; i < exit->u.mem.inst_len && i < 15; i++)
+			kprintf(" %x", exit->u.mem.inst_bytes[i]);
+	} else if (exit->reason == NVMM_VCPU_EXIT_IO)
+		kprintf(" port %x %s taille %u npc %lx", exit->u.io.port, exit->u.io.in ? "in" : "out",
+			exit->u.io.operand_size, exit->u.io.npc);
+	else if (exit->reason == NVMM_VCPU_EXIT_INVALID)
+		kprintf(" code %lx", exit->u.inv.hwcode);
+	kprintf("\n");
+}
+
 static int do_vcpu_run(struct nvmm_machine *mach, struct nvmm_cpu *vcpu, struct nvmm_vcpu_exit *exit)
 {
 	for (;;) {
@@ -891,6 +927,8 @@ static int do_vcpu_run(struct nvmm_machine *mach, struct nvmm_cpu *vcpu, struct 
 		if (exit->reason == NVMM_VCPU_EXIT_MEMORY && exit->u.mem.gpa < mach->gpa_end &&
 		    npt_fault(mach, exit->u.mem.gpa, exit->u.mem.prot) == 0)
 			continue;
+		if (hv_debug > 0)
+			debug_exit(vcpu, exit);
 		return 0;
 	}
 }

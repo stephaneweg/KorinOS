@@ -347,7 +347,8 @@ void kmain(uint64_t bootinfo_phys)
 	cpu_no_smep = cmdline_has("nosmep");      /* (SMEP, UMIP : cpu_protect ; retour en arrière) */
 	cpu_no_umip = cmdline_has("noumip");
 	cpu_no_smap = cmdline_has("nosmap");
-	nvmm_korin_boot(cmdline_has("hv")); /* (hyperviseur : seulement sur demande, src/kernel/arch/x86_64/nvmm) */
+	nvmm_korin_boot(cmdline_has("hv"));
+	nvmm_korin_debug(cmdline_has("hvdebug")); /* (hyperviseur : seulement sur demande, src/kernel/arch/x86_64/nvmm) */
 	/* capacités de la table de vfs : hors d'elles, refusé (depuis pc 2026.11.127, journal du ZBook vu) ; « caps=log » : seulement
 	 * noté, comme avant */
 	caps_enforce = !cmdline_has("caps=log");
