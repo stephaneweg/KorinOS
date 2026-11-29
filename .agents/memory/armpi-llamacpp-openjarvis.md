@@ -22,5 +22,18 @@ SQLite WAL impossible (pas de mmap partagé) ; pip tue `rustc --version` (SIGKIL
 ext4fs deux fois (corrigé dans pc 2026.11.98) ; llama-server et llama-cli ne se terminent pas après SIGTERM (threads
 de ggml bloqués : SIGKILL). L'app Vibe lit `~/.local/vibe`, pas `~/.vibe`.
 
+**29/11/2026 : le `malloc` de newlib refuse tout bloc de 2 Go ou plus** (`request2size` en `int`), pour tout programme
+de Korin ; le noyau n'y est pour rien (`sbrk` de 2 Go passe). Gemma 4 26B-A4B (bloc de 7,9 Go) ne chargeait pas.
+Solution : `tools/llamacpp/0001-ggml-gros-blocs-par-mmap.patch` (`GGML_KORIN_BIGALLOC` = 1 Go dans
+toolchain-korin.cmake : `mmap` anonyme au-delà, `munmap` à la libération), appliqué par build.sh ; vérifié dans le
+cloud (git apply --check à af5c583, ggml.c compile), à essayer sous Korin. Paquet llamacpp 1.0.1 à reconstruire sous
+Korin (pas dans le cloud) ; ne pas tester par des allocations géantes (40 Go a gelé le PC). Une correction dans
+newlib ou libposix vaudrait pour tous mais demande de tout relier.
+
 `pcilist` (dans le dossier de l'utilisateur, ~/projects/pcilist) : liste PCI en lecture seule par PCI_OP_COUNT/INFO de
 pcid, sans refaire l'énumération (pcid -l coupe le décodage des BAR, NVMe compris).
+
+**29/11/2026 : étude du pilote NVIDIA T1200** (docs/etude/NVIDIA-T1200.md) : GSP-RM (nouveau, TU117 pris en charge),
+service `nvgpu`, NVK par un backend `nvkmd` korin, Vulkan de llama.cpp ; Gemma 4 26B-A4B en partie sur le GPU
+(`--cpu-moe`), E4B presque entier ; « Colibri » (experts chauds sur le GPU) en § 8. **Décision (29/11) : la voie Vulkan** (pas CUDA par liblinux).
+**29/11 soir, état** : sonde `nvgpu probe` publiée (pc 142), VBIOS du ZBook lu, FWSEC trouvé (desc v2, DMEMMAPPER) ; le HDMI est sur la NVIDIA (DCB), second écran pour plus tard. NVK + NAK compilent pour Korin (configure-nvk.sh, build-nvk.sh ; std Rust en sysroot, cible nommée par RUST_TARGET_PATH, bindgen 0.71.1, cbindgen, libelf minimale) ; backend `nvkmd_korin` à blanc (NVK_KORIN_DRY) ; `/bin/vktest --dry` RÉUSSI sous QEMU, NAK compile le shader de calcul. Piège : sous QEMU, un exécutable dans /home/public est refusé (« sh: erreur 1 ») : le mettre dans /bin de l'image d'essai. **29/11 : étape 2a RÉUSSIE sur le ZBook** (`sudo nvgpu frts`, pc 2026.11.143 : WPR2 0xffe00000..0xfff00000 posé par FWSEC ; après l'essai, éteindre le PC). **29/11 soir : étape 2b RÉUSSIE** (`sudo nvgpu gsp`, pc 2026.11.144 + paquet nvidia-gsp 1.0.0 : GSP-RM 535 démarré en 1,3 s, GET_GSP_STATIC_INFO = 2 GPC/8 TPC, arrêt propre, WPR2 levé). Suite : étape 3 (client/appareil/VA par RPC, canal GPFIFO, copie par le moteur de copie), puis service nvgpu à la place du mode à blanc, VkKit à deux GPU, llama.cpp Vulkan.

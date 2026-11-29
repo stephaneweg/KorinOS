@@ -48,6 +48,8 @@ copy_files build/svc/x86_64 "$OUT/sys/svc"
 # intelgpu aussi dans bin : lancé de là (sans droits), il parle au Terminal (start, status, stop) et y recopie les
 # lignes de test et probe ; un programme de /sys lancé par bash passe par init2 et n'écrit qu'au journal
 [ -f build/svc/x86_64/intelgpu ] && cp build/svc/x86_64/intelgpu "$OUT/bin/intelgpu"
+# nvgpu aussi (la sonde de la NVIDIA : « nvgpu probe » au Terminal, docs/etude/NVIDIA-T1200.md)
+[ -f build/svc/x86_64/nvgpu ] && cp build/svc/x86_64/nvgpu "$OUT/bin/nvgpu"
 # iwl (Wi-Fi AX201, lancé à la main : docs/etude/PC-PILOTES.md « Wi-Fi AX201 ») de même, et son micrologiciel
 # (firmware/pc/iwlwifi : Intel, redistribuable, LICENCE.iwlwifi_firmware à côté) dans /lib/firmware
 [ -f build/svc/x86_64/iwl ] && cp build/svc/x86_64/iwl "$OUT/bin/iwl"
@@ -58,6 +60,11 @@ for n in acpidump i2chid; do
 done
 mkdir -p "$OUT/lib/firmware"
 copy_files firmware/pc/iwlwifi "$OUT/lib/firmware"
+# les micrologiciels de la NVIDIA (firmware/pc/nvidia : NVIDIA, redistribuables, LICENCE.nvidia à côté), avec leurs
+# dossiers comme dans linux-firmware : /lib/firmware/nvidia/tu116/acr/bl.bin (nvgpu frts)
+mkdir -p "$OUT/lib/firmware/nvidia/tu116/acr"
+copy_files firmware/pc/nvidia "$OUT/lib/firmware/nvidia"
+copy_files firmware/pc/nvidia/tu116/acr "$OUT/lib/firmware/nvidia/tu116/acr"
 [ -d build/sys/x86_64 ] && copy_files build/sys/x86_64 "$OUT/sys" # (Elegant, la session)
 copy_files build/kits/x86_64 "$OUT/lib" '*.so'
 # bash (GNU bash 5.2.37 : ARCH=x86_64 sh tools/bash/build.sh, docs/BASH.md), s'il est construit : la

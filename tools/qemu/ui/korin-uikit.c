@@ -70,6 +70,13 @@ void kui_resize(long win, int w, int h)
     }
 }
 
+void kui_raise(long win)
+{
+    if (win > 0) {
+        ui_raise(win);
+    }
+}
+
 void kui_maximize(long win)
 {
     ui_window_use(win);

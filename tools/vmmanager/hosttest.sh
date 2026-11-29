@@ -18,10 +18,15 @@ if [ -z "$QEMU" ] || [ -z "$IMG" ]; then
 	echo "hosttest : pas de QEMU sur l'hôte : l'essai QMP est sauté"
 	exit 0
 fi
-$CC -std=gnu11 -Wall -Wextra -O2 -I"$S" "$ROOT/tools/vmmanager/qmptest.c" "$S/vmconfig.c" "$S/vmrun.c" "$S/qmp.c" -o "$T/qmptest"
+$CC -std=gnu11 -Wall -Wextra -O2 -I"$S" "$ROOT/tools/vmmanager/qmptest.c" "$S/vmconfig.c" "$S/vmrun.c" "$S/qmp.c" "$S/thumb.c" -o "$T/qmptest"
 mkdir "$T/vm" "$T/run"
 export VMMANAGER_RUN_DIR="$T/run"
 "$T/qmptest" "$QEMU" "$IMG" "$T/vm"
+# le type Korin OS (UEFI, NVMe, usb-net), si un edk2 est là (KORIN_OVMF_CODE de ~/korin-cloud/env.sh)
+if [ -n "${KORIN_OVMF_CODE:-}" ] && [ -f "$(dirname "$KORIN_OVMF_CODE")/edk2-i386-vars.fd" ]; then
+	mkdir "$T/vmk"
+	"$T/qmptest" "$QEMU" "$IMG" "$T/vmk" "$(dirname "$KORIN_OVMF_CODE")"
+fi
 # le disque d'une machine Korin OS (korinimage.c) : depuis build/pc/sysroot et build/pc/esp, s'ils sont construits ;
 # qcow2 vérifié par qemu-img, la partition par fsck.fat (dosfstools)
 if [ -d "$ROOT/build/pc/sysroot/bin" ] && [ -f "$ROOT/build/pc/esp/korin/kernel.elf" ]; then

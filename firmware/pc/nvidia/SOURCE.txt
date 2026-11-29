@@ -1,0 +1,9 @@
+Micrologiciels NVIDIA pour le T1200 du ZBook (10de:1fbc, Turing TU117), fichiers binaires non modifiés, pour le
+service nvgpu de Korin OS (src/svc/nvgpu, docs/etude/NVIDIA-T1200.md). Installés dans /lib/firmware/nvidia.
+Source : https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git (branche main, 29/11/2026)
+  tu116/acr/bl.bin      <- nvidia/tu116/acr/bl.bin (nvidia/tu117/acr/bl.bin y est un lien vers lui)
+      1 280 octets, sha256 01326cc997716bebb0eab9fe1f463fffa0ee586079e4ca0e5bb096ab6fcfedab
+      le chargeur des falcons : nvgpu frts le met en IMEM du falcon GSP, il y charge FWSEC (du VBIOS) par DMA
+  LICENCE.nvidia        <- LICENSES/LICENCE.nvidia (WHENCE : « Redistributable. See LICENCE.nvidia »)
+      sha256 bc5225a57f49c5249dcf238e4ae6437811677a2a8a7f579c3d839e058653ee44
+L'étape 2b ajoutera ici tu116/gsp/booter_load et booter_unload, et tu102/gsp/gsp et bootloader (535.113.01).

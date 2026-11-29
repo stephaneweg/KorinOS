@@ -1,18 +1,25 @@
 /* eject - une clé USB prête à être retirée (docs/OUTILS.md), comme eject.asm :
- *   eject [-f] [/media/usb0 | /media/usb1 ...]
+ *   eject [-f] [/media/usb0 | /media/usb1 ... | /media/img0p1 ...]
  * Sans volume : la seule clé USB montée. Les entrées de ses fichiers ouverts sont d'abord écrites
  * (FS_SYNC) ; s'il en reste d'ouverts, rien n'est fait, sauf avec -f. Puis vfs le démonte. Seuls
- * les volumes dont la source commence par « blk.usb » s'éjectent. Un service sans FS_SYNC (erreur)
+ * les volumes dont la source commence par « blk.usb » s'éjectent, et (29/11/2026) ceux d'une image
+ * disque (« blk.img », imgmount), nommés : l'image est libérée quand plus aucun de ses volumes n'est
+ * monté. Un service sans FS_SYNC (erreur)
  * est démonté sans question. Usage (« - », une option autre que -f, deux volumes, un nom vide) :
  * code 2, comme « plusieurs clés » ; les autres refus : code 1. */
 #include "korinrt.h"
 
-static int is_usb(const char *src)
+static int prefix(const char *src, const char *p)
 {
-	for (const char *p = "blk.usb"; *p;)
+	while (*p)
 		if (*p++ != *src++)
 			return 0;
 	return 1;
+}
+
+static int is_usb(const char *src)
+{
+	return prefix(src, "blk.usb");
 }
 
 int main(int argc, char **argv)
@@ -59,7 +66,8 @@ int main(int argc, char **argv)
 			goto none;
 		vu_name(e);
 	}
-	if (!is_usb(e + VU_SRC)) {
+	int img = prefix(e + VU_SRC, "blk.img");
+	if (!is_usb(e + VU_SRC) && !img) {
 		err_puts(vu_aff);
 		err_say(" n'est pas une clé USB : il ne s'éjecte pas\n");
 		return 1;
@@ -86,12 +94,13 @@ int main(int argc, char **argv)
 		return 1;
 	}
 	out_puts(vu_aff);
-	out_say(" peut être retiré sans risque\n");
+	out_say(img ? " démonté (l'image est libérée quand plus aucun de ses volumes n'est monté)\n"
+		    : " peut être retiré sans risque\n");
 	return 0;
 none:
 	err_say("eject : aucune clé USB n'est montée\n");
 	return 1;
 usage:
-	err_say("usage : eject [-f] [/media/usb0 | /media/usb1 ...]\n");
+	err_say("usage : eject [-f] [/media/usb0 | /media/usb1 ... | /media/img0p1 ...]\n");
 	return 2;
 }

@@ -1,0 +1,12 @@
+# Manifeste d'Images disque (src/apps/imgmount, docs/FICHIERS.md « Images disque ») : monter un fichier image
+# (disquette, disque, partition, ISO) comme un volume, par le service imgblk. iso : aussi à l'émulateur GameCube ;
+# /etc/fileassoc.ini le donne à Images disque, qui passe à gcemu un disque de GameCube ou de Wii.
+name     = Images disque
+category = Système
+opens    = img ima vfd flp dsk vhd hdd iso udf
+description = Images disque ouvre un fichier image (disquette, vieux disque, image de partition, ISO de CD, de DVD ou d'installation, ISO hybride), montre sa table de partitions et le système de fichiers de chaque partition (FAT12, FAT16, FAT32, exFAT, ext4, ISO 9660 avec Joliet et Rock Ridge, UDF), et monte le volume choisi dans /media/imgN ou /media/imgNpK, en lecture seule au choix (une ISO l'est toujours).
+keywords = image disque disquette monter démonter img ima vfd iso cd dvd udf joliet partition fat12 fat16 dos
+help = Ouvrir une image… (Ctrl+O), choisir l'image ou une partition, puis Monter : le volume apparaît dans /media (img0 pour une disquette, img0p1 pour la partition 1).
+help = Monter demande les droits de l'administrateur (le service imgblk) ; Démonter (Ctrl+D) libère l'image quand plus aucun de ses volumes n'est monté.
+help = En ligne de commande : imgmount [-r] IMAGE [PARTITION], imgmount -u POINT, imgmount -l IMAGE.
+llm.image = texte : ouvre Images disque sur cette image et monte ses volumes, par exemple HOME:/disquettes/dos.img

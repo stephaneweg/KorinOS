@@ -50,6 +50,8 @@ void kui_title(long win, const char *title);
 /* la fenêtre prend la taille demandée ; ses pixels changent d'adresse */
 void kui_resize(long win, int w, int h);
 void kui_maximize(long win);
+/* au premier plan (et rendue si elle était réduite) */
+void kui_raise(long win);
 /* les pixels du contenu (0x00RRGGBB, pas = w * 4) et sa taille */
 uint32_t *kui_pixels(long win, int *w, int *h);
 /* montre un rectangle du contenu */

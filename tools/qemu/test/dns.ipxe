@@ -1,0 +1,3 @@
+#!ipxe
+echo dns.ipxe : resolution DNS par le relais de slirp (10.0.2.3), puis HTTP
+chain http://example.com/ || echo dns.ipxe : fin du chargement

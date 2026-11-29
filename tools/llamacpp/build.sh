@@ -7,7 +7,7 @@
 #   build/pc/llamacpp/tree/bin/llama-cli       le chat au terminal
 # l'arbre du paquet llamacpp (tools/pkg/packages-pc.ini) : python3 tools/pkg/pub.py llamacpp --tree build/pc/llamacpp/tree
 #
-# Les sources de llama.cpp sont prises telles quelles (aucun patch) au commit LLAMA_COMMIT, dans WORK
+# Les sources de llama.cpp sont prises au commit LLAMA_COMMIT, avec un seul correctif (0001-ggml-gros-blocs-par-mmap.patch), dans WORK
 # (~/.cache/korin-llamacpp). Ce qui est propre a Korin est dans toolchain-korin.cmake et les options ci-dessous.
 set -eu
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
@@ -40,6 +40,8 @@ fi
 git -C "$S" cat-file -e "$LLAMA_COMMIT^{commit}" 2>/dev/null || git -C "$S" fetch origin
 say "commit $LLAMA_COMMIT"
 git -C "$S" checkout -q -f "$LLAMA_COMMIT"
+# seul correctif : les blocs de 2 Go et plus par mmap (le malloc de newlib les refuse), README.md
+git -C "$S" apply "$HERE/0001-ggml-gros-blocs-par-mmap.patch"
 
 B=$WORK/build
 say "configuration (cmake)"

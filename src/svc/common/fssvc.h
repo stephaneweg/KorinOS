@@ -44,7 +44,9 @@ _Static_assert(sizeof(struct msg) == 512, "message de 512 octets");
 #define SVC_OP_EXEC 0xFFFB
 #define SVC_OP_SETUID 0xFFFA /* (noyau -> vfs) a = pid, b = nouvel uid */
 #define SVC_PID_KERNEL 0x7FFFFFFF
+#ifndef BUF_VA_BASE /* (src/svc/fatfs/test/fathost.c : une zone de l'hôte) */
 #define BUF_VA_BASE 0x6800000000ULL /* tampon n : BUF_VA_BASE + n * BUF_SLOT */
+#endif
 #define BUF_SLOT 0x4000000ULL
 #define MC_WRITE 1
 #define PL_SIZE 64 /* entrée de SYS_PROC_INFO (nom en +24) */

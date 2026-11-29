@@ -10,23 +10,37 @@ QEMU vient du paquet **qemu** (dans [Logiciels](help:pkgman), ou `pkg install qe
 
 - **En haut**, la barre d'outils : **Nouvelle**, **Se connecter**, **Démarrer**, **Suspendre**, **Arrêter**, **Éteindre**, **Paramètres**.
 - **Au milieu**, la liste des machines : nom, état (**Arrêtée**, **Démarrage**, **En cours**, **En pause**, **Arrêt en cours**), processeurs, mémoire, durée de fonctionnement et système.
-- **Dessous**, le volet de détails de la machine choisie : système, micrologiciel, processeurs, mémoire, accélération, disque dur et sa taille, DVD, réseau, son, affichage, dossier.
+- **Dessous**, le volet de détails de la machine choisie, en onglets (voir plus bas) : **Résumé**, **Mémoire**, **Processeur**, **Réseau**, **Disque**.
 - **À droite**, le volet **Actions** : d'abord ce qui vaut pour l'ordinateur (**Nouvelle machine virtuelle…**, **Ajouter une machine existante…**, **Actualiser**), puis ce qui vaut pour la machine choisie. Les mêmes actions sont dans le menu **Machine** et dans le menu du bouton droit sur la liste.
 
-Un double-clic sur une machine : **Se connecter** si elle tourne, **Paramètres…** sinon.
+Un double-clic sur une machine (ou sur sa miniature) montre son écran : **Se connecter** si elle tourne ; arrêtée, elle démarre d'abord, puis son écran s'ouvre, comme dans Hyper-V.
+
+## Le volet de détails
+
+- **Résumé** : la **miniature de l'écran** de la machine qui tourne (relue toutes les deux secondes, tant que la fenêtre de Machines virtuelles se voit), son système, sa durée de fonctionnement, l'accélération réellement utilisée (l'hyperviseur Korin ou l'émulation de QEMU), ses processeurs et l'usage qu'elle fait de ceux de l'ordinateur, sa mémoire, son réseau, son disque.
+- **Mémoire** : la mémoire de démarrage, celle que QEMU a attribuée, la mémoire du process de QEMU, celle de l'ordinateur.
+- **Processeur** : les processeurs virtuels, l'utilisation (en % de l'ordinateur), les threads de QEMU, l'accélération, l'état de l'hyperviseur Korin.
+- **Réseau** : la carte, le mode NAT, l'adresse de la machine (10.0.2.15, donnée par le DHCP de QEMU ; passerelle 10.0.2.2, DNS 10.0.2.3) et ses connexions.
+- **Disque** : le fichier, son format, la taille du disque et celle du fichier, les octets lus et écrits depuis le démarrage, le DVD.
 
 ## Créer une machine
 
 **Nouvelle machine virtuelle…** (Ctrl+N) ouvre l'assistant. Les étapes sont à gauche ; **Suivant** et **Précédent** passent de l'une à l'autre, **Terminer** crée la machine avec ce qui est choisi (les pages qu'on n'a pas vues gardent leurs valeurs par défaut).
 
 1. **Nom et emplacement** : la machine est un dossier, `HOME:/VMs/<nom>` par défaut.
-2. **Système et micrologiciel** : Linux, Windows ou Autre choisit des réglages adaptés pour la suite ; BIOS ou UEFI.
+2. **Système et micrologiciel** : Linux, Windows, **DOS / Windows 3.x**, **Windows 95 / 98**, Autre ou Korin OS choisit des réglages adaptés pour la suite ; BIOS ou UEFI ; la **machine** : **q35** (PCIe, AHCI : les systèmes récents) ou **pc** (i440fx, IDE, ISA : DOS, Windows 3.x et 9x).
 3. **Mémoire** : en Mo ; une machine ne reçoit pas plus que la mémoire de l'ordinateur, moins la part de Korin.
 4. **Processeurs** : processeurs virtuels et cœurs de chacun, sans dépasser les cœurs de l'ordinateur ; l'accélération matérielle.
-5. **Réseau** : aucun, ou NAT (la machine sort par la connexion de Korin) avec la carte virtio-net, Intel e1000 ou Realtek RTL8139.
+5. **Réseau** : aucun, ou NAT (la machine sort par la connexion de Korin) avec la carte virtio-net, Intel e1000, Realtek RTL8139, NE2000 (PCI ou ISA) ou AMD PCnet.
 6. **Disque dur virtuel** : un nouveau disque (un fichier qcow2 qui grandit à mesure qu'il se remplit), un disque existant, ou aucun.
-7. **Installation** : l'image ISO du système à installer, ou plus tard.
-8. **Son et affichage** : Intel HD Audio ou AC97, affichage standard (VGA) ou virtio-vga, tablette USB.
+7. **Installation** : l'image ISO du système à installer, ou plus tard ; un **lecteur de disquette** (A:) et la disquette de démarrage.
+8. **Son et affichage** : Intel HD Audio, AC97 ou Sound Blaster 16 (avec l'AdLib), affichage standard (VGA), virtio-vga ou Cirrus Logic, tablette USB.
+
+Les préréglages anciens : **DOS / Windows 3.x** (machine pc, BIOS, 32 Mo, 1 processeur, disque IDE, disquette, Sound Blaster 16, NE2000 ISA, Cirrus Logic, sans USB) et **Windows 95 / 98** (pc, 128 Mo, Sound Blaster 16, AMD PCnet, Cirrus Logic).
+
+## Les disquettes
+
+Une machine qui a un lecteur de disquette (assistant, page **Installation**, ou **Paramètres › Disquette**) démarre sur la disquette qui y est, puis sur le disque dur. Pour installer un système depuis plusieurs disquettes (Windows 3.11, par exemple), changez de disquette pendant la marche, quand le programme d'installation le demande : **Changer de disquette…** (Ctrl+F, volet Actions, menu **Machine**, menu du bouton droit) s'ouvre dans le dossier de la disquette d'avant ; **Éjecter la disquette** vide le lecteur. La disquette en cours est dans le volet de détails (**Résumé**, **Disque**) et la dernière est retenue dans `vm.ini`. Les images : `.img`, `.ima`, `.vfd`, `.dsk` (720 Ko, 1,44 Mo, 2,88 Mo…) ; **Paramètres › Disquette** la protège en écriture.
 9. **Résumé**, puis **Terminer** : le dossier, son `vm.ini` et le disque sont créés (le disque, au premier démarrage si QEMU n'est pas encore installé).
 
 ## Une machine Korin OS
@@ -45,7 +59,7 @@ Si la partition de démarrage ne se lit pas (elle ne se monte que pour l'adminis
 
 ## Démarrer, arrêter
 
-- **Démarrer** lance QEMU : la machine s'ouvre dans sa propre fenêtre. **Se connecter** remet cette fenêtre devant.
+- **Démarrer** lance QEMU, sans fenêtre : la machine tourne, sa miniature est dans le volet de détails. **Se connecter** (ou un double-clic) ouvre son écran, pour s'en servir au clavier et à la souris ; le fermer le cache seulement, la machine continue.
 - **Arrêter** demande au système de la machine de s'arrêter, comme le bouton d'alimentation d'un PC (ACPI) : il enregistre et s'éteint.
 - **Éteindre** coupe la machine tout de suite, comme si on la débranchait.
 - **Suspendre** fige la machine ; **Reprendre** la relance là où elle était. **Redémarrer** est le bouton de remise à zéro.
@@ -55,7 +69,7 @@ Fermer Machines virtuelles n'arrête pas les machines : rouverte, l'app les retr
 
 ## Paramètres
 
-**Paramètres…** (Ctrl+P) montre les réglages à la manière d'Hyper-V : à gauche **Matériel** (Micrologiciel, Mémoire, Processeur, Disque dur, DVD, Réseau, Son, Affichage) et **Gestion** (Nom, Accélération). Le matériel ne change que machine arrêtée ; le DVD et le nom changent à tout moment.
+**Paramètres…** (Ctrl+P) montre les réglages à la manière d'Hyper-V : à gauche **Matériel** (Micrologiciel et machine, Mémoire, Processeur, Disque dur, DVD, Disquette, Réseau, Son, Affichage) et **Gestion** (Nom, Accélération). Le matériel ne change que machine arrêtée ; le DVD, la disquette et le nom changent à tout moment.
 
 - **Disque dur** : un autre fichier (qcow2, img, vmdk, vdi, vhdx), **Agrandir** (le disque grandit ; agrandissez ensuite la partition dans le système de la machine), **Créer** un disque s'il n'y en a pas, **Retirer le disque** (le fichier reste).
 - **Accélération** : **matérielle** par l'hyperviseur de Korin quand il est là, sinon l'émulation logicielle de QEMU, plus lente.

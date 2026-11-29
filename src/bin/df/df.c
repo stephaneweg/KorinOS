@@ -109,9 +109,8 @@ static int show(const char *name, int quiet)
 	str_cat(up, vu_aff);
 	out_puts(up);
 	pad(14 - str_len(up));
-	static const char *const types[] = { "?", "FAT32", "exFAT", "RAM" };
-	u64 t = m[MSG_D / 8];
-	const char *ty = types[t <= 3 ? t : 0];
+	/* (29/11/2026 : les noms de vu_type_name, comme mount : FAT12, FAT16, ext4… ; avant, « ? » au-delà de RAM) */
+	const char *ty = vu_type_name(m[MSG_D / 8]);
 	out_puts(ty);
 	pad(7 - str_len(ty));
 	out_say("taille ");

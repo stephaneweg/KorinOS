@@ -4,7 +4,10 @@
  * par un shader interne : le compilateur tourne), en copier une partie (vkCmdCopyBuffer), relire et verifier ; une
  * barriere chronologique attendue par le processeur. Deux constructions : liee a VkKit (/bin/vktest,
  * build-vkkit-pc.sh, VKTEST_KIT : avec --win), ou statique avec anv (build-anv.sh, VKTEST_STATIC : le diagnostic
- * de -d en plus). vk_icdGetInstanceProcAddr directement (pas de couches).
+ * de -d en plus), ou statique avec NVK (build-nvk.sh, VKTEST_NVK : le GPU NVIDIA, --dry pour le TU117 a blanc).
+ * vk_icdGetInstanceProcAddr directement (pas de couches). Puis un shader de calcul (vktest_comp.comp :
+ * v[i] = i * 3 + 7, constantes poussees) : pipeline compile par le pilote (le compilateur de shaders), envoi,
+ * verification ; c'est le chemin de llama.cpp.
  *
  *     vktest            sur le GPU (le service intelgpu doit tourner)
  *     vktest --dry      a blanc (KORIN_VK_DRY : lots comptes, pas lances ; pas de verification)
@@ -21,6 +24,14 @@
 #include <time.h>
 #include <unistd.h>
 #include <vulkan/vulkan.h>
+
+#include "vktest_comp.h"
+
+#ifdef VKTEST_NVK
+#define VKTEST_DRIVER "NVK"
+#else
+#define VKTEST_DRIVER "anv"
+#endif
 
 extern PFN_vkVoidFunction vk_icdGetInstanceProcAddr (VkInstance instance, const char *name);
 
@@ -61,6 +72,114 @@ static VKAPI_ATTR VkBool32 VKAPI_CALL debug_message (VkDebugUtilsMessageSeverity
  * ~/armpi-mesa/out-x86_64/anv/vktest (le binaire avec symboles) */
 #include <signal.h>
 #include <sys/ucontext.h>
+/* le shader de calcul : v[i] = i * mul + add sur tout le tampon, par groupes de 64 ; la compilation du pipeline
+ * est celle du pilote (NAK pour NVK), comptee a part */
+static int
+run_compute (VkDevice dev, PFN_vkGetDeviceProcAddr gdpa, VkQueue q, VkCommandPool pool, VkBuffer buf, uint32_t *map,
+	     VkDeviceSize sz, int dry)
+{
+#define CFN(n) PFN_##n n = (PFN_##n) gdpa (dev, #n)
+	CFN (vkCreateShaderModule);
+	CFN (vkCreateDescriptorSetLayout);
+	CFN (vkCreatePipelineLayout);
+	CFN (vkCreateComputePipelines);
+	CFN (vkCreateDescriptorPool);
+	CFN (vkAllocateDescriptorSets);
+	CFN (vkUpdateDescriptorSets);
+	CFN (vkAllocateCommandBuffers);
+	CFN (vkBeginCommandBuffer);
+	CFN (vkEndCommandBuffer);
+	CFN (vkCmdBindPipeline);
+	CFN (vkCmdBindDescriptorSets);
+	CFN (vkCmdPushConstants);
+	CFN (vkCmdDispatch);
+	CFN (vkCmdPipelineBarrier);
+	CFN (vkQueueSubmit);
+	CFN (vkQueueWaitIdle);
+	CFN (vkDestroyPipeline);
+	CFN (vkDestroyPipelineLayout);
+	CFN (vkDestroyDescriptorPool);
+	CFN (vkDestroyDescriptorSetLayout);
+	CFN (vkDestroyShaderModule);
+	int bad = 0;
+	VkShaderModuleCreateInfo smi = { VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, NULL, 0, sizeof vktest_comp_spv,
+					 vktest_comp_spv };
+	VkShaderModule sm;
+	check ("vkCreateShaderModule", vkCreateShaderModule (dev, &smi, NULL, &sm));
+	if (fails)
+		return 0;	/* (check a deja compte l'echec) */
+	VkDescriptorSetLayoutBinding b0 = { 0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT, NULL };
+	VkDescriptorSetLayoutCreateInfo dli = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, NULL, 0, 1, &b0 };
+	VkDescriptorSetLayout dsl;
+	check ("vkCreateDescriptorSetLayout", vkCreateDescriptorSetLayout (dev, &dli, NULL, &dsl));
+	VkPushConstantRange pcr = { VK_SHADER_STAGE_COMPUTE_BIT, 0, 12 };
+	VkPipelineLayoutCreateInfo pli = { VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, NULL, 0, 1, &dsl, 1, &pcr };
+	VkPipelineLayout pl;
+	check ("vkCreatePipelineLayout", vkCreatePipelineLayout (dev, &pli, NULL, &pl));
+	VkComputePipelineCreateInfo cpi = { VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO, NULL, 0,
+					    { VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, NULL, 0,
+					      VK_SHADER_STAGE_COMPUTE_BIT, sm, "main", NULL },
+					    pl, VK_NULL_HANDLE, -1 };
+	VkPipeline pipe;
+	double t0 = now_ms ();
+	check ("vkCreateComputePipelines", vkCreateComputePipelines (dev, VK_NULL_HANDLE, 1, &cpi, NULL, &pipe));
+	if (fails)
+		return 0;
+	printf ("[ok] shader de calcul compilé par le pilote en %.1f ms\n", now_ms () - t0);
+	VkDescriptorPoolSize ps = { VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1 };
+	VkDescriptorPoolCreateInfo dpi = { VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, NULL, 0, 1, 1, &ps };
+	VkDescriptorPool dp;
+	check ("vkCreateDescriptorPool", vkCreateDescriptorPool (dev, &dpi, NULL, &dp));
+	VkDescriptorSetAllocateInfo dai = { VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO, NULL, dp, 1, &dsl };
+	VkDescriptorSet ds;
+	check ("vkAllocateDescriptorSets", vkAllocateDescriptorSets (dev, &dai, &ds));
+	VkDescriptorBufferInfo dbi = { buf, 0, sz };
+	VkWriteDescriptorSet w = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, NULL, ds, 0, 0, 1,
+				   VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, NULL, &dbi, NULL };
+	vkUpdateDescriptorSets (dev, 1, &w, 0, NULL);
+	VkCommandBufferAllocateInfo cai = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, NULL, pool,
+					    VK_COMMAND_BUFFER_LEVEL_PRIMARY, 1 };
+	VkCommandBuffer cb;
+	check ("vkAllocateCommandBuffers", vkAllocateCommandBuffers (dev, &cai, &cb));
+	VkCommandBufferBeginInfo cbi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, NULL,
+					 VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT, NULL };
+	const uint32_t n = (uint32_t) (sz / 4), pc[3] = { 3, 7, n };
+	vkBeginCommandBuffer (cb, &cbi);
+	vkCmdBindPipeline (cb, VK_PIPELINE_BIND_POINT_COMPUTE, pipe);
+	vkCmdBindDescriptorSets (cb, VK_PIPELINE_BIND_POINT_COMPUTE, pl, 0, 1, &ds, 0, NULL);
+	vkCmdPushConstants (cb, pl, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof pc, pc);
+	vkCmdDispatch (cb, (n + 63) / 64, 1, 1);
+	VkMemoryBarrier mb = { VK_STRUCTURE_TYPE_MEMORY_BARRIER, NULL, VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_HOST_READ_BIT };
+	vkCmdPipelineBarrier (cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &mb, 0, NULL, 0,
+			      NULL);
+	check ("vkEndCommandBuffer", vkEndCommandBuffer (cb));
+	VkSubmitInfo si = { VK_STRUCTURE_TYPE_SUBMIT_INFO, NULL, 0, NULL, NULL, 1, &cb, 0, NULL };
+	t0 = now_ms ();
+	check ("vkQueueSubmit (calcul)", vkQueueSubmit (q, 1, &si, VK_NULL_HANDLE));
+	check ("vkQueueWaitIdle", vkQueueWaitIdle (q));
+	double te = now_ms () - t0;
+	if (fails)
+		;
+	else if (dry)
+		printf ("[--] à blanc : calcul soumis (%.2f ms), pas exécuté, pas vérifié\n", te);
+	else {
+		long badv = 0;
+		for (uint32_t i = 0; i < n; i++)
+			badv += map[i] != i * 3 + 7;
+		if (badv)
+			printf ("[ÉCHEC] calcul : %ld mots faux sur %u ; v[0] %u v[1] %u (attendu 7, 10)\n", badv, n, map[0],
+				map[1]), bad++;
+		else
+			printf ("[ok] calcul vérifié : %u mots v[i] = 3i + 7, en %.2f ms\n", n, te);
+	}
+	vkDestroyPipeline (dev, pipe, NULL);
+	vkDestroyPipelineLayout (dev, pl, NULL);
+	vkDestroyDescriptorPool (dev, dp, NULL);
+	vkDestroyDescriptorSetLayout (dev, dsl, NULL);
+	vkDestroyShaderModule (dev, sm, NULL);
+	return bad;
+}
+
 int main (int argc, char **argv);
 static void on_fault (int sig, siginfo_t *si, void *ctx)
 {
@@ -347,10 +466,12 @@ int main (int argc, char **argv)
 			dup2 (1, 2);		/* (les messages de Mesa vont sur la sortie d'erreur) */
 		}
 	}
-	if (dry)
+	if (dry) {
 		setenv ("KORIN_VK_DRY", "1", 1);
+		setenv ("NVK_KORIN_DRY", "1", 1);	/* (NVK : le TU117 decrit, nvkmd_korin) */
+	}
 	setvbuf (stdout, NULL, _IONBF, 0);
-#ifdef VKTEST_STATIC
+#if defined VKTEST_STATIC && !defined VKTEST_NVK
 	if (getenv ("KORIN_DRM_DEBUG")) {
 		/* (diagnostic : ce qu'anv fait avant de garder le GPU, a la main) */
 		extern int korin_anv_open (void);
@@ -362,7 +483,7 @@ int main (int argc, char **argv)
 	}
 #endif
 	gipa = (PFN_vkGetInstanceProcAddr) vk_icdGetInstanceProcAddr;
-	printf ("vktest : Vulkan sur Korin PC (anv)%s\n", dry ? ", à blanc" : "");
+	printf ("vktest : Vulkan sur Korin PC (" VKTEST_DRIVER ")%s\n", dry ? ", à blanc" : "");
 
 	/* ---- instance */
 	double t0 = now_ms ();
@@ -538,7 +659,8 @@ int main (int argc, char **argv)
 	uint32_t *map[2];
 	for (int i = 0; i < 2; i++) {
 		VkBufferCreateInfo bci = { VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO, NULL, 0, sz,
-					   VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT,
+					   VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT |
+						   VK_BUFFER_USAGE_STORAGE_BUFFER_BIT,
 					   VK_SHARING_MODE_EXCLUSIVE, 0, NULL };
 		check ("vkCreateBuffer", vkCreateBuffer (dev, &bci, NULL, &buf[i]));
 		VkMemoryRequirements mr;
@@ -622,6 +744,8 @@ int main (int argc, char **argv)
 			printf ("[ok] tampons vérifiés : A rempli par le GPU (1 Mo), sa moitié copiée dans B, le reste de B "
 				"intact\n");
 	}
+	if (!fails)
+		fails += run_compute (dev, gdpa, q, pool, buf[0], map[0], sz, dry);
 #ifdef VKTEST_KIT
 	if (win && !fails)
 		fails += run_window (gpu, dev, q, qfi, &mp, gdpa);

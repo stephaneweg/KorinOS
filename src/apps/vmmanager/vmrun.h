@@ -49,6 +49,10 @@ int vm_run_free_port (void);
 
 /* le process vit-il ? (sous Korin : et son nom est celui de QEMU) -> 1 */
 int vm_pid_alive (int pid);
+/* ce que le noyau dit du process : le temps de ses threads (ms), leur nombre, son tas (Ko) -> 0 ; -1 inconnu
+ * (l'hôte de l'essai : pas d'appel pour cela) */
+int vm_proc_stats (int pid, long long *runtime_ms, int *threads, long long *heap_kb);
+
 /* relève un fils fini (sans attendre) -> 1 : fini, *status son code */
 int vm_reap (int pid, int *status);
 

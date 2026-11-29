@@ -8,6 +8,7 @@
 #include <errno.h>
 #include <poll.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
@@ -26,6 +27,9 @@ void qmp_init (struct qmp *q)
 {
 	q->fd = -1;
 	q->len = 0;
+	q->seq = 0;
+	q->on_reply = 0;
+	q->reply_data = 0;
 }
 
 void qmp_close (struct qmp *q)
@@ -78,13 +82,92 @@ int qmp_json_str (const char *j, const char *key, char *out, size_t cap)
 		if (ch == '\\' && v[1])
 		{
 			v++;
-			ch = *v == 'n' ? '\n' : *v == 't' ? '\t' : *v;
+			if (*v == 'r')			/* (les \r\n de HMP : la fin de ligne suffit) */
+				continue;
+			if (*v == 'u' && v[1] && v[2] && v[3] && v[4])
+			{
+				unsigned cp = (unsigned) strtoul ((char[5]) { v[1], v[2], v[3], v[4], 0 }, 0, 16);
+				v += 4;
+				ch = cp < 0x80 ? (char) cp : '?';
+			}
+			else
+				ch = *v == 'n' ? '\n' : *v == 't' ? '\t' : *v;
 		}
 		if (n + 1 < cap)
 			out[n++] = ch;
 	}
 	out[n] = 0;
 	return 1;
+}
+
+int qmp_json_num (const char *j, const char *key, long long *out)
+{
+	const char *v = find_key (j, key);
+	if (!v || !((*v >= '0' && *v <= '9') || *v == '-'))
+		return 0;
+	*out = strtoll (v, 0, 10);
+	return 1;
+}
+
+int qmp_reply_id (const char *j, char *out, size_t cap)
+{
+	const char *last = 0;
+	for (const char *p = j; (p = strstr (p, "\"id\"")); p += 4)
+		last = p;
+	if (!last)
+		return 0;
+	return qmp_json_str (last, "id", out, cap);
+}
+
+const char *qmp_disk_entry (const char *json, char *seg, size_t cap)
+{
+	const char *p = json;
+	while ((p = strstr (p, "\"device\": \"")))
+	{
+		const char *name = p + 11, *next = strstr (p + 11, "\"device\": \"");
+		size_t n = next ? (size_t) (next - p) : strlen (p);
+		/* (pas les lecteurs de DVD « ide1-cd0 », « ide2-cd0 », ni les disquettes « floppy0 », ni les micrologiciels) */
+		const char *q = strchr (name, '"');
+		int cd = q && q - name >= 4 && !strncmp (q - 4, "-cd", 3);
+		if (!cd && strncmp (name, "floppy", 6) && strncmp (name, "pflash", 6))
+		{
+			if (n >= cap)
+				n = cap - 1;
+			memcpy (seg, p, n);
+			seg[n] = 0;
+			return seg;
+		}
+		if (!next)
+			break;
+		p = next;
+	}
+	return 0;
+}
+
+void qmp_json_drop (char *j, const char *key)
+{
+	char pat[64];
+	snprintf (pat, sizeof pat, "\"%s\": {", key);
+	char *a = strstr (j, pat);
+	if (!a)
+		return;
+	char *p = a + strlen (pat) - 1;
+	int depth = 0, str = 0;
+	for (; *p; p++)
+	{
+		if (str)
+		{
+			if (*p == '\\' && p[1]) p++;
+			else if (*p == '"') str = 0;
+			continue;
+		}
+		if (*p == '"') str = 1;
+		else if (*p == '{') depth++;
+		else if (*p == '}' && --depth == 0) { p++; break; }
+	}
+	if (*p == ',') p++;
+	if (*p == ' ') p++;
+	memmove (a, p, strlen (p) + 1);
 }
 
 int qmp_json_bool (const char *j, const char *key)
@@ -172,11 +255,28 @@ static int take_line (struct qmp *q, char *line, size_t cap)
 
 static int is_event (const char *line, qmp_event_fn fn, void *data)
 {
+	if (strncmp (line, "{\"timestamp\"", 13) && !strstr (line, "\"event\": \""))	/* (une réponse peut citer « event ») */
+		return 0;
+	if (strstr (line, "\"return\"") || strstr (line, "\"error\""))
+		return 0;
 	char name[48];
 	if (!qmp_json_str (line, "event", name, sizeof name))
 		return 0;
 	if (fn)
 		fn (name, line, data);
+	return 1;
+}
+
+/* une réponse d'un qmp_send (son id n'est pas « mine ») : à on_reply -> 1 */
+static int is_other_reply (struct qmp *q, const char *line, const char *mine)
+{
+	char id[32];
+	if (!(strstr (line, "\"return\"") || strstr (line, "\"error\"")) || !qmp_reply_id (line, id, sizeof id))
+		return 0;
+	if (mine && !strcmp (id, mine))
+		return 0;
+	if (q->on_reply)
+		q->on_reply (id, line, q->reply_data);
 	return 1;
 }
 
@@ -256,21 +356,17 @@ int qmp_exec (struct qmp *q, const char *cmd, const char *args, char *reply, siz
 {
 	if (q->fd < 0)
 		return -1;
-	char msg[2048];
-	int n;
-	if (args && *args)
-		n = snprintf (msg, sizeof msg, "{\"execute\": \"%s\", \"arguments\": %s}\r\n", cmd, args);
-	else
-		n = snprintf (msg, sizeof msg, "{\"execute\": \"%s\"}\r\n", cmd);
-	if (n < 0 || (size_t) n >= sizeof msg || send_all (q, msg, (size_t) n) < 0)
-	{
-		qmp_close (q);
+	char mine[16];
+	snprintf (mine, sizeof mine, "s%u", ++q->seq);
+	if (qmp_send (q, cmd, args, mine) < 0)
 		return -1;
-	}
-	static char line[8192];
+	static char line[65536];
 	for (;;)
 	{
-		if (wait_reply (q, line, sizeof line, timeout_ms, fn, data) < 0)
+		int w = wait_reply (q, line, sizeof line, timeout_ms, fn, data);
+		if (w > 0 && is_other_reply (q, line, mine))
+			continue;
+		if (w < 0)
 		{
 			/* quit : QEMU ferme sans toujours répondre ; c'est une réussite */
 			int quit = !strcmp (cmd, "quit");
@@ -299,6 +395,24 @@ int qmp_exec (struct qmp *q, const char *cmd, const char *args, char *reply, siz
 	}
 }
 
+int qmp_send (struct qmp *q, const char *cmd, const char *args, const char *id)
+{
+	if (q->fd < 0)
+		return -1;
+	char msg[2048];
+	int n;
+	if (args && *args)
+		n = snprintf (msg, sizeof msg, "{\"execute\": \"%s\", \"arguments\": %s, \"id\": \"%s\"}\r\n", cmd, args, id);
+	else
+		n = snprintf (msg, sizeof msg, "{\"execute\": \"%s\", \"id\": \"%s\"}\r\n", cmd, id);
+	if (n < 0 || (size_t) n >= sizeof msg || send_all (q, msg, (size_t) n) < 0)
+	{
+		qmp_close (q);
+		return -1;
+	}
+	return 0;
+}
+
 int qmp_pump (struct qmp *q, qmp_event_fn fn, void *data)
 {
 	if (q->fd < 0)
@@ -315,10 +429,14 @@ int qmp_pump (struct qmp *q, qmp_event_fn fn, void *data)
 		if (r == 0)
 			break;
 	}
-	static char line[8192];
+	static char line[65536];
 	while (take_line (q, line, sizeof line))
+	{
 		if (is_event (line, fn, data))
 			events++;
+		else
+			is_other_reply (q, line, 0);
+	}
 	if (closed)
 	{
 		qmp_close (q);

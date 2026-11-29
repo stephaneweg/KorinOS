@@ -1,0 +1,189 @@
+diff --git a/src/nouveau/vulkan/meson.build b/src/nouveau/vulkan/meson.build
+index f0bb780..04b37bc 100644
+--- a/src/nouveau/vulkan/meson.build
++++ b/src/nouveau/vulkan/meson.build
+@@ -72,16 +72,28 @@ nvk_files = files(
+   'nvk_wsi.h',
+   'layers/nvk_app_workarounds.c',
+   'layers/nvk_app_workarounds.h',
+-  'nvkmd/nouveau/nvkmd_nouveau.h',
+-  'nvkmd/nouveau/nvkmd_nouveau_ctx.c',
+-  'nvkmd/nouveau/nvkmd_nouveau_dev.c',
+-  'nvkmd/nouveau/nvkmd_nouveau_mem.c',
+-  'nvkmd/nouveau/nvkmd_nouveau_pdev.c',
+-  'nvkmd/nouveau/nvkmd_nouveau_va.c',
+   'nvkmd/nvkmd.c',
+   'nvkmd/nvkmd.h',
+ )
+ 
++# Korin : nvkmd_korin (tools/mesa/nvk/nvkmd_korin, copie par configure-nvk.sh) a la place du DRM de nouveau
++with_nvk_korin = meson.get_external_property('korin', false)
++if with_nvk_korin
++  nvk_files += files(
++    'nvkmd/korin/nvkmd_korin.h',
++    'nvkmd/korin/nvkmd_korin.c',
++  )
++else
++  nvk_files += files(
++    'nvkmd/nouveau/nvkmd_nouveau.h',
++    'nvkmd/nouveau/nvkmd_nouveau_ctx.c',
++    'nvkmd/nouveau/nvkmd_nouveau_dev.c',
++    'nvkmd/nouveau/nvkmd_nouveau_mem.c',
++    'nvkmd/nouveau/nvkmd_nouveau_pdev.c',
++    'nvkmd/nouveau/nvkmd_nouveau_va.c',
++  )
++endif
++
+ nvkcl_files = files(
+   'cl/nvk_query.cl',
+   'cl/nvk_copy_indirect.cl',
+@@ -143,7 +155,6 @@ nvk_deps = [
+   idep_mesautil,
+   idep_nouveau_cubin,
+   idep_nouveau_mme,
+-  idep_nouveau_ws,
+   idep_nvidia_headers,
+   idep_vulkan_runtime,
+   idep_vulkan_util,
+@@ -152,6 +163,9 @@ nvk_deps = [
+ ]
+ 
+ nvk_flags = []
++if not with_nvk_korin
++  nvk_deps += idep_nouveau_ws
++endif
+ 
+ nvk_build_id = get_option('nvk-build-id')
+ if nvk_build_id != ''
+diff --git a/src/nouveau/vulkan/nvk_instance.c b/src/nouveau/vulkan/nvk_instance.c
+index 1a5f7ea..f57c40a 100644
+--- a/src/nouveau/vulkan/nvk_instance.c
++++ b/src/nouveau/vulkan/nvk_instance.c
+@@ -160,10 +160,34 @@ nvk_CreateInstance(const VkInstanceCreateInfo *pCreateInfo,
+    nvk_init_experimental_flags(instance);
+    nvk_init_dri_options(instance);
+ 
++#ifdef __armpi__
++   /* Korin : pas de DRM ; le GPU vient de nvkmd_korin (service nvgpu, ou a blanc) */
++   instance->vk.physical_devices.enumerate = nvk_korin_enumerate_physical_devices;
++#else
+    instance->vk.physical_devices.try_create_for_drm =
+       nvk_create_drm_physical_device;
++#endif
+    instance->vk.physical_devices.destroy = nvk_physical_device_destroy;
+ 
++#ifdef __armpi__
++   /* Korin : NVK relie en statique (ou dans un kit) sans build-id lisible. Son identite : le sha1 de ses
++    * archives, ecrit par tools/mesa/build-nvk.sh (korin_nvk_id, 40 chiffres) ; distinct de celui d'anv. */
++   extern const char korin_nvk_id[] __attribute__((weak));
++   if (!korin_nvk_id || strlen(korin_nvk_id) != 2 * BUILD_ID_EXPECTED_HASH_LENGTH) {
++      result = vk_errorf(NULL, VK_ERROR_INITIALIZATION_FAILED,
++                         "Korin : pas d'identite du pilote (korin_nvk_id, build-nvk.sh)");
++      goto fail_init;
++   }
++   memset(instance->driver_build_sha, 0, sizeof(instance->driver_build_sha));
++   for (unsigned i = 0; i < BUILD_ID_EXPECTED_HASH_LENGTH; i++) {
++      unsigned v = 0;
++      for (unsigned k = 0; k < 2; k++) {
++         char c = korin_nvk_id[2 * i + k];
++         v = v * 16 + (c >= 'a' ? c - 'a' + 10 : c >= 'A' ? c - 'A' + 10 : c - '0');
++      }
++      instance->driver_build_sha[i] = v;
++   }
++#else
+    const struct build_id_note *note =
+       build_id_find_nhdr_for_addr(nvk_CreateInstance);
+    if (!note) {
+@@ -181,6 +205,7 @@ nvk_CreateInstance(const VkInstanceCreateInfo *pCreateInfo,
+ 
+    STATIC_ASSERT(sizeof(instance->driver_build_sha) == BLAKE3_KEY_LEN);
+    copy_build_id_to_sha1(instance->driver_build_sha, note);
++#endif
+ 
+    *pInstance = nvk_instance_to_handle(instance);
+    return VK_SUCCESS;
+diff --git a/src/nouveau/vulkan/nvk_physical_device.c b/src/nouveau/vulkan/nvk_physical_device.c
+index 71242e7..fef028a 100644
+--- a/src/nouveau/vulkan/nvk_physical_device.c
++++ b/src/nouveau/vulkan/nvk_physical_device.c
+@@ -16,7 +16,11 @@
+ #include "nvk_shader.h"
+ #include "nvk_wsi.h"
+ #include "nvkmd/nvkmd.h"
++#ifdef __armpi__
++#include "nvkmd/korin/nvkmd_korin.h"
++#else
+ #include "nvkmd/nouveau/nvkmd_nouveau.h"
++#endif
+ #include "git_sha1.h"
+ #include "util/detect_os.h"
+ #include "util/disk_cache.h"
+@@ -1710,6 +1714,22 @@ fail_nvkmd:
+    return result;
+ }
+ 
++#ifdef __armpi__
++VkResult
++nvk_korin_enumerate_physical_devices(struct vk_instance *instance)
++{
++   struct vk_physical_device *pdev;
++   VkResult result = nvk_create_drm_physical_device(instance, NULL, &pdev);
++   /* pas de GPU NVIDIA (ni service, ni NVK_KORIN_DRY) : une liste vide, pas une erreur */
++   if (result == VK_ERROR_INCOMPATIBLE_DRIVER)
++      return VK_SUCCESS;
++   if (result != VK_SUCCESS)
++      return result;
++   list_addtail(&pdev->link, &instance->physical_devices.list);
++   return VK_SUCCESS;
++}
++#endif
++
+ void
+ nvk_physical_device_destroy(struct vk_physical_device *vk_pdev)
+ {
+diff --git a/src/nouveau/vulkan/nvk_physical_device.h b/src/nouveau/vulkan/nvk_physical_device.h
+index 06d4cc3..bf551d7 100644
+--- a/src/nouveau/vulkan/nvk_physical_device.h
++++ b/src/nouveau/vulkan/nvk_physical_device.h
+@@ -85,6 +85,11 @@ VkResult nvk_create_drm_physical_device(struct vk_instance *vk_instance,
+                                         struct _drmDevice *drm_device,
+                                         struct vk_physical_device **pdev_out);
+ 
++#ifdef __armpi__
++/* Korin : la liste des GPU vient de nvkmd_korin, pas du DRM */
++VkResult nvk_korin_enumerate_physical_devices(struct vk_instance *instance);
++#endif
++
+ void nvk_physical_device_destroy(struct vk_physical_device *vk_device);
+ 
+ VkExtent2D nvk_max_shading_rate(const struct nvk_physical_device *pdev,
+diff --git a/src/nouveau/vulkan/nvkmd/nvkmd.c b/src/nouveau/vulkan/nvkmd/nvkmd.c
+index c6ffb94..ddf44fa 100644
+--- a/src/nouveau/vulkan/nvkmd/nvkmd.c
++++ b/src/nouveau/vulkan/nvkmd/nvkmd.c
+@@ -4,7 +4,11 @@
+  */
+ 
+ #include "nvkmd.h"
++#ifdef __armpi__
++#include "korin/nvkmd_korin.h"
++#else
+ #include "nouveau/nvkmd_nouveau.h"
++#endif
+ #include "nv_push.h"
+ #include "util/cache_ops.h"
+ #include "util/u_math.h"
+@@ -88,8 +92,13 @@ nvkmd_try_create_pdev_for_drm(struct _drmDevice *drm_device,
+                               enum nvk_debug debug_flags,
+                               struct nvkmd_pdev **pdev_out)
+ {
++#ifdef __armpi__
++   /* Korin : pas de DRM, l'appareil vient du service nvgpu (ou du mode a blanc) ; drm_device est NULL */
++   return nvkmd_korin_try_create_pdev(log_obj, debug_flags, pdev_out);
++#else
+    return nvkmd_nouveau_try_create_pdev(drm_device, log_obj,
+                                         debug_flags, pdev_out);
++#endif
+ }
+ 
+ VkResult MUST_CHECK

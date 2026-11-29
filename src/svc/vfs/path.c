@@ -523,6 +523,7 @@ static const struct {
 	{"svc/usbd", G_PCI},
 	{"svc/hda", G_PCI},
 	{"svc/intelgpu", G_PCI | G_WS},
+	{"svc/nvgpu", G_PCI}, /* (la sonde de la NVIDIA, docs/etude/NVIDIA-T1200.md) */
 	{"svc/iwl", G_PCI | G_WS},
 	{"svc/usbstorage", G_BLK},
 	{"svc/imgblk", G_BLK},

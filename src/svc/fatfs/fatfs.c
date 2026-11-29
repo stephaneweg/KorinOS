@@ -1,5 +1,5 @@
-/* fatfs (FatFS) - service de fichiers FAT32 et exFAT (docs/MICRO-NOYAU.md,
- * section 4), traduction de fatfs.asm : un volume sur un périphérique bloc
+/* fatfs (FatFS) - service de fichiers FAT12, FAT16, FAT32 et exFAT (docs/MICRO-NOYAU.md,
+ * section 4), traduction de fatfs.asm (FAT12 et FAT16 en plus, 29/11/2026 : fat32.c) : un volume sur un périphérique bloc
  * (blk.sd0p1, blk.sd0p2...), monté par vfs : « fatfs <volume> <périphérique>
  * [ro] » ; le format est reconnu au montage, lecture et écriture dans les deux
  * formats. Il s'enregistre sous « fs.<volume> » et répond au protocole de
@@ -1520,18 +1520,22 @@ static long op_info(struct msg *m)
 	struct vol *v = &volume;
 	m->a = v->nclust << v->cshift;
 	m->c = (u64)1 << v->cshift;
-	m->d = v->type;
+	m->d = v->type != 1 ? v->type : v->fatbits == 12 ? FS_T_FAT12 : v->fatbits == 16 ? FS_T_FAT16 : FS_T_FAT32;
 	m->data[0] = 0;
 	if (v->type != FS_T_EXFAT) {
-		i64 fr = v->free; /* FAT32 : FSInfo, tenu à jour */
+		i64 fr = v->free; /* FAT32 : FSInfo, tenu à jour ; FAT12/16 : comptés au montage */
 		m->b = fr < 0 ? fr : (i64)((u64)fr << v->cshift);
 		u8 *b = bc_get(v->pstart); /* étiquette du secteur de démarrage */
 		if (!b)
 			return 0;
+		/* FAT32 : en 71 ; FAT12/16 : en 43, si le BPB étendu est là (signature 0x29 en 38) */
+		u64 at = v->fatbits == 32 ? 71 : 43;
+		if (v->fatbits != 32 && b[38] != 0x29)
+			return 0;
 		u64 len = 0; /* longueur sans les blancs de la fin */
 		for (u64 i = 0; i < 11; i++) {
-			m->data[i] = b[71 + i];
-			if (b[71 + i] != ' ')
+			m->data[i] = b[at + i];
+			if (b[at + i] != ' ')
 				len = i + 1;
 		}
 		m->data[len] = 0;
@@ -1724,6 +1728,11 @@ static THREAD_ENTRY void demarrer(void *arg)
 		SVC_QUIT();
 	if (blk_request(BLK_INFO, 0, 0, 0) < 0) /* lecture seule ? son pid */
 		SVC_QUIT();
+	if (mb->c && mb->c != 512) { /* (29/11/2026 : un périphérique à secteurs de 2048, un lecteur de CD : isofs) */
+		ak_puts(nom_svc);
+		ak_puts(" : secteurs du périphérique autres que 512 octets : refusé (fatfs ne lit que des secteurs de 512)\n");
+		SVC_QUIT();
+	}
 	cc_disk = mb->b; /* (secteurs : fin du cache) */
 	if (mb->a)
 		lecture_seule = 1;

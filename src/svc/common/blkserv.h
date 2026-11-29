@@ -90,12 +90,14 @@ struct blk_gpt {
 #define BLK_DRIVER_V1 1
 #define BLK_DRIVER_V2 2 /* + plan */
 #define BLK_DRIVER_V3 3 /* + concurrency */
+#define BLK_DRIVER_V4 4 /* + idle_exit_s */
 #define BLK_PAR_MAX 8   /* fils par périphérique au plus (concurrency) */
 
 struct blk_driver {
 	/* -- propriétés */
 	u32 version;      /* BLK_DRIVER_V1 */
-	u32 sector_size;  /* octets par secteur : 512 seulement (0 : 512) */
+	u32 sector_size;  /* octets par secteur : 512 (0 : 512) ; 2048 ou 4096 (29/11/2026 : un lecteur de CD) : annoncés par
+			   * BLK_INFO c, numéros et nombres de secteurs dans cette unité, pas de table lue (disque entier) */
 	void *ctx;        /* passé à chaque opération */
 	const char *name; /* le disque : « sd0 », « usb0 », « nvme0 » (15 caractères au plus) */
 	u64 sectors;      /* support fixe : capacité (0 : inconnue, pas de borne) ; amovible : voir capacity */
@@ -155,11 +157,16 @@ struct blk_driver {
 	 * (BLK_PAR_MAX au plus) et n'appelle plus read ni read_sg sous son verrou ; les écritures et toutes les
 	 * autres opérations restent une à la fois. 0 ou 1 : un appel au pilote à la fois, comme avant */
 	u32 concurrency;
-	/* (BLK_DRIVER_V4 et suivantes : les nouveaux champs ici, à la fin) */
+	/* -- BLK_DRIVER_V4 */
+	/* secondes (29/11/2026, imgblk) : un support fixe dont plus aucun client vivant n'est attaché (BLK_ATTACH) à
+	 * aucun de ses périphériques depuis autant de temps est fini par la couche (stop s'il est fourni, puis exit 0) ;
+	 * le délai court dès le lancement (un pilote que personne n'attache s'arrête aussi). 0 : jamais */
+	u32 idle_exit_s;
+	/* (BLK_DRIVER_V5 et suivantes : les nouveaux champs ici, à la fin) */
 };
 
 /* sert le pilote : lit la table, enregistre et sert les périphériques ; ne
- * revient pas (version inconnue, sector_size autre que 512 : fin, code 1) */
+ * revient pas (version inconnue, sector_size autre que 512, 2048, 4096 : fin, code 1) */
 NORETURN void blk_serve(struct blk_driver *d);
 
 /* un nom libre « <préfixe>N » (blk.<préfixe>N pas encore enregistré, N de 0 à

@@ -159,3 +159,4 @@
 - [7z](armpi-7z.md) — 28/11 : 7z, ZIP LZMA, Deflate64, BZip2 dans ArchiveKit (37, ar_progress) ; bande de progression et glisser-déposer Archiveur <-> Fichiers ; pc 2026.11.137, archiver 1.0.12, help 1.0.10 ; essai du bureau depuis les paquets publiés
 - [QEMU](armpi-qemu.md) — 28-29/11 : QEMU 10.2.1 dans Korin PC (tools/qemu, docs/QEMU.md) : -display korin, -audiodev korin, slirp, QMP TCP, nvmm ; vu en TCG et en nvmm sous QEMU ; front end src/apps/vmmanager
 - [Hyperviseur](armpi-hyperviseur.md) — 28-29/11 : NVMM de NetBSD dans le noyau PC (module isolé, SYS_HV, option hv), libnvmm, -accel nvmm vérifié sous AMD-V émulé ; VT-x à essayer sur le ZBook
+- [Images disque](armpi-imgmount.md) — 29/11 : FAT12/16 dans fatfs, isofs (ISO 9660, Joliet, Rock Ridge, UDF), app Images disque et commande imgmount (imgblk -t/-s, BLK_STATS), secteurs de 2048 dans blkserv ; bancs hôte et QEMU PC ; pc 2026.11.141, imgmount 1.0.1, disks 1.0.12, armpi 2026.11.46 à publier

@@ -1,7 +1,7 @@
 //
 // disks -- les volumes (l'application Disks d'Onyx sur UIKit) : ceux que vfs a montes (VFS_VOLUMES), chacun avec son
 // etiquette, son systeme de fichiers, sa capacite et sa place libre (FS_INFO de son service, « fs.<volume> »). Ouvrir un
-// volume dans Fichiers, ejecter une cle USB, la remonter. Rien d'autre : ARMPI ne sait pas formater, et aucune operation
+// volume dans Fichiers, ejecter une cle USB (ou le volume d'une image disque, 29/11/2026), la remonter. Rien d'autre : ARMPI ne sait pas formater, et aucune operation
 // de cette application n'ecrit sur un volume. / (le systeme) et /media/sd1 (la partition personnelle) ne s'ejectent pas.
 // `disks /media/usb0` s'ouvre sur ce volume. La liste suit les cles qui vont et viennent : relue quand vfs publie un montage ou
 // un demontage sur le bus (korin.storage.volume.*, docs/BUS.md), sans busd chaque seconde.
@@ -31,7 +31,8 @@ typedef unsigned long u64;
 
 // ---- le dialogue avec vfs et les services de fichiers (src/inc/fs.inc) -----------------------------------------------
 enum { SYS_SVC_OPEN_ = 0x31, SYS_SVC_CALL_ = 0x32 };
-enum { VFS_MOUNT = 20, VFS_UNMOUNT = 21, VFS_VOLUMES = 22, FS_INFO = 19, FS_T_FAT32 = 1, FS_T_EXFAT = 2, FS_T_RAM = 3, FS_T_NET = 4, FS_T_EXT4 = 5 };
+enum { VFS_MOUNT = 20, VFS_UNMOUNT = 21, VFS_VOLUMES = 22, FS_INFO = 19, FS_T_FAT32 = 1, FS_T_EXFAT = 2, FS_T_RAM = 3, FS_T_NET = 4, FS_T_EXT4 = 5,
+       FS_T_FAT16 = 6, FS_T_FAT12 = 7, FS_T_ISO9660 = 8, FS_T_UDF = 9 };
 static inline long sys_call (long n, long a = 0, long b = 0)
 {
 	return armpi_syscall (n, a, b, 0, 0, 0, 0);	// (Pi : svc 0 ; PC : syscall)
@@ -61,6 +62,7 @@ static void up_name (const char *s, char *o, int cap)		// « usb0 » -> « /medi
 }
 static bool starts (const char *s, const char *p) { return !strncmp (s, p, strlen (p)); }
 static bool is_usb (const Volume &v) { return starts (v.source, "blk.usb"); }
+static bool is_img (const Volume &v) { return starts (v.source, "blk.img"); }	// (une image disque : Images disque, imgmount)
 static bool is_sd (const Volume &v) { return starts (v.source, "blk.sd"); }
 static const char *kind_of (const Volume &v)
 {
@@ -90,6 +92,10 @@ static const char *type_text (const Volume &v)
 	case FS_T_RAM: return "RAM";
 	case FS_T_NET: return TR ("Réseau");	// (smbfs, gdrivefs)
 	case FS_T_EXT4: return "ext4";		// (ext4fs : /home sur le ZBook)
+	case FS_T_FAT16: return "FAT16";	// (fatfs : vieux disques, images ; 29/11/2026)
+	case FS_T_FAT12: return "FAT12";	// (fatfs : disquettes)
+	case FS_T_ISO9660: return "ISO 9660";	// (isofs : images de CD et DVD ; 29/11/2026)
+	case FS_T_UDF: return "UDF";		// (isofs : DVD, Blu-ray, images d'installation de Windows)
 	default: return "?";
 	}
 }
@@ -169,7 +175,7 @@ static void show_details ()
 	long s = ui_w_get_value (g_list);
 	bool have = s >= 0 && s < g_n;
 	ui_w_enable (g_bopen, have && !g_v[s].ejected);
-	ui_w_enable (g_beject, have && is_usb (g_v[s]) && !g_v[s].ejected);
+	ui_w_enable (g_beject, have && (is_usb (g_v[s]) || is_img (g_v[s])) && !g_v[s].ejected);
 	ui_w_enable (g_bmount, have && g_v[s].ejected);
 	if (!have)
 	{
@@ -223,7 +229,7 @@ static void on_open ()
 static void on_eject ()
 {
 	long s = ui_w_get_value (g_list);
-	if (s < 0 || s >= g_n || !is_usb (g_v[s])) return;		// (jamais la carte)
+	if (s < 0 || s >= g_n || !(is_usb (g_v[s]) || is_img (g_v[s]))) return;	// (jamais la carte ; une image : imgblk la libère ensuite)
 	Volume &v = g_v[s];
 	static Msg m; memset (&m, 0, sizeof m);
 	m.op = VFS_UNMOUNT;
@@ -231,8 +237,9 @@ static void on_eject ()
 	long r = sys_call (SYS_SVC_CALL_, g_vfs, (long) &m);
 	char n[64], t[160]; up_name (v.name, n, sizeof n);
 	if (r < 0) { snprintf (t, sizeof t, TR ("%s n'a pas pu être éjecté."), n); ui_w_set_text (g_status, (long) t); return; }
-	v.ejected = true; v.chan = 0;
-	snprintf (t, sizeof t, TR ("%s peut être retiré."), n);
+	// (une image : pas de Remonter, imgblk la libère dès qu'aucun de ses volumes n'est monté ; Images disque la remonte)
+	v.ejected = !is_img (v); v.chan = 0;
+	snprintf (t, sizeof t, TR (is_img (v) ? "%s est démonté ; l'image est libérée." : "%s peut être retiré."), n);
 	ui_w_set_text (g_status, (long) t);
 	usleep (200000);					// (le volume part a la fin de son service)
 	refresh (true);

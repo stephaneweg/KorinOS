@@ -11,11 +11,18 @@
 #include <time.h>
 #include <unistd.h>
 
-const char *const vm_os_keys[4] = { "linux", "windows", "other", "korin" };
+const char *const vm_os_keys[VM_OS_N] = { "linux", "windows", "other", "korin", "dos", "win9x" };
 const char *const vm_bus_keys[3] = { "virtio", "sata", "nvme" };
-const char *const vm_nic_keys[4] = { "virtio", "e1000", "rtl8139", "usb-net" };
-const char *const vm_nic_devices[4] = { "virtio-net-pci", "e1000", "rtl8139", "usb-net,bus=xhci.0" };
-const char *const vm_sound_keys[3] = { "none", "hda", "ac97" };
+const char *const vm_nic_keys[VM_NIC_N] = { "virtio", "e1000", "rtl8139", "usb-net", "ne2k_pci", "ne2k_isa", "pcnet" };
+const char *const vm_nic_devices[VM_NIC_N] = { "virtio-net-pci", "e1000", "rtl8139", "usb-net,bus=xhci.0", "ne2k_pci", "ne2k_isa",
+					       "pcnet" };
+const char *const vm_sound_keys[VM_SND_N] = { "none", "hda", "ac97", "sb16" };
+const char *const vm_display_keys[VM_DISP_N] = { "std", "virtio", "cirrus" };
+
+const char *vm_cd_device (const struct vm_config *c)
+{
+	return c->machine == VM_MACH_PC ? "ide1-cd0" : "ide2-cd0";
+}
 
 static void scpy (char *d, const char *s, size_t cap)
 {
@@ -43,8 +50,21 @@ void vm_config_preset (struct vm_config *c, int os)
 	c->tablet = 1;
 	c->accel_hw = 1;
 	c->net = 1;
+	c->machine = VM_MACH_Q35;
+	c->floppy = 0;
 	switch (os)
 	{
+	case VM_OS_DOS:			/* DOS, Windows 3.x : le PC d'alors (i440fx, BIOS, IDE), Sound Blaster 16, NE2000 ISA,
+					   Cirrus Logic, un lecteur de disquette ; pas d'USB */
+		c->machine = VM_MACH_PC; c->uefi = 0; c->memory_mb = 32; c->cpus = 1; c->cores = 1;
+		c->disk_size_gb = 1; c->disk_bus = VM_BUS_SATA; c->nic = VM_NIC_NE2K_ISA; c->sound = VM_SND_SB16;
+		c->display = VM_DISP_CIRRUS; c->tablet = 0; c->floppy = 1;
+		break;
+	case VM_OS_WIN9X:		/* Windows 95 / 98 : i440fx, IDE, Sound Blaster 16, PCnet (le pilote est dans Windows), Cirrus */
+		c->machine = VM_MACH_PC; c->uefi = 0; c->memory_mb = 128; c->cpus = 1; c->cores = 1;
+		c->disk_size_gb = 2; c->disk_bus = VM_BUS_SATA; c->nic = VM_NIC_PCNET; c->sound = VM_SND_SB16;
+		c->display = VM_DISP_CIRRUS; c->tablet = 0; c->floppy = 1;
+		break;
 	case VM_OS_WINDOWS:		/* Windows 10 / 11 : UEFI, 4 Go, SATA et e1000 (sans pilotes virtio) */
 		c->uefi = 1; c->memory_mb = 4096; c->cpus = 1; c->cores = 2;
 		c->disk_size_gb = 64; c->disk_bus = VM_BUS_SATA; c->nic = VM_NIC_E1000; c->sound = 1; c->display = 0;
@@ -92,12 +112,15 @@ void vm_config_clamp (struct vm_config *c, int host_mb, int host_cores)
 	}
 	if (c->disk_size_gb < 0) c->disk_size_gb = 0;
 	if (c->disk_size_gb > 16384) c->disk_size_gb = 16384;
-	if (c->nic < 0 || c->nic > 3) c->nic = 0;
+	if (c->nic < 0 || c->nic >= VM_NIC_N) c->nic = 0;
 	if (c->disk_bus < 0 || c->disk_bus > 2) c->disk_bus = 0;
-	if (c->os < 0 || c->os > 3) c->os = VM_OS_OTHER;
-	if (c->sound < 0 || c->sound > 2) c->sound = 0;
+	if (c->os < 0 || c->os >= VM_OS_N) c->os = VM_OS_OTHER;
+	if (c->sound < 0 || c->sound >= VM_SND_N) c->sound = 0;
+	if (c->display < 0 || c->display >= VM_DISP_N) c->display = 0;
+	c->machine = c->machine == VM_MACH_PC ? VM_MACH_PC : VM_MACH_Q35;
+	c->floppy = c->floppy != 0;
+	c->floppy_ro = c->floppy_ro != 0;
 	c->net = c->net != 0;
-	c->display = c->display != 0;
 	c->tablet = c->tablet != 0;
 	c->uefi = c->uefi != 0;
 	c->accel_hw = c->accel_hw != 0;
@@ -136,7 +159,11 @@ static void set_key (struct vm_config *c, const char *k, const char *v)
 {
 	int n = atoi (v);
 	if (!strcmp (k, "name")) scpy (c->name, v, sizeof c->name);
-	else if (!strcmp (k, "os")) c->os = key_index (vm_os_keys, 4, v, VM_OS_OTHER);
+	else if (!strcmp (k, "os")) c->os = key_index (vm_os_keys, VM_OS_N, v, VM_OS_OTHER);
+	else if (!strcmp (k, "machine")) c->machine = !strcmp (v, "pc") ? VM_MACH_PC : VM_MACH_Q35;
+	else if (!strcmp (k, "floppy")) c->floppy = n != 0;
+	else if (!strcmp (k, "floppy_image")) scpy (c->floppy_image, v, sizeof c->floppy_image);
+	else if (!strcmp (k, "floppy_ro")) c->floppy_ro = n != 0;
 	else if (!strcmp (k, "firmware")) c->uefi = !strcmp (v, "uefi");
 	else if (!strcmp (k, "memory_mb")) c->memory_mb = n;
 	else if (!strcmp (k, "cpus")) c->cpus = n;
@@ -146,9 +173,9 @@ static void set_key (struct vm_config *c, const char *k, const char *v)
 	else if (!strcmp (k, "disk_bus")) c->disk_bus = key_index (vm_bus_keys, 3, v, VM_BUS_VIRTIO);
 	else if (!strcmp (k, "iso")) scpy (c->iso, v, sizeof c->iso);
 	else if (!strcmp (k, "net")) c->net = !strcmp (v, "nat");
-	else if (!strcmp (k, "nic")) c->nic = key_index (vm_nic_keys, 4, v, 0);
-	else if (!strcmp (k, "sound")) c->sound = key_index (vm_sound_keys, 3, v, 0);
-	else if (!strcmp (k, "display")) c->display = !strcmp (v, "virtio");
+	else if (!strcmp (k, "nic")) c->nic = key_index (vm_nic_keys, VM_NIC_N, v, 0);
+	else if (!strcmp (k, "sound")) c->sound = key_index (vm_sound_keys, VM_SND_N, v, 0);
+	else if (!strcmp (k, "display")) c->display = key_index (vm_display_keys, VM_DISP_N, v, 0);
 	else if (!strcmp (k, "tablet")) c->tablet = n != 0;
 	else if (!strcmp (k, "accel")) c->accel_hw = strcmp (v, "tcg") != 0;
 	else if (!strcmp (k, "created")) scpy (c->created, v, sizeof c->created);
@@ -188,13 +215,16 @@ int vm_config_format (const struct vm_config *c, char *out, size_t cap)
 {
 	int n = snprintf (out, cap,
 		"# Machine virtuelle de Korin OS (Machines virtuelles, vmmanager) : une ligne « clé = valeur »\n"
-		"name = %s\n" "os = %s\n" "firmware = %s\n" "memory_mb = %d\n" "cpus = %d\n" "cores = %d\n"
-		"disk = %s\n" "disk_size_gb = %d\n" "disk_bus = %s\n" "iso = %s\n" "net = %s\n" "nic = %s\n"
+		"name = %s\n" "os = %s\n" "machine = %s\n" "firmware = %s\n" "memory_mb = %d\n" "cpus = %d\n" "cores = %d\n"
+		"disk = %s\n" "disk_size_gb = %d\n" "disk_bus = %s\n" "iso = %s\n"
+		"floppy = %d\n" "floppy_image = %s\n" "floppy_ro = %d\n" "net = %s\n" "nic = %s\n"
 		"sound = %s\n" "display = %s\n" "tablet = %d\n" "accel = %s\n" "created = %s\n",
-		c->name, vm_os_keys[c->os >= 0 && c->os < 4 ? c->os : 2], c->uefi ? "uefi" : "bios", c->memory_mb, c->cpus,
-		c->cores, c->disk, c->disk_size_gb, vm_bus_keys[c->disk_bus >= 0 && c->disk_bus < 3 ? c->disk_bus : 0], c->iso, c->net ? "nat" : "none",
-		vm_nic_keys[c->nic >= 0 && c->nic < 4 ? c->nic : 0], vm_sound_keys[c->sound >= 0 && c->sound < 3 ? c->sound : 0],
-		c->display ? "virtio" : "std", c->tablet ? 1 : 0, c->accel_hw ? "hw" : "tcg", c->created);
+		c->name, vm_os_keys[c->os >= 0 && c->os < VM_OS_N ? c->os : 2], c->machine == VM_MACH_PC ? "pc" : "q35",
+		c->uefi ? "uefi" : "bios", c->memory_mb, c->cpus,
+		c->cores, c->disk, c->disk_size_gb, vm_bus_keys[c->disk_bus >= 0 && c->disk_bus < 3 ? c->disk_bus : 0], c->iso,
+		c->floppy, c->floppy_image, c->floppy_ro, c->net ? "nat" : "none",
+		vm_nic_keys[c->nic >= 0 && c->nic < VM_NIC_N ? c->nic : 0], vm_sound_keys[c->sound >= 0 && c->sound < VM_SND_N ? c->sound : 0],
+		vm_display_keys[c->display >= 0 && c->display < VM_DISP_N ? c->display : 0], c->tablet ? 1 : 0, c->accel_hw ? "hw" : "tcg", c->created);
 	if (n < 0 || (size_t) n >= cap)
 		return -1;
 	for (int i = 0; i < c->nextra; i++)
@@ -334,7 +364,10 @@ int vm_build_argv (const struct vm_config *c, const char *dir, const struct vm_l
 	arg (&a, "-name");
 	arg (&a, "%s", esc (c->name[0] ? c->name : "vm", e, sizeof e));
 	arg (&a, "-machine");
-	arg (&a, "q35");
+	if (c->machine == VM_MACH_PC)			/* (i440fx : le haut-parleur du PC aussi, pour les jeux de DOS) */
+		arg (&a, c->sound != VM_SND_NONE ? "pc,pcspk-audiodev=snd0" : "pc");
+	else
+		arg (&a, "q35");
 	/* l'accélération : QEMU essaie les -accel dans l'ordre (nvmm : l'hyperviseur de Korin, vu par QEMU) ;
 	 * sans hyperviseur prêt, TCG tout de suite */
 	if (c->accel_hw && l && l->hv)
@@ -377,14 +410,32 @@ int vm_build_argv (const struct vm_config *c, const char *dir, const struct vm_l
 			arg (&a, "file=%s,if=%s,format=%s", esc (p, e, sizeof e), c->disk_bus == VM_BUS_SATA ? "ide" : "virtio",
 			     vm_disk_format (p));
 	}
-	/* le DVD : toujours un lecteur (ide2-cd0), pour y mettre une image pendant la marche */
+	/* la disquette : le lecteur A (floppy0), même vide, pour en changer pendant la marche ; elle démarre d'abord */
+	if (c->floppy)
+	{
+		arg (&a, "-drive");
+		if (c->floppy_image[0])
+		{
+			vm_resolve (dir, c->floppy_image, p, sizeof p);
+			arg (&a, "if=floppy,index=0,format=raw,file=%s%s", esc (p, e, sizeof e), c->floppy_ro ? ",readonly=on" : "");
+		}
+		else
+			arg (&a, "if=floppy,index=0");
+	}
+	int fboot = c->floppy && c->floppy_image[0];
+	if (fboot && !c->iso[0])
+	{
+		arg (&a, "-boot");
+		arg (&a, "order=ac");
+	}
+	/* le DVD : toujours un lecteur (ide2-cd0 ; ide1-cd0 sur pc), pour y mettre une image pendant la marche */
 	if (c->iso[0])
 	{
 		vm_resolve (dir, c->iso, p, sizeof p);
 		arg (&a, "-cdrom");
 		arg (&a, "%s", p);
 		arg (&a, "-boot");
-		arg (&a, "order=dc");
+		arg (&a, fboot ? "order=adc" : "order=dc");
 	}
 	else if (c->os != VM_OS_KORIN)		/* (Korin ne lit pas de DVD : pas de lecteur) */
 	{
@@ -402,23 +453,30 @@ int vm_build_argv (const struct vm_config *c, const char *dir, const struct vm_l
 		arg (&a, "-netdev");
 		arg (&a, "user,id=n0");
 		arg (&a, "-device");
-		arg (&a, "%s,netdev=n0", vm_nic_devices[c->nic >= 0 && c->nic < 4 ? c->nic : 0]);
+		arg (&a, "%s,netdev=n0", vm_nic_devices[c->nic >= 0 && c->nic < VM_NIC_N ? c->nic : 0]);
 	}
 	else
 	{
 		arg (&a, "-nic");
 		arg (&a, "none");
 	}
-	if (c->sound == 1 || c->sound == 2)
+	if (c->sound != VM_SND_NONE)
 	{
 		arg (&a, "-audiodev");
 		arg (&a, "%s,id=snd0", l && l->audiodev ? l->audiodev : "korin");
-		if (c->sound == 1)
+		if (c->sound == VM_SND_HDA)
 		{
 			arg (&a, "-device");
 			arg (&a, "intel-hda");
 			arg (&a, "-device");
 			arg (&a, "hda-duplex,audiodev=snd0");
+		}
+		else if (c->sound == VM_SND_SB16)		/* (Sound Blaster 16 et son OPL2, l'AdLib : DOS, Windows 3.x / 9x) */
+		{
+			arg (&a, "-device");
+			arg (&a, "sb16,audiodev=snd0");
+			arg (&a, "-device");
+			arg (&a, "adlib,audiodev=snd0");
 		}
 		else
 		{
@@ -426,7 +484,7 @@ int vm_build_argv (const struct vm_config *c, const char *dir, const struct vm_l
 			arg (&a, "AC97,audiodev=snd0");
 		}
 	}
-	if (c->display)
+	if (c->display == VM_DISP_VIRTIO)
 	{
 		arg (&a, "-vga");
 		arg (&a, "none");
@@ -436,10 +494,10 @@ int vm_build_argv (const struct vm_config *c, const char *dir, const struct vm_l
 	else
 	{
 		arg (&a, "-vga");
-		arg (&a, "std");
+		arg (&a, c->display == VM_DISP_CIRRUS ? "cirrus" : "std");
 	}
 	arg (&a, "-display");
-	arg (&a, "%s", l && l->display ? l->display : "korin");
+	arg (&a, "%s", l && l->display ? l->display : "korin,show=off");	/* (sans fenêtre : Se connecter la montre, SIGUSR2) */
 	if (c->tablet)
 	{
 		arg (&a, "-device");
@@ -533,7 +591,7 @@ int main (void)
 	CHECK (has_seq (argv, n, "-cdrom", "/home/Téléchargements/debian, netinst.iso") && has_seq (argv, n, "-boot", "order=dc"));
 	CHECK (has_seq (argv, n, "-netdev", "user,id=n0") && has_seq (argv, n, "-device", "virtio-net-pci,netdev=n0"));
 	CHECK (has_seq (argv, n, "-audiodev", "korin,id=snd0") && has_seq (argv, n, "-device", "hda-duplex,audiodev=snd0"));
-	CHECK (has_seq (argv, n, "-device", "virtio-vga") && has_seq (argv, n, "-display", "korin"));
+	CHECK (has_seq (argv, n, "-device", "virtio-vga") && has_seq (argv, n, "-display", "korin,show=off"));
 	CHECK (has_seq (argv, n, "-device", "qemu-xhci,id=xhci") && has_seq (argv, n, "-device", "usb-tablet,bus=xhci.0"));
 	CHECK (has_seq (argv, n, "-qmp", "tcp:127.0.0.1:47003,server=on,wait=off"));
 	CHECK (!has_seq (argv, n, "if=pflash,format=raw,readonly=on,file=" VM_QEMU_SHARE "/" VM_UEFI_CODE, 0));
@@ -582,6 +640,30 @@ int main (void)
 	l.hv = 1;
 	n = vm_build_argv (&d, "/home/VMs/Korin", &l, buf, sizeof buf, argv, 96);
 	CHECK (!has_seq (argv, n, "-cpu", 0) && has_seq (argv, n, "-accel", "nvmm"));
+
+	/* DOS / Windows 3.x : pc, BIOS, IDE, disquette de démarrage (protégée), SB16 + AdLib, NE2000 ISA, Cirrus */
+	vm_config_init (&c, "WfW 3.11", VM_OS_DOS);
+	strcpy (c.disk, "disk.qcow2");
+	strcpy (c.floppy_image, "/home/disquettes/disk1.img");
+	c.floppy_ro = 1;
+	CHECK (vm_config_save (&c, ini) == 0 && vm_config_load (&d, ini) == 0);
+	CHECK (d.os == VM_OS_DOS && d.machine == VM_MACH_PC && d.floppy && d.floppy_ro && !strcmp (d.floppy_image, c.floppy_image));
+	CHECK (d.sound == VM_SND_SB16 && d.nic == VM_NIC_NE2K_ISA && d.display == VM_DISP_CIRRUS && !d.tablet && !d.uefi);
+	unlink (ini);
+	n = vm_build_argv (&d, "/home/VMs/WfW", &l, buf, sizeof buf, argv, 96);
+	vm_argv_text (argv, text, sizeof text);
+	printf ("dos : %s\n", text);
+	CHECK (has_seq (argv, n, "-machine", "pc,pcspk-audiodev=snd0") && has_seq (argv, n, "-m", "32"));
+	CHECK (has_seq (argv, n, "-drive", "if=floppy,index=0,format=raw,file=/home/disquettes/disk1.img,readonly=on"));
+	CHECK (has_seq (argv, n, "-boot", "order=ac") && has_seq (argv, n, "-drive", "file=/home/VMs/WfW/disk.qcow2,if=ide,format=qcow2"));
+	CHECK (has_seq (argv, n, "-device", "sb16,audiodev=snd0") && has_seq (argv, n, "-device", "adlib,audiodev=snd0"));
+	CHECK (has_seq (argv, n, "-device", "ne2k_isa,netdev=n0") && has_seq (argv, n, "-vga", "cirrus"));
+	CHECK (!has_seq (argv, n, "-device", "qemu-xhci,id=xhci") && !strcmp (vm_cd_device (&d), "ide1-cd0"));
+	d.floppy_image[0] = 0;				/* (lecteur vide) */
+	n = vm_build_argv (&d, "/home/VMs/WfW", &l, buf, sizeof buf, argv, 96);
+	CHECK (has_seq (argv, n, "-drive", "if=floppy,index=0") && !has_seq (argv, n, "-boot", 0));
+	vm_config_init (&c, "Win98", VM_OS_WIN9X);
+	CHECK (c.machine == VM_MACH_PC && c.nic == VM_NIC_PCNET && c.memory_mb == 128 && c.floppy);
 
 	/* bornes, noms, chemins */
 	c.memory_mb = 999999; c.cpus = 8; c.cores = 8;

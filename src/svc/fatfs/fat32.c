@@ -1,8 +1,22 @@
-/* fat32.c : système de fichiers FAT32 (lecture, écriture, noms longs),
- * traduction de fat32.asm (réimplémentation d'après la spécification Microsoft
- * FAT, fatgen103). Noms : UTF-8 côté OS <-> UTF-16 (LFN) sur disque ;
+/* fat32.c : systèmes de fichiers FAT12, FAT16 et FAT32 (lecture, écriture, noms
+ * longs), traduction de fat32.asm (réimplémentation d'après la spécification
+ * Microsoft FAT, fatgen103) ; FAT12 et FAT16 depuis le 29/11/2026 (disquettes,
+ * vieux disques). Noms : UTF-8 côté OS <-> UTF-16 (LFN) sur disque ;
  * comparaison insensible à la casse pour l'ASCII ; les entrées 8.3 sont
- * générées en NOM~n.EXT. Les secteurs passent par bc_get / bc_write (fatfs.c). */
+ * générées en NOM~n.EXT. Les secteurs passent par bc_get / bc_write (fatfs.c).
+ *  * Le type se décide comme Linux (fs/fat) : FAT32 si le BPB n'a pas de taille
+ *    de FAT sur 16 bits (BPB_FATSz16 = 0), sinon FAT12 sous 4085 clusters, FAT16
+ *    au-delà ; un petit FAT32 (moins de 65525 clusters, celui de tools/mkdisk.py)
+ *    reste un FAT32.
+ *  * FAT12 : une entrée sur 12 bits, deux entrées dans trois octets (le rang
+ *    impair dans les 12 bits hauts), à cheval sur deux secteurs une fois sur
+ *    trois ; FAT16 : 16 bits. Les valeurs lues sont ramenées à celles de FAT32
+ *    (fin de chaîne >= FAT_EOC, cluster abîmé 0x0FFFFFF7), le reste du code ne
+ *    voit pas la différence.
+ *  * FAT12/16 : la racine est une zone fixe (BPB_RootEntCnt entrées) entre les
+ *    FAT et les données, sans cluster : FAT_ROOT_FIXED ; pleine, elle ne grandit
+ *    pas (E_NOSPC). Pas de FSInfo : les clusters libres sont comptés au montage,
+ *    puis tenus à jour. */
 #include "fatfs.h"
 
 static u16 rd16(const u8 *p) { return (u16)(p[0] | p[1] << 8); }
@@ -14,35 +28,80 @@ static void wr32(u8 *p, u32 v) { p[0] = (u8)v; p[1] = (u8)(v >> 8); p[2] = (u8)(
 
 static void fat_fsinfo_load(struct vol *v);
 static void fat_agrandir(struct vol *v);
+static void fat_count_free(struct vol *v);
 
 long fat_mount(struct vol *v, u64 first)
 {
 	v->pstart = first;
 	u8 *b = bc_get(first);
-	if (!b || rd16(b + 510) != 0xAA55)
+	if (!b)
+		return 0;
+	/* 55 AA, ou (vieilles disquettes) un saut x86 en tête : le BPB est ensuite vérifié champ par champ */
+	if (rd16(b + 510) != 0xAA55 && b[0] != 0xEB && b[0] != 0xE9)
 		return 0;
 	if ((b[11] | b[12] << 8) != 512) /* octets par secteur */
 		return 0;
 	u32 spc = b[13];
-	if (!spc)
+	if (!spc || (spc & (spc - 1))) /* secteurs par cluster : une puissance de 2 */
 		return 0;
+	u64 rsvd = rd16(b + 14); /* secteurs réservés */
+	u64 nfats = b[16];
+	u64 rootents = rd16(b + 17);
+	u64 total = rd16(b + 19);
+	if (!total)
+		total = rd32(b + 32);
+	u64 fatsz = rd16(b + 22);
+	u64 bits = 0;
+	if (!fatsz) { /* FAT32 : la taille de la FAT sur 32 bits, pas de racine fixe */
+		fatsz = rd32(b + 36);
+		bits = 32;
+		rootents = 0;
+	}
+	if (!rsvd || !nfats || nfats > 4 || !fatsz || !total)
+		return 0;
+	u64 rootsecs = (rootents * 32 + 511) / 512;
+	u64 data = rsvd + nfats * fatsz + rootsecs; /* relatif à la partition */
+	if (total <= data)
+		return 0;
+	u64 nclust = (total - data) / spc;
+	if (!nclust)
+		return 0;
+	if (!bits) {
+		if (!rootents)
+			return 0;
+		bits = nclust < 4085 ? 12 : 16;
+		if (nclust > 65524) /* (un FAT16 ne compte pas plus loin) */
+			return 0;
+		u64 described = fatsz * 512 * 8 / bits; /* entrées que la FAT tient (clusters 0 et 1 compris) */
+		if (described < 3)
+			return 0;
+		if (nclust > described - 2) /* (une FAT trop courte : seuls les clusters qu'elle décrit servent) */
+			nclust = described - 2;
+	}
 	v->spc = spc;
 	v->cshift = 31 - __builtin_clz(spc) + 9;
-	u64 fat = first + rd16(b + 14); /* secteurs réservés */
-	v->fat = fat;
-	v->nfats = b[16];
-	u64 fatsz = rd32(b + 36);
-	if (!fatsz) /* 0 : FAT12/16, non géré */
-		return 0;
+	v->fat = first + rsvd;
+	v->nfats = nfats;
 	v->fatsz = fatsz;
-	v->data = v->nfats * fatsz + fat;
-	v->root = rd32(b + 44);
-	u64 total = rd32(b + 32);
-	v->nclust = (total - (v->data - first)) / v->spc;
+	v->fatbits = bits;
+	v->rootsec = first + rsvd + nfats * fatsz;
+	v->rootents = rootents;
+	v->data = first + data;
+	v->root = bits == 32 ? rd32(b + 44) : FAT_ROOT_FIXED;
+	v->nclust = nclust;
 	v->hint = 2;
-	fat_fsinfo_load(v);
+	if (bits == 32) {
+		fat_fsinfo_load(v);
+	} else {
+		v->free = -1;
+		v->fsinfo = 0;
+		v->fsi_dirty = 0;
+	}
 	v->type = 1;
-	fat_agrandir(v);
+	if (bits == 32)
+		fat_agrandir(v);
+	else
+		fat_count_free(v);
 	return 1;
 }
 
@@ -150,23 +209,117 @@ static u64 clus_lba(struct vol *v, u64 cluster)
 	return s;
 }
 
+/* FAT12 : l'entrée du cluster c, lue octet par octet (à cheval sur deux secteurs une fois sur trois ;
+ * le premier octet est gardé avant de lire le second secteur : un lecteur relâche le verrou pendant la
+ * lecture, sa place du cache peut changer) -> 12 bits, (u32)-1 si erreur */
+static u32 fat12_get(u64 c, u64 fatbase)
+{
+	u64 off = c + (c >> 1);
+	u8 *b = bc_get(fatbase + (off >> 9));
+	if (!b)
+		return (u32)-1;
+	u32 lo = b[off & 511], hi;
+	if ((off & 511) == 511) {
+		b = bc_get(fatbase + (off >> 9) + 1);
+		if (!b)
+			return (u32)-1;
+		hi = b[0];
+	} else
+		hi = b[(off & 511) + 1];
+	u32 w = lo | hi << 8;
+	return c & 1 ? w >> 4 : w & 0xFFF;
+}
+
+static void fat12_put(u64 c, u32 val, u64 fatbase)
+{
+	u64 off = c + (c >> 1);
+	u64 sec = fatbase + (off >> 9);
+	val &= 0xFFF;
+	u8 *b = bc_get(sec);
+	if (!b)
+		return;
+	u64 i = off & 511;
+	if (c & 1)
+		b[i] = (u8)((b[i] & 0x0F) | (val << 4));
+	else
+		b[i] = (u8)val;
+	bc_write(sec);
+	if (i == 511) {
+		sec++;
+		b = bc_get(sec);
+		if (!b)
+			return;
+		i = 0;
+	} else
+		i++;
+	if (c & 1)
+		b[i] = (u8)(val >> 4);
+	else
+		b[i] = (u8)((b[i] & 0xF0) | (val >> 8));
+	bc_write(sec);
+}
+
+/* l'entrée du cluster c, ramenée aux valeurs de FAT32 (fin de chaîne >= FAT_EOC, abîmé 0x0FFFFFF7) ;
+ * *ok = 0 si le secteur n'a pas pu être lu */
+static u32 fat_get(struct vol *v, u64 c, int *ok)
+{
+	*ok = 1;
+	if (v->fatbits == 12) {
+		u32 n = fat12_get(c, v->fat);
+		if (n == (u32)-1) {
+			*ok = 0;
+			return 0;
+		}
+		return n >= 0xFF7 ? n + 0x0FFFF000u : n;
+	}
+	if (v->fatbits == 16) {
+		u8 *b = bc_get(v->fat + (c >> 8)); /* 256 entrées par secteur */
+		if (!b) {
+			*ok = 0;
+			return 0;
+		}
+		u32 n = rd16(b + (c & 255) * 2);
+		return n >= 0xFFF7 ? n + 0x0FFF0000u : n;
+	}
+	u8 *b = bc_get(v->fat + (c >> 7)); /* FAT32 (et exFAT) : 128 entrées par secteur */
+	if (!b) {
+		*ok = 0;
+		return 0;
+	}
+	return rd32(b + (c & 127) * 4) & FAT_MASK;
+}
+
 /* -> cluster suivant (>= FAT_EOC : fin, 0 : erreur) */
 u64 fat_next(struct vol *v, u64 cluster)
 {
-	u8 *b = bc_get(v->fat + (cluster >> 7)); /* 128 entrées par secteur */
-	if (!b)
+	int ok;
+	u32 n = fat_get(v, cluster, &ok);
+	if (!ok)
 		return 0;
-	u32 n = rd32(b + (cluster & 127) * 4) & FAT_MASK;
 	if (n < FAT_EOC && n >= v->nclust + 2)
 		return FAT_EOC; /* hors du volume (disque abîmé ou piégé) : fin, comme un libre */
 	return n >= 2 ? n : FAT_EOC; /* libre/réservé dans une chaîne : fin */
 }
 
-/* écrit dans toutes les FAT */
+/* écrit dans toutes les FAT (val : un cluster, ou FAT_MASK pour la fin de chaîne, 0 libre) */
 static void fat_set(struct vol *v, u64 cluster, u32 val)
 {
 	for (u64 i = 0; i < v->nfats; i++) {
-		u64 sec = v->fat + v->fatsz * i + (cluster >> 7);
+		u64 base = v->fat + v->fatsz * i;
+		if (v->fatbits == 12) {
+			fat12_put(cluster, val, base);
+			continue;
+		}
+		if (v->fatbits == 16) {
+			u64 sec = base + (cluster >> 8);
+			u8 *b = bc_get(sec);
+			if (!b)
+				return;
+			wr16(b + (cluster & 255) * 2, val & 0xFFFF);
+			bc_write(sec);
+			continue;
+		}
+		u64 sec = base + (cluster >> 7);
 		u8 *b = bc_get(sec);
 		if (!b)
 			return;
@@ -174,6 +327,20 @@ static void fat_set(struct vol *v, u64 cluster, u32 val)
 		wr32(e, (rd32(e) & 0xF0000000u) | val); /* les 4 bits hauts sont réservés */
 		bc_write(sec);
 	}
+}
+
+/* FAT12/16 (pas de FSInfo) : les clusters libres, comptés une fois au montage */
+static void fat_count_free(struct vol *v)
+{
+	i64 n = 0;
+	for (u64 c = 2; c < v->nclust + 2; c++) {
+		int ok;
+		u32 e = fat_get(v, c, &ok);
+		if (!ok)
+			return; /* (illisible : reste inconnu, -1) */
+		n += !e;
+	}
+	v->free = n;
 }
 
 /* prev = cluster précédent (0 : début de chaîne), whole = 1 : pas de zéros (le
@@ -188,10 +355,11 @@ u64 fat_alloc_x(struct vol *v, u64 prev, long whole)
 		tries--;
 		if (c >= end)
 			c = 2;
-		u8 *b = bc_get(v->fat + (c >> 7));
-		if (!b)
+		int ok;
+		u32 e = fat_get(v, c, &ok);
+		if (!ok)
 			return 0;
-		if (!(rd32(b + (c & 127) * 4) & FAT_MASK))
+		if (!e)
 			break;
 	}
 	fat_set(v, c, FAT_MASK); /* fin de chaîne */
@@ -246,6 +414,17 @@ static u8 *dir_next(struct it *it, u64 *sector)
 {
 	struct vol *v = it->vol;
 	u64 idx = it->index;
+	if (it->start == FAT_ROOT_FIXED && v->rootents) { /* FAT12/16 : la racine, une zone fixe */
+		if (idx >= v->rootents)
+			return 0;
+		u64 sec = v->rootsec + (idx >> 4);
+		u8 *b = bc_get(sec);
+		if (!b)
+			return 0;
+		*sector = sec;
+		it->index = idx + 1;
+		return b + (idx & 15) * 32;
+	}
 	u64 mask = ((u64)1 << (v->cshift - 5)) - 1; /* entrées par cluster - 1 */
 	if ((idx & mask) == 0 && idx) { /* changement de cluster */
 		if ((idx >> (v->cshift - 5)) > v->nclust)
@@ -503,6 +682,16 @@ long fat_lookup(struct vol *v, const char *p, struct de *de)
  * initialisé et pouvait écrire dans la FAT : utime de la racine) */
 u8 *dir_entry_at(struct vol *v, u64 dir, u64 index, u64 *sector)
 {
+	if (dir == FAT_ROOT_FIXED && v->rootents) { /* FAT12/16 : la racine fixe */
+		if (index >= v->rootents)
+			return 0;
+		u64 sec = v->rootsec + (index >> 4);
+		u8 *b = bc_get(sec);
+		if (!b)
+			return 0;
+		*sector = sec;
+		return b + (index & 15) * 32;
+	}
 	if (dir < 2)
 		return 0;
 	u64 c = dir;
@@ -563,6 +752,30 @@ static u8 sfn_char(u8 c)
 	return 0;
 }
 
+/* (sans bibliothèque) c est-il dans s ? */
+static int strchr_(const char *s, u8 c)
+{
+	for (; *s; s++)
+		if ((u8)*s == c)
+			return 1;
+	return 0;
+}
+
+/* le nom court out (11 octets) est-il déjà dans le répertoire ? */
+static int sfn_taken(struct vol *v, u64 dir, const u8 *out)
+{
+	struct it it;
+	dir_open(&it, v, dir);
+	u64 sec;
+	for (;;) {
+		u8 *e = dir_next(&it, &sec);
+		if (!e || !e[0])
+			return 0;
+		if (e[11] != ATTR_LFN && !memcmp(e, out, 11))
+			return 1;
+	}
+}
+
 /* fabrique « BASE~n  EXT » absent du répertoire -> 1 si ok */
 static long fat_make_sfn(struct vol *v, u64 dir, const char *name, u8 *out)
 {
@@ -610,23 +823,47 @@ static long fat_make_sfn(struct vol *v, u64 dir, const char *name, u8 *out)
 		u64 x = num;
 		for (u64 k = pos + nd; nd; nd--, k--, x /= 10)
 			out[k] = (u8)('0' + x % 10);
-		struct it it; /* collision ? */
-		dir_open(&it, v, dir);
-		u64 sec;
-		int taken = 0;
-		for (;;) {
-			u8 *e = dir_next(&it, &sec);
-			if (!e || !e[0])
-				break;
-			if (!memcmp(e, out, 11)) {
-				taken = 1;
-				break;
-			}
-		}
-		if (!taken)
+		if (!sfn_taken(v, dir, out)) /* collision ? */
 			return 1;
 	}
 	return 0;
+}
+
+/* un nom qui s'écrit tel quel en 8.3 (29/11/2026 : ce que DOS et les vieux disques lisent ; avant, tout nom recevait
+ * une entrée LFN et un nom court NOM~1) : 1 à 8 caractères, puis au plus un « . » et 1 à 3 caractères, permis par
+ * fatgen103 (lettres, chiffres, $ % ' - _ @ ~ ` ! ( ) { } ^ # &), les lettres de la base toutes de la même casse, celles
+ * de l'extension aussi : minuscules, les drapeaux de l'octet 12 (0x08 base, 0x10 extension, comme Windows NT)
+ * -> 1, out (11 octets) et *lc */
+static int sfn_exact(const char *name, u8 *out, u8 *lc)
+{
+	memset(out, ' ', 11);
+	*lc = 0;
+	int part = 0, n = 0, up[2] = {0, 0}, low[2] = {0, 0};
+	for (const char *p = name; *p; p++) {
+		u8 c = (u8)*p;
+		if (c == '.') {
+			if (part || !n)
+				return 0; /* (deux points, ou un nom qui commence par un point) */
+			part = 1;
+			n = 0;
+			continue;
+		}
+		if (n >= (part ? 3 : 8))
+			return 0;
+		if (c >= 'a' && c <= 'z') {
+			low[part] = 1;
+			c -= 32;
+		} else if (c >= 'A' && c <= 'Z') {
+			up[part] = 1;
+		} else if (!((c >= '0' && c <= '9') || (c && strchr_("$%'-_@~`!(){}^#&", c)))) {
+			return 0;
+		}
+		out[(part ? 8 : 0) + n++] = c;
+	}
+	if (!n || (up[0] && low[0]) || (up[1] && low[1]))
+		return 0; /* (un « . » final, ou une casse mêlée : un nom long garde la casse) */
+	*lc = (u8)((low[0] ? 0x08 : 0) | (low[1] ? 0x10 : 0));
+	return 1;
 }
 
 /* -> index de la première entrée d'une suite libre de want entrées (le
@@ -640,6 +877,8 @@ static long dir_find_free(struct vol *v, u64 dir, u64 want)
 		u64 idx = it.index;
 		u8 *e = dir_next(&it, &sec);
 		if (!e) { /* fin de chaîne : un cluster (vide) de plus */
+			if (dir == FAT_ROOT_FIXED && v->rootents)
+				return -1; /* FAT12/16 : la racine pleine ne grandit pas */
 			if (!fat_alloc(v, it.cluster))
 				return -1;
 			if (!run) /* (sinon la suite continue dans le nouveau cluster) */
@@ -683,7 +922,10 @@ long fat_create(struct vol *v, u64 parent, const char *name, u64 attr, struct de
 	n16[units] = 0; /* fin du nom : 0 puis 0xFFFF */
 	for (u64 i = units + 1; i < nlfn * 13; i++)
 		n16[i] = 0xFFFF;
-	if (!fat_make_sfn(v, parent, de->name, sfn)) /* nom 8.3 unique */
+	u8 lc = 0;
+	if (sfn_exact(de->name, sfn, &lc) && !sfn_taken(v, parent, sfn))
+		nlfn = 0; /* un nom 8.3 : son entrée seule, sans LFN (DOS le lit tel quel) */
+	else if (!fat_make_sfn(v, parent, de->name, sfn)) /* nom 8.3 unique */
 		return 0;
 	long first = dir_find_free(v, parent, nlfn + 1);
 	if (first < 0)
@@ -713,6 +955,7 @@ long fat_create(struct vol *v, u64 parent, const char *name, u64 attr, struct de
 	memset(e, 0, 32);
 	memcpy(e, sfn, 11);
 	e[11] = (u8)attr;
+	e[12] = lc; /* (nom 8.3 en minuscules : sa base, son extension) */
 	u32 t = (u32)dos_maintenant(); /* création, accès, dernière écriture */
 	wr16(e + 14, t);
 	wr16(e + 22, t);
@@ -749,6 +992,13 @@ long fat_create(struct vol *v, u64 parent, const char *name, u64 attr, struct de
 	u64 pp = parent == v->root ? 0 : parent; /* « .. » -> parent (0 si racine) */
 	wr16(b + 32 + 20, (u32)(pp >> 16));
 	wr16(b + 32 + 26, (u32)pp);
+	for (int k = 0; k < 64; k += 32) { /* leurs dates : celles du répertoire (avant : 0, « 1980-00-00 ») */
+		wr16(b + k + 14, t);
+		wr16(b + k + 16, t >> 16);
+		wr16(b + k + 18, t >> 16);
+		wr16(b + k + 22, t);
+		wr16(b + k + 24, t >> 16);
+	}
 	bc_write(s0);
 	return 1;
 }

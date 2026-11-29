@@ -93,7 +93,7 @@ fi
 [ "$STEP" = configure ] && exit 0
 
 PATH=$TOOL/bin:$PATH ninja -C "$B" -j"$JOBS" qemu-system-x86_64 qemu-img >"$OUT/build.log" 2>&1 ||
-	{ grep -B3 -A15 "error:\|undefined reference" "$OUT/build.log" | head -120; exit 1; }
+	{ grep -B3 -A15 "error:\|undefined reference" "$OUT/build.log" | head -120; grep -v "^\[" "$OUT/build.log" | tail -5 | cut -c1-300; exit 1; }
 rm -rf "$I"
 mkdir -p "$I/bin"
 cp "$B/qemu-system-x86_64" "$B/qemu-img" "$I/bin/"

@@ -1592,9 +1592,9 @@ static void add_vol (const char *low, const char *src)
 	for (i = 0; i < 23 && src[i]; i++)
 		v->src[i] = src[i];
 	v->src[i] = 0;
-	/* amovible : « blk.usb... », ou un volume du réseau (smbfs : « //hôte/partage », « smb:nom » ; gdrivefs :
-	 * « gdrive:nom ») */
-	v->rem = str_pre (v->src, "blk.usb") || is_net_src (v->src);
+	/* amovible : « blk.usb... », une image disque (« blk.img... », Images disque : 29/11/2026), ou un volume du
+	 * réseau (smbfs : « //hôte/partage », « smb:nom » ; gdrivefs : « gdrive:nom ») */
+	v->rem = str_pre (v->src, "blk.usb") || str_pre (v->src, "blk.img") || is_net_src (v->src);
 }
 
 /* vraw -> vols : « / » d'abord (toujours present), puis les autres */
@@ -2958,6 +2958,33 @@ static void open_sel (void)
 		set_err (r);
 	else
 		set_msg ("Programme lancé");
+}
+
+/* une image disque, d'après son nom : disquettes (.img .ima .vfd .flp), disques (.dsk .vhd .hdd .raw), .iso, .udf */
+static int is_disk_image (const char *name)
+{
+	static const char *const ext[] = { ".img", ".ima", ".vfd", ".flp", ".dsk", ".vhd", ".hdd", ".raw", ".iso", ".udf", 0 };
+	for (int i = 0; ext[i]; i++)
+		if (str_ends (name, ext[i]))
+			return 1;
+	return 0;
+}
+
+/* « Monter l'image » : Images disque (src/apps/imgmount) l'ouvre et monte ses volumes ; ils apparaissent dans le
+ * panneau, éjectables, comme une clé */
+static void mount_image_sel (void)
+{
+	if (cursel < 0 || ent_ptr (cursel)->kind != K_FILE)
+		return;
+	make_full (cursel);
+	char prog[] = "/apps/imgmount.app/main";
+	char *argv[] = { prog, fullpath, 0 };
+	pid_t pid;
+	int x = posix_spawn (&pid, prog, 0, 0, argv, environ);
+	if (x)
+		set_err (kerr (x));
+	else
+		set_msg ("Images disque monte l'image");
 }
 
 /* « Ouvrir avec » : l'application choisie dans le dialogue de UIKit */
@@ -4366,11 +4393,11 @@ static void place_pin (const char *dir, int pin)
 static void ctx_menu (long x, long y)
 {
 	enum { A_OPEN, A_WITH, A_CUT, A_COPY, A_RENAME, A_DELETE, A_PASTE, A_NEWDIR, A_COPYTO, A_MOVETO, A_PIN, A_LOCATE,
-		A_FORGET };
+		A_FORGET, A_MOUNTIMG };
 	static const char *const lab[] = { "Ouvrir", "Ouvrir avec…", "Couper", "Copier", "Renommer…", "Supprimer",
 		"Coller", "Nouveau dossier", "Copier vers « %s »", "Déplacer vers « %s »", "Épingler aux accès rapides",
-		"Ouvrir l'emplacement", "Retirer des récents" };
-	int act[14], n = 0;
+		"Ouvrir l'emplacement", "Retirer des récents", "Monter l'image" };
+	int act[15], n = 0;
 	if (is_recent ())
 	{					/* Recents : ouvrir, copier, son dossier, retirer de la liste */
 		if (cursel < 0 || !nsel)
@@ -4393,6 +4420,8 @@ static void ctx_menu (long x, long y)
 		act[n++] = A_OPEN;
 		if (nsel == 1 && ent_ptr (cursel)->kind == K_FILE)
 			act[n++] = A_WITH;
+		if (nsel == 1 && ent_ptr (cursel)->kind == K_FILE && is_disk_image (ent_ptr (cursel)->name))
+			act[n++] = A_MOUNTIMG;	/* (une image disque : Images disque la monte, 29/11/2026) */
 		act[n++] = A_CUT;
 		act[n++] = A_COPY;
 		if (dual)
@@ -4446,6 +4475,7 @@ static void ctx_menu (long x, long y)
 		break;
 	}
 	case A_FORGET: recent_forget (); break;
+	case A_MOUNTIMG: mount_image_sel (); break;
 	}
 }
 
