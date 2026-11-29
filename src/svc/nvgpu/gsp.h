@@ -50,7 +50,10 @@
 #define NV_SEC2_RESUME_DONE 0x1180f8 /* bit 26 : SEC2 a fini (séquenceur, CORE_RESUME) */
 
 /* nvrm/rpcfn.h et msgfn.h (r535) : les numéros des fonctions et des événements */
+#define NV_VGPU_MSG_FUNCTION_FREE 10
 #define NV_VGPU_MSG_FUNCTION_UNLOADING_GUEST_DRIVER 47
+#define NV_VGPU_MSG_FUNCTION_GSP_RM_CONTROL 76
+#define NV_VGPU_MSG_FUNCTION_GSP_RM_ALLOC 103
 #define NV_VGPU_MSG_FUNCTION_GET_GSP_STATIC_INFO 65
 #define NV_VGPU_MSG_FUNCTION_CONTINUATION_RECORD 71
 #define NV_VGPU_MSG_FUNCTION_GSP_SET_SYSTEM_INFO 72
@@ -59,6 +62,8 @@
 #define NV_VGPU_MSG_EVENT_GSP_INIT_DONE 0x1001
 #define NV_VGPU_MSG_EVENT_GSP_RUN_CPU_SEQUENCER 0x1002
 #define NV_VGPU_MSG_EVENT_POST_EVENT 0x1003
+#define NV_VGPU_MSG_EVENT_RC_TRIGGERED 0x1004
+#define NV_VGPU_MSG_EVENT_MMU_FAULT_QUEUED 0x1005
 #define NV_VGPU_MSG_EVENT_OS_ERROR_LOG 0x1006
 #define NV_VGPU_MSG_EVENT_UCODE_LIBOS_PRINT 0x100c
 #define NV_VGPU_MSG_EVENT_NUM_EVENTS 0x101f
@@ -332,6 +337,27 @@ typedef struct rpc_os_error_log_v17_00 {
 	NvU32 chid;
 	char errString[0x100];
 } rpc_os_error_log_v17_00;
+
+/* les événements de la file de messages que « copy » peut recevoir (nvrm/fifo.h, nvrm/event.h) */
+typedef struct rpc_rc_triggered_v17_02 {
+	NvU32 nv2080EngineType;
+	NvU32 chid;
+	NvU32 exceptType;
+	NvU32 scope;
+	NvU16 partitionAttributionId;
+} rpc_rc_triggered_v17_02;
+
+typedef struct rpc_post_event_v17_00 {
+	NvHandle hClient;
+	NvHandle hEvent;
+	NvU32 notifyIndex;
+	NvU32 data;
+	NvU16 info16;
+	NvU32 status;
+	NvU32 eventDataSize;
+	NvBool bNotifyList;
+	NvU8 eventData[];
+} rpc_post_event_v17_00;
 
 typedef struct rpc_run_cpu_sequencer_v17_00 {
 	NvU32 bufferSizeDWord;
@@ -645,6 +671,11 @@ NVRM_ASSERT(sizeof(PACKED_REGISTRY_TABLE) == 8);
 NVRM_ASSERT(sizeof(rpc_unloading_guest_driver_v1F_07) == 8);
 NVRM_ASSERT(offsetof(rpc_unloading_guest_driver_v1F_07, newLevel) == 4);
 NVRM_ASSERT(sizeof(rpc_os_error_log_v17_00) == 268);
+NVRM_ASSERT(sizeof(rpc_rc_triggered_v17_02) == 20);
+NVRM_ASSERT(offsetof(rpc_rc_triggered_v17_02, partitionAttributionId) == 16);
+NVRM_ASSERT(sizeof(rpc_post_event_v17_00) == 32);
+NVRM_ASSERT(offsetof(rpc_post_event_v17_00, status) == 20);
+NVRM_ASSERT(offsetof(rpc_post_event_v17_00, eventData) == 29);
 NVRM_ASSERT(sizeof(rpc_run_cpu_sequencer_v17_00) == 40);
 NVRM_ASSERT(offsetof(rpc_run_cpu_sequencer_v17_00, commandBuffer) == 40);
 NVRM_ASSERT(sizeof(GSP_SEQUENCER_BUFFER_CMD) == 24);
@@ -1336,6 +1367,9 @@ static const char *fn_name(u32 fn)
 	if (fn >= NV_VGPU_MSG_EVENT_FIRST_EVENT && fn < NV_VGPU_MSG_EVENT_NUM_EVENTS)
 		return ev_names[fn - NV_VGPU_MSG_EVENT_FIRST_EVENT];
 	switch (fn) {
+	case NV_VGPU_MSG_FUNCTION_FREE: return "FREE";
+	case NV_VGPU_MSG_FUNCTION_GSP_RM_CONTROL: return "GSP_RM_CONTROL";
+	case NV_VGPU_MSG_FUNCTION_GSP_RM_ALLOC: return "GSP_RM_ALLOC";
 	case NV_VGPU_MSG_FUNCTION_UNLOADING_GUEST_DRIVER: return "UNLOADING_GUEST_DRIVER";
 	case NV_VGPU_MSG_FUNCTION_GET_GSP_STATIC_INFO: return "GET_GSP_STATIC_INFO";
 	case NV_VGPU_MSG_FUNCTION_CONTINUATION_RECORD: return "CONTINUATION_RECORD";
@@ -1992,6 +2026,35 @@ bad_reg:
 	slog("   séquenceur : %u commande(s) faites\n", n);
 }
 
+/* les événements comptés (« copy » les cite dans son verdict) ; le dernier RC_TRIGGERED */
+static u32 ev_rc, ev_mmu, ev_xid, ev_post;
+static rpc_rc_triggered_v17_02 ev_rc_last;
+
+/* les raisons d'un RC (ROBUST_CHANNEL_*, les numéros « Xid » de NVIDIA) que nous savons nommer */
+static const char *rc_name(u32 x)
+{
+	switch (x) {
+	case 13: return "exception du moteur graphique";
+	case 31: return "faute de la MMU (FIFO_ERROR_MMU_ERR_FLT)";
+	case 32: return "erreur du PBDMA (méthode ou GPFIFO invalide)";
+	case 43: return "canal arrêté (RESETCHANNEL_VERIF_ERROR)";
+	case 45: return "canal retiré (PREEMPTIVE_REMOVAL)";
+	default: return "?";
+	}
+}
+
+/* les registres de la dernière faute de la MMU (nouveau, fault/tu102.c : tu102_fault_info_fault ; la fenêtre des
+ * fonctions virtuelles, 0xb80000) : lus seulement, GSP-RM les traite */
+static void show_mmu_fault_regs(const char *when)
+{
+	u32 lo = rd(0xb83080), hi = rd(0xb83084), i0 = rd(0xb83088), ihi = rd(0xb8308c), i1 = rd(0xb83090),
+	    st = rd(0xb83094);
+	slog("   %s : faute MMU (0xb83080..94) : adresse %08x%08x, instance %08x%05x000 (moteur %02x), info %08x "
+	     "(valide %u, GPC %u, hub %u, accès %x, client %02x, raison %02x), état %08x\n", when, hi, lo, ihi,
+	     i0 >> 12, i0 & 0xff, i1, i1 >> 31, (i1 >> 24) & 0x1f, (i1 >> 20) & 1, (i1 >> 16) & 0xf, (i1 >> 8) & 0x7f,
+	     i1 & 0x1f, st);
+}
+
 static void msg_ntfy(struct nvfw_gsp_rpc *rpc)
 {
 	u8 *data = rpc->data;
@@ -2000,6 +2063,43 @@ static void msg_ntfy(struct nvfw_gsp_rpc *rpc)
 	case NV_VGPU_MSG_EVENT_GSP_RUN_CPU_SEQUENCER:
 		seq_run(data, repc);
 		break;
+	case NV_VGPU_MSG_EVENT_RC_TRIGGERED: {
+		/* r535_fifo_rc_triggered : un canal en erreur (« robust channel ») */
+		ev_rc++;
+		if (repc < sizeof(rpc_rc_triggered_v17_02)) {
+			slog("   GSP-RM : RC_TRIGGERED de %u octets (%u attendus)\n", repc, (u32)sizeof(rpc_rc_triggered_v17_02));
+			hexdump("rc", data, umin(repc, 64), 0);
+			break;
+		}
+		memcpy(&ev_rc_last, data, sizeof ev_rc_last);
+		const rpc_rc_triggered_v17_02 *m = &ev_rc_last;
+		slog("   GSP-RM : RC_TRIGGERED : moteur %#x, canal %u, type %u (%s), portée %u, partition %u\n",
+		     m->nv2080EngineType, m->chid, m->exceptType, rc_name(m->exceptType), m->scope,
+		     m->partitionAttributionId);
+		break;
+	}
+	case NV_VGPU_MSG_EVENT_MMU_FAULT_QUEUED:
+		/* r535_gsp_msg_mmu_fault_queued : sans données (la faute est dans le tampon des fautes du client, que nous
+		 * n'avons pas donné) ; les registres, pour le journal */
+		ev_mmu++;
+		slog("   GSP-RM : MMU_FAULT_QUEUED (%u octets) : une faute de la MMU\n", repc);
+		if (repc)
+			hexdump("mmu", data, umin(repc, 64), 0);
+		show_mmu_fault_regs("à l'événement");
+		break;
+	case NV_VGPU_MSG_EVENT_POST_EVENT: {
+		/* r535_gsp_msg_post_event : une notification pour un objet d'événement d'un client */
+		ev_post++;
+		if (repc < sizeof(rpc_post_event_v17_00)) {
+			slog("   GSP-RM : POST_EVENT de %u octets\n", repc);
+			hexdump("evt", data, umin(repc, 64), 0);
+			break;
+		}
+		const rpc_post_event_v17_00 *e = (const rpc_post_event_v17_00 *)data;
+		slog("   GSP-RM : POST_EVENT : client %08x, événement %08x, index %#x, données %#x, info16 %#x, état %#x, "
+		     "%u octets\n", e->hClient, e->hEvent, e->notifyIndex, e->data, e->info16, e->status, e->eventDataSize);
+		break;
+	}
 	case NV_VGPU_MSG_EVENT_OS_ERROR_LOG: {
 		/* r535_gsp_msg_os_error_log */
 		if (repc < sizeof(rpc_os_error_log_v17_00)) {
@@ -2014,6 +2114,7 @@ static void msg_ntfy(struct nvfw_gsp_rpc *rpc)
 		for (; k < sizeof e->errString && e->errString[k]; k++)
 			s[k] = e->errString[k] >= 32 && e->errString[k] < 127 ? e->errString[k] : ' ';
 		s[k] = 0;
+		ev_xid++;
 		slog("   GSP-RM : ERREUR Xid:%u (liste %u, canal %u) %s\n", e->exceptType, e->runlistId, e->chid, s);
 		break;
 	}
@@ -2033,7 +2134,18 @@ static void msg_ntfy(struct nvfw_gsp_rpc *rpc)
 	}
 }
 
-/* ---- r535_gsp_get_static_info (nvkm_gsp_rpc_rd : la réponse attendue, politique RECV) */
+/* ---- r535_gsp_get_static_info (nvkm_gsp_rpc_rd : la réponse attendue, politique RECV) ; ce que « copy » en garde :
+ * les poignées internes (gsp->internal : nouveau y envoie ses demandes au sous-appareil) et les régions de la VRAM */
+static struct {
+	u32 hclient, hdevice, hsubdevice;
+	u64 bar1_pde, bar2_pde, fb_length;
+	u32 nregions;
+	struct {
+		u64 base, limit, reserved;
+		u8 compressed, iso, protected_;
+	} reg[NV2080_CTRL_CMD_FB_GET_FB_REGION_INFO_MAX_ENTRIES];
+} SI;
+
 static int get_static_info(void)
 {
 	GspStaticConfigInfo *req = rpc_get(NV_VGPU_MSG_FUNCTION_GET_GSP_STATIC_INFO, sizeof(*req));
@@ -2089,6 +2201,22 @@ static int get_static_info(void)
 		if (!r->reserved && !r->bProtected)
 			last_usable = (int)i;
 	}
+	SI.hclient = s->hInternalClient;
+	SI.hdevice = s->hInternalDevice;
+	SI.hsubdevice = s->hInternalSubdevice;
+	SI.bar1_pde = s->bar1PdeBase;
+	SI.bar2_pde = s->bar2PdeBase;
+	SI.fb_length = s->fb_length;
+	SI.nregions = nr;
+	for (u32 i = 0; i < nr; i++) {
+		const NV2080_CTRL_CMD_FB_GET_FB_REGION_FB_REGION_INFO *r = &fb->fbRegion[i];
+		SI.reg[i].base = r->base;
+		SI.reg[i].limit = r->limit;
+		SI.reg[i].reserved = r->reserved;
+		SI.reg[i].compressed = r->supportCompressed;
+		SI.reg[i].iso = r->supportISO;
+		SI.reg[i].protected_ = r->bProtected;
+	}
 	if (last_usable >= 0) /* (nouveau : rsvd_base en u32) */
 		slog("   %u région(s) ; réservé en haut (rsvd_size = tas hors WPR - fin de la dernière utilisable) : %ld\n",
 		     fb->numFBRegions, (long)(L.heap_addr - (u32)(fb->fbRegion[last_usable].limit + 1)));
@@ -2116,97 +2244,74 @@ static int unload_guest_driver(void)
 	return r;
 }
 
-/* ---- « nvgpu gsp » */
+/* ---- le démarrage et l'arrêt de GSP-RM, communs à « gsp » et « copy » */
 static struct fwsec fw_frts, fw_sb;
+static int gs_frts_ran, gs_booter_tried, gs_running, gs_static_ok;
+static long gs_t_init;
 
-static int gsp(void)
+/* les étapes de « gsp » jusqu'à GSP-RM qui tourne (GSP_INIT_DONE) et ses informations statiques lues (dans SI) ->
+ * 0, ou -1 (fail() dit l'étape). Le GPU doit être ouvert (open_gpu). Quoi qu'il arrive, gsp_shutdown() ensuite. */
+static int gsp_boot(void)
 {
-	int o = open_gpu();
-	if (o == 0 || o == -1)
-		return o ? 1 : 0;
-	int rc = 1, frts_ran = 0, booter_tried = 0, running = 0, static_ok = 0, shut_ok = 0;
-	long t_start = sys_time_ms(), t_init = 0;
-	if (o < 0)
-		goto out;
-
 	step("vérifications (Turing, WPR2 absent, GFW, falcon GSP arrêté), VBIOS, disposition de FRTS, chargeur");
 	show_falcons("état de départ");
 	{
 		int p = fwsec_prepare("GSP-RM");
-		if (p) {
-			fail(p > 0 ? "WPR2 déjà en place : il faut un GPU tout juste allumé (ÉTEINDRE le PC, pas redémarrer)"
-				   : "GPU pas prêt (GFW, falcon GSP), ou VBIOS, FWSEC ou chargeur des falcons inutilisable");
-			goto end;
-		}
+		if (p)
+			return fail(p > 0 ? "WPR2 déjà en place : il faut un GPU tout juste allumé (ÉTEINDRE le PC, pas redémarrer)"
+					  : "GPU pas prêt (GFW, falcon GSP), ou VBIOS, FWSEC ou chargeur des falcons inutilisable");
 	}
 
 	step("micrologiciels : GSP-RM (ELF), son chargeur RISC-V, booter_load, booter_unload");
 	if (gsp_elf_load() < 0 || gsp_bootloader_load() < 0 || booter_ctor(&bt_load, FW_BOOTER_LOAD) < 0 ||
-	    booter_ctor(&bt_unload, FW_BOOTER_UNLOAD) < 0) {
-		fail("un micrologiciel manque ou est inattendu");
-		goto end;
-	}
+	    booter_ctor(&bt_unload, FW_BOOTER_UNLOAD) < 0)
+		return fail("un micrologiciel manque ou est inattendu");
 
 	step("FWSEC-FRTS et FWSEC-SB préparés (du VBIOS)");
-	if (fwsec_build(&fw_frts, FWSEC_CMD_FRTS) < 0 || fwsec_build(&fw_sb, FWSEC_CMD_SB) < 0) {
-		fail("FWSEC inutilisable");
-		goto end;
-	}
+	if (fwsec_build(&fw_frts, FWSEC_CMD_FRTS) < 0 || fwsec_build(&fw_sb, FWSEC_CMD_SB) < 0)
+		return fail("FWSEC inutilisable");
 
 	step("table radix3 de l'image de GSP-RM");
-	if (radix3_build() < 0) {
-		fail("radix3");
-		goto end;
-	}
+	if (radix3_build() < 0)
+		return fail("radix3");
 
 	step("arguments de libos : journaux (LOGINIT, LOGINTR, LOGRM), RMARGS, files partagées");
-	if (libos_init() < 0) {
-		fail("mémoire DMA");
-		goto end;
-	}
+	if (libos_init() < 0)
+		return fail("mémoire DMA");
 
 	step("RPC mis en file avant le démarrage : GSP_SET_SYSTEM_INFO puis SET_REGISTRY (sans réponse)");
-	if (set_system_info() < 0 || set_registry() < 0) {
-		fail("RPC");
-		goto end;
-	}
+	if (set_system_info() < 0 || set_registry() < 0)
+		return fail("RPC");
 	show_queues("files");
 
 	step("disposition de la VRAM (WPR2) et GspFwWprMeta");
-	if (fb_layout() < 0 || wpr_meta_init() < 0) {
-		fail("disposition");
-		goto end;
-	}
+	if (fb_layout() < 0 || wpr_meta_init() < 0)
+		return fail("disposition");
 
 	step("FWSEC-FRTS sur le falcon GSP (pose WPR2)");
 	bus_master();
 	slog("   --- écritures dans le GPU à partir d'ici ---\n");
 	{
-		frts_ran = 1;
+		gs_frts_ran = 1;
 		int r = fwsec_run(&fw_frts);
 		u32 err = rd(NV_FWSEC_ERR), lo = rd(NV_WPR2_LO), hi = rd(NV_WPR2_HI);
 		slog("   FWSEC-FRTS : erreur (0x001438) %08x -> %04x ; WPR2 %08x .. %08x\n", err, err >> 16, lo, hi);
-		if (r < 0 || (err >> 16) || !hi) {
-			fail("FWSEC-FRTS");
-			goto end;
-		}
+		if (r < 0 || (err >> 16) || !hi)
+			return fail("FWSEC-FRTS");
 	}
 
 	step("falcon GSP remis à zéro (il repart en RISC-V), adresse de libos dans ses boîtes");
-	if (xreset_eng(FALCON_GSP) < 0) {
-		fail("remise à zéro du GSP");
-		goto end;
-	}
+	if (xreset_eng(FALCON_GSP) < 0)
+		return fail("remise à zéro du GSP");
 	fwr(FLCN_MAILBOX0, (u32)g_libos.addr);
 	fwr(FLCN_MAILBOX1, (u32)(g_libos.addr >> 32));
 	show_falcons("après");
 
 	step("booter_load sur SEC2 (boîtes : adresse de GspFwWprMeta)");
-	booter_tried = 1;
+	gs_booter_tried = 1;
 	if (booter_boot(&bt_load, (u32)g_meta.addr, (u32)(g_meta.addr >> 32)) < 0) {
 		show_falcons("après");
-		fail("booter_load (boîte 0 du SEC2 pas à 0)");
-		goto end;
+		return fail("booter_load (boîte 0 du SEC2 pas à 0)");
 	}
 	show_falcons("après");
 	slog("   WprMeta : vérifié %016lx, démarrages %lu\n", (unsigned long)((GspFwWprMeta *)g_meta.data)->verified,
@@ -2217,91 +2322,116 @@ static int gsp(void)
 	{
 		u32 rv = frd(FLCN_RISCV_ACTIVE);
 		slog("   OS <- %#x ; RISC-V (0x111240) %08x : %s\n", boot_app_version, rv, rv & 1 ? "actif" : "INACTIF");
-		if (!(rv & 1)) {
-			fail("le cœur RISC-V du GSP ne tourne pas");
-			goto end;
-		}
+		if (!(rv & 1))
+			return fail("le cœur RISC-V du GSP ne tourne pas");
 	}
 
 	step("attente de GSP_INIT_DONE (10 s au plus ; séquenceur et autres messages traités en route)");
 	{
 		long t0 = sys_time_ms();
-		if (msg_recv(NV_VGPU_MSG_EVENT_GSP_INIT_DONE, 0, 0, 10000) < 0) {
-			fail("pas de GSP_INIT_DONE");
-			goto end;
-		}
-		t_init = sys_time_ms() - t0;
-		running = 1;
-		slog("   GSP_INIT_DONE en %ld ms\n", t_init);
+		if (msg_recv(NV_VGPU_MSG_EVENT_GSP_INIT_DONE, 0, 0, 10000) < 0)
+			return fail("pas de GSP_INIT_DONE");
+		gs_t_init = sys_time_ms() - t0;
+		gs_running = 1;
+		slog("   GSP_INIT_DONE en %ld ms\n", gs_t_init);
 		show_queues("files");
 	}
 
 	step("GET_GSP_STATIC_INFO");
 	if (get_static_info() < 0)
-		fail("GET_GSP_STATIC_INFO");
-	else
-		static_ok = 1;
+		return fail("GET_GSP_STATIC_INFO");
+	gs_static_ok = 1;
+	return 0;
+}
 
-end:
-	if (gfail[0]) {
-		show_falcons("à l'échec");
-		show_queues("à l'échec");
-		dump_logs();
+/* en cas d'échec, avant l'arrêt : l'état des falcons et des files, les journaux de libos */
+static void gsp_fail_dump(void)
+{
+	show_falcons("à l'échec");
+	show_queues("à l'échec");
+	dump_logs();
+}
+
+/* tu102_gsp_fini : r535_gsp_fini (si GSP-RM a démarré), puis toujours la remise à zéro du falcon GSP (le GSP ne lit
+ * plus notre mémoire, rendue à la fin du process), FWSEC-SB et booter_unload -> 1 si tout s'est bien passé (WPR2
+ * levé), 0 sinon ou s'il n'y avait rien à arrêter */
+static int gsp_shutdown(void)
+{
+	if (!gs_booter_tried) {
+		/* FWSEC-FRTS a posé WPR2 mais le GSP n'a pas été lancé : nouveau ne défait rien dans ce cas, nous non plus */
+		if (gs_frts_ran)
+			slog("   GSP-RM pas lancé : rien à arrêter (WPR2 reste en place)\n");
+		return 0;
 	}
-	if (booter_tried) {
-		/* tu102_gsp_fini : r535_gsp_fini (si GSP-RM a démarré), puis toujours la remise à zéro du falcon GSP (le
-		 * GSP ne lit plus notre mémoire, rendue à la fin du process), FWSEC-SB et booter_unload */
-		int ok = 1;
-		if (running) {
-			step("arrêt : UNLOADING_GUEST_DRIVER");
-			if (unload_guest_driver() < 0) {
-				fail("UNLOADING_GUEST_DRIVER sans réponse");
-				ok = 0;
-			}
-		}
-		step("arrêt : remise à zéro du falcon GSP, FWSEC-SB");
-		if (flcn_reset() < 0) {
-			fail("remise à zéro du GSP");
+	int ok = 1;
+	if (gs_running) {
+		step("arrêt : UNLOADING_GUEST_DRIVER");
+		if (unload_guest_driver() < 0) {
+			fail("UNLOADING_GUEST_DRIVER sans réponse");
 			ok = 0;
 		}
-		show_falcons("GSP remis à zéro");
-		{
-			int r = fwsec_run(&fw_sb);
-			u32 err = rd(NV_FWSEC_SB_ERR);
-			slog("   FWSEC-SB : erreur (0x001454) %08x -> %04x\n", err, err & 0xffff);
-			if (r < 0 || (err & 0xffff)) {
-				fail("FWSEC-SB");
-				ok = 0;
-			}
-		}
-		step("arrêt : booter_unload sur SEC2 (boîtes 0xff 0xff), WPR2 levé ?");
-		if (!rd(NV_WPR2_HI))
-			slog("   WPR2 déjà levé : booter_unload pas lancé (comme nouveau)\n");
-		else {
-			int r = booter_boot(&bt_unload, 0xff, 0xff);
-			u32 lo = rd(NV_WPR2_LO), hi = rd(NV_WPR2_HI);
-			slog("   après booter_unload : WPR2 %08x .. %08x\n", lo, hi);
-			if (r < 0 || hi) {
-				fail("booter_unload : WPR2 toujours en place");
-				ok = 0;
-			}
-		}
-		show_falcons("à la fin");
-		shut_ok = ok;
-	} else if (frts_ran) {
-		/* FWSEC-FRTS a posé WPR2 mais le GSP n'a pas été lancé : nouveau ne défait rien dans ce cas, nous non plus */
-		slog("   GSP-RM pas lancé : rien à arrêter (WPR2 reste en place)\n");
 	}
-	if (running && static_ok && shut_ok && !gfail[0]) {
-		slog("RÉUSSI : GSP-RM démarré (GSP_INIT_DONE en %ld ms), informations statiques lues, arrêté proprement "
-		     "(WPR2 levé) ; %ld ms en tout\n", t_init, sys_time_ms() - t_start);
-		rc = 0;
-	} else
-		slog("ÉCHEC à l'étape %s%s\n", gfail[0] ? gfail : gstage,
-		     running ? " (GSP-RM avait démarré : GSP_INIT_DONE reçu)" : "");
+	step("arrêt : remise à zéro du falcon GSP, FWSEC-SB");
+	if (flcn_reset() < 0) {
+		fail("remise à zéro du GSP");
+		ok = 0;
+	}
+	show_falcons("GSP remis à zéro");
+	{
+		int r = fwsec_run(&fw_sb);
+		u32 err = rd(NV_FWSEC_SB_ERR);
+		slog("   FWSEC-SB : erreur (0x001454) %08x -> %04x\n", err, err & 0xffff);
+		if (r < 0 || (err & 0xffff)) {
+			fail("FWSEC-SB");
+			ok = 0;
+		}
+	}
+	step("arrêt : booter_unload sur SEC2 (boîtes 0xff 0xff), WPR2 levé ?");
+	if (!rd(NV_WPR2_HI))
+		slog("   WPR2 déjà levé : booter_unload pas lancé (comme nouveau)\n");
+	else {
+		int r = booter_boot(&bt_unload, 0xff, 0xff);
+		u32 lo = rd(NV_WPR2_LO), hi = rd(NV_WPR2_HI);
+		slog("   après booter_unload : WPR2 %08x .. %08x\n", lo, hi);
+		if (r < 0 || hi) {
+			fail("booter_unload : WPR2 toujours en place");
+			ok = 0;
+		}
+	}
+	show_falcons("à la fin");
+	return ok;
+}
+
+/* le rappel de la fin, si WPR2 n'est pas levé */
+static void wpr2_reminder(void)
+{
 	if (rd(NV_WPR2_HI))
 		slog("WPR2 est encore en place (%08x .. %08x) : ÉTEINDRE le PC (pas redémarrer) avant un nouvel essai\n",
 		     rd(NV_WPR2_LO), rd(NV_WPR2_HI));
+}
+
+/* ---- « nvgpu gsp » */
+static int gsp(void)
+{
+	int o = open_gpu();
+	if (o == 0 || o == -1)
+		return o ? 1 : 0;
+	int rc = 1, shut_ok = 0;
+	long t_start = sys_time_ms();
+	if (o < 0)
+		goto out;
+	gsp_boot();
+	if (gfail[0])
+		gsp_fail_dump();
+	shut_ok = gsp_shutdown();
+	if (gs_running && gs_static_ok && shut_ok && !gfail[0]) {
+		slog("RÉUSSI : GSP-RM démarré (GSP_INIT_DONE en %ld ms), informations statiques lues, arrêté proprement "
+		     "(WPR2 levé) ; %ld ms en tout\n", gs_t_init, sys_time_ms() - t_start);
+		rc = 0;
+	} else
+		slog("ÉCHEC à l'étape %s%s\n", gfail[0] ? gfail : gstage,
+		     gs_running ? " (GSP-RM avait démarré : GSP_INIT_DONE reçu)" : "");
+	wpr2_reminder();
 	if (tee)
 		save_file(GSP_LOG_FILE, tee, tee_len);
 out:

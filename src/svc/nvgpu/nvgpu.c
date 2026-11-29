@@ -33,7 +33,17 @@
  *	                     GET_GSP_STATIC_INFO ; puis l'arrêt : UNLOADING_GUEST_DRIVER, remise à zéro du GSP,
  *	                     FWSEC-SB, booter_unload (WPR2 levé). Chaque étape numérotée au journal, copié aussi dans
  *	                     /home/public/nvgpu-gsp.log (et, en cas d'échec, les journaux de libos à côté). Si WPR2 reste
- *	                     en place à la fin : ÉTEINDRE le PC (pas redémarrer). */
+ *	                     en place à la fin : ÉTEINDRE le PC (pas redémarrer).
+ *
+ * Étape 3, le premier travail du GPU (copy.h, avec rmobj.h, mmu.h, chan.h) :
+ *	sudo nvgpu copy      GSP-RM démarré comme « gsp », puis, comme nouveau en client de GSP-RM (rm/r535 : alloc.c,
+ *	                     ctrl.c, client.c, device.c, vmm.c, fifo.c, ce.c) : la table des moteurs, un client, son
+ *	                     appareil et son sous-appareil, un espace d'adressage « externe » (FERMI_VASPACE_A) dont nous
+ *	                     écrivons les tables de pages (GP100, pages de 4 Ko ; en VRAM par PRAMIN, ou « ptsys » : en
+ *	                     mémoire du PC), un canal TURING_CHANNEL_GPFIFO_A sur un moteur de copie (bloc d'instance et
+ *	                     USERD en VRAM), l'objet TURING_DMA_COPY_A ; une copie A -> B (VRAM) -> C de 1 Mo vérifiée
+ *	                     octet pour octet, le débit ; puis tout est libéré et GSP-RM arrêté comme « gsp ». Journal :
+ *	                     /home/public/nvgpu-copy.log. « chid=N » : un autre numéro de canal (0 par défaut). */
 #include "korinrt.h"
 #include "pci.h"
 #include "sysfront.h"
@@ -536,11 +546,15 @@ static int probe(void)
 
 #include "frts.h"
 #include "gsp.h"
+#include "rmobj.h"
+#include "mmu.h"
+#include "chan.h"
+#include "copy.h"
 
 int main(int argc, char **argv)
 {
 	slog_name("nvgpu");
-	int want_probe = 0, want_frts = 0, want_gsp = 0;
+	int want_probe = 0, want_frts = 0, want_gsp = 0, want_copy = 0;
 	for (int i = 1; i < argc; i++) {
 		if (!strcmp(argv[i], "probe"))
 			want_probe = 1;
@@ -548,26 +562,36 @@ int main(int argc, char **argv)
 			want_frts = 1;
 		else if (!strcmp(argv[i], "gsp"))
 			want_gsp = 1;
+		else if (!strcmp(argv[i], "copy"))
+			want_copy = 1;
+		else if (!strcmp(argv[i], "ptsys"))
+			K.pt_sys = 1;
+		else if (!strncmp(argv[i], "chid=", 5))
+			K.chid = (u32)atoi(argv[i] + 5);
 		else if (!strcmp(argv[i], "rom"))
 			want_rom = 1;
 		else if (!strcmp(argv[i], "-v"))
 			verbose = 1;
 	}
-	if (want_probe + want_frts + want_gsp != 1) {
+	if (want_probe + want_frts + want_gsp + want_copy != 1) {
 		slog("sudo nvgpu probe [rom] [-v]   la sonde de la NVIDIA, en lecture seule (docs/etude/NVIDIA-T1200.md)\n");
 		slog("sudo nvgpu frts [rom] [-v]    étape 2a : FWSEC-FRTS (écrit dans le GPU ; ensuite, ÉTEINDRE le PC)\n");
 		slog("sudo nvgpu gsp [rom] [-v]     étape 2b : démarrer GSP-RM puis l'arrêter (d'un GPU tout juste allumé ; "
 		     "si WPR2 reste en place, ÉTEINDRE le PC)\n");
+		slog("sudo nvgpu copy [ptsys] [chid=N] [rom] [-v]   étape 3 : GSP-RM, un canal sur un moteur de copie, A -> B "
+		     "(VRAM) -> C vérifié, débit, puis l'arrêt ; ptsys : les tables de pages en mémoire du PC (sinon en VRAM, "
+		     "comme nouveau) ; chid : le numéro du canal (0) ; journal dans " COPY_LOG_FILE " (si WPR2 reste en place, "
+		     "ÉTEINDRE le PC)\n");
 		return 1;
 	}
 	if (!sysfront_rights()) /* (depuis /bin : lancé par init2, ses lignes recopiées ici) */
 		return sysfront_run("/sys/svc/nvgpu", argc, argv, 0);
-	if (want_gsp) {
-		tee_max = 512u << 10;
+	if (want_gsp || want_copy) {
+		tee_max = want_copy ? 1u << 20 : 512u << 10;
 		tee = malloc(tee_max);
 		if (!tee)
 			tee_max = 0;
-		return gsp();
+		return want_copy ? copy() : gsp();
 	}
 	return want_frts ? frts() : probe();
 }
