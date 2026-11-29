@@ -1898,7 +1898,7 @@ du PC après le pilote du GPU Intel).
 | printd (`src/sys/printd`) | **fait** : passé à `<armpi/syscall.h>` (532f7c27), construit par `apps.sh`, dans `/etc/session` du PC depuis le 25/11 |
 | vector | Skia, HarfBuzz, libxml2 du sysroot de WebKit (`tools/webkit/build-deps.sh`) : Skia à construire pour x86-64 (rendu processeur), avec WebKit |
 | koton | construit par `tools/webkit/build-koton.sh` sur le sysroot d'Onyx (FreeType…) ; ses lignes d'asm ont leur variante x86-64 (`ui/view.cpp`, `ui/audio.h`) ; reste son script pour le PC |
-| gcemu, n3dsemu | Mesa (GlKit) relié en statique, JIT AArch64, `gx_asm.asm` (FASMARM) pour gcemu : après le GPU ; l'interpréteur seul demandera de séparer le rendu GL |
+| gcemu, n3dsemu | **faits** (gcemu, puis n3dsemu le 29/11) : Mesa (GlKit) relié en statique, JIT x86-64 |
 | n64emu | cœur en FASMARM : avec les apps asm |
 
 ### Vérifié (QEMU q35 + OVMF, 4 cœurs, disque NVMe de `mkkorindisk.py --layout zbook`, 13/11)
@@ -2447,7 +2447,7 @@ sans faute.
 |---|---|---|---|
 | n64emu | C++ (`n64_jit_a64.h`) = l'ancien ; le Pi garde `n64_jit.inc` (asm) | `n64_jit_x64.h`, vérifié | oui (`n64_jit.cpp`) |
 | gcemu | `gc_jit.cpp` | `gc_jit_x64.cpp` d'Onyx, vérifié contre AArch64 | non : deux fichiers complets d'Onyx, à factoriser |
-| n3dsemu | `n3ds_jit.cpp`, `n3ds_shjit.cpp` | **pas fait** | décodage (`classify`, `Ins`) déjà à part, générateur A64 seul |
+| n3dsemu | `n3ds_jit.cpp`, `n3ds_shjit.cpp` | `n3ds_jit_x64.cpp` (29/11), vérifié contre l'interprète (`fuzz_n3ds.py`) ; shaders à l'interprète ou en GLSL | oui (`n3ds_jit_front.h`) |
 | ndsemu | `nds_jit.cpp` | pas fait (interprète sur le PC) | — |
 | gcemu GX (`gxes_rec.cpp`, `gx_asm.asm`) | asm et C++ | le C++ (sans asm) | — |
 
@@ -2458,10 +2458,9 @@ sans faute.
   brouillard, `n64gl_batch`). Passer le Pi au C++ demande de porter ce GX vers `n64::Machine`, puis de vérifier le
   recompilateur AArch64 C++ sur le vrai matériel (**invalidation du cache d'instructions** : `flushCode`, que QEMU ne
   montre pas).
-* **n3dsemu pour le PC** : son interprète VFP est en asm AArch64 en ligne (`n3ds_arm.cpp`, `msr fpcr`, `fcmp`), les
-  boucles de pixels dans `n3ds_kern.S` ; il faut d'abord une version C de ces parties, puis le générateur x86-64 de
-  l'ARM11 (drapeaux NZCV de l'invité à recalculer : x86 n'a pas la retenue de soustraction d'ARM) et celui des shaders
-  PICA ; aucune ROM libre 3DS ici pour l'essayer.
+* **n3dsemu pour le PC** : fait le 29/11 (docs/EMULATEURS.md, « Sur le PC ») : VFP de l'interprète par SSE, boucles de
+  pixels en C++, recompilateur x86-64 ; reste le générateur x86-64 des shaders PICA au processeur (le GPU les fait en
+  GLSL) et un essai sur le ZBook avec un jeu (aucune ROM 3DS du commerce dans le cloud).
 * **gcemu** : décodage commun aux deux recompilateurs ; l'image par GPU sur le PC attend GlKit du PC (`armgl_none.c`
   à retirer) ; aucun jeu essayé sur le PC (pas de ROM libre GameCube hors des DOL d'essai).
 * Les sons sur le PC (pas de service `sound`), le mode poche, le thème Onyx Noir des quatre (EmuKit est commun : rien ne
@@ -3095,7 +3094,7 @@ Elegant composé par le GPU ensuite. Puis RC6 et la fréquence (RPS) au lieu du 
 
 * Rien de l'étape 3 n'est essayé sur le vrai GPU (QEMU n'en a pas) : la fenêtre par le GPU (`armpi_drm_window`,
   `clflush`), `gkgl.c` sur iris, Cosmo Zoom et les émulateurs sur le GPU.
-* **n3dsemu** n'est pas encore construit pour le PC (pas dans `tools/pc/apps.sh`) ; il a déjà le code GL du Pi.
+* **n3dsemu** : construit pour le PC (29/11, `tools/pc/apps.sh`), le code GL du Pi par GlKit ; pas encore sur le vrai GPU.
 * **QBasic 3D, Turtle, Viewport3D** passent par GpuKit : au processeur sur le PC (`gk_draw` en C) ; pour le GPU,
   le runtime BASIC (C++) peut appeler `gk_gl_attach()` comme Cosmo Zoom (à faire), .NET quand il sera sur le PC.
   Un programme en assembleur ne peut pas attacher le GPU (il faut la libc : GlKit).

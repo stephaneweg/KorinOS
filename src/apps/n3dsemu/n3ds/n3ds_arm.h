@@ -1,6 +1,7 @@
 //
 // n3ds/n3ds_arm.h -- l'ARM11 de la 3DS (ARMv6K, VFPv2), derriere l'interface Cpu de n3ds.h : un interprete
-// (n3ds_arm.cpp) et un recompilateur vers A64 (n3ds_jit.cpp), ecrit d'apres celui du NDS. Les deux comptent le
+// (n3ds_arm.cpp) et un recompilateur vers A64 (n3ds_jit.cpp, ecrit d'apres celui du NDS) ou vers x86-64
+// (n3ds_jit_x64.cpp, Korin PC), au decodage commun (n3ds_jit_front.h). Interprete et recompilateur comptent le
 // temps de la meme facon : un tick par instruction, sautee ou non, compte AVANT de la faire ; le recompilateur ne
 // lance un bloc que s'il tient dans ce qui reste (docs/EMULATEURS.md). Une machine ne depend donc pas du mode.
 //
@@ -35,6 +36,7 @@ struct Arm11 final : Cpu
 	bool noJit;			// (essais : l'interprete seul)
 	u64 steps, blocksRun;		// (essais)
 	u64 traceFrom, traceTo;		// (essais : N3DS_TRACE_RANGE, a l'interprete)
+	bool traceVfp;			// (essais : N3DS_TRACE_VFP, une empreinte de d0-d15 dans la trace)
 
 	explicit Arm11 (Machine *machine);
 	~Arm11 () override;

@@ -465,56 +465,251 @@ void Ex::cp15 (u32 op)
 }
 
 // ---- le VFP ------------------------------------------------------------------------------------------------------
-static inline void fpcrSet (u64 v) { __asm__ volatile ("msr fpcr, %0" : : "r" (v)); }
-static inline u64 fpcrGet () { u64 v; __asm__ volatile ("mrs %0, fpcr" : "=r" (v)); return v; }
-static inline u64 fpsrGet () { u64 v; __asm__ volatile ("mrs %0, fpsr" : "=r" (v)); return v; }
-static inline void fpsrSet (u64 v) { __asm__ volatile ("msr fpsr, %0" : : "r" (v)); }
-namespace { struct FpEnv
-{
-	Arm11 *S; u64 cr, sr;
-	explicit FpEnv (Arm11 *s) : S (s) { cr = fpcrGet (); sr = fpsrGet (); fpcrSet (s->fpscr & 0x07C00000u); fpsrSet (0); }
-	~FpEnv () { S->fpscr |= (u32) fpsrGet () & 0x9F; fpcrSet (cr); fpsrSet (sr); }
-}; }
-
-#define F2(ins, d, a) __asm__ volatile (ins " %s0, %s1" : "=w" (d) : "w" (a))
-#define F3(ins, d, a, b) __asm__ volatile (ins " %s0, %s1, %s2" : "=w" (d) : "w" (a), "w" (b))
-#define D2(ins, d, a) __asm__ volatile (ins " %d0, %d1" : "=w" (d) : "w" (a))
-#define D3(ins, d, a, b) __asm__ volatile (ins " %d0, %d1, %d2" : "=w" (d) : "w" (a), "w" (b))
+// FpEnv : l'environnement flottant d'une instruction (l'arrondi, FZ et DN du FPSCR) et ses operations. Sur AArch64,
+// les instructions de l'hote, FPCR reglee comme le FPSCR ; sur x86-64, SSE, MXCSR reglee pareil, puis ce qu'A64 fait
+// autrement : le NaN par defaut et la propagation, les conversions saturees, IDC quand une entree est mise a zero.
 static inline float asF (u32 v) { float f; memcpy (&f, &v, 4); return f; }
 static inline u32 asU (float f) { u32 v; memcpy (&v, &f, 4); return v; }
 static inline double asD (u64 v) { double f; memcpy (&f, &v, 8); return f; }
 static inline u64 asU (double f) { u64 v; memcpy (&v, &f, 8); return v; }
 
-static u32 sop (u32 which, u32 d, u32 n, u32 m)
+#if defined(__aarch64__)
+static inline void fpcrSet (u64 v) { __asm__ volatile ("msr fpcr, %0" : : "r" (v)); }
+static inline u64 fpcrGet () { u64 v; __asm__ volatile ("mrs %0, fpcr" : "=r" (v)); return v; }
+static inline u64 fpsrGet () { u64 v; __asm__ volatile ("mrs %0, fpsr" : "=r" (v)); return v; }
+static inline void fpsrSet (u64 v) { __asm__ volatile ("msr fpsr, %0" : : "r" (v)); }
+#define F2(ins, d, a) __asm__ volatile (ins " %s0, %s1" : "=w" (d) : "w" (a))
+#define F3(ins, d, a, b) __asm__ volatile (ins " %s0, %s1, %s2" : "=w" (d) : "w" (a), "w" (b))
+#define D2(ins, d, a) __asm__ volatile (ins " %d0, %d1" : "=w" (d) : "w" (a))
+#define D3(ins, d, a, b) __asm__ volatile (ins " %d0, %d1, %d2" : "=w" (d) : "w" (a), "w" (b))
+namespace { struct FpEnv
 {
-	float a = asF (n), b = asF (m), c = asF (d), p, r;
-	switch (which)
+	Arm11 *S; u64 cr, sr;
+	explicit FpEnv (Arm11 *s) : S (s) { cr = fpcrGet (); sr = fpsrGet (); fpcrSet (s->fpscr & 0x07C00000u); fpsrSet (0); }
+	~FpEnv () { S->fpscr |= (u32) fpsrGet () & 0x9F; fpcrSet (cr); fpsrSet (sr); }
+	u32 add (u32 a, u32 b) { float r; F3 ("fadd", r, asF (a), asF (b)); return asU (r); }
+	u32 sub (u32 a, u32 b) { float r; F3 ("fsub", r, asF (a), asF (b)); return asU (r); }
+	u32 mul (u32 a, u32 b) { float r; F3 ("fmul", r, asF (a), asF (b)); return asU (r); }
+	u32 div (u32 a, u32 b) { float r; F3 ("fdiv", r, asF (a), asF (b)); return asU (r); }
+	u32 sqrt (u32 a) { float r; F2 ("fsqrt", r, asF (a)); return asU (r); }
+	u64 add (u64 a, u64 b) { double r; D3 ("fadd", r, asD (a), asD (b)); return asU (r); }
+	u64 sub (u64 a, u64 b) { double r; D3 ("fsub", r, asD (a), asD (b)); return asU (r); }
+	u64 mul (u64 a, u64 b) { double r; D3 ("fmul", r, asD (a), asD (b)); return asU (r); }
+	u64 div (u64 a, u64 b) { double r; D3 ("fdiv", r, asD (a), asD (b)); return asU (r); }
+	u64 sqrt (u64 a) { double r; D2 ("fsqrt", r, asD (a)); return asU (r); }
+	// VCMP, VCMPE : NZCV dans les bits 31-28
+	u32 cmp (u64 a, u64 b, bool dbl, bool signal)
 	{
-	case 0: F3 ("fmul", p, a, b); F3 ("fadd", r, c, p); return asU (r);	// VMLA
-	case 1: F3 ("fmul", p, a, b); F2 ("fneg", p, p); F3 ("fadd", r, c, p); return asU (r);	// VMLS
-	case 2: F3 ("fmul", p, a, b); F2 ("fneg", c, c); F3 ("fadd", r, c, p); return asU (r);	// VNMLS
-	case 3: F3 ("fmul", p, a, b); F2 ("fneg", p, p); F2 ("fneg", c, c); F3 ("fadd", r, c, p); return asU (r);	// VNMLA
-	case 4: F3 ("fmul", r, a, b); return asU (r);
-	case 5: F3 ("fmul", r, a, b); F2 ("fneg", r, r); return asU (r);	// VNMUL
-	case 6: F3 ("fadd", r, a, b); return asU (r);
-	case 7: F3 ("fsub", r, a, b); return asU (r);
-	default: F3 ("fdiv", r, a, b); return asU (r);
+		u64 nzcv, keep;
+		__asm__ volatile ("mrs %0, nzcv" : "=r" (keep));
+		if (dbl)
+		{
+			const double x = asD (a), y = asD (b);
+			if (signal) __asm__ volatile ("fcmpe %d0, %d1" : : "w" (x), "w" (y) : "cc"); else __asm__ volatile ("fcmp %d0, %d1" : : "w" (x), "w" (y) : "cc");
+		}
+		else
+		{
+			const float x = asF ((u32) a), y = asF ((u32) b);
+			if (signal) __asm__ volatile ("fcmpe %s0, %s1" : : "w" (x), "w" (y) : "cc"); else __asm__ volatile ("fcmp %s0, %s1" : : "w" (x), "w" (y) : "cc");
+		}
+		__asm__ volatile ("mrs %0, nzcv" : "=r" (nzcv));
+		__asm__ volatile ("msr nzcv, %0" : : "r" (keep) : "cc");
+		return (u32) nzcv;
 	}
-}
-static u64 dop (u32 which, u64 d, u64 n, u64 m)
+	u32 toSingle (u64 a) { float o; __asm__ volatile ("fcvt %s0, %d1" : "=w" (o) : "w" (asD (a))); return asU (o); }
+	u64 toDouble (u32 a) { double o; __asm__ volatile ("fcvt %d0, %s1" : "=w" (o) : "w" (asF (a))); return asU (o); }
+	u32 sFromInt (u32 v, bool sgn) { float o; if (sgn) __asm__ volatile ("scvtf %s0, %w1" : "=w" (o) : "r" (v)); else __asm__ volatile ("ucvtf %s0, %w1" : "=w" (o) : "r" (v)); return asU (o); }
+	u64 dFromInt (u32 v, bool sgn) { double o; if (sgn) __asm__ volatile ("scvtf %d0, %w1" : "=w" (o) : "r" (v)); else __asm__ volatile ("ucvtf %d0, %w1" : "=w" (o) : "r" (v)); return asU (o); }
+	// mode : 0 au plus pres, 1 vers +inf, 2 vers -inf, 3 vers zero ; sature
+	u32 toInt (u64 v, bool dbl, bool sgn, u32 mode)
+	{
+		u32 o = 0;
+		#define CV(ins, reg) __asm__ volatile (ins " %w0, %" reg "1" : "=r" (o) : "w" (a))
+		if (dbl)
+		{
+			const double a = asD (v);
+			switch (mode) { case 0: if (sgn) CV ("fcvtns", "d"); else CV ("fcvtnu", "d"); break; case 1: if (sgn) CV ("fcvtps", "d"); else CV ("fcvtpu", "d"); break;
+			case 2: if (sgn) CV ("fcvtms", "d"); else CV ("fcvtmu", "d"); break; default: if (sgn) CV ("fcvtzs", "d"); else CV ("fcvtzu", "d"); break; }
+		}
+		else
+		{
+			const float a = asF ((u32) v);
+			switch (mode) { case 0: if (sgn) CV ("fcvtns", "s"); else CV ("fcvtnu", "s"); break; case 1: if (sgn) CV ("fcvtps", "s"); else CV ("fcvtpu", "s"); break;
+			case 2: if (sgn) CV ("fcvtms", "s"); else CV ("fcvtmu", "s"); break; default: if (sgn) CV ("fcvtzs", "s"); else CV ("fcvtzu", "s"); break; }
+		}
+		#undef CV
+		return o;
+	}
+}; }
+#elif defined(__x86_64__)
+static inline u32 csrGet () { u32 v; __asm__ volatile ("stmxcsr %0" : "=m" (v)); return v; }
+static inline void csrSet (u32 v) { __asm__ volatile ("ldmxcsr %0" : : "m" (v)); }
+static inline bool nan32 (u32 v) { return (v & 0x7FFFFFFFu) > 0x7F800000u; }
+static inline bool nan64 (u64 v) { return (v & 0x7FFFFFFFFFFFFFFFull) > 0x7FF0000000000000ull; }
+static inline bool den32 (u32 v) { return !(v & 0x7F800000u) && (v & 0x007FFFFFu); }
+static inline bool den64 (u64 v) { return !(v & 0x7FF0000000000000ull) && (v & 0x000FFFFFFFFFFFFFull); }
+// (volatile : l'operation reste entre ldmxcsr et stmxcsr, rien n'est calcule d'avance par le compilateur)
+#define X2(ins, r, b) __asm__ volatile (ins " %1, %0" : "+x" (r) : "x" (b))
+namespace { struct FpEnv
 {
-	double a = asD (n), b = asD (m), c = asD (d), p, r;
+	Arm11 *S; u32 saved, base, acc, extra; bool dn, fz;
+	explicit FpEnv (Arm11 *s) : S (s)
+	{
+		static const u32 RC[4] = { 0, 2, 1, 3 };		// (RN RP RM RZ -> MXCSR.RC : pres, haut, bas, zero)
+		const u32 f = s->fpscr;
+		saved = csrGet (); acc = extra = 0; dn = f >> 25 & 1; fz = f >> 24 & 1;
+		base = 0x1F80 | RC[f >> 22 & 3] << 13 | (fz ? 0x8040u : 0);	// (exceptions masquees ; FZ : FTZ et DAZ)
+		csrSet (base);
+	}
+	~FpEnv ()
+	{
+		// IE, ZE OE UE PE -> IOC, DZC OFC UFC IXC ; DE ne compte pas (IDC : une entree mise a zero, extra)
+		const u32 x = (csrGet () & 0x3F) | acc;
+		S->fpscr |= (x & 1) | (x >> 1 & 0x1E) | extra;
+		csrSet (saved);
+	}
+	// FZ : les drapeaux d'une operation a part ; un resultat que FTZ a mis a zero leve UE et PE, A64 UFC seul
+	void pre () { if (fz) { acc |= csrGet () & 0x3F; csrSet (base); } }	// (ce qui precede : les drapeaux gardes)
+	template <typename T> T post (T r)
+	{
+		if (!fz) return r;
+		u32 x = csrGet () & 0x3F;
+		if ((x & 0x10) && !(r << 1)) x &= ~0x20u;
+		acc |= x;
+		csrSet (base);
+		return r;
+	}
+	// le NaN d'A64 : DN, sinon le premier NaN signalant rendu silencieux, puis le premier NaN, puis le NaN par defaut
+	u32 nan (u32 r, u32 a, u32 b) const
+	{
+		if (!nan32 (r)) return r;
+		if (dn) return 0x7FC00000u;
+		if (nan32 (a) && !(a & 0x00400000u)) return a | 0x00400000u;
+		if (nan32 (b) && !(b & 0x00400000u)) return b | 0x00400000u;
+		if (nan32 (a)) return a;
+		if (nan32 (b)) return b;
+		return 0x7FC00000u;
+	}
+	u64 nan (u64 r, u64 a, u64 b) const
+	{
+		const u64 Q = 1ull << 51, DEF = 0x7FF8000000000000ull;
+		if (!nan64 (r)) return r;
+		if (dn) return DEF;
+		if (nan64 (a) && !(a & Q)) return a | Q;
+		if (nan64 (b) && !(b & Q)) return b | Q;
+		if (nan64 (a)) return a;
+		if (nan64 (b)) return b;
+		return DEF;
+	}
+	void in (u32 a, u32 b) { if (fz && (den32 (a) || den32 (b))) extra |= 0x80; }
+	void in (u64 a, u64 b) { if (fz && (den64 (a) || den64 (b))) extra |= 0x80; }
+	u32 add (u32 a, u32 b) { in (a, b); float r = asF (a); pre (); X2 ("addss", r, asF (b)); return post (nan (asU (r), a, b)); }
+	u32 sub (u32 a, u32 b) { in (a, b); float r = asF (a); pre (); X2 ("subss", r, asF (b)); return post (nan (asU (r), a, b)); }
+	u32 mul (u32 a, u32 b) { in (a, b); float r = asF (a); pre (); X2 ("mulss", r, asF (b)); return post (nan (asU (r), a, b)); }
+	u32 div (u32 a, u32 b) { in (a, b); float r = asF (a); pre (); X2 ("divss", r, asF (b)); return post (nan (asU (r), a, b)); }
+	u32 sqrt (u32 a) { in (a, 0u); float r = 0; pre (); X2 ("sqrtss", r, asF (a)); return post (nan (asU (r), a, 0u)); }
+	u64 add (u64 a, u64 b) { in (a, b); double r = asD (a); pre (); X2 ("addsd", r, asD (b)); return post (nan (asU (r), a, b)); }
+	u64 sub (u64 a, u64 b) { in (a, b); double r = asD (a); pre (); X2 ("subsd", r, asD (b)); return post (nan (asU (r), a, b)); }
+	u64 mul (u64 a, u64 b) { in (a, b); double r = asD (a); pre (); X2 ("mulsd", r, asD (b)); return post (nan (asU (r), a, b)); }
+	u64 div (u64 a, u64 b) { in (a, b); double r = asD (a); pre (); X2 ("divsd", r, asD (b)); return post (nan (asU (r), a, b)); }
+	u64 sqrt (u64 a) { in (a, 0ull); double r = 0; pre (); X2 ("sqrtsd", r, asD (a)); return post (nan (asU (r), a, 0ull)); }
+	u32 cmp (u64 a, u64 b, bool dbl, bool signal)
+	{
+		double x, y;
+		if (dbl)
+		{
+			in (a, b);
+			if (nan64 (a) || nan64 (b)) { if (signal || (nan64 (a) && !(a >> 51 & 1)) || (nan64 (b) && !(b >> 51 & 1))) extra |= 1; return 0x30000000u; }
+			if (fz) { if (den64 (a)) a &= 1ull << 63; if (den64 (b)) b &= 1ull << 63; }
+			x = asD (a); y = asD (b);
+		}
+		else
+		{
+			const u32 p = (u32) a, q = (u32) b;
+			in (p, q);
+			if (nan32 (p) || nan32 (q)) { if (signal || (nan32 (p) && !(p >> 22 & 1)) || (nan32 (q) && !(q >> 22 & 1))) extra |= 1; return 0x30000000u; }
+			x = asF (fz && den32 (p) ? p & 0x80000000u : p); y = asF (fz && den32 (q) ? q & 0x80000000u : q);
+		}
+		return x == y ? 0x60000000u : x < y ? 0x80000000u : 0x20000000u;
+	}
+	// (un NaN : silencieux, le haut de sa charge, comme A64 ; DN : le NaN par defaut)
+	u32 toSingle (u64 a) { in (a, 0ull); float r = 0; pre (); X2 ("cvtsd2ss", r, asD (a)); return post (nan64 (a) && dn ? 0x7FC00000u : asU (r)); }
+	u64 toDouble (u32 a) { in (a, 0u); double r = 0; X2 ("cvtss2sd", r, asF (a)); return nan32 (a) && dn ? 0x7FF8000000000000ull : asU (r); }
+	u32 sFromInt (u32 v, bool sgn)
+	{
+		float r = 0;
+		if (sgn) __asm__ volatile ("cvtsi2ssl %1, %0" : "+x" (r) : "r" ((s32) v));
+		else __asm__ volatile ("cvtsi2ssq %1, %0" : "+x" (r) : "r" ((s64) (u64) v));
+		return asU (r);
+	}
+	u64 dFromInt (u32 v, bool sgn)
+	{
+		double r = 0;
+		if (sgn) __asm__ volatile ("cvtsi2sdl %1, %0" : "+x" (r) : "r" ((s32) v));
+		else __asm__ volatile ("cvtsi2sdq %1, %0" : "+x" (r) : "r" ((s64) (u64) v));
+		return asU (r);
+	}
+	// FPToFixed d'A64 : un NaN donne 0 et IOC, un depassement sature et donne IOC, sinon IXC si inexact
+	u32 toInt (u64 v, bool dbl, bool sgn, u32 mode)
+	{
+		double x;
+		if (dbl)
+		{
+			if (nan64 (v)) { extra |= 1; return 0; }
+			if (fz && den64 (v)) { extra |= 0x80; v &= 1ull << 63; }
+			x = asD (v);
+		}
+		else
+		{
+			u32 w = (u32) v;
+			if (nan32 (w)) { extra |= 1; return 0; }
+			if (fz && den32 (w)) { extra |= 0x80; w &= 0x80000000u; }
+			x = asF (w);
+		}
+		// (le calcul en double, exact ici ; MXCSR remise ensuite comme avant : ses drapeaux n'en gardent rien)
+		const u32 keep = csrGet ();
+		double r = __builtin_floor (x);
+		if (mode == 0) { const double h = x - r; if (h > 0.5 || (h == 0.5 && __builtin_fmod (r, 2.0) != 0)) r += 1; }
+		else if (mode == 1) r = __builtin_ceil (x);
+		else if (mode == 3) r = __builtin_trunc (x);
+		const bool exact = r == x;
+		u32 o;
+		if (sgn)
+		{
+			if (r < -2147483648.0) { o = 0x80000000u; extra |= 1; }
+			else if (r > 2147483647.0) { o = 0x7FFFFFFFu; extra |= 1; }
+			else { o = (u32) (s32) r; if (!exact) extra |= 0x10; }
+		}
+		else
+		{
+			if (r < 0) { o = 0; extra |= 1; }
+			else if (r > 4294967295.0) { o = 0xFFFFFFFFu; extra |= 1; }
+			else { o = (u32) (u64) r; if (!exact) extra |= 0x10; }
+		}
+		csrSet (keep);
+		return o;
+	}
+}; }
+#undef X2
+#else
+#error "n3ds_arm.cpp : le VFP demande AArch64 ou x86-64"
+#endif
+
+// VMLA, VMLS, VNMLS, VNMLA (deux arrondis, comme la VFPv2), VMUL, VNMUL, VADD, VSUB, VDIV ; un signe change par bit
+template <typename T> static T fop (FpEnv &e, u32 which, T d, T n, T m)
+{
+	const T SIGN = (T) 1 << (sizeof (T) * 8 - 1);
 	switch (which)
 	{
-	case 0: D3 ("fmul", p, a, b); D3 ("fadd", r, c, p); return asU (r);
-	case 1: D3 ("fmul", p, a, b); D2 ("fneg", p, p); D3 ("fadd", r, c, p); return asU (r);
-	case 2: D3 ("fmul", p, a, b); D2 ("fneg", c, c); D3 ("fadd", r, c, p); return asU (r);
-	case 3: D3 ("fmul", p, a, b); D2 ("fneg", p, p); D2 ("fneg", c, c); D3 ("fadd", r, c, p); return asU (r);
-	case 4: D3 ("fmul", r, a, b); return asU (r);
-	case 5: D3 ("fmul", r, a, b); D2 ("fneg", r, r); return asU (r);
-	case 6: D3 ("fadd", r, a, b); return asU (r);
-	case 7: D3 ("fsub", r, a, b); return asU (r);
-	default: D3 ("fdiv", r, a, b); return asU (r);
+	case 0: return e.add (d, e.mul (n, m));
+	case 1: return e.add (d, (T) (e.mul (n, m) ^ SIGN));
+	case 2: return e.add ((T) (d ^ SIGN), e.mul (n, m));
+	case 3: return e.add ((T) (d ^ SIGN), (T) (e.mul (n, m) ^ SIGN));
+	case 4: return e.mul (n, m);
+	case 5: return (T) (e.mul (n, m) ^ SIGN);
+	case 6: return e.add (n, m);
+	case 7: return e.sub (n, m);
+	default: return e.div (n, m);
 	}
 }
 
@@ -540,8 +735,8 @@ void Ex::vfpData (u32 op)
 		if (which < 0) { undefined (op); return; }
 		for (u32 i = 0; i < n; i++)
 		{
-			if (dbl) dset (vd, dop ((u32) which, dget (vd), dget (vn), dget (vm)));
-			else sset (vd, sop ((u32) which, sget (vd), sget (vn), sget (vm)));
+			if (dbl) dset (vd, fop<u64> (env, (u32) which, dget (vd), dget (vn), dget (vm)));
+			else sset (vd, fop<u32> (env, (u32) which, sget (vd), sget (vn), sget (vm)));
 			vd = vecNext (vd, bank, stride); vn = vecNext (vn, bank, stride);
 			if (!scalarM) vm = vecNext (vm, bank, stride);
 		}
@@ -560,7 +755,7 @@ void Ex::vfpData (u32 op)
 				const u64 v = dget (vm); u64 o = v;
 				if (kind == 1) o = v & ~(1ull << 63);
 				else if (kind == 2) o = v ^ 1ull << 63;
-				else if (kind == 3) { double a = asD (v), q; D2 ("fsqrt", q, a); o = asU (q); }
+				else if (kind == 3) o = env.sqrt (v);
 				dset (vd, o);
 			}
 			else
@@ -568,7 +763,7 @@ void Ex::vfpData (u32 op)
 				const u32 v = sget (vm); u32 o = v;
 				if (kind == 1) o = v & 0x7FFFFFFF;
 				else if (kind == 2) o = v ^ 0x80000000u;
-				else if (kind == 3) { float a = asF (v), q; F2 ("fsqrt", q, a); o = asU (q); }
+				else if (kind == 3) o = env.sqrt (v);
 				sset (vd, o);
 			}
 			vd = vecNext (vd, bank, stride);
@@ -578,33 +773,20 @@ void Ex::vfpData (u32 op)
 	}
 	case 4: case 5:								// VCMP, VCMPE (5 : contre zero)
 	{
-		u64 nzcv, keep;
-		__asm__ volatile ("mrs %0, nzcv" : "=r" (keep));
-		if (dbl)
-		{
-			const double a = asD (dget (vd)), b = rn4 == 5 ? 0.0 : asD (dget (vm));
-			if (N) __asm__ volatile ("fcmpe %d0, %d1" : : "w" (a), "w" (b) : "cc"); else __asm__ volatile ("fcmp %d0, %d1" : : "w" (a), "w" (b) : "cc");
-		}
-		else
-		{
-			const float a = asF (sget (vd)), b = rn4 == 5 ? 0.0f : asF (sget (vm));
-			if (N) __asm__ volatile ("fcmpe %s0, %s1" : : "w" (a), "w" (b) : "cc"); else __asm__ volatile ("fcmp %s0, %s1" : : "w" (a), "w" (b) : "cc");
-		}
-		__asm__ volatile ("mrs %0, nzcv" : "=r" (nzcv));
-		__asm__ volatile ("msr nzcv, %0" : : "r" (keep) : "cc");
+		const u32 nzcv = dbl ? env.cmp (dget (vd), rn4 == 5 ? 0 : dget (vm), true, N) : env.cmp (sget (vd), rn4 == 5 ? 0 : sget (vm), false, N);
 		S->fpscr = (S->fpscr & 0x0FFFFFFF) | (u32) nzcv;
 		return;
 	}
 	case 7:									// VCVT double <-> simple
 		if (!N) break;
-		if (dbl) { const double a = asD (dget (vm)); float o; __asm__ volatile ("fcvt %s0, %d1" : "=w" (o) : "w" (a)); sset (rd4 * 2 + D, asU (o)); }
-		else { const float a = asF (sget (vm)); double o; __asm__ volatile ("fcvt %d0, %s1" : "=w" (o) : "w" (a)); dset (rd4, asU (o)); }
+		if (dbl) sset (rd4 * 2 + D, env.toSingle (dget (vm)));
+		else dset (rd4, env.toDouble (sget (vm)));
 		return;
 	case 8:									// VCVT entier -> flottant
 	{
 		const u32 v = sget (rm4 * 2 + M);
-		if (dbl) { double o; if (N) __asm__ volatile ("scvtf %d0, %w1" : "=w" (o) : "r" (v)); else __asm__ volatile ("ucvtf %d0, %w1" : "=w" (o) : "r" (v)); dset (vd, asU (o)); }
-		else { float o; if (N) __asm__ volatile ("scvtf %s0, %w1" : "=w" (o) : "r" (v)); else __asm__ volatile ("ucvtf %s0, %w1" : "=w" (o) : "r" (v)); sset (vd, asU (o)); }
+		if (dbl) dset (vd, env.dFromInt (v, N));
+		else sset (vd, env.sFromInt (v, N));
 		return;
 	}
 	case 12: case 13:							// VCVT flottant -> entier ; N : vers zero, sinon l'arrondi du FPSCR
@@ -612,21 +794,7 @@ void Ex::vfpData (u32 op)
 		const bool sgn = rn4 == 13;
 		const u32 mode = N ? 3 : S->fpscr >> 22 & 3;
 		const u32 di = rd4 * 2 + D;
-		u32 o = 0;
-		#define CV(ins, reg) __asm__ volatile (ins " %w0, %" reg "1" : "=r" (o) : "w" (a))
-		if (dbl)
-		{
-			const double a = asD (dget (vm));
-			switch (mode) { case 0: if (sgn) CV ("fcvtns", "d"); else CV ("fcvtnu", "d"); break; case 1: if (sgn) CV ("fcvtps", "d"); else CV ("fcvtpu", "d"); break;
-			case 2: if (sgn) CV ("fcvtms", "d"); else CV ("fcvtmu", "d"); break; default: if (sgn) CV ("fcvtzs", "d"); else CV ("fcvtzu", "d"); break; }
-		}
-		else
-		{
-			const float a = asF (sget (vm));
-			switch (mode) { case 0: if (sgn) CV ("fcvtns", "s"); else CV ("fcvtnu", "s"); break; case 1: if (sgn) CV ("fcvtps", "s"); else CV ("fcvtpu", "s"); break;
-			case 2: if (sgn) CV ("fcvtms", "s"); else CV ("fcvtmu", "s"); break; default: if (sgn) CV ("fcvtzs", "s"); else CV ("fcvtzu", "s"); break; }
-		}
-		#undef CV
+		const u32 o = env.toInt (dbl ? dget (vm) : sget (vm), dbl, sgn, mode);
 		sset (di, o);
 		return;
 	}
@@ -941,7 +1109,9 @@ void Arm11::step ()
 	{
 		printf ("%llu %08x %08x", (unsigned long long) M->now, (unsigned) r[15], (unsigned) (cpsr & 0xF00F0020));
 		for (int i = 0; i < 15; i++) printf (" %08x", (unsigned) r[i]);
-		printf (" %08x%c", (unsigned) (fpscr & 0xF0000000), 10);
+		printf (" %08x", (unsigned) (fpscr & 0xF0000000));
+		if (traceVfp) { u32 h = 0; for (int i = 0; i < 32; i++) h = (h ^ vfp[i]) * 16777619u; printf (" %08x", (unsigned) h); }	// (N3DS_TRACE_VFP)
+		printf ("%c", 10);
 	}
 	M->now++; M->ticksLeft--;
 	steps++;
@@ -968,6 +1138,7 @@ Arm11::Arm11 (Machine *machine)
 	m = machine; pages = m->mem.pages; jit = 0; halted = false; noJit = getenv ("N3DS_NOJIT") != 0; steps = blocksRun = 0; ticksOut = 0;
 	traceFrom = traceTo = 0;
 	if (const char *t = getenv ("N3DS_TRACE_RANGE")) { unsigned long long a, b; if (sscanf (t, "%llu-%llu", &a, &b) == 2) { traceFrom = a; traceTo = b; } }
+	traceVfp = getenv ("N3DS_TRACE_VFP") != 0;
 	jitInit ();
 }
 

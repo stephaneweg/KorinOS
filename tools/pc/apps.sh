@@ -29,7 +29,7 @@ KEEP_GOING=${KEEP_GOING:-0}
 # demande Skia : à part ; pkgman vient de tools/pkg/build.sh sur le Pi)
 ALL="letters sheet slides folio cardfile media circuits basic qbasic qbstudio gpiolab turtle cosmozoom irc mail telegram
 courier calendar notes paint pdf photos printd archiver iconedit disks pinball critters arabesque pocketqi help imageview
-screenshot budget ndsemu nesemu gbemu gbaemu snesemu n64emu gcemu terminal files welcome editor viewer calculator uidemo builder mediaplayer mixer music piano
+screenshot budget ndsemu nesemu gbemu gbaemu snesemu n64emu gcemu n3dsemu terminal files welcome editor viewer calculator uidemo builder mediaplayer mixer music piano
 recorder targets bubbles arkanoid pkgman pkg pkgd webd smbd smbfs oauthd keyvault gdrivefs taskd webstudio koton llm vibe claude mai forge
 2048 clock control fmtracker freecell gamelib invaders mandelbrot pipes same snake solitaire taskman vmmanager tetris installer weather asteroids parkingjam jamendo spotify netflix disneyplus tf1plus primevideo terracube relics win16 morpho drums imgmount"
 [ $# -gt 0 ] || set -- $ALL
@@ -348,6 +348,10 @@ build_one () { # nom
 	terracube)	# (le bac à sable de blocs : OpenGL ES 3 par GlKit, le GPU Intel ou softpipe ; json.c de libacp : le MCP)
 		FLAGS="$FLAGS -I$ROOT/src/lib/acp"
 		glkit_extra || return 0 ;;
+	n3dsemu)	# (la 3DS, docs/EMULATEURS.md : l'ARM11 et son recompilateur x86-64, n3ds/n3ds_jit_x64.cpp ; le PICA200 par
+		# GlKit, n3ds/n3ds_gl.cpp : le GPU Intel, sinon softpipe ; n3ds_kern.S reste au Pi, le C++ fait ses boucles)
+		FLAGS="$FLAGS -O3 -w -fno-math-errno -fno-trapping-math -DN3DS_ARMPI"
+		glkit_extra || return 0 ;;
 	gcemu)	# (le Gekko et son recompilateur x86-64 d'Onyx, gc/gc_jit_x64.cpp ; le GX par GlKit : le GPU Intel, sinon
 		# softpipe ; gx_asm.asm reste au Pi)
 		FLAGS="$FLAGS -O3 -w -ffp-contract=off"
@@ -418,6 +422,14 @@ build_one () { # nom
 		return 0
 	fi
 	${TC}strip -o "$D/main" "$O/main"
+	# (le banc de la 3DS, comme tools/emu/build.sh pour le Pi : le meme coeur sans fenetre, hors de l'arbre :
+	# build/pc/apps/run_n3ds, tools/emu/run_n3ds.cpp ; tools/emu/pctest_n3ds.py le met dans /bin de son disque)
+	if [ "$app" = n3dsemu ]; then
+		${TC}g++ -std=gnu++20 $FLAGS -DN3DS_PORT -DN3DS_PI -c "$ROOT/tools/emu/run_n3ds.cpp" -o "$OUT/obj/run_n3ds.o"
+		${TC}g++ -specs="$SPECS" -Wl,--gc-sections $(find "$O" -name '*.o' ! -name main.o) "$OUT/obj/run_n3ds.o" \
+			-L"$GCC/lib" $LIBS $EXTRA -lm -o "$OUT/run_n3ds.g"
+		${TC}strip -o "$OUT/run_n3ds" "$OUT/run_n3ds.g"
+	fi
 	cp app.txt "$D/"
 	[ ! -f SKILL.md ] || cp SKILL.md "$D/"	# (la compétence des agents : clé skill de app.txt, docs/ABI.md)
 	[ ! -f webapp.txt ] || cp webapp.txt "$D/"	# (une app web sur le moteur de Jet : src/extra/onyxports/jet/webapp.cpp)
@@ -427,6 +439,7 @@ build_one () { # nom
 	for f in help_*.md; do [ ! -f "$f" ] || cp "$f" "$D/"; done
 	[ ! -d help ] || cp -r help "$D/"
 	[ "$app" != forge ] || cp -r lang "$D/"	# (Forge charge sa table : tools/lang/merge.py la saute)
+	[ "$app" != n3dsemu ] || cp sysfont.bcfnt "$D/"	# (la police partagée de la console, comme tools/emu/build.sh)
 	# (win16 : le lecteur Z: de sa machine DOS, COMMAND.COM de FreeCOM fait par tools/win16/build-freecom.sh)
 	if [ "$app" = win16 ]; then
 		if [ -f "$ROOT/build/win16/dos/COMMAND.COM" ]; then

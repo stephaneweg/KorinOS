@@ -4,7 +4,7 @@
 // (check_n3ds.sh). Sous qemu-aarch64, avec les appels systeme de Linux (shim d'Onyx).
 //     run_n3ds <rom> <images> [touches] [dossier des ppm] [une image sur n]
 //     touches : "60:8,70:0,300:1" : a partir de l'image 60 Start (les bits BTN_* de n3ds.h)
-// Sous ARMPI (N3DS_PI, tools/emu/build.sh) : --gl, Mesa ; --dry, a blanc ; --soft, le rendu logiciel. Le temps par image,
+// Sous ARMPI et Korin PC (N3DS_PI, tools/emu/build.sh, tools/pc/apps.sh) : --gl, Mesa ; --dry, a blanc ; --soft, le rendu logiciel. Le temps par image,
 // sans cadence ni fenetre, toutes les 60 images. Aucun fichier n'est ecrit hors du dossier des ppm : pas de .sav.
 #include <stdio.h>
 #include <stdlib.h>
@@ -190,6 +190,8 @@ int main (int argc, char **argv)
 			gettimeofday (&tv, 0);
 			t0 = (unsigned long long) tv.tv_sec * 1000000ull + (unsigned long long) tv.tv_usec;
 		}
+		static const bool crc = getenv ("N3DS_CRC") != 0;		// (N3DS_CRC : l'empreinte des images, comme hors d'ARMPI)
+		if (crc) { const unsigned a = crc32 (top, sizeof top), b = crc32 (bot, sizeof bot); allCrc = crc32 (&a, 4) ^ allCrc * 31 ^ b; }
 #else
 		const unsigned a = crc32 (top, sizeof top), b = crc32 (bot, sizeof bot);
 		allCrc = crc32 (&a, 4) ^ allCrc * 31 ^ b;

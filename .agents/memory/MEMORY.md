@@ -54,7 +54,7 @@
 - [skel, pas sdroot](armpi-skel-sdroot.md) — plus de sdroot à la racine : skel/sd0, skel/sd1, build/sdroot ; sdcard = carte minimale ; dépôt privé ArmPi
 - [Mesa](armpi-mesa.md) — v3d Gallium ES 3.0, faux libdrm = winsys ; triangle et Skia Ganesh prouvés sur le GPU du Pi ; rendu direct prouvé ; Jet avec WebGL est le seul Jet, 59 images/s sur three.js sur le Pi ; Avalonia sur le GPU prouvé ; tout dans main ; GlKit (Mesa en kit partagé, libglkit.a) le 5/11, QEMU seulement ; panne GPU à reprendre, ne pas toucher TI_2D
 - [n64emu sur Mesa](armpi-n64-mesa.md) — combineur par pixel en GLSL, dans main ; vérifié sans GPU, vrai GPU et temps par image encore à faire
-- [3DS](armpi-3ds.md) — n3dsemu sur EmuKit et Mesa, ARM11 recompile ici ; dans main, deploye sur le Pi, 36 images/s sur le titre de Zelda, l'app attend un redemarrage
+- [3DS](armpi-3ds.md) — n3dsemu sur EmuKit et Mesa, ARM11 recompile ici ; dans main, deploye sur le Pi, 36 images/s sur le titre de Zelda, l'app attend un redemarrage ; PC (29/11, claude/sweet-cray-dkfnec) : VFP SSE, JIT x86-64 (n3ds_jit_x64.cpp), GlKit, fuzz_n3ds.py ; defaut de vivacite des drapeaux du JIT corrige (Pi aussi)
 - [Nom Korin OS](armpi-nom-korin.md) — nouveau nom de l'OS demandé le 3/11 ; board = armpi et le dépôt de paquets restent
 - [Idée PDF en MIT](armpi-idee-pdf-mit.md) — pour plus tard : remplacer MuPDF (AGPL) par PDFium ou un moteur maison
 - [Lecteur PDF](armpi-pdf-lecteur.md) — 24/11 : options FreeType d'Onyx qui cassaient les polices standard (pages vides), barre d'onglets sans VTF_MOVE (fenêtre fixe)

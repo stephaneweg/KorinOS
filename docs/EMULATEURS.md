@@ -362,6 +362,52 @@ Défaut trouvé par ce banc : l'interprète perdait le bit Thumb de LR sur `BLX 
 
 Bancs : `build_n3ds_bench.sh` (référence, port, rejeu), `check_n3ds.sh`, `test_n3ds.py`. Options : `--soft`, `--dry`, `--full`.
 
+### Sur le PC (x86-64, 29/11/2026)
+
+Le même cœur, construit par `tools/pc/apps.sh n3dsemu`, relié à GlKit (Mesa : iris sur le GPU Intel, softpipe sinon), comme
+gcemu. Ce qui était propre à AArch64 a sa version pour x86-64 :
+
+| Partie | Sur le Pi | Sur le PC |
+|---|---|---|
+| Flottants de l'interprète (`n3ds_arm.cpp`, `FpEnv`) | instructions A64, FPCR réglée comme le FPSCR | SSE, MXCSR réglée pareil (arrondi ; FZ : FTZ et DAZ), puis ce qu'A64 fait autrement : NaN par défaut et propagation (le premier NaN signalant d'abord), conversions saturées (FPToFixed), IDC quand une entrée est mise à zéro, UFC sans IXC quand FTZ met un résultat à zéro |
+| Recompilateur de l'ARM11 | `n3ds_jit.cpp` (A64) | `n3ds_jit_x64.cpp` : mêmes blocs, mêmes ticks, mêmes sorties, même cache ; les registres de l'invité restent en mémoire (x86-64 n'en a pas assez), ses drapeaux dans r15d au format de LAHF / SETO, le VFP scalaire par SSE |
+| Décodage commun | `n3ds_jit_front.h` (Thumb en ARM, nature, drapeaux lus, définis, vivants), inclus par l'un ou l'autre | |
+| Boucles de pixels (`n3ds_kern.S`) | asm | le C++ qui leur sert de référence (`fetch`, la boucle de transfert, `memcpy`) |
+| Vertex shaders au processeur (`n3ds_shjit.cpp`) | NEON | l'interprète de `n3ds_pica.cpp` ; sur le GPU, le GLSL comme sur le Pi |
+
+Ce que SSE fait autrement qu'ARM, le recompilateur x86-64 ne le traduit pas : il sort vers l'interprète **avant**
+l'instruction (un résultat NaN, une comparaison non ordonnée, une conversion vers un entier hors de portée), comme pour une
+page absente. Seuls les bits cumulatifs du FPSCR (IOC … IDC) peuvent différer entre le recompilateur x86-64 et
+l'interprète en mode FZ (SSE lève PE quand FTZ met à zéro, et pas DE) : aucun jeu ne les lit, et ils ne changent aucun
+calcul.
+
+**Vérifié** (sans ROM du commerce dans le cloud ; les registres, CPSR, FPSCR, d0-d15 et la mémoire comparés) :
+
+| Essai | Résultat |
+|---|---|
+| Programmes d'essai d'Onyx (`kernel`, `gfx`, `gpu`), hôte Linux x86-64 | 233 vérifications sur 233, à l'interprète et au recompilateur ; journal identique à celui du Pi (`qemu-aarch64`) compilé sans contraction FMA (`-ffp-contract=off` : avec, GCC fait des FMA dans le rendu logiciel du Pi, c'est la seule différence) |
+| `tools/emu/fuzz_n3ds.py`, programmes ARM11 au hasard (traitement de données et décaleur, conditions, multiplications, mémoire à cheval sur deux pages, LDM / STM, LDREX / STREX, sous-programmes ARM et Thumb, VFP scalaire et vecteurs courts, instructions laissées à l'interprète), trois tours chacun | interprète x86-64 = interprète du Pi, bits cumulatifs compris ; recompilateur x86-64 = interprète x86-64 ; recompilateur du Pi = son interprète (voir le défaut ci-dessous) |
+| Vitesse, hôte x86-64 (une boucle d'entiers, de mémoire et de VFP, 220 millions d'instructions) | 0,19 s au recompilateur, 6,1 s à l'interprète : environ 1,1 milliard d'instructions par seconde, quatre fois la console sur ce code |
+| Korin PC sous QEMU q35 (TCG, sans KVM), `tools/emu/pctest_n3ds.py` : le banc `run_n3ds` | les trois programmes d'Onyx, 233 vérifications, et la boucle de vitesse : **mêmes empreintes d'écran que sur l'hôte** ; la boucle en 4,1 s même émulée ; `--gl` : GlKit (softpipe) répond, le programme `gpu` passe |
+| Korin PC sous QEMU q35 : l'application | fenêtre d'EmuKit, menus, l'écran du haut du programme `gpu` (triangles en dégradé, textures, couleurs) ; le recompilateur prend ses 64 Mo de code (`w^x` le note dans le journal, comme pour n64emu : rien n'est refusé) |
+
+**Défaut trouvé dans le recompilateur du Pi, corrigé** (`n3ds_jit_front.h`, commun) : la vivacité des drapeaux ne comptait
+pas qu'un saut conditionnel qui sort du bloc (B, B Thumb) peut mener à du code qui les lit. Si l'instruction suivante,
+sur le chemin qui ne saute pas, les redéfinissait, ceux d'avant le saut n'étaient pas calculés, et faux une fois le saut
+pris. Cinq programmes sur 400 le montraient (`fuzz_n3ds.py`), aucun ensuite. La correction change le binaire du Pi, qui
+n'a pas été réessayé sur le vrai Pi.
+
+Pas fait : un jeu (aucune ROM 3DS du commerce dans le cloud), le vrai GPU Intel (iris) et la vitesse sur le ZBook, les
+vertex shaders compilés pour x86-64 (le GPU les fait en GLSL ; au processeur, l'interprète), le son et la manette.
+
+Banc : `python3 -I tools/emu/fuzz_n3ds.py --seeds 1-400 "N3DS_NOJIT=1 BANC {elf} 20" "BANC {elf} 20"`, où BANC est
+`run_n3ds` (`tools/emu/run_n3ds.cpp` relié au cœur, pour l'hôte ou sous `qemu-aarch64`) ; il faut `arm-none-eabi-gcc`.
+Pour trouver l'instruction : `N3DS_TRACE_RANGE=a-b` (la trace de l'interprète ; au recompilateur x86-64, des blocs d'une
+instruction, `N3DS_JIT_MAX=n` pour n, chacun repassant par `jitRun`) et `N3DS_TRACE_VFP=1` (une empreinte de d0-d15).
+Dans Korin PC : `tools/emu/pctest_n3ds.py prep PROGRAMME.elf…` puis `run "@300 N3DS_CRC=1 /bin/run_n3ds --soft
+/home/n3ds/gpu.elf 300" "spawn:/apps/n3dsemu.app/main /home/n3ds/gpu.elf" "sleep:40" "shot:app"` (`N3DS_CRC` : l'empreinte
+des écrans dans la ligne `fin`, comme sur l'hôte).
+
 ## Le socle commun
 
 * **HIDManager et Elegant : les manettes**, comme prévu par la feuille de route. Le pilote donne l'état brut
