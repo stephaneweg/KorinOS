@@ -74,6 +74,8 @@ def prep(a):
         raise SystemExit("fasm : KORIN_FASM (tools/cloud/setup.sh base)")
     subprocess.check_call([fasm, os.path.join(ROOT, "tools", "qemu", "test", "hello.asm"),
                            os.path.join(home, "hello.elf")])
+    for f in ("disp.sh", "vm.sh"):		# (des lignes de plus de 255 caractères : trop longues pour telnet)
+        shutil.copy(os.path.join(ROOT, "tools", "qemu", "test", f), os.path.join(home, f))
     # l'OVMF de Linux ne lance pas le shell UEFI (startup.nsh) : le chargeur au chemin de secours
     boot = os.path.join(TROOT, "EFI", "BOOT")
     os.makedirs(boot, exist_ok=True)

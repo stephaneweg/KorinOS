@@ -927,7 +927,8 @@ static int do_vcpu_run(struct nvmm_machine *mach, struct nvmm_cpu *vcpu, struct 
 		if (exit->reason == NVMM_VCPU_EXIT_MEMORY && exit->u.mem.gpa < mach->gpa_end &&
 		    npt_fault(mach, exit->u.mem.gpa, exit->u.mem.prot) == 0)
 			continue;
-		if (hv_debug > 0)
+		/* (hvdebug) les 30 premières sorties d'E/S, puis seulement les autres (MEMORY, INVALID…) */
+		if (hv_debug > 0 && (exit->reason != NVMM_VCPU_EXIT_IO || hv_debug > 270))
 			debug_exit(vcpu, exit);
 		return 0;
 	}
