@@ -1,6 +1,6 @@
 ---
 name: armpi-carnet
-description: Folio, carnet de notes classe OneNote : étude et maquettes du 29/11, nom et choix tranchés, maquettes validées le 29/11 ; demandes de l'utilisateur (presse-papiers complet, chiffrement d'un passage, morceaux de documents)
+description: Folio, carnet de notes classe OneNote : étude et maquettes validées le 29/11 ; étape 1 codée (src/apps/folio), essayée sous QEMU PC ; demandes de l'utilisateur (presse-papiers complet, chiffrement d'un passage, morceaux de documents)
 metadata:
   type: project
 ---
@@ -33,3 +33,13 @@ complète. **Maquettes validées le 29/11** (« les maquettes me conviennent »)
 **Écarts trouvés par le designer** : `FRAME_CAP_W` = 102 px + 5 de marge (pas 96) ; barre de menus de 30 px ; fenêtre
 agrandie 1920 × 1050 (plus de panel en vue normale depuis le 23/11). Sheet, Slides et Letters ne copient que du texte
 brut aujourd'hui (`ui_clip_set`) : les formats `x-sheet`, `rtf`… sont à ajouter.
+
+**Code (29/11, étape 1 en cours)** : `src/apps/folio` (store.h, page.h, main.cpp ; README.md). Chaque conteneur de notes
+est un `wr::Doc` de Letters, échangé avec `wr::g_doc` quand on le modifie : l'éditeur de Letters (edit.h) et sa mise en
+page (layout_para) servent tels quels. Deux changements dans Letters (version de paquet augmentée) : `STYLES` est un
+pointeur (Folio le fait pointer sur ses styles DejaVu Sans), `ParaFmt.tag` (indicateur ; 0 dans Letters). Folio doit
+ouvrir DocumentKit et ArchiveKit au démarrage (`documentkit_kit_open`), sinon appel à 0. Tailles du texte en
+pixels entiers (21 demi-points = 14 px). Essayé sous QEMU **PC** seulement : la carte du Pi ne se construit pas dans le
+cloud (UIKit asm sans `ui_menu_states`, `vfs` : « Address cannot be reached ») ; le réseau `usb-net` de l'image
+d'essai ne marche pas (usbnet : « pas une interface ECM ») : Folio lancé par etc/session, piloté par qemu_nvme.py.
+Reste de l'étape 1 et la suite : README de l'app et §13 de l'étude.

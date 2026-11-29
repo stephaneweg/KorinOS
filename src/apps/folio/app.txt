@@ -1,0 +1,10 @@
+# Manifeste de Folio, le carnet de notes de la bureautique (docs/DESIGN-CARNET.md)
+name     = Folio
+category = Bureautique
+opens    = folio
+description = Folio est le carnet de notes : carnets, sections et pages libres où l'on pose du texte mis en forme, des listes, des indicateurs (à faire, important, question) et des liens ; tout s'enregistre seul.
+keywords = carnet notes onenote notebook section page indicateur tâche à faire liste prise de notes réunion folio
+help = Cliquez n'importe où sur la page pour écrire : un conteneur de notes apparaît. Glissez sa barre pour le déplacer.
+help = Ctrl+1 à Ctrl+9 posent un indicateur (À faire, Important, Question…) ; un clic sur la case coche une tâche.
+help = Menu Fichier > Nouvelle page (Ctrl+N), Nouvelle section (Ctrl+T), Nouveau carnet… ; rien à enregistrer.
+help = Ctrl+E cherche dans tous les carnets ouverts ; un clic sur une adresse web l'ouvre dans Jet.

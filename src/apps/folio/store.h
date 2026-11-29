@@ -1,0 +1,624 @@
+//
+// store.h -- Folio's notebooks on the disk (docs/DESIGN-CARNET.md §14): a notebook is a folder "<name>.folio";
+// notebook.xml keeps its name, colour and the tree of its sections (sections, and groups of sections one level
+// deep); each section is a folder "s<id>" with section.xml (its pages, in order, with their level and title) and
+// one file per page, "<id>.xml". A page is written alone, to "<id>.xml.tmp" then renamed: a power cut leaves the old
+// page or the new one, never half of one.
+//
+// A page's text is kept as Letters' documents (one per note container, the title's too): the paragraphs ("OE",
+// with their style, alignment, list, indents and note tag) and their runs of characters ("T", with their format).
+// The names follow OneNote's XML schema (Page, Title, Outline, OE, T), so a reader of OneNote's files has only
+// names to translate.
+//
+#ifndef _folio_store_h
+#define _folio_store_h
+
+#include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/random.h>
+#include <sys/stat.h>
+#include <time.h>
+#include <unistd.h>
+#include <string>
+#include <vector>
+#include "../letters/edit.h"
+
+namespace fo {
+
+using namespace wr;
+
+// ---- small things -------------------------------------------------------------------------------------------------
+static std::string home_dir ()
+{
+	const char *h = getenv ("HOME");
+	return std::string (h && *h ? h : "/home");
+}
+// Folio's own folder: HOME:/documents/folio (the user's choice, 29/11/2026), where new notebooks go.
+static std::string folio_root () { return home_dir () + "/documents/folio"; }
+
+static void make_dirs (const std::string &path)
+{
+	std::string p;
+	size_t i = 0;
+	while (i <= path.size ())
+	{
+		size_t j = path.find ('/', i);
+		if (j == std::string::npos) j = path.size ();
+		p = path.substr (0, j);
+		if (!p.empty ()) mkdir (p.c_str (), 0755);
+		i = j + 1;
+	}
+}
+static bool is_dir (const std::string &p) { struct stat st; return stat (p.c_str (), &st) == 0 && S_ISDIR (st.st_mode); }
+static long long file_mtime (const std::string &p) { struct stat st; return stat (p.c_str (), &st) == 0 ? (long long) st.st_mtime : 0; }
+
+// A new identifier: 8 hexadecimal digits from the system's randomness.
+static void new_id (char out[12])
+{
+	unsigned v = 0;
+	if (getrandom (&v, sizeof v, 0) != (ssize_t) sizeof v) v = (unsigned) time (0) * 2654435761u ^ (unsigned) getpid ();
+	snprintf (out, 12, "%08x", v);
+}
+
+static char *read_all (const std::string &path, int *len)
+{
+	int f = open (path.c_str (), O_RDONLY);
+	if (f < 0) return 0;
+	struct stat st;
+	if (fstat (f, &st) < 0 || S_ISDIR (st.st_mode)) { close (f); return 0; }
+	long sz = st.st_size, got = 0;
+	char *b = new char[sz + 1];
+	while (got < sz) { long k = read (f, b + got, sz - got); if (k <= 0) break; got += k; }
+	close (f);
+	b[got] = 0; *len = (int) got;
+	return b;
+}
+// Written whole: to path.tmp, then renamed over path.
+static bool write_all (const std::string &path, const std::string &data)
+{
+	std::string tmp = path + ".tmp";
+	int f = open (tmp.c_str (), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+	if (f < 0) return false;
+	size_t done = 0;
+	while (done < data.size ())
+	{
+		long k = write (f, data.data () + done, data.size () - done);
+		if (k <= 0) { close (f); unlink (tmp.c_str ()); return false; }
+		done += (size_t) k;
+	}
+	close (f);
+	if (rename (tmp.c_str (), path.c_str ()) != 0) { unlink (tmp.c_str ()); return false; }
+	return true;
+}
+
+// ---- XML: writing ---------------------------------------------------------------------------------------------------
+static void xesc (std::string &o, const char *s, int n = -1)
+{
+	for (int i = 0; n < 0 ? s[i] != 0 : i < n; i++)
+		switch (s[i])
+		{
+		case '&': o += "&amp;"; break;
+		case '<': o += "&lt;"; break;
+		case '>': o += "&gt;"; break;
+		case '"': o += "&quot;"; break;
+		default: o += s[i];
+		}
+}
+static void xattr (std::string &o, const char *name, const char *v) { o += ' '; o += name; o += "=\""; xesc (o, v); o += '"'; }
+static void xattr (std::string &o, const char *name, int v) { char t[16]; snprintf (t, sizeof t, "%d", v); xattr (o, name, t); }
+static void xattr_color (std::string &o, const char *name, unsigned c) { char t[8]; snprintf (t, sizeof t, "%06X", c & 0xFFFFFF); xattr (o, name, t); }
+
+// ---- XML: reading (DocumentKit) ---------------------------------------------------------------------------------
+struct Xml
+{
+	long r;
+	Xml (const char *b, int n) : r (dk_xml_open ((long) b, n)) {}
+	~Xml () { if (r > 0) dk_xml_close (r); }
+	int next () { return (int) dk_xml_next (r); }
+	bool is (const char *n) { return dk_xml_is (r, (long) n) != 0; }
+	bool empty () { return dk_xml_empty (r) != 0; }
+	void skip () { dk_xml_skip (r); }
+	int num (const char *n, int def) { return (int) dk_xml_attr_int (r, (long) n, def); }
+	std::string str (const char *n)
+	{
+		long k = dk_xml_attr (r, (long) n, 0, 0);
+		if (k <= 0) return std::string ();
+		std::string s ((size_t) k + 1, '\0');
+		dk_xml_attr (r, (long) n, (long) &s[0], k + 1);
+		s.resize ((size_t) k);
+		return s;
+	}
+	unsigned color (const char *n, unsigned def)
+	{
+		std::string s = str (n);
+		return s.empty () ? def : (unsigned) dk_color_parse ((long) s.c_str (), def);
+	}
+	std::string text ()
+	{
+		long k = dk_xml_text (r, 0, 0);
+		if (k <= 0) return std::string ();
+		std::string s ((size_t) k + 1, '\0');
+		dk_xml_text (r, (long) &s[0], k + 1);
+		s.resize ((size_t) k);
+		return s;
+	}
+};
+
+// ---- the notebooks ----------------------------------------------------------------------------------------------
+struct PageRef
+{
+	char id[12];
+	std::string title;
+	int level;			// 0: a page; 1: a subpage of the page before it
+	long long mtime;		// its file's (the list's date)
+};
+struct Section
+{
+	char id[12];
+	std::string name;
+	unsigned color;			// a section colour (Givre's value: theme.h maps it for Onyx Noir)
+	std::string group;		// the group it is in ("": none)
+	std::vector<PageRef> pages;
+	bool loaded;			// its section.xml read
+};
+struct Notebook
+{
+	std::string path;		// its folder ("…/Travail.folio")
+	std::string name;
+	unsigned color;
+	std::vector<Section> secs;	// in their order; a group's sections follow one another
+	std::vector<std::string> closedGroups;	// (the groups folded in the tree)
+	int lockFd;
+};
+
+static std::string sec_dir (const Notebook &nb, const Section &s) { return nb.path + "/s" + s.id; }
+static std::string page_file (const Notebook &nb, const Section &s, const char *pid) { return sec_dir (nb, s) + "/" + pid + ".xml"; }
+
+static bool notebook_save (const Notebook &nb)
+{
+	std::string o = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Notebook";
+	xattr (o, "name", nb.name.c_str ()); xattr_color (o, "color", nb.color);
+	o += " version=\"1\">\n";
+	std::string group;
+	for (const Section &s : nb.secs)
+	{
+		if (s.group != group)
+		{
+			if (!group.empty ()) o += " </Group>\n";
+			group = s.group;
+			if (!group.empty ())
+			{
+				o += " <Group"; xattr (o, "name", group.c_str ());
+				for (const std::string &g : nb.closedGroups) if (g == group) { o += " open=\"0\""; break; }
+				o += ">\n";
+			}
+		}
+		o += group.empty () ? " <Section" : "  <Section";
+		xattr (o, "id", s.id); xattr (o, "name", s.name.c_str ()); xattr_color (o, "color", s.color);
+		o += "/>\n";
+	}
+	if (!group.empty ()) o += " </Group>\n";
+	o += "</Notebook>\n";
+	return write_all (nb.path + "/notebook.xml", o);
+}
+
+static bool section_save (const Notebook &nb, const Section &s)
+{
+	std::string o = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Section";
+	xattr (o, "id", s.id);
+	o += ">\n";
+	for (const PageRef &p : s.pages)
+	{
+		o += " <PageRef"; xattr (o, "id", p.id); xattr (o, "level", p.level); xattr (o, "title", p.title.c_str ());
+		o += "/>\n";
+	}
+	o += "</Section>\n";
+	make_dirs (sec_dir (nb, s));
+	return write_all (sec_dir (nb, s) + "/section.xml", o);
+}
+
+static void section_load (const Notebook &nb, Section &s)
+{
+	if (s.loaded) return;
+	s.loaded = true;
+	s.pages.clear ();
+	int n = 0;
+	char *b = read_all (sec_dir (nb, s) + "/section.xml", &n);
+	if (!b) return;
+	{
+		Xml x (b, n);
+		for (int e; (e = x.next ()) != DKX_EOF; )
+		{
+			if (e != DKX_START || !x.is ("PageRef")) continue;
+			PageRef p;
+			std::string id = x.str ("id");
+			if (id.empty () || id.size () > 10) continue;
+			snprintf (p.id, sizeof p.id, "%s", id.c_str ());
+			p.level = x.num ("level", 0) ? 1 : 0;
+			p.title = x.str ("title");
+			p.mtime = file_mtime (page_file (nb, s, p.id));
+			s.pages.push_back (p);
+		}
+	}
+	delete[] b;
+	if (!s.pages.empty ()) s.pages[0].level = 0;		// (a first page has nothing to be the subpage of)
+}
+
+// A notebook's folder read (0: not a notebook). lock: kept open while the notebook is (lock file in its folder).
+static Notebook *notebook_load (const std::string &path)
+{
+	int n = 0;
+	char *b = read_all (path + "/notebook.xml", &n);
+	if (!b) return 0;
+	Notebook *nb = new Notebook;
+	nb->path = path; nb->color = 0x2F6FD0; nb->lockFd = -1;
+	{
+		Xml x (b, n);
+		std::string group;
+		for (int e; (e = x.next ()) != DKX_EOF; )
+		{
+			if (e == DKX_END && x.is ("Group")) { group.clear (); continue; }
+			if (e != DKX_START) continue;
+			if (x.is ("Notebook")) { nb->name = x.str ("name"); nb->color = x.color ("color", 0x2F6FD0); }
+			else if (x.is ("Group"))
+			{
+				group = x.str ("name");
+				if (!x.num ("open", 1)) nb->closedGroups.push_back (group);
+				if (x.empty ()) group.clear ();
+			}
+			else if (x.is ("Section"))
+			{
+				Section s;
+				std::string id = x.str ("id");
+				if (id.empty () || id.size () > 10) continue;
+				snprintf (s.id, sizeof s.id, "%s", id.c_str ());
+				s.name = x.str ("name"); s.color = x.color ("color", 0xC85A12); s.group = group; s.loaded = false;
+				nb->secs.push_back (s);
+			}
+		}
+	}
+	delete[] b;
+	if (nb->name.empty ())
+	{
+		size_t a = path.find_last_of ('/'), e = path.rfind (".folio");
+		nb->name = path.substr (a == std::string::npos ? 0 : a + 1, e != std::string::npos && e > a ? e - a - 1 : std::string::npos);
+	}
+	return nb;
+}
+
+// The lock: a file in the folder while a Folio has the notebook open (another one opens it read-only: later).
+static void notebook_lock (Notebook &nb)
+{
+	nb.lockFd = open ((nb.path + "/.lock").c_str (), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+	if (nb.lockFd >= 0) { char t[32]; int k = snprintf (t, sizeof t, "%d\n", (int) getpid ()); if (write (nb.lockFd, t, (size_t) k) < 0) { } }
+}
+static void notebook_unlock (Notebook &nb)
+{
+	if (nb.lockFd < 0) return;
+	close (nb.lockFd); nb.lockFd = -1;
+	unlink ((nb.path + "/.lock").c_str ());
+}
+
+// ---- a page: its note containers (Letters' documents) -------------------------------------------------------------
+struct Box
+{
+	char id[12];
+	int x, y, w;			// on the page (px at 100 %): its text's left, top, width
+	int h;				// its text's height (laid out)
+	Doc doc;			// its text (while the box is edited, it is in wr::g_doc and this one is empty)
+	Pos caret, anchor;		// its selection, kept while another box is edited
+	bool title;			// the page's title
+	std::vector<int> py;		// each paragraph's top (1/64 px from the box's top), laid out
+};
+struct Page
+{
+	char id[12];
+	Notebook *nb; int sec;		// where it is (the section's index in nb->secs)
+	long long created;		// (seconds)
+	std::vector<Box *> boxes;	// boxes[0]: the title
+	bool dirty;			// changed since it was written
+	unsigned changedAt;		// (ticks of the last change: written a second later)
+};
+
+static Box *box_new (bool title)
+{
+	Box *b = new Box;
+	new_id (b->id);
+	b->x = b->y = 0; b->w = 600; b->h = 0;
+	doc_init (b->doc);
+	b->caret = b->anchor = mkpos (0, 0);
+	b->title = title;
+	return b;
+}
+static void box_free (Box *b) { doc_clear (b->doc); delete b; }
+static void page_free (Page *p) { if (!p) return; for (Box *b : p->boxes) box_free (b); delete p; }
+
+// The text of a box as plain UTF-8 (paragraphs on lines): the page's title, the search.
+static std::string doc_plain (const Doc &d)
+{
+	std::string o;
+	for (int i = 0; i < d.n; i++)
+	{
+		if (i) o += '\n';
+		const Para *q = d.p[i];
+		for (int k = 0; k < q->len; k++)
+		{
+			unsigned c = q->ch[k];
+			if (c == OBJ_CHAR || c == FIELD_CHAR) continue;
+			char u[8]; int m = tf_utf8 (c, u); o.append (u, (size_t) m);
+		}
+	}
+	return o;
+}
+
+// ---- a page written --------------------------------------------------------------------------------------------
+static const char *const STYLE_KEYS[] = { "p", "h1", "h2", "h3", "title", "subtitle", "quote", "code" };
+enum { NSTYLE_KEYS = 8 };
+
+static void para_write (std::string &o, const Doc &d, const Para *q, const char *indent)
+{
+	o += indent; o += "<OE";
+	int st = q->pf.style < NSTYLE_KEYS ? q->pf.style : 0;
+	if (st) xattr (o, "style", STYLE_KEYS[st]);
+	if (q->pf.align) xattr (o, "align", q->pf.align == AL_CENTER ? "center" : q->pf.align == AL_RIGHT ? "right" : "justify");
+	if (q->pf.list) { xattr (o, "list", q->pf.list == LS_BULLET ? "bullet" : "number"); xattr (o, "level", q->pf.level); }
+	if (q->pf.left) xattr (o, "left", q->pf.left);
+	if (q->pf.first) xattr (o, "first", q->pf.first);
+	if (q->pf.tag) { xattr (o, "tag", q->pf.tag & 0x7F); if (q->pf.tag & 0x80) o += " done=\"1\""; }
+	if (q->len == 0)
+	{
+		const CharFmt &f = d.fmt[q->endCf];
+		if (f.size != STYLES[st].size) xattr (o, "sz", f.size);
+		o += "/>\n";
+		return;
+	}
+	o += '>';
+	for (int i = 0; i < q->len; )
+	{
+		int j = i;
+		while (j < q->len && q->cf[j] == q->cf[i]) j++;
+		const CharFmt &f = d.fmt[q->cf[i]];
+		o += "<T";
+		const Style &sty = STYLES[st];
+		if (sicmp (d.fontName[f.font], sty.font) != 0) xattr (o, "font", d.fontName[f.font]);
+		if (f.size != sty.size) xattr (o, "sz", f.size);
+		if ((f.flags & CF_BOLD) != (sty.flags & CF_BOLD)) xattr (o, "b", f.flags & CF_BOLD ? 1 : 0);
+		if ((f.flags & CF_ITALIC) != (sty.flags & CF_ITALIC)) xattr (o, "i", f.flags & CF_ITALIC ? 1 : 0);
+		if (f.flags & CF_UNDER) o += " u=\"1\"";
+		if (f.flags & CF_STRIKE) o += " s=\"1\"";
+		if (f.flags & CF_SUPER) o += " sup=\"1\"";
+		if (f.flags & CF_SUB) o += " sub=\"1\"";
+		if (f.color != sty.color) { if (f.color == AUTO) o += " color=\"auto\""; else xattr_color (o, "color", f.color); }
+		if (f.hilite != AUTO) xattr_color (o, "hl", f.hilite);
+		o += '>';
+		std::string t;
+		for (int k = i; k < j; k++)
+		{
+			unsigned c = q->ch[k];
+			if (c == OBJ_CHAR || c == FIELD_CHAR) continue;
+			if (c == 0x0B) { t += '\n'; continue; }			// (a line break)
+			if (c < 32 && c != '\t') continue;
+			char u[8]; int m = tf_utf8 (c, u); t.append (u, (size_t) m);
+		}
+		xesc (o, t.c_str (), (int) t.size ());
+		o += "</T>";
+		i = j;
+	}
+	o += "</OE>\n";
+}
+
+static std::string page_xml (const Page &pg)
+{
+	std::string o = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Page";
+	xattr (o, "id", pg.id);
+	char t[24]; snprintf (t, sizeof t, "%lld", pg.created); xattr (o, "created", t);
+	o += ">\n";
+	for (const Box *b : pg.boxes)
+	{
+		const Doc &d = b->doc;
+		if (b->title) o += " <Title>\n";
+		else
+		{
+			o += " <Outline"; xattr (o, "id", b->id); xattr (o, "x", b->x); xattr (o, "y", b->y); xattr (o, "w", b->w);
+			o += ">\n";
+		}
+		for (int i = 0; i < d.n; i++) para_write (o, d, d.p[i], "  ");
+		o += b->title ? " </Title>\n" : " </Outline>\n";
+	}
+	o += "</Page>\n";
+	return o;
+}
+
+// ---- a page read ---------------------------------------------------------------------------------------------------
+static int style_key (const std::string &s)
+{
+	for (int i = 0; i < NSTYLE_KEYS; i++) if (s == STYLE_KEYS[i]) return i;
+	return ST_NORMAL;
+}
+static int utf8_cps (const std::string &s, unsigned *out, int cap)
+{
+	int n = 0;
+	for (size_t i = 0; i < s.size () && n < cap; )
+	{
+		unsigned c = (unsigned char) s[i];
+		int k = c < 0x80 ? 1 : c < 0xE0 ? 2 : c < 0xF0 ? 3 : 4;
+		if (k == 1) { out[n++] = c == '\n' ? 0x0B : c; i++; continue; }
+		unsigned v = c & (k == 2 ? 0x1F : k == 3 ? 0x0F : 0x07);
+		for (int j = 1; j < k && i + j < s.size (); j++) v = v << 6 | ((unsigned char) s[i + j] & 0x3F);
+		out[n++] = v; i += (size_t) k;
+	}
+	return n;
+}
+
+// One <OE> (its START just read): a paragraph of d.
+static Para *para_read (Xml &x, Doc &d)
+{
+	int st = style_key (x.str ("style"));
+	Para *q = para_styled (d, st);
+	std::string al = x.str ("align");
+	if (al == "center") q->pf.align = AL_CENTER; else if (al == "right") q->pf.align = AL_RIGHT; else if (al == "justify") q->pf.align = AL_JUSTIFY;
+	std::string li = x.str ("list");
+	if (li == "bullet" || li == "number")
+	{
+		q->pf.list = li == "bullet" ? LS_BULLET : LS_NUMBER;
+		q->pf.level = (unsigned char) wclamp (x.num ("level", 0), 0, 5);
+	}
+	q->pf.left = (short) wclamp (x.num ("left", q->pf.left), 0, 20000);
+	q->pf.first = (short) wclamp (x.num ("first", q->pf.first), -10000, 10000);
+	int tag = wclamp (x.num ("tag", 0), 0, 127);
+	q->pf.tag = (unsigned char) (tag | (tag && x.num ("done", 0) ? 0x80 : 0));
+	CharFmt base = style_fmt (d, st);
+	int sz = x.num ("sz", 0);
+	if (sz > 0) { CharFmt f = base; f.size = (short) wclamp (sz, 8, 600); q->endCf = doc_fmt (d, f); }
+	if (x.empty ()) { x.next (); return q; }
+	for (int e; (e = x.next ()) != DKX_EOF; )
+	{
+		if (e == DKX_END && x.is ("OE")) break;
+		if (e != DKX_START) continue;
+		if (!x.is ("T")) { x.skip (); continue; }
+		CharFmt f = base;
+		std::string font = x.str ("font");
+		if (!font.empty ()) f.font = (short) doc_font (d, font.c_str ());
+		int s2 = x.num ("sz", 0); if (s2 > 0) f.size = (short) wclamp (s2, 8, 600);
+		int b = x.num ("b", -1); if (b >= 0) f.flags = (unsigned short) (b ? f.flags | CF_BOLD : f.flags & ~CF_BOLD);
+		int it = x.num ("i", -1); if (it >= 0) f.flags = (unsigned short) (it ? f.flags | CF_ITALIC : f.flags & ~CF_ITALIC);
+		if (x.num ("u", 0)) f.flags |= CF_UNDER;
+		if (x.num ("s", 0)) f.flags |= CF_STRIKE;
+		if (x.num ("sup", 0)) f.flags |= CF_SUPER;
+		if (x.num ("sub", 0)) f.flags |= CF_SUB;
+		std::string c = x.str ("color");
+		if (c == "auto") f.color = AUTO; else if (!c.empty ()) f.color = (unsigned) dk_color_parse ((long) c.c_str (), 0);
+		std::string h = x.str ("hl");
+		if (!h.empty ()) f.hilite = (unsigned) dk_color_parse ((long) h.c_str (), 0xFFF07A);
+		unsigned short cf = doc_fmt (d, f);
+		if (x.empty ()) { x.next (); continue; }
+		std::string text;
+		for (int e2; (e2 = x.next ()) != DKX_EOF; )
+		{
+			if (e2 == DKX_TEXT) text += x.text ();
+			else if (e2 == DKX_END && x.is ("T")) break;
+			else if (e2 == DKX_START) x.skip ();
+		}
+		unsigned *u = new unsigned[text.size () + 1];
+		int n = utf8_cps (text, u, (int) text.size () + 1);
+		para_insert (q, q->len, u, n, cf);
+		delete[] u;
+		q->endCf = cf;
+	}
+	return q;
+}
+
+// The boxes of a page file (0: not read).
+static Page *page_load (Notebook *nb, int sec, const char *pid)
+{
+	int n = 0;
+	char *buf = read_all (page_file (*nb, nb->secs[sec], pid), &n);
+	if (!buf) return 0;
+	Page *pg = new Page;
+	snprintf (pg->id, sizeof pg->id, "%s", pid);
+	pg->nb = nb; pg->sec = sec; pg->created = 0; pg->dirty = false; pg->changedAt = 0;
+	{
+		Xml x (buf, n);
+		Box *cur = 0;
+		for (int e; (e = x.next ()) != DKX_EOF; )
+		{
+			if (e == DKX_END && (x.is ("Title") || x.is ("Outline"))) { cur = 0; continue; }
+			if (e != DKX_START) continue;
+			if (x.is ("Page")) pg->created = atoll (x.str ("created").c_str ());
+			else if (x.is ("Title") || x.is ("Outline"))
+			{
+				bool title = x.is ("Title");
+				if (title && !pg->boxes.empty () && pg->boxes[0]->title) { x.skip (); continue; }
+				cur = box_new (title);
+				if (!title)
+				{
+					std::string id = x.str ("id");
+					if (!id.empty () && id.size () <= 10) snprintf (cur->id, sizeof cur->id, "%s", id.c_str ());
+					cur->x = wclamp (x.num ("x", 40), 0, 20000);
+					cur->y = wclamp (x.num ("y", 120), 0, 200000);
+					cur->w = wclamp (x.num ("w", 600), 80, 8000);
+				}
+				if (title) pg->boxes.insert (pg->boxes.begin (), cur); else pg->boxes.push_back (cur);
+				if (x.empty ()) { x.next (); cur = 0; }
+			}
+			else if (x.is ("OE") && cur) doc_put (cur->doc, cur->doc.n, para_read (x, cur->doc));
+			else x.skip ();
+		}
+	}
+	delete[] buf;
+	if (pg->boxes.empty () || !pg->boxes[0]->title) pg->boxes.insert (pg->boxes.begin (), box_new (true));
+	for (Box *b : pg->boxes) if (b->doc.n == 0) doc_put (b->doc, 0, para_styled (b->doc, b->title ? ST_TITLE : ST_NORMAL));
+	return pg;
+}
+
+static bool page_save (Page &pg)
+{
+	Section &s = pg.nb->secs[pg.sec];
+	make_dirs (sec_dir (*pg.nb, s));
+	bool ok = write_all (page_file (*pg.nb, s, pg.id), page_xml (pg));
+	if (ok) pg.dirty = false;
+	return ok;
+}
+
+// A new empty page (its title: the box at boxes[0]).
+static Page *page_new (Notebook *nb, int sec)
+{
+	Page *pg = new Page;
+	new_id (pg->id);
+	pg->nb = nb; pg->sec = sec; pg->created = (long long) time (0); pg->dirty = true; pg->changedAt = 0;
+	Box *t = box_new (true);
+	doc_put (t->doc, 0, para_styled (t->doc, ST_TITLE));
+	pg->boxes.push_back (t);
+	return pg;
+}
+
+// A new notebook in folder dir: "<dir>/<name>.folio", with a first section ("Notes rapides") and its first page.
+static Notebook *notebook_create (const std::string &dir, const std::string &name, unsigned color, const char *firstSection)
+{
+	std::string clean;
+	for (char c : name) clean += (c == '/' || c == ':' || c == '\\' || (unsigned char) c < 32) ? '-' : c;
+	if (clean.empty ()) clean = "Carnet";
+	std::string path = dir + "/" + clean + ".folio";
+	for (int k = 2; is_dir (path) && k < 100; k++) path = dir + "/" + clean + " " + std::to_string (k) + ".folio";
+	make_dirs (path);
+	Notebook *nb = new Notebook;
+	nb->path = path; nb->name = name; nb->color = color; nb->lockFd = -1;
+	Section s;
+	new_id (s.id); s.name = firstSection; s.color = 0xA87A00; s.loaded = true;
+	nb->secs.push_back (s);
+	if (!notebook_save (*nb) || !section_save (*nb, nb->secs[0])) { delete nb; return 0; }
+	return nb;
+}
+
+// The notebooks opened at the last run (one folder per line), in HOME:/documents/folio/.open.
+static std::string open_list_file () { return folio_root () + "/.open"; }
+static std::vector<std::string> open_list_read ()
+{
+	std::vector<std::string> v;
+	int n = 0;
+	char *b = read_all (open_list_file (), &n);
+	if (!b) return v;
+	std::string line;
+	for (int i = 0; i <= n; i++)
+	{
+		if (i == n || b[i] == '\n') { if (!line.empty () && is_dir (line)) v.push_back (line); line.clear (); }
+		else if (b[i] != '\r') line += b[i];
+	}
+	delete[] b;
+	return v;
+}
+static void open_list_write (const std::vector<Notebook *> &nbs)
+{
+	std::string o;
+	for (const Notebook *nb : nbs) { o += nb->path; o += '\n'; }
+	make_dirs (folio_root ());
+	write_all (open_list_file (), o);
+}
+
+} // namespace fo
+
+#endif

@@ -7,6 +7,7 @@ Quatre applications reprises d'Onyx, et deux kits en assembleur écrits pour ell
 | **Letters** (traitement de texte) | `src/apps/letters` | `/apps/letters.app` | RTF, DOCX, ODT, texte ; export PDF | 701 Ko |
 | **Spreadsheet** (tableur) | `src/apps/sheet` | `/apps/sheet.app` | XLSX, CSV ; ODS en lecture | 910 Ko |
 | **Slides** (présentations) | `src/apps/slides` | `/apps/slides.app` | PPTX, ODP ; export PDF, PNG | 800 Ko |
+| **Folio** (carnet de notes, en cours : étape 1) | `src/apps/folio` | `/apps/folio.app` | dossiers `.folio`, une page XML par fichier | 402 Ko |
 | **Cardfile** (base de fiches) | `src/apps/cardfile` | `/apps/cardfile.app` | `.card`, CSV | 316 Ko |
 
 Chaque dossier a son `README.md` : ce qui est repris d'Onyx, ce qui est écrit pour ARMPI, ce qui manque.

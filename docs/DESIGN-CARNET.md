@@ -558,17 +558,19 @@ que l'enregistrement automatique n'écrive que la page changée. ArchiveKit ne s
 existante, et réécrire une section pleine d'images à chaque frappe coûterait trop cher sur la carte du Pi.
 
 ```
-HOME:/documents/folio/Travail.folio/    le carnet (Fichiers l'ouvre dans Folio)
-    notebook.xml                         nom, couleur, ordre des sections et des groupes, réglages
-    Projets/                             un groupe de sections (un sous-dossier)
-        Réunions.section/
-            section.xml                  nom, couleur, ordre et niveau des pages (pages et sous-pages)
-            pages/<id>.xml               une page : titre, dates, modèle, conteneurs, encre, objets
-            versions/<id>/<date>.xml     les versions d'une page
-    media/<sha1>.<ext>                   images, fichiers joints, audio : nommés par leur empreinte, partagés
-    index/                               l'index de recherche (se refait, jamais indispensable)
-    .trash/                              la corbeille du carnet (pages et sections, 60 jours)
+HOME:/documents/folio/Travail.folio/      le carnet (Fichiers l'ouvre dans Folio)
+    notebook.xml                          nom, couleur, sections et groupes de sections, dans l'ordre
+    s<id>/section.xml                     les pages de la section : identifiant, niveau, titre
+    s<id>/<id>.xml                        une page : titre, conteneurs, encre, objets
+    s<id>/versions/<id>/<date>.xml        les versions d'une page (étape 2)
+    media/<sha1>.<ext>                    images, fichiers joints, audio, partagés (étape 2)
+    index/                                l'index de recherche (se refait, jamais indispensable)
+    trash/                                la corbeille du carnet (pages et sections, 60 jours)
+    .lock                                 tant qu'un Folio a le carnet ouvert
 ```
+
+Les sections sont des dossiers nommés par leur identifiant, pas par leur nom : renommer une section ne déplace rien,
+et un nom n'a pas à suivre les règles de FAT32 et d'exFAT. C'est ce qui est codé (`src/apps/folio/store.h`).
 
 * **Une page est un fichier XML** lu et écrit par DocumentKit (`dk_xml_*`). Son vocabulaire suit celui du schéma XML
   publié de OneNote (`Page`, `Outline`, `OE` pour un paragraphe, `T`, `Image`, `InsertedFile`, `InkDrawing`, `Tag`,
