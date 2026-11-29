@@ -1,4 +1,4 @@
-usage : eject [-f] [/media/usb0 | /media/usb1 ...]\n = usage: eject [-f] [/media/usb0 | /media/usb1 ...]\n
+usage : eject [-f] [/media/usb0 | /media/usb1 ... | /media/img0p1 ...]\n = usage: eject [-f] [/media/usb0 | /media/usb1 ... | /media/img0p1 ...]\n
 eject : aucune clé USB n'est montée\n = eject: no USB stick is mounted\n
 eject : plusieurs clés USB sont montées : laquelle ? (eject /media/usb1)\n = eject: several USB sticks are mounted: which one? (eject /media/usb1)\n
  n'est pas monté\n = \ is not mounted\n
@@ -8,3 +8,4 @@ eject : plusieurs clés USB sont montées : laquelle ? (eject /media/usb1)\n = e
 eject : des fichiers sont encore ouverts : éjecté quand même (-f)\n = eject: files are still open: ejected anyway (-f)\n
  peut être retiré sans risque\n = \ can be removed safely\n
  pas éjecté : \ = \ not ejected:\ 
+ démonté (l'image est libérée quand plus aucun de ses volumes n'est monté)\n = \ unmounted (the image is released when none of its volumes is mounted any more)\n

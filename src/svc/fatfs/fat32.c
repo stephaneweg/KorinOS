@@ -752,6 +752,30 @@ static u8 sfn_char(u8 c)
 	return 0;
 }
 
+/* (sans bibliothèque) c est-il dans s ? */
+static int strchr_(const char *s, u8 c)
+{
+	for (; *s; s++)
+		if ((u8)*s == c)
+			return 1;
+	return 0;
+}
+
+/* le nom court out (11 octets) est-il déjà dans le répertoire ? */
+static int sfn_taken(struct vol *v, u64 dir, const u8 *out)
+{
+	struct it it;
+	dir_open(&it, v, dir);
+	u64 sec;
+	for (;;) {
+		u8 *e = dir_next(&it, &sec);
+		if (!e || !e[0])
+			return 0;
+		if (e[11] != ATTR_LFN && !memcmp(e, out, 11))
+			return 1;
+	}
+}
+
 /* fabrique « BASE~n  EXT » absent du répertoire -> 1 si ok */
 static long fat_make_sfn(struct vol *v, u64 dir, const char *name, u8 *out)
 {
@@ -799,23 +823,47 @@ static long fat_make_sfn(struct vol *v, u64 dir, const char *name, u8 *out)
 		u64 x = num;
 		for (u64 k = pos + nd; nd; nd--, k--, x /= 10)
 			out[k] = (u8)('0' + x % 10);
-		struct it it; /* collision ? */
-		dir_open(&it, v, dir);
-		u64 sec;
-		int taken = 0;
-		for (;;) {
-			u8 *e = dir_next(&it, &sec);
-			if (!e || !e[0])
-				break;
-			if (!memcmp(e, out, 11)) {
-				taken = 1;
-				break;
-			}
-		}
-		if (!taken)
+		if (!sfn_taken(v, dir, out)) /* collision ? */
 			return 1;
 	}
 	return 0;
+}
+
+/* un nom qui s'écrit tel quel en 8.3 (29/11/2026 : ce que DOS et les vieux disques lisent ; avant, tout nom recevait
+ * une entrée LFN et un nom court NOM~1) : 1 à 8 caractères, puis au plus un « . » et 1 à 3 caractères, permis par
+ * fatgen103 (lettres, chiffres, $ % ' - _ @ ~ ` ! ( ) { } ^ # &), les lettres de la base toutes de la même casse, celles
+ * de l'extension aussi : minuscules, les drapeaux de l'octet 12 (0x08 base, 0x10 extension, comme Windows NT)
+ * -> 1, out (11 octets) et *lc */
+static int sfn_exact(const char *name, u8 *out, u8 *lc)
+{
+	memset(out, ' ', 11);
+	*lc = 0;
+	int part = 0, n = 0, up[2] = {0, 0}, low[2] = {0, 0};
+	for (const char *p = name; *p; p++) {
+		u8 c = (u8)*p;
+		if (c == '.') {
+			if (part || !n)
+				return 0; /* (deux points, ou un nom qui commence par un point) */
+			part = 1;
+			n = 0;
+			continue;
+		}
+		if (n >= (part ? 3 : 8))
+			return 0;
+		if (c >= 'a' && c <= 'z') {
+			low[part] = 1;
+			c -= 32;
+		} else if (c >= 'A' && c <= 'Z') {
+			up[part] = 1;
+		} else if (!((c >= '0' && c <= '9') || (c && strchr_("$%'-_@~`!(){}^#&", c)))) {
+			return 0;
+		}
+		out[(part ? 8 : 0) + n++] = c;
+	}
+	if (!n || (up[0] && low[0]) || (up[1] && low[1]))
+		return 0; /* (un « . » final, ou une casse mêlée : un nom long garde la casse) */
+	*lc = (u8)((low[0] ? 0x08 : 0) | (low[1] ? 0x10 : 0));
+	return 1;
 }
 
 /* -> index de la première entrée d'une suite libre de want entrées (le
@@ -874,7 +922,10 @@ long fat_create(struct vol *v, u64 parent, const char *name, u64 attr, struct de
 	n16[units] = 0; /* fin du nom : 0 puis 0xFFFF */
 	for (u64 i = units + 1; i < nlfn * 13; i++)
 		n16[i] = 0xFFFF;
-	if (!fat_make_sfn(v, parent, de->name, sfn)) /* nom 8.3 unique */
+	u8 lc = 0;
+	if (sfn_exact(de->name, sfn, &lc) && !sfn_taken(v, parent, sfn))
+		nlfn = 0; /* un nom 8.3 : son entrée seule, sans LFN (DOS le lit tel quel) */
+	else if (!fat_make_sfn(v, parent, de->name, sfn)) /* nom 8.3 unique */
 		return 0;
 	long first = dir_find_free(v, parent, nlfn + 1);
 	if (first < 0)
@@ -904,6 +955,7 @@ long fat_create(struct vol *v, u64 parent, const char *name, u64 attr, struct de
 	memset(e, 0, 32);
 	memcpy(e, sfn, 11);
 	e[11] = (u8)attr;
+	e[12] = lc; /* (nom 8.3 en minuscules : sa base, son extension) */
 	u32 t = (u32)dos_maintenant(); /* création, accès, dernière écriture */
 	wr16(e + 14, t);
 	wr16(e + 22, t);
@@ -940,6 +992,13 @@ long fat_create(struct vol *v, u64 parent, const char *name, u64 attr, struct de
 	u64 pp = parent == v->root ? 0 : parent; /* « .. » -> parent (0 si racine) */
 	wr16(b + 32 + 20, (u32)(pp >> 16));
 	wr16(b + 32 + 26, (u32)pp);
+	for (int k = 0; k < 64; k += 32) { /* leurs dates : celles du répertoire (avant : 0, « 1980-00-00 ») */
+		wr16(b + k + 14, t);
+		wr16(b + k + 16, t >> 16);
+		wr16(b + k + 18, t >> 16);
+		wr16(b + k + 22, t);
+		wr16(b + k + 24, t >> 16);
+	}
 	bc_write(s0);
 	return 1;
 }

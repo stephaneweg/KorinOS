@@ -175,3 +175,5 @@ Extraire = Extract
 Extraction annulée = Extraction cancelled
 Extraction interrompue = Extraction interrupted
 Extrait = Extracted
+Monter l'image = Mount Image
+Images disque monte l'image = Disk Images is mounting the image

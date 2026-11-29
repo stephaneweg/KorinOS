@@ -261,6 +261,24 @@ def disks(ic):
             ic.fill(ic.circ(x, 16.5, 2), 0x9A9996)
 
 
+@icon('imgmount', 0x3584E4, 0x1A5FB4, free=True)
+def imgmount(ic):
+    """Images disque : une disquette de 3,5 pouces en objet (son coin coupé, le volet de métal, l'étiquette), et
+    devant elle la flèche qui la monte."""
+    body = sub(ic.rr(14, 12, 68, 72, 6), ic.poly([(68, 4), (90, 4), (90, 26)]))
+    obj(ic, body, Grad(0x3584E4, 0x1C71D8, 90), 0x1A5FB4, 5)
+    ic.fill(ic.rr(30, 12, 36, 24, 2), Grad(0xDEDDDA, 0xC0BFBC, 90))   # le volet
+    ic.fill(ic.rr(52, 16, 8, 16, 1.5), 0x5E5C64)                       # sa fenêtre
+    ic.fill(ic.rr(24, 46, 48, 34, 3), Grad(0xFFFFFF, 0xF6F5F4, 90))    # l'étiquette
+    if not ic.small:
+        for y in (54, 62, 70):
+            ic.fill(ic.rr(30, y, 36, 2.2, 1.1), 0xC0BFBC)
+    # la flèche vers le bas, dans une pastille verte
+    obj(ic, ic.circ(74, 74, 15), Grad(0x57E389, 0x2EC27E, 90), 0x26A269, 3, sh=.2)
+    ic.fill(ic.line([(74, 65), (74, 81)], 4.4), 0xFFFFFF)
+    ic.fill(ic.line([(67, 75), (74, 82), (81, 75)], 4.4), 0xFFFFFF)
+
+
 @icon('vmmanager', 0x3A6FD8, 0x1C3E8C, free=True)
 def vmmanager(ic):
     """Machines virtuelles : un écran en objet, et dedans un autre ordinateur (une fenêtre qui a son propre écran)."""

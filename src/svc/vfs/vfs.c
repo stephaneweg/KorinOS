@@ -386,6 +386,12 @@ static long monter(const char *vol, const char *src, const char *svc, const char
 		return E_EXIST;
 	if (racine_normaliser(rootp, root))
 		return E_INVAL;
+	int room = 0; /* une place dans la table, avant de lancer le service (29/11/2026 : la table pleine laissait le
+			 service lancé, orphelin, inscrit sous fs.<volume>) */
+	for (int i = 0; i < VOL_MAX && !room; i++)
+		room = !volumes[i].name[0];
+	if (!room)
+		return E_NOMEM;
 	char bsrc[24], bsvc[16]; /* (comme gardés dans la table) */
 	copie_bornee(bsrc, src, 23);
 	copie_bornee(bsvc, svc, 15);

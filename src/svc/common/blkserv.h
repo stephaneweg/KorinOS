@@ -90,6 +90,7 @@ struct blk_gpt {
 #define BLK_DRIVER_V1 1
 #define BLK_DRIVER_V2 2 /* + plan */
 #define BLK_DRIVER_V3 3 /* + concurrency */
+#define BLK_DRIVER_V4 4 /* + idle_exit_s */
 #define BLK_PAR_MAX 8   /* fils par périphérique au plus (concurrency) */
 
 struct blk_driver {
@@ -155,7 +156,12 @@ struct blk_driver {
 	 * (BLK_PAR_MAX au plus) et n'appelle plus read ni read_sg sous son verrou ; les écritures et toutes les
 	 * autres opérations restent une à la fois. 0 ou 1 : un appel au pilote à la fois, comme avant */
 	u32 concurrency;
-	/* (BLK_DRIVER_V4 et suivantes : les nouveaux champs ici, à la fin) */
+	/* -- BLK_DRIVER_V4 */
+	/* secondes (29/11/2026, imgblk) : un support fixe dont plus aucun client vivant n'est attaché (BLK_ATTACH) à
+	 * aucun de ses périphériques depuis autant de temps est fini par la couche (stop s'il est fourni, puis exit 0) ;
+	 * le délai court dès le lancement (un pilote que personne n'attache s'arrête aussi). 0 : jamais */
+	u32 idle_exit_s;
+	/* (BLK_DRIVER_V5 et suivantes : les nouveaux champs ici, à la fin) */
 };
 
 /* sert le pilote : lit la table, enregistre et sert les périphériques ; ne

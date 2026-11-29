@@ -397,7 +397,7 @@ au lieu des chemins à volume. Écrit dans `src/svc/vfs/path.c` et `vfs.c`, suiv
 |---|---|
 | Racine | `/` est le **volume système** (nom interne `root`, service `fs.root`), monté par init : `vfs / blk.sd0p1 fatfs [rootpath]` |
 | `/tmp/<uid>` | le dossier temporaire d'un compte (25/11/2026, E27) : à lui seul, même en lecture, dans tous les modes de vfs ; libposix le crée et y met `TMPDIR` pour tout programme d'uid autre que 0. `/tmp` reste commun (les ports liés statiquement s'en servent) ; `/tmp/0` est celui de l'uid 0 (les téléchargements de pkg) |
-| Autres volumes | montés dans un dossier : `/tmp` (ramfs), `/media/usb0`, `/media/usb1`… (clés USB), `/media/sd1` (la partition personnelle du Pi, exFAT), `/media/img0`, `/media/img1` (images d'essai), `/net/net0`… (partages, smbfs), `/boot` (à la demande, section 4.4). N'importe quel volume peut aller dans n'importe quel dossier ; vfs crée le dossier du point s'il manque |
+| Autres volumes | montés dans un dossier : `/tmp` (ramfs), `/media/usb0`, `/media/usb1`… (clés USB), `/media/sd1` (la partition personnelle du Pi, exFAT), `/media/img0`, `/media/img0p1`… (images disque, section 4.7 ; sur le Pi, `/media/img0` et `/media/img1` sont aussi les images d'essai de `services.txt`), `/net/net0`… (partages, smbfs), `/boot` (à la demande, section 4.4). N'importe quel volume peut aller dans n'importe quel dossier ; vfs crée le dossier du point s'il manque |
 | Table | `chemins_v` : un point de montage (forme externe, « `/media/usb0` ») et sa forme interne (« `/usb0` », ou « `/ram/sub` » pour un dossier monté ailleurs) ; 32 entrées ; **le plus long préfixe gagne** (composants entiers), « `/` » couvre tout |
 | Forme interne | « `/<volume>/a/b` », sans « `.` », « `..` » ni « `/` » final ; elle ne sort jamais de vfs : `V_GETCWD`, `V_EXEC`, les tubes nommés rendent la forme externe (`chemin_externe`) |
 | Chemin d'un programme | absolu (« `/a/b` »), relatif (dossier courant du pid), ou un alias (« `HOME:/a` », « `PUBLIC:/a` », « `APPS:/a` »). **Aucun autre préfixe** « `NOM:` » : `E_NOENT` (`SD0:/a`, `RAM0:/x` sont refusés). `/x` est toujours absolu : plus de volume courant |
@@ -436,6 +436,55 @@ arrêtait donc tout le système, jusqu'aux 30 s après lesquelles le noyau aband
   chaque stat sur gdrive la relançait.
 - Le thread des montages (`mounts.txt`) ne prend pas le verrou, comme avant. Les appels qui changent
   l'arbre (montage, `/boot`, renommage avec l'index) gardent le verrou pendant leurs appels.
+
+### 4.7 FAT12, FAT16 et les images disque (29/11/2026)
+
+Demande de l'utilisateur : monter des images de disquettes et de vieux disques, et une app pour le faire.
+
+**fatfs lit et écrit FAT12 et FAT16** (`src/svc/fatfs/fat32.c`, en plus de FAT32 ; exFAT inchangé). Le Pi a le même
+fatfs : il prend celui en C (`build.ps1`, `$svc_c`).
+
+| Point | Choix |
+|---|---|
+| Le type | comme Linux : FAT32 si le BPB n'a pas de taille de FAT sur 16 bits (`BPB_FATSz16` = 0), sinon FAT12 sous 4 085 clusters, FAT16 au-delà (65 524 au plus) ; un petit FAT32 (moins de 65 525 clusters, celui de `tools/mkdisk.py`) reste un FAT32. Secteurs de 512 octets seulement ; un secteur de démarrage sans 55 AA mais avec un saut x86 en tête (vieilles disquettes) est accepté, le BPB vérifié champ par champ |
+| La FAT | FAT12 : 12 bits par entrée, deux entrées dans trois octets, une sur trois à cheval sur deux secteurs (le premier octet gardé avant de lire le second secteur : un lecteur relâche le verrou pendant ses lectures) ; FAT16 : 16 bits. Les valeurs lues sont ramenées à celles de FAT32 (fin de chaîne ≥ `FAT_EOC`, cluster abîmé `0x0FFFFFF7`) : le reste du service ne voit pas la différence. Écrites dans chaque copie de la FAT |
+| La racine | une zone fixe (`BPB_RootEntCnt` entrées, 224 sur une disquette de 1,44 Mo) entre les FAT et les données, sans cluster : désignée par `FAT_ROOT_FIXED` (1, un cluster réservé) là où un répertoire l'est par son premier cluster (itérateur, clé des nœuds et de l'index des répertoires, « `..` » à 0) ; pleine, elle ne grandit pas : `E_NOSPC` |
+| Place libre | pas de FSInfo : les clusters libres sont comptés au montage (la FAT entière : 128 Ko au plus), puis tenus à jour |
+| `FS_INFO` | `d` = `FS_T_FAT16` (6) ou `FS_T_FAT12` (7), ajoutés à la fin de `fs.inc` et de `korinrt.h` ; l'étiquette en +43 si le BPB étendu est là (0x29 en +38). `mount`, `df`, Disques les nomment |
+| Noms | les noms longs comme en FAT32 ; **et, pour tous les FAT** (changement du 29/11/2026), un nom qui s'écrit tel quel en 8.3 (`README.TXT`, `autoexec.bat`, `f0.txt` : 8 + 3 caractères permis, la base d'une seule casse, l'extension aussi) n'a plus d'entrée LFN ni de nom `NOM~1` : son entrée 8.3 seule, en minuscules par les drapeaux de l'octet 12 (comme Windows NT), ce que DOS lit tel quel. Une casse mêlée (`Makefile`) garde un nom long. « `.` » et « `..` » d'un dossier créé ont maintenant une date |
+
+Vérifié par `src/svc/fatfs/test/hosttest.py` (fatfs compilé pour Linux par `fathost.c`, les appels système simulés,
+le périphérique bloc = le fichier image) sur les images de `tools/imgmount/mkimages.py` (`mkfs.fat`, `mtools`) :
+disquettes de 720 Ko, 1,44 Mo et 2,88 Mo, FAT16 de 32 Mo sans table, MBR avec une FAT12 et une FAT16, GPT avec une
+FAT32, exFAT ; lecture de ce que mtools a posé (noms longs, accents, sous-dossiers, gros fichier), écritures (petites,
+par 64 Ko, ajout, dossiers aux noms longs, renommage, déplacement d'un dossier, effacement), racine fixe pleine, disque
+plein ; après chaque série `fsck.fat -n` propre, mtools relit chaque fichier octet pour octet, les clusters libres de
+`FS_INFO` valent ceux de fsck (234 vérifications, 0 échec), et `diskprobe` (plus bas) trouve les mêmes partitions.
+
+**Les images disque** : un fichier est servi comme périphérique bloc par **imgblk** (`src/svc/imgblk`, `blkserv.c` :
+`blk.imgN`, ses partitions MBR ou GPT `blk.imgNpK`, comme une clé), puis chaque volume est monté par vfs.
+
+| Point | Choix |
+|---|---|
+| imgblk | `imgblk [-r] [-t] <nom> <fichier>` : `-r` lecture seule (aussi d'office si le fichier ne s'ouvre pas en écriture) ; `-t` temporaire : `blkserv` le finit quand plus aucun client vivant (un fatfs) n'est attaché à aucun de ses périphériques depuis 10 s (`BLK_DRIVER_V4`, champ `idle_exit_s`), ou si personne ne s'attache dans ce délai ; le fichier est le reste de la ligne, ou entre guillemets (`\"`, `\\` : la ligne que libposix fait d'`argv`). `BLK_STATS` (ouvert à tous) rend `a` lecture seule, `b` temporaire, `c` taille, et le chemin du fichier dans les données : l'app et la commande retrouvent ainsi ce qui est servi |
+| Blocages | le fichier est ouvert avant que `blk.<nom>` ne soit servi : ses lectures et écritures vont au service du volume qui le porte (AppKit, descripteur), jamais par vfs ; un `VFS_MOUNT` qui attend l'inscription de fatfs ne dépend donc pas de vfs. Une image sur le volume qu'elle sert est impossible (il n'existe pas avant elle) ; une image dans une image montée marche |
+| Noms | l'image N (le premier `blk.imgN` libre, 0 à 9) : sans table sur `/media/imgN`, la partition K sur `/media/imgNpK` (la convention de `mounts.txt` : le nom interne est le dernier composant). vfs permet à un compte de monter une source `blk.img*` sur `/media/<nom>` et de la démonter (`source_amovible`) |
+| Droits | lancer imgblk (un service de `/sys/svc`) demande l'uid 0 : init2 le refuse à une app (E33). L'app passe par `ui_elevate` (la carte d'authd, mot de passe du compte) le temps du lancement puis revient à son uid ; la commande demande `sudo`. Monter et démonter, non |
+| Table | `src/lib/diskprobe` (inclus par l'app et la commande) lit la table exactement comme `blkserv` (mêmes numéros, mêmes refus) et reconnaît le système de chaque partition par son secteur de démarrage ou son superbloc : FAT12/16/32, exFAT, ext4 (montés par fatfs, ext4fs), ext2/3, NTFS, ISO 9660, UDF, échange Linux, vide (montrés, pas montés). `blkserv` refuse en plus une table MBR dont un indicateur d'amorçage n'est ni 0x00 ni 0x80, ou sans partition (une disquette de DOS sans BPB étendu : disque entier) |
+| Limites | vfs tient 8 volumes en tout (`VOL_MAX`, et `VFS_VOLUMES` en rend 8) ; la table pleine ne laisse plus le service lancé orphelin (`monter` vérifie la place avant de le lancer, 29/11/2026). Pas de service ISO 9660 : une ISO hybride se monte par sa partition FAT (EFI), pas par son système ISO |
+
+L'app **Images disque** (`src/apps/imgmount`, aide `help_fr.md`) : ouvrir une image (ou `imgmount FICHIER` : ouverte et
+montée ; Fichiers : clic droit « Monter l'image », et les extensions `img ima vfd flp dsk vhd hdd` de son
+`app.txt`), sa table et ses partitions, Monter (lecture seule au choix), Démonter, Ouvrir dans Fichiers ; l'état se
+relit du système (`BLK_STATS`, `VFS_VOLUMES`, le bus `korin.storage.volume.*`). Fichiers et Disques montrent les
+volumes `blk.img…` comme amovibles, avec Éjecter ; `eject /media/img0p1` aussi. La commande **imgmount**
+(`src/bin/imgmount`, korinrt) : `-l`, `[-r] IMAGE [PARTITION]`, `-u`, la liste ([OUTILS.md](OUTILS.md)).
+
+Essayé sous QEMU q35 (`tools/imgmount/pctest.py`, 29/11/2026) : `sudo imgmount` de chaque image, six volumes en même
+temps (FAT12 et FAT16 d'un MBR, FAT32 d'une GPT, exFAT, disquette au nom à espaces, FAT16 sans table), lecture, `cp`,
+`mkdir`, `mv`, `rm`, `diff`, démontage par `imgmount -u` et `eject`, libération par imgblk, lecture seule ; puis les
+images tirées du disque d'essai : `fsck.fat -n` propre, mtools relit les fichiers écrits par Korin. L'app : carte
+d'élévation, montage, Démonter, « Monter l'image » de Fichiers, éjection depuis le panneau de Fichiers.
 
 ## 5. Descripteur dans appkit
 
