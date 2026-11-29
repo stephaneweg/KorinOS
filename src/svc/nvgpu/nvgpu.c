@@ -23,7 +23,17 @@
  *	                     lit l'image par DMA en mémoire du PC), lancé ; puis l'erreur de FWSEC (0x001438) et WPR2
  *	                     (0x1fa824/828). Le micrologiciel est signé par NVIDIA : il fait le travail, nous le chargeons.
  *	                     Refuse si WPR2 est déjà en place, si le falcon GSP n'est pas arrêté ou est en RISC-V. WPR2
- *	                     reste en place jusqu'à l'extinction : après l'essai, ÉTEINDRE le PC (pas redémarrer). */
+ *	                     reste en place jusqu'à l'extinction : après l'essai, ÉTEINDRE le PC (pas redémarrer).
+ *
+ * Étape 2b, GSP-RM (gsp.h), d'un GPU tout juste allumé (WPR2 pas en place : sinon refusé) :
+ *	sudo nvgpu gsp       comme nouveau (gsp/tu102.c, rm/r535/gsp.c et rpc.c) avec le micrologiciel 535.113.01 de
+ *	                     linux-firmware (/lib/firmware/nvidia/tu116/gsp/ : gsp, bootloader, booter_load,
+ *	                     booter_unload) : FWSEC-FRTS, puis booter_load sur SEC2, qui lance GSP-RM sur le RISC-V du
+ *	                     GSP ; les deux RPC d'avant le démarrage (système, registre), le séquenceur, GSP_INIT_DONE,
+ *	                     GET_GSP_STATIC_INFO ; puis l'arrêt : UNLOADING_GUEST_DRIVER, remise à zéro du GSP,
+ *	                     FWSEC-SB, booter_unload (WPR2 levé). Chaque étape numérotée au journal, copié aussi dans
+ *	                     /home/public/nvgpu-gsp.log (et, en cas d'échec, les journaux de libos à côté). Si WPR2 reste
+ *	                     en place à la fin : ÉTEINDRE le PC (pas redémarrer). */
 #include "korinrt.h"
 #include "pci.h"
 #include "sysfront.h"
@@ -62,6 +72,28 @@
 #define FLCN_FBIF_CTL 0x624
 #define FLCN_FBIF_TRANSCFG 0x600
 #define FW_BL "/lib/firmware/nvidia/tu116/acr/bl.bin"
+
+/* le journal : slog, et pour « gsp » aussi une copie en mémoire (tee), écrite à la fin dans un fichier */
+static char *tee;
+static u32 tee_len, tee_max;
+
+static void nvlog(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+static void nvlog(const char *fmt, ...)
+{
+	va_list ap;
+	va_start(ap, fmt);
+	if (tee && tee_len + 1 < tee_max) {
+		va_list aq;
+		va_copy(aq, ap);
+		int n = vsnprintf(tee + tee_len, tee_max - tee_len, fmt, aq);
+		va_end(aq);
+		if (n > 0)
+			tee_len += (u32)n < tee_max - tee_len - 1 ? (u32)n : tee_max - tee_len - 1;
+	}
+	vslog(fmt, ap);
+	va_end(ap);
+}
+#define slog nvlog
 
 #define CFG_CMD 0x04
 #define CFG_ROM 0x30
@@ -503,27 +535,39 @@ static int probe(void)
 }
 
 #include "frts.h"
+#include "gsp.h"
 
 int main(int argc, char **argv)
 {
 	slog_name("nvgpu");
-	int want_probe = 0, want_frts = 0;
+	int want_probe = 0, want_frts = 0, want_gsp = 0;
 	for (int i = 1; i < argc; i++) {
 		if (!strcmp(argv[i], "probe"))
 			want_probe = 1;
 		else if (!strcmp(argv[i], "frts"))
 			want_frts = 1;
+		else if (!strcmp(argv[i], "gsp"))
+			want_gsp = 1;
 		else if (!strcmp(argv[i], "rom"))
 			want_rom = 1;
 		else if (!strcmp(argv[i], "-v"))
 			verbose = 1;
 	}
-	if (!want_probe && !want_frts) {
+	if (want_probe + want_frts + want_gsp != 1) {
 		slog("sudo nvgpu probe [rom] [-v]   la sonde de la NVIDIA, en lecture seule (docs/etude/NVIDIA-T1200.md)\n");
 		slog("sudo nvgpu frts [rom] [-v]    étape 2a : FWSEC-FRTS (écrit dans le GPU ; ensuite, ÉTEINDRE le PC)\n");
+		slog("sudo nvgpu gsp [rom] [-v]     étape 2b : démarrer GSP-RM puis l'arrêter (d'un GPU tout juste allumé ; "
+		     "si WPR2 reste en place, ÉTEINDRE le PC)\n");
 		return 1;
 	}
 	if (!sysfront_rights()) /* (depuis /bin : lancé par init2, ses lignes recopiées ici) */
 		return sysfront_run("/sys/svc/nvgpu", argc, argv, 0);
+	if (want_gsp) {
+		tee_max = 512u << 10;
+		tee = malloc(tee_max);
+		if (!tee)
+			tee_max = 0;
+		return gsp();
+	}
 	return want_frts ? frts() : probe();
 }

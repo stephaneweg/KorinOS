@@ -270,6 +270,21 @@ aussitôt, boîtes `0 0`, erreur de FWSEC `0000`, **WPR2 `00ffe000 .. 00ffee00`*
 128 Ko : exactement la région FRTS demandée. Le premier micrologiciel signé de NVIDIA lancé par Korin. Suite : 2b,
 booter sur SEC2 et GSP-RM.
 
+**Étape 2b, GSP-RM (écrite le 29/11, `src/svc/nvgpu/gsp.h`)** : `sudo nvgpu gsp`, sur un GPU tout juste allumé (WPR2
+absent). Ligne à ligne d'après nouveau (`tu102.c`, `tu116.c`, `rm/r535/gsp.c`, `rpc.c`, `falcon/*`, `sec2/tu102.c`),
+avec le paquet `nvidia-gsp` (GSP-RM 535.113.01 de linux-firmware : `tools/nvidia/fetch-gsp.sh`). 16 étapes numérotées :
+micrologiciels (ELF de GSP-RM lu droit en mémoire DMA, 24 Mo contigus ; chargeur RISC-V, descripteur v4 sans
+moniteur ; booter_load et booter_unload, signature de production choisie par le registre de débogage du SEC2), FWSEC
+FRTS et SB, table radix3, libos (journaux, RMARGS, files de commandes et de messages), GSP_SET_SYSTEM_INFO et
+SET_REGISTRY en file avant le démarrage (sans ACPI : `bValid = 0`), disposition de WPR2 et `GspFwWprMeta`, FRTS, GSP
+remis à zéro (RISC-V), booter_load sur SEC2, attente de GSP_INIT_DONE (10 s ; le séquenceur traité), GET_GSP_STATIC_INFO,
+puis l'arrêt : UNLOADING_GUEST_DRIVER, GSP remis à zéro, FWSEC-SB, booter_unload, **WPR2 levé** (plus besoin
+d'éteindre si tout va bien). Le journal complet est copié dans `/home/public/nvgpu-gsp.log`, les journaux de libos
+dans `/home/public/nvgpu-gsp-log*.bin` en cas d'échec. 72 tailles et décalages des structures de RM vérifiés contre
+les en-têtes de nouveau ; banc d'essai (faux GSP et faux SEC2, vrais VBIOS et micrologiciels) : la table radix3 relit
+l'image exacte, files et sommes de contrôle bonnes, séquenceur, messages à cheval sur la fin de la file, pannes
+simulées.
+
 Les étapes 0 à 3 décident de tout : si GSP démarre et qu'une copie passe, le reste est du travail connu (le même
 chemin que pour l'Intel, plus NVK).
 

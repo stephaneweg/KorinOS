@@ -11,64 +11,94 @@
 
 #define FLCN (FALCON_GSP)
 
-static u32 frd(u32 r) { return rd(FLCN + r); }
-static void fwr(u32 r, u32 v) { wr(FLCN + r, v); }
-static void fmask(u32 r, u32 m, u32 v) { mask(FLCN + r, m, v); }
+/* les falcons par leur base (GSP 0x110000, SEC2 0x840000 : gsp.h se sert des deux) */
+static u32 xrd(u32 b, u32 r) { return rd(b + r); }
+static void xwr(u32 b, u32 r, u32 v) { wr(b + r, v); }
+static void xmask(u32 b, u32 r, u32 m, u32 v) { mask(b + r, m, v); }
 
-/* attendre (sans horloge fine : par pas de 1 ms) que (frd(r) & m) == v -> 0, ou -1 après ms millisecondes */
-static int fwait(u32 r, u32 m, u32 v, int ms)
+/* attendre (sans horloge fine : par pas de 1 ms) que (xrd(b, r) & m) == v -> 0, ou -1 après ms millisecondes */
+static int xwait(u32 b, u32 r, u32 m, u32 v, int ms)
 {
 	for (int i = 0; i <= ms; i++) {
-		if ((frd(r) & m) == v)
+		if ((xrd(b, r) & m) == v)
 			return 0;
 		sys_sleep(1);
 	}
 	return -1;
 }
 
-/* gp102_flcn_reset_eng + gm200_flcn_reset_wait_mem_scrubbing */
-static int flcn_reset_eng(void)
+static const char *flcn_name(u32 b)
 {
-	fmask(FLCN_ENGINE, 1, 1);
+	return b == FALCON_GSP ? "GSP" : b == FALCON_SEC2 ? "SEC2" : "?";
+}
+
+/* gm200_flcn_reset_wait_mem_scrubbing (nouveau : 10 ms ; ici 20 ms, par pas de 1 ms) */
+static int xscrub(u32 b)
+{
+	xmask(b, FLCN_MAILBOX0, 0, 0); /* (comme nouveau : relu et réécrit tel quel) */
+	if (xwait(b, FLCN_DMACTL, 0x6, 0, 20) < 0) {
+		slog("falcon %s : la mémoire ne finit pas son effacement (DMACTL %08x)\n", flcn_name(b),
+		     xrd(b, FLCN_DMACTL));
+		return -1;
+	}
+	return 0;
+}
+
+/* gp102_flcn_reset_eng */
+static int xreset_eng(u32 b)
+{
+	xmask(b, FLCN_ENGINE, 1, 1);
 	sys_sleep(1); /* (nouveau : udelay(10)) */
-	fmask(FLCN_ENGINE, 1, 0);
-	if (fwait(FLCN_DMACTL, 0x6, 0, 20) < 0) {
-		slog("falcon GSP : la mémoire ne finit pas son effacement (DMACTL %08x)\n", frd(FLCN_DMACTL));
+	xmask(b, FLCN_ENGINE, 1, 0);
+	return xscrub(b);
+}
+
+/* gm200_flcn_enable (sans select ; le reset_pmc du SEC2 est sans effet avec GSP-RM : nouveau n'y a pas de
+ * sous-système mc, nvkm_mc_reset_mask rend 0) */
+static int xenable(u32 b)
+{
+	if (xreset_eng(b) < 0 || xscrub(b) < 0)
 		return -1;
-	}
+	xwr(b, 0x084, rd(NV_PMC_BOOT_0));
 	return 0;
 }
 
-/* nvkm_falcon_reset : gm200_flcn_disable puis gm200_flcn_enable (sans select, sans reset_pmc : le GSP de Turing) */
-static int flcn_reset(void)
+/* nvkm_falcon_reset : gm200_flcn_disable puis gm200_flcn_enable */
+static int xreset(u32 b)
 {
-	fmask(0x048, 0x3, 0);
-	fwr(FLCN_IRQMCLR, 0xffffffff);
-	if (flcn_reset_eng() < 0)
+	xmask(b, 0x048, 0x3, 0);
+	xwr(b, FLCN_IRQMCLR, 0xffffffff);
+	if (xreset_eng(b) < 0)
 		return -1;
-	if (flcn_reset_eng() < 0)
-		return -1;
-	fwr(0x084, rd(NV_PMC_BOOT_0));
-	return 0;
+	return xenable(b);
 }
 
-/* les PIO de gm200 : IMEM par blocs de 256 octets étiquetés, DMEM en mots */
-static void flcn_imem_wr(const u8 *img, u32 base, u32 len, u32 tag)
+/* les PIO de gm200 : IMEM par blocs de 256 octets étiquetés (bit 28 : sûr), DMEM en mots (port 0) */
+static void ximem_wr(u32 b, const u8 *img, u32 base, u32 len, u32 tag, int sec)
 {
-	fwr(0x180, (1u << 24) | base);
+	xwr(b, 0x180, (sec ? 1u << 28 : 0) | (1u << 24) | base);
 	for (u32 o = 0; o < len; o += 256) {
-		fwr(0x188, tag++);
+		xwr(b, 0x188, tag++);
 		for (u32 k = 0; k < 256 && o + k < len; k += 4)
-			fwr(0x184, img[o + k] | img[o + k + 1] << 8 | img[o + k + 2] << 16 | (u32)img[o + k + 3] << 24);
+			xwr(b, 0x184, img[o + k] | img[o + k + 1] << 8 | img[o + k + 2] << 16 | (u32)img[o + k + 3] << 24);
 	}
 }
 
-static void flcn_dmem_wr(const u8 *img, u32 base, u32 len)
+static void xdmem_wr(u32 b, const u8 *img, u32 base, u32 len)
 {
-	fwr(0x1c0, (1u << 24) | base);
+	xwr(b, 0x1c0, (1u << 24) | base);
 	for (u32 k = 0; k < len; k += 4)
-		fwr(0x1c4, img[k] | img[k + 1] << 8 | img[k + 2] << 16 | (u32)img[k + 3] << 24);
+		xwr(b, 0x1c4, img[k] | img[k + 1] << 8 | img[k + 2] << 16 | (u32)img[k + 3] << 24);
 }
+
+/* le falcon GSP, comme avant */
+static u32 frd(u32 r) { return xrd(FLCN, r); }
+static void fwr(u32 r, u32 v) { xwr(FLCN, r, v); }
+static void fmask(u32 r, u32 m, u32 v) { xmask(FLCN, r, m, v); }
+static int fwait(u32 r, u32 m, u32 v, int ms) { return xwait(FLCN, r, m, v, ms); }
+static int flcn_reset(void) { return xreset(FLCN); }
+static void flcn_imem_wr(const u8 *img, u32 base, u32 len, u32 tag) { ximem_wr(FLCN, img, base, len, tag, 0); }
+static void flcn_dmem_wr(const u8 *img, u32 base, u32 len) { xdmem_wr(FLCN, img, base, len); }
 
 static void put32(u8 *p, u32 v)
 {
@@ -159,8 +189,12 @@ struct fwsec {
 	u32 len;
 };
 
-static int fwsec_build(struct fwsec *f)
+#define FWSEC_CMD_FRTS 0x15 /* NVFW_FALCON_APPIF_DMEMMAPPER_CMD_FRTS */
+#define FWSEC_CMD_SB 0x19   /* NVFW_FALCON_APPIF_DMEMMAPPER_CMD_SB (à l'arrêt de GSP-RM) */
+
+static int fwsec_build(struct fwsec *f, u32 init_cmd)
 {
+	const char *cmd_name = init_cmd == FWSEC_CMD_FRTS ? "FRTS" : "SB";
 	if (!fwsec_desc) {
 		slog("FWSEC (entrée 0x85) introuvable dans le VBIOS : arrêt\n");
 		return -1;
@@ -226,20 +260,24 @@ static int fwsec_build(struct fwsec *f)
 		slog("FWSEC : tampon de commande %x (+%x) trop petit ou hors de la DMEM : arrêt\n", cmd_in_size, cmd_in);
 		return -1;
 	}
-	slog("FWSEC : DMEMMAPPER à +%x (version %u), commande initiale %x -> 0x15 (FRTS), tampon de commande +%x (%x)\n",
-	     dm, map[4] | map[5] << 8, get32(map + 0x2c), cmd_in, cmd_in_size);
-	put32(map + 0x2c, 0x15);
+	slog("FWSEC : DMEMMAPPER à +%x (version %u), commande initiale %x -> %#x (%s), tampon de commande +%x (%x)\n",
+	     dm, map[4] | map[5] << 8, get32(map + 0x2c), init_cmd, cmd_name, cmd_in, cmd_in_size);
+	put32(map + 0x2c, init_cmd);
 	u8 *c = dmem + cmd_in;
-	memset(c, 0, 44);
+	memset(c, 0, 24);
 	put32(c + 0, 1);	/* read_vbios : version 1, en-tête 24, adresse 0, taille 0, drapeaux 2 */
 	put32(c + 4, 24);
 	put32(c + 20, 2);
-	put32(c + 24, 1);	/* frts_region : version 1, en-tête 20, adresse et taille en pages de 4 Ko, type 2 (FB) */
-	put32(c + 28, 20);
-	put32(c + 32, (u32)(frts_addr >> 12));
-	put32(c + 36, 0x100000 >> 12);
-	put32(c + 40, 2);
-	slog("FWSEC : copié en mémoire DMA (%lx physique, %u octets), patché\n", (unsigned long)f->phys, f->len);
+	if (init_cmd == FWSEC_CMD_FRTS) { /* (FWSEC-SB : la région FRTS laissée telle quelle, comme nouveau) */
+		memset(c + 24, 0, 20);
+		put32(c + 24, 1); /* frts_region : version 1, en-tête 20, adresse et taille en pages de 4 Ko, type 2 (FB) */
+		put32(c + 28, 20);
+		put32(c + 32, (u32)(frts_addr >> 12));
+		put32(c + 36, 0x100000 >> 12);
+		put32(c + 40, 2);
+	}
+	slog("FWSEC-%s : copié en mémoire DMA (%lx physique, %u octets), patché\n", cmd_name, (unsigned long)f->phys,
+	     f->len);
 	return 0;
 }
 
@@ -287,24 +325,21 @@ static int fwsec_run(struct fwsec *f)
 	return 0;
 }
 
-static int frts(void)
+/* ce que « frts » et « gsp » vérifient avant d'écrire : un Turing, WPR2 pas encore en place (sinon : 1, avec le
+ * message de « what »), le démarrage du GPU fini, le falcon GSP arrêté et pas en RISC-V ; puis le VBIOS (FWSEC), la
+ * disposition et le chargeur -> 0 prêt, 1 WPR2 déjà là, -1 arrêt */
+static int fwsec_prepare(const char *what)
 {
-	int o = open_gpu();
-	if (o == 0 || o == -1)
-		return o ? 1 : 0;
-	int rc = 1;
-	if (o < 0)
-		goto out;
 	u32 b0 = rd(NV_PMC_BOOT_0);
 	if (((b0 >> 20) & 0x1f0) != 0x160) {
-		slog("puce %03x : pas un Turing, arrêt (FWSEC-FRTS est fait ici pour Turing seulement)\n", (b0 >> 20) & 0x1ff);
-		goto out;
+		slog("puce %03x : pas un Turing, arrêt (%s est fait ici pour Turing seulement)\n", (b0 >> 20) & 0x1ff, what);
+		return -1;
 	}
 	u32 lo = rd(NV_WPR2_LO), hi = rd(NV_WPR2_HI);
 	if (hi) {
-		slog("WPR2 déjà en place (%08x .. %08x) : rien à faire ; pour recommencer, ÉTEINDRE le PC\n", lo, hi);
-		rc = 0;
-		goto out;
+		slog("WPR2 déjà en place (%08x .. %08x) : %s ; pour recommencer, ÉTEINDRE le PC\n", lo, hi,
+		     !strcmp(what, "FWSEC-FRTS") ? "rien à faire" : "il faut un GPU tout juste allumé");
+		return 1;
 	}
 	/* devinit/tu102.c, tu102_devinit_wait : le GPU a fini son propre démarrage (GFW_BOOT : 0x118128 bit 0, puis
 	 * 0x118234 = 0xff), sinon nouveau n'y touche pas */
@@ -318,46 +353,67 @@ static int frts(void)
 	slog("démarrage du GPU (GFW) : 0x118128 = %08x, 0x118234 = %08x : %s\n", rd(0x118128), rd(0x118234),
 	     gfw < 0 ? "PAS FINI après 2 s" : "fini");
 	if (gfw < 0)
-		goto out;
+		return -1;
 	u32 cpuctl = frd(FLCN_CPUCTL), riscv = frd(FLCN_RISCV_ACTIVE);
 	slog("falcon GSP : CPUCTL %08x, RISC-V %08x\n", cpuctl, riscv);
 	if (!(cpuctl & 0x10) || (riscv & 1)) {
 		slog("le falcon GSP n'est pas arrêté, ou tourne en RISC-V : un autre pilote l'a lancé ? arrêt\n");
-		goto out;
+		return -1;
 	}
 	/* le VBIOS (comme la sonde), FWSEC, le chargeur, la disposition */
 	if (!read_prom()) {
 		u32 shadow = cfg(CFG_ROM_SHADOW, 4);
 		if (!want_rom) {
-			slog("VBIOS : la fenêtre PROM ne rend rien ; relancer avec « nvgpu frts rom »\n");
-			goto out;
+			slog("VBIOS : la fenêtre PROM ne rend rien ; relancer avec « rom » en plus\n");
+			return -1;
 		}
 		pci_cfg_write(P.addr, CFG_ROM_SHADOW, 4, shadow & ~1u);
 		int ok = read_prom();
 		pci_cfg_write(P.addr, CFG_ROM_SHADOW, 4, shadow);
 		if (!ok) {
 			slog("VBIOS illisible : arrêt\n");
-			goto out;
+			return -1;
 		}
 	}
 	u32 size = show_images();
 	show_bit(size && size <= PROM_SIZE ? size : PROM_SIZE);
 	if (layout() < 0 || load_bl() < 0)
-		goto out;
-	struct fwsec f;
-	memset(&f, 0, sizeof f);
-	if (fwsec_build(&f) < 0)
-		goto out;
-	/* le chargeur lit FWSEC en mémoire du PC : il faut la maîtrise du bus (commande PCI, bit 2), rendue à la fin */
+		return -1;
+	return 0;
+}
+
+/* le chargeur lit FWSEC en mémoire du PC (et GSP-RM y a ses files) : il faut la maîtrise du bus (commande PCI,
+ * bit 2), rendue à la fin par close_gpu */
+static void bus_master(void)
+{
 	if (!(cfg(CFG_CMD, 2) & 0x4)) {
 		slog("commande PCI %04x : maîtrise du bus mise pour l'essai\n", cfg(CFG_CMD, 2));
 		pci_cfg_write(P.addr, CFG_CMD, 2, cfg(CFG_CMD, 2) | 0x6);
 	}
+}
+
+static int frts(void)
+{
+	int o = open_gpu();
+	if (o == 0 || o == -1)
+		return o ? 1 : 0;
+	int rc = 1;
+	if (o < 0)
+		goto out;
+	int p = fwsec_prepare("FWSEC-FRTS");
+	if (p) {
+		rc = p > 0 ? 0 : 1;
+		goto out;
+	}
+	struct fwsec f;
+	memset(&f, 0, sizeof f);
+	if (fwsec_build(&f, FWSEC_CMD_FRTS) < 0)
+		goto out;
+	bus_master();
 	slog("--- écritures dans le GPU à partir d'ici ---\n");
 	int r = fwsec_run(&f);
 	u32 err = rd(NV_FWSEC_ERR);
-	lo = rd(NV_WPR2_LO);
-	hi = rd(NV_WPR2_HI);
+	u32 lo = rd(NV_WPR2_LO), hi = rd(NV_WPR2_HI);
 	slog("FWSEC : erreur (0x001438) %08x -> %04x ; WPR2 %08x .. %08x\n", err, err >> 16, lo, hi);
 	if (r == 0 && !(err >> 16) && hi) {
 		slog("RÉUSSI : WPR2 posé par FWSEC-FRTS (%lx .. %lx). Étape suivante : booter sur SEC2. Pour revenir à "
