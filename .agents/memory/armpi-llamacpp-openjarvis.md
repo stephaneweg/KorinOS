@@ -22,5 +22,13 @@ SQLite WAL impossible (pas de mmap partagé) ; pip tue `rustc --version` (SIGKIL
 ext4fs deux fois (corrigé dans pc 2026.11.98) ; llama-server et llama-cli ne se terminent pas après SIGTERM (threads
 de ggml bloqués : SIGKILL). L'app Vibe lit `~/.local/vibe`, pas `~/.vibe`.
 
+**29/11/2026 : le `malloc` de newlib refuse tout bloc de 2 Go ou plus** (`request2size` en `int`), pour tout programme
+de Korin ; le noyau n'y est pour rien (`sbrk` de 2 Go passe). Gemma 4 26B-A4B (bloc de 7,9 Go) ne chargeait pas.
+Solution : `tools/llamacpp/0001-ggml-gros-blocs-par-mmap.patch` (`GGML_KORIN_BIGALLOC` = 1 Go dans
+toolchain-korin.cmake : `mmap` anonyme au-delà, `munmap` à la libération), appliqué par build.sh ; vérifié dans le
+cloud (git apply --check à af5c583, ggml.c compile), à essayer sous Korin. Paquet llamacpp 1.0.1 à reconstruire sous
+Korin (pas dans le cloud) ; ne pas tester par des allocations géantes (40 Go a gelé le PC). Une correction dans
+newlib ou libposix vaudrait pour tous mais demande de tout relier.
+
 `pcilist` (dans le dossier de l'utilisateur, ~/projects/pcilist) : liste PCI en lecture seule par PCI_OP_COUNT/INFO de
 pcid, sans refaire l'énumération (pcid -l coupe le décodage des BAR, NVMe compris).
