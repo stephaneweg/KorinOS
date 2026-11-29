@@ -120,7 +120,7 @@ telnet d'essai coupe au bout de 60 s) :
 | proc | **14** | 0 | 0 (30/10/2026 : environnement transmis, 8 Ko d'`argv`, variable de 9 Ko, 48 Mo de pile, redirections vers un fichier, héritage par un petit-fils) |
 | ipc (31/10/2026) | **28** | 0 | 0 : `socketpair` SEQPACKET (limites gardées), STREAM, DGRAM, `poll` (délai, `POLLIN`), `SO_PEERCRED`, `memfd_create` + `ftruncate` + `fstat`, deux `MAP_SHARED` (mêmes pages), `MAP_PRIVATE` (copie, et `mprotect` n'atteint pas l'objet), sceaux, `SCM_RIGHTS` d'un memfd et d'un socket (3 iovecs, `MSG_CTRUNC`, `MSG_CMSG_CLOEXEC`), `shm_open` / `shm_unlink`, `posix_spawn` (le socket à son numéro chez le fils, `FD_CLOEXEC` gardé chez le père, `adddup2` sur 30), le fils écrit dans la mémoire du père, charge (3 000 paquets de 2 à 4 000 octets, 1 Mo en STREAM), un fils tué (bloqué dans `recv`) : `POLLHUP`, 8 Mo de mémoire partagée en vol rendus |
 | net | 10 | 0 | 1 (`getsockname` / `getpeername` du chemin « anciens sockets ») |
-| signal (30/10/2026) | 18 | 0 | 0 : fautes, `ucontext`, `sigaltstack`, `pthread_kill`, débordement de pile sur la page de garde, `SIGRTMIN`, `membarrier` |
+| signal (30/10/2026) | 18 | 0 | 0 : fautes, `ucontext`, `sigaltstack`, `pthread_kill`, débordement de pile sur la page de garde, `SIGRTMIN`, `membarrier` ; le PC, 28/11/2026 : 22 / 0 / 0 avec `getcontext`, `makecontext` + `swapcontext`, `sigsetjmp (env, 0)` |
 | misc | 24 | 0 | 0 |
 | dl (11/11/2026) | **26** | 0 | 0 : section « dlopen » (les 24 premiers aussi sur le Pi, 11/11/2026) ; refait le 12/11/2026 avec le dérouleur partagé : 26 |
 | cxx (`posixtest-cxx`) | **82** | 0 | 0 : `std::thread`, mutex, `condition_variable`, `thread_local`, statiques, `std::filesystem`, `steady_clock`, `async` / `future`, exceptions entre threads |
@@ -216,6 +216,11 @@ réussis, 0 échec, 1 sauté (`mtime`) — avant les corrections de `fatfs` du 2
   RTEMS), `tcflow` (sans effet), `getgrnam`, `getgrent` / `setgrent` / `endgrent` (le seul groupe
   `root`), `siginterrupt` déclaré ; `pw_shell` vaut `/bin/bash` s'il est sur la carte, sinon `/bin/sh`.
 * Essais : groupes `xbit` et `alarm` de `posixtest`.
+* Ajouts pour QEMU (28/11/2026, [QEMU.md](QEMU.md)) : **`getcontext`, `setcontext`, `makecontext`,
+  `swapcontext`** (`ucontext.c`, le PC seulement : registres gardés par l'ABI, mot de contrôle du x87, MXCSR, masque des
+  signaux ; les coroutines de QEMU) ; `sigsetjmp (env, 0)` ne fait plus d'appel au noyau (le masque n'est lu
+  que si `savemask` n'est pas nul) ; **`daemon`** (`proc.c`) ; les classes d'adresses `IN_CLASSA_NET`…
+  `IN_MULTICAST` (`<netinet/in.h>`, libslirp). Essais : groupe `signal` de `posixtest` (22 sur le PC).
 
 ## Contrôle des tâches (10/11/2026, étape 6 de [TERMINAL-ET-FORK.md](TERMINAL-ET-FORK.md))
 

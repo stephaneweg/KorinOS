@@ -64,6 +64,7 @@ demande.
   - `SA_RESTART` est sans effet : un appel interrompu rend `EINTR`, il faut le relancer.
   - `SIGPIPE` n'est jamais levé.
   - `timer_create` rend `ENOSYS`.
+  - `getcontext`, `makecontext`, `swapcontext` : sur le PC seulement (coroutines de QEMU).
 - **Temps :** `clock_gettime` (`REALTIME` et `MONOTONIC`) et `nanosleep` marchent. Le **fuseau est UTC** :
   `localtime` rend la même heure que `gmtime`.
 

@@ -65,5 +65,7 @@ int kui_poll(KuiEvent *ev, int wait_ms);
 void kui_menu(long win, const char *text);
 /* une entrée cochée (1) ou non (0) */
 void kui_menu_check(long id, int on);
+/* la fenêtre prend le pointeur (1 : les déplacements arrivent en relatif, KUI_M_REL) ou le rend (0) */
+void kui_pointer_lock(long win, int on);
 
 #endif

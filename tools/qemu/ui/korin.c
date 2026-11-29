@@ -12,8 +12,8 @@
  *   - clavier : les codes de touche de Korin sont ceux du HID (la place de la touche, pas son caractère) ;
  *     qemu_input_map_usb_to_qcode les donne à QEMU, et le système de l'invité applique sa propre disposition
  *     (AZERTY, US…), comme sur une vraie machine ;
- *   - souris : absolue si l'invité a une tablette (-device usb-tablet), relative sinon (sans capture : Korin
- *     n'en a pas) ; molette ;
+ *   - souris : absolue si l'invité a une tablette (-device usb-tablet) ; relative sinon : un clic dans l'image
+ *     prend le pointeur (ui_pointer_lock), Ctrl+Alt+G le rend ; molette ;
  *   - fermer la fenêtre : la machine s'arrête (comme -display sdl) ; menus Machine et Affichage dans la barre.
  *
  * Tout se fait sur le fil principal de QEMU (BQL tenu), le seul qui parle à UIKit (korin-uikit.c).
@@ -66,16 +66,21 @@ typedef struct KorinConsole {
     bool dirty;
     int dx0, dy0, dx1, dy1;
     /* la souris */
+    bool grabbed;
     uint32_t buttons;
     bool have_last;
     int last_x, last_y;
 } KorinConsole;
 
-static KorinConsole kc;
 static Notifier mouse_mode_notifier;
+
+static KorinConsole kc;
 
 static const char *state_text(void)
 {
+    if (kc.grabbed) {
+        return "Ctrl+Alt+G : rendre la souris";
+    }
     return runstate_is_running() ? "" : "En pause";
 }
 
@@ -315,6 +320,16 @@ static bool korin_check_format(DisplayChangeListener *dcl, pixman_format_code_t 
 
 /* ---- les événements ------------------------------------------------------------------------------------- */
 
+static void grab(KorinConsole *k, bool on)
+{
+    if (k->grabbed == on || !k->win) {
+        return;
+    }
+    k->grabbed = on;
+    kui_pointer_lock(k->win, on);
+    band(k);
+}
+
 static void on_key(KorinConsole *k, const KuiEvent *ev)
 {
     QemuConsole *con = k->dcl.con;
@@ -322,6 +337,11 @@ static void on_key(KorinConsole *k, const KuiEvent *ev)
     bool down = ev->kind != 0;
     QKeyCode q = hid < qemu_input_map_usb_to_qcode_len ? qemu_input_map_usb_to_qcode[hid] : Q_KEY_CODE_UNMAPPED;
 
+    /* Ctrl+Alt+G : rend la souris prise */
+    if (down && hid == 0x0a && (ev->mods & KUI_MOD_CTRL) && (ev->mods & KUI_MOD_ALT)) {
+        grab(k, false);
+        return;
+    }
     /* Ctrl+Alt+P : pause / reprise, comme le menu */
     if (down && hid == 0x13 && (ev->mods & KUI_MOD_CTRL) && (ev->mods & KUI_MOD_ALT)) {
         if (runstate_is_running()) {
@@ -368,6 +388,15 @@ static void on_mouse(KorinConsole *k, const KuiEvent *ev)
     } else {
         /* (la bande du haut est au cadre : rien n'en sort vers l'invité, sauf un relâchement) */
         if (ev->y < KORIN_BAND && !k->buttons) {
+            return;
+        }
+        /* une souris relative (PS/2, sans tablette) : le premier clic dans l'image prend le pointeur */
+        if (!qemu_input_is_absolute(con) && !k->grabbed) {
+            if (ev->kind == 1 && ev->x >= k->ox && ev->x < k->ox + k->dw && ev->y >= k->oy &&
+                ev->y < k->oy + k->dh) {
+                grab(k, true);
+                k->buttons = b;     /* (ce clic ne va pas à l'invité) */
+            }
             return;
         }
         gx = (int)((int64_t)(ev->x - k->ox) * k->sw / k->dw);
@@ -465,6 +494,7 @@ static void poll_events(KorinConsole *k)
         case KUI_EV_FOCUS:
             if (!ev.kind) {
                 qkbd_state_lift_all_keys(k->kbd);
+                grab(k, false);
             }
             break;
         case KUI_EV_MENU:
@@ -521,6 +551,9 @@ static void korin_runstate(void *opaque, bool running, RunState state)
 static void korin_mouse_mode(Notifier *n, void *data)
 {
     kc.have_last = false;
+    if (qemu_input_is_absolute(kc.dcl.con)) {
+        grab(&kc, false);
+    }
 }
 
 static void korin_display_init(DisplayState *ds, DisplayOptions *o)

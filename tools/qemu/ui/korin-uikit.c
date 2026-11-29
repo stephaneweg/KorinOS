@@ -162,3 +162,9 @@ void kui_menu_check(long id, int on)
 {
     ui_menu_state(id, on ? UMS_CHECKED : 0);
 }
+
+void kui_pointer_lock(long win, int on)
+{
+    ui_window_use(win);
+    ui_pointer_lock(on ? 1 : 0);
+}
