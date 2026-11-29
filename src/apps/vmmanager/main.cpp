@@ -28,6 +28,8 @@
 #include "vmconfig.h"
 #include "vmrun.h"
 #include "qmp.h"
+#include "korinimage.h"
+#include <pthread.h>
 
 #define TR(s)	((const char *) ui_tr ((long) (s)))
 
@@ -49,7 +51,7 @@ enum
 {
 	A_NONE, A_NEW, A_ADD, A_REFRESH,
 	A_CONNECT = 10, A_START, A_STOP, A_OFF, A_PAUSE, A_RESET, A_INSERT, A_EJECT, A_SETTINGS, A_RENAME, A_DELETE,
-	A_FOLDER, A_LOG,
+	A_FOLDER, A_LOG, A_KLOG,
 };
 
 enum { ST_OFF, ST_STARTING, ST_RUNNING, ST_PAUSED, ST_STOPPING };
@@ -127,12 +129,16 @@ static const char *state_text (int st)
 
 static const char *os_text (int os)
 {
-	return os == VM_OS_LINUX ? "Linux" : os == VM_OS_WINDOWS ? "Windows" : TR ("Autre système");
+	return os == VM_OS_LINUX ? "Linux" : os == VM_OS_WINDOWS ? "Windows" : os == VM_OS_KORIN ? "Korin OS" : TR ("Autre système");
 }
 static const char *nic_text (int n)
 {
-	static const char *t[3] = { "virtio-net", "Intel e1000", "Realtek RTL8139" };
-	return t[n >= 0 && n < 3 ? n : 0];
+	static const char *t[4] = { "virtio-net", "Intel e1000", "Realtek RTL8139", "USB (usb-net)" };
+	return t[n >= 0 && n < 4 ? n : 0];
+}
+static const char *bus_text (int b)
+{
+	return b == VM_BUS_NVME ? "NVMe" : b == VM_BUS_SATA ? "SATA" : "virtio";
 }
 static const char *sound_text (int s)
 {
@@ -454,6 +460,7 @@ static bool can (int a, const Vm *v)
 	case A_DELETE: return v && !running (v);
 	case A_FOLDER: return v != 0;
 	case A_LOG: { if (!v) return false; char p[VM_PATH_MAX + 16]; snprintf (p, sizeof p, "%s/%s", v->dir, VM_LOG); return vm_exists (p); }
+	case A_KLOG: { if (!v || v->c.os != VM_OS_KORIN) return false; char p[VM_PATH_MAX + 20]; snprintf (p, sizeof p, "%s/%s", v->dir, VM_KORIN_LOG); return vm_exists (p); }
 	}
 	return false;
 }
@@ -864,6 +871,7 @@ static void do_action (int a)
 	case A_DELETE: act_delete (v); break;
 	case A_FOLDER: ui_assoc_open ((long) v->dir); break;
 	case A_LOG: { char p[VM_PATH_MAX + 16]; snprintf (p, sizeof p, "%s/%s", v->dir, VM_LOG); ui_assoc_open ((long) p); } break;
+	case A_KLOG: { char p[VM_PATH_MAX + 20]; snprintf (p, sizeof p, "%s/%s", v->dir, VM_KORIN_LOG); ui_assoc_open ((long) p); } break;
 	}
 }
 
@@ -905,6 +913,8 @@ static void build_rows ()
 	add (A_DELETE, TR ("Supprimer…"), false);
 	add (A_FOLDER, TR ("Ouvrir le dossier"), false);
 	add (A_LOG, TR ("Journal de QEMU"), false);
+	if (v->c.os == VM_OS_KORIN)
+		add (A_KLOG, TR ("Journal du noyau"), false);
 }
 
 static void actions_paint (long, long w, long h)
@@ -1031,7 +1041,7 @@ static void details_paint (long, long w, long h)
 		if (fs >= 0)
 		{
 			size_text (fs, s1, sizeof s1);
-			snprintf (a, sizeof a, TR ("%s, %d Go (fichier : %s), %s"), base ? base + 1 : p, c.disk_size_gb, s1, c.disk_sata ? "SATA" : "virtio");
+			snprintf (a, sizeof a, TR ("%s, %d Go (fichier : %s), %s"), base ? base + 1 : p, c.disk_size_gb, s1, bus_text (c.disk_bus));
 		}
 		else
 			snprintf (a, sizeof a, TR ("%s, %d Go (pas encore créé)"), base ? base + 1 : p, c.disk_size_gb);
@@ -1122,7 +1132,8 @@ static const char MENUS[] =
 	"I20\tSupprimer…\n"
 	"-\n"
 	"I21\tOuvrir le dossier\n"
-	"I22\tJournal de QEMU\n";
+	"I22\tJournal de QEMU\n"
+	"I23\tJournal du noyau (Korin OS)\n";
 
 static long g_menu_sig = -1;
 static void refresh_actions ()
@@ -1139,9 +1150,9 @@ static void refresh_actions ()
 	ui_w_enable (g_tConnect, can (A_CONNECT, v));
 	ui_w_enable (g_tSettings, can (A_SETTINGS, v));
 	static const int ids[] = { A_CONNECT, A_START, A_STOP, A_OFF, A_PAUSE, A_RESET, A_INSERT, A_EJECT, A_SETTINGS,
-				   A_RENAME, A_DELETE, A_FOLDER, A_LOG };
-	long pairs[2 * 13], sig = 0;
-	for (int i = 0; i < 13; i++)
+				   A_RENAME, A_DELETE, A_FOLDER, A_LOG, A_KLOG };
+	long pairs[2 * 14], sig = 0;
+	for (int i = 0; i < 14; i++)
 	{
 		bool ok = can (ids[i], v) || (ids[i] == A_START && v && !running (v));
 		pairs[2 * i] = ids[i];
@@ -1150,7 +1161,7 @@ static void refresh_actions ()
 	}
 	if (sig != g_menu_sig)
 	{
-		ui_menu_states ((long) pairs, 13);
+		ui_menu_states ((long) pairs, 14);
 		g_menu_sig = sig;
 	}
 }
@@ -1233,7 +1244,7 @@ struct Wizard
 	int cur;
 	// les widgets
 	long name, loc, locBrowse, folderNote;
-	long osLinux, osWin, osOther, fwBios, fwUefi, fwNote;
+	long osLinux, osWin, osOther, osKorin, fwBios, fwUefi, fwNote;
 	long memNum, memSlider, memNote;
 	long cpus, cores, cpuNote, accel, accelNote;
 	long netNone, netNat, nic;
@@ -1242,8 +1253,24 @@ struct Wizard
 	long sound, display, tablet;
 	long summary, startAfter;
 	int memMax;
+	// Korin OS : la page « Système Korin » (à la place du disque) et celle de l'installation
+	long kPage, kInst, kList, kToggle, kAll, kNone, kFree, kNote, kBoot, kAdmin;
+	bool kScanned, kBootOk;
+	struct kimg_boot boot;
+	char bootErr[400];
 };
 static Wizard W;
+static struct kimg_item g_kit[KIMG_ITEMS_MAX];	// ce que l'on peut cocher (apps, /devtools, autres dossiers)
+static int g_nkit;
+static long long g_kbase;			// le système de base (bin, sbin, sys, lib, res, etc)
+
+static const char *const WZ_KSTEPS[2] = { "Système Korin", "Installation" };
+static const char *const WZ_KHELP[2] = {
+	"Une copie du système qui tourne, sans vos fichiers ni vos comptes. Cochez les logiciels à recopier aussi.",
+	"Rien à installer : la machine démarre directement sur la copie de Korin OS, comme un ordinateur neuf.",
+};
+
+static bool wz_korin () { return W.osKorin && ui_w_get_value (W.osKorin) != 0; }
 
 static int mem_max ()
 {
@@ -1297,6 +1324,8 @@ static void wz_enable ()
 	ui_w_enable (W.isoPath, iso);
 	ui_w_enable (W.isoBrowse, iso);
 	ui_w_enable (W.nic, ui_w_get_value (W.netNat) != 0);
+	bool k = wz_korin ();				// (Korin OS : UEFI seulement)
+	ui_w_enable (W.fwBios, !k);
 }
 
 // le préréglage d'un type de système dans les pages qui suivent
@@ -1314,7 +1343,7 @@ static void wz_preset (int os)
 	ui_w_set_value (W.cores, c.cores);
 	ui_w_set_value (W.nic, c.nic);
 	ui_w_set_value (W.dkSize, c.disk_size_gb);
-	ui_w_set_value (W.dkBus, c.disk_sata);
+	ui_w_set_value (W.dkBus, c.disk_bus);
 	ui_w_set_value (W.sound, c.sound);
 	ui_w_set_value (W.display, c.display);
 	ui_w_set_value (W.tablet, c.tablet);
@@ -1323,7 +1352,7 @@ static void wz_preset (int os)
 
 static int wz_os ()
 {
-	return ui_w_get_value (W.osWin) ? VM_OS_WINDOWS : ui_w_get_value (W.osLinux) ? VM_OS_LINUX : VM_OS_OTHER;
+	return wz_korin () ? VM_OS_KORIN : ui_w_get_value (W.osWin) ? VM_OS_WINDOWS : ui_w_get_value (W.osLinux) ? VM_OS_LINUX : VM_OS_OTHER;
 }
 
 // la configuration des pages -> c ; dir : le dossier ; *disk : 0 créer, 1 existant, 2 aucun
@@ -1340,7 +1369,7 @@ static void wz_collect (vm_config *c, char *dir, size_t cap, int *disk, int *sta
 	c->net = ui_w_get_value (W.netNat) != 0;
 	c->nic = (int) ui_w_get_value (W.nic);
 	*disk = ui_w_get_value (W.dkNew) ? 0 : ui_w_get_value (W.dkOld) ? 1 : 2;
-	c->disk_sata = ui_w_get_value (W.dkBus) == 1;
+	c->disk_bus = (int) ui_w_get_value (W.dkBus);
 	c->disk_size_gb = (int) ui_w_get_value (W.dkSize);
 	if (*disk == 0)
 		scpy (c->disk, "disk.qcow2", sizeof c->disk);
@@ -1357,6 +1386,15 @@ static void wz_collect (vm_config *c, char *dir, size_t cap, int *disk, int *sta
 	}
 	if (ui_w_get_value (W.isoYes))
 		norm_path ((const char *) ui_w_get_text (W.isoPath), c->iso, sizeof c->iso);
+	if (c->os == VM_OS_KORIN)			// (le disque : la copie du système, faite à Terminer)
+	{
+		*disk = 3;
+		c->uefi = 1;
+		c->disk_bus = VM_BUS_NVME;
+		scpy (c->disk, "disk.qcow2", sizeof c->disk);
+		c->disk_size_gb = 0;
+		c->iso[0] = 0;
+	}
 	c->sound = (int) ui_w_get_value (W.sound);
 	c->display = (int) ui_w_get_value (W.display);
 	c->tablet = ui_w_get_value (W.tablet) != 0;
@@ -1374,8 +1412,17 @@ static void wz_summary ()
 	static char t[3000];
 	mem_text (c.memory_mb, mem, sizeof mem);
 	char dk[VM_PATH_MAX + 80];
-	if (disk == 0) snprintf (dk, sizeof dk, TR ("nouveau, %d Go (qcow2, grandit à la demande), %s"), c.disk_size_gb, c.disk_sata ? "SATA" : "virtio");
-	else if (disk == 1) snprintf (dk, sizeof dk, "%s, %s", c.disk, c.disk_sata ? "SATA" : "virtio");
+	if (disk == 0) snprintf (dk, sizeof dk, TR ("nouveau, %d Go (qcow2, grandit à la demande), %s"), c.disk_size_gb, bus_text (c.disk_bus));
+	else if (disk == 1) snprintf (dk, sizeof dk, "%s, %s", c.disk, bus_text (c.disk_bus));
+	else if (disk == 3)
+	{
+		long long sel = 0;
+		int n = 0;
+		for (int i = 0; i < g_nkit; i++)
+			if (g_kit[i].checked) { sel += g_kit[i].bytes; n++; }
+		snprintf (dk, sizeof dk, TR ("copie du système qui tourne (%lld Mo) et de %d logiciel(s) (%lld Mo), %ld Go libres, NVMe"),
+			  g_kbase >> 20, n, sel >> 20, ui_w_get_value (W.kFree));
+	}
 	else scpy (dk, TR ("aucun"), sizeof dk);
 	char net[64];
 	if (c.net) snprintf (net, sizeof net, TR ("NAT, %s"), nic_text (c.nic));
@@ -1391,13 +1438,148 @@ static void wz_summary ()
 	ui_w_set_text (W.summary, (long) t);
 }
 
+// ---- Korin OS : ce qui se recopie ----
+
+static long long k_selected (int *count)
+{
+	long long t = 0;
+	int n = 0;
+	for (int i = 0; i < g_nkit; i++)
+		if (g_kit[i].checked) { t += g_kit[i].bytes; n++; }
+	if (count) *count = n;
+	return t;
+}
+
+// le volume qui recevra le disque : le dossier choisi, ou le premier de ses parents qui existe
+static long long k_host_free ()
+{
+	char d[VM_PATH_MAX];
+	wz_folder (d, sizeof d);
+	for (;;)
+	{
+		if (vm_exists (d))
+			return kimg_free_bytes (d);
+		char *s = strrchr (d, '/');
+		if (!s || s == d)
+			return kimg_free_bytes ("/");
+		*s = 0;
+	}
+}
+
+static void k_note ()
+{
+	int n = 0;
+	long long sel = k_selected (&n), content = g_kbase + sel + (8ll << 20);
+	long long disk = content + content / 16 + (ui_w_get_value (W.kFree) << 30) + (64ll << 20);
+	long long hf = k_host_free ();
+	char a[32], b[32], c1[32], d1[32], e[32], t[900];
+	size_text (g_kbase, a, sizeof a);
+	size_text (sel, b, sizeof b);
+	size_text (disk, c1, sizeof c1);
+	size_text (content + content / 16, d1, sizeof d1);
+	if (hf >= 0) size_text (hf, e, sizeof e); else scpy (e, TR ("inconnue"), sizeof e);
+	snprintf (t, sizeof t, TR ("Système de base : %s ; %d logiciel(s) coché(s) : %s.\nDisque de la machine : %s (qcow2 : le fichier ne prend que ce qui est écrit, ≈ %s). Place libre ici : %s."),
+		  a, n, b, c1, d1, e);
+	ui_w_set_text (W.kNote, (long) t);
+}
+
+static void k_boot_check ()
+{
+	kimg_boot_release (&W.boot);
+	W.kBootOk = kimg_find_boot ("/", &W.boot, W.bootErr, sizeof W.bootErr) == 0;
+	char t[600];
+	if (W.kBootOk)
+		snprintf (t, sizeof t, TR ("Démarrage : le chargeur, le noyau et l'initrd de %s."), W.boot.where);
+	else
+		scpy (t, W.bootErr, sizeof t);
+	ui_w_set_text (W.kBoot, (long) t);
+	ui_w_show (W.kAdmin, !W.kBootOk && getuid () != 0);
+}
+
+static void k_fill_list ()
+{
+	ui_list_clear (W.kList);
+	for (int i = 0; i < g_nkit; i++)
+	{
+		char row[400], sz[32];
+		size_text (g_kit[i].bytes, sz, sizeof sz);
+		snprintf (row, sizeof row, "\t%s\t%s\t/%s", g_kit[i].label, sz, g_kit[i].rel);
+		ui_list_add (W.kList, (long) row, i);
+	}
+	ui_w_draw (W.kList);
+}
+
+// la case de la première colonne
+static long k_cell (long list, long row, long col, long x, long y, long w, long h, long sel)
+{
+	(void) list; (void) w; (void) sel;
+	if (col != 0 || row < 0 || row >= g_nkit)
+		return 0;
+	long bx = x + 8, by = y + (h - 16) / 2;
+	if (g_kit[row].checked)
+	{
+		ui_rbox (bx, by, 16, 16, 4, jet (TJ_ACCENT), jet (TJ_ACCENT));
+		unsigned ink = jet (TJ_ACCENT_INK);
+		ui_vp_line ((bx + 4) * 16, (by + 8) * 16, (bx + 7) * 16, (by + 11) * 16, 2 * 16, ink);
+		ui_vp_line ((bx + 7) * 16, (by + 11) * 16, (bx + 12) * 16, (by + 5) * 16, 2 * 16, ink);
+	}
+	else
+	{
+		ui_rbox (bx, by, 16, 16, 4, jet (TJ_LINE_STRONG), jet (TJ_LINE_STRONG));
+		ui_rbox (bx + 1, by + 1, 14, 14, 3, jet (TJ_SURFACE), jet (TJ_SURFACE));
+	}
+	return 1;
+}
+
+static void k_scan ()
+{
+	ui_w_set_text (W.kNote, (long) TR ("Lecture des tailles du système…"));
+	ui_w_draw (W.kNote);
+	ui_update_all ();
+	g_nkit = kimg_scan ("/", g_kit, KIMG_ITEMS_MAX, &g_kbase);
+	W.kScanned = true;
+	k_fill_list ();
+	k_boot_check ();
+	k_note ();
+}
+
+static void k_set_all (int v)
+{
+	for (int i = 0; i < g_nkit; i++)
+		g_kit[i].checked = v;
+	ui_w_draw (W.kList);
+	k_note ();
+}
+
+static void k_toggle ()
+{
+	long r = ui_w_get_value (W.kList);
+	if (r < 0 || r >= g_nkit)
+		return;
+	g_kit[r].checked = !g_kit[r].checked;
+	ui_w_draw (W.kList);
+	k_note ();
+}
+
+static void wz_steps_names ()
+{
+	bool k = wz_korin ();
+	ui_list_set (W.steps, 5, (long) TR (k ? WZ_KSTEPS[0] : WZ_STEPS[5]));
+	ui_list_set (W.steps, 6, (long) TR (k ? WZ_KSTEPS[1] : WZ_STEPS[6]));
+	ui_w_draw (W.steps);
+}
+
 static void wz_show (int n)
 {
 	W.cur = n;
+	bool k = wz_korin ();
 	for (int i = 0; i < WZ_PAGES; i++)
-		ui_w_show (W.page[i], i == n);
-	ui_w_set_text (W.title, (long) TR (WZ_STEPS[n]));
-	ui_w_set_text (W.help, (long) TR (WZ_HELP[n]));
+		ui_w_show (W.page[i], i == n && !(k && (i == 5 || i == 6)));
+	ui_w_show (W.kPage, k && n == 5);
+	ui_w_show (W.kInst, k && n == 6);
+	bool alt = k && (n == 5 || n == 6);
+	ui_w_set_text (W.title, (long) TR (alt ? WZ_KSTEPS[n - 5] : WZ_STEPS[n]));
+	ui_w_set_text (W.help, (long) TR (alt ? WZ_KHELP[n - 5] : WZ_HELP[n]));
 	ui_w_set_value (W.steps, n);
 	ui_w_enable (W.prev, n > 0);
 	ui_w_enable (W.next, n < WZ_PAGES - 1);
@@ -1406,6 +1588,8 @@ static void wz_show (int n)
 	ui_fill (WZ_X - 8, 0, WZ_W - WZ_X + 8, WZ_H - 56, jet (TJ_FACE));
 	ui_w_draw (0);
 	ui_update_all ();
+	if (k && n == 5 && !W.kScanned)
+		k_scan ();
 }
 
 // la page courante peut-elle être quittée ? (sinon le message est montré)
@@ -1430,6 +1614,29 @@ static bool wz_valid (int n)
 			return false;
 		}
 	}
+	if (n == 5 && wz_korin ())
+	{
+		if (!W.kScanned)
+			k_scan ();
+		if (!W.kBootOk)
+		{
+			ui_message ((long) TR ("Nouvelle machine virtuelle"), (long) W.bootErr, UM_OK);
+			return false;
+		}
+		long long content = g_kbase + k_selected (0) + (8ll << 20), hf = k_host_free ();
+		if (hf >= 0 && content + content / 16 + (32ll << 20) > hf)
+		{
+			char a[32], b[32];
+			size_text (content, a, sizeof a);
+			size_text (hf, b, sizeof b);
+			snprintf (t, sizeof t, TR ("Il faut à peu près %s pour le disque de la machine ; il ne reste que %s ici. Décochez des logiciels, ou choisissez un autre emplacement."), a, b);
+			ui_message ((long) TR ("Nouvelle machine virtuelle"), (long) t, UM_OK);
+			return false;
+		}
+		return true;
+	}
+	if (n == 6 && wz_korin ())
+		return true;
 	if (n == 5 && ui_w_get_value (W.dkOld))
 	{
 		char p[VM_PATH_MAX];
@@ -1494,7 +1701,22 @@ static long wz_fn (long dlg, long w, long code)
 			wz_note_folder ();
 		}
 	}
-	else if (code == UN_CHANGE && (w == W.osLinux || w == W.osWin || w == W.osOther) && ui_w_get_value (w)) wz_preset (wz_os ());
+	else if (code == UN_CHANGE && (w == W.osLinux || w == W.osWin || w == W.osOther || w == W.osKorin) && ui_w_get_value (w))
+	{
+		wz_preset (wz_os ());
+		wz_steps_names ();
+	}
+	else if (w == W.kList && code == UN_ACTIVATE) k_toggle ();
+	else if (w == W.kToggle && code == UN_ACTIVATE) k_toggle ();
+	else if (w == W.kAll && code == UN_ACTIVATE) k_set_all (1);
+	else if (w == W.kNone && code == UN_ACTIVATE) k_set_all (0);
+	else if (w == W.kFree && code == UN_CHANGE) k_note ();
+	else if (w == W.kAdmin && code == UN_ACTIVATE)
+	{
+		// (la partition de démarrage ne se monte que pour l'administrateur : vfs, VFS_BOOT_BEGIN)
+		if (ui_elevate ((long) TR ("Lire le noyau et l'initrd sur la partition de démarrage, pour la machine Korin OS")) == 0)
+			k_boot_check ();
+	}
 	else if (code == UN_CHANGE && w == W.memSlider) { long m = (ui_w_get_value (w) + 32) / 64 * 64; if (m < 64) m = 64; ui_w_set_value (W.memNum, m); }
 	else if (code == UN_CHANGE && w == W.memNum) ui_w_set_value (W.memSlider, ui_w_get_value (w));
 	else if (code == UN_CHANGE && (w == W.cpus || w == W.cores))
@@ -1531,6 +1753,94 @@ static long wz_label (long page, long y, const char *t, long w = 180)
 	return ui_w_set_parent (ui_label (WZ_X, y + 6, w, 20, (long) TR (t), 0), page);
 }
 static long wz_put (long page, long widget) { return ui_w_set_parent (widget, page); }
+
+// ---- Korin OS : le disque fait dans un thread, sa progression dans un dialogue ----
+
+static struct kimg_job g_job;
+static long g_kskipped;			// fichiers sautés de la dernière copie (korin-copie.log)
+static long g_kpBar, g_kpStage, g_kpFile;
+
+static void *k_thread (void *p)
+{
+	kimg_build ((struct kimg_job *) p);
+	return 0;
+}
+
+static long k_tick (long dlg)
+{
+	static const char *const st[] = { "Lecture de l'arbre du système…", "Table des partitions et FAT32…", "Copie des fichiers…",
+					  "Fin du disque (qcow2)…", "Terminé." };
+	char t[300], a[32], b[32];
+	int s = g_job.stage < 0 || g_job.stage > 4 ? 0 : g_job.stage;
+	if (s == 2 && g_job.total > 0)
+	{
+		size_text (g_job.done, a, sizeof a);
+		size_text (g_job.total, b, sizeof b);
+		snprintf (t, sizeof t, TR ("Copie des fichiers : %s sur %s (%ld fichiers)"), a, b, g_job.files);
+	}
+	else
+		scpy (t, TR (st[s]), sizeof t);
+	ui_w_set_text (g_kpStage, (long) t);
+	ui_w_set_text (g_kpFile, (long) (s == 2 ? (const char *) g_job.current : ""));
+	long v = g_job.total > 0 ? (long) (g_job.done * 1000 / g_job.total) : 0;
+	ui_w_set_value (g_kpBar, s >= 3 ? 1000 : v);
+	if (g_job.stage == 4)
+		ui_dialog_close (dlg, 1);
+	return dlg;
+}
+
+// le disque de la machine Korin OS, dans dir (disk.qcow2) -> true ; c : sa taille notée dans vm.ini
+static bool k_build (const char *dir, vm_config *c, long free_gb)
+{
+	memset (&g_job, 0, sizeof g_job);
+	scpy (g_job.root, "/", sizeof g_job.root);
+	vm_resolve (dir, c->disk, g_job.out, sizeof g_job.out);
+	g_job.qcow2 = 1;
+	g_job.free_mb = free_gb * 1024;
+	g_job.boot = W.boot;
+	g_job.items = g_kit;
+	g_job.nitems = g_nkit;
+	snprintf (g_job.skiplog, sizeof g_job.skiplog, "%s/korin-copie.log", dir);
+	pthread_t th;
+	if (pthread_create (&th, 0, k_thread, &g_job) != 0)
+	{
+		ui_message ((long) TR ("Nouvelle machine virtuelle"), (long) TR ("Le travail de copie ne démarre pas (pthread)."), UM_OK);
+		kimg_boot_release (&W.boot);
+		return false;
+	}
+	long d = ui_dialog_begin (600, 190, (long) TR ("Le disque de Korin OS"));
+	ui_label (16, 16, 400, 26, (long) TR ("Copie du système dans la machine"), ULB_TITLE);
+	g_kpStage = ui_label (16, 52, 568, 22, (long) "", 0);
+	g_kpBar = ui_progress (16, 82, 568, 14, 1000, 0);
+	g_kpFile = ui_label (16, 102, 568, 22, (long) "", ULB_DIM);
+	ui_dialog_button (d, 0, (long) TR ("Annuler"), 0, 0, 600 - 16);
+	ui_dialog_cancel (d, 0);
+	ui_dialog_timer (d, (long) k_tick, 200);
+	long r = ui_dialog_run (d, 0, 0);
+	if (r != 1)
+		g_job.cancel = 1;			// (le thread s'arrête au prochain morceau et efface le fichier)
+	ui_dialog_end (d);
+	pthread_join (th, 0);
+	kimg_boot_release (&W.boot);
+	char t[900];
+	if (g_job.result != 0)
+	{
+		if (g_job.result == -2)
+			status (TR ("La création de la machine Korin OS est annulée."));
+		else
+		{
+			snprintf (t, sizeof t, TR ("Le disque de la machine n'a pas pu être fait : %s"), g_job.err);
+			ui_message ((long) TR ("Nouvelle machine virtuelle"), (long) t, UM_OK);
+		}
+		return false;
+	}
+	c->disk_size_gb = (int) ((g_job.disk_bytes + (1ll << 30) - 1) >> 30);
+	char ini[VM_PATH_MAX + 8];
+	snprintf (ini, sizeof ini, "%s/%s", dir, VM_INI);
+	vm_config_save (c, ini);
+	g_kskipped = g_job.skipped;
+	return true;
+}
 
 static void wizard ()
 {
@@ -1571,7 +1881,8 @@ static void wizard ()
 	W.osLinux = wz_put (P, ui_radio (WZ_X + 12, y, CW - 12, 26, (long) TR ("Linux : 2 Go, 2 cœurs, disque et réseau virtio"), 1));
 	W.osWin = wz_put (P, ui_radio (WZ_X + 12, y + 30, CW - 12, 26, (long) TR ("Windows : 4 Go, 2 cœurs, UEFI, disque SATA, carte e1000"), 1));
 	W.osOther = wz_put (P, ui_radio (WZ_X + 12, y + 60, CW - 12, 26, (long) TR ("Autre système (DOS, BSD...) : du matériel que tous connaissent"), 1));
-	y += 104;
+	W.osKorin = wz_put (P, ui_radio (WZ_X + 12, y + 90, CW - 12, 26, (long) TR ("Korin OS : une copie du système qui tourne (UEFI, disque NVMe, réseau USB)"), 1));
+	y += 132;
 	wz_put (P, ui_label (WZ_X, y, CW, 22, (long) TR ("Micrologiciel"), ULB_BOLD));
 	y += 28;
 	W.fwBios = wz_put (P, ui_radio (WZ_X + 12, y, CW - 12, 26, (long) TR ("BIOS (SeaBIOS) : l'amorçage classique (MBR)"), 2));
@@ -1609,7 +1920,7 @@ static void wizard ()
 	ui_w_set_value (W.netNat, 1);
 	y += 76;
 	wz_label (P, y, "Carte réseau :");
-	W.nic = wz_put (P, ui_dropdown (X2, y, CW - 190, CTL, (long) TR ("virtio-net (rapide ; Linux)|Intel e1000 (Windows, la plupart des systèmes)|Realtek RTL8139 (systèmes anciens)")));
+	W.nic = wz_put (P, ui_dropdown (X2, y, CW - 190, CTL, (long) TR ("virtio-net (rapide ; Linux)|Intel e1000 (Windows, la plupart des systèmes)|Realtek RTL8139 (systèmes anciens)|USB usb-net (Korin OS)")));
 	// 6. disque dur
 	P = W.page[5]; y = WZ_TOP;
 	W.dkNew = wz_put (P, ui_radio (WZ_X, y, CW, 26, (long) TR ("Créer un disque dur virtuel"), 4));
@@ -1627,7 +1938,7 @@ static void wizard ()
 	W.dkNone = wz_put (P, ui_radio (WZ_X, y, CW, 26, (long) TR ("Ajouter un disque plus tard"), 4));
 	y += 44;
 	wz_label (P, y, "Bus du disque :");
-	W.dkBus = wz_put (P, ui_dropdown (X2, y, CW - 190, CTL, (long) TR ("virtio (rapide ; Linux)|SATA (Windows, tous les systèmes)")));
+	W.dkBus = wz_put (P, ui_dropdown (X2, y, CW - 190, CTL, (long) TR ("virtio (rapide ; Linux)|SATA (Windows, tous les systèmes)|NVMe (Korin OS)")));
 	// 7. installation
 	P = W.page[6]; y = WZ_TOP;
 	W.isoYes = wz_put (P, ui_radio (WZ_X, y, CW, 26, (long) TR ("Installer un système depuis une image de DVD (ISO)"), 5));
@@ -1638,6 +1949,32 @@ static void wizard ()
 	y += 46;
 	W.isoNo = wz_put (P, ui_radio (WZ_X, y, CW, 26, (long) TR ("Installer un système plus tard"), 5));
 	ui_w_set_value (W.isoNo, 1);
+	// 6 et 7 de Korin OS : ce qui se recopie, et rien à installer
+	W.kPage = ui_panel (WZ_X - 4, WZ_TOP - 4, CW + 8, WZ_H - WZ_TOP - 64, 0);
+	W.kInst = ui_panel (WZ_X - 4, WZ_TOP - 4, CW + 8, WZ_H - WZ_TOP - 64, 0);
+	P = W.kPage; y = WZ_TOP;
+	W.kList = wz_put (P, ui_list (WZ_X, y, CW, 168, UL_HEADER | UL_NOSORT | UL_STRIPES));
+	ui_list_column (W.kList, (long) "", 32, 0);
+	ui_list_column (W.kList, (long) TR ("Logiciel"), 220, 0);
+	ui_list_column (W.kList, (long) TR ("Taille"), 80, ULC_RIGHT);
+	ui_list_column (W.kList, (long) TR ("Dossier"), 200, 0);
+	ui_list_cell (W.kList, (long) k_cell);
+	y += 174;
+	W.kToggle = wz_put (P, ui_pushbutton (WZ_X, y, 170, CTL, (long) TR ("Cocher / décocher"), 0));
+	W.kAll = wz_put (P, ui_pushbutton (WZ_X + 178, y, 90, CTL, (long) TR ("Tout"), 0));
+	W.kNone = wz_put (P, ui_pushbutton (WZ_X + 276, y, 90, CTL, (long) TR ("Aucun"), 0));
+	ui_w_tip (W.kToggle, (long) TR ("Ou un double-clic sur la ligne"));
+	y += 38;
+	wz_label (P, y, "Place libre en plus (Go) :", 200);
+	W.kFree = wz_put (P, ui_numeric (WZ_X + 200, y, 120, CTL, 1, 1024, 2));
+	y += 36;
+	W.kNote = wz_put (P, ui_label (WZ_X, y, CW, 62, (long) "", ULB_WRAP | ULB_DIM));
+	y += 64;
+	W.kBoot = wz_put (P, ui_label (WZ_X, y, CW - 150, 40, (long) "", ULB_WRAP | ULB_DIM));
+	W.kAdmin = wz_put (P, ui_pushbutton (WZ_X + CW - 140, y, 140, CTL, (long) TR ("Administrateur…"), 0));
+	ui_w_show (W.kAdmin, 0);
+	P = W.kInst; y = WZ_TOP;
+	wz_put (P, ui_label (WZ_X, y, CW, 120, (long) TR ("La machine démarre sur la copie de Korin OS : son premier démarrage est celui d'un ordinateur neuf (le compte « Utilisateur », sans mot de passe ; ni vos fichiers, ni vos comptes, ni vos mots de passe Wi-Fi ne sont recopiés).\n\nLe journal de son noyau va dans korin-debug.log, dans le dossier de la machine."), ULB_WRAP | ULB_DIM));
 	// 8. son et affichage
 	P = W.page[7]; y = WZ_TOP;
 	wz_label (P, y, "Son :");
@@ -1670,11 +2007,18 @@ static void wizard ()
 	vm_config c;
 	char dir[VM_PATH_MAX];
 	int disk = 2, start = 0;
+	long kfree_gb = 2;
 	if (r == 1)
+	{
 		wz_collect (&c, dir, sizeof dir, &disk, &start);
+		kfree_gb = ui_w_get_value (W.kFree);
+	}
 	ui_dialog_end (d);
 	if (r != 1)
+	{
+		kimg_boot_release (&W.boot);
 		return;
+	}
 	// la machine : son dossier, vm.ini, ses variables UEFI, son disque
 	char t[900];
 	if (vm_mkdirs (dir) != 0)
@@ -1695,6 +2039,18 @@ static void wizard ()
 		ensure_efivars (dir);		// (sans QEMU : refaite au premier démarrage)
 	check_qemu ();
 	bool disk_later = false;
+	if (disk == 3 && !k_build (dir, &c, kfree_gb))	// (Korin OS : la copie du système ; ratée, la machine s'en va)
+	{
+		char p[VM_PATH_MAX + 16];
+		const char *files[] = { VM_INI, VM_EFIVARS };
+		for (const char *f : files)
+		{
+			snprintf (p, sizeof p, "%s/%s", dir, f);
+			unlink (p);
+		}
+		rmdir (dir);
+		return;
+	}
 	if (disk == 0)
 	{
 		char p[VM_PATH_MAX];
@@ -1709,7 +2065,9 @@ static void wizard ()
 		extra_add (dir);
 	scan_vms ();
 	scpy (g_sel, dir, sizeof g_sel);
-	if (disk_later)
+	if (disk == 3 && g_kskipped)
+		snprintf (t, sizeof t, TR ("« %s » est créée ; %ld fichier(s) n'ont pas pu être lus et manquent (korin-copie.log, dans son dossier)."), c.name, g_kskipped);
+	else if (disk_later)
 		snprintf (t, sizeof t, TR ("« %s » est créée. QEMU n'est pas installé : son disque sera créé au premier démarrage."), c.name);
 	else
 		snprintf (t, sizeof t, TR ("« %s » est créée."), c.name);
@@ -1816,7 +2174,7 @@ static void ps_collect ()
 	c.memory_mb = (int) ui_w_get_value (S.memNum);
 	c.cpus = (int) ui_w_get_value (S.cpus);
 	c.cores = (int) ui_w_get_value (S.cores);
-	c.disk_sata = ui_w_get_value (S.dkBus) == 1;
+	c.disk_bus = (int) ui_w_get_value (S.dkBus);
 	c.net = ui_w_get_value (S.netNat) != 0;
 	c.nic = (int) ui_w_get_value (S.nic);
 	c.sound = (int) ui_w_get_value (S.sound);
@@ -2057,8 +2415,8 @@ static void settings (Vm *v)
 	S.dkInfo = ui_w_set_parent (ui_label (X2, y + 38, CW - 190, 40, (long) "", ULB_WRAP | ULB_DIM), P);
 	y += 84;
 	ps_label (P, y, "Bus :");
-	S.dkBus = ui_w_set_parent (ui_dropdown (X2, y, CW - 190, CTL, (long) TR ("virtio (rapide ; Linux)|SATA (Windows, tous les systèmes)")), P);
-	ui_w_set_value (S.dkBus, S.c.disk_sata);
+	S.dkBus = ui_w_set_parent (ui_dropdown (X2, y, CW - 190, CTL, (long) TR ("virtio (rapide ; Linux)|SATA (Windows, tous les systèmes)|NVMe (Korin OS)")), P);
+	ui_w_set_value (S.dkBus, S.c.disk_bus);
 	y += 48;
 	ps_label (P, y, "Agrandir à (Go) :");
 	S.dkGrow = ui_w_set_parent (ui_numeric (X2, y, 120, CTL, 1, 16384, S.c.disk_size_gb > 0 ? S.c.disk_size_gb : 20), P);
@@ -2085,7 +2443,7 @@ static void settings (Vm *v)
 	S.netNat = ui_w_set_parent (ui_radio (PS_X, y + 30, CW, 26, (long) TR ("Réseau NAT : la machine sort par la connexion de Korin"), 13), P);
 	ui_w_set_value (S.c.net ? S.netNat : S.netNone, 1);
 	ps_label (P, y + 76, "Carte réseau :");
-	S.nic = ui_w_set_parent (ui_dropdown (X2, y + 76, CW - 190, CTL, (long) TR ("virtio-net (rapide ; Linux)|Intel e1000 (Windows, la plupart des systèmes)|Realtek RTL8139 (systèmes anciens)")), P);
+	S.nic = ui_w_set_parent (ui_dropdown (X2, y + 76, CW - 190, CTL, (long) TR ("virtio-net (rapide ; Linux)|Intel e1000 (Windows, la plupart des systèmes)|Realtek RTL8139 (systèmes anciens)|USB usb-net (Korin OS)")), P);
 	ui_w_set_value (S.nic, S.c.nic);
 	// son
 	P = S.page[PG_SOUND]; y = PS_TOP + 8;

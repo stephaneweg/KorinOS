@@ -29,6 +29,20 @@ Un double-clic sur une machine : **Se connecter** si elle tourne, **Paramètres�
 8. **Son et affichage** : Intel HD Audio ou AC97, affichage standard (VGA) ou virtio-vga, tablette USB.
 9. **Résumé**, puis **Terminer** : le dossier, son `vm.ini` et le disque sont créés (le disque, au premier démarrage si QEMU n'est pas encore installé).
 
+## Une machine Korin OS
+
+Le type de système **Korin OS** fait une machine qui démarre sur une **copie du système qui tourne** : pas d'image ISO à trouver ni d'installation. L'étape **Système Korin** remplace celle du disque :
+
+- le disque de la machine reçoit le chargeur, le noyau et l'initrd (pris sur la partition de démarrage, `/boot`), puis le système de base (`/bin`, `/sbin`, `/sys`, `/lib`, `/res`, `/etc`) ;
+- la liste montre les logiciels installés (les apps de `/apps`, les outils de `/devtools`, d'autres dossiers), avec leur taille : cochez ceux à recopier aussi (**Cocher / décocher** ou un double-clic, **Tout**, **Aucun**) ; dessous, le total, la taille du disque et la place libre ;
+- **Place libre en plus** : ce qui reste libre dans la machine.
+
+**Terminer** fait le disque (`disk.qcow2` : une partition « KORIN OS » en FAT32 ; le fichier ne prend que ce qui est écrit), en montrant la progression ; **Annuler** l'arrête et retire la machine.
+
+La machine part **propre** : ni `/home`, ni les comptes et mots de passe (`shadow.ini`), ni le Wi-Fi, ni les comptes en ligne, ni le coffre à secrets ne sont recopiés ; elle démarre comme un ordinateur neuf, avec le compte « Utilisateur ». Elle a le matériel que Korin PC pilote : UEFI, disque NVMe, réseau USB (`usb-net`), son HD Audio, tablette USB. Le journal de son noyau va dans `korin-debug.log` (**Journal du noyau**).
+
+Si la partition de démarrage ne se lit pas (elle ne se monte que pour l'administrateur), **Administrateur…** le demande.
+
 ## Démarrer, arrêter
 
 - **Démarrer** lance QEMU : la machine s'ouvre dans sa propre fenêtre. **Se connecter** remet cette fenêtre devant.

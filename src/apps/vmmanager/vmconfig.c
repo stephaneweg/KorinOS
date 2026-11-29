@@ -11,9 +11,10 @@
 #include <time.h>
 #include <unistd.h>
 
-const char *const vm_os_keys[3] = { "linux", "windows", "other" };
-const char *const vm_nic_keys[3] = { "virtio", "e1000", "rtl8139" };
-const char *const vm_nic_devices[3] = { "virtio-net-pci", "e1000", "rtl8139" };
+const char *const vm_os_keys[4] = { "linux", "windows", "other", "korin" };
+const char *const vm_bus_keys[3] = { "virtio", "sata", "nvme" };
+const char *const vm_nic_keys[4] = { "virtio", "e1000", "rtl8139", "usb-net" };
+const char *const vm_nic_devices[4] = { "virtio-net-pci", "e1000", "rtl8139", "usb-net,bus=xhci.0" };
 const char *const vm_sound_keys[3] = { "none", "hda", "ac97" };
 
 static void scpy (char *d, const char *s, size_t cap)
@@ -46,16 +47,20 @@ void vm_config_preset (struct vm_config *c, int os)
 	{
 	case VM_OS_WINDOWS:		/* Windows 10 / 11 : UEFI, 4 Go, SATA et e1000 (sans pilotes virtio) */
 		c->uefi = 1; c->memory_mb = 4096; c->cpus = 1; c->cores = 2;
-		c->disk_size_gb = 64; c->disk_sata = 1; c->nic = 1; c->sound = 1; c->display = 0;
+		c->disk_size_gb = 64; c->disk_bus = VM_BUS_SATA; c->nic = VM_NIC_E1000; c->sound = 1; c->display = 0;
 		break;
 	case VM_OS_LINUX:		/* une distribution récente : tout en virtio */
 		c->uefi = 0; c->memory_mb = 2048; c->cpus = 1; c->cores = 2;
-		c->disk_size_gb = 20; c->disk_sata = 0; c->nic = 0; c->sound = 1; c->display = 1;
+		c->disk_size_gb = 20; c->disk_bus = VM_BUS_VIRTIO; c->nic = VM_NIC_VIRTIO; c->sound = 1; c->display = 1;
+		break;
+	case VM_OS_KORIN:		/* Korin OS : ce que Korin PC pilote (NVMe, usb-net sur le xHCI, HDA, GOP d'UEFI) */
+		c->uefi = 1; c->memory_mb = 2048; c->cpus = 1; c->cores = 2;
+		c->disk_size_gb = 0; c->disk_bus = VM_BUS_NVME; c->nic = VM_NIC_USB; c->sound = 1; c->display = 0;
 		break;
 	default:			/* un autre système (DOS, BSD, un essai) : du matériel que tout le monde connaît */
 		c->os = VM_OS_OTHER;
 		c->uefi = 0; c->memory_mb = 1024; c->cpus = 1; c->cores = 1;
-		c->disk_size_gb = 16; c->disk_sata = 1; c->nic = 1; c->sound = 2; c->display = 0;
+		c->disk_size_gb = 16; c->disk_bus = VM_BUS_SATA; c->nic = VM_NIC_E1000; c->sound = 2; c->display = 0;
 		break;
 	}
 }
@@ -87,13 +92,14 @@ void vm_config_clamp (struct vm_config *c, int host_mb, int host_cores)
 	}
 	if (c->disk_size_gb < 0) c->disk_size_gb = 0;
 	if (c->disk_size_gb > 16384) c->disk_size_gb = 16384;
-	if (c->nic < 0 || c->nic > 2) c->nic = 0;
+	if (c->nic < 0 || c->nic > 3) c->nic = 0;
+	if (c->disk_bus < 0 || c->disk_bus > 2) c->disk_bus = 0;
+	if (c->os < 0 || c->os > 3) c->os = VM_OS_OTHER;
 	if (c->sound < 0 || c->sound > 2) c->sound = 0;
 	c->net = c->net != 0;
 	c->display = c->display != 0;
 	c->tablet = c->tablet != 0;
 	c->uefi = c->uefi != 0;
-	c->disk_sata = c->disk_sata != 0;
 	c->accel_hw = c->accel_hw != 0;
 }
 
@@ -130,17 +136,17 @@ static void set_key (struct vm_config *c, const char *k, const char *v)
 {
 	int n = atoi (v);
 	if (!strcmp (k, "name")) scpy (c->name, v, sizeof c->name);
-	else if (!strcmp (k, "os")) c->os = key_index (vm_os_keys, 3, v, VM_OS_OTHER);
+	else if (!strcmp (k, "os")) c->os = key_index (vm_os_keys, 4, v, VM_OS_OTHER);
 	else if (!strcmp (k, "firmware")) c->uefi = !strcmp (v, "uefi");
 	else if (!strcmp (k, "memory_mb")) c->memory_mb = n;
 	else if (!strcmp (k, "cpus")) c->cpus = n;
 	else if (!strcmp (k, "cores")) c->cores = n;
 	else if (!strcmp (k, "disk")) scpy (c->disk, v, sizeof c->disk);
 	else if (!strcmp (k, "disk_size_gb")) c->disk_size_gb = n;
-	else if (!strcmp (k, "disk_bus")) c->disk_sata = !strcmp (v, "sata");
+	else if (!strcmp (k, "disk_bus")) c->disk_bus = key_index (vm_bus_keys, 3, v, VM_BUS_VIRTIO);
 	else if (!strcmp (k, "iso")) scpy (c->iso, v, sizeof c->iso);
 	else if (!strcmp (k, "net")) c->net = !strcmp (v, "nat");
-	else if (!strcmp (k, "nic")) c->nic = key_index (vm_nic_keys, 3, v, 0);
+	else if (!strcmp (k, "nic")) c->nic = key_index (vm_nic_keys, 4, v, 0);
 	else if (!strcmp (k, "sound")) c->sound = key_index (vm_sound_keys, 3, v, 0);
 	else if (!strcmp (k, "display")) c->display = !strcmp (v, "virtio");
 	else if (!strcmp (k, "tablet")) c->tablet = n != 0;
@@ -185,9 +191,9 @@ int vm_config_format (const struct vm_config *c, char *out, size_t cap)
 		"name = %s\n" "os = %s\n" "firmware = %s\n" "memory_mb = %d\n" "cpus = %d\n" "cores = %d\n"
 		"disk = %s\n" "disk_size_gb = %d\n" "disk_bus = %s\n" "iso = %s\n" "net = %s\n" "nic = %s\n"
 		"sound = %s\n" "display = %s\n" "tablet = %d\n" "accel = %s\n" "created = %s\n",
-		c->name, vm_os_keys[c->os >= 0 && c->os < 3 ? c->os : 2], c->uefi ? "uefi" : "bios", c->memory_mb, c->cpus,
-		c->cores, c->disk, c->disk_size_gb, c->disk_sata ? "sata" : "virtio", c->iso, c->net ? "nat" : "none",
-		vm_nic_keys[c->nic >= 0 && c->nic < 3 ? c->nic : 0], vm_sound_keys[c->sound >= 0 && c->sound < 3 ? c->sound : 0],
+		c->name, vm_os_keys[c->os >= 0 && c->os < 4 ? c->os : 2], c->uefi ? "uefi" : "bios", c->memory_mb, c->cpus,
+		c->cores, c->disk, c->disk_size_gb, vm_bus_keys[c->disk_bus >= 0 && c->disk_bus < 3 ? c->disk_bus : 0], c->iso, c->net ? "nat" : "none",
+		vm_nic_keys[c->nic >= 0 && c->nic < 4 ? c->nic : 0], vm_sound_keys[c->sound >= 0 && c->sound < 3 ? c->sound : 0],
 		c->display ? "virtio" : "std", c->tablet ? 1 : 0, c->accel_hw ? "hw" : "tcg", c->created);
 	if (n < 0 || (size_t) n >= cap)
 		return -1;
@@ -338,6 +344,12 @@ int vm_build_argv (const struct vm_config *c, const char *dir, const struct vm_l
 	}
 	arg (&a, "-accel");
 	arg (&a, "tcg");
+	/* Korin OS en émulation : le processeur le plus complet de TCG (XSAVE, AVX, SMEP... que Korin sait prendre) */
+	if (c->os == VM_OS_KORIN && !(c->accel_hw && l && l->hv))
+	{
+		arg (&a, "-cpu");
+		arg (&a, "max");
+	}
 	arg (&a, "-smp");
 	arg (&a, "%d,sockets=%d,cores=%d,threads=1", c->cpus * c->cores, c->cpus, c->cores);
 	arg (&a, "-m");
@@ -355,7 +367,15 @@ int vm_build_argv (const struct vm_config *c, const char *dir, const struct vm_l
 	{
 		vm_resolve (dir, c->disk, p, sizeof p);
 		arg (&a, "-drive");
-		arg (&a, "file=%s,if=%s,format=%s", esc (p, e, sizeof e), c->disk_sata ? "ide" : "virtio", vm_disk_format (p));
+		if (c->disk_bus == VM_BUS_NVME)		/* (un contrôleur NVMe, comme le disque du ZBook) */
+		{
+			arg (&a, "if=none,id=d0,file=%s,format=%s", esc (p, e, sizeof e), vm_disk_format (p));
+			arg (&a, "-device");
+			arg (&a, "nvme,serial=KORINVM,drive=d0");
+		}
+		else
+			arg (&a, "file=%s,if=%s,format=%s", esc (p, e, sizeof e), c->disk_bus == VM_BUS_SATA ? "ide" : "virtio",
+			     vm_disk_format (p));
 	}
 	/* le DVD : toujours un lecteur (ide2-cd0), pour y mettre une image pendant la marche */
 	if (c->iso[0])
@@ -366,17 +386,23 @@ int vm_build_argv (const struct vm_config *c, const char *dir, const struct vm_l
 		arg (&a, "-boot");
 		arg (&a, "order=dc");
 	}
-	else
+	else if (c->os != VM_OS_KORIN)		/* (Korin ne lit pas de DVD : pas de lecteur) */
 	{
 		arg (&a, "-drive");
 		arg (&a, "if=ide,index=2,media=cdrom");
+	}
+	/* le xHCI : la tablette USB, la carte usb-net */
+	if (c->tablet || (c->net && c->nic == VM_NIC_USB))
+	{
+		arg (&a, "-device");
+		arg (&a, "qemu-xhci,id=xhci");
 	}
 	if (c->net)
 	{
 		arg (&a, "-netdev");
 		arg (&a, "user,id=n0");
 		arg (&a, "-device");
-		arg (&a, "%s,netdev=n0", vm_nic_devices[c->nic >= 0 && c->nic < 3 ? c->nic : 0]);
+		arg (&a, "%s,netdev=n0", vm_nic_devices[c->nic >= 0 && c->nic < 4 ? c->nic : 0]);
 	}
 	else
 	{
@@ -417,9 +443,16 @@ int vm_build_argv (const struct vm_config *c, const char *dir, const struct vm_l
 	if (c->tablet)
 	{
 		arg (&a, "-device");
-		arg (&a, "qemu-xhci");
-		arg (&a, "-device");
-		arg (&a, "usb-tablet");
+		arg (&a, "usb-tablet,bus=xhci.0");
+	}
+	/* Korin OS : le journal de son noyau (le port 0xE9) dans le dossier de la machine */
+	if (c->os == VM_OS_KORIN)
+	{
+		snprintf (p, sizeof p, "%s/%s", dir, VM_KORIN_LOG);
+		arg (&a, "-debugcon");
+		arg (&a, "file:%s", esc (p, e, sizeof e));
+		arg (&a, "-global");
+		arg (&a, "isa-debugcon.iobase=0xe9");
 	}
 	if (l && l->qmp_port > 0)
 	{
@@ -469,7 +502,7 @@ int main (void)
 
 	/* préréglages, écriture puis lecture : la même configuration */
 	vm_config_init (&c, "Debian 13", VM_OS_LINUX);
-	CHECK (c.memory_mb == 2048 && c.cores == 2 && !c.uefi && !c.disk_sata);
+	CHECK (c.memory_mb == 2048 && c.cores == 2 && !c.uefi && c.disk_bus == VM_BUS_VIRTIO);
 	strcpy (c.disk, "disk.qcow2");
 	strcpy (c.iso, "/home/Téléchargements/debian, netinst.iso");
 	c.nextra = 1;
@@ -501,7 +534,7 @@ int main (void)
 	CHECK (has_seq (argv, n, "-netdev", "user,id=n0") && has_seq (argv, n, "-device", "virtio-net-pci,netdev=n0"));
 	CHECK (has_seq (argv, n, "-audiodev", "korin,id=snd0") && has_seq (argv, n, "-device", "hda-duplex,audiodev=snd0"));
 	CHECK (has_seq (argv, n, "-device", "virtio-vga") && has_seq (argv, n, "-display", "korin"));
-	CHECK (has_seq (argv, n, "-device", "usb-tablet"));
+	CHECK (has_seq (argv, n, "-device", "qemu-xhci,id=xhci") && has_seq (argv, n, "-device", "usb-tablet,bus=xhci.0"));
 	CHECK (has_seq (argv, n, "-qmp", "tcp:127.0.0.1:47003,server=on,wait=off"));
 	CHECK (!has_seq (argv, n, "if=pflash,format=raw,readonly=on,file=" VM_QEMU_SHARE "/" VM_UEFI_CODE, 0));
 
@@ -528,6 +561,27 @@ int main (void)
 	CHECK (has_seq (argv, n, "-drive", "if=ide,index=2,media=cdrom") && !has_seq (argv, n, "-boot", 0));
 	CHECK (has_seq (argv, n, "-nic", "none") && has_seq (argv, n, "-device", "AC97,audiodev=snd0"));
 	CHECK (has_seq (argv, n, "-vga", "std"));
+
+	/* Korin OS : UEFI, NVMe, usb-net sur le xHCI, HDA, -cpu max en TCG, le journal du noyau ; pas de DVD */
+	vm_config_init (&c, "Korin", VM_OS_KORIN);
+	strcpy (c.disk, "disk.qcow2");
+	c.accel_hw = 1;
+	l.hv = 0;
+	CHECK (vm_config_save (&c, ini) == 0 && vm_config_load (&d, ini) == 0);
+	CHECK (d.os == VM_OS_KORIN && d.disk_bus == VM_BUS_NVME && d.nic == VM_NIC_USB && d.uefi);
+	unlink (ini);
+	n = vm_build_argv (&d, "/home/VMs/Korin", &l, buf, sizeof buf, argv, 96);
+	vm_argv_text (argv, text, sizeof text);
+	printf ("korin : %s\n", text);
+	CHECK (has_seq (argv, n, "-cpu", "max"));
+	CHECK (has_seq (argv, n, "-drive", "if=none,id=d0,file=/home/VMs/Korin/disk.qcow2,format=qcow2"));
+	CHECK (has_seq (argv, n, "-device", "nvme,serial=KORINVM,drive=d0"));
+	CHECK (has_seq (argv, n, "-device", "usb-net,bus=xhci.0,netdev=n0") && has_seq (argv, n, "-device", "qemu-xhci,id=xhci"));
+	CHECK (has_seq (argv, n, "-debugcon", "file:/home/VMs/Korin/" VM_KORIN_LOG));
+	CHECK (!has_seq (argv, n, "-drive", "if=ide,index=2,media=cdrom") && has_seq (argv, n, "-device", "hda-duplex,audiodev=snd0"));
+	l.hv = 1;
+	n = vm_build_argv (&d, "/home/VMs/Korin", &l, buf, sizeof buf, argv, 96);
+	CHECK (!has_seq (argv, n, "-cpu", 0) && has_seq (argv, n, "-accel", "nvmm"));
 
 	/* bornes, noms, chemins */
 	c.memory_mb = 999999; c.cpus = 8; c.cores = 8;

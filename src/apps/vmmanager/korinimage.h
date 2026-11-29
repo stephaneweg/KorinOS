@@ -69,6 +69,7 @@ struct kimg_job
 	/* résultat */
 	int result;			/* 0 ; -1 erreur (err), -2 annulé */
 	char err[512];
+	char skiplog[256];		/* (entrée, facultatif) les fichiers sautés y sont notés, un par ligne */
 	long long disk_bytes;		/* la taille du disque de la machine */
 	long files, dirs, skipped;	/* fichiers et dossiers écrits ; sautés (illisibles, plus de 4 Go) */
 };
@@ -78,7 +79,7 @@ struct kimg_job
 int kimg_find_boot (const char *root, struct kimg_boot *b, char *err, size_t cap);
 void kimg_boot_release (struct kimg_boot *b);
 
-/* les ensembles à cocher (apps, /devtools/*, autres dossiers), leur taille ; *base : la taille du système de base
+/* les ensembles à cocher (apps, les outils de /devtools, autres dossiers), leur taille ; *base : la taille du système de base
  * (bin, sbin, sys, lib, res, etc) -> nombre d'ensembles */
 int kimg_scan (const char *root, struct kimg_item *items, int max, long long *base_bytes);
 

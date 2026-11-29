@@ -4,9 +4,9 @@
  * (cc -DVMCONFIG_TEST vmconfig.c -o vmconfig_test && ./vmconfig_test).
  *
  * vm.ini : une ligne « clé = valeur » par réglage, « # » en tête de ligne commente. Les clés :
- *   name, os (linux | windows | other), firmware (bios | uefi), memory_mb, cpus, cores, disk (chemin, relatif au
- *   dossier de la machine ou absolu ; vide : aucun), disk_size_gb, disk_bus (virtio | sata), iso (vide : aucune),
- *   net (none | nat), nic (virtio | e1000 | rtl8139), sound (none | hda | ac97), display (std | virtio),
+ *   name, os (linux | windows | other | korin), firmware (bios | uefi), memory_mb, cpus, cores, disk (chemin, relatif au
+ *   dossier de la machine ou absolu ; vide : aucun), disk_size_gb, disk_bus (virtio | sata | nvme), iso (vide : aucune),
+ *   net (none | nat), nic (virtio | e1000 | rtl8139 | usb-net), sound (none | hda | ac97), display (std | virtio),
  *   tablet (0 | 1), accel (hw | tcg), created (AAAA-MM-JJ HH:MM).
  * Une clé inconnue est gardée telle quelle et réécrite (un réglage d'une version plus récente n'est pas perdu).
  */
@@ -35,7 +35,10 @@ extern "C" {
 #define VM_PATH_MAX	256
 #define VM_EXTRA_MAX	16
 
-enum vm_os { VM_OS_LINUX, VM_OS_WINDOWS, VM_OS_OTHER };
+enum vm_os { VM_OS_LINUX, VM_OS_WINDOWS, VM_OS_OTHER, VM_OS_KORIN };
+enum vm_bus { VM_BUS_VIRTIO, VM_BUS_SATA, VM_BUS_NVME };
+enum vm_nic { VM_NIC_VIRTIO, VM_NIC_E1000, VM_NIC_RTL8139, VM_NIC_USB };
+#define VM_KORIN_LOG	"korin-debug.log"	/* le journal du noyau d'une machine Korin OS (port 0xE9 : -debugcon) */
 
 struct vm_config
 {
@@ -47,10 +50,10 @@ struct vm_config
 	int cores;			/* cœurs par processeur */
 	char disk[VM_PATH_MAX];		/* le disque dur virtuel (vide : aucun) */
 	int disk_size_gb;		/* sa taille (celle de la création ; qemu-img info la donne au juste) */
-	int disk_sata;			/* 0 : virtio-blk, 1 : SATA (AHCI du q35 : Windows sans pilote virtio) */
+	int disk_bus;			/* VM_BUS_* : virtio-blk, SATA (AHCI du q35 : Windows sans pilote virtio), NVMe (Korin) */
 	char iso[VM_PATH_MAX];		/* l'image du DVD (vide : lecteur vide) */
 	int net;			/* 0 : aucun, 1 : NAT (QEMU user, slirp) */
-	int nic;			/* 0 : virtio-net, 1 : e1000, 2 : rtl8139 */
+	int nic;			/* VM_NIC_* : virtio-net, e1000, rtl8139, usb-net (Korin : sur le xHCI) */
 	int sound;			/* 0 : aucun, 1 : Intel HDA, 2 : AC97 */
 	int display;			/* 0 : std (VGA), 1 : virtio-vga */
 	int tablet;			/* tablette USB (pointeur absolu) */
@@ -62,9 +65,10 @@ struct vm_config
 };
 
 /* les noms des valeurs dans vm.ini, dans l'ordre des énumérations */
-extern const char *const vm_os_keys[3];		/* linux windows other */
-extern const char *const vm_nic_keys[3];	/* virtio e1000 rtl8139 */
-extern const char *const vm_nic_devices[3];	/* virtio-net-pci e1000 rtl8139 */
+extern const char *const vm_os_keys[4];		/* linux windows other korin */
+extern const char *const vm_bus_keys[3];	/* virtio sata nvme */
+extern const char *const vm_nic_keys[4];	/* virtio e1000 rtl8139 usb-net */
+extern const char *const vm_nic_devices[4];	/* virtio-net-pci e1000 rtl8139 usb-net */
 extern const char *const vm_sound_keys[3];	/* none hda ac97 */
 
 /* les préréglages d'un type de système (garde le nom) */

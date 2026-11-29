@@ -53,8 +53,21 @@ void kui_title(long win, const char *title)
 
 void kui_resize(long win, int w, int h)
 {
+    long pos[2];
+    int scw, sch, bottom, top;
+
     ui_window_use(win);
     ui_resize(w, h);
+    /* l'invité change de résolution (640 x 480 puis 1280 x 800…) : la fenêtre, placée pour l'ancienne taille,
+     * débordait de l'écran ; elle est recentrée si elle n'y tient plus */
+    if (ui_window_pos((long)pos) < 0) {
+        return;
+    }
+    kui_screen(&scw, &sch, &bottom, &top);
+    if (scw > 0 && sch > 0 && (pos[0] + w > scw || pos[1] + h > sch - bottom)) {
+        int x = (scw - w) / 2, y = top + (sch - bottom - top - h) / 2;
+        ui_window_place(x < 0 ? 0 : x, y < top ? top : y);
+    }
 }
 
 void kui_maximize(long win)
