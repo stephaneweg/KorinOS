@@ -673,8 +673,10 @@ static int build_tree (struct ctx *c)
 	if (r < 0)
 		return r;
 	join (sp, sizeof sp, j->root, "etc/keyvault/interpreters.ini");
-	if (access (sp, R_OK) == 0)
+	int kfd = open (sp, O_RDONLY);			/* (lisible seulement par l'administrateur : alors passé) */
+	if (kfd >= 0)
 	{
+		close (kfd);
 		struct node *kv = node_dir (c, etc, "keyvault");
 		if (!kv || add_file (c, kv, "interpreters.ini", sp) < 0)
 			return -1;

@@ -200,7 +200,8 @@ int main (int argc, char **argv)
 	printf ("     disque : %.40s... %lld octets, %s\n", seg, vs, drv);
 	CHECK (!strcmp (drv, "qcow2"));
 	CHECK (qmp_exec (&q, "query-blockstats", 0, blk2, sizeof blk2, 3000, on_event, 0) == 0 && qmp_disk_entry (blk2, seg, sizeof seg));
-	CHECK (qmp_json_num (seg, "rd_bytes", &rb) && rb >= 0);
+	qmp_json_drop (seg, "parent");
+	CHECK (!strstr (seg, "\"parent\"") && qmp_json_num (seg, "rd_bytes", &rb) && rb >= 0);
 	printf ("     disque : %lld octets lus\n", rb);
 	CHECK (qmp_exec (&q, "stop", 0, out, sizeof out, 3000, on_event, 0) == 0);
 	CHECK (wait_event (&q, "STOP", 3000));

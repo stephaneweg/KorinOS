@@ -141,6 +141,32 @@ const char *qmp_disk_entry (const char *json, char *seg, size_t cap)
 	return 0;
 }
 
+void qmp_json_drop (char *j, const char *key)
+{
+	char pat[64];
+	snprintf (pat, sizeof pat, "\"%s\": {", key);
+	char *a = strstr (j, pat);
+	if (!a)
+		return;
+	char *p = a + strlen (pat) - 1;
+	int depth = 0, str = 0;
+	for (; *p; p++)
+	{
+		if (str)
+		{
+			if (*p == '\\' && p[1]) p++;
+			else if (*p == '"') str = 0;
+			continue;
+		}
+		if (*p == '"') str = 1;
+		else if (*p == '{') depth++;
+		else if (*p == '}' && --depth == 0) { p++; break; }
+	}
+	if (*p == ',') p++;
+	if (*p == ' ') p++;
+	memmove (a, p, strlen (p) + 1);
+}
+
 int qmp_json_bool (const char *j, const char *key)
 {
 	const char *v = find_key (j, key);

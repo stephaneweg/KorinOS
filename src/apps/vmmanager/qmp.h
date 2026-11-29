@@ -59,6 +59,8 @@ int qmp_reply_id (const char *json, char *out, size_t cap);
 /* dans la réponse de query-block ou de query-blockstats : l'entrée du disque (la première dont "device" n'est ni le
  * DVD « ide2-cd0 » ni un micrologiciel « pflash* »), copiée dans seg -> seg ; 0 : aucune */
 const char *qmp_disk_entry (const char *json, char *seg, size_t cap);
+/* l'objet de "key" retiré de la ligne (query-blockstats : « parent », dont les compteurs précèdent ceux du disque) */
+void qmp_json_drop (char *json, const char *key);
 /* la valeur vraie / fausse de "key" -> 1 vrai, 0 faux, -1 absente */
 int qmp_json_bool (const char *json, const char *key);
 /* un texte en chaîne JSON, guillemets compris -> octets */

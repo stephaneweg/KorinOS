@@ -398,6 +398,7 @@ static void vm_on_reply (const char *id, const char *json, void *data)
 	{
 		if (qmp_disk_entry (json, seg, sizeof seg))
 		{
+			qmp_json_drop (seg, "parent");	// (les compteurs du fichier, avant ceux du disque : pas tenus)
 			if (qmp_json_num (seg, "rd_bytes", &n)) v->st.rd = n;
 			if (qmp_json_num (seg, "wr_bytes", &n)) v->st.wr = n;
 			if (qmp_json_num (seg, "rd_operations", &n)) v->st.rdops = n;
@@ -1076,8 +1077,8 @@ static int g_thumb_sw, g_thumb_sh;		// la taille de son écran
 
 static void kv (long x, long y, long w, const char *k, const char *v)
 {
-	ui_text_fit ((long) k, x, y, jet (TJ_TEXT2), 13, (long) ui.font, 150);
-	ui_text_fit ((long) v, x + 156, y, jet (TJ_TEXT1), 13, (long) ui.font, w - 160);
+	ui_text_fit ((long) k, x, y, jet (TJ_TEXT2), 13, (long) ui.font, 172);
+	ui_text_fit ((long) v, x + 178, y, jet (TJ_TEXT1), 13, (long) ui.font, w - 182);
 }
 
 static void bytes_or_dash (long long b, char *o, size_t cap)
