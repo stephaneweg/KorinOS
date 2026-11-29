@@ -7,6 +7,10 @@
  *    sinon Rock Ridge (noms POSIX), sinon Joliet (noms longs), sinon ISO 9660 (noms 8.3 en minuscules). Les liens
  *    symboliques ne sont pas montrés (Korin n'en a pas).
  *  * Tout ce qui écrirait (ouvrir pour écrire, créer, effacer, renommer, dater) rend E_ROFS.
+ *  * Il ne dépend que de l'interface bloc (BLK_INFO, BLK_ATTACH, BLK_READ), comme fatfs et ext4fs : une image servie par
+ *    imgblk (blk.imgN, ou la partition d'une ISO hybride) aujourd'hui, un vrai lecteur demain (« cd0 = blk.cd0, isofs »
+ *    dans /etc/mounts.txt), toujours en lecture seule. La taille des secteurs du périphérique vient de BLK_INFO (c) :
+ *    512 (imgblk, clés, disques), 2048 (le secteur d'un CD), 4096 ; isor lit en secteurs de 512, isofs traduit.
  *  * Les secteurs : un cache de blocs de 2048 octets (le tampon partagé avec le service bloc) pour les dossiers et
  *    les descripteurs ; les lectures de fichiers de 8 Ko et plus passent à côté, par 64 Ko.
  *  * Les noms : la casse exacte, sinon sans la casse ASCII (les habitudes du FAT). */
@@ -37,7 +41,8 @@ static struct ouvert ouverts[OUV_MAX];
 static struct isor fs;
 static u8 *cache;
 static u64 tags[SLOTS]; /* bloc + 1 (0 : vide) */
-static u64 secteurs;
+static u64 secteurs; /* du périphérique, en secteurs de 512 octets */
+static u64 ss = 512;  /* octets par secteur du périphérique (BLK_INFO c) : 512 (imgblk, clés), 2048 (un lecteur de CD) */
 static struct isor_node tmp_node, dir_child;
 
 /* ---- périphérique bloc et cache */
@@ -52,18 +57,24 @@ static long blk_request(long op, u64 sector, u64 count, void *addr)
 	return korin_sys2(SYS_SVC_CALL, canal_blk, &msg_blk);
 }
 
-/* secteurs de 512 octets -> 0 ; les petites lectures par le cache, les grandes à côté */
+/* secteur (512 octets) -> son secteur du périphérique ; un bloc de 2048 octets = 2048 / ss secteurs du périphérique */
+#define DEV(s512) ((s512) / (ss >> 9))
+
+/* secteurs de 512 octets -> 0 ; les petites lectures par le cache (blocs de 2048 octets), les grandes à côté (alignées
+ * sur les secteurs du périphérique) */
 static long rd(void *ctx, uint64_t sector, uint32_t n, void *buf)
 {
 	(void)ctx;
 	u8 *d = buf;
 	if (sector + n > secteurs)
 		return E_IO;
-	if (n >= 16) {
+	u64 per = ss >> 9; /* secteurs de 512 par secteur du périphérique */
+	if (n >= 16 && !(sector % per) && !(n % per)) {
 		u8 *zone = cache + SLOTS * 2048;
 		while (n) {
-			u32 k = n < ZONE_SECT ? n : ZONE_SECT;
-			if (blk_request(BLK_READ, sector, k, zone))
+			u32 k = n < ZONE_SECT ? n : ZONE_SECT; /* (64 Ko : un multiple de 2048 et de 4096) */
+			k -= k % per;
+			if (blk_request(BLK_READ, DEV(sector), k / per, zone))
 				return E_IO;
 			memcpy(d, zone, (u64)k << 9);
 			d += (u64)k << 9;
@@ -73,13 +84,20 @@ static long rd(void *ctx, uint64_t sector, uint32_t n, void *buf)
 		return 0;
 	}
 	for (; n; n--, sector++, d += 512) {
-		u64 block = sector >> 2, slot = block % SLOTS;
+		u64 block = sector >> 2, slot = block % SLOTS; /* (blocs de 2048 octets : 4 secteurs de 512) */
 		u8 *p = cache + slot * 2048;
 		if (tags[slot] != block + 1) {
 			tags[slot] = 0;
 			u64 first = block << 2, cnt = secteurs - first < 4 ? secteurs - first : 4;
-			if (blk_request(BLK_READ, first, cnt, p))
-				return E_IO;
+			if (ss <= 2048) {
+				if (blk_request(BLK_READ, DEV(first), (cnt + per - 1) / per, p))
+					return E_IO;
+			} else { /* (secteurs de 4096 : le secteur entier dans la zone, puis sa moitié) */
+				u8 *zone = cache + SLOTS * 2048;
+				if (blk_request(BLK_READ, DEV(first), 1, zone))
+					return E_IO;
+				memcpy(p, zone + ((first % per) << 9), 2048);
+			}
 			tags[slot] = block + 1;
 		}
 		memcpy(d, p + ((sector & 3) << 9), 512);
@@ -353,7 +371,10 @@ int main(int argc, char **argv)
 		SVC_QUIT();
 	if (blk_request(BLK_INFO, 0, 0, 0) < 0)
 		SVC_QUIT();
-	secteurs = msg_blk.b;
+	ss = msg_blk.c; /* octets par secteur : 512, 2048 ou 4096 (un ancien service bloc ne le dit pas : 512) */
+	if (ss != 2048 && ss != 4096)
+		ss = 512;
+	secteurs = (u64)msg_blk.b * (ss >> 9);
 	long blk_pid = msg_blk.d;
 	long num = korin_sys1(SYS_BUF_CREATE, PARTAGE);
 	if (num < 0)
