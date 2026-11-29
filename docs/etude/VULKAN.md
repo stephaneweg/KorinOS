@@ -13,7 +13,7 @@ d'Intel de Mesa), puis sur la NVIDIA (NVK), en réutilisant le même travail. Le
 | 2 | anv en kit partagé (VkKit, comme GlKit), un chargeur minimal (`vkGetInstanceProcAddr`) | publié (pc 2026.11.29, vktest 1.0.1), à essayer sur le ZBook |
 | 3 | la WSI de Korin : une surface headless montrée dans une fenêtre d'Elegant | publiée (vktest 1.0.1 : `vktest --win`), à essayer sur le ZBook |
 | 4 | Godot : la plateforme `korin` sur Vulkan (Forward+, Mobile) | publié (godot, godot-templates 4.7.2-2.2), à essayer sur le ZBook |
-| 5 | NVIDIA : service du GPU (GSP), faux libdrm de nouveau, NVK ; GL par zink | plus tard |
+| 5 | NVIDIA : service du GPU (GSP), backend `nvkmd` de NVK (plutôt qu'un faux libdrm), NVK ; GL par zink | étudié le 29/11 : [NVIDIA-T1200.md](NVIDIA-T1200.md) |
 
 Ce que Vulkan apporte sur l'Intel UHD du ZBook : les rendus Forward+ et Mobile de Godot (fonctions), pas de la
 vitesse (Forward+ y est en général plus lent que Compatibility). Les étapes 2 à 4 servent telles quelles à NVK.

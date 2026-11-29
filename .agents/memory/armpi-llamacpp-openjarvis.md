@@ -32,3 +32,7 @@ newlib ou libposix vaudrait pour tous mais demande de tout relier.
 
 `pcilist` (dans le dossier de l'utilisateur, ~/projects/pcilist) : liste PCI en lecture seule par PCI_OP_COUNT/INFO de
 pcid, sans refaire l'énumération (pcid -l coupe le décodage des BAR, NVMe compris).
+
+**29/11/2026 : étude du pilote NVIDIA T1200** (docs/etude/NVIDIA-T1200.md) : GSP-RM (nouveau, TU117 pris en charge),
+service `nvgpu`, NVK par un backend `nvkmd` korin, Vulkan de llama.cpp ; Gemma 4 26B-A4B en partie sur le GPU
+(`--cpu-moe`), E4B presque entier ; « Colibri » (experts chauds sur le GPU) en § 8. Rien de commencé.
