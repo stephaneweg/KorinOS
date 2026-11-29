@@ -285,6 +285,18 @@ les en-têtes de nouveau ; banc d'essai (faux GSP et faux SEC2, vrais VBIOS et m
 l'image exacte, files et sommes de contrôle bonnes, séquenceur, messages à cheval sur la fin de la file, pannes
 simulées.
 
+**Étape 2b RÉUSSIE sur le ZBook (29/11, pc 2026.11.144 + nvidia-gsp 1.0.0)** : `sudo nvgpu gsp`, 2,2 s en tout.
+`.fwimage` (23,7 Mo) lu en 107 ms en DMA contiguë (`0xbd33000`) ; FWSEC-FRTS : WPR2 `0xffe00000` ; booter_load sur
+SEC2 : arrêté en 97 ms, boîte 0 = 0, WPR2 étendu à `0xf7d00000 .. 0xfff00000` (la disposition calculée), RISC-V du GSP
+actif (`0x35`) ; GSP-RM envoie `GSP_SEND_USER_SHARED_DATA`, puis `GSP_RUN_CPU_SEQUENCER` (165 commandes : remise à zéro
+du cœur, un petit programme chargé par PIO, CORE_RESUME qui relance SEC2), puis **GSP_INIT_DONE en 1307 ms**.
+GET_GSP_STATIC_INFO : « NVIDIA T1200 Laptop GPU » (« TU117GL-A »), **2 GPC, 8 TPC** (16 SM), bus mémoire 128 bits, L2
+1 Mo, VRAM 4096 Mo, 5 régions FB (utilisable : `0xf80000 .. 0xf7bbffff`, compressible), poignées internes (client
+`c2000005`, appareil `abcd0080`, sous-appareil `abcd2080`), PDE de BAR1 `0xf7b30000` et de BAR2 `0xf7bc3000`. Arrêt :
+UNLOADING_GUEST_DRIVER (réponse en 227 ms, boîte 0x80000000), GSP remis à zéro, FWSEC-SB (erreur 0), booter_unload :
+**WPR2 levé**, GPU rendu dans l'état de départ. Les étapes 0 à 2 sont faites ; suite : étape 3, mémoire et canaux (une
+copie par le moteur de copie, vérifiée).
+
 Les étapes 0 à 3 décident de tout : si GSP démarre et qu'une copie passe, le reste est du travail connu (le même
 chemin que pour l'Intel, plus NVK).
 
