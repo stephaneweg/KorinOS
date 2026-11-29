@@ -216,6 +216,10 @@ const char *vu_type_name(u64 t)
 		return "réseau";
 	if (t == FS_T_EXT4)
 		return "ext4";
+	if (t == FS_T_FAT16)
+		return "FAT16";
+	if (t == FS_T_FAT12)
+		return "FAT12";
 	return "?";
 }
 

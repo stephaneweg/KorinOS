@@ -1,5 +1,5 @@
 /* fatfs.h : structures communes de fatfs (fatfs.c : service, cache, fichiers
- * ouverts ; fat32.c, exfat.c : les deux formats). Traduction de fatfs.asm,
+ * ouverts ; fat32.c : FAT12, FAT16 et FAT32 ; exfat.c : exFAT). Traduction de fatfs.asm,
  * fat32.asm, exfat.asm : mêmes champs (V_*, DE_*, IT_*, FO_*, NO_*), mêmes
  * règles. */
 #ifndef KORIN_FATFS_H
@@ -9,7 +9,7 @@
 
 /* ---- volume (V_*) */
 struct vol {
-	u64 type;   /* 0 aucun, 1 FAT32, 2 exFAT */
+	u64 type;   /* 0 aucun, 1 FAT (12, 16 ou 32 : fatbits), 2 exFAT */
 	u64 pstart; /* premier secteur de la partition */
 	u64 spc;    /* secteurs par cluster */
 	u64 cshift; /* log2(octets par cluster) */
@@ -27,7 +27,15 @@ struct vol {
 	u64 ex_bmlba; /* exFAT : secteur du bitmap */
 	u64 fsinfo;   /* FAT32 : secteur FSInfo (0 : aucun) */
 	u64 fsi_dirty;
+	u64 fatbits;  /* FAT : 12, 16 ou 32 (exFAT : 0, sa FAT est de 32 bits) */
+	u64 rootsec;  /* FAT12/16 : premier secteur de la racine de taille fixe */
+	u64 rootents; /* FAT12/16 : entrées de la racine (FAT32 : 0) */
 };
+
+/* FAT12/16 : la racine n'a pas de cluster ; elle est désignée par ce numéro (le cluster 1 est réservé,
+ * jamais dans une chaîne) partout où un répertoire l'est par son premier cluster (it->start, dehead.dir,
+ * clés des nœuds et de l'index) */
+#define FAT_ROOT_FIXED 1
 
 #define FAT_EOC 0x0FFFFFF8u
 #define FAT_MASK 0x0FFFFFFFu
