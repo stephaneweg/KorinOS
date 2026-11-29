@@ -84,6 +84,12 @@ chmod +x "$OUT/korin-rustc"
 PATCH=$ARMPI_ROOT/tools/mesa/korin-pc.patch
 git -C "$SRC" apply --check -R "$PATCH" 2>/dev/null || git -C "$SRC" apply "$PATCH"
 cp "$ARMPI_ROOT/tools/mesa/wsi/wsi_common_korin.c" "$SRC/src/vulkan/wsi/"
+# NVK sur Korin : korin-nvk.patch (le backend choisi, l'enumeration sans DRM, l'identite korin_nvk_id) et le
+# backend lui-meme (tools/mesa/nvk/nvkmd_korin), copie dans la source
+NPATCH=$ARMPI_ROOT/tools/mesa/korin-nvk.patch
+git -C "$SRC" apply --check -R "$NPATCH" 2>/dev/null || git -C "$SRC" apply "$NPATCH"
+mkdir -p "$SRC/src/nouveau/vulkan/nvkmd/korin"
+cp "$ARMPI_ROOT"/tools/mesa/nvk/nvkmd_korin/nvkmd_korin.[ch] "$SRC/src/nouveau/vulkan/nvkmd/korin/"
 if [ -f "$P/zlib.pc" ]; then CACHE="-Dshader-cache=enabled -Dzlib=enabled"; else CACHE="-Dshader-cache=disabled -Dzlib=disabled"; fi
 rm -rf "$OUT/build-nvk"
 cd "$SRC"

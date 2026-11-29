@@ -234,6 +234,19 @@ en-têtes de la libposix pour bindgen (`bindgen_clang_arguments`) ; bindgen 0.71
 libelf minimale à nous (`tools/mesa/nvk/libelf`, lecture d'un ELF en mémoire, pour les cubins). Seul le backend
 noyau de nouveau (`nvkmd/nouveau`, DRM) ne compile pas : `nvkmd_korin` le remplace.
 
+**NVK à blanc sous QEMU (29/11)** : `sh tools/mesa/build-nvk.sh` relie vktest en statique avec NVK, NAK et le
+backend `nvkmd_korin` (`tools/mesa/nvk/nvkmd_korin`, 18 Mo). Le backend remplace `nvkmd/nouveau` (DRM de Linux) :
+un TU117 décrit (celui du ZBook : 10de:1fbc, 4 Go, SM 7.5, classes de Turing), la mémoire en RAM, les adresses du GPU
+tenues par deux tas (comme nouveau), des contextes qui finissent tout à la soumission, et une synchro à lui (valeur de
+64 bits, binaire ou chronologique) ; seulement avec `NVK_KORIN_DRY=1` (`vktest --dry`), pour qu'aucune app ne voie un
+faux GPU. `korin-nvk.patch` : le backend choisi sous `__armpi__`, l'énumération sans DRM
+(`nvk_korin_enumerate_physical_devices`), l'identité du pilote `korin_nvk_id` (pas de build-id, comme anv) ; NVK
+seul se relie avec un libdrm vide (`tools/mesa/nvk/korin_nodrm.c`). vktest a maintenant un **shader de calcul**
+(`vktest_comp.comp` : v[i] = 3i + 7, constantes poussées), le chemin de llama.cpp. Résultat dans Korin PC (QEMU,
+`/bin/vktest --dry`) : instance 1.4, « NVIDIA T1200 Laptop GPU (a blanc) », 177 extensions, périphérique, tampons,
+lot et barrière chronologique, **shader compilé par NAK en 466 ms**, RÉUSSI. Reste : le service nvgpu (étape 4) à la
+place du mode à blanc, et VkKit avec deux GPU.
+
 Les étapes 0 à 3 décident de tout : si GSP démarre et qu'une copie passe, le reste est du travail connu (le même
 chemin que pour l'Intel, plus NVK).
 
