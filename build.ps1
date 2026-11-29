@@ -79,6 +79,9 @@ if (($svc_c -contains "init") -and (Test-Path (Join-Path $root "build\svc\aarch6
 # C ») : compares a l'asm sous QEMU raspi4b (tools/svc/fs_compare.sh) ; vfs et fatfs aussi dans les modules
 # vfs.mod et fatfs.mod (FILES_C). Le pilote de la carte (sd) reste en asm
 $svc_c += @("vfs", "fatfs", "ramfs", "imgblk")
+# le service des disques optiques (src/svc/isofs : ISO 9660, Joliet, Rock Ridge, UDF ; 29/11/2026) : C seulement, monte
+# par vfs pour Images disque et imgmount
+$svc_c += @("isofs")
 # les taches planifiees (src/svc/taskd, docs/TACHES.md) : C seulement, pas d'asm a remplacer ; lance par init2
 $svc_c += @("taskd")
 # Elegant et la session du bureau en C (src/sys, tools/sys/build_c.sh ; PC-PILOTES.md, « Bureau Elegant en C ») :
