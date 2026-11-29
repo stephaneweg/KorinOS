@@ -114,6 +114,22 @@ grep -a hvtest build/pc/debug.log
 | **QEMU dans Korin, `-accel nvmm`** (29/11) : `tools/qemu/pctest.py prep --cmdline hv`, puis `qemu-system-x86_64 -m 64 -nic none -kernel /home/qemu/hello.elf -device isa-debug-exit,iobase=0xf4,iosize=4 -accel nvmm -display none -serial file:/tmp/s2.txt` | **marche, 3 fois sur 3** : SeaBIOS, l'option ROM multiboot puis le petit noyau de `tools/qemu/test/hello.asm` tournent sur l'hyperviseur ; sortie série juste (« Korin : bonjour depuis l'invite multiboot de QEMU », nombres premiers), code 67, 4,6 à 5,5 s (TCG : 3,6 à 4,3 s ; sous QEMU imbriqué les deux sont émulés, les temps ne disent rien de la vitesse réelle) |
 | Repli sans l'option `hv` : `-accel nvmm -accel tcg` | « failed to initialize nvmm: No such device / falling back to tcg », l'invité tourne en TCG |
 
+| **La ligne du front end, `-accel nvmm`** (29/11) : `tools/qemu/test/vm.sh nvmm 2` (q35, 2 vCPU, disque virtio qcow2, `-netdev user` + virtio-net, son HDA par AudioKit, `-display korin`, QMP) | **marche** : SeaBIOS, iPXE (DHCP et TFTP de slirp) puis `hello.elf`, sur l'hyperviseur ; le texte de l'invité dans la fenêtre Korin et sur le port série. Deux correctifs ont été nécessaires (ci-dessous) |
+
+**Correctif 1, QEMU (VGA sur q35 sans SMM).** La fenêtre 0xA0000–0xBFFFF n'était rendue au bus PCI (la VGA) que
+par la région « smram-region » du chipset q35, créée seulement avec SMM ; `nvmm` n'a pas SMM : la RAM recouvrait la
+VGA, l'invité écrivait son écran en RAM et la fenêtre restait noire (KVM a SMM, d'où rien sous Linux). Retouche
+dans `tools/qemu/korin.patch` (`hw/pci-host/q35.c`) : l'alias est toujours là.
+
+**Correctif 2, AMD-V émulé seulement (QEMU en TCG, sans NRIPS).** Le QEMU qui fait tourner Korin rend parfois une
+sortie dont l'« état invité » est celui de l'hôte : RIP juste après `VMRUN`, CR3 de l'hôte, faute NPT sur l'entrée
+511 de ses tables (adresse en `…ff8`) ; vu avec QEMU 8.2 et 10.2.1, au hasard (une course entre `cpu_vmexit`, qui
+écrit le code de sortie, et `do_vmexit`, fait plus tard). La libnvmm ne sait pas émuler cette « sortie MEMORY » et
+QEMU s'arrêtait (« Mem Assist Failed »). Parade dans `nvmm_x86_svm.c`, active seulement sans NRIPS : le VMCB est
+copié avant chaque `VMRUN` ; si l'état de l'hôte y revient, la copie est remise et l'invité repart du même point
+(journal : « VMCB écrasé par QEMU (AMD-V émulé) : remis »). Aussi sans NRIPS : la mémoire de l'invité est posée dans
+les tables dès `GPA_MAP`. Un vrai processeur AMD a NRIPS : rien de cela ne s'applique (ni à VT-x).
+
 L'option **`hvdebug`** (avec `hv`) écrit au journal du noyau les 300 premières sorties rendues à QEMU (raison, RIP,
 CS, CR0, EFER, port ou adresse, octets de l'instruction) : `pctest.py prep --cmdline "hv hvdebug"`.
 

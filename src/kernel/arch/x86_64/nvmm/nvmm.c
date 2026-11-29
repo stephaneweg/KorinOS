@@ -90,6 +90,7 @@ uint64_t x86_xsave_features;
 uint32_t x86_fpu_mxcsr_mask = 0xFFBF;
 size_t x86_fpu_save_size;
 unsigned int ncpu;
+bool nvmm_korin_prefault;
 static kcpuset_t running_set;
 kcpuset_t *kcpuset_running = &running_set;
 
@@ -927,8 +928,10 @@ static int do_vcpu_run(struct nvmm_machine *mach, struct nvmm_cpu *vcpu, struct 
 		if (exit->reason == NVMM_VCPU_EXIT_MEMORY && exit->u.mem.gpa < mach->gpa_end &&
 		    npt_fault(mach, exit->u.mem.gpa, exit->u.mem.prot) == 0)
 			continue;
-		/* (hvdebug) les 30 premières sorties d'E/S, puis seulement les autres (MEMORY, INVALID…) */
-		if (hv_debug > 0 && (exit->reason != NVMM_VCPU_EXIT_IO || hv_debug > 270))
+		/* (hvdebug) les 30 premières sorties d'E/S, puis seulement les autres (MEMORY, INVALID…), sans les
+		 * accès aux registres des périphériques au-dessus de 0xB0000000 (ECAM du q35, APIC, HPET…) */
+		if (hv_debug > 0 && (exit->reason != NVMM_VCPU_EXIT_IO || hv_debug > 270) &&
+		    (exit->reason != NVMM_VCPU_EXIT_MEMORY || exit->u.mem.gpa < 0xB0000000ULL))
 			debug_exit(vcpu, exit);
 		return 0;
 	}
@@ -1111,6 +1114,8 @@ static int op_gpa_map(struct nvmm_ioc_gpa_map *args)
 	}
 	if (error)
 		goto out;
+	if (hv_debug > 0 && gpa < 0x100000)
+		kprintf("hv : gpa_map %lx +%lx hva %lx prot %d\n", gpa, args->size, args->hva, args->prot);
 	mutex_enter(&mach->lock);
 	gmap_cut(mach, gpa, args->size);
 	error = ENOBUFS;
@@ -1125,6 +1130,10 @@ static int op_gpa_map(struct nvmm_ioc_gpa_map *args)
 			break;
 		}
 	mutex_exit(&mach->lock);
+	/* (AMD-V émulé : nvmm_korin_prefault) toutes les pages tout de suite, au lieu de la première faute */
+	if (!error && nvmm_korin_prefault)
+		for (gpaddr_t a = gpa; a < gpa_end; a += PAGE_SIZE)
+			npt_fault(mach, a, args->prot & (PROT_READ | PROT_WRITE | PROT_EXEC));
 out:
 	machine_put(mach, false);
 	return error;
@@ -1142,6 +1151,8 @@ static int op_gpa_unmap(struct nvmm_ioc_gpa_unmap *args)
 	if (gpa < mach->gpa_begin || gpa_end > mach->gpa_end)
 		error = EINVAL;
 	else {
+		if (hv_debug > 0 && gpa < 0x100000)
+			kprintf("hv : gpa_unmap %lx +%lx\n", gpa, args->size);
 		mutex_enter(&mach->lock);
 		gmap_cut(mach, gpa, args->size);
 		mutex_exit(&mach->lock);

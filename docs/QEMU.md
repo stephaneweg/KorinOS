@@ -13,8 +13,8 @@ racine du dépôt :
 
 ```sh
 ARCH=x86_64 sh tools/posix/build.sh        # libposix du PC (getcontext… : section 4)
-sh tools/qemu/deps.sh                      # zlib, libintl, libffi, PCRE2, glib, pixman, libslirp  (≈ 1,5 min)
-sh tools/qemu/build.sh                     # configure + ninja : TCG seul        (≈ 10 min sur 4 cœurs)
+sh tools/qemu/deps.sh                      # zlib, libintl, libffi, PCRE2, glib, pixman, libslirp  (≈ 1 min sur 4 cœurs)
+sh tools/qemu/build.sh                     # configure + ninja : TCG seul        (≈ 5 à 10 min sur 4 cœurs)
 NVMM_DIR=~/korin-nvmm/out sh tools/qemu/build.sh   # avec -accel nvmm (tools/nvmm/build.sh d'abord)
 sh tools/qemu/stage.sh [build/pc/sysroot]  # build/pc/qemu/sdroot/apps/qemu, et dans l'arbre donné
 ```
@@ -31,6 +31,7 @@ sh tools/qemu/stage.sh [build/pc/sysroot]  # build/pc/qemu/sdroot/apps/qemu, et 
 | `tools/qemu/stage.sh` | rangé comme dans Korin : binaires dépouillés, firmwares, keymaps, licence |
 | `tools/qemu/pctest.py` | l'essai dans Korin sous QEMU q35 (section 6) |
 | `tools/qemu/test/hello.asm` | le plus petit invité : noyau multiboot (fasm) qui écrit sur COM1 et l'écran texte, puis `isa-debug-exit` |
+| `tools/qemu/test/disp.sh`, `vm.sh` | les essais de l'affichage, du son, du réseau et du QMP, et la ligne de commande du front end (posés dans `/home/qemu` : une ligne de plus de 255 caractères ne passe pas par telnet) |
 
 Les archives sont prises dans `~/.cache/korin-src` (`qemu/` pour QEMU, glib, pixman, libslirp, libffi ; `rg-deps/`
 pour PCRE2 10.46 et `git-deps/` pour zlib 1.3.1, celles de `setup.sh sources`), sinon téléchargées (sources
@@ -121,6 +122,7 @@ fenêtre d'UIKit, cadre et couleurs du thème, titre = `-name`.
   (Agrandir la fenêtre, Taille réelle). Fermer la fenêtre arrête la machine (comme `-display sdl`), sauf
   `-display korin,window-close=off`.
 * Sans bureau (UIKit refusé) : message et code 1 ; prendre `-display none` ou `-vnc`.
+* `KORIN_QEMU_EVLOG=1` : chaque événement d'UIKit reçu sur stderr (type, sorte, x, y, code, caractère, mods).
 
 **`-audiodev korin`** (`audio/korinaudio.c`) : un flux d'AudioKit par voix de sortie, à la fréquence et au nombre
 de canaux de la voix, en s16 (AudioKit convertit vers le s16 stéréo 44,1 kHz du service `sound`), avance de 16 Ko
@@ -155,8 +157,13 @@ QEMU) :
 | `-accel tcg`, `hello.elf` (SeaBIOS, multiboot, 2262 nombres premiers, `isa-debug-exit`) | sortie série juste, code 67, **3,6 à 4,3 s** de bout en bout |
 | `-accel nvmm -accel tcg` sans l'option `hv` | « NVMM: Initialization failed, error=19 » / « failed to initialize nvmm: No such device » / « falling back to tcg », puis comme TCG (3,6 s) |
 | `-accel nvmm` seul sans `hv` | les deux mêmes lignes, code 1 |
-| `-accel nvmm` avec `hv` (AMD-V imbriqué du QEMU extérieur) | « accelerator is operational », puis « NVMM: Mem Assist Failed [gpa=0x84a4ff8] », « Failed to execute a VCPU », abort : **à reprendre dans l'hyperviseur** |
+| `-accel nvmm` avec `hv` (AMD-V imbriqué du QEMU extérieur) | d'abord « NVMM: Mem Assist Failed », puis **marche** (29/11) après deux correctifs : la VGA du q35 sans SMM (`korin.patch`) et une parade du noyau contre un défaut de l'AMD-V émulé par QEMU ; voir [etude/HYPERVISEUR.md](etude/HYPERVISEUR.md) §6 |
 | `-nographic` (série et moniteur sur le terminal de telnet) | l'invité tourne et finit (code 67), mais la sortie arrive tronquée et la session telnet ne revient pas : sous Korin, préférer `-display none -serial file:…` ou `-serial tcp:…` |
+| `-display none -netdev user,id=n0 -device e1000,netdev=n0` ; `-qmp tcp:127.0.0.1:4444,server=on,wait=off` ; `-display korin` (avec `-kernel hello.elf`, isa-debug-exit) | code 67 tous les trois, stderr vide (4,2 s, 6,1 s, 6,8 s) |
+| `disp.sh` : `-display korin -audiodev korin … -device intel-hda -device hda-duplex -boot n -netdev user,tftp=/home/qemu,bootfile=hello.elf -device e1000 -qmp tcp:0.0.0.0:4444` | la fenêtre « Essai-Korin » s'ouvre aux couleurs du thème, menus Machine et Affichage dans la barre ; **iPXE obtient une adresse par le DHCP de slirp et charge `hello.elf` par son TFTP**, le texte de l'invité s'affiche (capture `build/pc/qemutest/disp-a.png`) ; QMP depuis la machine hôte (redirection de port du QEMU extérieur) : `query-status` running, `query-name` Essai-Korin, `stop` (évènement STOP, paused), `cont` (RESUME, running), `human-monitor-command info usernet`, `system_powerdown` (POWERDOWN), `quit` (SHUTDOWN) ; stderr vide |
+| `vm.sh tcg` : la ligne du front end (`-accel tcg -accel tcg`, q35, 2 cœurs, 128 Mo, disque qcow2 virtio de 1 Go créé par `qemu-img`, virtio-net + TFTP, intel-hda, qemu-xhci + usb-tablet, `-display korin`, QMP) | fenêtre « Machine-essai », iPXE de virtio-net charge `hello.elf` (capture `vm-tcg.png`) ; `query-accelerators` → enabled tcg, present nvmm qtest tcg ; `query-block` → virtio0 ; `soundctl` : client « qemu-system-x86_64 », flux 1 sur la sortie virtuelle (le son n'est pas audible sous QEMU) |
+| `vm.sh nvmm 2` (`-accel nvmm -accel tcg`, image avec `hv`, 29/11) | **marche** : SeaBIOS, iPXE (DHCP et TFTP), `hello.elf` sur l'hyperviseur ; texte dans la fenêtre Korin (`vga-nvmm3.png`) et sur le port série (`-serial file:/tmp/vm-serial.txt`) ; 2 essais sur 3, le troisième arrêté par le script d'essai (telnet), pas par QEMU |
+| clic sur le bouton de fermeture du cadre, invité sans pilote USB (souris PS/2 relative) | **la fenêtre a pris le pointeur** (« Ctrl+Alt+G : rendre la souris », capture `vm-closed.png`) au lieu de se fermer : à comprendre (`KORIN_QEMU_EVLOG=1`) |
 
 ## 7. Le contrat avec « Machines virtuelles »
 
@@ -184,6 +191,9 @@ Le front end lance :
 * `tar` en root garde les propriétaires de l'archive : `--no-same-owner`, sinon git refuse l'arbre (« dubious
   ownership »).
 * La sortie d'erreur d'un `abort` sans message : la pile écrite par `__wrap_abort`, puis `addr2line`.
+* Une commande de plus de 255 caractères tapée dans une session telnet est coupée (la fin, `2>/tmp/…` compris,
+  disparaît) : la mettre dans un script (`sh /home/qemu/vm.sh`). Le front end lance par `posix_spawn` : pas de
+  limite.
 * `-nographic` sous telnet : voir le tableau ci-dessus.
 * Le premier `-accel` qui n'existe pas (`nvmm` dans une construction sans `NVMM_DIR`) : « invalid accelerator
   nvmm » puis l'accélérateur suivant.

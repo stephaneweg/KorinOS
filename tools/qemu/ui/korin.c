@@ -65,6 +65,7 @@ typedef struct KorinConsole {
     /* la zone changée depuis le dernier tour, en pixels de l'invité */
     bool dirty;
     int dx0, dy0, dx1, dy1;
+    bool evlog;             /* KORIN_QEMU_EVLOG=1 : les événements d'UIKit sur stderr */
     /* la souris */
     bool grabbed;
     uint32_t buttons;
@@ -476,6 +477,10 @@ static void poll_events(KorinConsole *k)
     int t;
 
     while ((t = kui_poll(&ev, 0)) > 0) {
+        if (k->evlog) {
+            fprintf(stderr, "korin: événement %d sorte %d x %d y %d code %d car %d mods %x\n", t, ev.kind, ev.x,
+                    ev.y, ev.code, ev.ch, ev.mods);
+        }
         switch (t) {
         case KUI_EV_KEY:
             on_key(k, &ev);
@@ -569,6 +574,7 @@ static void korin_display_init(DisplayState *ds, DisplayOptions *o)
         return;
     }
     kc.opts = o;
+    kc.evlog = getenv("KORIN_QEMU_EVLOG") != NULL;
     if (qemu_name && *qemu_name) {
         g_strlcpy(kc.title, qemu_name, sizeof(kc.title));
     } else {

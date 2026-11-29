@@ -61,8 +61,10 @@ svm_clgi(void)
 {
 	/* Korin : nvmm.c appelle vcpu_run interruptions coupées (kpreempt_disable) ; avec V_INTR_MASKING, c'est
 	 * l'IF de l'hôte au moment de VMRUN qui laisse les interruptions physiques faire sortir l'invité : IF est
-	 * rouvert ici, sous GIF = 0 (rien n'arrive avant VMRUN), et recoupé dans svm_stgi */
-	asm volatile ("clgi; sti" ::: "memory");
+	 * rouvert ici, recoupé dans svm_stgi. STI avant CLGI : son ombre (une instruction) couvre CLGI, puis GIF = 0
+	 * bloque tout jusqu'à VMRUN ; VMRUN juste après STI (dans son ombre) faisait écrire à QEMU en émulation l'état
+	 * de l'hôte dans le VMCB (une sortie de trop : l'invité repartait sur l'instruction qui suit VMRUN) */
+	asm volatile ("sti; clgi" ::: "memory");
 }
 
 static inline void
@@ -570,6 +572,9 @@ static const size_t svm_vcpu_conf_sizes[NVMM_X86_VCPU_NCONF] = {
 };
 
 struct svm_cpudata {
+	/* Korin, AMD-V émulé (sans NRIPS) : copie du VMCB d'avant VMRUN (svm_vcpu_run) */
+	struct vmcb *korin_backup;
+
 	/* General */
 	bool shared_asid;
 	bool gtlb_want_flush;
@@ -1705,6 +1710,9 @@ svm_exit_evt(struct svm_cpudata *cpudata, struct vmcb *vmcb)
 	}
 }
 
+/* Korin, AMD-V émulé : messages « VMCB écrasé » (20 au plus) */
+static int k_kdbg;
+
 /* Korin : sans NRIPS, nrip des sorties qui s'en servent (instructions de longueur fixe, sans préfixe) */
 static void
 svm_korin_nrip(struct vmcb *vmcb)
@@ -1779,9 +1787,29 @@ svm_vcpu_run(struct nvmm_machine *mach, struct nvmm_cpu *vcpu,
 		svm_vcpu_guest_fpu_enter(vcpu);
 		svm_clgi();
 		machgen = svm_htlb_flush(machdata, cpudata);
+		if (__predict_false(!svm_nrips) && cpudata->korin_backup)
+			memcpy(cpudata->korin_backup, vmcb, PAGE_SIZE);
 		svm_vmrun(cpudata->vmcb_pa, cpudata->gprs);
-		if (__predict_false(!svm_nrips))
+		if (__predict_false(!svm_nrips)) {
 			svm_korin_nrip(vmcb);
+			/*
+			 * AMD-V émulé par QEMU (TCG) : il arrive qu'il rende une sortie dont l'état « invité » est celui de
+			 * l'hôte (il a continué en mode invité après une sortie ; faute NPT sur les tables de l'hôte, au RIP
+			 * qui suit VMRUN). L'état de l'invité est perdu : on remet le VMCB d'avant VMRUN et l'invité repart
+			 * du même point (ce qu'il a fait depuis est refait). Jamais sur un vrai processeur (qui a NRIPS).
+			 */
+			if (vmcb->state.cr3 == rcr3() && cpudata->korin_backup) {
+				memcpy(vmcb, cpudata->korin_backup, PAGE_SIZE);
+				vmcb->ctrl.exitcode = VMCB_EXITCODE_INTR;
+				vmcb->ctrl.exitintinfo = 0; /* (l'événement à injecter reste dans eventinj) */
+				svm_vmcb_cache_flush_all(vmcb);
+				if (k_kdbg < 20) {
+					k_kdbg++;
+					printf("hv : VMCB écrasé par QEMU (AMD-V émulé) : remis, l'invité repart de %lx\n",
+					    vmcb->state.rip);
+				}
+			}
+		}
 		svm_htlb_flush_ack(cpudata, machgen);
 		svm_stgi();
 		svm_vcpu_guest_fpu_leave(vcpu);
@@ -2499,6 +2527,8 @@ svm_vcpu_create(struct nvmm_machine *mach, struct nvmm_cpu *vcpu)
 	    VMCB_NPAGES);
 	if (error)
 		goto error;
+	if (!svm_nrips)
+		cpudata->korin_backup = nvmm_korin_kalloc(PAGE_SIZE);
 
 	/* I/O Bitmap */
 	error = svm_memalloc(&cpudata->iobm_pa, (vaddr_t *)&cpudata->iobm,
@@ -2543,6 +2573,7 @@ svm_vcpu_destroy(struct nvmm_machine *mach, struct nvmm_cpu *vcpu)
 	svm_asid_free(vcpu);
 
 	svm_memfree(cpudata->vmcb_pa, (vaddr_t)cpudata->vmcb, VMCB_NPAGES);
+	nvmm_korin_kfree(cpudata->korin_backup);
 	svm_memfree(cpudata->iobm_pa, (vaddr_t)cpudata->iobm, IOBM_NPAGES);
 	svm_memfree(cpudata->msrbm_pa, (vaddr_t)cpudata->msrbm, MSRBM_NPAGES);
 
@@ -2749,8 +2780,13 @@ svm_ident(void)
 	/* Want nRIP. Korin : facultatif (QEMU en émulation ne l'a pas) ; sans lui, svm_vcpu_run calcule nrip pour
 	 * les quelques sorties qui s'en servent, de longueur fixe */
 	svm_nrips = (descs[3] & CPUID_AMD_SVM_NRIPS) != 0;
-	if (!svm_nrips)
-		printf("NVMM: SVM-NRIPS absent, nRIP calculé\n");
+	if (!svm_nrips) {
+		printf("NVMM: SVM-NRIPS absent, nRIP calculé ; mémoire de l'invité posée d'avance\n");
+		/* sans NRIPS : un AMD-V émulé (QEMU en TCG), qui gère mal une faute NPT pendant la livraison d'un
+		 * événement injecté par VMRUN (il écrit l'état de l'hôte dans le VMCB) : les pages de l'invité sont mises
+		 * dans les tables dès GPA_MAP (nvmm.c) */
+		nvmm_korin_prefault = true;
+	}
 
 	svm_decode_assist = (descs[3] & CPUID_AMD_SVM_DecodeAssist) != 0;
 

@@ -197,6 +197,8 @@ struct pmap;
 #define pmap_kernel() ((struct pmap *)0)
 /* tables de l'invité changées : les vCPU qui tournent ailleurs sortent (interruption entre cœurs) */
 void nvmm_korin_kick_all(void);
+/* GPA_MAP pose toutes les pages de l'invité d'un coup (AMD-V émulé, nvmm_x86_svm.c) */
+extern bool nvmm_korin_prefault;
 #define pmap_tlb_shootdown(pm, va, pte, why) nvmm_korin_kick_all()
 #define pmap_ept_transform(pm) ((pm)->pm_ept = 1)
 /* la version de NetBSD appelle nvmm_korin_xc_broadcast(fonction, (void *)true, 0) : retenue, et passée sur

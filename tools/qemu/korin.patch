@@ -71,6 +71,36 @@ index 82cace1bc..c664b80d4 100755
  elif check_define EMSCRIPTEN ; then
    host_os=emscripten
    cpu=wasm32
+diff --git a/hw/pci-host/q35.c b/hw/pci-host/q35.c
+index 946342ba5..f8bd2d27c 100644
+--- a/hw/pci-host/q35.c
++++ b/hw/pci-host/q35.c
+@@ -586,10 +586,6 @@ static void mch_realize(PCIDevice *d, Error **errp)
+                  PAM_EXPAN_BASE + i * PAM_EXPAN_SIZE, PAM_EXPAN_SIZE);
+     }
+ 
+-    if (!mch->has_smm_ranges) {
+-        return;
+-    }
+-
+     /* if *disabled* show SMRAM to all CPUs */
+     memory_region_init_alias(&mch->smram_region, OBJECT(mch), "smram-region",
+                              mch->pci_address_space, MCH_HOST_BRIDGE_SMRAM_C_BASE,
+@@ -598,6 +594,14 @@ static void mch_realize(PCIDevice *d, Error **errp)
+                                         &mch->smram_region, 1);
+     memory_region_set_enabled(&mch->smram_region, true);
+ 
++    /*
++     * Korin : sans SMM (accélérateur nvmm), la fenêtre 0xA0000-0xBFFFF reste celle du bus PCI (la VGA) ; sans cet
++     * alias, la RAM la recouvrait et l'écran de l'invité restait noir.
++     */
++    if (!mch->has_smm_ranges) {
++        return;
++    }
++
+     memory_region_init_alias(&mch->open_high_smram, OBJECT(mch), "smram-open-high",
+                              mch->ram_memory, MCH_HOST_BRIDGE_SMRAM_C_BASE,
+                              MCH_HOST_BRIDGE_SMRAM_C_SIZE);
 diff --git a/meson.build b/meson.build
 index d9293294d..de0ea8eb5 100644
 --- a/meson.build
