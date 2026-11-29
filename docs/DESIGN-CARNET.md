@@ -670,6 +670,9 @@ Ctrl+Maj+V ne prend que `text`. Une adresse reconnue dans du texte collé devien
 
 ### Le texte chiffré (« Sécuriser »)
 
+**Codé le 29/11** (`src/apps/folio/secure.h`, détail et limites dans son README) : passage en texte simple, AAD = son
+identifiant (un passage recopié ailleurs se lit encore), mot de passe retenu 15 minutes en mémoire.
+
 Une portion de texte (quelques caractères ou plusieurs paragraphes) remplacée par un objet chiffré :
 
 * **Clé** : Argon2id (RFC 9106) du mot de passe, avec un sel de 16 octets propre à chaque portion. Les réglages sont

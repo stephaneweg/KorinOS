@@ -82,11 +82,14 @@ static Box *g_hover;				// the box under the mouse
 static Box *g_obj;				// the image or file chosen (0: none)
 static long g_pview;				// the page's view
 static int g_vw, g_vh;				// its size
+static int g_pvx, g_pvy;			// its place in the window (main's layout: a drop, a menu)
 static int g_sy;				// scrolled (px)
 static bool g_caretOn = true;
 static unsigned g_blinkAt;
 static void (*g_onPageChange) ();		// main's: the page changed (to be written; the title in the list)
 static const char *g_emptyText;			// what the view says with no page (0: nothing)
+static void (*g_onSecure) (const char *id, bool menu, int x, int y);	// secure.h's: a secured passage clicked twice, or its menu
+static bool (*g_secureShown) (const char *id);	// ... shown in clear
 
 static void page_touch ()
 {
@@ -314,6 +317,35 @@ static void draw_line (Box *b, const Doc *d, int pi, const Para *q, int li, int 
 	for (int i = ln.start; i < ln.end; )
 	{
 		unsigned short cf = q->cf[i];
+		int fl = d->fmt[cf].fld;
+		if (q->ch[i] == FIELD_CHAR && fl > 0 && fl <= d->nfld && d->fld[fl - 1].kind == FK_APP)	// a secured passage
+		{
+			TFont *font = cf_font (cf);
+			int x0 = (tx64 + xs[i]) >> 6, x1 = (tx64 + xAt (i + 1)) >> 6;
+			bool shown = g_secureShown && g_secureShown (d->fld[fl - 1].arg);
+			int bh = font ? (font->ascent + font->descent) >> 6 : 16, by = base - (font ? font->ascent >> 6 : 12) - 2;
+			unsigned bg = shown ? jet (J_ACCENT_CLAIR) : jet (J_CREUX), edge = shown ? jet (J_ACCENT) : jet (J_LIGNE_FORTE);
+			ui_rbox (x0, by, x1 - x0, bh + 4, 5, edge, edge);
+			ui_rbox (x0 + 1, by + 1, x1 - x0 - 2, bh + 2, 4, bg, bg);
+			int lx = x0 + 7, ly = base - 8;				// the padlock
+			unsigned lc = shown ? jet (J_ACCENT) : jet (J_TEXTE2);
+			ui_rbox (lx, ly, 9, 7, 1, lc, lc);
+			ui_vp_line ((lx + 2) * 16, ly * 16, (lx + 2) * 16, (ly - 3) * 16, 20, lc);
+			ui_vp_line ((lx + 7) * 16, ly * 16, (lx + 7) * 16, (ly - 3) * 16, 20, lc);
+			ui_vp_line ((lx + 2) * 16, (ly - 3) * 16, (lx + 4) * 16 + 8, (ly - 5) * 16, 20, lc);
+			ui_vp_line ((lx + 4) * 16 + 8, (ly - 5) * 16, (lx + 7) * 16, (ly - 3) * 16, 20, lc);
+			unsigned t[80]; int tn = field_chars (q, i, 0, t, 80);
+			if (font && tn > 3)
+			{
+				int x = (tx64 + xs[i]) + tf_advance (font, t[0]) + tf_advance (font, t[1]) + tf_advance (font, t[2]);
+				std::string u8;
+				for (int k = 3; k < tn; k++) { char c8[8]; int l = tf_utf8 (t[k], c8); u8.append (c8, (size_t) l); }
+				tf_text (font, u8.c_str (), (x + 32) >> 6, base, shown ? jet (J_TEXTE1) : jet (J_TEXTE2));
+				if (shown) { memset (t, 0, sizeof t); for (char &ch : u8) ch = 0; }
+			}
+			i++;
+			continue;
+		}
 		bool link = false;
 		for (int k = 0; k < nurls; k++) if (i >= urls[k].a && i < urls[k].b) link = true;
 		int j = i, n = 0;
@@ -619,6 +651,25 @@ static std::string url_at (Box *b, Pos p)
 	return std::string ();
 }
 
+// The secured passage at a place of box b (the character after it or before it, under x): its id, or 0.
+static const char *secure_at (Box *b, Pos p, int px)
+{
+	Doc *d = box_doc (b);
+	if (p.p < 0 || p.p >= d->n) return 0;
+	const Para *q = d->p[p.p];
+	int x64 = (px - b->x) << 6;
+	for (int i = p.o - 1; i <= p.o; i++)
+	{
+		if (i < 0 || i >= q->len || q->ch[i] != FIELD_CHAR) continue;
+		int fl = d->fmt[q->cf[i]].fld;
+		if (fl <= 0 || fl > d->nfld || d->fld[fl - 1].kind != FK_APP) continue;
+		int l = line_of (q, i);
+		int x1 = i + 1 < q->ln[l].end ? q->xs[i + 1] : q->ln[l].xEnd64;
+		if (x64 >= q->xs[i] - 64 && x64 <= x1 + 64) return d->fld[fl - 1].arg;
+	}
+	return 0;
+}
+
 // ---- the mouse -----------------------------------------------------------------------------------------------------------
 enum { MM_NONE, MM_SELECT, MM_MOVE, MM_RESIZE, MM_LINK, MM_OBJMOVE, MM_OBJSIZE };
 static int m_mode, m_x0, m_y0, m_bx, m_by, m_bw, m_bh;
@@ -665,6 +716,16 @@ static long page_mouse (long, long kind, long mx, long my, long info)
 		           : part == HIT_TAG || link ? UC_HAND : UC_TEXT);
 		return 0;
 	}
+	if (kind == 1 && (buttons & 2) && !(buttons & 1))		// (the right button: a secured passage's menu)
+	{
+		Box *b = box_at (px, py, &part, &para);
+		if (!b || b->kind != BK_TEXT || part != HIT_TEXT) return 0;
+		bool ae = false;
+		Pos p = box_hit (b, px, py, &ae);
+		const char *sid = secure_at (b, p, px);
+		if (sid && g_onSecure) { std::string id = sid; act_enter (b); g_onSecure (id.c_str (), true, (int) mx, (int) my); wake (); }
+		return 0;
+	}
 	if (kind == 1 && (buttons & 1))
 	{
 		Box *b = box_at (px, py, &part, &para);
@@ -696,6 +757,16 @@ static long page_mouse (long, long kind, long mx, long my, long info)
 			act_enter (b);
 			bool ae = false;
 			Pos p = box_hit (b, px, py, &ae);
+			const char *sid = secure_at (b, p, px);
+			if (sid && (clicks == 2 || (buttons & 2)) && g_onSecure)
+			{
+				set_caret (p, false);
+				std::string id = sid;					// (the menu or the dialog may change the box)
+				m_mode = MM_NONE;
+				g_onSecure (id.c_str (), (buttons & 2) != 0, (int) mx, (int) my);
+				wake ();
+				return 0;
+			}
 			m_url = url_at (b, p);
 			if (clicks == 2) { Pos a, e; word_at (p, a, e); set_caret (a, false); set_caret (e, true); }
 			else if (clicks >= 3) { set_caret (mkpos (p.p, 0), false); set_caret (mkpos (p.p, g_doc.p[p.p]->len), true); }
@@ -741,6 +812,24 @@ static long page_mouse (long, long kind, long mx, long my, long info)
 		ui_view_dirty (g_pview);
 	}
 	return 0;
+}
+// The right button on the page (UIKit gives it to the program: UN_CONTEXT), at (vx, vy) of the view: a secured
+// passage's menu.
+static void page_context (int vx, int vy)
+{
+	if (!g_page) return;
+	int px = vx - s_ox, py = vy + g_sy, part = HIT_NONE, para = -1;
+	Box *b = box_at (px, py, &part, &para);
+	if (!b || b->kind != BK_TEXT || part != HIT_TEXT) return;
+	bool ae = false;
+	Pos p = box_hit (b, px, py, &ae);
+	const char *sid = secure_at (b, p, px);
+	if (!sid || !g_onSecure) return;
+	std::string id = sid;
+	act_enter (b);
+	set_caret (p, false);
+	g_onSecure (id.c_str (), true, vx, vy);
+	wake ();
 }
 static long page_wheel (long, long notches)
 {

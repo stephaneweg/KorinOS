@@ -12,7 +12,7 @@
 #include <string.h>
 #include <string>
 #include <vector>
-#include "page.h"
+#include "secure.h"
 
 using namespace fo;
 using namespace wr;
@@ -28,12 +28,11 @@ static long g_nav1, g_nav1Head, g_nav1Foot;
 static long g_secHead, g_pageAdd, g_nav2;
 static long g_status;
 static bool g_navShown = true;
-static int g_pvx, g_pvy;			// the page view's place in the window (a drop's point)
 static int g_tab;
 
 // Accueil's tools
 static long b_undo, b_redo, b_paste, b_cut, b_copy, g_style, b_bold, b_italic, b_under, b_strike, g_color, g_hilite, b_clearf,
-            b_bullets, b_numbers, b_outdent, b_indent, b_todo, b_important, b_question, g_tagMenu;
+            b_bullets, b_numbers, b_outdent, b_indent, b_todo, b_important, b_question, g_tagMenu, b_secure;
 // Insertion's
 static long b_newPage, b_subPage, b_date, b_time, b_dateTime, b_link, b_image, b_file;
 // Affichage's
@@ -317,7 +316,14 @@ static void status_paint (long, long w, long h)
 		}
 	}
 	ui_text_fit ((long) path.c_str (), 200, 17, jet (J_TEXTE3), 12, (long) ui.font, (int) w - 520);
-	if (g_page)
+	int shown = secure_shown_seconds ();
+	if (shown >= 0)
+	{
+		snprintf (t, sizeof t, TR ("Texte protégé affiché : %d s"), shown);
+		int tw = (int) ui_text_width ((long) t, 12, (long) ui.font);
+		ui_text ((long) t, (int) w - 24 - tw, 17, jet (J_ACCENT), 12, (long) ui.font_b, 0);
+	}
+	else if (g_page)
 	{
 		int todo = 0;
 		with_docs ([&] { for (Box *b : g_page->boxes) for (int i = 0; i < b->doc.n; i++) { unsigned char tg = b->doc.p[i]->pf.tag; if ((tg & 0x7F) == TAG_TODO && !(tg & 0x80)) todo++; } });
@@ -335,7 +341,7 @@ static void status_paint (long, long w, long h)
 static void refresh_tools ()
 {
 	bool ed = g_act != 0;
-	long all[] = { b_bold, b_italic, b_under, b_strike, b_clearf, b_bullets, b_numbers, b_outdent, b_indent, b_todo, b_important, b_question, g_style, g_color, g_hilite, g_tagMenu };
+	long all[] = { b_bold, b_italic, b_under, b_strike, b_clearf, b_bullets, b_numbers, b_outdent, b_indent, b_todo, b_important, b_question, g_style, g_color, g_hilite, g_tagMenu, b_secure };
 	for (long w : all) ui_w_enable (w, ed);
 	if (!ed) { status_dirty (); return; }
 	CharFmt f = caret_fmt ();
@@ -358,6 +364,7 @@ static void refresh_tools ()
 // ---- moving around ------------------------------------------------------------------------------------------------
 static void show_page_at (int pg)
 {
+	mask_all ();
 	save_page ();
 	Page *old = g_page;
 	page_show (0);
@@ -534,6 +541,7 @@ static void open_notebook (const std::string &path, bool select)
 static void new_notebook ()
 {
 	long d = ui_dialog_begin (520, 330, (long) TR ("Nouveau carnet"));
+	dlg_title (TR ("Nouveau carnet"));
 	ui_label (20, 52, 300, 20, (long) TR ("Nom"), ULB_DIM);
 	long name = ui_textbox (20, 74, 480, 32, 0);
 	ui_w_set_text (name, (long) (g_nbs.empty () ? TR ("Mon carnet") : TR ("Nouveau carnet")));
@@ -548,7 +556,8 @@ static void new_notebook ()
 	ui_dialog_button (d, 1, (long) TR ("Annuler"), 0, 0, e);
 	ui_dialog_cancel (d, 0);
 	ui_w_focus (name);
-	long r = ui_dialog_run (d, 0, 0);
+	s_dlgFields[0] = name; s_dlgFields[1] = s_dlgFields[2] = s_dlgFields[3] = 0;
+	long r = ui_dialog_run (d, (long) dlg_fn, 0);
 	std::string nm = (const char *) ui_w_get_text (name);
 	int ci = (int) ui_w_get_value (color);
 	bool other = ui_w_get_value (r2) != 0;
@@ -797,7 +806,7 @@ static void insert_file (bool image)
 // ---- the menus ----------------------------------------------------------------------------------------------------------
 enum {
 	M_NEWPAGE = 1, M_SUBPAGE, M_NEWSECTION, M_NEWGROUP, M_NEWNB, M_OPENNB, M_CLOSENB, M_RENSEC, M_SECCOLOR, M_DELSEC, M_DELPAGE,
-	M_UNDO = 20, M_REDO, M_CUT, M_COPY, M_PASTE, M_PASTEPLAIN, M_SELALL, M_SEARCH,
+	M_UNDO = 20, M_REDO, M_CUT, M_COPY, M_PASTE, M_PASTEPLAIN, M_SELALL, M_SEARCH, M_SECURE,
 	M_BOLD = 40, M_ITALIC, M_UNDER, M_STRIKE, M_NORMAL, M_H1, M_H2, M_H3, M_QUOTE, M_CODE, M_BULLETS, M_NUMBERS, M_INDENT, M_OUTDENT,
 	M_LEFT, M_CENTER, M_RIGHT, M_CLEARF,
 	M_TAG0 = 70, M_TAG1, /* … M_TAG9 = 79 */
@@ -810,7 +819,7 @@ static const char MENUS[] =
 	"I5\tNouveau carnet\xE2\x80\xA6\n" "-\n" "I6\tOuvrir un carnet\xE2\x80\xA6\tCtrl+O\n" "I7\tFermer le carnet\n" "-\n"
 	"I8\tRenommer la section\xE2\x80\xA6\n" "I9\tCouleur de la section\xE2\x80\xA6\n" "I10\tSupprimer la section\xE2\x80\xA6\n"
 	"MÉdition\n" "I20\tAnnuler\tCtrl+Z\n" "I21\tRétablir\tCtrl+Y\n" "-\n" "I22\tCouper\tCtrl+X\n" "I23\tCopier\tCtrl+C\n" "I24\tColler\tCtrl+V\n"
-	"I25\tColler sans mise en forme\tCtrl+Maj+V\n" "-\n" "I26\tTout choisir\tCtrl+A\n" "I27\tRechercher partout\tCtrl+E\n"
+	"I25\tColler sans mise en forme\tCtrl+Maj+V\n" "-\n" "I26\tTout choisir\tCtrl+A\n" "I27\tRechercher partout\tCtrl+E\n" "-\n" "I28\tS\xC3\xA9" "curiser la s\xC3\xA9lection\xE2\x80\xA6\tCtrl+Maj+L\n"
 	"MInsertion\n" "I98\tImage\xE2\x80\xA6\n" "I99\tFichier joint\xE2\x80\xA6\n" "-\n" "I94\tDate\tAlt+Maj+D\n" "I95\tHeure\tAlt+Maj+T\n" "I96\tDate et heure\tAlt+Maj+F\n" "-\n" "I97\tLien\xE2\x80\xA6\tCtrl+K\n"
 	"MFormat\n" "I40\tGras\tCtrl+B\n" "I41\tItalique\tCtrl+I\n" "I42\tSoulign\xC3\xA9\tCtrl+U\n" "I43\tBarr\xC3\xA9\n" "-\n"
 	"I44\tNormal\tCtrl+Maj+N\n" "I45\tTitre 1\tCtrl+Alt+1\n" "I46\tTitre 2\tCtrl+Alt+2\n" "I47\tTitre 3\tCtrl+Alt+3\n" "I48\tCitation\n" "I49\tCode\n" "-\n"
@@ -844,8 +853,9 @@ static void command (long id)
 	case M_DELPAGE: delete_page (); break;
 	case M_UNDO: if (g_act) { ed_undo (); wake (); } break;
 	case M_REDO: if (g_act) { ed_redo (); wake (); } break;
-	case M_CUT: if (g_obj) copy_object (true); else if (g_act) { ed_cut (); wake (); } break;
-	case M_COPY: if (g_obj) copy_object (false); else if (g_act) ed_copy (); break;
+	case M_CUT: if (g_obj) copy_object (true); else if (g_act) { g_maskAll = true; ed_cut (); g_maskAll = false; wake (); } break;
+	case M_COPY: if (g_obj) copy_object (false); else if (g_act) { g_maskAll = true; ed_copy (); g_maskAll = false; } break;	// (a passage: its dots)
+	case M_SECURE: secure_selection (); break;
 	case M_PASTE: paste (false); break;
 	case M_PASTEPLAIN: paste (true); break;
 	case M_IMAGE: insert_file (true); break;
@@ -940,9 +950,10 @@ static void build_tools ()
 	b_numbers = tool (0, "1.", 0, "Liste num\xC3\xA9rot\xC3\xA9" "e (Ctrl+/)", UTB_TOGGLE);
 	b_outdent = tool (0, "\xC2\xAB", 0, "Diminuer le retrait (Maj+Tab)", 0);
 	b_indent = tool (0, "\xC2\xBB", 0, "Augmenter le retrait (Tab)", 0);
-	b_todo = tool (0, "\xE2\x98\x90", "\xC3\x80 faire", "\xC3\x80 faire (Ctrl+1)", UTB_TOGGLE | UTB_SEP);
+	b_todo = tool (0, "\xE2\x98\x91", "\xC3\x80 faire", "\xC3\x80 faire (Ctrl+1)", UTB_TOGGLE | UTB_SEP);
 	b_important = tool (0, "\xE2\x98\x85", "Important", "Important (Ctrl+2)", UTB_TOGGLE);
 	b_question = tool (0, "?", "Question", "Question (Ctrl+3)", UTB_TOGGLE);
+	b_secure = tool (0, "\xE2\x9A\xB7", "S\xC3\xA9" "curiser", "S\xC3\xA9" "curiser la s\xC3\xA9lection (Ctrl+Maj+L)", UTB_SEP);
 	g_tagMenu = tool_widget (0, ui_dropdown (0, 0, 150, c, (long) TR ("Indicateurs\xE2\x80\xA6|\xC3\x80 retenir|D\xC3\xA9" "finition|Id\xC3\xA9" "e|Contact|Adresse|T\xC3\xA9l\xC3\xA9phone|Aucun")), 150, 2);
 	// Insertion
 	b_newPage = tool (1, "+", "Nouvelle page", "Nouvelle page (Ctrl+N)", 0);
@@ -1041,6 +1052,11 @@ static void build_window ()
 // A widget's event.
 static void on_widget (long w, long code)
 {
+	if (w == g_pview && code == UN_CONTEXT)	// (the right button on the page)
+	{
+		page_context ((int) ui_ev_field (&ui, EV_X) - g_pvx, (int) ui_ev_field (&ui, EV_Y) - g_pvy);
+		return;
+	}
 	if (w == g_bSide && code == UN_ACTIVATE) toggle_nav ();
 	else if (w == g_tabs && code == UN_CHANGE) { g_tab = (int) ui_w_get_value (g_tabs); layout_window ((int) ui.w, (int) ui.h); }
 	else if (w == g_search && code == UN_ACTIVATE) search ((const char *) ui_w_get_text (g_search));
@@ -1114,6 +1130,7 @@ static void on_widget (long w, long code)
 		else if (w == b_clearf) command (M_CLEARF);
 		else if (w == b_bullets) command (M_BULLETS); else if (w == b_numbers) command (M_NUMBERS);
 		else if (w == b_indent) command (M_INDENT); else if (w == b_outdent) command (M_OUTDENT);
+		else if (w == b_secure) command (M_SECURE);
 		else if (w == b_todo) command (M_TAG0 + (int) TAG_TODO); else if (w == b_important) command (M_TAG0 + (int) TAG_IMPORTANT); else if (w == b_question) command (M_TAG0 + (int) TAG_QUESTION);
 		else if (w == g_style) { static const int ST[] = { ST_NORMAL, ST_H1, ST_H2, ST_H3, ST_QUOTE, ST_CODE }; long v = ui_w_get_value (g_style); if (v >= 0 && v < 6) cmd_style (ST[v]); }
 		else if (w == g_tagMenu) { static const int TG[] = { -1, TAG_REMEMBER, TAG_DEFINITION, TAG_IDEA, TAG_CONTACT, TAG_ADDRESS, TAG_PHONE, 0 }; long v = ui_w_get_value (g_tagMenu); if (v > 0 && v < 8) cmd_tag (TG[v]); ui_w_set_value (g_tagMenu, 0); }
@@ -1131,6 +1148,8 @@ static void on_widget (long w, long code)
 
 static void quit ()
 {
+	mask_all ();
+	wipe (g_pwCache);
 	save_page ();
 	open_list_write (g_nbs);
 	for (Notebook *nb : g_nbs) notebook_unlock (*nb);
@@ -1147,6 +1166,9 @@ int main (int argc, char **argv)
 	doc_init (g_doc);
 	L.zoom = 100;
 	g_onChange = on_edit;
+	g_appField = app_field;			// (secured passages: secure.h)
+	g_onSecure = on_secure;
+	g_secureShown = [] (const char *id) { return g_revealed.count (id) != 0; };
 	g_onPageChange = on_page_change;
 
 	long scr[4] = { 1024, 768, 0, 0 };
@@ -1204,6 +1226,10 @@ int main (int argc, char **argv)
 		// the caret blinks; the page is written a second after the last change
 		if (g_act && ticks () - g_blinkAt >= 53) { g_caretOn = !g_caretOn; g_blinkAt = ticks (); ui_view_dirty (g_pview); }
 		if (g_page && g_page->dirty && ticks () - g_page->changedAt >= 100) save_page ();
+		bool shownBefore = !g_revealed.empty ();
+		secure_tick ();
+		if (shownBefore != !g_revealed.empty ()) status_dirty ();			// (shown, or just masked again)
+		else if (shownBefore) { static unsigned last; if (ticks () - last >= 100) { last = ticks (); status_dirty (); } }
 		ui_view_flush ();
 	}
 	quit ();

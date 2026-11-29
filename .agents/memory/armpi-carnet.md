@@ -1,6 +1,6 @@
 ---
 name: armpi-carnet
-description: Folio, carnet de notes classe OneNote : étude et maquettes validées le 29/11 ; étape 1 codée (src/apps/folio), essayée sous QEMU PC ; demandes de l'utilisateur (presse-papiers complet, chiffrement d'un passage, morceaux de documents)
+description: Folio, carnet de notes classe OneNote : étude et maquettes validées le 29/11 ; étape 1, images et fichiers, passages chiffrés codés (src/apps/folio), essayés sous QEMU PC ; demandes de l'utilisateur (presse-papiers complet, chiffrement d'un passage, morceaux de documents)
 metadata:
   type: project
 ---
@@ -43,4 +43,9 @@ pixels entiers (21 demi-points = 14 px). Essayé sous QEMU **PC** seulement : la
 cloud (UIKit asm sans `ui_menu_states`, `vfs` : « Address cannot be reached ») ; le réseau `usb-net` de l'image
 d'essai ne marche pas (usbnet : « pas une interface ECM ») : Folio lancé par etc/session, piloté par qemu_nvme.py.
 Images et fichiers joints faits le 29/11 (media/<sha1>/<nom>, Ctrl+V fichiers > image > texte, dépôt, Insertion),
-essayés sous QEMU PC (dialogue d'ouverture piloté en tapant le chemin dans « Nom »). Reste : README de l'app et §13.
+essayés sous QEMU PC (dialogue d'ouverture piloté en tapant le chemin dans « Nom »).
+**Passages protégés faits le 29/11** (secure.h) : champ Letters `FK_APP` + crochet `g_appField` (doc.h), Argon2id
+64 Mio/3 + AES-256-GCM par OpenSSL (Folio lié à OpenSSL : plus de pibuild, 3,8 Mo), `<Secure>` dans la page ; vérifié :
+le clair absent de toute l'image disque. Pièges : Entrée dans un champ de dialogue maison ne valide pas (rappel
+`dlg_fn`) ; le clic droit sur une `ui_view` arrive en UN_CONTEXT au programme, pas à sa fonction de souris ; ☐ (U+2610)
+dans `ui_toolbar_add` devient l'icône « nouveau » ; DejaVu n'a pas de cadenas. Reste : README de l'app et §13.

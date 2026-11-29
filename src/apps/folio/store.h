@@ -23,6 +23,7 @@
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
+#include <map>
 #include <string>
 #include <vector>
 #include "../letters/edit.h"
@@ -322,6 +323,14 @@ struct Box
 	unsigned *cache; int cw, ch;	// ... scaled to its size on the page
 	bool pxTried;			// (read once: 0 pixels after it, a file it cannot read)
 };
+// A secured passage (DESIGN-CARNET.md §14): Argon2id of the password and its salt, AES-256-GCM; all in base64. Its
+// place in the text is a field (Letters' FK_APP) whose argument is its id; the page keeps the passages by id.
+struct Secret
+{
+	std::string salt, nonce, ct;	// 16 bytes, 12 bytes, the text encrypted with its tag (16 bytes) at the end
+	std::string hint;		// (readable by anyone: the user's choice)
+	int mkib, iter;			// Argon2id's memory (KiB) and passes
+};
 struct Page
 {
 	char id[12];
@@ -330,7 +339,39 @@ struct Page
 	std::vector<Box *> boxes;	// boxes[0]: the title
 	bool dirty;			// changed since it was written
 	unsigned changedAt;		// (ticks of the last change: written a second later)
+	std::map<std::string, Secret> secrets;	// its secured passages, by id
 };
+static const Page *s_ioPage;			// (the page being written or read: its secured passages)
+static Page *s_inPage;
+
+// ---- base64 (RFC 4648) ----------------------------------------------------------------------------------------------
+static std::string b64_encode (const unsigned char *b, size_t n)
+{
+	static const char A[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+	std::string o;
+	for (size_t i = 0; i < n; i += 3)
+	{
+		unsigned v = (unsigned) b[i] << 16 | (i + 1 < n ? (unsigned) b[i + 1] << 8 : 0) | (i + 2 < n ? b[i + 2] : 0);
+		o += A[v >> 18 & 63]; o += A[v >> 12 & 63];
+		o += i + 1 < n ? A[v >> 6 & 63] : '='; o += i + 2 < n ? A[v & 63] : '=';
+	}
+	return o;
+}
+static std::string b64_decode (const std::string &s)
+{
+	std::string o;
+	unsigned v = 0; int k = 0;
+	for (char c : s)
+	{
+		int d = c >= 'A' && c <= 'Z' ? c - 'A' : c >= 'a' && c <= 'z' ? c - 'a' + 26 : c >= '0' && c <= '9' ? c - '0' + 52 : c == '+' ? 62 : c == '/' ? 63 : -1;
+		if (d < 0) continue;
+		v = v << 6 | (unsigned) d;
+		if (++k == 4) { o += (char) (v >> 16); o += (char) (v >> 8 & 255); o += (char) (v & 255); v = 0; k = 0; }
+	}
+	if (k == 2) o += (char) (v >> 4);
+	else if (k == 3) { o += (char) (v >> 10); o += (char) (v >> 2 & 255); }
+	return o;
+}
 
 static Box *box_new (bool title)
 {
@@ -389,9 +430,26 @@ static void para_write (std::string &o, const Doc &d, const Para *q, const char 
 	o += '>';
 	for (int i = 0; i < q->len; )
 	{
-		int j = i;
-		while (j < q->len && q->cf[j] == q->cf[i]) j++;
 		const CharFmt &f = d.fmt[q->cf[i]];
+		if (q->ch[i] == FIELD_CHAR)						// (a secured passage: its encrypted text)
+		{
+			if (f.fld > 0 && f.fld <= d.nfld && d.fld[f.fld - 1].kind == FK_APP && s_ioPage)
+			{
+				auto it = s_ioPage->secrets.find (d.fld[f.fld - 1].arg);
+				if (it != s_ioPage->secrets.end ())
+				{
+					const Secret &k = it->second;
+					o += "<Secure"; xattr (o, "id", d.fld[f.fld - 1].arg); xattr (o, "salt", k.salt.c_str ()); xattr (o, "nonce", k.nonce.c_str ());
+					char t[48]; snprintf (t, sizeof t, "argon2id:%d:%d:1", k.mkib, k.iter); xattr (o, "kdf", t);
+					if (!k.hint.empty ()) xattr (o, "hint", k.hint.c_str ());
+					o += '>'; o += k.ct; o += "</Secure>";
+				}
+			}
+			i++;
+			continue;
+		}
+		int j = i;
+		while (j < q->len && q->cf[j] == q->cf[i] && q->ch[j] != FIELD_CHAR) j++;
 		o += "<T";
 		const Style &sty = STYLES[st];
 		if (sicmp (d.fontName[f.font], sty.font) != 0) xattr (o, "font", d.fontName[f.font]);
@@ -423,6 +481,7 @@ static void para_write (std::string &o, const Doc &d, const Para *q, const char 
 
 static std::string page_xml (const Page &pg)
 {
+	s_ioPage = &pg;
 	std::string o = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Page";
 	xattr (o, "id", pg.id);
 	char t[24]; snprintf (t, sizeof t, "%lld", pg.created); xattr (o, "created", t);
@@ -499,6 +558,28 @@ static Para *para_read (Xml &x, Doc &d)
 	{
 		if (e == DKX_END && x.is ("OE")) break;
 		if (e != DKX_START) continue;
+		if (x.is ("Secure"))
+		{
+			std::string id = x.str ("id");
+			Secret k;
+			k.salt = x.str ("salt"); k.nonce = x.str ("nonce"); k.hint = x.str ("hint");
+			std::string kdf = x.str ("kdf");
+			k.mkib = 65536; k.iter = 3;
+			if (sscanf (kdf.c_str (), "argon2id:%d:%d", &k.mkib, &k.iter) != 2 || k.mkib < 8 || k.mkib > (1 << 22) || k.iter < 1 || k.iter > 64) { x.skip (); continue; }
+			if (!x.empty ())
+				for (int e2; (e2 = x.next ()) != DKX_EOF; )
+				{
+					if (e2 == DKX_TEXT) k.ct += x.text ();
+					else if (e2 == DKX_END && x.is ("Secure")) break;
+				}
+			else x.next ();
+			if (id.empty () || id.size () > 40 || !s_inPage) continue;
+			s_inPage->secrets[id] = k;
+			CharFmt f = base; f.fld = doc_field (d, FK_APP, id.c_str ());
+			unsigned fc = FIELD_CHAR;
+			para_insert (q, q->len, &fc, 1, doc_fmt (d, f));
+			continue;
+		}
 		if (!x.is ("T")) { x.skip (); continue; }
 		CharFmt f = base;
 		std::string font = x.str ("font");
@@ -541,6 +622,7 @@ static Page *page_load (Notebook *nb, int sec, const char *pid)
 	Page *pg = new Page;
 	snprintf (pg->id, sizeof pg->id, "%s", pid);
 	pg->nb = nb; pg->sec = sec; pg->created = 0; pg->dirty = false; pg->changedAt = 0;
+	s_inPage = pg;
 	{
 		Xml x (buf, n);
 		Box *cur = 0;
@@ -583,6 +665,7 @@ static Page *page_load (Notebook *nb, int sec, const char *pid)
 		}
 	}
 	delete[] buf;
+	s_inPage = 0;
 	if (pg->boxes.empty () || !pg->boxes[0]->title) pg->boxes.insert (pg->boxes.begin (), box_new (true));
 	for (Box *b : pg->boxes) if (b->kind == BK_TEXT && b->doc.n == 0) doc_put (b->doc, 0, para_styled (b->doc, b->title ? ST_TITLE : ST_NORMAL));
 	return pg;

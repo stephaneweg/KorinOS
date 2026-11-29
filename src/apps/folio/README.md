@@ -12,6 +12,7 @@ texte riche est le moteur de Letters, repris tel quel.
 |---|---|
 | `store.h` | les carnets sur le disque : `notebook.xml`, `section.xml`, une page par fichier XML (écrit à côté puis renommé) |
 | `page.h` | la page (une `ui_view`) : titre, date, conteneurs de notes posés librement, curseur, souris, clavier, indicateurs, liens |
+| `secure.h` | les passages protégés : Argon2id et AES-256-GCM (OpenSSL), dialogues, affichage d'une minute, menu d'un passage |
 | `main.cpp` | la fenêtre (disposition B) : ruban, volet des carnets, liste des pages, barre d'état, menus, recherche, enregistrement |
 
 ## Le moteur de Letters
@@ -61,11 +62,39 @@ traduire. `HOME:/documents/folio/.open` garde les carnets ouverts d'une fois sur
   un double-clic ou Entrée ouvre le fichier dans son app (`ui_assoc_open`). JPEG par `jpeg.c` (celui de Slides).
 * Les couleurs du document lisibles en Onyx Noir (la page suit le thème).
 
+## Les passages protégés
+
+On choisit du texte dans une note, puis Édition › Sécuriser la sélection… (Ctrl+Maj+L, ou le bouton « Sécuriser » du
+ruban) : un mot de passe (deux fois) et un indice facultatif, lisible de tous. Le texte devient un bloc masqué (un
+cadenas, des points). Clic droit sur le bloc : Afficher… (une minute, puis masqué de lui-même ; masqué aussi en
+changeant de page), Copier le texte en clair (sans l'afficher ; repris du presse-papiers 30 s après s'il est encore la
+dernière copie), Retirer la protection…, Supprimer. Un double-clic l'affiche aussi.
+
+* **Le chiffrement** : clé = Argon2id (RFC 9106) du mot de passe, sel de 16 octets propre au passage, 64 Mio,
+  3 passes, 1 voie ; AES-256-GCM, nonce de 12 octets, l'identifiant du passage en données associées. OpenSSL 3.5,
+  comme le coffre (`src/svc/keyvault`) et Mail. Dans la page : `<Secure id salt nonce kdf hint>…base64…</Secure>` au fil
+  du `<OE>`.
+* **Dans le texte**, le passage est un champ de Letters (`FK_APP`, son identifiant en argument) : son texte vient de
+  Folio (`g_appField` : trois espaces pour le cadenas, des points, ou le texte en clair quand il est affiché).
+* **Le texte en clair ne va jamais sur le disque** : vérifié sous QEMU, le mot de passe essayé n'apparaît nulle part
+  dans l'image disque entière. Il n'est pas cherché (Ctrl+E ne lit que les `<T>`), et copier le texte autour copie les
+  points. Sécuriser vide l'historique d'annulation du conteneur (il tenait le texte en clair).
+* **Le mot de passe** est gardé 15 minutes en mémoire (jamais sur le disque) : afficher un autre passage protégé par lui
+  ne le redemande pas. Cinq erreurs de suite : 30 secondes d'attente. Un mot de passe oublié ne se retrouve pas.
+
+Limites : le texte protégé est du texte simple (sa mise en forme n'est pas gardée) et s'affiche sur une ligne (76
+caractères au plus) ; clipd garde ses dix dernières copies, la copie en clair y reste même après 30 s (un drapeau
+« copie sensible » est à ajouter à clipd : étude §10) ; une page enregistrée avant d'être sécurisée a pu laisser son
+texte dans des blocs libres du disque (le système de fichiers, pas Folio). Folio lie OpenSSL : il se construit sur le
+PC (`tools/office/build.sh`), pas avec `pibuild` sous Korin (OpenSSL n'est pas dans `/devtools/gcc`), comme Mail ; son
+binaire passe de 440 Ko à 3,8 Mo. La protection d'une section entière vient à l'étape 6.
+
 ## Essayer (Korin PC sous QEMU)
 
 Vérifié le 29/11/2026 dans le cloud, sur Korin PC (QEMU q35, disque NVMe d'essai), en Givre et en Onyx Noir :
 premier carnet, titre, conteneurs, styles, listes tapées, indicateurs, lien, nouvelle page, page relue depuis son
-fichier, recherche ; image et PDF insérés, image copiée puis collée par le presse-papiers, page relue avec ses objets. Pas encore essayé sur le Pi : la carte du Pi ne se construit pas dans le cloud aujourd'hui
+fichier, recherche ; image et PDF insérés, image copiée puis collée par le presse-papiers, page relue avec ses objets ;
+mot de passe sécurisé, affiché, masqué de lui-même, protection retirée, image disque fouillée. Pas encore essayé sur le Pi : la carte du Pi ne se construit pas dans le cloud aujourd'hui
 (l'UIKit en assembleur n'a pas `ui_menu_states`, `vfs` ne s'assemble plus ; sans rapport avec Folio).
 
 ```sh

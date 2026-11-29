@@ -74,7 +74,7 @@ struct Image
 };
 
 // ---- fields ------------------------------------------------------------------------------------------
-enum { FK_NONE, FK_PAGE, FK_PAGES, FK_DATE, FK_TIME, FK_MERGE };
+enum { FK_NONE, FK_PAGE, FK_PAGES, FK_DATE, FK_TIME, FK_MERGE, FK_APP };	// FK_APP: the app's own (Folio: a secured passage)
 struct Field
 {
 	int kind;			// FK_*
@@ -1041,6 +1041,8 @@ static int date_text (const char *pic, int y, int mo, int d, int h, int mi, int 
 
 // A mail merge's values (the record shown, merge.h): a field's text by its name, or 0.
 static const char *(*g_mergeValue) (const char *name);
+// An FK_APP field's text (the app's; Letters has none).
+static int (*g_appField) (const Field &f, unsigned *out, int cap);
 
 // A field's text for page `page` (1-based) of `pages`: out, its length.
 static int field_text (const Doc &d, int fld, int page, int pages, unsigned *out, int cap)
@@ -1067,6 +1069,7 @@ static int field_text (const Doc &d, int fld, int page, int pages, unsigned *out
 		else { out[n++] = 0xAB; for (const char *p = f.arg; *p && n < cap - 1; p++) out[n++] = (unsigned char) *p; if (n < cap) out[n++] = 0xBB; }
 		break;
 	}
+	case FK_APP: if (g_appField) n = g_appField (f, out, cap); break;
 	}
 	return n;
 }
