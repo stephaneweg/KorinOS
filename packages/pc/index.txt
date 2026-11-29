@@ -1,11 +1,11 @@
 # index des paquets de Korin OS pour PC -- tools/pkg/mkrepo.py (docs/PAQUETS.md)
 [repo]
 name = korin-packages
-date = 2026-11-29 03:49
+date = 2026-11-29 03:50
 abi = 633
 packages = 117
 board = pc
-serial = 79
+serial = 80
 
 [avdemo]
 title = Avalonia
@@ -2944,3 +2944,18 @@ needs = pc >= 2026.11.139, abi >= 633
 required = 0
 restart = 0
 content = 769a2d9a1ba3297a8f96291fa5340c0e656bb202202e33f2fac7b77d1d6d35c5
+
+[vmmanager]
+title = Machines virtuelles
+version = 1.0.1
+category = Système
+author = Korin OS
+summary = Machines virtuelles : créer, régler, démarrer et arrêter des machines virtuelles x86-64 sur QEMU (le paquet qemu), à la manière du Gestionnaire Hyper-V
+size = 296710
+installed = 506258
+sha256 = a8b9d5b8743cbbe2587393bb980e75f440432ada4c36cce3992718e5f065b32b
+file = pkgs/vmmanager-1.0.1.opk
+needs = qemu, abi >= 633
+required = 0
+restart = 0
+content = 26a366780fd6db0fb0a9f1b56b7ca744146761a59af850b17fac9eda994dca74
