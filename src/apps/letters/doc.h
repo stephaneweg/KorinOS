@@ -74,7 +74,7 @@ struct Image
 };
 
 // ---- fields ------------------------------------------------------------------------------------------
-enum { FK_NONE, FK_PAGE, FK_PAGES, FK_DATE, FK_TIME, FK_MERGE };
+enum { FK_NONE, FK_PAGE, FK_PAGES, FK_DATE, FK_TIME, FK_MERGE, FK_APP };	// FK_APP: the app's own (Folio: a secured passage)
 struct Field
 {
 	int kind;			// FK_*
@@ -104,12 +104,13 @@ struct ParaFmt
 	bool widow;			// no line of it alone at a page's top or foot
 	unsigned char ntab; TabStop tab[MAXTABS];	// its tab stops (by place); past them, one every 1.25 cm
 	short tbl, row, col;		// in the document's table tbl - 1 (0: none), its cell's top left
+	unsigned char tag;		// Folio's (src/apps/folio): the note tag of the paragraph (0: none; Letters keeps 0)
 	bool same (const ParaFmt &o) const
 	{
 		if (!(style == o.style && align == o.align && list == o.list && level == o.level && left == o.left
 		    && right == o.right && first == o.first && before == o.before && after == o.after && line == o.line
 		    && pageBreak == o.pageBreak && keepNext == o.keepNext && keepLines == o.keepLines && widow == o.widow
-		    && ntab == o.ntab && tbl == o.tbl && row == o.row && col == o.col)) return false;
+		    && ntab == o.ntab && tbl == o.tbl && row == o.row && col == o.col && tag == o.tag)) return false;
 		for (int i = 0; i < ntab; i++) if (tab[i].pos != o.tab[i].pos || tab[i].align != o.tab[i].align || tab[i].leader != o.tab[i].leader) return false;
 		return true;
 	}
@@ -122,7 +123,7 @@ struct Style
 	short size; unsigned short flags; unsigned color;
 	unsigned char align; short before, after, line, left, right; bool keepNext;
 };
-static const Style STYLES[ST_COUNT] = {
+static const Style STYLES_LETTERS[ST_COUNT] = {
 	{ "Normal",      "Liberation Serif", 24, 0,                    AUTO,     AL_LEFT,   0,   120, 115, 0,   0,   false },
 	{ "Heading 1",   "Liberation Sans",  36, CF_BOLD,              AUTO,     AL_LEFT,   360, 120, 100, 0,   0,   true },
 	{ "Heading 2",   "Liberation Sans",  30, CF_BOLD,              AUTO,     AL_LEFT,   280, 120, 100, 0,   0,   true },
@@ -138,6 +139,8 @@ static const Style STYLES[ST_COUNT] = {
 	{ "Header",      "Liberation Serif", 20, 0,                    AUTO,     AL_LEFT,   0,   0,   100, 0,   0,   false },
 	{ "Footer",      "Liberation Serif", 20, 0,                    AUTO,     AL_LEFT,   0,   0,   100, 0,   0,   false },
 };
+// The styles in use: Letters', or another app's that shares this engine (Folio: its own fonts and sizes).
+static const Style *STYLES = STYLES_LETTERS;
 static inline bool style_toc (int st) { return st >= ST_TOC1 && st <= ST_TOC3; }
 static inline int style_outline (int st) { return st >= ST_H1 && st <= ST_H3 ? st - ST_H1 + 1 : 0; }	// a heading's level
 
@@ -151,6 +154,7 @@ static ParaFmt style_para (int st)
 	p.ntab = 0;
 	for (int i = 0; i < MAXTABS; i++) { p.tab[i].pos = 0; p.tab[i].align = TA_LEFT; p.tab[i].leader = TL_NONE; }
 	p.tbl = p.row = p.col = 0;
+	p.tag = 0;
 	return p;
 }
 // A tab stop added (kept in order of place; one at the same place replaced).
@@ -969,6 +973,7 @@ static void para_set_style (Doc &d, Para *q, int st)
 	pf.pageBreak = q->pf.pageBreak;
 	pf.ntab = q->pf.ntab; for (int i = 0; i < q->pf.ntab; i++) pf.tab[i] = q->pf.tab[i];
 	pf.tbl = q->pf.tbl; pf.row = q->pf.row; pf.col = q->pf.col;
+	pf.tag = q->pf.tag;
 	if (st == old) { pf.align = q->pf.align; }
 	q->pf = pf;
 	CharFmt sf = style_fmt (d, st);
@@ -1036,6 +1041,8 @@ static int date_text (const char *pic, int y, int mo, int d, int h, int mi, int 
 
 // A mail merge's values (the record shown, merge.h): a field's text by its name, or 0.
 static const char *(*g_mergeValue) (const char *name);
+// An FK_APP field's text (the app's; Letters has none).
+static int (*g_appField) (const Field &f, unsigned *out, int cap);
 
 // A field's text for page `page` (1-based) of `pages`: out, its length.
 static int field_text (const Doc &d, int fld, int page, int pages, unsigned *out, int cap)
@@ -1062,6 +1069,7 @@ static int field_text (const Doc &d, int fld, int page, int pages, unsigned *out
 		else { out[n++] = 0xAB; for (const char *p = f.arg; *p && n < cap - 1; p++) out[n++] = (unsigned char) *p; if (n < cap) out[n++] = 0xBB; }
 		break;
 	}
+	case FK_APP: if (g_appField) n = g_appField (f, out, cap); break;
 	}
 	return n;
 }

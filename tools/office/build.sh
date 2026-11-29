@@ -3,7 +3,7 @@
 # pibuild.mk sous ARMPI, hors du depot et du selfhost, comme Koton. -> build/office/sdroot/apps/<nom>.app/{main,app.txt,data},
 # que build.ps1 met sur la carte.
 #
-#   sh tools/office/build.sh [letters sheet slides cardfile media circuits basic qbasic qbstudio gpiolab turtle cosmozoom irc mail telegram courier paint pdf photos calendar notes vector pocketqi help imageview screenshot budget]
+#   sh tools/office/build.sh [letters sheet slides folio cardfile media circuits basic qbasic qbstudio gpiolab turtle cosmozoom irc mail telegram courier paint pdf photos calendar notes vector pocketqi help imageview screenshot budget]
 #   JOBS=8 sh tools/office/build.sh sheet
 #
 # A lancer depuis la racine du depot, apres tools/gcc/kits.sh (les relais des kits dans build/gcc/sdroot/gcc/lib).
@@ -16,7 +16,7 @@ OUT=$ROOT/build/office
 JOBS=${JOBS:-8}
 # (terminal ... arkanoid : les apps passées de l'assembleur au C, docs/etude/PC-PILOTES.md « Apps asm en C » : leur main
 # remplace celui de l'asm sur la carte ; 2048 ... tetris : les apps d'Onyx refaites depuis leur source, « Apps d'Onyx en C/C++ » ; l'asm reste dans src/apps, assemblé par build.ps1, jusqu'à sa validation sur le Pi)
-[ $# -gt 0 ] || set -- letters sheet slides cardfile media circuits basic qbasic qbstudio gpiolab turtle cosmozoom irc mail telegram courier calendar notes paint pdf photos vector printd archiver iconedit disks pinball critters arabesque pocketqi help imageview screenshot budget 	terminal files welcome editor viewer calculator uidemo builder mediaplayer mixer music piano recorder targets bubbles arkanoid 	2048 clock control fmtracker freecell gamelib invaders mandelbrot pipes same snake solitaire taskman tetris weather asteroids jamendo relics morpho drums imgmount
+[ $# -gt 0 ] || set -- letters sheet slides folio cardfile media circuits basic qbasic qbstudio gpiolab turtle cosmozoom irc mail telegram courier calendar notes paint pdf photos vector printd archiver iconedit disks pinball critters arabesque pocketqi help imageview screenshot budget 	terminal files welcome editor viewer calculator uidemo builder mediaplayer mixer music piano recorder targets bubbles arkanoid 	2048 clock control fmtracker freecell gamelib invaders mandelbrot pipes same snake solitaire taskman tetris weather asteroids jamendo relics morpho drums imgmount
 mkdir -p "$OUT"
 sed -E "s#/[^ ]*/build/posix#$ROOT/build/posix#g" "$ROOT/build/posix/lib/posix.specs" > "$OUT/posix.specs"
 
@@ -25,7 +25,7 @@ for app; do
 	# (OpenSSL, le seul TLS de l'OS, n'est pas sous /devtools/gcc : ces apps ne se construisent que sur le PC)
 	FLAGS=$BASEFLAGS
 	SSL=
-	case $app in mail|telegram|courier|pocketqi|budget|jamendo)
+	case $app in mail|telegram|courier|pocketqi|budget|jamendo|folio)	# (folio : Argon2id et AES-GCM, docs/DESIGN-CARNET.md §14)
 		FLAGS="$FLAGS -I$ROOT/build/openssl/include"
 		SSL="-L$ROOT/build/openssl/lib -lssl -lcrypto" ;;
 	pdf)	# (MuPDF, hors du depot : tools/pdf/build.sh)

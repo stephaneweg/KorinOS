@@ -7,6 +7,7 @@ Quatre applications reprises d'Onyx, et deux kits en assembleur écrits pour ell
 | **Letters** (traitement de texte) | `src/apps/letters` | `/apps/letters.app` | RTF, DOCX, ODT, texte ; export PDF | 701 Ko |
 | **Spreadsheet** (tableur) | `src/apps/sheet` | `/apps/sheet.app` | XLSX, CSV ; ODS en lecture | 910 Ko |
 | **Slides** (présentations) | `src/apps/slides` | `/apps/slides.app` | PPTX, ODP ; export PDF, PNG | 800 Ko |
+| **Folio** (carnet de notes, en cours : étape 1) | `src/apps/folio` | `/apps/folio.app` | dossiers `.folio`, une page XML par fichier | 402 Ko |
 | **Cardfile** (base de fiches) | `src/apps/cardfile` | `/apps/cardfile.app` | `.card`, CSV | 316 Ko |
 
 Chaque dossier a son `README.md` : ce qui est repris d'Onyx, ce qui est écrit pour ARMPI, ce qui manque.
@@ -117,7 +118,7 @@ commencé ; chacune aura son étude (`docs/DESIGN-<NOM>.md`) avant le code.
 |---|---|---|
 | **Diagrammes** | Visio | Formes et connecteurs qui restent attachés quand on déplace (routage orthogonal, points de connexion), gabarits par domaine (organigramme, flux, réseau, UML, plan, BPMN), calques, pages, alignement et répartition, styles et thèmes, zoom, grille et repères magnétiques ; export PNG, SVG, PDF ; import et export du format de Visio (`.vsdx`, de l'Office Open XML : ArchiveKit et DocumentKit) et de draw.io si possible |
 | **Base de données** | Access | Une base = un fichier **SQLite**, par un nouveau kit, **SqlKit** (ou DBKit ; FEUILLE-DE-ROUTE.md, 8 bis) : SQLite d'abord, puis SQL Server, MySQL et PostgreSQL ; l'app ouvre alors aussi ces bases, comme Access ses tables liées ; tables avec leur concepteur (types, clés, index, relations, contraintes) ; requêtes par un concepteur graphique (tables, jointures tirées à la souris, critères, tris, regroupements) et en SQL ; vues ; formulaires avec leur concepteur (contrôles liés aux champs, sous-formulaires, listes déroulantes de clés étrangères) ; états imprimables ; import et export CSV et XLSX. Cardfile reste la base simple, d'une seule table |
-| **Carnet de notes** | OneNote | Carnets, sections et pages ; une page est une surface libre où l'on pose du texte riche, des images (collées), des fichiers joints (une icône qui s'ouvre avec l'app du fichier), des tableaux, des listes à cocher, des URL (un clic ouvre Jet), de l'encre ; recherche dans tout le carnet ; enregistrement automatique ; un dossier par carnet dans `HOME:/` |
+| **Carnet de notes** ([DESIGN-CARNET.md](DESIGN-CARNET.md) : **Folio**, étude et maquettes validées le 29/11) | OneNote | Carnets, sections et pages ; une page est une surface libre où l'on pose du texte riche, des images (collées), des fichiers joints (une icône qui s'ouvre avec l'app du fichier), des tableaux, des listes à cocher, des URL (un clic ouvre Jet), de l'encre ; recherche dans tout le carnet ; enregistrement automatique ; un dossier par carnet dans `HOME:/` |
 
 Ce qui leur servira à toutes : le presse-papiers riche (images, fichiers), le glisser-déposer de Fichiers, PrinterKit
 pour l'impression, et l'export PDF.

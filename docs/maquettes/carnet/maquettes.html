@@ -1,0 +1,1572 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maquettes du carnet</title>
+<style>
+/* Jetons d'UIKit (src/kits/uikit/uk_theme.c : uk_jet_givre, uk_jet_noir, uk_jet_more), noms de uk_consts.h */
+:root, .th-givre {
+  --face:#F5F6F8; --surface:#FFFFFF; --sunken:#ECEEF2; --raised:#FFFFFF; --raised-low:#FFFFFF;
+  --line:#E2E5EA; --line-strong:#B8BFC9; --text1:#14171C; --text2:#4C5563; --text3:#5F6877;
+  --accent:#2563D8; --accent-light:#E4ECFB; --accent-dark:#1D4FB3; --accent-vivid:#2563D8;
+  --danger:#D93A3F; --success:#1E8A5A; --warning:#C4861C; --bar:#F7F8FA; --dock:#F5F6F8;
+  --title-active:#E9EDF2; --title-inactive:#F5F6F8; --menu:#FFFFFF; --accent-ink:#FFFFFF; --hover:#E9ECF1;
+  /* calculés dans l'app (ui_mix) */
+  --x-accent-text:var(--accent); --x-danger-text:#C0262D; --x-select:var(--accent-light);
+  --x-search:#FFE58A; --x-search-cur:#F7C948; --x-search-ink:#14171C;
+  --x-sh3:0 4px 14px rgba(0,0,0,.16), 0 1px 3px rgba(0,0,0,.10);
+  --x-sh4:0 6px 18px rgba(0,0,0,.19), 0 1px 3px rgba(0,0,0,.10);
+  --x-tip-bg:var(--text1); --x-tip-ink:var(--face);
+  --x-rule:#D5DCE7; --x-desk:#D6DEE9; --x-grid:#E3E8EF; --x-handle:#FFFFFF;
+  /* couleurs du document : valeur Givre (gardée dans le fichier) */
+  --d-page:#FFFFFF; --d-page-blue:#EEF4FC; --d-page-green:#EEF7EE; --d-page-yellow:#FFF9E0; --d-page-pink:#FCEEF4; --d-page-gray:#F3F4F6; --d-page-sand:#F8F3EA;
+  --d-s-blue:#2F6FD0; --d-s-teal:#0B7F7A; --d-s-green:#2E8B3E; --d-s-olive:#6E7F12; --d-s-yellow:#A87A00; --d-s-orange:#C85A12;
+  --d-s-red:#C8373D; --d-s-pink:#BF3A86; --d-s-violet:#7448D0; --d-s-lavender:#7E62B8; --d-s-brown:#8B5E3C; --d-s-gray:#6B7480;
+  --d-t-red:#C0262D; --d-t-orange:#B04E0A; --d-t-green:#1E7B34; --d-t-blue:#1F5FC8; --d-t-violet:#6B3FC4; --d-t-gray:#5F6877; --d-t-teal:#0B6E69;
+  --d-h-yellow:#FFF07A; --d-h-green:#C6F0C2; --d-h-blue:#CDE3FF; --d-h-pink:#FFD2E8; --d-h-orange:#FFE0B5;
+  --d-ink-black:#14171C; --d-ink-blue:#1F5FC8; --d-ink-red:#C0262D; --d-ink-green:#1E7B34; --d-ink-violet:#6B3FC4;
+  --d-tag-star:#B07A00; --d-tag-q:#7448D0; --d-tag-idea:#A87A00; --d-tag-contact:#1F5FC8; --d-tag-crit:#C8373D; --d-tag-check:#1E8A5A;
+  --d-link:#1F5FC8; --d-plink:#6B3FC4; --d-table-head:#EEF1F5; --d-table-line:#C9D0DA;
+  --d-file-pdf:#D93A3F; --d-file-dxf:#2F6FD0; --d-file-xlsx:#1E8A5A; --d-file-audio:#7448D0;
+}
+.th-noir {
+  --face:#15171B; --surface:#1B1E23; --sunken:#101216; --raised:#262A31; --raised-low:#262A31;
+  --line:#2A2E36; --line-strong:#525966; --text1:#ECEEF2; --text2:#B0B6C0; --text3:#8B929D;
+  --accent:#2F72DC; --accent-light:#1C2F4D; --accent-dark:#2560C0; --accent-vivid:#7DB4F2;
+  --danger:#D93A3F; --success:#46A758; --warning:#F1B33B; --bar:#15171B; --dock:#1B1E23;
+  --title-active:#1F2228; --title-inactive:#15171B; --menu:#262A31; --accent-ink:#FFFFFF; --hover:#23272E;
+  --x-accent-text:var(--accent-vivid); --x-danger-text:#F07174; --x-select:var(--accent-light);
+  --x-search:#6B5408; --x-search-cur:#F1B33B; --x-search-ink:#ECEEF2;
+  --x-sh3:0 4px 14px rgba(0,0,0,.42), 0 1px 3px rgba(0,0,0,.30);
+  --x-sh4:0 6px 18px rgba(0,0,0,.50), 0 1px 3px rgba(0,0,0,.30);
+  --x-rule:#2E3440; --x-tip-bg:var(--text1); --x-tip-ink:var(--face); --x-desk:#1A1E26; --x-grid:#262B34; --x-handle:#1B1E23;
+  --d-page:#1B1E23; --d-page-blue:#18212E; --d-page-green:#17241C; --d-page-yellow:#25221A; --d-page-pink:#271C23; --d-page-gray:#202328; --d-page-sand:#25211B;
+  --d-s-blue:#5E9BEF; --d-s-teal:#2FB5AC; --d-s-green:#5BBE69; --d-s-olive:#AFC04A; --d-s-yellow:#EBC04A; --d-s-orange:#F2964F;
+  --d-s-red:#F07272; --d-s-pink:#EE7DBF; --d-s-violet:#A88BF5; --d-s-lavender:#C2AAF0; --d-s-brown:#C9966E; --d-s-gray:#A2AAB6;
+  --d-t-red:#F27A7A; --d-t-orange:#F2A05C; --d-t-green:#6CCB7A; --d-t-blue:#7DB4F2; --d-t-violet:#B39AF7; --d-t-gray:#A6ADB8; --d-t-teal:#4CC9BE;
+  --d-h-yellow:#5E4E0B; --d-h-green:#1E4A2A; --d-h-blue:#1B3A60; --d-h-pink:#5A2142; --d-h-orange:#5C3512;
+  --d-ink-black:#ECEEF2; --d-ink-blue:#7DB4F2; --d-ink-red:#F27A7A; --d-ink-green:#6CCB7A; --d-ink-violet:#B39AF7;
+  --d-tag-star:#F1B33B; --d-tag-q:#A88BF5; --d-tag-idea:#F1C84B; --d-tag-contact:#7DB4F2; --d-tag-crit:#F07272; --d-tag-check:#46A758;
+  --d-link:#7DB4F2; --d-plink:#B39AF7; --d-table-head:#252931; --d-table-line:#3C424D;
+  --d-file-pdf:#E5534B; --d-file-dxf:#5E9BEF; --d-file-xlsx:#46A758; --d-file-audio:#A88BF5;
+}
+html,body{margin:0;padding:0}
+body{background:var(--face);color:var(--text1);font-family:"DejaVu Sans",Verdana,sans-serif;font-size:14px}
+#bar{position:sticky;top:0;z-index:50;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 16px;background:var(--bar);border-bottom:1px solid var(--line)}
+#bar h1{font-size:14px;margin:0 8px 0 0;font-weight:bold}
+#bar select,#bar button{font:inherit;font-size:13px;height:32px;border-radius:8px;border:1px solid var(--line-strong);background:var(--raised);color:var(--text1);padding:0 10px;cursor:pointer}
+#bar button.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+#bar .seg{display:inline-flex;gap:0}
+#bar .seg button{border-radius:0;margin-left:-1px}
+#bar .seg button:first-child{border-radius:8px 0 0 8px;margin-left:0}
+#bar .seg button:last-child{border-radius:0 8px 8px 0}
+#bar .sp{flex:1}
+#cap{padding:8px 16px 0;color:var(--text2);font-size:13px;max-width:1200px;line-height:19px}
+#wrap{padding:12px 16px 32px;overflow-x:auto}
+#holder{position:relative}
+.stage{position:relative;overflow:hidden;background:var(--face);color:var(--text1);transform-origin:0 0;font-family:"DejaVu Sans",Verdana,sans-serif;font-size:14px;line-height:normal;box-shadow:0 0 0 1px var(--line)}
+.a{position:absolute;box-sizing:border-box}
+.t{position:absolute;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-sizing:border-box}
+.flow{position:absolute;box-sizing:border-box;white-space:normal}
+svg.g{display:block}
+.capzone{position:absolute;z-index:40;pointer-events:none;background:repeating-linear-gradient(45deg,rgba(217,58,63,.30) 0 6px,rgba(217,58,63,.10) 6px 12px);outline:1px solid #D93A3F;display:none}
+.showcap .capzone{display:block}
+.capzone span{position:absolute;right:2px;bottom:-16px;font-size:11px;color:#fff;background:#D93A3F;padding:0 4px;border-radius:3px;white-space:nowrap}
+@media (max-width:700px){ #bar{padding:8px} #wrap{padding:8px} }
+</style>
+</head>
+<body class="th-givre">
+<div id="bar">
+  <h1>Carnet de notes · maquettes</h1>
+  <select id="sel" aria-label="Écran"></select>
+  <button id="state">État 1 / 1</button>
+  <button id="fit">Taille réelle</button>
+  <button id="capbtn">Zone FRAME_CAP_W</button>
+  <span class="sp"></span>
+  <span class="seg" id="theme"><button data-t="givre" class="on">Givre</button><button data-t="noir">Onyx Noir</button><button data-t="auto">Auto</button></span>
+</div>
+<div id="cap"></div>
+<div id="wrap"><div id="holder"></div></div>
+<script>
+// ---------- aides de dessin (pixels réels, positions absolues) ----------
+const V = c => (c && c[0] === '#') ? c : (c ? `var(--${c})` : 'transparent');
+function A(x, y, w, h, css = '', inner = '', cls = '', attr = '') {
+  return `<div class="a ${cls}" ${attr} style="left:${x}px;top:${y}px;${w != null ? `width:${w}px;` : ''}${h != null ? `height:${h}px;` : ''}${css}">${inner}</div>`;
+}
+// texte sur une ligne : boîte de hauteur h, centrée verticalement
+function T(x, y, s, o = {}) {
+  const size = o.size || 14, h = o.h || Math.round(size * 1.4), c = V(o.c || 'text1');
+  const w = o.w != null ? `width:${o.w}px;` : '';
+  const fw = o.b ? 'font-weight:bold;' : '';
+  const it = o.i ? 'font-style:italic;' : '';
+  const fam = o.mono ? "font-family:'DejaVu Sans Mono',monospace;" : (o.serif ? "font-family:'DejaVu Serif',Georgia,serif;" : '');
+  const al = o.al ? `text-align:${o.al};` : '';
+  const deco = o.u ? 'text-decoration:underline;' : (o.s ? 'text-decoration:line-through;' : '');
+  return `<div class="t ${o.cls || ''}" ${o.attr || ''} style="left:${x}px;top:${y}px;${w}height:${h}px;line-height:${h}px;font-size:${size}px;color:${c};${fw}${it}${fam}${al}${deco}${o.css || ''}">${s}</div>`;
+}
+const esc = s => s;
+// ---------- glyphes (grille de 24, trait 1,5, bouts ronds : style de glyph-gear) ----------
+const GL = {
+  sidebar: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M9.5 4.5v15"/>',
+  left: '<path d="M19 12H5M11 6l-6 6 6 6"/>', right: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  search: '<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/>',
+  down: '<path d="M7 10l5 5 5-5"/>', rightc: '<path d="M10 7l5 5-5 5"/>', up: '<path d="M7 14l5-5 5 5"/>', leftc: '<path d="M14 7l-5 5 5 5"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>',
+  undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/>', redo: '<path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 000 12h3"/>',
+  paste: '<rect x="5" y="4.5" width="14" height="16.5" rx="2"/><rect x="9" y="3" width="6" height="3.5" rx="1"/>',
+  cut: '<circle cx="7" cy="17" r="3"/><circle cx="17" cy="17" r="3"/><path d="M8.8 14.6L17 3M15.2 14.6L7 3"/>',
+  copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2"/>',
+  bullets: '<circle cx="5" cy="7" r="1.3" fill="currentColor"/><circle cx="5" cy="12" r="1.3" fill="currentColor"/><circle cx="5" cy="17" r="1.3" fill="currentColor"/><path d="M9.5 7H20M9.5 12H20M9.5 17H20"/>',
+  numbers: '<path d="M3.8 5.2L5.4 4v5.5"/><path d="M3.6 14.2c.2-.8.8-1.2 1.6-1.2.9 0 1.5.6 1.5 1.3 0 1.4-3.1 2.2-3.1 3.9h3.2"/><path d="M10 7h10M10 12h10M10 17h10"/>',
+  outdent: '<path d="M20 6H10M20 12h-7M20 18H10M7 9l-3 3 3 3"/>', indent: '<path d="M20 6H10M20 12h-7M20 18H10M4 9l3 3-3 3"/>',
+  alignl: '<path d="M4 6h16M4 10h10M4 14h16M4 18h10"/>',
+  tcolor: '<path d="M7 15L12 4l5 11M8.6 11.5h6.8"/>',
+  hilite: '<path d="M14.5 3.5l5 5-7.5 7.5H7.5v-4.5z"/><path d="M8.5 12.5l3 3"/>',
+  clearf: '<path d="M6 5h12M12 5l-3 14M15 14l5 5M20 14l-5 5"/>',
+  box: '<rect x="4.5" y="4.5" width="15" height="15" rx="3"/>',
+  boxc: '<rect x="4.5" y="4.5" width="15" height="15" rx="3"/><path d="M8.2 12.2l2.6 2.6 5-5.6"/>',
+  star: '<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z"/>',
+  starf: '<path fill="currentColor" d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z"/>',
+  question: '<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.6a2.4 2.4 0 014.8 0c0 1.7-2.4 1.9-2.4 3.9"/><circle cx="12" cy="16.8" r=".9" fill="currentColor"/>',
+  bulb: '<path d="M9.5 18h5M10.5 21h3M12 3a6 6 0 00-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0012 3z"/>',
+  person: '<circle cx="12" cy="8" r="4"/><path d="M4.5 20c1.4-3.8 4.2-5.8 7.5-5.8s6.1 2 7.5 5.8"/>',
+  house: '<path d="M4 11l8-7 8 7M6 9.5V20h12V9.5"/><path d="M10 20v-5h4v5"/>',
+  phone: '<path d="M6.5 3.5h3L11 8l-2 1.5a11 11 0 005.5 5.5L16 13l4.5 1.5v3a2 2 0 01-2 2A15.5 15.5 0 014.5 5.5a2 2 0 012-2z"/>',
+  flag: '<path d="M5.5 21V4M5.5 4H17l-2.2 4 2.2 4H5.5"/>',
+  crit: '<path d="M12 3.5l9 16H3z"/><path d="M12 10v4.5"/><circle cx="12" cy="17.3" r=".9" fill="currentColor"/>',
+  remember: '<path d="M7 3.5h10v17l-5-3.5-5 3.5z"/>',
+  defn: '<path d="M4 5h6a2 2 0 012 2v13a2 2 0 00-2-2H4zM20 5h-6a2 2 0 00-2 2v13a2 2 0 012-2h6z"/>',
+  link: '<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/>',
+  pagelink: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M9 14.5h6M9 11h3"/>',
+  notebook: '<rect x="5.5" y="3" width="14" height="18" rx="2"/><path d="M9.5 3v18M3 7.5h3.5M3 12h3.5M3 16.5h3.5"/>',
+  folder: '<path d="M3.5 7a2 2 0 012-2h4l2 2h7a2 2 0 012 2v8a2 2 0 01-2 2h-13a2 2 0 01-2-2z"/>',
+  page: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/>',
+  trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/>',
+  history: '<path d="M4.5 12a7.5 7.5 0 102.2-5.3"/><path d="M4.5 4v4h4M12 8v4l3 2"/>',
+  export: '<path d="M12 15V3.5M7.5 8L12 3.5 16.5 8"/><path d="M5 13v6a2 2 0 002 2h10a2 2 0 002-2v-6"/>',
+  print: '<path d="M7 9V3.5h10V9"/><rect x="3.5" y="9" width="17" height="8" rx="2"/><path d="M7 14h10v6.5H7z"/>',
+  more: '<circle cx="6" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="18" cy="12" r="1.4" fill="currentColor"/>',
+  close: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>', check: '<path d="M5 12.5l4.5 4.5L19 7"/>',
+  table: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 9.5h17M3.5 14.5h17M9.5 4.5v15M15 4.5v15"/>',
+  image: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M4 18l5-5 3 3 3-3 5 5"/>',
+  clip: '<path d="M19.5 11.5l-7.8 7.8a5 5 0 01-7-7l8.4-8.4a3.3 3.3 0 014.7 4.7l-8.2 8.2a1.7 1.7 0 01-2.4-2.4l7.4-7.4"/>',
+  printout: '<path d="M7 13V3.5h7l4 4V13"/><path d="M14 3.5v4h4"/><rect x="3.5" y="15" width="7.5" height="5.5" rx="1"/><rect x="13" y="15" width="7.5" height="5.5" rx="1"/>',
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0013 0M12 17.5V21"/>',
+  calendar: '<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  sigma: '<path d="M18 5H7l5 7-5 7h11"/>',
+  omega: '<path d="M4 20h5v-2.4A7 7 0 1115 17.6V20h5"/>',
+  templates: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>',
+  space: '<path d="M3 12h18M12 3.5v5M9.5 6l2.5 2.5L14.5 6M12 20.5v-5M9.5 18l2.5-2.5 2.5 2.5"/>',
+  pen: '<path d="M15 4l5 5L9 20H4v-5z"/><path d="M13 6l5 5"/>',
+  marker: '<path d="M8 15.5l8.5-9.5 3 3-9.5 8.5z"/><path d="M8 15.5L6 19h3.5l1-1.5M4 21h9"/>',
+  eraser: '<path d="M8 20.5h12M4.6 15.4l9-9a2 2 0 012.8 0l3.2 3.2a2 2 0 010 2.8L13 19.1a3 3 0 01-4.2 0z"/><path d="M9 11l5 5"/>',
+  lasso: '<ellipse cx="12" cy="10" rx="8" ry="5.5" stroke-dasharray="2.6 2.6"/><path d="M8.5 15.2c-1.1 1.9-.4 4 1.8 5.3"/>',
+  line: '<path d="M5 19L19 5"/>', arrow: '<path d="M5 19L19 5M10.5 5H19v8.5"/>',
+  rect: '<rect x="4" y="6" width="16" height="12" rx="1"/>', ellipse: '<ellipse cx="12" cy="12" rx="8.5" ry="6"/>',
+  ruler: '<path d="M3 16L16 3l5 5L8 21z"/><path d="M7 12l2 2M10 9l2 2M13 6l2 2"/>',
+  inkshape: '<path d="M3.5 18.5c2.5-.5 3.5-8 8-8"/><rect x="13.5" y="5" width="7" height="7" rx="1"/><path d="M13 17h7.5"/>',
+  type: '<path d="M5 7V4.5h14V7M12 4.5v15M9 19.5h6"/>',
+  finger: '<path d="M9 11V5a1.5 1.5 0 013 0v5"/><path d="M12 10V8.5a1.5 1.5 0 013 0V11"/><path d="M15 10.5a1.5 1.5 0 013 0V15a6 6 0 01-6 6h-1a5 5 0 01-4-2l-2.8-3.6a1.5 1.5 0 012.3-1.9L9 15"/>',
+  play: '<path d="M8 5l11 7-11 7z"/>', stop: '<rect x="6" y="6" width="12" height="12" rx="1.5"/>',
+  rec: '<circle cx="12" cy="12" r="6" fill="currentColor"/>',
+  sort: '<path d="M7 4v16M4 7l3-3 3 3M17 20V4M14 17l3 3 3-3"/>',
+  filter: '<path d="M4 5h16l-6 7v6l-4 2v-8z"/>',
+  refresh: '<path d="M19.5 12a7.5 7.5 0 11-2.2-5.3M19.5 4v4h-4"/>',
+  move: '<path d="M12 3v18M3 12h18M9.5 5.5L12 3l2.5 2.5M9.5 18.5L12 21l2.5-2.5M5.5 9.5L3 12l2.5 2.5M18.5 9.5L21 12l-2.5 2.5"/>',
+  merge: '<path d="M6 4v5a5 5 0 005 5h7.5M15 10.5l3.5 3.5-3.5 3.5M6 20v-3"/>',
+  sound: '<path d="M4 9h3l5-4v14l-5-4H4z"/><path d="M16 9a4 4 0 010 6"/>',
+  network: '<rect x="9" y="3.5" width="6" height="5" rx="1"/><rect x="3" y="15.5" width="6" height="5" rx="1"/><rect x="15" y="15.5" width="6" height="5" rx="1"/><path d="M12 8.5v3.5M6 15.5V12h12v3.5"/>',
+  bubble: '<path d="M4 6a2 2 0 012-2h12a2 2 0 012 2v9a2 2 0 01-2 2h-7l-4 3v-3H6a2 2 0 01-2-2z"/><circle cx="9.5" cy="10.5" r=".9" fill="currentColor"/><circle cx="14.5" cy="10.5" r=".9" fill="currentColor"/>',
+  wifi: '<path d="M2.5 9a14 14 0 0119 0M5.5 12.5a9.5 9.5 0 0113 0M8.5 16a5 5 0 017 0"/><circle cx="12" cy="19.2" r="1.1" fill="currentColor"/>',
+  battery: '<rect x="3" y="7" width="16" height="10" rx="2"/><path d="M21 10.5v3"/><rect x="5" y="9" width="10" height="6" rx="1" fill="currentColor" stroke="none"/>',
+  wmin: '<path d="M6 12h12"/>', wmax: '<rect x="6.5" y="6.5" width="11" height="11" rx="1.5"/>', wclose: '<path d="M7 7l10 10M17 7L7 17"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  speaker: '<path d="M4 9h3l5-4v14l-5-4H4z"/><path d="M16 9a4 4 0 010 6M18.5 6.5a7.5 7.5 0 010 11"/>',
+  pin: '<path d="M9 3.5h6l-1 6 3 3H7l3-3zM12 12.5V21"/>',
+  open: '<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1h5"/>',
+  lock: '<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 018 0v3"/>',
+  palette: '<path d="M12 3.5a8.5 8.5 0 000 17c1.3 0 1.8-1 1.3-2-.6-1.2.2-2.5 1.6-2.5H17a3.5 3.5 0 003.5-3.5c0-5-3.8-9-8.5-9z"/><circle cx="8" cy="11" r="1" fill="currentColor"/><circle cx="11" cy="7.5" r="1" fill="currentColor"/><circle cx="15.5" cy="8.5" r="1" fill="currentColor"/>',
+  zoom: '<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5M8 10.5h5M10.5 8v5"/>',
+  full: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
+  width: '<path d="M3 12h18M6 9l-3 3 3 3M18 9l3 3-3 3M3 5v14M21 5v14"/>',
+  lines: '<path d="M4 6h16M4 10h16M4 14h16M4 18h16"/>',
+  grid: '<rect x="4" y="4" width="16" height="16" rx="1"/><path d="M4 9.3h16M4 14.6h16M9.3 4v16M14.6 4v16"/>',
+  window: '<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 9h17"/>',
+  note: '<path d="M5 4h14v11l-5 5H5z"/><path d="M14 20v-5h5"/>',
+  send: '<path d="M4 12l16-7-6 16-3-6.5z"/><path d="M11 14.5L20 5"/>',
+  info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5"/><circle cx="12" cy="7.8" r=".9" fill="currentColor"/>',
+  warn: '<path d="M12 3.5l9 16H3z"/><path d="M12 10v4.5"/><circle cx="12" cy="17.3" r=".9" fill="currentColor"/>',
+  usb: '<path d="M12 3v15M9 6l3-3 3 3M7 11v2l5 3M17 9v3l-5 3"/><circle cx="12" cy="19.5" r="1.8"/>',
+  home: '<path d="M4 11l8-7 8 7M6 9.5V20h12V9.5"/>',
+  users: '<circle cx="9" cy="8.5" r="3.5"/><path d="M2.5 19.5c1-3.3 3.5-5 6.5-5s5.5 1.7 6.5 5"/><path d="M15.5 5.2a3.5 3.5 0 010 6.6M17.5 14.8c2 .6 3.4 2.2 4 4.7"/>',
+  import: '<path d="M12 3.5V15M7.5 10.5L12 15l4.5-4.5"/><path d="M5 13v6a2 2 0 002 2h10a2 2 0 002-2v-6"/>',
+  grip: '<circle cx="8" cy="12" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="16" cy="12" r="1.2" fill="currentColor"/>',
+  hresize: '<path d="M9 7l-4 5 4 5M15 7l4 5-4 5"/>',
+  bold: '', ital: '', und: '', strike: ''
+};
+function G(name, size = 20, c = 'text2', extra = '') {
+  return `<svg class="g" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${size <= 16 ? 1.7 : 1.5}" stroke-linecap="round" stroke-linejoin="round" style="color:${V(c)}" ${extra}>${GL[name] || ''}</svg>`;
+}
+function GA(x, y, name, size = 20, c = 'text2') { return A(x, y, size, size, '', G(name, size, c)); }
+
+// ---------- contrôles (Givre calme : 32 px, rayons 6/8/10/12) ----------
+// bouton d'outil fantôme 32 x 32 (glyphe 20) ; o.on : choisi ; o.menu : petit triangle ; o.bar : pastille de couleur
+function TB(x, y, g, o = {}) {
+  const h = o.h || 32, gs = o.gs || 20, w = (o.w || h) + (o.menu ? 14 : 0);
+  let bg = o.on ? 'var(--accent-light)' : (o.hover ? 'var(--hover)' : 'transparent');
+  const c = o.dis ? 'text3' : (o.on ? 'x-accent-text' : (o.c || 'text2'));
+  let inner = '';
+  if (o.txt) inner += T(0, 0, o.txt, { w: o.w || h, h, al: 'center', size: o.ts || 15, c, b: o.tb, i: o.ti, u: o.tu, s: o.ts2, css: o.tcss || '', serif: o.serif });
+  else inner += A(((o.w || h) - gs) / 2, (h - gs) / 2 - (o.bar ? 2 : 0), gs, gs, '', G(g, gs, c));
+  if (o.bar) inner += A(((o.w || h) - 16) / 2, h - 8, 16, 4, `background:${V(o.bar)};border-radius:1px`);
+  if (o.menu) inner += A((o.w || h) - 3, (h - 12) / 2, 12, 12, '', G('down', 12, 'text3'));
+  return A(x, y, w, h, `background:${bg};border-radius:8px;`, inner, 'hit');
+}
+function SEP(x, y, h = 20) { return A(x, y, 1, h, 'background:var(--line)'); }
+// bouton : o.primary (accent plein), o.ghost, o.g (glyphe à gauche), o.danger
+function BTN(x, y, w, label, o = {}) {
+  const h = o.h || 32;
+  let css = `border-radius:8px;`;
+  let c = 'text1';
+  if (o.primary) { css += 'background:var(--accent);'; c = 'accent-ink'; }
+  else if (o.ghost) { css += o.hover ? 'background:var(--hover);' : ''; c = o.c || 'text1'; }
+  else if (o.dis) { css += 'background:var(--sunken);'; c = 'text3'; }
+  else { css += 'background:var(--raised);border:1px solid var(--line-strong);'; }
+  if (o.focus) css += 'box-shadow:0 0 0 2px var(--accent-light),0 0 0 3px var(--accent);';
+  const b = o.primary || o.b;
+  let inner = '';
+  if (o.g) {
+    const tw = o.tw || 0;
+    inner += A(o.gx != null ? o.gx : 10, (h - 16) / 2, 16, 16, '', G(o.g, 16, o.gc || c));
+    inner += T(o.gx != null ? o.gx + 24 : 34, 0, label, { h, size: o.size || 14, c, b, w: w - (o.gx != null ? o.gx + 30 : 40) });
+  } else inner += T(0, 0, label, { w, h, al: 'center', size: o.size || 14, c, b });
+  return A(x, y, w, h, css, inner, 'hit');
+}
+function FIELD(x, y, w, text, o = {}) {
+  const h = o.h || 32;
+  let css = `background:var(--surface);border:1px solid ${o.focus ? 'var(--accent)' : 'var(--line-strong)'};border-radius:8px;`;
+  if (o.focus) css += 'box-shadow:0 0 0 2px var(--accent-light);';
+  let inner = '', tx = 10;
+  if (o.g) { inner += A(9, (h - 16) / 2 - 1, 16, 16, '', G(o.g, 16, 'text3')); tx = 32; }
+  const tc = o.ph ? 'text3' : 'text1';
+  inner += T(tx, 0, text, { h: h - 2, size: o.size || 14, c: tc, w: w - tx - (o.rw || 10) });
+  if (o.caret) inner += A(o.caret, (h - 20) / 2 - 1, 1, 18, 'background:var(--text1)');
+  if (o.right) inner += o.right;
+  return A(x, y, w, h, css, inner, 'hit');
+}
+function DD(x, y, w, text, o = {}) {
+  const h = o.h || 32;
+  let inner = T(10, 0, text, { h: h - 2, w: w - 34, size: o.size || 14, c: o.c || 'text1' });
+  inner += A(w - 26, (h - 16) / 2 - 1, 16, 16, '', G('down', 16, 'text2'));
+  return A(x, y, w, h, `background:var(--raised);border:1px solid var(--line-strong);border-radius:8px;`, inner, 'hit');
+}
+function CHK(x, y, on, label = '', o = {}) {
+  let s = A(x, y + 1, 16, 16, `border-radius:4px;${on ? 'background:var(--accent);' : 'background:var(--surface);border:1.5px solid var(--line-strong);'}`, on ? A(0, 0, 16, 16, '', G('check', 16, 'accent-ink')) : '', 'hit');
+  if (label) s += T(x + 24, y - 2, label, { size: o.size || 14, h: 22, c: o.c || 'text1', w: o.w });
+  return s;
+}
+function RADIO(x, y, on, label, o = {}) {
+  let s = A(x, y + 1, 16, 16, `border-radius:8px;${on ? 'border:5px solid var(--accent);background:var(--surface)' : 'background:var(--surface);border:1.5px solid var(--line-strong);'}`, '', 'hit');
+  s += T(x + 24, y - 2, label, { size: o.size || 14, h: 22, c: 'text1', w: o.w, b: o.b });
+  return s;
+}
+// menu : rangées de 28 px (uk_mt_tab, grande échelle), fond MENU, rayon 10, ombre niveau 3
+// item : {t, k (raccourci), g (glyphe), gc, sw (pastille), hov, dis, danger, sub, chk, sep, head}
+function MENU(x, y, w, items, o = {}) {
+  let yy = 4, inner = '';
+  const hasG = items.some(i => i.g || i.sw || i.chk !== undefined);
+  const tx = hasG ? 36 : 14;
+  for (const it of items) {
+    if (it.sep) { inner += A(8, yy + 4, w - 16, 1, 'background:var(--line)'); yy += 9; continue; }
+    if (it.head) { inner += T(14, yy, it.head, { size: 12, h: 26, c: 'text3', b: true }); yy += 26; continue; }
+    const rh = it.h || 28;
+    const hov = it.hov;
+    const c = it.dis ? 'text3' : (hov ? 'accent-ink' : (it.danger ? 'x-danger-text' : 'text1'));
+    let row = '';
+    if (it.g) row += A(12, (rh - 16) / 2, 16, 16, '', G(it.g, 16, hov ? 'accent-ink' : (it.gc || 'text2')));
+    if (it.sw) row += A(13, (rh - 14) / 2, 14, 14, `background:${V(it.sw)};border-radius:4px`);
+    if (it.chk) row += A(12, (rh - 16) / 2, 16, 16, '', G('check', 16, hov ? 'accent-ink' : 'text1'));
+    const kw = it.k ? 150 : 0;
+    row += T(tx, 0, it.t, { h: rh, size: 14, c, w: w - tx - 14 - (it.k ? Math.min(kw, 9 * it.k.length + 16) : 0) - (it.sub ? 20 : 0), b: it.b });
+    if (it.k) row += T(w - 14 - 160, 0, it.k, { h: rh, size: 13, c: hov ? 'accent-ink' : 'text3', w: 160, al: 'right' });
+    if (it.sub) row += A(w - 26, (rh - 16) / 2, 16, 16, '', G('rightc', 16, hov ? 'accent-ink' : 'text3'));
+    if (it.note) row += T(tx, rh - 4, it.note, { size: 12, h: 16, c: hov ? 'accent-ink' : 'text3', w: w - tx - 12 });
+    inner += A(4, yy, w - 8, rh + (it.note ? 14 : 0), hov ? 'background:var(--accent);border-radius:6px;' : '', row);
+    yy += rh + (it.note ? 14 : 0);
+  }
+  yy += 4;
+  return A(x, y, w, yy, `background:var(--menu);border:1px solid var(--line);border-radius:10px;box-shadow:var(--x-sh3);z-index:${o.z || 20};`, inner, 'menu');
+}
+function MENU_H(items) { let h = 8; for (const it of items) h += it.sep ? 9 : it.head ? 26 : (it.h || 28) + (it.note ? 14 : 0); return h; }
+// infobulle (règle Givre calme : fond TEXT1, texte FACE)
+function TIP(x, y, s, o = {}) {
+  const w = o.w || (s.replace(/<[^>]+>/g, '').length * 7.6 + 20);
+  let inner = T(10, 0, s, { h: 26, size: 13, c: 'x-tip-ink', w: w - 20 });
+  if (o.k) inner += T(w - 10 - 90, 0, o.k, { h: 26, size: 13, c: 'x-tip-ink', w: 90, al: 'right', css: 'opacity:.75' });
+  return A(x, y, w, 26, 'background:var(--x-tip-bg);border-radius:6px;z-index:30;', inner);
+}
+// carte / dialogue
+function DIALOG(x, y, w, h, title, body, buttons, o = {}) {
+  let inner = T(20, 16, title, { size: 16, h: 24, b: true, w: w - 40 });
+  inner += body;
+  if (buttons) inner += A(0, h - 64, w, 1, 'background:var(--line)') + buttons;
+  return A(x, y, w, h, `background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:var(--x-sh4);z-index:25;`, inner, 'dialog');
+}
+function chip(x, y, color, s = 10) { return A(x, y, s, s, `background:${V(color)};border-radius:3px`); }
+function swatch(x, y, color, s = 24, sel = false) {
+  return A(x, y, s, s, `background:${V(color)};border-radius:6px;${sel ? 'box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--accent);' : 'box-shadow:inset 0 0 0 1px rgba(0,0,0,.08)'}`, sel ? A((s - 16) / 2, (s - 16) / 2, 16, 16, '', G('check', 16, '#FFFFFF')) : '', 'hit');
+}
+// ---------- mesure du texte (DejaVu Sans, comme ui_text_width) ----------
+const _cv = document.createElement('canvas').getContext('2d');
+function MW(s, size = 14, b = false) { _cv.font = `${b ? 'bold ' : ''}${size}px "DejaVu Sans", Verdana, sans-serif`; return Math.ceil(_cv.measureText(s.replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ')).width); }
+
+document.head.insertAdjacentHTML('beforeend', `<style>
+.doc{font-size:15px;line-height:22px;color:var(--text1)}
+.doc p{margin:0}
+.doc .h1{font-size:21px;line-height:30px;font-weight:bold;color:var(--d-t-blue);margin:0 0 2px}
+.doc .h2{font-size:17px;line-height:26px;font-weight:bold;color:var(--d-t-blue);margin:0 0 2px}
+.doc .h3{font-size:15px;line-height:22px;font-weight:bold;color:var(--d-t-blue)}
+.doc .li{display:flex;position:relative}
+.doc .li .m{flex:0 0 22px;color:var(--text1)}
+.doc .li .x{flex:1;min-width:0}
+.doc .tag{position:absolute;left:-26px;top:2px;width:18px;height:18px}
+.doc .done{color:var(--text3);text-decoration:line-through}
+.doc .q{border-left:3px solid var(--line-strong);padding-left:12px;color:var(--text2);font-style:italic}
+.doc code,.doc .code{font-family:"DejaVu Sans Mono",monospace;font-size:14px}
+.doc .hl-y{background:var(--d-h-yellow)} .doc .hl-g{background:var(--d-h-green)} .doc .hl-b{background:var(--d-h-blue)} .doc .hl-p{background:var(--d-h-pink)}
+.doc .sr{background:var(--x-search);color:var(--x-search-ink);border-radius:2px} .doc .sr.cur{background:var(--x-search-cur);color:#14171C;box-shadow:0 0 0 1px var(--warning)}
+.doc a{color:var(--d-link);text-decoration:underline}
+.doc a.pl{color:var(--d-plink);text-decoration:none;border-bottom:1px solid var(--d-plink)}
+.doc .sel{background:var(--x-select)}
+.doc .red{color:var(--d-t-red)} .doc .blue{color:var(--d-t-blue)} .doc .green{color:var(--d-t-green)} .doc .meta{color:var(--text3);font-size:13px}
+.nc{position:absolute;box-sizing:border-box;padding:4px 12px 8px 30px;border:1px solid transparent;border-radius:2px}
+.nc.edit{border-color:var(--line-strong)}
+.nc.hov{border-color:var(--line)}
+.nc .bar{position:absolute;left:-1px;right:-1px;top:-11px;height:10px;background:var(--sunken);border:1px solid var(--line-strong);border-bottom:none;border-radius:3px 3px 0 0}
+.nc .rz{position:absolute;right:-5px;top:50%;width:8px;height:22px;margin-top:-11px;background:var(--x-handle);border:1px solid var(--line-strong);border-radius:3px}
+.dtable{border-collapse:collapse;font-size:14px;line-height:20px}
+.dtable td,.dtable th{border:1px solid var(--d-table-line);padding:5px 10px;text-align:left;vertical-align:top}
+.dtable th{background:var(--d-table-head);font-weight:bold}
+.dtable td.r,.dtable th.r{text-align:right}
+.dtable tr.shade td{background:var(--d-h-green)}
+</style>`);
+
+// ---------- les données du carnet (contenu crédible, en français) ----------
+const NB = [
+  { name: 'Atelier Ferrand', color: 'd-s-blue', open: true, items: [
+    { group: 'Chantiers 2026', open: true, items: [
+      { sec: 'Maison Lemaire', color: 'd-s-orange' },
+      { sec: 'Bureaux Quai Perrache', color: 'd-s-teal' },
+      { sec: 'Gîte des Vignes', color: 'd-s-green' } ] },
+    { sec: "Réunions d'équipe", color: 'd-s-blue' },
+    { sec: 'Fournisseurs', color: 'd-s-violet' },
+    { sec: 'Administratif', color: 'd-s-gray' },
+    { sec: 'Notes rapides', color: 'd-s-yellow' },
+    { trash: true } ] },
+  { name: 'Personnel', color: 'd-s-green', open: true, items: [
+    { sec: 'Maison', color: 'd-s-brown' }, { sec: 'Voyage à Porto', color: 'd-s-pink' },
+    { sec: 'Recettes', color: 'd-s-red' }, { sec: 'Lectures', color: 'd-s-lavender' } ] },
+  { name: 'Vélo Lyon (association)', color: 'd-s-red', open: false, items: [] },
+];
+const PAGES = [
+  { t: 'Fiche du chantier', d: '02/09' },
+  { t: 'Planning des lots', d: '14/11' },
+  { t: 'Réunions de chantier', d: '26/10' },
+  { t: 'Réunion de chantier n° 10', d: '09/11', sub: 1 },
+  { t: 'Réunion de chantier n° 11', d: '16/11', sub: 1 },
+  { t: 'Réunion de chantier n° 12', d: '30/11', sub: 1, id: 'r12' },
+  { t: "Salle d'eau : choix et devis", d: '27/11', id: 'sdb' },
+  { t: 'Devis et commandes', d: '20/11' },
+  { t: 'Plomberie : Sanchez', d: '24/11', sub: 1, id: 'plomb' },
+  { t: 'Électricité : ELEC 69', d: '25/11', sub: 1 },
+  { t: 'Photos du 23 novembre', d: '23/11' },
+  { t: 'Plan du séjour : repérage', d: '28/11', id: 'plan' },
+  { t: 'Réserves et levées', d: '29/11' },
+  { t: 'Contacts du chantier', d: '05/09' },
+];
+
+// ---------- la barre de menus d'Elegant (menubar.c : 30 px à la grande échelle, texte 14) ----------
+const APP = 'Folio';
+const MENUS = ['Fichier', 'Édition', 'Affichage', 'Insertion', 'Format', 'Indicateurs', 'Dessin', 'Page', 'Fenêtre', 'Aide'];
+function MENUBAR(W, o = {}) {
+  const h = o.poche ? 36 : 30;
+  let s = '', x = 12;
+  s += A(x, (h - 12) / 2, 12, 12, 'background:var(--accent);transform:rotate(45deg) scale(.78);border-radius:2px');
+  x += 20;
+  if (!o.poche) { s += T(x, 0, 'Korin OS', { h, size: 14 }); x += MW('Korin OS', 14) + 18; }
+  const titles = [o.app || APP].concat(o.menus || (o.poche ? ['Fichier', 'Édition', 'Insertion', 'Page', 'Aide'] : MENUS));
+  const pos = {};
+  titles.forEach((t, i) => {
+    const w = MW(t, 14, i === 0) + 20;
+    const open = o.open === t;
+    if (open) s += A(x, (h - 24) / 2, w, 24, 'background:var(--accent);border-radius:6px');
+    s += T(x + 10, 0, t, { h, size: 14, b: i === 0, c: open ? 'accent-ink' : 'text1' });
+    pos[t] = x; x += w;
+  });
+  // zone d'état
+  let rx = W - 12;
+  const clock = o.poche ? '10:42' : 'lun. 30 nov.  10:42';
+  const cw = MW(clock, 14) + 2; rx -= cw; s += T(rx, 0, clock, { h, size: 14, w: cw });
+  if (o.poche) {
+    rx -= 30; s += GA(rx, (h - 18) / 2, 'battery', 18, 'text2');
+    rx -= 28; s += GA(rx, (h - 18) / 2, 'wifi', 18, 'text2');
+    rx -= 40; s += A(rx, (h - 24) / 2, 28, 24, 'border:1.5px solid var(--text2);border-radius:6px', T(0, 0, '3', { w: 25, h: 21, al: 'center', size: 13, b: true }));
+  } else {
+    rx -= 30; s += GA(rx, (h - 18) / 2, 'network', 18, 'text2');
+    rx -= 28; s += GA(rx, (h - 18) / 2, 'sound', 18, 'text2');
+    rx -= 28; s += GA(rx, (h - 18) / 2, 'bubble', 18, 'text2');
+  }
+  return { html: A(0, 0, W, h, 'background:var(--bar);border-bottom:1px solid var(--line);z-index:15', s), pos, h };
+}
+// les trois boutons du cadre, dessinés par Elegant (FRAME_CAP_W = 3 x 28 + 18, marge 5)
+function CAPS(W, o = {}) {
+  let s = '';
+  const y = 5, bw = 28;
+  const list = o.poche ? [['wclose', W - 5 - bw], ['wmin', W - 5 - 2 * bw]] : [['wclose', W - 5 - bw], ['wmax', W - 5 - 2 * bw], ['wmin', W - 5 - 3 * bw]];
+  for (const [g, x] of list) s += A(x, y, bw, 26, '', A(6, 5, 16, 16, '', G(g, 16, 'text2')));
+  s += `<div class="capzone" style="left:${W - 107}px;top:0;width:107px;height:31px"><span>FRAME_CAP_W 102 + 5</span></div>`;
+  return s;
+}
+
+// ---------- le ruban léger : onglets (40 px) + outils (44 px) ----------
+const TABS = ['Accueil', 'Insertion', 'Dessin', 'Historique', 'Affichage'];
+function RIBBON(W, tab, o = {}) {
+  let s = A(0, 0, W, 84, 'background:var(--face)');
+  s += TB(8, 4, 'sidebar', { on: o.navHidden });
+  s += TB(44, 4, 'left');
+  s += TB(76, 4, 'right', { dis: true });
+  if (o.search) s += o.search;
+  else s += FIELD(116, 4, 420, 'Rechercher (Ctrl+E)', { g: 'search', ph: true, rw: 150, right: T(268, 0, 'Tous les carnets', { size: 12, c: 'text3', h: 30, w: 120, al: 'right' }) + A(392, 7, 16, 16, '', G('down', 16, 'text3')) });
+  let x = 568;
+  for (const t of TABS.concat(o.ctx ? [o.ctx] : [])) {
+    if (t === o.ctx) { const w = MW(t, 14, t === tab) + 28; s += A(x, 4, w, 32, 'background:color-mix(in srgb, var(--d-file-xlsx) 14%, var(--face));border-radius:8px 8px 0 0'); }
+    const w = MW(t, 14, t === tab) + 28;
+    const on = t === tab;
+    s += T(x, 4, t, { w, h: 32, al: 'center', size: 14, b: on, c: on ? 'text1' : 'text2', cls: 'hit' });
+    if (on) s += A(x + 10, 37, w - 20, 3, 'background:var(--accent);border-radius:2px');
+    x += w + 2;
+  }
+  // l'état d'enregistrement : à gauche des 112 px libres
+  const st = o.saveText || 'Enregistré';
+  if (!o.noSave) {
+  const sw = MW(st, 13);
+  s += A(1790 - sw - 22, 12, 16, 16, '', G(o.saveG || 'check', 16, o.saveC || 'text3'));
+  s += T(1790 - sw, 9, st, { size: 13, c: 'text3', h: 22, w: sw + 2 });
+  }
+  s += A(0, 40, W, 1, 'background:var(--line)');
+  s += o.disabled ? A(0, 0, W, 84, 'opacity:.4', RTOOLS(tab, o)) : RTOOLS(tab, o);
+  s += A(0, 83, W, 1, 'background:var(--line)');
+  return s;
+}
+function tagChip(x, y, g, label, gc, o = {}) {
+  const w = MW(label, 13) + 42;
+  let inner = A(8, 8, 16, 16, '', G(g, 16, gc)) + T(30, 0, label, { h: 32, size: 13, c: 'text1' });
+  return { h: A(x, y, w, 32, `border-radius:8px;${o.on ? 'background:var(--accent-light)' : (o.hov ? 'background:var(--hover)' : '')}`, inner, 'hit'), w };
+}
+function RTOOLS(tab, o = {}) {
+  let s = '', x = 8; const y = 46;
+  const tb = (g, oo = {}) => { s += TB(x, y, g, oo); x += (oo.w || 32) + (oo.menu ? 14 : 0) + 2; };
+  const sep = () => { x += 6; s += SEP(x, y + 6); x += 9; };
+  const lab = (g, t, oo = {}) => { const w = MW(t, 13) + 40; s += A(x, y, w, 32, `border-radius:8px;${oo.on ? 'background:var(--accent-light)' : ''}`, A(8, 8, 16, 16, '', G(g, 16, oo.on ? 'x-accent-text' : (oo.gc || 'text2'))) + T(30, 0, t, { h: 32, size: 13, c: oo.dis ? 'text3' : (oo.on ? 'x-accent-text' : 'text1') }), 'hit'); x += w + 2; };
+  if (tab === 'Accueil') {
+    tb('undo'); tb('redo'); sep();
+    tb('paste', { menu: true }); tb('cut'); tb('copy'); sep();
+    s += DD(x, y, 136, o.style || 'Normal'); x += 142;
+    s += DD(x, y, 156, 'DejaVu Sans'); x += 162;
+    s += DD(x, y, 64, o.size || '15'); x += 70; sep();
+    tb('', { txt: 'B', tb: true, on: o.bold }); tb('', { txt: 'I', ti: true, serif: true, on: o.ital }); tb('', { txt: 'U', tu: true }); tb('', { txt: 'S', ts2: true });
+    tb('tcolor', { bar: 'd-t-red', menu: true }); tb('hilite', { bar: 'd-h-yellow', menu: true }); tb('clearf'); sep();
+    tb('bullets', { on: o.bullets }); tb('numbers'); tb('outdent'); tb('indent'); tb('alignl', { menu: true }); sep();
+    for (const [g, t, c] of [['boxc', 'À faire', 'd-tag-check'], ['starf', 'Important', 'd-tag-star'], ['question', 'Question', 'd-tag-q']]) {
+      const r = tagChip(x, y, g, t, c); s += r.h; x += r.w + 2;
+    }
+    tb('down', { w: 24, on: o.tagMenu, gs: 16 });
+    x += 4; sep();
+    lab('flag', 'Résumé des indicateurs', { on: o.tagSum });
+    sep(); tb('link'); tb('lock', { on: o.lock });
+  } else if (tab === 'Insertion') {
+    lab('table', 'Tableau'); lab('image', 'Image'); lab('clip', 'Fichier joint'); lab('printout', 'Impression de fichier', { on: o.printout }); lab('grid', 'Morceau de document', { on: o.piece }); sep();
+    lab('link', 'Lien'); lab('pagelink', 'Lien vers une page'); sep();
+    lab('mic', 'Audio'); lab('calendar', 'Date'); lab('clock', 'Heure'); sep();
+    lab('space', "Insérer de l'espace"); lab('templates', 'Modèles de page', { on: o.templ }); sep();
+    lab('omega', 'Symbole'); lab('sigma', 'Équation', { dis: true, gc: 'text3' });
+  } else if (tab === 'Dessin') {
+    tb('type', { on: o.tool === 'type' }); tb('lasso', { on: o.tool === 'lasso' }); tb('eraser', { menu: true, on: o.tool === 'eraser' }); sep();
+    const pens = [['pen', 'd-ink-black', 1.6], ['pen', 'd-ink-blue', 1.6], ['pen', 'd-ink-red', 2.4], ['pen', 'd-ink-green', 1.6], ['marker', 'd-h-yellow', 6], ['marker', 'd-h-green', 6], ['marker', 'd-h-pink', 6]];
+    pens.forEach(([g, c], i) => {
+      const on = o.pen === i;
+      s += A(x, y, 32, 32, `border-radius:8px;${on ? 'background:var(--accent-light);box-shadow:inset 0 0 0 1.5px var(--accent)' : ''}`, A(6, 4, 20, 20, '', G(g, 20, 'text2')) + A(7, 25, 18, 4, `background:${V(c)};border-radius:2px;${g === 'marker' ? 'box-shadow:inset 0 0 0 1px rgba(0,0,0,.15)' : ''}`), 'hit');
+      x += 34;
+    });
+    tb('plus', { gs: 16 }); tb('palette', { menu: true, on: o.palette }); sep();
+    tb('line', { on: o.tool === 'line' }); tb('arrow', { on: o.tool === 'arrow' }); tb('rect'); tb('ellipse'); sep();
+    lab('ruler', 'Règle', { on: o.ruler }); lab('inkshape', 'Encre en forme', { on: o.inkshape }); sep();
+    lab('finger', 'Dessiner au doigt'); lab('space', "Insérer de l'espace");
+  } else if (tab === 'Tableau calculé') {
+    tb('undo'); tb('redo'); sep();
+    s += FIELD(x, y, 420, '<span style="color:var(--text3)">D7</span>&nbsp;&nbsp;&nbsp;=SOMME(D2:D6)', { mono: true }); x += 426; sep();
+    tb('', { txt: 'Σ', ts: 17 }); tb('', { txt: '€', ts: 15 }); tb('', { txt: ',00', ts: 12, w: 40 }); tb('sort'); tb('plus', { gs: 16 }); tb('minus', { gs: 16 }); sep();
+    lab('image', 'Graphique'); lab('refresh', 'Recalculer'); sep();
+    lab('open', 'Ouvrir dans Sheet'); lab('link', 'Incorporé', {});
+  } else if (tab === 'Historique') {
+    lab('history', 'Versions de la page', { on: o.versions }); lab('trash', 'Corbeille du carnet', { on: o.trash }); sep();
+    lab('clock', 'Pages récentes'); lab('person', 'Modifié par…', { dis: true, gc: 'text3' });
+  } else if (tab === 'Affichage') {
+    lab('sidebar', 'Volet des carnets', { on: true }); lab('full', 'Pleine page'); sep();
+    tb('minus', { gs: 16 }); s += T(x, y, '100 %', { w: 56, h: 32, al: 'center', size: 13 }); x += 58; tb('plus', { gs: 16 }); lab('width', 'Largeur de page'); sep();
+    lab('palette', 'Couleur de page'); lab('lines', 'Lignes de règle'); lab('window', 'Nouvelle fenêtre');
+  }
+  return s;
+}
+
+// ---------- volet des carnets (256 px, SUNKEN) ----------
+function NAV1(x0, y0, h, o = {}) {
+  const W = 256;
+  let s = A(x0, y0, W, h, 'background:var(--sunken);border-right:1px solid var(--line)');
+  s += T(x0 + 16, y0 + 8, 'Carnets', { size: 12, b: true, c: 'text2', h: 24 });
+  s += TB(x0 + W - 40, y0 + 4, 'plus', { gs: 16 });
+  let y = y0 + 40;
+  const selSec = o.sec || 'Maison Lemaire';
+  const row = (ind, inner, sel, hov, oo = {}) => {
+    const bg = sel ? (o.focusNav ? 'background:var(--accent);' : 'background:var(--accent-light);') : (hov ? 'background:var(--hover);' : '');
+    s += A(x0 + 6, y, W - 12, 30, bg + 'border-radius:6px;' + (oo.drop ? 'box-shadow:inset 0 0 0 2px var(--accent);' : ''), inner, 'hit'); y += 30;
+  };
+  for (const nb of NB) {
+    let inner = A(4, 7, 16, 16, '', G(nb.open ? 'down' : 'rightc', 16, 'text3')) + A(22, 6, 18, 18, '', G('notebook', 18, nb.color)) + T(46, 0, nb.name, { h: 30, b: true, size: 14, w: 190 });
+    row(0, inner, false, false);
+    if (!nb.open) continue;
+    const walk = (items, ind) => {
+      for (const it of items) {
+        if (it.trash) { row(ind, A(ind + 22, 7, 16, 16, '', G('trash', 16, 'text3')) + T(ind + 46, 0, 'Corbeille', { h: 30, c: 'text2', size: 14 }) + (o.trashCount ? T(ind + 150, 0, o.trashCount, { h: 30, c: o.sec === 'Corbeille' ? 'text2' : 'text3', size: 12, w: 60, al: 'right' }) : ''), o.sec === 'Corbeille', false); continue; }
+        if (it.group) {
+          row(ind, A(ind + 4, 7, 16, 16, '', G(it.open ? 'down' : 'rightc', 16, 'text3')) + A(ind + 22, 7, 16, 16, '', G('folder', 16, 'text2')) + T(ind + 46, 0, it.group, { h: 30, size: 14, w: 180 - ind }), false, false);
+          if (it.open) walk(it.items, ind + 18);
+          continue;
+        }
+        const sel = it.sec === selSec;
+        const c = sel && o.focusNav ? 'accent-ink' : 'text1';
+        row(ind, chip(ind + 25, 10, it.color, 10) + T(ind + 46, 0, it.sec, { h: 30, size: 14, c, b: sel, w: 196 - ind - 4 }), sel, o.hovSec === it.sec, { drop: o.dropSec === it.sec });
+      }
+    };
+    walk(nb.items, 0);
+    y += 6;
+  }
+  // pied : nouvelle section
+  s += A(x0, y0 + h - 48, W, 1, 'background:var(--line)');
+  s += BTN(x0 + 8, y0 + h - 40, 100, 'Section', { ghost: true, g: 'plus', gc: 'text2' });
+  s += BTN(x0 + 110, y0 + h - 40, 140, 'Notes rapides', { ghost: true, g: 'note', gc: 'text2', size: 13 });
+  return s;
+}
+// ---------- liste des pages (320 px, FACE) ----------
+function NAV2(x0, y0, h, o = {}) {
+  const W = 320;
+  const secColor = o.secColor || 'd-s-orange';
+  let s = A(x0, y0, W, h, 'background:var(--face);border-right:1px solid var(--line)');
+  // en-tête teinté par la couleur de la section (donnée du document) : ui_mix(FACE, couleur, 28)
+  s += A(x0, y0, W - 1, 52, `background:color-mix(in srgb, ${V(secColor)} 11%, var(--face));border-bottom:1px solid var(--line)`);
+  s += A(x0, y0, 4, 52, `background:${V(secColor)}`);
+  s += T(x0 + 18, y0 + 6, o.secName || 'Maison Lemaire', { size: 16, b: true, h: 24, w: 230 });
+  s += T(x0 + 18, y0 + 28, o.secInfo || '14 pages · modifiée à 10:41', { size: 12, c: 'text2', h: 18, w: 230 });
+  s += TB(x0 + W - 44, y0 + 10, 'sort', { gs: 16 });
+  s += BTN(x0 + 8, y0 + 60, W - 16, 'Ajouter une page', { ghost: true, g: 'plus', gc: 'x-accent-text', c: 'x-accent-text' });
+  let y = y0 + 98;
+  const list = o.pages || PAGES;
+  const selId = o.sel || 'r12';
+  for (const p of list) {
+    const sel = p.id && p.id === selId;
+    const ind = p.sub ? 22 : 0;
+    const bg = sel ? (o.focusList ? 'background:var(--accent);' : 'background:var(--accent-light);') : (p.id && o.hov === p.id ? 'background:var(--hover);' : '');
+    const c = sel && o.focusList ? 'accent-ink' : 'text1';
+    const c2 = sel && o.focusList ? 'accent-ink' : (sel ? 'text2' : 'text3');
+    let inner = T(12 + ind, 0, p.t, { h: 30, size: 14, c: p.ghost ? 'text3' : c, b: sel, w: W - 16 - 12 - ind - 52 });
+    inner += T(W - 16 - 56, 0, p.d, { h: 30, size: 12, c: c2, w: 46, al: 'right' });
+    if (p.dim) inner = A(0, 0, W - 16, 30, 'opacity:.5;border:1px dashed var(--line-strong);border-radius:6px', inner);
+    s += A(x0 + 8, y, W - 16, 30, bg + 'border-radius:6px;' + (p.dropline ? '' : ''), inner, 'hit');
+    if (p.lineAfter) s += A(x0 + 8 + (p.lineAfter === 'sub' ? 22 : 0), y + 29, W - 16 - (p.lineAfter === 'sub' ? 22 : 0), 2, 'background:var(--accent);border-radius:1px') + A(x0 + 4 + (p.lineAfter === 'sub' ? 22 : 0), y + 26, 8, 8, 'border:2px solid var(--accent);border-radius:4px;background:var(--face)');
+    y += 30;
+  }
+  return s;
+}
+function STATUS(W, y, o = {}) {
+  let s = A(0, y, W, 24, 'background:var(--face);border-top:1px solid var(--line)');
+  s += A(12, y + 5, 14, 14, '', G('check', 14, 'text3'));
+  s += T(32, y, o.left || 'Enregistré à 10:42', { size: 12, c: 'text2', h: 24 });
+  s += T(200, y, o.path !== undefined ? o.path : 'Atelier Ferrand › Chantiers 2026 › Maison Lemaire › Réunion de chantier n° 12', { size: 12, c: 'text3', h: 24, w: 900 });
+  const r = o.right !== undefined ? o.right : '4 tâches non cochées sur cette page';
+  const rw = MW(r, 12) + 4;
+  s += T(W - 172 - rw, y, r, { size: 12, c: 'text2', h: 24, w: rw });
+  s += T(W - 150, y, '−', { size: 14, c: 'text2', h: 24, w: 20, al: 'center' });
+  s += T(W - 128, y, o.zoom || '100 %', { size: 12, c: 'text2', h: 24, w: 56, al: 'center' });
+  s += T(W - 70, y, '+', { size: 14, c: 'text2', h: 24, w: 20, al: 'center' });
+  return s;
+}
+// la vue de la page : ui_view, fond = couleur de la page (donnée du document)
+function PAGEVIEW(x, y, w, h, inner, o = {}) {
+  const bg = o.bg || 'd-page';
+  let rules = '';
+  if (o.rules === 'lines') rules = `background-image:repeating-linear-gradient(to bottom, transparent 0 21px, var(--x-rule) 21px 22px);background-position:0 ${o.ruleY || 129}px;`;
+  if (o.rules === 'grid') rules = `background-image:repeating-linear-gradient(to bottom, transparent 0 23px, var(--x-grid) 23px 24px),repeating-linear-gradient(to right, transparent 0 23px, var(--x-grid) 23px 24px);`;
+  let s = A(x, y, w, h, `background-color:${V(bg)};${rules}overflow:hidden`, inner, 'pageview');
+  // barre de défilement fine
+  s += A(x + w - 12, y + 4, 8, h - 8, '', A(0, o.thumbY || 0, 8, o.thumbH || 380, 'background:var(--line-strong);border-radius:4px;opacity:.8'));
+  return s;
+}
+function PTITLE(x, y, title, date, time, o = {}) {
+  let s = T(x, y, title, { size: 26, h: 38, w: o.w || 700, c: 'text1' });
+  s += A(x, y + 42, o.lw || 640, 1, 'background:var(--line-strong)');
+  s += T(x, y + 50, date, { size: 13, c: 'text2', h: 20 });
+  s += T(x + MW(date, 13) + 24, y + 50, time, { size: 13, c: 'text2', h: 20 });
+  return s;
+}
+// conteneur de notes : o.edit (cadre + barre de saisie + poignée de largeur), o.hov
+function NC(x, y, w, html, o = {}) {
+  const cls = 'nc doc' + (o.edit ? ' edit' : '') + (o.hov ? ' hov' : '');
+  const bar = (o.edit || o.hov) ? `<div class="bar">${A((w - 24) / 2, -6, 24, 20, '', G('grip', 20, 'text3'))}</div>` : '';
+  const rz = o.edit ? '<div class="rz"></div>' : '';
+  return `<div class="${cls}" style="left:${x}px;top:${y}px;width:${w}px;${o.css || ''}">${bar}${rz}${html}</div>`;
+}
+const tagI = (g, c) => `<span class="tag">${G(g, 18, c)}</span>`;
+function LI(mark, html, tag) { return `<div class="li">${tag || ''}<span class="m">${mark}</span><span class="x">${html}</span></div>`; }
+function TODO(done, html, extraTag) {
+  return `<div class="li" style="padding-left:0">${extraTag || ''}<span class="m" style="flex:0 0 26px;padding-top:2px">${G(done ? 'boxc' : 'box', 18, done ? 'd-tag-check' : 'text2')}</span><span class="x ${done ? 'done' : ''}">${html}</span></div>`;
+}
+// ---------- les pages (contenu du document) ----------
+function COL(x, y, w, blocks, gap = 22) {
+  // une colonne de conteneurs posés l'un sous l'autre (dans l'app : positions libres, gardées dans la page)
+  return `<div class="a" style="left:${x}px;top:${y}px;width:${w}px;display:flex;flex-direction:column;gap:${gap}px">${blocks.join('')}</div>`;
+}
+function NCR(w, html, o = {}) { return NC(0, 0, w, html, Object.assign({}, o, { css: 'position:relative;left:auto;top:auto;' + (o.css || '') })); }
+const sr = (s, cur) => `<span class="sr${cur ? ' cur' : ''}">${s}</span>`;
+
+function AUDIO(o = {}) {
+  return `<div style="display:flex;align-items:center;gap:12px;width:330px;height:52px;box-sizing:border-box;padding:0 10px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);margin:6px 0 4px">
+   <div style="width:34px;height:34px;border-radius:6px;background:var(--d-file-audio);display:flex;align-items:center;justify-content:center">${G('speaker', 20, '#FFFFFF')}</div>
+   <div style="flex:1;min-width:0;line-height:18px"><div style="font-size:14px;white-space:nowrap">Réunion du 30/11, 09:14</div><div style="font-size:12px;color:var(--text3)">38 min 12 s · audio.opus</div></div>
+   <div style="width:32px;height:32px;border-radius:16px;background:var(--hover);display:flex;align-items:center;justify-content:center">${G('play', 16, 'text1')}</div></div>`;
+}
+// page « Réunion de chantier n° 12 » ; o.edit : n° du conteneur en édition, o.k : terme cherché
+function PAGE_R12(o = {}) {
+  const K = (s, i) => o.k === 'Karim' ? sr(s, o.kcur === i) : s;
+  let s = PTITLE(56, 28, 'Réunion de chantier n° 12', 'lundi 30 novembre 2026', '09:12');
+  const c1 = `<p><b>Présents :</b> M. et Mme Lemaire (maîtres d'ouvrage), Julien Ferrand (architecte), ${K('Karim', 1)} Sanchez (plomberie), Élodie Marchal (ELEC 69).</p><p><b>Excusé :</b> Bruno Petit (menuiserie).</p>`;
+  const c2 = `<div class="h2">Avancement</div>` + LI('•', 'Doublage du séjour terminé ; bandes et enduit la semaine 49.') + LI('•', "Salle d'eau : receveur posé, essai d'étanchéité réussi le 27/11.") + LI('•', 'Électricité : 80 % des saignées faites ; le tableau arrive le 4 décembre.') + LI('•', "Menuiseries : la porte d'entrée n'a toujours pas de date de pose.");
+  const c3 = `<div class="h2">Décisions</div>` + LI('1.', `Carrelage de la salle d'eau : grès cérame 60 × 60 « Sable » (réf. 4471), voir <a class="pl">Salle d'eau : choix et devis</a>.`) + LI('2.', 'Le radiateur de la chambre 2 passe sous la fenêtre (une sortie de plus).') + LI('3.', 'Réception des travaux : vendredi 18 décembre à 14 h.');
+  let a2 = `Commander les 14 m² de carrelage <span class="meta">(${K('Karim', 2)}, avant le 4/12)</span>`;
+  if (o.selCommand) a2 = `<span class="sel">Commander les 14 m² de carrelage</span> <span class="meta">(Karim, avant le 4/12)</span>`;
+  let a3 = `Devis pour la sortie de radiateur supplémentaire <span class="meta">(${K('Karim', 3)})</span>`;
+  if (o.caret) a3 = `Devis pour la sortie de radiateur <span class="sel">supplémentaire</span><span style="display:inline-block;width:1px;height:18px;background:var(--text1);vertical-align:-3px;margin-left:1px"></span> <span class="meta">(Karim)</span>`;
+  const c4 = `<div class="h2">Actions</div>` +
+    TODO(true, 'Envoyer le compte rendu aux participants <span class="meta">(Julien, lundi)</span>') +
+    TODO(false, a2, o.noStar ? '' : tagI('starf', 'd-tag-star')) +
+    TODO(false, a3) +
+    TODO(false, `Valider l'emplacement des prises du bureau avec Mme Lemaire <span class="meta">(Élodie)</span>`, tagI('question', 'd-tag-q')) +
+    (o.v1 ? '' : TODO(false, `Relancer Bruno Petit pour la date de pose de la porte <span class="meta">(Julien)</span>`, tagI('starf', 'd-tag-star')));
+  const blocksL = [NCR(700, c1, { edit: o.edit === 1 }), NCR(700, c2, { edit: o.edit === 2 }), NCR(700, c3, { edit: o.edit === 3, hov: o.hov === 3 }), NCR(700, c4, { edit: o.edit === 4 })];
+  if (o.v1) blocksL.splice(2, 1);
+  s += COL(56, 140, 700, blocksL);
+  const r1 = `<div class="h3">Enregistrement</div>${AUDIO()}`;
+  const r2 = `<p style="position:relative">${tagI('remember', 'd-tag-star')}<span class="hl-y">Prochaine réunion : lundi 7 décembre, 9 h, sur place.</span></p>`;
+  const r3 = `<p>Plans à jour (version 3) :</p><p><a>https://atelier-ferrand.fr/chantiers/lemaire</a></p>`;
+  if (!o.noRight) s += COL(820, 140, 430, [NCR(430, r1), NCR(430, r2), NCR(430, r3)]);
+  return s;
+}
+
+// capture collée : le plan de la salle d'eau (une image : ses couleurs restent les siennes dans les deux thèmes)
+function PLAN_SVG(w, h) {
+  return `<svg width="${w}" height="${h}" viewBox="0 0 600 380" style="display:block;background:#FFFFFF">
+  <g fill="none" stroke="#1B1F24" stroke-width="6"><path d="M60 50H540V330H60Z"/></g>
+  <g fill="none" stroke="#1B1F24" stroke-width="2">
+   <path d="M60 330V250" stroke="#FFFFFF" stroke-width="8"/><path d="M60 250A80 80 0 0 1 140 330" stroke-dasharray="4 4"/><path d="M60 250L140 330"/>
+   <rect x="380" y="56" width="154" height="122" fill="#E8EEF6"/><path d="M380 56L534 178M534 56L380 178" stroke="#9AA7B8" stroke-width="1"/>
+   <rect x="250" y="56" width="70" height="46" rx="20"/><circle cx="285" cy="79" r="6"/>
+   <rect x="430" y="270" width="60" height="56" rx="6"/><rect x="438" y="300" width="44" height="22" rx="10"/>
+   <path d="M200 50H300" stroke="#FFFFFF" stroke-width="8"/><path d="M200 46H300M200 54H300"/>
+  </g>
+  <g font-family="DejaVu Sans" font-size="13" fill="#1B1F24">
+   <text x="410" y="122">Douche</text><text x="404" y="140">90 × 120</text><text x="262" y="122">Lavabo</text><text x="446" y="262">WC</text>
+   <text x="232" y="36">Fenêtre 100</text><text x="270" y="200" font-size="15" font-weight="bold">Salle d'eau  6,7 m²</text>
+  </g>
+  <g stroke="#C0262D" stroke-width="1.5" fill="#C0262D" font-family="DejaVu Sans" font-size="13">
+   <path d="M60 356H540M60 350V362M540 350V362"/><text x="282" y="374" stroke="none">2,40 m</text>
+   <path d="M572 50V330M566 50H578M566 330H578"/><text x="576" y="196" stroke="none" transform="rotate(90 576 196)">1,85 m</text>
+  </g></svg>`;
+}
+function FILEICON(x, y, name, size, kind, color, o = {}) {
+  const sel = o.sel ? 'background:var(--accent-light);' : '';
+  return A(x, y, 132, 112, sel + 'border-radius:8px', `
+   <div class="a" style="left:42px;top:6px;width:44px;height:54px">
+     <svg width="44" height="54" viewBox="0 0 44 54"><path d="M4 2h26l12 12v36a2 2 0 01-2 2H4a2 2 0 01-2-2V4a2 2 0 012-2z" fill="var(--surface)" stroke="var(--line-strong)" stroke-width="1.5"/><path d="M30 2v12h12" fill="none" stroke="var(--line-strong)" stroke-width="1.5"/></svg>
+     <div class="a" style="left:-4px;top:30px;width:34px;height:16px;border-radius:3px;background:${V(color)};color:#FFFFFF;font-size:10px;font-weight:bold;line-height:16px;text-align:center">${kind}</div></div>
+   <div class="flow" style="left:4px;top:66px;width:124px;text-align:center;font-size:12px;line-height:15px;color:var(--text1);word-break:break-all">${name}</div>
+   <div class="t" style="left:4px;top:${o.two ? 96 : 81}px;width:124px;text-align:center;font-size:12px;line-height:15px;color:var(--text3)">${size}</div>`, 'hit');
+}
+function PAGE_SDB(o = {}) {
+  let s = PTITLE(56, 28, "Salle d'eau : choix et devis", 'vendredi 27 novembre 2026', '16:05');
+  const k = o.k;
+  let kn = 0; const C = t => k ? t.replace(/carrelage/g, m => sr(m, kn++ === 0)) : t;
+  s += NC(56, 136, 660, `<p>${C('Plan coté pour la pose du carrelage, envoyé par Karim (capture collée le 27/11).')}</p>`);
+  // l'image collée, choisie : cadre accent, 8 poignées
+  const ix = 86, iy = 176, iw = 600, ih = 380;
+  s += A(ix, iy, iw, ih, '', PLAN_SVG(iw, ih));
+  if (o.imgSel) {
+    s += A(ix - 1, iy - 1, iw + 2, ih + 2, 'border:1.5px solid var(--accent);pointer-events:none');
+    for (const [hx, hy] of [[0, 0], [.5, 0], [1, 0], [0, .5], [1, .5], [0, 1], [.5, 1], [1, 1]]) s += A(ix + hx * iw - 5, iy + hy * ih - 5, 10, 10, 'background:var(--x-handle);border:1.5px solid var(--accent);border-radius:2px');
+    s += TIP(ix + iw - 170, iy + ih + 12, '600 × 380 px · 100 %', { w: 170 });
+  }
+  const table = `<div class="h3" style="margin-bottom:6px">${C('Comparatif carrelage')}</div><table class="dtable"><tr><th>Référence</th><th>Format</th><th class="r">Prix / m²</th><th>Délai</th><th>Remarque</th></tr>
+   <tr class="shade"><td>Sable 4471</td><td>60 × 60</td><td class="r">38,90 €</td><td>5 jours</td><td>retenu le 30/11</td></tr>
+   <tr><td>Ardoise 2210</td><td>30 × 60</td><td class="r">44,50 €</td><td>12 jours</td><td>plus de joints</td></tr>
+   <tr><td>Béton ciré 1190</td><td>60 × 120</td><td class="r">52,00 €</td><td>3 semaines</td><td>trop lourd au mur</td></tr></table>`;
+  s += NC(56, 596, 660, table, { edit: o.tableEdit });
+  // colonne de droite : fichiers joints et liens
+  let r = `<div class="h3">Documents</div>`;
+  s += NC(790, 136, 470, r + '<div style="height:120px"></div>');
+  s += FILEICON(812, 168, 'Devis_Sanchez_2026-118.pdf', '284 Ko', 'PDF', 'd-file-pdf', { two: true, sel: o.fileSel });
+  s += FILEICON(952, 168, 'Fiche_receveur_90x120.pdf', '1,2 Mo', 'PDF', 'd-file-pdf', { two: true });
+  s += FILEICON(1092, 168, 'Plan_SDB_v3.dxf', '96 Ko', 'DXF', 'd-file-dxf');
+  const links = `<div class="h3">Liens</div><p>Fiche produit : <a ${o.linkHov ? 'style="background:var(--hover)"' : ''}>https://www.carrelages-rhone.fr/gres/sable-4471</a></p><p>Décision prise en <a class="pl">Réunion de chantier n° 12</a>.</p>`;
+  s += NC(790, 330, 470, links);
+  if (o.linkHov) s += TIP(930, 446, 'Clic : ouvrir dans Jet · Ctrl+K : modifier le lien', { w: 370 });
+  if (o.extra) s += o.extra;
+  return s;
+}
+// une page de PDF « imprimée » sur la page : une image blanche de texte
+function PDFPAGE(x, y, w, h, n) {
+  let lines = '';
+  const rows = n === 1 ? [[40, 30, 120, 9, 1], [40, 52, 170, 6], [40, 62, 150, 6], [w - 170, 30, 130, 6], [w - 170, 40, 110, 6], [40, 96, 90, 8, 1]] : [[40, 30, 140, 8, 1]];
+  let html = '';
+  for (const [lx, ly, lw, lh, b] of rows) html += `<rect x="${lx}" y="${ly}" width="${lw}" height="${lh}" fill="${b ? '#1B1F24' : '#8A93A0'}"/>`;
+  let ty = n === 1 ? 118 : 54;
+  for (let i = 0; i < (n === 1 ? 9 : 12); i++) {
+    html += `<rect x="40" y="${ty}" width="${w - 170}" height="6" fill="#B8BFC9"/><rect x="${w - 110}" y="${ty}" width="70" height="6" fill="#B8BFC9"/>`;
+    ty += 18;
+  }
+  if (n === 1) html += `<rect x="40" y="${ty + 6}" width="${w - 80}" height="1" fill="#1B1F24"/><rect x="${w - 150}" y="${ty + 16}" width="110" height="9" fill="#1B1F24"/>`;
+  return A(x, y, w, h, 'box-shadow:0 0 0 1px var(--line-strong)', `<svg width="${w}" height="${h}" style="display:block;background:#FFFFFF">${html}<text x="${w - 60}" y="${h - 14}" font-family="DejaVu Sans" font-size="10" fill="#5F6877">${n} / 2</text></svg>`);
+}
+
+// page « Plan du séjour : repérage » (dessin)
+function PAGE_PLAN(o = {}) {
+  let s = PTITLE(56, 28, 'Plan du séjour : repérage', 'samedi 28 novembre 2026', '11:30');
+  const txt = `<div class="h2">Prises et éclairage à ajouter</div>` + LI('•', 'Deux prises doubles sous la fenêtre (bureau de Mme Lemaire).') + LI('•', 'Une prise RJ45 derrière le canapé.') + LI('•', 'Va-et-vient : entrée et couloir.') + LI('•', 'Spots encastrés : 6, sur deux circuits.');
+  // l'encre du surligneur passe sous le texte
+  const ink = `<svg class="a" style="left:0;top:0" width="1344" height="900" viewBox="0 0 1344 900" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M92 156 C200 152 330 158 470 154" stroke="var(--d-h-yellow)" stroke-width="20"/>
+    ${o.lasso ? '' : ''}
+  </svg>`;
+  s += ink;
+  s += NC(56, 140, 620, txt);
+  // croquis à main levée (encre noire / bleue / rouge)
+  const wob = 'M720 170 L1180 166 L1186 560 L724 566 Z';
+  const ink2 = `<svg class="a" style="left:0;top:0" width="1344" height="900" viewBox="0 0 1344 900" fill="none" stroke-linecap="round" stroke-linejoin="round">
+   <path d="M720 171 C860 167 1040 165 1182 167 M1183 167 C1186 300 1184 430 1187 562 M1186 563 C1030 566 860 565 724 566 M723 566 C722 430 721 300 720 170" stroke="var(--d-ink-black)" stroke-width="2.4"/>
+   <path d="M900 166 L1010 166" stroke="var(--d-page)" stroke-width="6"/><path d="M900 160 L1010 160 M900 172 L1010 172" stroke="var(--d-ink-black)" stroke-width="2"/>
+   <path d="M724 470 C770 472 806 506 812 560" stroke="var(--d-ink-black)" stroke-width="1.6" stroke-dasharray="5 5"/><path d="M724 470 L812 562" stroke="var(--d-ink-black)" stroke-width="1.6"/>
+   <path d="M1060 400 C1100 380 1150 390 1160 420 C1170 452 1120 470 1080 460 C1040 450 1030 418 1060 400" stroke="var(--d-ink-black)" stroke-width="2"/>
+   <text x="1078" y="428" font-family="DejaVu Sans" font-size="13" fill="var(--text2)" stroke="none">canapé</text>
+   <g stroke="var(--d-ink-blue)" stroke-width="2.6"><circle cx="930" cy="190" r="10"/><circle cx="980" cy="190" r="10"/><path d="M925 185l10 10M935 185l-10 10M975 185l10 10M985 185l-10 10"/></g>
+   <g stroke="var(--d-ink-blue)" stroke-width="2.6"><path d="M1150 470 l14 14 M1164 470 l-14 14"/></g>
+   ${o.converted ? '<ellipse cx="930" cy="340" rx="106" ry="60" stroke="var(--d-ink-red)" stroke-width="2.6"/>' : '<path d="M826 332 C828 290 900 274 960 278 C1030 282 1048 320 1036 358 C1022 398 950 406 890 400 C836 394 820 370 830 328" stroke="var(--d-ink-red)" stroke-width="2.6"/>'}
+   <path d="M610 245 C680 240 760 220 905 196" stroke="var(--d-ink-blue)" stroke-width="2.2"/><path d="M890 190 L906 196 L893 207" stroke="var(--d-ink-blue)" stroke-width="2.2"/>
+   <g stroke="var(--d-ink-green)" stroke-width="2.4"><path d="M780 250 l8 10 l16 -22"/><path d="M780 300 l8 10 l16 -22"/></g>
+   <g fill="var(--d-ink-black)" stroke="none"><circle cx="820" cy="260" r="3"/><circle cx="1100" cy="260" r="3"/><circle cx="820" cy="320" r="3"/><circle cx="1100" cy="320" r="3"/><circle cx="960" cy="290" r="3"/><circle cx="960" cy="230" r="3"/></g>
+   ${o.lasso ? '<path d="M1030 372 C1040 340 1110 352 1176 364 C1206 400 1200 470 1176 498 C1120 512 1060 500 1030 470 C1014 440 1016 400 1030 372" stroke="var(--accent)" stroke-width="1.5" stroke-dasharray="6 4"/>' : ''}
+  </svg>`;
+  s += ink2;
+  s += NC(724, 590, 470, `<p class="meta" style="font-size:13px">Croquis fait sur place ; cotes à reprendre sur le plan v3.</p>`);
+  if (o.converted) {
+    s += A(700, 414, 300, 34, 'background:var(--x-tip-bg);border-radius:8px;z-index:12', A(10, 9, 16, 16, '', G('inkshape', 16, 'x-tip-ink')) + T(34, 0, 'Converti en ellipse', { h: 34, size: 13, c: 'x-tip-ink' }) + T(186, 0, 'Annuler', { h: 34, size: 13, c: 'x-tip-ink', b: true, w: 100, al: 'right', css: 'text-decoration:underline' }));
+  }
+  if (o.lasso) {
+    // cadre de la sélection d'encre + mini-barre
+    const bx = 1030, by = 376, bw = 162, bh = 120;
+    s += A(bx, by, bw, bh, 'border:1px solid var(--accent);z-index:11');
+    for (const [hx, hy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) s += A(bx + hx * bw - 5, by + hy * bh - 5, 10, 10, 'background:var(--x-handle);border:1.5px solid var(--accent);border-radius:2px;z-index:11');
+    let mb = '', mx = 6;
+    for (const g of ['cut', 'copy', 'trash', 'palette', 'inkshape']) { mb += A(mx, 4, 32, 32, g === 'inkshape' ? 'background:var(--hover);border-radius:8px' : '', A(6, 6, 20, 20, '', G(g, 20, 'text2'))); mx += 34; }
+    s += A(bx - 10, by - 52, mx + 6, 40, 'background:var(--menu);border:1px solid var(--line);border-radius:10px;box-shadow:var(--x-sh3);z-index:12', mb);
+    s += TIP(bx + 60, by - 84, 'Convertir en forme', { w: 170 });
+  }
+  if (o.ruler) {
+    // la règle : un objet d'interface, posé en biais sur la page
+    let ticks = '';
+    for (let i = 0; i <= 64; i++) { const x = 10 + i * 8; ticks += `<path d="M${x} 0V${i % 10 === 0 ? 16 : (i % 5 === 0 ? 11 : 7)}" stroke="var(--text2)" stroke-width="1"/>`; if (i % 10 === 0) ticks += `<text x="${x + 3}" y="28" font-family="DejaVu Sans" font-size="11" fill="var(--text2)">${i / 10}</text>`; }
+    s += A(150, 620, 540, 56, 'background:color-mix(in srgb, var(--surface) 88%, transparent);border:1px solid var(--line-strong);border-radius:6px;transform:rotate(-12deg);transform-origin:0 0;z-index:9;box-shadow:var(--x-sh3)', `<svg width="540" height="56" style="display:block">${ticks}</svg>` + T(300, 30, '−12°', { size: 13, c: 'text2', h: 20 }));
+  }
+  return s;
+}
+// ---------- la fenêtre agrandie (1920 x 1050 sous la barre de 30 px) ----------
+const SW = 1920, SH = 1080, WY = 30, WW = 1920, WH = 1050, BODY = 84, BH = 942, PX0 = 576;
+function DESK(o) {
+  const mb = MENUBAR(SW, { open: o.menuOpen });
+  let w = RIBBON(WW, o.tab || 'Accueil', o.rib || {});
+  if (o.layoutA) w += o.body;
+  else {
+    if (!o.noNav1) w += NAV1(0, BODY, BH, o.nav1 || {});
+    if (!o.noNav2) w += (o.nav2html || NAV2(256, BODY, BH, o.nav2 || {}));
+    const px = o.px != null ? o.px : PX0;
+    const pw = (o.pw || WW - px);
+    w += PAGEVIEW(px, BODY, pw, BH, o.page || '', o.pv || {});
+  }
+  w += STATUS(WW, WY + BH + BODY - 30, o.status || {});
+  if (o.over) w += o.over;
+  w += CAPS(WW);
+  let s = mb.html + A(0, WY, WW, WH, 'background:var(--face);overflow:hidden', w);
+  if (o.menu) s += o.menu(mb.pos);
+  if (o.stageOver) s += o.stageOver;
+  return s;
+}
+// décalages utiles : un point de la page -> fenêtre
+const PG = (x, y) => [PX0 + x, BODY + y];
+
+// =====================================================================================
+const SCREENS = [];
+function S(id, name, size, states, render, cap) { SCREENS.push({ id, name, size, states, render, cap }); }
+
+// a. fenêtre principale
+S('a', 'a. Fenêtre principale', [SW, SH], ['B : navigation à gauche (recommandée)', 'A : onglets de sections en haut'], st => {
+  if (st === 0) return DESK({ page: PAGE_R12({ hov: 3 }), pv: { thumbY: 0, thumbH: 520 } });
+  // disposition A : onglets de sections en haut, pages à droite (OneNote 2016)
+  let b = '';
+  const y0 = BODY;
+  b += A(0, y0, WW, 40, 'background:var(--sunken);border-bottom:1px solid var(--line)');
+  b += DD(8, y0 + 4, 220, 'Atelier Ferrand', {});
+  b += A(16 + 2, y0 + 12, 1, 1, '');
+  let x = 240;
+  const tabs = [['↑ Atelier Ferrand', 'd-s-gray', 0, 1], ['Maison Lemaire', 'd-s-orange', 1], ['Bureaux Quai Perrache', 'd-s-teal'], ['Gîte des Vignes', 'd-s-green']];
+  for (const [t, c, sel, back] of tabs) {
+    const w = MW(t, 13, !!sel) + 30;
+    const bg = sel ? 'var(--d-page)' : `color-mix(in srgb, ${V(c)} 20%, var(--face))`;
+    b += A(x, y0 + 6, w, 35, `background:${bg};border:1px solid var(--line);border-bottom:${sel ? 'none' : '1px solid var(--line)'};border-radius:8px 8px 0 0`, A(0, 0, w, 4, `background:${V(c)};border-radius:8px 8px 0 0`) + T(0, 3, back ? 'Atelier Ferrand' : t, { w, h: 30, al: 'center', size: 13, b: !!sel, c: back ? 'text2' : 'text1' }) + (back ? A(8, 12, 12, 12, '', G('up', 12, 'text2')) : ''), 'hit');
+    x += w + 4;
+  }
+  b += TB(x + 2, y0 + 7, 'plus', { gs: 16 });
+  b += T(x + 40, y0 + 8, 'Fournisseurs · Administratif · Notes rapides · 3 autres ▾', { size: 13, c: 'text3', h: 26 });
+  const pw = WW - 300;
+  b += PAGEVIEW(0, y0 + 40, pw, BH - 40, PAGE_R12({}), {});
+  // pages à droite
+  const lx = pw;
+  b += A(lx, y0 + 40, 300, BH - 40, `background:color-mix(in srgb, var(--d-s-orange) 8%, var(--face));border-left:1px solid var(--line)`);
+  b += BTN(lx + 8, y0 + 48, 284, 'Ajouter une page', { ghost: true, g: 'plus', gc: 'x-accent-text', c: 'x-accent-text' });
+  let yy = y0 + 88;
+  for (const p of PAGES) {
+    const sel = p.id === 'r12', ind = p.sub ? 22 : 0;
+    b += A(lx + 8, yy, 284, 30, (sel ? 'background:var(--accent-light);' : '') + 'border-radius:6px', T(12 + ind, 0, p.t, { h: 30, size: 14, b: sel, w: 260 - ind }), 'hit');
+    yy += 30;
+  }
+  return DESK({ layoutA: true, body: b });
+}, ['<b>B</b> (recommandée) : carnets et sections dans un volet de 256 px (SUNKEN), pages dans une colonne de 320 px (FACE), la page à droite (1344 × 942). Un seul arbre pour plusieurs carnets ouverts, des noms entiers, la place pour 30 sections. Le pointeur survole le conteneur « Décisions » : son cadre et sa barre de saisie apparaissent.',
+  '<b>A</b> : la disposition de OneNote 2016. Onglets de sections en haut (teinte de la section), pages à droite. Familière, mais les onglets débordent dès 6 ou 7 sections, les groupes de sections se lisent mal (onglet « ↑ ») et un seul carnet se voit à la fois. Gardée comme réglage (Affichage › Onglets de sections) si l\'utilisateur la préfère.']);
+
+// b. édition : barre de mise en forme et menu des indicateurs ; glisser un conteneur
+S('b', 'b. Édition et indicateurs', [SW, SH], ['Menu des indicateurs', 'Glisser pour fusionner deux conteneurs'], st => {
+  if (st === 0) {
+    const tagItems = [
+      { g: 'boxc', gc: 'd-tag-check', t: 'À faire', k: 'Ctrl+1', hov: false },
+      { g: 'starf', gc: 'd-tag-star', t: 'Important', k: 'Ctrl+2', hov: true },
+      { g: 'question', gc: 'd-tag-q', t: 'Question', k: 'Ctrl+3' },
+      { g: 'remember', gc: 'd-tag-star', t: 'À retenir (surligné)', k: 'Ctrl+4' },
+      { g: 'defn', gc: 'd-tag-check', t: 'Définition (surligné)', k: 'Ctrl+5' },
+      { g: 'bulb', gc: 'd-tag-idea', t: 'Idée', k: 'Ctrl+6' },
+      { g: 'person', gc: 'd-tag-contact', t: 'Contact', k: 'Ctrl+7' },
+      { g: 'house', gc: 'd-tag-contact', t: 'Adresse', k: 'Ctrl+8' },
+      { g: 'phone', gc: 'd-tag-contact', t: 'Téléphone', k: 'Ctrl+9' },
+      { g: 'crit', gc: 'd-tag-crit', t: 'Critique' },
+      { g: 'flag', gc: 'd-s-violet', t: 'Projet A' },
+      { sep: true },
+      { g: 'close', t: 'Retirer les indicateurs', k: 'Ctrl+0' },
+      { g: 'templates', t: 'Personnaliser les indicateurs…' },
+    ];
+    const over = MENU(1410, 82, 330, tagItems) + TIP(1196, 82, 'Tous les indicateurs', { w: 170 });
+    return DESK({ rib: { tagMenu: true, bullets: false }, page: PAGE_R12({ edit: 4, caret: true }), over, status: { right: 'Ligne 3 de « Actions » · 4 tâches non cochées' } });
+  }
+  // glisser un conteneur (Maj tenue : fusionner)
+  let p = PAGE_R12({ hov: 0 });
+  const [gx, gy] = [430, 520];
+  p += A(56 - 2, 478 - 14, 704, 158, 'border:2px solid var(--accent);border-radius:4px;background:color-mix(in srgb, var(--accent) 6%, transparent);z-index:5');
+  p += A(gx, gy, 520, 110, 'background:var(--d-page);border:1px solid var(--line-strong);box-shadow:var(--x-sh3);opacity:.92;z-index:6;padding:6px 12px 6px 30px', `<div class="doc"><div class="h2">Points en attente</div><div class="li"><span class="m">•</span><span class="x">Choix de la peinture du couloir (teinte RAL 9010 ou 9016).</span></div><div class="li"><span class="m">•</span><span class="x">Date du nettoyage de fin de chantier.</span></div></div>`, 'doc');
+  p += A(gx - 1, gy - 11, 522, 10, 'background:var(--sunken);border:1px solid var(--line-strong);border-bottom:none;border-radius:3px 3px 0 0;z-index:6');
+  p += A(gx + 220, gy + 130, 300, 26, 'z-index:7', TIP(0, 0, 'Maj : fusionner avec « Décisions »', { w: 300 }));
+  p += A(gx + 120, gy + 40, 20, 20, 'z-index:8', `<svg width="20" height="20" viewBox="0 0 20 20"><path d="M3 2l12 9-5 1 3 6-2 1-3-6-4 3z" fill="#14171C" stroke="#FFFFFF" stroke-width="1.2"/></svg>`);
+  return DESK({ page: p, status: { right: 'Glisser : déplacer · Maj : fusionner · Échap : annuler' } });
+}, ['On écrit dans « Actions » : le conteneur montre son cadre, sa barre de saisie (en haut, pour le déplacer) et sa poignée de largeur (à droite). Le mot choisi est sur ACCENT_LIGHT. Le menu des indicateurs s\'ouvre sous la flèche de la galerie : glyphes en couleurs du document, Ctrl+1 à Ctrl+9 comme OneNote, Ctrl+0 retire. Un indicateur se pose sur le paragraphe entier, dans la marge de 30 px.',
+  'Un conteneur de notes se glisse par sa barre. Maj tenue au-dessus d\'un autre conteneur : le cadre accent annonce la fusion (le texte du conteneur glissé va à la fin de « Décisions »). Sans Maj, le conteneur est seulement déplacé. Échap annule. Le dessin du conteneur suit le pointeur (dessiné par l\'app dans sa vue).']);
+
+// c. objets : image collée, fichiers joints, tableau, URL ; impression de fichier et [[
+S('c', 'c. Image, fichiers, tableau, liens', [SW, SH], ['Objets sur la page', 'Impression de fichier et lien [[…]]'], st => {
+  if (st === 0) return DESK({ tab: 'Insertion', nav2: { sel: 'sdb' }, page: PAGE_SDB({ imgSel: true, linkHov: true }), status: { path: "Atelier Ferrand › Chantiers 2026 › Maison Lemaire › Salle d'eau : choix et devis", right: 'Image choisie : glisser un coin pour la taille, Maj garde les proportions' } });
+  let extra = '';
+  extra += A(790, 548, 480, 28, '', T(0, 0, 'Devis_Sanchez_2026-118.pdf, pages 1 et 2 (imprimé le 27/11 à 16:20)', { size: 12, c: 'text3', h: 22, w: 480 }));
+  extra += PDFPAGE(790, 576, 226, 320, 1) + PDFPAGE(1026, 576, 226, 320, 2);
+  const typ = `<p>Voir aussi <span style="color:var(--d-plink)">[[Plan</span><span style="display:inline-block;width:1px;height:18px;background:var(--text1);vertical-align:-3px"></span></p>`;
+  extra += NC(790, 330, 470, typ, { edit: true });
+  extra += MENU(860, 364, 390, [
+    { head: 'Pages' },
+    { g: 'page', t: 'Plan du séjour : repérage', hov: true, k: 'Maison Lemaire' },
+    { g: 'page', t: 'Planning des lots', k: 'Maison Lemaire' },
+    { g: 'page', t: 'Plan de financement 2027', k: 'Administratif' },
+    { sep: true },
+    { g: 'plus', t: 'Créer la page « Plan »', gc: 'x-accent-text' },
+  ], { z: 22 });
+  const pg = PAGE_SDB({ extra: '' }).replace(/<div class="nc doc" style="left:790px;top:330px[\s\S]*?<\/div><\/div>/, '');
+  return DESK({ tab: 'Insertion', rib: { printout: true }, nav2: { sel: 'sdb' }, page: PAGE_SDB({}) .split('Liens</div>').join('Liens</div>') + '' + A(780, 320, 500, 190, 'background:var(--d-page)') + extra, status: { path: "Atelier Ferrand › Chantiers 2026 › Maison Lemaire › Salle d'eau : choix et devis", right: '[[ : lien vers une page · Entrée : choisir · Échap : texte simple' } });
+}, ['Une capture collée (Ctrl+V d\'une image du presse-papiers) devient un objet image : cadre accent et 8 poignées quand il est choisi, sa taille dans une bulle. Les fichiers joints sont des icônes (le type en couleur, le nom, la taille) : double-clic, l\'app du fichier (<code>ui_assoc_open</code>). Le tableau est ombré (couleur du document) ; Tab dans la dernière cellule ajoute une ligne. L\'URL a été reconnue à la frappe ; un clic l\'ouvre dans Jet.',
+  '« Impression de fichier » pose chaque page du PDF comme une image (rendue par le Lecteur PDF, dans son process : MuPDF reste à part). À droite, « [[Plan » propose les pages qui commencent par ces lettres ; Entrée fait le lien, la dernière ligne crée la page.']);
+
+// d. dessin
+S('d', 'd. Dessin et encre', [SW, SH], ['Stylos et règle', 'Encre en forme et lasso'], st => {
+  const nav2 = { sel: 'plan' };
+  if (st === 0) {
+    // palette du stylo, sous le bouton
+    let pal = '';
+    const cols = ['d-ink-black', 'd-ink-blue', 'd-ink-red', 'd-ink-green', 'd-ink-violet', 'd-t-orange', 'd-t-teal', 'd-t-gray', 'd-s-yellow', 'd-s-pink', 'd-s-brown', 'd-s-olive'];
+    pal += T(16, 12, 'Couleur', { size: 12, b: true, c: 'text2', h: 18 });
+    cols.forEach((c, i) => { pal += swatch(16 + (i % 6) * 36, 36 + Math.floor(i / 6) * 36, c, 28, i === 1); });
+    pal += T(16, 116, 'Épaisseur', { size: 12, b: true, c: 'text2', h: 18 });
+    [1, 2, 3.5, 6, 10].forEach((t, i) => { const on = i === 2; pal += A(16 + i * 44, 140, 40, 40, `border-radius:8px;${on ? 'background:var(--accent-light);box-shadow:inset 0 0 0 1.5px var(--accent)' : 'background:var(--hover)'}`, A(20 - t / 2 - 1, 20 - t / 2 - 1, t + 2, t + 2, `border-radius:50%;background:var(--d-ink-blue)`)); });
+    pal += T(16, 190, '0,5 · 1 · 1,5 · 2,5 · 4 mm à 100 %', { size: 12, c: 'text3', h: 18, w: 220 });
+    pal += A(16, 216, 216, 1, 'background:var(--line)');
+    pal += CHK(16, 228, false, 'Sensible à la pression', { size: 13, c: 'text3', w: 200 });
+    pal += T(40, 248, '(aucun écran ne la donne)', { size: 12, c: 'text3', h: 18, w: 200 });
+    const over = A(412, 80, 248, 276, 'background:var(--menu);border:1px solid var(--line);border-radius:10px;box-shadow:var(--x-sh3);z-index:20', pal);
+    return DESK({ tab: 'Dessin', rib: { pen: 1, palette: true, ruler: true }, nav2, page: PAGE_PLAN({ ruler: true }), pv: { rules: 'grid' }, over, status: { path: 'Atelier Ferrand › Chantiers 2026 › Maison Lemaire › Plan du séjour : repérage', right: 'Stylo bleu 1,5 mm · la règle guide le trait · Échap : retour au texte' } });
+  }
+  return DESK({ tab: 'Dessin', rib: { tool: 'lasso', inkshape: true }, nav2, page: PAGE_PLAN({ converted: true, lasso: true }), pv: { rules: 'grid' }, status: { path: 'Atelier Ferrand › Chantiers 2026 › Maison Lemaire › Plan du séjour : repérage', right: '3 traits choisis · Suppr : effacer · flèches : déplacer' } });
+}, ['L\'onglet Dessin : texte, lasso, gomme, sept stylos rangés (encre et surligneur), formes, règle. La palette du stylo s\'ouvre sous son bouton : 12 couleurs du document, 5 épaisseurs. Le surligneur passe sous le texte ; la règle (un objet d\'interface, en biais à −12°) guide le trait. Page quadrillée (Affichage › Lignes de règle).',
+  '« Encre en forme » allumé : l\'ovale rouge tracé à main levée est devenu une ellipse ; la bulle propose d\'annuler. Le lasso a pris trois traits (le canapé et la croix) : cadre, poignées, et une mini-barre (couper, copier, supprimer, couleur, convertir).']);
+
+// e. recherche
+function RESULTS(x0, y0, h) {
+  const W = 320;
+  let s = A(x0, y0, W, h, 'background:var(--face);border-right:1px solid var(--line)');
+  s += T(x0 + 16, y0 + 8, 'Résultats : 7 pages', { size: 16, b: true, h: 24, w: 260 });
+  s += TB(x0 + W - 44, y0 + 6, 'close', { gs: 16 });
+  s += DD(x0 + 16, y0 + 40, 160, 'Tous les carnets', { size: 13 });
+  s += DD(x0 + 182, y0 + 40, 122, 'Par section', { size: 13 });
+  let y = y0 + 84;
+  const groups = [
+    ['Atelier Ferrand › Maison Lemaire', 'd-s-orange', [["Salle d'eau : choix et devis", 'Comparatif <b>carrelage</b> : Sable 4471, 60 × 60…', 1], ['Réunion de chantier n° 12', '…Commander les 14 m² de <b>carrelage</b> (Karim…'], ['Réunion de chantier n° 11', '…échantillons de <b>carrelage</b> apportés par…'], ['Plomberie : Sanchez', '…pose du <b>carrelage</b> après l\'essai…']]],
+    ['Atelier Ferrand › Fournisseurs', 'd-s-violet', [['Carrelages Rhône : tarifs 2026', 'Remise de 8 % sur le <b>carrelage</b>…'], ['Comparatif des fournisseurs', '…<b>carrelage</b>, faïence, colles…']]],
+    ['Personnel › Maison', 'd-s-brown', [['Idées pour la cuisine', '…crédence en <b>carrelage</b> métro blanc…']]],
+  ];
+  for (const [g, c, items] of groups) {
+    s += A(x0 + 16, y + 9, 10, 10, `background:${V(c)};border-radius:3px`);
+    s += T(x0 + 32, y, g, { size: 12, b: true, c: 'text2', h: 28, w: 270 });
+    y += 28;
+    for (const [t, sn, sel] of items) {
+      s += A(x0 + 8, y, W - 16, 50, (sel ? 'background:var(--accent-light);' : '') + 'border-radius:6px', T(12, 4, t, { size: 14, h: 22, b: sel, w: W - 40 }) + T(12, 26, sn.replace(/<b>/g, '<span style="background:var(--x-search);color:var(--x-search-ink)">').replace(/<\/b>/g, '</span>'), { size: 12, h: 18, c: sel ? 'text2' : 'text3', w: W - 40 }), 'hit');
+      y += 52;
+    }
+    y += 8;
+  }
+  s += A(x0, y0 + h - 40, W, 1, 'background:var(--line)');
+  s += T(x0 + 16, y0 + h - 34, 'Entrée : page suivante · Échap : fermer', { size: 12, c: 'text3', h: 28, w: 290 });
+  return s;
+}
+S('e', 'e. Recherche', [SW, SH], ['Dans tous les carnets (Ctrl+E)', 'Dans la page (Ctrl+F)'], st => {
+  if (st === 0) {
+    const search = FIELD(116, 4, 420, 'carrelage', { g: 'search', focus: true, caret: 32 + MW('carrelage', 14) + 1, rw: 40, right: A(392, 7, 16, 16, '', G('close', 16, 'text3')) });
+    return DESK({ rib: { search }, nav2html: RESULTS(256, BODY, BH), page: PAGE_SDB({ k: true }), status: { path: "Atelier Ferrand › Chantiers 2026 › Maison Lemaire › Salle d'eau : choix et devis", right: '« carrelage » : 1 sur 2 dans cette page · F3 : suivant' } });
+  }
+  let p = PAGE_R12({ k: 'Karim', kcur: 2 });
+  // barre de recherche dans la page, en haut à droite de la vue (hors de la zone du cadre)
+  let fb = FIELD(10, 6, 230, 'Karim', { g: 'search', focus: true, caret: 32 + MW('Karim', 14) + 1 });
+  fb += T(250, 6, '2 sur 3', { size: 13, c: 'text2', h: 32, w: 60 });
+  fb += TB(312, 6, 'up', { gs: 16 }) + TB(346, 6, 'down', { gs: 16 }) + TB(380, 6, 'close', { gs: 16 });
+  p += A(1344 - 440, 8, 422, 44, 'background:var(--menu);border:1px solid var(--line);border-radius:10px;box-shadow:var(--x-sh3);z-index:20', fb);
+  return DESK({ page: p, status: { right: 'Entrée : suivant · Maj+Entrée : précédent · Échap : fermer' } });
+}, ['Ctrl+E met le curseur dans le champ du ruban ; les résultats remplacent la liste des pages, groupés par carnet puis section, avec un extrait. La page ouverte surligne les mots trouvés. Le choix « Tous les carnets » descend à : cette section, ce groupe, ce carnet. Le texte chiffré n\'est jamais cherché (écran p).',
+  'Ctrl+F cherche dans la page : une barre flottante en haut à droite de la vue (sous le ruban, jamais dans les 112 px du cadre), « 2 sur 3 », flèches, Échap. Le résultat courant est en WARNING plein, les autres en jaune pâle (Givre) ou ambre foncé (Noir).']);
+
+// f. résumé des indicateurs
+S('f', 'f. Résumé des indicateurs', [SW, SH], ['Non cochés, par indicateur'], st => {
+  const PW = 380, px = WW - PW;
+  let pan = A(px, BODY, PW, BH, 'background:var(--face);border-left:1px solid var(--line)');
+  pan += T(px + 16, BODY + 10, 'Résumé des indicateurs', { size: 16, b: true, h: 24, w: 300 });
+  pan += TB(px + PW - 44, BODY + 6, 'close', { gs: 16 });
+  pan += T(px + 16, BODY + 46, 'Grouper par', { size: 13, c: 'text2', h: 32 });
+  pan += DD(px + 130, BODY + 46, 234, "Nom de l'indicateur");
+  pan += T(px + 16, BODY + 84, 'Chercher dans', { size: 13, c: 'text2', h: 32 });
+  pan += DD(px + 130, BODY + 84, 234, 'Ce carnet');
+  pan += CHK(px + 16, BODY + 128, true, 'Seulement les éléments non cochés', { size: 13, w: 320 });
+  pan += A(px, BODY + 160, PW, 1, 'background:var(--line)');
+  let y = BODY + 168;
+  const groups = [
+    ['box', 'text2', 'À faire', [['Commander les 14 m² de carrelage', 'Maison Lemaire › Réunion de chantier n° 12', 1], ['Devis pour la sortie de radiateur supplémentaire', 'Maison Lemaire › Réunion de chantier n° 12'], ["Valider l'emplacement des prises du bureau", 'Maison Lemaire › Réunion de chantier n° 12'], ['Relancer Bruno Petit pour la date de pose', 'Maison Lemaire › Réunion de chantier n° 12'], ['Envoyer le planning révisé au client', 'Bureaux Quai Perrache › Planning'], ["Renouveler l'assurance décennale", 'Administratif › Assurances']]],
+    ['starf', 'd-tag-star', 'Important', [['Commander les 14 m² de carrelage', 'Maison Lemaire › Réunion de chantier n° 12'], ['Relancer Bruno Petit pour la date de pose', 'Maison Lemaire › Réunion de chantier n° 12'], ['Régler la facture ELEC 69 avant le 15/12', 'Administratif › Factures']]],
+    ['question', 'd-tag-q', 'Question', [["Valider l'emplacement des prises du bureau", 'Maison Lemaire › Réunion de chantier n° 12'], ['Hauteur des plinthes dans le gîte ?', 'Gîte des Vignes › Visite du 19/11']]],
+  ];
+  for (const [g, c, name, items] of groups) {
+    pan += A(px + 16, y + 6, 16, 16, '', G(g, 16, c)) + T(px + 40, y, `${name} (${items.length})`, { size: 13, b: true, h: 28 });
+    y += 30;
+    for (const [t, src, sel] of items) {
+      pan += A(px + 8, y, PW - 16, 44, (sel ? 'background:var(--accent-light);' : '') + 'border-radius:6px', A(10, 5, 16, 16, '', G(g === 'box' ? 'box' : g, 16, c)) + T(34, 2, t, { size: 13, h: 20, w: PW - 60 }) + T(34, 22, src, { size: 12, h: 18, c: sel ? 'text2' : 'text3', w: PW - 60 }), 'hit');
+      y += 46;
+    }
+    y += 4;
+  }
+  pan += A(px, BODY + BH - 52, PW, 1, 'background:var(--line)');
+  pan += BTN(px + 16, BODY + BH - 42, 120, 'Actualiser', { g: 'refresh' });
+  pan += BTN(px + 144, BODY + BH - 42, 220, 'Créer une page de résumé', { primary: true });
+  return DESK({ rib: { tagSum: true }, pw: WW - PX0 - PW, page: PAGE_R12({ selCommand: true, noRight: true }), over: pan, status: { right: '11 indicateurs non cochés dans le carnet' } });
+}, ['Le volet de droite (380 px) liste les indicateurs de tout le carnet (ou de la section, ou de tous les carnets), groupés par nom, par section, par date ou par texte. « Seulement les éléments non cochés » cache le fait. Un clic ouvre la page et choisit le paragraphe ; cocher une case ici la coche dans la page. « Créer une page de résumé » écrit une page qui renvoie vers chaque source.']);
+
+// g. nouveau carnet
+S('g', 'g. Nouveau carnet', [SW, SH], ['Nom, couleur, emplacement'], st => {
+  const dw = 620, dh = 600, dx = (WW - dw) / 2, dy = 170;
+  let b = '';
+  b += T(20, 56, 'Nom', { size: 13, c: 'text2', h: 20 });
+  b += FIELD(20, 78, dw - 40, 'Chantier Quai Perrache', { focus: true, caret: 10 + MW('Chantier Quai Perrache', 14) + 1 });
+  b += T(20, 122, 'Couleur', { size: 13, c: 'text2', h: 20 });
+  ['d-s-blue', 'd-s-teal', 'd-s-green', 'd-s-olive', 'd-s-yellow', 'd-s-orange', 'd-s-red', 'd-s-pink', 'd-s-violet', 'd-s-lavender', 'd-s-brown', 'd-s-gray'].forEach((c, i) => b += swatch(20 + i * 36, 146, c, 26, i === 1));
+  b += T(20, 190, 'Emplacement', { size: 13, c: 'text2', h: 20 });
+  b += RADIO(20, 218, true, 'Mon dossier', { b: true });
+  b += T(44, 238, 'HOME:/documents/folio : vous seul le voyez', { size: 12, c: 'text3', h: 18, w: 520 });
+  b += RADIO(20, 266, false, 'Dossier public');
+  b += T(44, 286, 'PUBLIC:/documents/folio : partagé avec les autres comptes de cet ordinateur', { size: 12, c: 'text3', h: 18, w: 540 });
+  b += RADIO(20, 314, false, 'Autre dossier');
+  b += FIELD(44, 338, dw - 44 - 20 - 116, '/media/usb0/Carnets', { ph: true });
+  b += BTN(dw - 20 - 108, 338, 108, 'Choisir…');
+  b += A(20, 388, dw - 40, 116, 'background:var(--sunken);border-radius:8px', A(12, 12, 16, 16, '', G('info', 16, 'text2')) + `<div class="flow" style="left:38px;top:10px;width:${dw - 100}px;font-size:13px;line-height:19px;color:var(--text1)">Le carnet est un dossier, « Chantier Quai Perrache.folio ». Fichiers le montre comme un seul document : un double-clic l'ouvre ici. Ne le modifiez pas à la main. Pour le déplacer plus tard : Fichier › Déplacer le carnet.</div>`);
+  b += A(20, 514, dw - 40, 22, '', T(0, 0, 'Sur une clé USB, gardez le carnet fermé avant de la retirer.', { size: 12, c: 'text3', h: 22, w: dw - 40 }));
+  const btns = BTN(20, dh - 48, 220, 'Ouvrir un carnet existant…', { ghost: true, c: 'x-accent-text' }) + BTN(dw - 20 - 160 - 8 - 104, dh - 48, 104, 'Annuler') + BTN(dw - 20 - 160, dh - 48, 160, 'Créer le carnet', { primary: true });
+  const over = DIALOG(dx, dy, dw, dh, 'Nouveau carnet', b, btns);
+  return DESK({ page: PAGE_R12({}), over });
+}, ['Fichier › Nouveau carnet. Nom (le nom du dossier), couleur, emplacement : le dossier personnel par défaut, le dossier public, ou un autre dossier (clé USB, partage /net…) choisi par <code>ui_folder_choose</code>. L\'utilisateur ne voit jamais l\'intérieur du dossier ; Fichiers montre « .folio » comme un document. Dialogue <code>WF_MODAL</code> de 620 × 600, bouton principal en bas à droite.']);
+
+// h. modèles
+function THUMB(kind) {
+  const L = (x, y, w, h, c = 'var(--line-strong)') => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="1" fill="${c}"/>`;
+  let s = L(14, 14, 110, 8, 'var(--text2)') + L(14, 26, 60, 4, 'var(--text3)');
+  if (kind === 'reunion') { s += L(14, 42, 50, 5, 'var(--d-t-blue)') + L(14, 52, 150, 4) + L(14, 60, 120, 4) + L(14, 76, 50, 5, 'var(--d-t-blue)'); for (let i = 0; i < 3; i++) s += `<rect x="14" y="${86 + i * 12}" width="7" height="7" rx="1.5" fill="none" stroke="var(--text2)"/>` + L(26, 88 + i * 12, 110 - i * 20, 4); }
+  if (kind === 'odj') { for (let i = 0; i < 5; i++) s += L(14, 44 + i * 16, 12, 5, 'var(--d-t-blue)') + L(32, 44 + i * 16, 120 - i * 10, 5) + L(160, 44 + i * 16, 22, 5, 'var(--text3)'); }
+  if (kind === 'taches') { for (let i = 0; i < 6; i++) s += `<rect x="14" y="${42 + i * 14}" width="8" height="8" rx="1.5" fill="none" stroke="var(--text2)"/>` + L(28, 44 + i * 14, 130 - (i % 3) * 25, 4); }
+  if (kind === 'projet') { s += L(14, 42, 172, 1); for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) s += L(14 + c * 44, 48 + r * 16, 38, 10, r === 0 ? 'var(--d-table-head)' : 'var(--line)'); }
+  if (kind === 'chantier') { s += L(14, 42, 172, 30, 'var(--d-h-yellow)') + L(20, 50, 120, 4) + L(20, 60, 90, 4); s += L(14, 82, 50, 5, 'var(--d-t-blue)') + L(14, 92, 160, 4) + L(14, 100, 140, 4); }
+  if (kind === 'journal') { for (let i = 0; i < 4; i++) s += L(14, 42 + i * 22, 40, 5, 'var(--text2)') + L(14, 52 + i * 22, 160 - i * 15, 4); }
+  return `<svg width="200" height="140" style="display:block">${s}</svg>`;
+}
+S('h', 'h. Modèles de page', [SW, SH], ['Galerie'], st => {
+  const dw = 960, dh = 700, dx = (WW - dw) / 2, dy = 130;
+  let b = '';
+  const cats = ['Vierges', 'Réunions et projets', 'Personnel', 'Papier', 'Mes modèles'];
+  cats.forEach((c, i) => { b += A(12, 56 + i * 30, 196, 30, i === 1 ? 'background:var(--accent);border-radius:6px' : '', T(12, 0, c, { h: 30, size: 14, c: i === 1 ? 'accent-ink' : 'text1', b: i === 1, w: 170 }), 'hit'); });
+  b += A(220, 52, 1, dh - 52 - 64, 'background:var(--line)');
+  const items = [['reunion', 'Notes de réunion'], ['odj', 'Ordre du jour'], ['taches', 'Liste de tâches'], ['projet', 'Suivi de projet'], ['chantier', 'Compte rendu de chantier'], ['journal', 'Journal de bord']];
+  items.forEach(([k, n], i) => {
+    const x = 240 + (i % 3) * 232, y = 56 + Math.floor(i / 3) * 206;
+    const sel = i === 0;
+    b += A(x, y, 216, 194, `border-radius:10px;${sel ? 'background:var(--accent-light);box-shadow:inset 0 0 0 2px var(--accent)' : ''}`,
+      A(8, 8, 200, 140, 'background:var(--d-page);border:1px solid var(--line);border-radius:6px;overflow:hidden', THUMB(k)) + T(8, 156, n, { size: 14, b: sel, h: 22, w: 200 }) + T(8, 174, i === 4 ? 'mon modèle' : 'Korin', { size: 12, c: sel ? 'text2' : 'text3', h: 16, w: 200 }), 'hit');
+  });
+  const oy = 486;
+  b += A(240, oy - 10, dw - 260, 1, 'background:var(--line)');
+  b += T(240, oy, 'Couleur de page', { size: 13, c: 'text2', h: 22 });
+  ['d-page', 'd-page-blue', 'd-page-green', 'd-page-yellow', 'd-page-pink', 'd-page-gray', 'd-page-sand'].forEach((c, i) => b += swatch(240 + i * 36, oy + 28, c, 26, i === 0));
+  b += T(520, oy, 'Lignes de règle', { size: 13, c: 'text2', h: 22 });
+  const segs = ['Aucune', 'Lignées', 'Quadrillé 5 mm', 'Quadrillé 1 cm'];
+  let sx = 520;
+  b += A(520, oy + 26, 410, 32, 'background:var(--sunken);border-radius:8px');
+  segs.forEach((sgm, i) => { const w = [84, 86, 128, 112][i]; b += A(sx + 2, oy + 28, w - 4, 28, i === 0 ? 'background:var(--surface);border-radius:6px;box-shadow:0 1px 2px rgba(0,0,0,.12)' : '', T(0, 0, sgm, { w: w - 4, h: 28, al: 'center', size: 13, b: i === 0 }), 'hit'); sx += w; });
+  b += CHK(240, oy + 78, false, 'Modèle par défaut des nouvelles pages de « Maison Lemaire »', { size: 13, w: 600 });
+  const btns = BTN(20, dh - 48, 280, 'Enregistrer la page comme modèle…', { ghost: true, c: 'x-accent-text', size: 13 }) + BTN(dw - 20 - 150 - 8 - 104, dh - 48, 104, 'Annuler') + BTN(dw - 20 - 150, dh - 48, 150, 'Créer la page', { primary: true });
+  return DESK({ tab: 'Insertion', rib: { templ: true }, page: PAGE_R12({}), over: DIALOG(dx, dy, dw, dh, 'Nouvelle page à partir d\'un modèle', b, btns) });
+}, ['Insertion › Modèles de page (ou la flèche de « Ajouter une page »). Catégories à gauche, aperçus dessinés par l\'app avec les couleurs du thème, couleur de page et lignes de règle en bas. Le choix peut devenir le modèle par défaut d\'une section (le compte rendu de chantier, ici). Un modèle est une page gardée dans <code>HOME:/folio/templates</code>.']);
+
+// i. menus contextuels
+S('i', 'i. Menus d\'une section et d\'une page', [SW, SH], ['Section', 'Page', 'Glisser une page'], st => {
+  if (st === 0) {
+    const items = [{ g: 'type', t: 'Renommer', k: 'F2' }, { g: 'plus', t: 'Nouvelle section', k: 'Ctrl+T' }, { g: 'folder', t: 'Nouveau groupe de sections' }, { sep: true },
+      { g: 'palette', t: 'Couleur de la section', sub: true, hov: true }, { g: 'move', t: 'Déplacer ou copier…', k: 'Ctrl+Alt+M' }, { g: 'merge', t: 'Fusionner dans une autre section…' }, { g: 'link', t: 'Copier le lien vers la section' }, { g: 'lock', t: 'Protéger la section…' }, { sep: true },
+      { g: 'export', t: 'Exporter en PDF…' }, { g: 'print', t: 'Imprimer…' }, { sep: true }, { g: 'trash', gc: 'x-danger-text', t: 'Supprimer la section', danger: true, k: 'Suppr' }];
+    let over = MENU(190, 168, 330, items);
+    // sous-menu en grille : les 12 couleurs
+    let g = T(14, 10, 'Couleur de « Maison Lemaire »', { size: 12, b: true, c: 'text3', h: 18, w: 220 });
+    const cols = [['d-s-blue', 'Bleu'], ['d-s-teal', 'Sarcelle'], ['d-s-green', 'Vert'], ['d-s-olive', 'Olive'], ['d-s-yellow', 'Jaune'], ['d-s-orange', 'Orange'], ['d-s-red', 'Rouge'], ['d-s-pink', 'Rose'], ['d-s-violet', 'Violet'], ['d-s-lavender', 'Lavande'], ['d-s-brown', 'Brun'], ['d-s-gray', 'Gris']];
+    cols.forEach(([c], i) => g += swatch(14 + (i % 6) * 36, 36 + Math.floor(i / 6) * 36, c, 28, i === 5));
+    g += A(8, 112, 220, 1, 'background:var(--line)') + T(14, 118, 'Aucune couleur', { size: 14, h: 28 });
+    over += A(518, 168 + 4 + 28 * 3 + 9, 240, 152, 'background:var(--menu);border:1px solid var(--line);border-radius:10px;box-shadow:var(--x-sh3);z-index:21', g);
+    over += TIP(640, 340, 'Orange', { w: 70 });
+    return DESK({ nav1: { hovSec: 'Maison Lemaire' }, page: PAGE_R12({}), over });
+  }
+  if (st === 1) {
+    const items = [{ g: 'cut', t: 'Couper', k: 'Ctrl+X' }, { g: 'copy', t: 'Copier', k: 'Ctrl+C' }, { g: 'paste', t: 'Coller', k: 'Ctrl+V', dis: true }, { sep: true },
+      { g: 'type', t: 'Renommer' }, { g: 'plus', t: 'Nouvelle page dessous', k: 'Ctrl+Alt+N' }, { g: 'page', t: 'Nouvelle sous-page', k: 'Ctrl+Maj+Alt+N' }, { g: 'indent', t: 'Abaisser en sous-page', k: 'Ctrl+Alt+]', dis: true, note: 'déjà une sous-page' }, { g: 'outdent', t: "Remonter d'un niveau", k: 'Ctrl+Alt+[', hov: true }, { sep: true },
+      { g: 'move', t: 'Déplacer ou copier…', k: 'Ctrl+Alt+M' }, { g: 'link', t: 'Copier le lien vers la page' }, { g: 'history', t: 'Versions de la page' }, { g: 'export', t: 'Exporter en PDF…' }, { sep: true }, { g: 'trash', gc: 'x-danger-text', t: 'Supprimer la page', danger: true, k: 'Suppr' }];
+    return DESK({ nav2: { focusList: true }, page: PAGE_R12({}), over: MENU(470, 252, 350, items) });
+  }
+  // glisser une page : ligne d'insertion décalée = devient une sous-page
+  const pages = PAGES.map(p => Object.assign({}, p));
+  pages[5] = Object.assign({}, pages[5], { dim: true });
+  pages[2] = Object.assign({}, pages[2], { lineAfter: 'sub' });
+  let over = A(322, 278, 290, 30, 'background:var(--accent);border-radius:6px;box-shadow:var(--x-sh3);opacity:.92;z-index:20', T(12, 0, 'Réunion de chantier n° 12', { h: 30, size: 14, c: 'accent-ink', b: true }));
+  over += A(350, 266, 20, 20, 'z-index:21', `<svg width="20" height="20" viewBox="0 0 20 20"><path d="M3 2l12 9-5 1 3 6-2 1-3-6-4 3z" fill="#14171C" stroke="#FFFFFF" stroke-width="1.2"/></svg>`);
+  over += TIP(622, 280, 'Sous-page de « Réunions de chantier » · Ctrl : copier', { w: 400 });
+  return DESK({ nav2: { pages, focusList: true, sel: 'none' }, nav1: { dropSec: null }, page: PAGE_R12({}), over, status: { right: 'Vers la droite : sous-page · vers la gauche : page · sur une section : déplacer' } });
+}, ['Clic droit sur une section : les actions les plus probables en tête, Supprimer en rouge à la fin. « Couleur de la section » ouvre une grille de 12 pastilles (un menu en grille : manque à UIKit). La protection d\'une section entière (comme OneNote) est proposée en plus du chiffrement d\'un passage (écran p).',
+  'Clic droit sur une page : presse-papiers, structure (sous-page, remonter), déplacer, lien, versions, export. Une entrée grisée dit pourquoi en petit dessous.',
+  'Une page se glisse dans la liste : l\'image de la ligne suit le pointeur (<code>ui_drag_image</code>), la ligne d\'insertion accent dit où elle va, décalée à droite pour une sous-page. Sur une section du volet de gauche : la page y part. Ctrl : copier.']);
+
+// j. menus de l'app (barre de menus globale)
+const MENU_DEF = {
+  Fichier: [{ t: 'Nouvelle page', k: 'Ctrl+N' }, { t: 'Nouvelle sous-page', k: 'Ctrl+Maj+Alt+N' }, { t: 'Nouvelle section', k: 'Ctrl+T' }, { t: 'Nouveau carnet…' }, { sep: true }, { t: 'Ouvrir un carnet…', k: 'Ctrl+O' }, { t: 'Carnets récents', sub: true }, { t: 'Fermer le carnet' }, { sep: true }, { t: 'Déplacer le carnet…' }, { t: 'Montrer dans Fichiers' }, { t: 'Propriétés du carnet…' }, { sep: true }, { t: 'Importer', sub: true }, { t: 'Exporter…', k: 'Ctrl+Maj+E' }, { t: 'Imprimer…', k: 'Ctrl+P' }],
+  Édition: [{ t: 'Annuler', k: 'Ctrl+Z' }, { t: 'Rétablir', k: 'Ctrl+Y' }, { sep: true }, { t: 'Couper', k: 'Ctrl+X' }, { t: 'Copier', k: 'Ctrl+C' }, { t: 'Coller', k: 'Ctrl+V' }, { t: 'Coller sans mise en forme', k: 'Ctrl+Maj+V', hov: true }, { t: 'Coller spécial…', k: 'Ctrl+Alt+V' }, { sep: true }, { t: 'Tout choisir', k: 'Ctrl+A' }, { t: 'Rechercher dans la page', k: 'Ctrl+F' }, { t: 'Rechercher partout', k: 'Ctrl+E' }, { sep: true }, { t: 'Sécuriser la sélection…', k: 'Ctrl+Maj+L' }, { t: 'Supprimer', k: 'Suppr' }],
+  Insertion: [{ t: 'Tableau…', k: 'Ctrl+Alt+T' }, { t: 'Image…' }, { t: 'Fichier joint…' }, { t: 'Impression de fichier…' }, { t: 'Morceau de document…', hov: true }, { sep: true }, { t: 'Lien…', k: 'Ctrl+K' }, { t: 'Lien vers une page…', k: '[[' }, { sep: true }, { t: 'Enregistrement audio', k: 'Ctrl+Alt+A' }, { t: 'Date', k: 'Alt+Maj+D' }, { t: 'Heure', k: 'Alt+Maj+T' }, { t: 'Date et heure', k: 'Alt+Maj+F' }, { sep: true }, { t: "Espace…" }, { t: 'Symbole…' }, { t: 'Équation', dis: true, note: 'après la première version' }],
+  Page: [{ t: 'Nouvelle page', k: 'Ctrl+N' }, { t: 'Modèles de page…' }, { sep: true }, { t: 'Abaisser en sous-page', k: 'Ctrl+Alt+]' }, { t: "Remonter d'un niveau", k: 'Ctrl+Alt+[' }, { sep: true }, { t: 'Couleur de page', sub: true }, { t: 'Lignes de règle', sub: true }, { t: 'Thème de la page', sub: true, hov: true }, { sep: true }, { t: 'Versions de la page' }, { t: 'Copier le lien vers la page' }, { t: 'Déplacer ou copier…', k: 'Ctrl+Alt+M' }, { sep: true }, { t: 'Exporter la page en PDF…' }, { t: 'Supprimer la page', danger: true }],
+};
+S('j', 'j. Barre de menus', [SW, SH], ['Fichier', 'Édition', 'Insertion', 'Page'], st => {
+  const name = ['Fichier', 'Édition', 'Insertion', 'Page'][st];
+  return DESK({ menuOpen: name, page: PAGE_R12({}), menu: pos => {
+    let m = MENU(pos[name], 32, 330, MENU_DEF[name], { z: 30 });
+    if (name === 'Page') { const y = 32 + MENU_H(MENU_DEF.Page.slice(0, 8)); m += MENU(pos[name] + 326, y, 290, [{ chk: true, t: 'Suivre le thème du bureau' }, { t: 'Toujours claire (papier)' }, { t: 'Toujours sombre' }], { z: 31 }); }
+    return m;
+  } });
+}, ['Fichier : les pages, sections et carnets ; « Quitter » est dans le menu au nom de l\'app, la barre l\'ajoute seule.',
+  'Édition : le presse-papiers complet (écran o), « Coller sans mise en forme » (Ctrl+Maj+V), « Coller spécial » (choisir le format), « Sécuriser la sélection » (écran p).',
+  'Insertion : les mêmes entrées que l\'onglet du ruban, avec leurs touches ; « Morceau de document » (écran q) ; l\'équation est grisée avec sa raison.',
+  'Page : structure, apparence (couleur, lignes, thème de la page : suivre le bureau, papier clair, sombre), versions, export. Un sous-menu par niveau, comme le permet <code>ui_menu</code> (S…E).']);
+// k. versions et corbeille
+S('k', 'k. Versions et corbeille', [SW, SH], ['Versions de la page', 'Corbeille du carnet'], st => {
+  if (st === 0) {
+    const pages = [];
+    for (const p of PAGES) {
+      pages.push(p);
+      if (p.id === 'r12') {
+        pages.push({ t: "Aujourd'hui 10:41 (actuelle)", d: 'vous', sub: 1, ghost: true });
+        pages.push({ t: "Aujourd'hui 09:40", d: 'vous', sub: 1, id: 'v940' });
+        pages.push({ t: 'Lundi 30/11 09:14', d: 'vous', sub: 1, ghost: true });
+      }
+    }
+    let p = PAGE_R12({ v1: true });
+    p = A(0, 0, 1344, 942, 'opacity:.96', p);
+    let banner = A(0, 0, 1344, 48, 'background:var(--sunken);border-bottom:1px solid var(--line);z-index:10', A(16, 16, 16, 16, '', G('history', 16, 'text2')) + T(42, 0, 'Version du lundi 30 novembre à 09:40 · lecture seule', { h: 48, size: 14, b: true, w: 520 }) + T(470, 0, 'Depuis : 1 conteneur et 1 tâche ajoutés', { h: 48, size: 13, c: 'text2', w: 330 }) + BTN(800, 8, 210, 'Restaurer cette version', { primary: true }) + BTN(1018, 8, 140, 'Copier la page') + BTN(1166, 8, 150, 'Revenir à l\'actuelle', { ghost: true }));
+    return DESK({ tab: 'Historique', rib: { versions: true }, nav2: { pages, sel: 'v940', focusList: true }, page: banner + A(0, 48, 1344, 894, '', p), status: { right: 'Versions gardées 60 jours · une version par session de travail' } });
+  }
+  const pages = [
+    { t: 'Ancien planning (v1)', d: '52 j', id: 'tr1' }, { t: 'Visite du 2 octobre', d: '41 j' }, { t: 'Liste des fournisseurs 2025', d: '38 j' },
+    { t: 'Section « Chantier Rivoire »', d: '12 j' }, { t: 'Brouillon de devis', d: '3 j' }];
+  let p = PTITLE(56, 76, 'Ancien planning (v1)', 'lundi 14 septembre 2026', '08:30');
+  p += NC(56, 190, 700, `<div class="h2">Planning prévisionnel</div>` + LI('•', 'Démolition : semaines 38 et 39.') + LI('•', 'Gros œuvre : semaines 40 à 43.') + LI('•', 'Plomberie et électricité : semaines 44 à 47.') + LI('•', 'Finitions : semaines 48 à 51.'));
+  p = A(0, 0, 1344, 942, 'opacity:.72', p);
+  let banner = A(0, 0, 1344, 48, 'background:var(--sunken);border-bottom:1px solid var(--line);z-index:10', A(16, 16, 16, 16, '', G('trash', 16, 'text2')) + T(42, 0, 'Dans la corbeille depuis le 8 octobre · supprimée pour de bon le 7 décembre', { h: 48, size: 14, w: 620 }) + BTN(840, 8, 130, 'Restaurer', { primary: true }) + BTN(978, 8, 150, 'Déplacer vers…') + BTN(1136, 8, 190, 'Supprimer pour de bon', { ghost: true, c: 'x-danger-text' }));
+  let n2 = NAV2(256, BODY, BH, { pages, sel: 'tr1', secName: 'Corbeille', secColor: 'd-s-gray', secInfo: 'Les pages y restent 60 jours', focusList: true });
+  n2 += A(256, BODY + BH - 48, 319, 1, 'background:var(--line)') + BTN(264, BODY + BH - 40, 200, 'Vider la corbeille…', { ghost: true, g: 'trash', gc: 'x-danger-text', c: 'x-danger-text' });
+  return DESK({ tab: 'Historique', rib: { trash: true }, nav1: { sec: 'Corbeille', trashCount: '5' }, nav2html: n2, page: banner + p, status: { path: 'Atelier Ferrand › Corbeille', right: '5 éléments · 2,4 Mo' } });
+}, ['Historique › Versions de la page : les versions se rangent sous la page dans la liste (date, auteur). La version choisie s\'affiche en lecture seule, avec un bandeau : restaurer (elle devient une nouvelle version : rien ne se perd), copier, revenir. Une version est faite à chaque session de travail sur la page (5 minutes sans frappe), pas à chaque touche.',
+  'La corbeille du carnet est dans l\'arbre, sous les sections. Une page ou une section supprimée y reste 60 jours (le nombre de jours restants à droite). Le bandeau propose de restaurer à sa place d\'origine, de déplacer, ou de supprimer pour de bon (en rouge, avec confirmation).']);
+
+// l. le Pi, mode poche, 800 x 600
+function POCHE(st) {
+  const W = 800, H = 600, by = 36, wh = 564;
+  const mb = MENUBAR(W, { poche: true });
+  let w = A(0, 0, W, 88, 'background:var(--face)');
+  w += TB(4, 4, 'menu', { h: 36, on: st === 1 });
+  w += TB(44, 4, 'left', { h: 36 });
+  w += A(92, 17, 10, 10, 'background:var(--d-s-orange);border-radius:3px');
+  w += T(108, 4, 'Maison Lemaire ›', { size: 13, c: 'text2', h: 36 });
+  w += T(108 + MW('Maison Lemaire ›', 13) + 6, 4, 'Réunion de chantier n° 12', { size: 14, b: true, h: 36, w: 300 });
+  w += TB(600, 4, 'search', { h: 36 });
+  w += TB(642, 4, 'undo', { h: 36 });
+  w += A(0, 44, W, 1, 'background:var(--line)');
+  // onglets en segmenté, puis outils de 36 px
+  const segs = ['Accueil', 'Insertion', 'Dessin'];
+  const cur = st === 2 ? 2 : 0;
+  w += A(6, 48, 276, 36, 'background:var(--sunken);border-radius:8px');
+  segs.forEach((sg, i) => { w += A(8 + i * 91, 50, 89, 32, i === cur ? 'background:var(--surface);border-radius:6px;box-shadow:0 1px 2px rgba(0,0,0,.12)' : '', T(0, 0, sg, { w: 89, h: 32, al: 'center', size: 14, b: i === cur }), 'hit'); });
+  let x = 292;
+  if (st !== 2) {
+    w += TB(x, 48, '', { h: 36, txt: 'B', tb: true }); x += 38; w += TB(x, 48, '', { h: 36, txt: 'I', ti: true, serif: true }); x += 38; w += TB(x, 48, '', { h: 36, txt: 'U', tu: true }); x += 38;
+    w += SEP(x + 2, 56); x += 8;
+    w += TB(x, 48, 'boxc', { h: 36 }); x += 38; w += TB(x, 48, 'bullets', { h: 36 }); x += 38; w += TB(x, 48, 'starf', { h: 36, c: 'd-tag-star' }); x += 38;
+    w += TB(x, 48, 'tcolor', { h: 36, bar: 'd-t-red' }); x += 38; w += TB(x, 48, 'more', { h: 36 });
+  } else {
+    w += TB(x, 48, 'lasso', { h: 36 }); x += 38; w += TB(x, 48, 'eraser', { h: 36 }); x += 38;
+    ['d-ink-black', 'd-ink-blue', 'd-ink-red', 'd-h-yellow'].forEach((c, i) => { w += A(x, 48, 36, 36, `border-radius:8px;${i === 2 ? 'background:var(--accent-light);box-shadow:inset 0 0 0 1.5px var(--accent)' : ''}`, A(8, 5, 20, 20, '', G(i === 3 ? 'marker' : 'pen', 20, 'text2')) + A(9, 27, 18, 4, `background:${V(c)};border-radius:2px`), 'hit'); x += 38; });
+    w += SEP(x + 2, 56); x += 8;
+    w += A(x, 48, 150, 36, 'background:var(--accent-light);border-radius:8px', A(8, 8, 20, 20, '', G('finger', 20, 'x-accent-text')) + T(34, 0, 'Doigt : dessine', { h: 36, size: 13, c: 'x-accent-text', b: true }), 'hit');
+  }
+  w += A(0, 88, W, 1, 'background:var(--line)');
+  // la page
+  let p = PTITLE(16, 10, 'Réunion de chantier n° 12', 'lundi 30 novembre 2026', '09:12', { w: 740, lw: 600 });
+  const c4 = `<div class="h2">Actions</div>` + TODO(true, 'Envoyer le compte rendu aux participants <span class="meta">(Julien)</span>') + TODO(false, 'Commander les 14 m² de carrelage <span class="meta">(Karim, avant le 4/12)</span>', tagI('starf', 'd-tag-star')) + TODO(false, 'Devis pour la sortie de radiateur supplémentaire <span class="meta">(Karim)</span>') + TODO(false, "Valider l'emplacement des prises du bureau avec Mme Lemaire <span class=\"meta\">(Élodie)</span>", tagI('question', 'd-tag-q'));
+  const c3 = `<div class="h2">Décisions</div>` + LI('1.', "Carrelage de la salle d'eau : grès cérame 60 × 60 « Sable » (réf. 4471).") + LI('2.', 'Le radiateur de la chambre 2 passe sous la fenêtre.') + LI('3.', 'Réception des travaux : vendredi 18 décembre à 14 h.');
+  p += COL(16, 112, 760, [NCR(760, c3), NCR(760, c4, { edit: st === 0 })], 18);
+  if (st === 2) p += `<svg class="a" style="left:0;top:0" width="800" height="480" fill="none" stroke-linecap="round" stroke-linejoin="round"><g transform="translate(0,-26)"><path d="M44 360 C40 330 120 318 300 322 C420 326 450 344 440 372 C428 398 300 404 160 400 C80 398 46 388 48 356" stroke="var(--d-ink-red)" stroke-width="3"/><path d="M470 360 C520 340 560 300 600 250" stroke="var(--d-ink-red)" stroke-width="3"/><path d="M584 258 L602 248 L598 268" stroke="var(--d-ink-red)" stroke-width="3"/></g></svg>`;
+  w += PAGEVIEW(0, 89, W, wh - 89, p, { thumbH: 160 });
+  if (st === 2) w += A(16, wh - 56, W - 32, 44, 'background:var(--x-tip-bg);border-radius:10px;z-index:20', A(12, 12, 20, 20, '', G('finger', 20, 'x-tip-ink')) + T(42, 0, 'Un doigt dessine, deux doigts font défiler. Le stylet ou la souris aussi.', { h: 44, size: 13, c: 'x-tip-ink', w: 560 }) + T(W - 32 - 120, 0, 'Compris', { h: 44, size: 14, b: true, c: 'x-tip-ink', w: 104, al: 'right' }));
+  if (st === 1) {
+    // tiroir : sections et pages, deux colonnes, 560 px
+    let d = A(0, 0, 240, wh - 44, 'background:var(--sunken);border-right:1px solid var(--line)');
+    d += DD(8, 8, 224, 'Atelier Ferrand', { h: 36 });
+    let y = 52;
+    const secs = [['Maison Lemaire', 'd-s-orange', 1], ['Bureaux Quai Perrache', 'd-s-teal'], ['Gîte des Vignes', 'd-s-green'], ["Réunions d'équipe", 'd-s-blue'], ['Fournisseurs', 'd-s-violet'], ['Administratif', 'd-s-gray'], ['Notes rapides', 'd-s-yellow']];
+    d += T(16, y, 'Chantiers 2026', { size: 12, b: true, c: 'text2', h: 28 }); y += 28;
+    secs.forEach(([n, c, sel], i) => { if (i === 3) { y += 6; } d += A(6, y, 228, 36, sel ? 'background:var(--accent-light);border-radius:6px' : '', chip(14, 13, c, 10) + T(34, 0, n, { h: 36, size: 14, b: !!sel, w: 186 }), 'hit'); y += 36; });
+    d += A(6, wh - 44 - 46, 228, 36, '', A(10, 10, 16, 16, '', G('trash', 16, 'text3')) + T(34, 0, 'Corbeille', { h: 36, size: 14, c: 'text2' }));
+    let pg = A(240, 0, 320, wh - 44, 'background:var(--face)');
+    pg += BTN(248, 8, 304, 'Ajouter une page', { ghost: true, g: 'plus', gc: 'x-accent-text', c: 'x-accent-text', h: 36 });
+    let yy = 52;
+    for (const pp of PAGES.slice(0, 12)) { const sel = pp.id === 'r12', ind = pp.sub ? 20 : 0; pg += A(248, yy, 304, 36, sel ? 'background:var(--accent);border-radius:6px' : '', T(12 + ind, 0, pp.t, { h: 36, size: 14, b: sel, c: sel ? 'accent-ink' : 'text1', w: 280 - ind }), 'hit'); yy += 36; }
+    w += A(0, 44, 560, wh - 44, 'z-index:20;box-shadow:var(--x-sh3)', d + pg);
+  }
+  w += CAPS(W, { poche: true });
+  return mb.html + A(0, by, W, wh, 'background:var(--face);overflow:hidden', w);
+}
+S('l', 'l. Le Pi, mode poche (800 × 600)', [800, 600], ['Page, outils de 36 px', 'Tiroir : sections et pages', 'Dessin au doigt'], st => POCHE(st),
+  ['Barre poche de 36 px, fenêtre en plein écran (800 × 564), contrôles et lignes de 36 px (<code>uk_mt_tab</code>, densité tactile). Deux rangées en haut : navigation (☰, retour, chemin, recherche, annuler) puis les outils de l\'onglet ; les onglets deviennent un segmenté. Pas de barre d\'état : « Enregistré » n\'a pas besoin de place. 107 px libres en haut à droite pour ‒ (accueil) et ×.',
+   '☰ ouvre un tiroir de 560 px par-dessus la page : sections à gauche, pages à droite, lignes de 36 px. Toucher une page ferme le tiroir. Un seul volet à la fois, comme décidé pour Forge.',
+   'Onglet Dessin : quatre stylos, lasso, gomme, et l\'interrupteur « Doigt : dessine ». Allumé, un doigt trace et deux doigts font défiler (gt911 les change en molette) ; éteint, le doigt choisit et fait défiler. Une bulle l\'explique la première fois.']);
+
+// m. premier lancement ; Notes envoie au carnet
+S('m', 'm. Premier lancement et Notes', [SW, SH], ['Premier lancement', 'Notes : « Envoyer au carnet »'], st => {
+  if (st === 0) {
+    let n1 = A(0, BODY, 256, BH, 'background:var(--sunken);border-right:1px solid var(--line)') + T(16, BODY + 8, 'Carnets', { size: 12, b: true, c: 'text2', h: 24 }) + T(16, BODY + 44, 'Aucun carnet ouvert.', { size: 13, c: 'text3', h: 22 });
+    let n2 = A(256, BODY, 320, BH, 'background:var(--face);border-right:1px solid var(--line)');
+    const cw = 600, ch = 560, cx = PX0 + (WW - PX0 - cw) / 2, cy = BODY + 120;
+    let c = '';
+    c += A(32, 32, 48, 48, 'background:var(--accent-light);border-radius:12px', A(12, 12, 24, 24, '', G('notebook', 24, 'x-accent-text')));
+    c += T(96, 34, 'Votre premier carnet', { size: 20, b: true, h: 28 });
+    c += T(96, 62, 'Des sections, des pages, une page libre. Tout s\'enregistre seul.', { size: 13, c: 'text2', h: 20, w: 480 });
+    c += T(32, 108, 'Nom du carnet', { size: 13, c: 'text2', h: 20 });
+    c += FIELD(32, 130, cw - 64, 'Mon carnet', { focus: true, caret: 10 + MW('Mon carnet', 14) + 1 });
+    c += T(32, 176, 'Emplacement', { size: 13, c: 'text2', h: 20 });
+    c += A(32, 198, cw - 64 - 120, 32, 'background:var(--sunken);border-radius:8px', A(10, 8, 16, 16, '', G('home', 16, 'text2')) + T(34, 0, 'Mon dossier · HOME:/documents/folio', { h: 32, size: 14, w: 380 }));
+    c += BTN(cw - 32 - 112, 198, 112, 'Changer…');
+    c += T(32, 240, 'Il contiendra une section « Notes rapides » et une page « Pour commencer ».', { size: 13, c: 'text3', h: 20, w: cw - 64 });
+    c += BTN(cw - 32 - 200, 280, 200, 'Créer mon carnet', { primary: true });
+    c += A(32, 336, cw - 64, 1, 'background:var(--line)');
+    c += BTN(32, 352, 240, 'Ouvrir un carnet existant…', { g: 'folder' });
+    c += BTN(282, 352, 250, 'Importer depuis OneNote…', { g: 'import' });
+    c += T(32, 392, 'Import : export .docx ou .pdf de OneNote (décision à prendre : étude, question 6).', { size: 12, c: 'text3', h: 18, w: cw - 64 });
+    c += A(32, 432, cw - 64, 96, 'background:var(--sunken);border-radius:8px', A(14, 14, 20, 20, '', G('note', 20, 'd-s-yellow')) + `<div class="flow" style="left:46px;top:12px;width:${cw - 64 - 64}px;font-size:13px;line-height:19px">Vous avez 12 notes dans <b>Notes</b>. Elles y restent. Pour en mettre une dans un carnet : dans Notes, menu Note › Envoyer au carnet (Ctrl+Maj+B).</div>`);
+    const card = A(cx, cy, cw, ch, 'background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:var(--x-sh3)', c);
+    return DESK({ noNav1: true, noNav2: true, rib: { disabled: true, noSave: true }, page: '', over: n1 + n2 + card, status: { left: 'Aucun carnet', path: '', right: '' } });
+  }
+  // Notes (l'app existante) avec la commande Envoyer au carnet
+  const mbN = MENUBAR(SW, { app: 'Notes', menus: ['Fichier', 'Édition', 'Note', 'Aide'] });
+  let desk = A(0, 30, SW, SH - 30, 'background:var(--x-desk, #D6DEE9)');
+  const nx = 420, ny = 170, nw = 1000, nh = 640;
+  let n = A(0, 0, nw, 44, 'background:var(--face);border-bottom:1px solid var(--line)');
+  n += BTN(8, 6, 150, 'Nouvelle note', { ghost: true, g: 'plus' }) + BTN(160, 6, 120, 'Supprimer', { ghost: true, g: 'trash' }) + BTN(282, 6, 120, 'Épingler', { ghost: true, g: 'pin' }) + BTN(404, 6, 190, 'Envoyer au carnet', { ghost: true, g: 'send', hover: true });
+  ['#FFF4B0', '#D6F0D0', '#D4E6FF', '#FFD9E6', '#E8DCFF', '#F2F2F2'].forEach((c, i) => n += A(610 + i * 28, 14, 18, 18, `background:${c};border-radius:9px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.15)`));
+  n += A(0, 44, 300, nh - 68, 'background:var(--sunken);border-right:1px solid var(--line)');
+  const notes = [['Idées pour la cuisine', "aujourd'hui 08:52", 1], ['Codes Wi-Fi des chantiers', 'hier'], ['À acheter : quincaillerie', '27/11'], ['Livre : Le Bâtiment durable', '22/11'], ['Rappel : contrôle technique', '18/11']];
+  notes.forEach(([t, d, sel], i) => n += A(8, 52 + i * 56, 284, 52, sel ? 'background:var(--accent);border-radius:6px' : '', T(12, 6, t, { size: 14, b: true, h: 20, c: sel ? 'accent-ink' : 'text1', w: 260 }) + T(12, 26, d, { size: 12, h: 18, c: sel ? 'accent-ink' : 'text3' }), 'hit'));
+  n += A(300, 44, nw - 300, nh - 68, 'background:#FFF4B0', `<div class="flow" style="left:20px;top:16px;width:640px;font-size:15px;line-height:22px;color:#14171C"><b>Idées pour la cuisine</b><br>Crédence en carrelage métro blanc, joints gris clair.<br>Plan de travail chêne massif, 3 m.<br>Hotte encastrée, pas de hotte îlot.<br>Demander un devis à Karim pour déplacer l'évier.</div>`);
+  n += A(0, nh - 24, nw, 24, 'background:var(--face);border-top:1px solid var(--line)', T(12, 0, 'Enregistrée · 5 notes', { size: 12, c: 'text2', h: 24 }));
+  n += CAPS(nw);
+  let win = A(nx, ny, nw, nh, 'background:var(--face);border-radius:10px;overflow:hidden;box-shadow:var(--x-sh3);outline:1px solid var(--line)', n);
+  // dialogue
+  const dw = 480, dh = 330, dx = nx + (nw - dw) / 2, dy = ny + 140;
+  let b = T(20, 52, 'Vers', { size: 13, c: 'text2', h: 20 }) + DD(20, 74, dw - 40, 'Personnel › Maison') + T(20, 118, 'Titre de la page', { size: 13, c: 'text2', h: 20 }) + FIELD(20, 140, dw - 40, 'Idées pour la cuisine') + CHK(20, 190, false, 'Garder la note dans Notes', { size: 14, w: 400 }) + CHK(20, 220, true, 'Ouvrir la page après l\'envoi', { size: 14, w: 400 });
+  const btns = BTN(dw - 20 - 120 - 8 - 104, dh - 48, 104, 'Annuler') + BTN(dw - 20 - 120, dh - 48, 120, 'Envoyer', { primary: true });
+  let dlg = DIALOG(dx, dy, dw, dh, 'Envoyer « Idées pour la cuisine »', b, btns);
+  const mbn = mbN.html;
+  return mbn + desk + win + dlg;
+}, ['Aucun carnet : la page montre une carte. Le nom, l\'emplacement (le dossier personnel par défaut), un seul bouton principal. Le carnet créé a une section « Notes rapides » et une page « Pour commencer » (une vraie page : les gestes, les touches). Notes n\'est pas remplacée : la carte dit comment les deux se parlent.',
+  'Dans Notes (l\'app existante), « Envoyer au carnet » met la note dans une section choisie, comme une page. Par défaut la note quitte Notes (elle va dans sa corbeille) ; une case la garde. Le carnet, lui, n\'épingle rien sur le bureau : c\'est le rôle de Notes.']);
+
+// n. exporter et imprimer
+S('n', 'n. Exporter et imprimer', [SW, SH], ['Exporter'], st => {
+  const dw = 640, dh = 600, dx = (WW - dw) / 2, dy = 160;
+  let b = T(20, 52, 'Quoi', { size: 13, c: 'text2', h: 20 });
+  b += RADIO(20, 78, true, 'La page « Réunion de chantier n° 12 »', { b: true, w: 520 });
+  b += RADIO(20, 106, false, 'La section « Maison Lemaire » (14 pages)', { w: 520 });
+  b += RADIO(20, 134, false, 'Le carnet « Atelier Ferrand » (86 pages)', { w: 520 });
+  b += T(20, 172, 'Format', { size: 13, c: 'text2', h: 20 });
+  b += DD(20, 194, 300, 'PDF (.pdf)');
+  b += T(332, 194, 'Aussi : Markdown, paquet Folio (.zip)', { size: 12, c: 'text3', h: 32, w: 290 });
+  b += CHK(20, 244, true, 'Couper en feuilles A4 (sinon, une longue page par page)', { size: 14, w: 580 });
+  b += CHK(20, 274, true, 'Inclure les sous-pages', { size: 14, w: 580 });
+  b += CHK(20, 304, false, 'Garder la couleur de page', { size: 14, w: 580 });
+  b += CHK(20, 334, true, 'Fichiers joints : leur nom et leur taille', { size: 14, w: 580 });
+  b += A(20, 372, dw - 40, 52, 'background:var(--sunken);border-radius:8px', A(12, 10, 16, 16, '', G('lock', 16, 'text2')) + `<div class="flow" style="left:38px;top:7px;width:${dw - 100}px;font-size:13px;line-height:19px">2 passages protégés seront exportés masqués (••••). Ils ne sortent jamais en clair.</div>`);
+  b += T(20, 436, 'Fichier', { size: 13, c: 'text2', h: 20 });
+  b += FIELD(20, 458, dw - 40 - 116, 'HOME:/Documents/Réunion de chantier n° 12.pdf');
+  b += BTN(dw - 20 - 108, 458, 108, 'Choisir…');
+  const btns = BTN(20, dh - 48, 140, 'Imprimer…', { ghost: true, g: 'print', c: 'x-accent-text', gc: 'x-accent-text' }) + BTN(dw - 20 - 130 - 8 - 104, dh - 48, 104, 'Annuler') + BTN(dw - 20 - 130, dh - 48, 130, 'Exporter', { primary: true });
+  return DESK({ page: PAGE_R12({}), over: DIALOG(dx, dy, dw, dh, 'Exporter', b, btns) });
+}, ['Fichier › Exporter (Ctrl+Maj+E) : la page, la section ou le carnet ; PDF par <code>pdfwrite.h</code> de Letters (le texte reste du texte), Markdown et images (pour Obsidian, ou un autre outil), ou un paquet Folio. Imprimer passe par PrinterKit et le même dessin (<code>pdfprint.h</code>). Les passages chiffrés sortent masqués.']);
+
+// o. couper, copier, coller
+function PASTECHIP(x, y, open) { return A(x, y, 46, 28, `background:var(--raised);border:1px solid var(--line-strong);border-radius:6px;z-index:15;${open ? 'box-shadow:0 0 0 2px var(--accent-light)' : ''}`, A(6, 5, 16, 16, '', G('paste', 16, 'text2')) + A(26, 7, 12, 12, '', G('down', 12, 'text3')), 'hit'); }
+S('o', 'o. Couper, copier, coller', [SW, SH], ['URL collée : lien ou carte', 'Fichiers collés depuis Fichiers', 'Texte de Jet collé, avec sa mise en forme'], st => {
+  let p = PAGE_R12({});
+  if (st === 0) {
+    const card = `<p>Fiche du receveur, à vérifier :</p><div style="display:flex;gap:12px;align-items:center;width:380px;height:64px;box-sizing:border-box;padding:0 12px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);margin-top:6px"><div style="width:40px;height:40px;border-radius:6px;background:var(--sunken);display:flex;align-items:center;justify-content:center">${G('link', 20, 'text2')}</div><div style="min-width:0;line-height:19px"><div style="font-size:14px;font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--d-link)">Receveur extra-plat 90 × 120, blanc mat</div><div style="font-size:12px;color:var(--text3)">sanitaires-dumas.fr</div></div></div>`;
+    p += NC(820, 600, 430, card, { edit: true });
+    p += PASTECHIP(1186, 696, true);
+    p += MENU(1000, 730, 300, [{ head: 'Coller comme' }, { g: 'link', t: 'Lien', k: 'Ctrl+V' }, { g: 'page', t: 'Carte avec le titre', chk: false, hov: true }, { g: 'type', t: 'Texte seul', k: 'Ctrl+Maj+V' }], { z: 22 });
+    return DESK({ page: p, status: { right: 'Collé : une URL · le titre vient de la page (NetKit) ; hors ligne : un lien simple' } });
+  }
+  if (st === 1) {
+    p = PAGE_SDB({});
+    p += NC(790, 500, 470, `<div class="h3">Photos du 23/11</div><div style="height:130px"></div>`, { edit: true });
+    p += FILEICON(812, 536, 'IMG_2311_0412.jpg', '3,1 Mo', 'JPG', 'd-file-dxf', { two: true });
+    p += FILEICON(952, 536, 'IMG_2311_0415.jpg', '2,8 Mo', 'JPG', 'd-file-dxf', { two: true });
+    p += PASTECHIP(1100, 610, true);
+    p += MENU(800, 644, 340, [{ head: '2 fichiers copiés dans Fichiers' }, { g: 'clip', t: 'Pièces jointes (copiées dans le carnet)', hov: true }, { g: 'image', t: 'Images sur la page' }, { g: 'printout', t: 'Impression de fichier' }, { g: 'link', t: 'Liens vers les fichiers (sans copie)' }], { z: 22 });
+    return DESK({ nav2: { sel: 'sdb' }, page: p, status: { path: "Atelier Ferrand › Chantiers 2026 › Maison Lemaire › Salle d'eau : choix et devis", right: 'Des images collées comme fichiers : on propose aussi « Images sur la page »' } });
+  }
+  p = PAGE_R12({ noRight: true });
+  const pasted = `<div class="h2" style="color:var(--d-t-teal)">Réception des travaux : ce qu'il faut vérifier</div><p>La réception se fait <b>avec ou sans réserves</b>, en présence de l'entreprise. Elle déclenche :</p>` + LI('•', 'la garantie de parfait achèvement (1 an) ;') + LI('•', 'la garantie biennale des équipements (2 ans) ;') + LI('•', 'la garantie décennale (10 ans).') + `<p class="meta">Source : <a>https://www.service-public.fr/particuliers/vosdroits/F2167</a></p>`;
+  p += NC(820, 140, 470, pasted, { edit: true });
+  p += PASTECHIP(1246, 380, true);
+  p += MENU(1000, 414, 330, [{ head: 'Coller depuis Jet' }, { g: 'tcolor', t: 'Garder la mise en forme', k: 'Ctrl+V', chk: false }, { g: 'alignl', t: 'Prendre le style de la page', hov: true }, { g: 'type', t: 'Texte seul', k: 'Ctrl+Maj+V' }], { z: 22 });
+  return DESK({ page: p, status: { right: 'Collé : texte riche (html) · le lien d\'origine est gardé en bas' } });
+}, ['Une URL seule dans le presse-papiers devient un lien, cliquable (Jet). Le petit bouton de collage reste sous ce qui vient d\'être collé jusqu\'à la frappe suivante : il propose « Carte avec le titre » (le titre et le site, lus une fois par NetKit) et « Texte seul ». Ctrl+Maj+V colle toujours du texte simple.',
+  'Deux photos copiées dans Fichiers (format <code>files</code>) : collées, elles deviennent des pièces jointes, copiées dans le carnet. Le bouton de collage propose aussi des images posées sur la page, une impression de fichier, ou de simples liens (le fichier reste où il est). Une image copiée depuis Photos (format <code>image</code>) devient directement un objet image.',
+  'Du texte copié dans Jet garde ses titres, son gras, ses listes et ses liens, et la page d\'origine est notée dessous (comme OneNote). « Prendre le style de la page » remet les polices et couleurs de la page ; « Texte seul » ne garde que les mots.']);
+
+// p. chiffrer un passage
+function PAGE_CODES(o = {}) {
+  let s = PTITLE(56, 28, 'Accès et codes du chantier', 'jeudi 3 septembre 2026', '17:20');
+  const blk = (id, len, oo = {}) => {
+    if (o.reveal === id) return `<span style="display:inline-block;padding:0 8px;border-radius:6px;background:var(--x-select);box-shadow:inset 0 0 0 1px var(--accent);font-family:'DejaVu Sans Mono',monospace;font-size:14px;line-height:24px">7Kp-29#mur</span> <span style="font-size:12px;color:var(--text3);white-space:nowrap"><span style="display:inline-block;vertical-align:-2px">${G('lock', 12, 'text3')}</span> 0:47</span>`;
+    if (o.select === id) return `<span class="sel">7Kp-29#mur</span>`;
+    const hov = o.hov === id;
+    return `<span style="display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 8px;border-radius:6px;vertical-align:-5px;background:${hov ? 'var(--hover)' : 'var(--sunken)'};border:1px solid var(--line-strong)">${G('lock', 14, 'text2')}<span style="letter-spacing:2px;color:var(--text2);font-size:14px">${'•'.repeat(len)}</span></span>`;
+  };
+  const html = `<div class="h2">Accès</div>` +
+    LI('•', `Boîte à clés du portail : code ${blk('k', 4)}`) +
+    LI('•', `Wi-Fi du chantier : LEMAIRE-TRAVAUX, mot de passe ${blk('w', 8)}`) +
+    LI('•', `Alarme (entrée de service) : ${blk('a', 6)}, puis la touche OK`) +
+    LI('•', 'Société d\'alarme : Protect Rhône, 04 78 62 19 40 (contrat 55-1182)') +
+    `<div class="h2" style="margin-top:14px">Clés</div>` + LI('•', 'Deux jeux chez Julien, un chez Karim jusqu\'à la fin de la plomberie.') + LI('•', 'Badge du parking : rendu par ELEC 69 le 20/11.');
+  s += NC(56, 140, 900, html, { edit: !!o.edit });
+  return s;
+}
+S('p', 'p. Chiffrer un passage', [SW, SH], ['Choisir un mot, « Sécuriser »', 'Le mot de passe', 'Masqué ; son menu', 'Mauvais mot de passe', 'Affiché, se remasque seul'], st => {
+  const pages = PAGES.slice(0, 13).concat([{ t: 'Accès et codes du chantier', d: '03/09', id: 'codes' }]);
+  const base = { nav2: { pages, sel: 'codes' }, status: { path: 'Atelier Ferrand › Chantiers 2026 › Maison Lemaire › Accès et codes du chantier', right: '' } };
+  // point du mot « 7Kp-29#mur » dans la page (ligne Wi-Fi)
+  if (st === 0) {
+    const p = PAGE_CODES({ select: 'w', edit: true }).replace(/Boîte à clés du portail : code <span[\s\S]*?<\/span><\/span>/, 'Boîte à clés du portail : code ' + `<span style="display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 8px;border-radius:6px;vertical-align:-5px;background:var(--sunken);border:1px solid var(--line-strong)">${G('lock', 14, 'text2')}<span style="letter-spacing:2px;color:var(--text2);font-size:14px">••••</span></span>`);
+    const items = [{ g: 'cut', t: 'Couper', k: 'Ctrl+X' }, { g: 'copy', t: 'Copier', k: 'Ctrl+C' }, { g: 'paste', t: 'Coller', k: 'Ctrl+V' }, { sep: true }, { g: 'lock', t: 'Sécuriser la sélection…', k: 'Ctrl+Maj+L', hov: true }, { g: 'link', t: 'Lien…', k: 'Ctrl+K' }, { g: 'flag', t: 'Indicateur', sub: true }, { g: 'tcolor', t: 'Couleur du texte', sub: true }];
+    return DESK(Object.assign({}, base, { rib: { lock: true }, page: p, over: MENU(PX0 + 640, BODY + 230, 320, items), status: Object.assign({}, base.status, { right: '1 mot choisi · Ctrl+Maj+L : sécuriser' }) }));
+  }
+  if (st === 1) {
+    const dw = 520, dh = 470, dx = (WW - dw) / 2, dy = 220;
+    let b = A(20, 52, dw - 40, 40, 'background:var(--sunken);border-radius:8px', T(12, 0, 'Texte choisi : 10 caractères, dans « Accès et codes du chantier »', { h: 40, size: 13, c: 'text2', w: dw - 64 }));
+    b += T(20, 104, 'Mot de passe', { size: 13, c: 'text2', h: 20 }) + FIELD(20, 126, dw - 40, '●●●●●●●●●●●', { focus: true });
+    b += T(20, 168, 'Encore une fois', { size: 13, c: 'text2', h: 20 }) + FIELD(20, 190, dw - 40, '●●●●●●●●●●●');
+    b += T(20, 232, 'Indice (facultatif, visible de tous)', { size: 13, c: 'text2', h: 20 }) + FIELD(20, 254, dw - 40, 'la date de la signature', {});
+    b += A(20, 300, dw - 40, 92, 'background:var(--sunken);border-radius:8px', A(12, 12, 16, 16, '', G('warn', 16, 'warning')) + `<div class="flow" style="left:38px;top:9px;width:${dw - 100}px;font-size:13px;line-height:19px">Sans ce mot de passe, personne ne pourra relire ce texte, pas même Folio. Le texte protégé n'est ni cherché, ni exporté, ni imprimé en clair.</div>`);
+    const btns = BTN(dw - 20 - 130 - 8 - 104, dh - 48, 104, 'Annuler') + BTN(dw - 20 - 130, dh - 48, 130, 'Sécuriser', { primary: true });
+    return DESK(Object.assign({}, base, { rib: { lock: true }, page: PAGE_CODES({ select: 'w' }), over: DIALOG(dx, dy, dw, dh, 'Sécuriser le texte choisi', b, btns) }));
+  }
+  if (st === 2) {
+    const items = [{ g: 'lock', t: 'Afficher…', k: 'Entrée' }, { g: 'copy', t: 'Copier le texte en clair', note: 'sans l\'afficher ; effacé du presse-papiers après 30 s', hov: true }, { sep: true }, { g: 'type', t: 'Changer le mot de passe…' }, { g: 'lock', t: 'Retirer la protection…' }, { sep: true }, { g: 'trash', gc: 'x-danger-text', t: 'Supprimer', danger: true, k: 'Suppr' }];
+    let over = MENU(PX0 + 360, BODY + 240, 380, items);
+    return DESK(Object.assign({}, base, { page: PAGE_CODES({ hov: 'w' }), over, status: Object.assign({}, base.status, { right: '3 passages protégés sur cette page' }) }));
+  }
+  if (st === 3) {
+    const dw = 480, dh = 330, dx = (WW - dw) / 2, dy = 260;
+    let b = T(20, 52, 'Mot de passe', { size: 13, c: 'text2', h: 20 });
+    b += A(20, 74, dw - 40, 32, 'background:var(--surface);border:2px solid var(--danger);border-radius:8px', T(10, 0, '●●●●●●●●●', { h: 28, size: 14 }));
+    b += A(20, 112, 16, 16, '', G('warn', 16, 'x-danger-text')) + T(42, 108, 'Mot de passe incorrect (2ᵉ essai).', { size: 13, c: 'x-danger-text', h: 24, w: 400 });
+    b += T(20, 136, 'Indice : la date de la signature.', { size: 13, c: 'text2', h: 22, w: 440 });
+    b += CHK(20, 172, true, 'Afficher aussi les autres passages de cette page', { size: 14, w: 440 });
+    b += T(44, 194, 'qui ont ce mot de passe (2)', { size: 12, c: 'text3', h: 18 });
+    b += T(20, 224, 'Après 5 essais, il faut attendre 30 secondes.', { size: 12, c: 'text3', h: 18, w: 440 });
+    const btns = BTN(dw - 20 - 120 - 8 - 104, dh - 48, 104, 'Annuler') + BTN(dw - 20 - 120, dh - 48, 120, 'Afficher', { primary: true });
+    return DESK(Object.assign({}, base, { page: PAGE_CODES({}), over: DIALOG(dx, dy, dw, dh, 'Afficher le texte protégé', b, btns) }));
+  }
+  return DESK(Object.assign({}, base, { page: PAGE_CODES({ reveal: 'w' }), status: Object.assign({}, base.status, { right: 'Affiché pour 1 minute · quitter la page le remasque' }) }));
+}, ['On choisit un mot (ici le mot de passe du Wi-Fi), puis « Sécuriser la sélection » : menu contextuel, bouton cadenas du ruban (Accueil), menu Édition, ou Ctrl+Maj+L. Le code du portail est déjà protégé : un bloc gris, cadenas et points.',
+  'Le mot de passe deux fois, un indice facultatif (lisible de tous), et ce que la protection veut dire, en une phrase. Le passage est chiffré seul, le reste de la page ne change pas.',
+  'Le bloc masqué : survol, une bulle ; double-clic ou Entrée, le mot de passe. Son menu : afficher, copier le texte en clair sans l\'afficher (le presse-papiers l\'oublie après 30 s), changer le mot de passe, retirer la protection (demande le mot de passe).',
+  'Mauvais mot de passe : le champ passe en rouge, une phrase dit l\'essai et rappelle l\'indice ; rien d\'autre ne bouge. Après 5 essais, 30 s d\'attente. La case affiche d\'un coup les autres passages de la page qui ont le même mot de passe.',
+  'Affiché : le texte en clair sur ACCENT_LIGHT, un compte à rebours. Il se remasque seul après 1 minute (réglable), quand on quitte la page, ou quand la fenêtre est réduite. Le texte en clair ne va jamais sur le disque.']);
+
+// q. morceaux de documents (objets incorporés)
+function SHEETOBJ(x, y, o = {}) {
+  const rows = [['Lot', 'Devis HT', 'Avenants', 'Total HT'], ['Gros œuvre', '18 400,00', '0,00', '18 400,00'], ['Plomberie', '9 860,00', '640,00', '10 500,00'], ['Électricité', '7 920,00', '0,00', '7 920,00'], ['Menuiseries', '6 300,00', '410,00', '6 710,00'], ['Carrelage et faïence', '3 150,00', '0,00', '3 150,00'], ['Total', '45 630,00', '1 050,00', '46 680,00']];
+  const cw = [190, 110, 100, 120], rh = 28, hx = o.edit ? 36 : 0, hy = o.edit ? 24 : 0;
+  const W = cw.reduce((a, b) => a + b, 0) + hx, H = rows.length * rh + hy;
+  let s = '';
+  if (o.edit) {
+    s += A(0, 0, hx, hy, 'background:var(--sunken);border-right:1px solid var(--line);border-bottom:1px solid var(--line)');
+    let cx = hx; ['A', 'B', 'C', 'D'].forEach((L, i) => { s += A(cx, 0, cw[i], hy, `background:${i === 3 ? 'var(--accent-light)' : 'var(--sunken)'};border-right:1px solid var(--line);border-bottom:1px solid var(--line)`, T(0, 0, L, { w: cw[i], h: hy, al: 'center', size: 12, c: 'text2' })); cx += cw[i]; });
+    rows.forEach((r, j) => s += A(0, hy + j * rh, hx, rh, `background:${j === 6 ? 'var(--accent-light)' : 'var(--sunken)'};border-right:1px solid var(--line);border-bottom:1px solid var(--line)`, T(0, 0, String(j + 1), { w: hx, h: rh, al: 'center', size: 12, c: 'text2' })));
+  }
+  rows.forEach((r, j) => {
+    let cx = hx;
+    r.forEach((v, i) => {
+      const head = j === 0, tot = j === 6;
+      s += A(cx, hy + j * rh, cw[i], rh, `border-right:1px solid var(--d-table-line);border-bottom:1px solid var(--d-table-line);${head ? 'background:var(--d-table-head);' : ''}${tot ? 'border-top:1.5px solid var(--text2);' : ''}`, T(8, 0, v, { w: cw[i] - 16, h: rh - 1, size: 13, b: head || tot, al: i > 0 ? 'right' : 'left', c: 'text1' }));
+      cx += cw[i];
+    });
+  });
+  if (o.edit) s += A(hx + cw[0] + cw[1] + cw[2] - 1, hy + 6 * rh - 1, cw[3] + 1, rh + 1, 'border:2px solid var(--accent)') + A(hx + W - hx - 4, hy + 7 * rh - 4, 7, 7, 'background:var(--accent);border:1px solid var(--x-handle)');
+  let out = A(x, y, W, H, `background:var(--d-page);${o.edit ? 'box-shadow:0 0 0 2px var(--accent);' : (o.hov ? 'box-shadow:0 0 0 1px var(--line-strong);' : 'box-shadow:0 0 0 1px var(--line);')}`, s);
+  // l'étiquette de l'objet
+  const tag = o.edit ? 'Sheet · incorporé · en modification' : 'Sheet · incorporé';
+  out += A(x, y - 24, MW(tag, 12, !!o.edit) + 36, 22, `background:${o.edit ? 'var(--accent)' : 'var(--sunken)'};border-radius:6px 6px 0 0`, A(6, 3, 16, 16, '', G('table', 16, o.edit ? 'accent-ink' : 'text2')) + T(26, 0, tag, { h: 22, size: 12, c: o.edit ? 'accent-ink' : 'text2', b: o.edit }));
+  if (o.edit) out += BTN(x + W - 170, y - 28, 170, 'Ouvrir dans Sheet', { g: 'open', size: 13, h: 26, gx: 8 });
+  return { h: out, W, H };
+}
+function CHART(x, y, o = {}) {
+  // un seul série : barres horizontales, couleur du document (bleu), étiquettes en encre de texte
+  const data = [['Gros œuvre', 18400], ['Plomberie', 10500], ['Électricité', 7920], ['Menuiseries', 6710], ['Carrelage et faïence', 3150]];
+  const W = 470, H = 250, lx = 150, max = 20000, bw = 230;
+  let svg = '';
+  [0, 5000, 10000, 15000, 20000].forEach(v => { const gx = lx + v / max * bw; svg += `<line x1="${gx}" y1="40" x2="${gx}" y2="${H - 28}" stroke="var(--line)" stroke-width="1"/><text x="${gx}" y="${H - 10}" font-size="11" fill="var(--text3)" text-anchor="middle" font-family="DejaVu Sans">${v / 1000} k€</text>`; });
+  data.forEach(([n, v], i) => {
+    const by = 48 + i * 34, w = v / max * bw;
+    svg += `<text x="${lx - 10}" y="${by + 15}" font-size="12" fill="var(--text1)" text-anchor="end" font-family="DejaVu Sans">${n}</text>`;
+    svg += `<path d="M${lx} ${by} H${lx + w - 4} a4 4 0 0 1 4 4 V${by + 16} a4 4 0 0 1 -4 4 H${lx} Z" fill="var(--d-s-blue)"/>`;
+    svg += `<text x="${lx + w + 6}" y="${by + 15}" font-size="12" fill="var(--text2)" font-family="DejaVu Sans">${v.toLocaleString('fr-FR').replace(/ /g, ' ')} €</text>`;
+  });
+  svg = `<svg width="${W}" height="${H}" style="display:block"><text x="12" y="24" font-size="14" font-weight="bold" fill="var(--text1)" font-family="DejaVu Sans">Total HT par lot</text>${svg}</svg>`;
+  let out = A(x, y, W, H, `background:var(--d-page);box-shadow:0 0 0 1px ${o.edit ? 'var(--accent)' : 'var(--line)'}`, svg);
+  const tag = 'Graphique · de la plage A1:D7';
+  out += A(x, y - 24, MW(tag, 12) + 34, 22, 'background:var(--sunken);border-radius:6px 6px 0 0', A(6, 3, 16, 16, '', G('image', 16, 'text2')) + T(26, 0, tag, { h: 22, size: 12, c: 'text2' }));
+  return out;
+}
+S('q', 'q. Morceaux de documents', [SW, SH], ['Plage de Sheet modifiée sur place, graphique', 'Au repos ; un objet lié dont le fichier a changé', 'Collage depuis Sheet'], st => {
+  const pages = PAGES.slice(0, 7).concat([{ t: 'Budget du chantier', d: '30/11', id: 'bud' }]).concat(PAGES.slice(7));
+  let p = PTITLE(56, 28, 'Budget du chantier', 'lundi 30 novembre 2026', '10:20');
+  p += NC(56, 136, 640, `<p>Point budget après la réunion n° 12. Les avenants de Karim (sortie de radiateur) et de Bruno (seuil de porte) sont ajoutés.</p>`);
+  const so = SHEETOBJ(86, 250, { edit: st === 0, hov: false });
+  p += so.h;
+  p += NC(56, 250 + so.H + 20, 640, `<p>Marge restante sur l'enveloppe de 50 000 € HT : <b>3 320 €</b>.</p>`);
+  p += CHART(780, 250, {});
+  if (st === 0) {
+    p += TIP(86 + so.W - 260, 250 + so.H + 8, 'Échap : rendre la main à la page', { w: 260 });
+    return DESK({ tab: 'Tableau calculé', rib: { ctx: 'Tableau calculé' }, nav2: { pages, sel: 'bud' }, page: p, status: { path: 'Atelier Ferrand › Chantiers 2026 › Maison Lemaire › Budget du chantier', right: 'Plage A1:D7 · recalculée · le graphique suit' } });
+  }
+  if (st === 1) {
+    // une diapositive de Slides, liée ; une fiche de Cardfile, incorporée
+    const sx = 86, sy = 560;
+    let sl = A(sx, sy, 400, 225, 'background:#1F3A5F;box-shadow:0 0 0 1px var(--line-strong)', T(24, 24, 'Maison Lemaire', { size: 22, b: true, c: '#FFFFFF', h: 30, w: 350 }) + T(24, 58, 'Planning de fin de chantier', { size: 14, c: '#D6DEE9', h: 22 }) + A(24, 100, 352, 6, 'background:#3D6FA8;border-radius:3px') + A(24, 100, 260, 6, 'background:#F1B33B;border-radius:3px') + T(24, 116, 'Réception : 18 décembre', { size: 13, c: '#FFFFFF', h: 20 }) + T(24, 192, 'Atelier Ferrand', { size: 11, c: '#B8BFC9', h: 18 }));
+    const tg = 'Slides · lié à « Présentation client.slides », diapositive 4';
+    sl += A(sx, sy - 24, MW(tg, 12) + 34, 22, 'background:var(--sunken);border-radius:6px 6px 0 0', A(6, 3, 16, 16, '', G('link', 16, 'text2')) + T(26, 0, tg, { h: 22, size: 12, c: 'text2' }));
+    sl += A(sx, sy + 225, 400, 40, 'background:color-mix(in srgb, var(--warning) 16%, var(--surface));border:1px solid var(--warning);border-top:none;border-radius:0 0 8px 8px', A(10, 12, 16, 16, '', G('refresh', 16, 'text1')) + T(34, 0, 'Le fichier a changé le 29/11.', { h: 40, size: 13, w: 200 }) + T(232, 0, 'Mettre à jour', { h: 40, size: 13, b: true, c: 'x-accent-text', css: 'text-decoration:underline' }) + T(350, 0, 'Garder', { h: 40, size: 13, c: 'text2', css: 'text-decoration:underline' }));
+    p += sl;
+    // fiche Cardfile
+    const cx = 520, cy = 560;
+    let cf = A(cx, cy, 130, 150, 'background:var(--d-page);box-shadow:0 0 0 1px var(--line)', `<div class="flow doc" style="left:10px;top:8px;width:112px;font-size:12px;line-height:17px"><b>Karim Sanchez</b><br>Plomberie Sanchez<br>06 12 48 77 30<br>Villeurbanne</div>`);
+    cf += A(cx, cy - 24, 130, 22, 'background:var(--sunken);border-radius:6px 6px 0 0', A(6, 3, 16, 16, '', G('person', 16, 'text2')) + T(26, 0, 'Cardfile', { h: 22, size: 12, c: 'text2' }));
+    p += cf;
+    // un passage de Letters, incorporé
+    const lx = 780, ly = 560;
+    let lt = A(lx, ly, 470, 150, 'background:var(--d-page);box-shadow:0 0 0 1px var(--line)', `<div class="flow" style="left:16px;top:12px;width:438px;font-family:'DejaVu Serif',Georgia,serif;font-size:14px;line-height:21px;color:var(--text1)"><b>Article 2.</b> Le montant des travaux de menuiserie est porté à 6 710,00 € HT, soit une plus-value de 410,00 € HT pour la fourniture et la pose d'un seuil aluminium à rupture de pont thermique.</div>`);
+    const tl = 'Letters · incorporé · « Avenant n° 2.docx », § 2';
+    lt += A(lx, ly - 24, MW(tl, 12) + 36, 22, 'background:var(--sunken);border-radius:6px 6px 0 0', A(6, 3, 16, 16, '', G('page', 16, 'text2')) + T(26, 0, tl, { h: 22, size: 12, c: 'text2' }));
+    p += lt;
+    return DESK({ nav2: { pages, sel: 'bud' }, page: p, status: { path: 'Atelier Ferrand › Chantiers 2026 › Maison Lemaire › Budget du chantier', right: '5 objets : 4 incorporés, 1 lié (à mettre à jour)' } });
+  }
+  // collage depuis Sheet : le choix
+  p += PASTECHIP(86 + so.W - 46, 250 + so.H + 6, true);
+  p += MENU(86 + so.W - 300, 250 + so.H + 40, 340, [{ head: 'Coller depuis Sheet (A1:D7)' }, { g: 'table', t: 'Tableau calculé (formules)', k: 'Ctrl+V', hov: true }, { g: 'link', t: 'Tableau calculé lié au fichier' }, { g: 'table', t: 'Tableau simple (valeurs)' }, { g: 'image', t: 'Image' }, { g: 'type', t: 'Texte seul', k: 'Ctrl+Maj+V' }], { z: 22 });
+  return DESK({ nav2: { pages, sel: 'bud' }, page: p, status: { path: 'Atelier Ferrand › Chantiers 2026 › Maison Lemaire › Budget du chantier', right: 'Collé : une plage de Sheet (format x-sheet)' } });
+}, ['Une plage de Sheet posée au milieu des notes : on la reconnaît à son étiquette (« Sheet · incorporé »). Un double-clic l\'active sur place : en-têtes de lignes et de colonnes, cellule choisie, onglet de ruban « Tableau calculé » avec la barre de formule (D7 = SOMME(D2:D6)). Le graphique, fait de la même plage, suit à chaque calcul. « Ouvrir dans Sheet » ouvre la plage dans Sheet ; à l\'enregistrement, elle revient sur la page.',
+  'Au repos, chaque objet porte son étiquette : Sheet, Graphique, Slides, Cardfile (et Letters pour un passage). La diapositive est <b>liée</b> à un fichier qui a changé : un bandeau jaune dit quand, avec « Mettre à jour » et « Garder ». Rien ne change sans qu\'on le demande. Recommandé : incorporer par défaut, lier sur demande.',
+  'Une plage copiée dans Sheet se colle en tableau calculé (le défaut), en tableau lié au fichier, en tableau de valeurs, en image ou en texte. Le bouton de collage reste sous l\'objet jusqu\'à la frappe suivante.']);
+// t. jetons et couleurs du document (les deux thèmes côte à côte)
+function lum(h) { h = h.replace('#', ''); const c = [0, 2, 4].map(i => parseInt(h.substr(i, 2), 16) / 255).map(v => v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; }
+function CR(a, b) { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+function cssv(theme, name) {
+  const el = document.createElement('div'); el.className = 'th-' + theme; document.body.appendChild(el);
+  const v = getComputedStyle(el).getPropertyValue('--' + name).trim(); el.remove(); return v;
+}
+S('t', 't. Jetons et couleurs du document', [SW, SH], ['Tableaux'], st => {
+  let s = A(0, 0, SW, SH, 'background:var(--face)');
+  s += T(40, 24, 'Jetons d\'UIKit employés (uk_theme.c)', { size: 16, b: true, h: 24 });
+  const tok = [['face', 'TJ_FACE', 'fond, ruban, liste des pages'], ['surface', 'TJ_SURFACE', 'page par défaut, champs, cartes'], ['sunken', 'TJ_SUNKEN', 'volet des carnets, bandeaux'], ['raised', 'TJ_RAISED', 'boutons'], ['line', 'TJ_LINE', 'filets'], ['line-strong', 'TJ_LINE_STRONG', 'contours, cadre du conteneur'], ['text1', 'TJ_TEXT1', 'texte'], ['text2', 'TJ_TEXT2', 'secondaire, glyphes'], ['text3', 'TJ_TEXT3', 'dates, aides'], ['accent', 'TJ_ACCENT', 'bouton principal, choix'], ['accent-light', 'TJ_ACCENT_LIGHT', 'sélection, outil actif'], ['accent-vivid', 'TJ_ACCENT_VIVID', 'texte accentué en Noir'], ['danger', 'TJ_DANGER', 'supprimer, erreur'], ['success', 'TJ_SUCCESS', '(case cochée : couleur du doc.)'], ['warning', 'TJ_WARNING', 'résultat courant, lié changé'], ['menu', 'TJ_MENU', 'menus, palettes'], ['hover', 'TJ_HOVER', 'survol'], ['bar', 'TJ_BAR', 'barre de menus']];
+  let y = 60;
+  s += T(40, y, 'Jeton', { size: 12, b: true, c: 'text2', h: 22 }) + T(200, y, 'Givre', { size: 12, b: true, c: 'text2', h: 22 }) + T(330, y, 'Onyx Noir', { size: 12, b: true, c: 'text2', h: 22 }) + T(460, y, 'Usage dans l\'app', { size: 12, b: true, c: 'text2', h: 22 });
+  y += 24;
+  for (const [v, n, u] of tok) {
+    const g = cssv('givre', v), k = cssv('noir', v);
+    s += T(40, y, n, { size: 13, mono: true, h: 26, w: 160 });
+    s += A(200, y + 4, 18, 18, `background:${g};border-radius:4px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.2)`) + T(224, y, g.toUpperCase().replace('#', ''), { size: 12, mono: true, h: 26 });
+    s += A(330, y + 4, 18, 18, `background:${k};border-radius:4px;box-shadow:inset 0 0 0 1px rgba(128,128,128,.4)`) + T(354, y, k.toUpperCase().replace('#', ''), { size: 12, mono: true, h: 26 });
+    s += T(460, y, u, { size: 13, c: 'text2', h: 26, w: 300 });
+    y += 26;
+  }
+  y += 10;
+  s += T(40, y, 'Calculés dans l\'app (ui_mix), et couleurs du document', { size: 16, b: true, h: 24 }); y += 30;
+  const calc = [['x-search', 'recherche (texte1 dessus)', 'text1'], ['x-search-cur', 'résultat courant (texte noir)', '#14171C'], ['x-rule', 'lignes de règle', null], ['x-tip-bg', 'bulle (TEXT1 ; texte FACE)', 'x-tip-ink']];
+  for (const [v, u, ink] of calc) {
+    const g = cssv('givre', v), k = cssv('noir', v);
+    const gi = ink ? (ink[0] === '#' ? ink : cssv('givre', ink)) : null, ki = ink ? (ink[0] === '#' ? ink : cssv('noir', ink)) : null;
+    s += T(40, y, '--' + v, { size: 13, mono: true, h: 26, w: 160 });
+    s += A(200, y + 4, 18, 18, `background:${g};border-radius:4px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.2)`) + T(224, y, g.replace('#', '').toUpperCase() + (gi ? ` · ${CR(g, gi).toFixed(1)}` : ''), { size: 12, mono: true, h: 26, w: 104 });
+    s += A(330, y + 4, 18, 18, `background:${k};border-radius:4px;box-shadow:inset 0 0 0 1px rgba(128,128,128,.4)`) + T(354, y, k.replace('#', '').toUpperCase() + (ki ? ` · ${CR(k, ki).toFixed(1)}` : ''), { size: 12, mono: true, h: 26, w: 104 });
+    s += T(460, y, u, { size: 13, c: 'text2', h: 26, w: 300 });
+    y += 26;
+  }
+  // couleurs du document
+  const X = 820;
+  s += T(X, 24, 'Couleurs du document : la valeur Givre est gardée, la valeur Noir est lue dans la table', { size: 16, b: true, h: 24, w: 900 });
+  const fams = [
+    ['Sections (pastilles ; ≥ 3:1 sur FACE et SUNKEN)', [['d-s-blue', 'Bleu'], ['d-s-teal', 'Sarcelle'], ['d-s-green', 'Vert'], ['d-s-olive', 'Olive'], ['d-s-yellow', 'Jaune'], ['d-s-orange', 'Orange'], ['d-s-red', 'Rouge'], ['d-s-pink', 'Rose'], ['d-s-violet', 'Violet'], ['d-s-lavender', 'Lavande'], ['d-s-brown', 'Brun'], ['d-s-gray', 'Gris']], 'sunken'],
+    ['Texte (≥ 4,5:1 sur la page)', [['d-t-red', 'Rouge'], ['d-t-orange', 'Orange'], ['d-t-green', 'Vert'], ['d-t-blue', 'Bleu (titres)'], ['d-t-violet', 'Violet'], ['d-t-teal', 'Sarcelle'], ['d-t-gray', 'Gris'], ['d-link', 'Lien'], ['d-plink', 'Lien de page']], 'd-page'],
+    ['Surligneur (sous TEXT1)', [['d-h-yellow', 'Jaune'], ['d-h-green', 'Vert'], ['d-h-blue', 'Bleu'], ['d-h-pink', 'Rose'], ['d-h-orange', 'Orange']], 'text1'],
+    ['Pages (sous TEXT1)', [['d-page', 'Aucune'], ['d-page-blue', 'Bleu'], ['d-page-green', 'Vert'], ['d-page-yellow', 'Jaune'], ['d-page-pink', 'Rose'], ['d-page-gray', 'Gris'], ['d-page-sand', 'Sable']], 'text1'],
+    ['Encre et indicateurs (≥ 3:1 sur la page)', [['d-ink-black', 'Encre « noire » (auto)'], ['d-ink-blue', 'Encre bleue'], ['d-ink-red', 'Encre rouge'], ['d-tag-star', 'Important'], ['d-tag-q', 'Question'], ['d-tag-check', 'Case cochée']], 'd-page'],
+  ];
+  const place = [[0, 60], [1, 92], [0, 430], [0, 600], [1, 372]];
+  fams.forEach(([title, list, against], fi) => {
+    const fx = X + place[fi][0] * 540;
+    let yy = place[fi][1];
+    s += T(fx, yy, title, { size: 13, b: true, c: 'text2', h: 22, w: 520 }); yy += 26;
+    for (const [v, n] of list) {
+      const g = cssv('givre', v), k = cssv('noir', v);
+      const ag = cssv('givre', against), ak = cssv('noir', against);
+      s += T(fx, yy, n, { size: 13, h: 26, w: 170 });
+      s += A(fx + 176, yy + 4, 18, 18, `background:${g};border-radius:4px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.2)`) + T(fx + 200, yy, `${g.replace('#', '').toUpperCase()} · ${CR(g, ag).toFixed(1)}`, { size: 12, mono: true, h: 26, w: 140 });
+      s += A(fx + 346, yy + 4, 18, 18, `background:${k};border-radius:4px;box-shadow:inset 0 0 0 1px rgba(128,128,128,.4)`) + T(fx + 370, yy, `${k.replace('#', '').toUpperCase()} · ${CR(k, ak).toFixed(1)}`, { size: 12, mono: true, h: 26, w: 140 });
+      yy += 26;
+    }
+  });
+  s += `<div class="flow" style="left:${X}px;top:930px;width:1060px;font-size:13px;line-height:19px;color:var(--text2)">Le nombre après la valeur est le contraste avec le fond nommé dans le titre, calculé ici même (WCAG). Une couleur libre (RVB choisie par l'utilisateur, ou collée depuis Jet) n'a pas de valeur Noir : l'app garde sa teinte et inverse sa clarté si son contraste sur la page sombre passe sous 4,5:1 (texte) ou 3:1 (encre). Les images, les PDF imprimés et les objets incorporés gardent leurs propres couleurs.</div>`;
+  return s;
+}, ['Les jetons de <code>uk_theme.c</code> employés par l\'app, les couleurs qu\'elle calcule, puis les couleurs du document dans les deux thèmes avec leur contraste (calculé dans la page).']);
+
+// ---------- l'interface de la page de maquettes ----------
+(function () {
+  const sel = document.getElementById('sel'), holder = document.getElementById('holder'), cap = document.getElementById('cap');
+  const qs = new URLSearchParams(location.search);
+  let cur = SCREENS.findIndex(s => s.id === (qs.get('s') || 'a')); if (cur < 0) cur = 0;
+  let st = +(qs.get('st') || 0), fit = qs.get('fit') !== '0' && !qs.get('shot'), theme = qs.get('theme') || 'givre', showCap = false;
+  SCREENS.forEach((s, i) => { const o = document.createElement('option'); o.value = i; o.textContent = s.name; sel.appendChild(o); });
+  const mq = window.matchMedia('(prefers-color-scheme: dark)');
+  function applyTheme() {
+    const t = theme === 'auto' ? (mq.matches ? 'noir' : 'givre') : theme;
+    document.body.className = 'th-' + t;
+    document.querySelectorAll('#theme button').forEach(b => b.classList.toggle('on', b.dataset.t === theme));
+  }
+  mq.addEventListener && mq.addEventListener('change', () => { if (theme === 'auto') applyTheme(); });
+  function render() {
+    const S0 = SCREENS[cur];
+    if (st >= S0.states.length) st = 0;
+    sel.value = cur;
+    const [w, h] = S0.size;
+    holder.innerHTML = `<div class="stage${showCap ? ' showcap' : ''}" id="stage" style="width:${w}px;height:${h}px">${S0.render(st)}</div>`;
+    document.getElementById('state').textContent = `État ${st + 1} / ${S0.states.length} : ${S0.states[st]}`;
+    document.getElementById('state').disabled = S0.states.length < 2;
+    document.getElementById('fit').textContent = fit ? 'Taille ajustée' : 'Taille réelle';
+    document.getElementById('capbtn').classList.toggle('on', showCap);
+    cap.innerHTML = (Array.isArray(S0.cap) ? S0.cap[st] || S0.cap[0] : S0.cap) + ` <span style="color:var(--text3)">(${w} × ${h})</span>`;
+    const stage = document.getElementById('stage');
+    if (fit) { const avail = document.getElementById('wrap').clientWidth - 32; const k = Math.min(1, avail / w); stage.style.transform = `scale(${k})`; holder.style.height = (h * k) + 'px'; holder.style.width = (w * k) + 'px'; }
+    else { holder.style.height = h + 'px'; holder.style.width = w + 'px'; }
+  }
+  sel.onchange = () => { cur = +sel.value; st = 0; render(); };
+  document.getElementById('state').onclick = () => { st = (st + 1) % SCREENS[cur].states.length; render(); };
+  document.getElementById('fit').onclick = () => { fit = !fit; render(); };
+  document.getElementById('capbtn').onclick = () => { showCap = !showCap; render(); };
+  document.querySelectorAll('#theme button').forEach(b => b.onclick = () => { theme = b.dataset.t; applyTheme(); render(); });
+  window.addEventListener('resize', () => { if (fit) render(); });
+  window.__go = (id, s, t, c) => { cur = SCREENS.findIndex(x => x.id === id); st = s; theme = t; showCap = !!c; fit = false; applyTheme(); render(); };
+  window.__list = () => SCREENS.map(s => ({ id: s.id, n: s.states.length, w: s.size[0], h: s.size[1] }));
+  applyTheme(); render();
+})();
+</script>
+</body>
+</html>

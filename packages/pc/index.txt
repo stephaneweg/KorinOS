@@ -1,11 +1,11 @@
 # index des paquets de Korin OS pour PC -- tools/pkg/mkrepo.py (docs/PAQUETS.md)
 [repo]
 name = korin-packages
-date = 2026-11-29 21:58
+date = 2026-11-29 22:25
 abi = 633
 packages = 117
 board = pc
-serial = 86
+serial = 87
 
 [avdemo]
 title = Avalonia
@@ -2974,3 +2974,18 @@ needs = abi >= 633
 required = 0
 restart = 0
 content = 8f931f8ca96c40f4b9a4bd7b954e0dc0a5a6bcec0c235d1b1c7ab6fa9d1d3377
+
+[folio]
+title = Folio
+version = 1.0.0
+category = Bureautique
+author = Korin OS
+summary = Le carnet de notes (carnets, sections, pages libres, indicateurs)
+size = 2155194
+installed = 5487587
+sha256 = e1885d3cd3d57d9f1c0ab9023eb8106f02f93432e72f1ab778c0d26b9c2f41a0
+file = pkgs/folio-1.0.0.opk
+needs = abi >= 633
+required = 0
+restart = 0
+content = de52e275eba4d371664c67642feac14c5b500507337ef2f0cb5134e8f073bb88
