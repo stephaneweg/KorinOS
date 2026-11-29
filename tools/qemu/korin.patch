@@ -1,3 +1,32 @@
+diff --git a/audio/audio.c b/audio/audio.c
+index 86e674410..9e58151d2 100644
+--- a/audio/audio.c
++++ b/audio/audio.c
+@@ -2003,6 +2003,9 @@ void audio_create_pdos(Audiodev *dev)
+ #ifdef CONFIG_AUDIO_JACK
+         CASE(JACK, jack, Jack);
+ #endif
++#ifdef CONFIG_AUDIO_KORIN
++        CASE(KORIN, korin, );
++#endif
+ #ifdef CONFIG_AUDIO_OSS
+         CASE(OSS, oss, Oss);
+ #endif
+diff --git a/audio/audio_template.h b/audio/audio_template.h
+index 7a8c431f2..3c2c24643 100644
+--- a/audio/audio_template.h
++++ b/audio/audio_template.h
+@@ -365,6 +365,10 @@ AudiodevPerDirectionOptions *glue(audio_get_pdo_, TYPE)(Audiodev *dev)
+     case AUDIODEV_DRIVER_JACK:
+         return qapi_AudiodevJackPerDirectionOptions_base(dev->u.jack.TYPE);
+ #endif
++#ifdef CONFIG_AUDIO_KORIN
++    case AUDIODEV_DRIVER_KORIN:
++        return dev->u.korin.TYPE;
++#endif
+ #ifdef CONFIG_AUDIO_OSS
+     case AUDIODEV_DRIVER_OSS:
+         return qapi_AudiodevOssPerDirectionOptions_base(dev->u.oss.TYPE);
 diff --git a/audio/meson.build b/audio/meson.build
 index b2dca2c64..e491a0ba0 100644
 --- a/audio/meson.build
@@ -43,7 +72,7 @@ index 82cace1bc..c664b80d4 100755
    host_os=emscripten
    cpu=wasm32
 diff --git a/meson.build b/meson.build
-index d9293294d..49016ced0 100644
+index d9293294d..de0ea8eb5 100644
 --- a/meson.build
 +++ b/meson.build
 @@ -50,7 +50,7 @@ genh = []
@@ -55,7 +84,18 @@ index d9293294d..49016ced0 100644
  supported_cpus = ['ppc', 'ppc64', 's390x', 'riscv32', 'riscv64', 'x86', 'x86_64',
    'arm', 'aarch64', 'loongarch64', 'mips64', 'sparc64', 'wasm32']
  
-@@ -914,6 +914,13 @@ if host_os == 'netbsd'
+@@ -616,6 +616,10 @@ endif
+ # Detect support for PT_GNU_RELRO + DT_BIND_NOW.
+ # The combination is known as "full relro", because .got.plt is read-only too.
+ qemu_ldflags += cc.get_supported_link_arguments('-Wl,-z,relro', '-Wl,-z,now')
++if host_os == 'korin'
++  # (Korin, util/oslib-posix.c : abort écrit la pile des appels avant de finir)
++  qemu_ldflags += ['-Wl,--wrap=abort']
++endif
+ 
+ if host_os == 'windows'
+   qemu_ldflags += cc.get_supported_link_arguments('-Wl,--no-seh', '-Wl,--nxcompat')
+@@ -914,6 +918,13 @@ if host_os == 'netbsd'
    if nvmm.found()
      accelerators += 'CONFIG_NVMM'
    endif
@@ -69,7 +109,7 @@ index d9293294d..49016ced0 100644
  endif
  
  tcg_arch = host_arch
-@@ -2313,6 +2320,7 @@ if have_system
+@@ -2313,6 +2324,7 @@ if have_system
      'pipewire': pipewire.found(),
      'sdl': sdl.found(),
      'sndio': sndio.found(),
@@ -77,7 +117,7 @@ index d9293294d..49016ced0 100644
    }
    foreach k, v: audio_drivers_available
      config_host_data.set('CONFIG_AUDIO_' + k.to_upper(), v)
-@@ -2320,7 +2328,7 @@ if have_system
+@@ -2320,7 +2332,7 @@ if have_system
  
    # Default to native drivers first, OSS second, SDL third
    audio_drivers_priority = \
@@ -86,7 +126,7 @@ index d9293294d..49016ced0 100644
      (host_os == 'linux' ? [] : [ 'sdl' ])
    audio_drivers_default = []
    foreach k: audio_drivers_priority
-@@ -2461,6 +2469,9 @@ config_host_data.set('CONFIG_GCOV', get_option('b_coverage'))
+@@ -2461,6 +2473,9 @@ config_host_data.set('CONFIG_GCOV', get_option('b_coverage'))
  config_host_data.set('CONFIG_LIBUDEV', libudev.found())
  config_host_data.set('CONFIG_LINUX', host_os == 'linux')
  config_host_data.set('CONFIG_POSIX', host_os != 'windows')
@@ -224,3 +264,42 @@ index 07beab174..03289f794 100644
      int mfd = -1;
      unsigned int flags = MFD_CLOEXEC;
  
+diff --git a/util/oslib-posix.c b/util/oslib-posix.c
+index 3c14b7266..63790e357 100644
+--- a/util/oslib-posix.c
++++ b/util/oslib-posix.c
+@@ -1033,3 +1033,34 @@ int qemu_shm_alloc(size_t size, Error **errp)
+ 
+     return fd;
+ }
++
++#ifdef CONFIG_KORIN
++/*
++ * Korin : abort (et g_assert, error_abort…) écrit d'abord la pile des appels sur stderr (adresses, à lire par
++ * addr2line sur l'exécutable non dépouillé de tools/qemu/build.sh) ; Korin n'a pas de gdb pour un process.
++ * Le lien passe -Wl,--wrap=abort (meson.build).
++ */
++#include <unwind.h>
++
++void __real_abort(void) __attribute__((noreturn));
++void __wrap_abort(void) __attribute__((noreturn));
++
++static _Unwind_Reason_Code korin_abort_frame(struct _Unwind_Context *c, void *opaque)
++{
++    int *n = opaque;
++
++    fprintf(stderr, " %lx", (unsigned long)_Unwind_GetIP(c));
++    return ++*n < 40 ? _URC_NO_REASON : _URC_END_OF_STACK;
++}
++
++void __wrap_abort(void)
++{
++    int n = 0;
++
++    fprintf(stderr, "qemu: abort, pile :");
++    _Unwind_Backtrace(korin_abort_frame, &n);
++    fprintf(stderr, "\n");
++    fflush(stderr);
++    __real_abort();
++}
++#endif
