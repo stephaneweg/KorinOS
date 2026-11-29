@@ -28,6 +28,22 @@ Ctrl+8 Adresse, Ctrl+9 Téléphone ; Ctrl+0 les retire. Un clic sur la case d'un
 | Ctrl+., Ctrl+/ | Liste à puces, liste numérotée |
 | Tab, Maj+Tab | Retrait |
 | Ctrl+Maj+V | Coller sans mise en forme |
+| Ctrl+Maj+L | Sécuriser le texte choisi |
+| Ctrl+Maj+S | Résumé des indicateurs |
+| Ctrl+Maj+E | Exporter en PDF (la page, la section ou le carnet) |
+| Ctrl+P | Imprimer |
+
+## Les modèles
+
+Insertion › Modèles de page… crée une page à partir d'un modèle : compte rendu de réunion, suivi de projet, liste de
+tâches, journal, papiers lignés ou quadrillés… Cochez « Modèle par défaut de la section » pour que les nouvelles pages
+de la section le reprennent. Page › Enregistrer comme modèle… garde le texte de la page affichée dans « Mes modèles ».
+
+## Exporter et imprimer
+
+Le PDF garde le texte (on peut le chercher et le copier) et les liens. Une page plus longue qu'une feuille A4 est
+coupée entre deux lignes ; « Une longue page pour chaque page » la garde d'un seul tenant. Les passages sécurisés
+sortent toujours masqués.
 
 ## Les fichiers
 

@@ -165,6 +165,7 @@ struct Section
 	std::string group;		// the group it is in ("": none)
 	std::vector<PageRef> pages;
 	bool loaded;			// its section.xml read
+	std::string tpl;		// the template of its new pages ("": a blank page; "b:<key>" built in, "u:<file>" the user's)
 };
 struct Notebook
 {
@@ -211,6 +212,7 @@ static bool section_save (const Notebook &nb, const Section &s)
 {
 	std::string o = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Section";
 	xattr (o, "id", s.id);
+	if (!s.tpl.empty ()) xattr (o, "template", s.tpl.c_str ());
 	o += ">\n";
 	for (const PageRef &p : s.pages)
 	{
@@ -234,6 +236,7 @@ static void section_load (const Notebook &nb, Section &s)
 		Xml x (b, n);
 		for (int e; (e = x.next ()) != DKX_EOF; )
 		{
+			if (e == DKX_START && x.is ("Section")) { s.tpl = x.str ("template"); continue; }
 			if (e != DKX_START || !x.is ("PageRef")) continue;
 			PageRef p;
 			std::string id = x.str ("id");
@@ -632,11 +635,19 @@ static Para *para_read (Xml &x, Doc &d)
 static Page *page_load_path (Notebook *nb, int sec, const char *pid, const std::string &path);
 static Page *page_load (Notebook *nb, int sec, const char *pid) { return page_load_path (nb, sec, pid, page_file (*nb, nb->secs[sec], pid)); }
 // A page read from a file of its own (a version, a page in the recycle bin): from path.
+static Page *page_parse (Notebook *nb, int sec, const char *pid, const char *buf, int n);
 static Page *page_load_path (Notebook *nb, int sec, const char *pid, const std::string &path)
 {
 	int n = 0;
 	char *buf = read_all (path, &n);
 	if (!buf) return 0;
+	Page *pg = page_parse (nb, sec, pid, buf, n);
+	delete[] buf;
+	return pg;
+}
+// A page from its XML (a file's, a template's).
+static Page *page_parse (Notebook *nb, int sec, const char *pid, const char *buf, int n)
+{
 	Page *pg = new Page;
 	snprintf (pg->id, sizeof pg->id, "%s", pid);
 	pg->nb = nb; pg->sec = sec; pg->created = 0; pg->dirty = false; pg->changedAt = 0; pg->color = pg->rules = 0; pg->readOnly = false;
@@ -695,7 +706,6 @@ static Page *page_load_path (Notebook *nb, int sec, const char *pid, const std::
 			else x.skip ();
 		}
 	}
-	delete[] buf;
 	s_inPage = 0;
 	if (pg->boxes.empty () || !pg->boxes[0]->title) pg->boxes.insert (pg->boxes.begin (), box_new (true));
 	for (Box *b : pg->boxes) if (b->kind == BK_TEXT && b->doc.n == 0) doc_put (b->doc, 0, para_styled (b->doc, b->title ? ST_TITLE : ST_NORMAL));

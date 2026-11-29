@@ -14,6 +14,8 @@
 #include <vector>
 #include "secure.h"
 #include "sheetobj.h"
+#include "export.h"
+#include "templates.h"
 
 using namespace fo;
 using namespace wr;
@@ -35,7 +37,7 @@ static int g_tab;
 static long b_undo, b_redo, b_paste, b_cut, b_copy, g_style, b_bold, b_italic, b_under, b_strike, g_color, g_hilite, b_clearf,
             b_bullets, b_numbers, b_outdent, b_indent, b_todo, b_important, b_question, g_tagMenu, b_secure, b_tagsum;
 // Insertion's
-static long b_newPage, b_subPage, b_date, b_time, b_dateTime, b_link, b_image, b_file, b_table;
+static long b_newPage, b_subPage, b_tpl, b_date, b_time, b_dateTime, b_link, b_image, b_file, b_table;
 // Affichage's
 static long b_navToggle;
 
@@ -458,13 +460,17 @@ static void select_section (int nb, int sec, int pg = 0)
 }
 
 // ---- pages ----------------------------------------------------------------------------------------------------------
-static void new_page (bool sub)
+// A new page after the one shown (sub: its subpage), made from template tpl ("": the section's default template, if any).
+static void new_page (bool sub, const std::string &tpl = "", int color = -1, int rules = -1)
 {
 	Section *s = cur_sec ();
 	if (!s) return;
 	save_page ();
-	Page *p = page_new (cur_nb (), g_sec);
+	Page *p = tpl_make (cur_nb (), g_sec, tpl.empty () ? s->tpl : tpl, color, rules);
+	if (!p) p = page_new (cur_nb (), g_sec);
 	PageRef r; snprintf (r.id, sizeof r.id, "%s", p->id); r.level = 0; r.mtime = p->created;
+	r.title = doc_plain (p->boxes[0]->doc);
+	if (r.title.find ('\n') != std::string::npos) r.title.resize (r.title.find ('\n'));
 	int at = g_pg < 0 ? (int) s->pages.size () : g_pg + 1;
 	if (g_pg >= 0)
 	{
@@ -478,7 +484,12 @@ static void new_page (bool sub)
 	g_searching = false;
 	nav2_fill ();
 	show_page_at (at);
-	if (g_page) { act_enter (g_page->boxes[0]); wake (); ui_w_focus (g_pview); }
+	if (g_page)
+	{
+		act_enter (g_page->boxes[0]);
+		g_caret = g_anchor = mkpos (0, g_doc.p[0]->len);		// (a template's title: typed after)
+		wake (); ui_w_focus (g_pview);
+	}
 }
 static void delete_page ()
 {
@@ -1207,24 +1218,209 @@ static void on_banner (int k)
 	else if (g_mode == VM_VERSION) { if (k == 0) version_restore (); else show_page_at (g_pg); }
 }
 
+// ---- export, print (export.h) ------------------------------------------------------------------------------------------
+enum { EX_PAGE, EX_SECTION, EX_NOTEBOOK };
+// Each page of the scope, shown as g_page in turn: onSection (name) before a section's pages (a notebook), onPage (level,
+// title) for a page (its bookmark's level).
+template <class S, class P> static void ex_each (int scope, S onSection, P onPage)
+{
+	Notebook *nb = cur_nb ();
+	if (!nb) return;
+	Page *keep = g_page;
+	if (scope == EX_PAGE) { if (keep) onPage (0, page_title_text ()); return; }
+	for (int si = 0; si < (int) nb->secs.size (); si++)
+	{
+		if (scope == EX_SECTION && si != g_sec) continue;
+		Section &sec = nb->secs[(size_t) si];
+		section_load (*nb, sec);
+		if (sec.pages.empty ()) continue;
+		int base = 0;
+		if (scope == EX_NOTEBOOK) { onSection (sec.name); base = 1; }
+		for (const PageRef &r : sec.pages)
+		{
+			if (keep && si == g_sec && !strcmp (r.id, keep->id)) { onPage (base + r.level, page_title_text ()); continue; }
+			Page *p = page_load (nb, si, r.id);
+			if (!p) continue;
+			g_page = p;
+			onPage (base + r.level, r.title);
+			g_page = keep;
+			page_free (p);
+			s_layDoc = 0;
+		}
+	}
+	g_page = keep;
+	s_layDoc = 0;
+	if (g_page) layout_page ();
+}
+static std::string ex_name (int scope)
+{
+	Notebook *nb = cur_nb ();
+	Section *s = cur_sec ();
+	std::string t = scope == EX_NOTEBOOK && nb ? nb->name : scope == EX_SECTION && s ? s->name : page_title_text ();
+	if (t.empty ()) t = TR ("Sans titre");
+	return t;
+}
+// The dialog of screen n. -> false: cancelled.
+static bool export_dialog (bool print, int &scope, ExOpts &o)
+{
+	if (!cur_nb () || !cur_sec ()) return false;
+	const char *title = print ? TR ("Imprimer") : TR ("Exporter en PDF");
+	long d = ui_dialog_begin (600, 440, (long) title);
+	dlg_title (title);
+	ui_label (20, 52, 400, 20, (long) TR ("Que faut-il exporter ?"), ULB_DIM);
+	std::string a = fmt (TR ("La page \xC2\xAB %s \xC2\xBB"), ex_name (EX_PAGE).c_str ());
+	char b[256]; snprintf (b, sizeof b, TR ("La section \xC2\xAB %s \xC2\xBB (%d pages)"), ex_name (EX_SECTION).c_str (), (int) cur_sec ()->pages.size ());
+	std::string c = fmt (TR ("Le carnet \xC2\xAB %s \xC2\xBB"), ex_name (EX_NOTEBOOK).c_str ());
+	long r0 = ui_radio (20, 76, 560, 26, (long) a.c_str (), 1);
+	long r1 = ui_radio (20, 104, 560, 26, (long) b, 1);
+	long r2 = ui_radio (20, 132, 560, 26, (long) c.c_str (), 1);
+	ui_w_set_value (g_page ? r0 : r1, 1);
+	if (!g_page) ui_w_enable (r0, 0);
+	ui_label (20, 178, 400, 20, (long) TR ("Mise en page"), ULB_DIM);
+	long l0 = ui_radio (20, 202, 560, 26, (long) TR ("Feuilles A4 (une page longue est coup\xC3\xA9" "e en feuilles)"), 2);
+	long l1 = ui_radio (20, 230, 560, 26, (long) TR ("Une longue page pour chaque page"), 2);
+	ui_w_set_value (l0, 1);
+	if (print) { ui_w_enable (l1, 0); }
+	long col = ui_checkbox (20, 270, 560, 24, (long) TR ("Couleur de page et lignes de r\xC3\xA8gle"), 1);
+	ui_w_set_value (col, 1);
+	ui_label (20, 310, 560, 40, (long) TR ("Les passages s\xC3\xA9" "curis\xC3\xA9s sont export\xC3\xA9s masqu\xC3\xA9s, jamais en clair."), ULB_DIM);
+	long e = ui_dialog_button (d, 0, (long) (print ? TR ("Imprimer\xE2\x80\xA6") : TR ("Exporter\xE2\x80\xA6")), 1, UB_DEFAULT, 600 - 20);
+	ui_dialog_button (d, 1, (long) TR ("Annuler"), 0, 0, e);
+	ui_dialog_cancel (d, 0);
+	long r = ui_dialog_run (d, 0, 0);
+	scope = ui_w_get_value (r2) ? EX_NOTEBOOK : ui_w_get_value (r1) ? EX_SECTION : EX_PAGE;
+	o.longPage = !print && ui_w_get_value (l1) != 0;
+	o.color = ui_w_get_value (col) != 0;
+	ui_dialog_end (d);
+	return r == 1;
+}
+static void cmd_export ()
+{
+	int scope; ExOpts o;
+	save_page ();
+	if (!export_dialog (false, scope, o)) { ui_w_focus (g_pview); return; }
+	std::string name = ex_name (scope);
+	std::string def = safe_name (name) + ".pdf";
+	char path[512] = "";
+	make_dirs (home_dir () + "/documents");
+	ui_file_filter ((long) "*.pdf");
+	long ok = ui_file_save ((long) "HOME:/documents", (long) def.c_str (), (long) path, sizeof path);
+	ui_file_filter (0);
+	if (!ok || !path[0]) { ui_w_focus (g_pview); return; }
+	std::string out = path;
+	if (out.size () < 4 || strcasecmp (out.c_str () + out.size () - 4, ".pdf")) out += ".pdf";
+	ui_cursor (UC_WAIT);
+	pdfw::Writer w;
+	w.info (name.c_str (), 0, 0, "Folio (Korin OS)");
+	ex_each (scope, [&] (const std::string &sec) { w.outline (0, sec.c_str (), w.pages (), 0); },
+	         [&] (int level, const std::string &t) { ex_page (w, o, level, t); });
+	int pages = w.pages ();
+	unsigned n = 0;
+	unsigned char *pdf = w.finish (&n);
+	bool done = pdf && n && write_all (out, std::string ((const char *) pdf, n));
+	delete[] pdf;
+	ui_cursor (UC_ARROW);
+	char m[640];
+	char sz[96];
+	if (pages == 1) snprintf (sz, sizeof sz, TR ("1 page, %d Ko."), (int) ((n + 1023) / 1024));
+	else snprintf (sz, sizeof sz, TR ("%d pages, %d Ko."), pages, (int) ((n + 1023) / 1024));
+	if (done) snprintf (m, sizeof m, "%s\n\n%s", out.c_str (), sz);
+	else snprintf (m, sizeof m, TR ("Le fichier %s n'a pas pu \xC3\xAA" "tre \xC3\xA9" "crit."), out.c_str ());
+	ui_message ((long) TR ("Exporter en PDF"), (long) m, UM_OK);
+	ui_view_dirty (g_pview);
+	ui_w_focus (g_pview);
+}
+static void cmd_print ()
+{
+	int scope; ExOpts o;
+	save_page ();
+	PrintPrinter pr[4];
+	if (!printerkit_kit_open () || print_printers ((long) pr, 4) <= 0)
+	{
+		ui_message ((long) TR ("Imprimer"), (long) TR ("Aucune imprimante n'est install\xC3\xA9" "e. Ajoutez-en une dans R\xC3\xA9glages \xE2\x80\xBA Imprimantes, ou exportez la page en PDF (Ctrl+Maj+E)."), UM_OK);
+		ui_w_focus (g_pview);
+		return;
+	}
+	if (!export_dialog (true, scope, o)) { ui_w_focus (g_pview); return; }
+	int total = 0;
+	ex_each (scope, [&] (const std::string &) { }, [&] (int, const std::string &) { total += ex_count (o); });
+	std::string name = ex_name (scope);
+	long j = print_ask (name.c_str (), wmax (1, total), 1, A4W_PX * 0.75f, A4H_PX * 0.75f);
+	if (!j) { ui_w_focus (g_pview); return; }
+	ui_cursor (UC_WAIT);
+	{
+		PrintWriter w (j);
+		ex_each (scope, [&] (const std::string &) { }, [&] (int level, const std::string &t) { ex_page (w, o, level, t); });
+	}
+	long id = print_end (j);
+	ui_cursor (UC_ARROW);
+	if (id < 0) ui_message ((long) TR ("Imprimer"), (long) TR ("Le document n'a pas pu \xC3\xAA" "tre mis dans la file d'impression."), UM_OK);
+	ui_view_dirty (g_pview);
+	ui_w_focus (g_pview);
+}
+
+// ---- page templates (templates.h) ---------------------------------------------------------------------------------------
+static void save_as_template ()
+{
+	if (!g_page) return;
+	long d = ui_dialog_begin (520, 220, (long) TR ("Enregistrer comme mod\xC3\xA8le"));
+	dlg_title (TR ("Enregistrer la page comme mod\xC3\xA8le"));
+	ui_label (20, 52, 480, 20, (long) TR ("Nom du mod\xC3\xA8le"), ULB_DIM);
+	long name = ui_textbox (20, 74, 480, 32, 0);
+	std::string t = page_title_text ();
+	ui_w_set_text (name, (long) (t.empty () ? TR ("Mon mod\xC3\xA8le") : t.c_str ()));
+	ui_label (20, 116, 480, 40, (long) TR ("Le texte de la page est gard\xC3\xA9 ; les images, fichiers, tableaux et passages s\xC3\xA9" "curis\xC3\xA9s ne le sont pas."), ULB_DIM);
+	long e = ui_dialog_button (d, 0, (long) TR ("Enregistrer"), 1, UB_DEFAULT, 520 - 20);
+	ui_dialog_button (d, 1, (long) TR ("Annuler"), 0, 0, e);
+	ui_dialog_cancel (d, 0);
+	ui_w_focus (name);
+	s_dlgFields[0] = name; s_dlgFields[1] = s_dlgFields[2] = s_dlgFields[3] = 0;
+	long r = ui_dialog_run (d, (long) dlg_fn, 0);
+	std::string nm = (const char *) ui_w_get_text (name);
+	ui_dialog_end (d);
+	if (r != 1 || nm.empty ()) return;
+	bool ok = false;
+	with_docs ([&] { ok = tpl_save (*g_page, nm); });
+	if (!ok) ui_message ((long) TR ("Enregistrer comme mod\xC3\xA8le"), (long) TR ("Le mod\xC3\xA8le n'a pas pu \xC3\xAA" "tre \xC3\xA9" "crit."), UM_OK);
+}
+static void cmd_templates ()
+{
+	Section *s = cur_sec ();
+	if (!s || g_trashShown || g_mode != VM_PAGE) return;
+	for (;;)
+	{
+		std::string key; int color = 0, rules = 0; bool isDefault = false;
+		int r = tpl_dialog (s->tpl, key, color, rules, isDefault, g_page != 0);
+		if (r == 3) { save_as_template (); continue; }
+		if (r != 1) { if (g_pview) ui_w_focus (g_pview); return; }
+		std::string was = s->tpl;
+		if (isDefault) s->tpl = key == "b:blank" ? "" : key;
+		else if (s->tpl == key) s->tpl = "";
+		if (s->tpl != was) section_save (*cur_nb (), *s);
+		new_page (false, key, color, rules);
+		return;
+	}
+}
+
 // ---- the menus ----------------------------------------------------------------------------------------------------------
 enum {
-	M_NEWPAGE = 1, M_SUBPAGE, M_NEWSECTION, M_NEWGROUP, M_NEWNB, M_OPENNB, M_CLOSENB, M_RENSEC, M_SECCOLOR, M_DELSEC, M_DELPAGE,
+	M_NEWPAGE = 1, M_SUBPAGE, M_NEWSECTION, M_NEWGROUP, M_NEWNB, M_OPENNB, M_CLOSENB, M_RENSEC, M_SECCOLOR, M_DELSEC, M_DELPAGE, M_EXPORT, M_PRINT,
 	M_UNDO = 20, M_REDO, M_CUT, M_COPY, M_PASTE, M_PASTEPLAIN, M_SELALL, M_SEARCH, M_SECURE,
 	M_BOLD = 40, M_ITALIC, M_UNDER, M_STRIKE, M_NORMAL, M_H1, M_H2, M_H3, M_QUOTE, M_CODE, M_BULLETS, M_NUMBERS, M_INDENT, M_OUTDENT,
 	M_LEFT, M_CENTER, M_RIGHT, M_CLEARF,
 	M_TAG0 = 70, M_TAG1, /* … M_TAG9 = 79 */
 	M_PAGEDOWNLVL = 90, M_PAGEUPLVL, M_PAGEUP, M_PAGEDOWN, M_DATE, M_TIME, M_DATETIME, M_LINK, M_IMAGE, M_FILE, M_TABLE = 60,
-	M_NAV = 100, M_ABOUT, M_TAGSUM = 69, M_PAGECOLOR = 110, M_RULES = 120
+	M_NAV = 100, M_ABOUT, M_TAGSUM = 69, M_PAGECOLOR = 110, M_TEMPLATES = 117, M_SAVETPL = 119, M_RULES = 120
 };
 static const char MENUS[] =
 	"M*\n" "I101\t\xC3\x80 propos de Folio\n"
 	"MFichier\n" "I1\tNouvelle page\tCtrl+N\n" "I2\tNouvelle sous-page\n" "I3\tNouvelle section\tCtrl+T\n" "I4\tNouveau groupe de sections\n"
 	"I5\tNouveau carnet\xE2\x80\xA6\n" "-\n" "I6\tOuvrir un carnet\xE2\x80\xA6\tCtrl+O\n" "I7\tFermer le carnet\n" "-\n"
 	"I8\tRenommer la section\xE2\x80\xA6\n" "I9\tCouleur de la section\xE2\x80\xA6\n" "I10\tSupprimer la section\xE2\x80\xA6\n"
+	"-\n" "I12\tExporter en PDF\xE2\x80\xA6\tCtrl+Maj+E\n" "I13\tImprimer\xE2\x80\xA6\tCtrl+P\n"
 	"MÉdition\n" "I20\tAnnuler\tCtrl+Z\n" "I21\tRétablir\tCtrl+Y\n" "-\n" "I22\tCouper\tCtrl+X\n" "I23\tCopier\tCtrl+C\n" "I24\tColler\tCtrl+V\n"
 	"I25\tColler sans mise en forme\tCtrl+Maj+V\n" "-\n" "I26\tTout choisir\tCtrl+A\n" "I27\tRechercher partout\tCtrl+E\n" "-\n" "I28\tS\xC3\xA9" "curiser la s\xC3\xA9lection\xE2\x80\xA6\tCtrl+Maj+L\n"
-	"MInsertion\n" "I60\tTableau calcul\xC3\xA9\n" "I98\tImage\xE2\x80\xA6\n" "I99\tFichier joint\xE2\x80\xA6\n" "-\n" "I94\tDate\tAlt+Maj+D\n" "I95\tHeure\tAlt+Maj+T\n" "I96\tDate et heure\tAlt+Maj+F\n" "-\n" "I97\tLien\xE2\x80\xA6\tCtrl+K\n"
+	"MInsertion\n" "I117\tMod\xC3\xA8les de page\xE2\x80\xA6\n" "-\n" "I60\tTableau calcul\xC3\xA9\n" "I98\tImage\xE2\x80\xA6\n" "I99\tFichier joint\xE2\x80\xA6\n" "-\n" "I94\tDate\tAlt+Maj+D\n" "I95\tHeure\tAlt+Maj+T\n" "I96\tDate et heure\tAlt+Maj+F\n" "-\n" "I97\tLien\xE2\x80\xA6\tCtrl+K\n"
 	"MFormat\n" "I40\tGras\tCtrl+B\n" "I41\tItalique\tCtrl+I\n" "I42\tSoulign\xC3\xA9\tCtrl+U\n" "I43\tBarr\xC3\xA9\n" "-\n"
 	"I44\tNormal\tCtrl+Maj+N\n" "I45\tTitre 1\tCtrl+Alt+1\n" "I46\tTitre 2\tCtrl+Alt+2\n" "I47\tTitre 3\tCtrl+Alt+3\n" "I48\tCitation\n" "I49\tCode\n" "-\n"
 	"I50\tListe \xC3\xA0 puces\tCtrl+.\n" "I51\tListe num\xC3\xA9rot\xC3\xA9" "e\tCtrl+/\n" "I52\tAugmenter le retrait\n" "I53\tDiminuer le retrait\n" "-\n"
@@ -1236,7 +1432,7 @@ static const char MENUS[] =
 	"I92\tMonter la page\n" "I93\tDescendre la page\n" "-\n"
 	"SCouleur de page\n" "I110\tAucune\n" "I111\tBleu\n" "I112\tVert\n" "I113\tJaune\n" "I114\tRose\n" "I115\tGris\n" "I116\tSable\n" "E\n"
 	"SLignes de r\xC3\xA8gle\n" "I120\tAucune\n" "I121\tLign\xC3\xA9" "es\n" "I122\tQuadrill\xC3\xA9 5 mm\n" "I123\tQuadrill\xC3\xA9 1 cm\n" "E\n"
-	"-\n" "I118\tVersions de la page\xE2\x80\xA6\n" "-\n" "I11\tSupprimer la page\n"
+	"-\n" "I119\tEnregistrer comme mod\xC3\xA8le\xE2\x80\xA6\n" "I118\tVersions de la page\xE2\x80\xA6\n" "-\n" "I11\tSupprimer la page\n"
 	"MAffichage\n" "I100\tVolet des carnets\n";
 
 static void toggle_nav () { g_navShown = !g_navShown; layout_window ((int) ui.w, (int) ui.h); }
@@ -1248,6 +1444,10 @@ static void command (long id)
 	if (g_page && !g_page->readOnly && id >= M_RULES && id <= M_RULES + 3) { g_page->rules = (int) (id - M_RULES); page_touch (); ui_view_dirty (g_pview); return; }
 	if (id == M_TAGSUM) { tagsum_toggle (); return; }
 	if (id == 118) { versions_menu (); return; }
+	if (id == M_TEMPLATES) { cmd_templates (); return; }
+	if (id == M_SAVETPL) { save_as_template (); return; }
+	if (id == M_EXPORT) { cmd_export (); return; }
+	if (id == M_PRINT) { cmd_print (); return; }
 	switch (id)
 	{
 	case M_NEWPAGE: new_page (false); break;
@@ -1370,6 +1570,7 @@ static void build_tools ()
 	// Insertion
 	b_newPage = tool (1, "+", "Nouvelle page", "Nouvelle page (Ctrl+N)", 0);
 	b_subPage = tool (1, "\xE2\x86\xB3", "Sous-page", "Nouvelle sous-page", 0);
+	b_tpl = tool (1, "\xE2\x96\xA5", "Mod\xC3\xA8les", "Mod\xC3\xA8les de page\xE2\x80\xA6", 0);
 	b_table = tool (1, "\xE2\x96\xA6", "Tableau calcul\xC3\xA9", "Tableau calcul\xC3\xA9 (les formules de Sheet)", UTB_SEP);
 	b_image = tool (1, "\xE2\x96\xA8", "Image", "Image\xE2\x80\xA6", UTB_SEP);
 	b_file = tool (1, "\xE2\x8E\x98", "Fichier joint", "Fichier joint\xE2\x80\xA6", 0);
@@ -1584,6 +1785,7 @@ static void on_widget (long w, long code)
 		else if (w == g_hilite) cmd_color ((unsigned) ui_w_get_value (g_hilite), true);
 		else if (w == b_newPage) command (M_NEWPAGE); else if (w == b_subPage) command (M_SUBPAGE);
 		else if (w == b_table) command (M_TABLE);
+		else if (w == b_tpl) command (M_TEMPLATES);
 		else if (w == b_image) command (M_IMAGE); else if (w == b_file) command (M_FILE);
 		else if (w == b_link) command (M_LINK); else if (w == b_date) command (M_DATE); else if (w == b_time) command (M_TIME); else if (w == b_dateTime) command (M_DATETIME);
 		else if (w == b_navToggle) toggle_nav ();

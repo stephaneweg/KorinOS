@@ -14,6 +14,8 @@ texte riche est le moteur de Letters, repris tel quel.
 | `page.h` | la page (une `ui_view`) : titre, date, conteneurs de notes posés librement, curseur, souris, clavier, indicateurs, liens |
 | `secure.h` | les passages protégés : Argon2id et AES-256-GCM (OpenSSL), dialogues, affichage d'une minute, menu d'un passage |
 | `sheetobj.h` | les morceaux de Sheet : un classeur dans le carnet, calculé par le moteur de Sheet, dessiné, modifié sur place |
+| `export.h` | l'export PDF et l'impression : une page dessinée dans l'écrivain PDF de Letters (`pdfwrite.h`) ou dans `PrintWriter` |
+| `templates.h` | les modèles de page : ceux de Folio (en catégories), ceux de l'utilisateur, le modèle par défaut d'une section |
 | `main.cpp` | la fenêtre (disposition B) : ruban, volet des carnets, liste des pages, barre d'état, menus, recherche, enregistrement |
 
 ## Le moteur de Letters
@@ -75,6 +77,18 @@ traduire. `HOME:/documents/folio/.open` garde les carnets ouverts d'une fois sur
   (`s<id>/versions/<page>/<secondes>.xml`, 30 jours) ; Page › Versions de la page… ; une version se lit sous un
   bandeau (Restaurer cette version : la page du moment devient une version elle aussi ; Revenir à l'actuelle).
   Sécuriser un passage efface les versions de la page (elles avaient le texte en clair).
+* **Étape 2, lot 3** : Fichier › Exporter en PDF… (Ctrl+Maj+E) et Imprimer… (Ctrl+P), la page, la section ou le
+  carnet : chaque page est redessinée dans l'écrivain PDF de Letters (polices DejaVu incluses en sous-ensembles, le
+  texte reste du texte, les adresses web sont des liens, un signet par page et par section), aux couleurs de Givre ;
+  la page est réduite à la largeur d'une feuille A4 si elle est plus large, puis coupée en feuilles entre deux lignes
+  de texte, deux rangées de tableau ou deux objets (numéro « 2 / 3 » au pied), ou laissée en une longue page.
+  Couleur de page et lignes de règle si on les veut ; les passages sécurisés sortent masqués. L'impression passe par
+  le même dessin (`PrintWriter` de PrinterKit) ; sans imprimante, un message le dit. Modèles de page (Insertion ›
+  Modèles de page…, écran h) : Vierges, Réunions et projets, Personnel, Papier (15 modèles, écrits dans une petite
+  syntaxe dans `templates.h`) et Mes modèles (Page › Enregistrer comme modèle… : le texte de la page, dans
+  `HOME:/documents/folio/.templates/<nom>.xml`) ; aperçus dessinés aux couleurs du thème ; couleur et lignes à
+  choisir ; « Modèle par défaut de la section » (`template` dans `section.xml`) : Ctrl+N et « + Ajouter une page »
+  le reprennent.
 
 ## Les morceaux de Sheet (tableaux calculés)
 
@@ -134,7 +148,10 @@ Vérifié le 29/11/2026 dans le cloud, sur Korin PC (QEMU q35, disque NVMe d'ess
 premier carnet, titre, conteneurs, styles, listes tapées, indicateurs, lien, nouvelle page, page relue depuis son
 fichier, recherche ; image et PDF insérés, image copiée puis collée par le presse-papiers, page relue avec ses objets ;
 mot de passe sécurisé, affiché, masqué de lui-même, protection retirée, image disque fouillée ; tableau calculé saisi
-(`=SUM`), relu de son `.xlsx`, copié-collé ; plage copiée dans Sheet (avec ses styles) collée dans Folio. Pas encore essayé sur le Pi : la carte du Pi ne se construit pas dans le cloud aujourd'hui
+(`=SUM`), relu de son `.xlsx`, copié-collé ; plage copiée dans Sheet (avec ses styles) collée dans Folio ; export PDF
+d'une page et d'une section (relu par `pdftotext` et `pdftoppm` : texte, liens, image, fichier, tableau coupé entre
+deux rangées, passage masqué), modèles (Réunions, Papier, défaut de la section, Mes modèles). L'impression elle-même
+n'est pas essayée (pas d'imprimante dans QEMU). Pas encore essayé sur le Pi : la carte du Pi ne se construit pas dans le cloud aujourd'hui
 (l'UIKit en assembleur n'a pas `ui_menu_states`, `vfs` ne s'assemble plus ; sans rapport avec Folio).
 
 ```sh
@@ -153,8 +170,9 @@ arrondit et le texte dessiné déborde de la mise en page sur un long mot.
 
 ## Pas encore
 
-Ce qui manque à UIKit et les étapes suivantes sont dans l'étude (§10 et §13) : images collées, fichiers joints,
-tableaux, liens `[[page]]`, résumé des indicateurs, modèles, versions, corbeille visible, export PDF, encre, chiffrement
-d'un passage, morceaux de documents, mode poche. Le texte collé est celui de Letters (son propre format entre ses
+Ce qui manque à UIKit et les étapes suivantes sont dans l'étude (§10 et §13) : tableaux dans le texte et mode poche
+(étape 2, lot 4), encre, audio, morceaux de Letters, Cardfile et Slides, import OneNote, protection de section. Export
+en Markdown et en paquet `.zip` (écran n) : plus tard. Un modèle de l'utilisateur ne garde que le texte ; le texte des
+modèles de Folio est traduit ligne à ligne (`data/lang-en.txt`). Le texte collé est celui de Letters (son propre format entre ses
 fenêtres, sinon du texte brut) : le texte riche d'autres apps (`rtf`, `html`) attend que Letters, Jet et clipd le
 donnent. Les médias que plus rien ne cite ne sont pas encore effacés (le ramasse-miettes vient avec la corbeille).

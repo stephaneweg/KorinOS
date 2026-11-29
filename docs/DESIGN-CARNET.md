@@ -211,6 +211,12 @@ Markdown et images (pour un autre outil), paquet Folio (`.zip`, pour donner un c
 sous-pages, couleur de page, fichiers joints ; les passages chiffrés **sortent masqués**. « Imprimer… » passe par
 PrinterKit (`pdfprint.h`, même dessin).
 
+**Codé le 29/11** (`src/apps/folio/export.h`) : la page, la section ou le carnet en PDF (signets par section et par
+page, liens web, polices incluses) ; feuilles A4 coupées entre deux lignes, rangées ou objets, ou une longue page ;
+couleur de page et lignes au choix ; passages masqués ; impression par le même dessin. Markdown, images et paquet
+`.zip` : plus tard. Les modèles de l'écran h sont dans `src/apps/folio/templates.h` (15 modèles en 4 catégories, Mes
+modèles, modèle par défaut de la section).
+
 ### o. Couper, copier, coller
 
 Ce que fait **Ctrl+V** selon le presse-papiers (formats de `clipd`) :

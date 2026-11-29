@@ -53,3 +53,11 @@ dans `ui_toolbar_add` devient l'icône « nouveau » ; DejaVu n'a pas de cadenas
 `embed/<id>.xlsx`, `x-sheet` = .xlsx de la plage ajouté au Copier de Sheet (`clip_xlsx`, version de sheet augmentée) ;
 essayé sous QEMU PC, Sheet → Folio compris (Sheet lancé après Folio dans etc/session ; carnet d'essai préparé pour
 éviter le dialogue). Pas encore : graphiques, fusions, bordures, morceaux liés. Reste : README de l'app et §13.
+**Étape 2 (29/11)** : lot 1 (couleur et lignes de page, `[[page]]`, résumé des indicateurs), lot 2 (corbeille visible,
+versions de page), lot 3 (`export.h` : export PDF page/section/carnet et impression par le même dessin ; `templates.h` :
+modèles, Mes modèles, modèle par défaut de la section dans `section.xml`). Reste le lot 4 : tableaux dans le texte,
+mode poche (800 × 600, tactile). Pièges : `ui_button` est l'ancien bouton **dessiné** (pas de poignée : `ui_w_*` dessus
+fait tomber l'app) — le widget est `ui_pushbutton` ; `print_dialog` rend 0 sans rien dire s'il n'y a pas d'imprimante
+(Folio teste `print_printers` avant) ; une clé de `lang-en.txt` ne peut pas contenir de `\n`. Essai : `NOSNAP=1` sur
+`folio_run.py` (scratchpad) garde le disque, puis `dd` de la partition KORIN OS (secteur 145408) et `mcopy` pour
+relire un PDF exporté (`pdftotext`, `pdftoppm`).
