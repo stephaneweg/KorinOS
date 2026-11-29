@@ -172,6 +172,14 @@ Pas d'abstraction poussée : tous les Pi ont la même famille de cartes.
 - [x] **RNG200** essayé sur le PocketTerm (29/10/2026) : il répond (64 mots), pas de gel du bus
       comme sous Onyx ; actif par défaut, option `no_rng200` pour le couper.
 - [ ] Ensuite : **FtpFS** (`FTPx:`).
+- [ ] **IPv6** (demandé par l'utilisateur le 29/11/2026) : aujourd'hui IPv4 seulement (netd, NetKit, libposix :
+      pas de socket `AF_INET6`, docs/POSIX.md ; curl, OpenSSL, git, Python, Node construits sans IPv6). À faire :
+      dans netd, IPv6 et ICMPv6 (découverte des voisins à la place d'ARP, annonces de routeur, SLAAC, puis DHCPv6),
+      TCP et UDP sur les deux familles, DNS (AAAA) ; dans NetKit et libposix, `AF_INET6`, `sockaddr_in6`,
+      `getaddrinfo` avec les deux familles (Happy Eyeballs pour les clients) ; Réglages › Réseau (adresses v6) ;
+      puis reconstruire sans `--disable-ipv6` / `NO_IPV6` ce qui s'en passe (curl, OpenSSL, git, Python, Node,
+      WebKit). Pare-feu et vie privée : adresses temporaires (RFC 8981) par défaut, rien en écoute sur v6 sans
+      que le service le demande.
 
 ## 6. Son
 
