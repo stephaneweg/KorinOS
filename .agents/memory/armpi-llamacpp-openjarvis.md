@@ -35,4 +35,5 @@ pcid, sans refaire l'énumération (pcid -l coupe le décodage des BAR, NVMe com
 
 **29/11/2026 : étude du pilote NVIDIA T1200** (docs/etude/NVIDIA-T1200.md) : GSP-RM (nouveau, TU117 pris en charge),
 service `nvgpu`, NVK par un backend `nvkmd` korin, Vulkan de llama.cpp ; Gemma 4 26B-A4B en partie sur le GPU
-(`--cpu-moe`), E4B presque entier ; « Colibri » (experts chauds sur le GPU) en § 8. Rien de commencé. **Décision (29/11) : la voie Vulkan** (pas CUDA par liblinux).
+(`--cpu-moe`), E4B presque entier ; « Colibri » (experts chauds sur le GPU) en § 8. **Décision (29/11) : la voie Vulkan** (pas CUDA par liblinux).
+**29/11 soir, état** : sonde `nvgpu probe` publiée (pc 142), VBIOS du ZBook lu, FWSEC trouvé (desc v2, DMEMMAPPER) ; le HDMI est sur la NVIDIA (DCB), second écran pour plus tard. NVK + NAK compilent pour Korin (configure-nvk.sh, build-nvk.sh ; std Rust en sysroot, cible nommée par RUST_TARGET_PATH, bindgen 0.71.1, cbindgen, libelf minimale) ; backend `nvkmd_korin` à blanc (NVK_KORIN_DRY) ; `/bin/vktest --dry` RÉUSSI sous QEMU, NAK compile le shader de calcul. Piège : sous QEMU, un exécutable dans /home/public est refusé (« sh: erreur 1 ») : le mettre dans /bin de l'image d'essai. Suite : étape 2 (GSP, FWSEC-FRTS), puis service nvgpu à la place du mode à blanc, VkKit à deux GPU, llama.cpp Vulkan.
