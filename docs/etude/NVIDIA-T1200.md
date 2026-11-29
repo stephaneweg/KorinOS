@@ -225,8 +225,28 @@ table des falcons (BIT `p` → `0xf154` → `0x20f54`) : version 1, 16 entrées 
 octets) ; aussi `0x45` (FWSEC de débogage), `0x42/0x82`, `0x43/0x83`, `0x49/0x89`, `0x01`, `0x08`. Tout ce que
 l'étape 2 demande au VBIOS est là, lisible sans rien écrire. La sonde suit maintenant cette chaîne elle-même.
 
+**Mesa NVK et NAK pour Korin (étape 5, commencée le 29/11)** : `sh tools/mesa/configure-nvk.sh` (après
+`configure-iris.sh`), dossier `~/armpi-mesa/out-x86_64/build-nvk`. NVK, NAK (Rust), NIL et le runtime de Vulkan
+compilent pour Korin PC. Ce qu'il a fallu : la std Rust de la cible construite par `cargo -Zbuild-std` et rangée en
+sysroot, la cible **nommée** (`RUST_TARGET_PATH`, un enrobage `korin-rustc`) car meson passe la cible de rustc à
+clang pour bindgen ; un éditeur de liens dont le nom ne contient pas « ld » (rustc en déduirait la saveur ld) ; les
+en-têtes de la libposix pour bindgen (`bindgen_clang_arguments`) ; bindgen 0.71.1 et cbindgen de l'hôte ; une
+libelf minimale à nous (`tools/mesa/nvk/libelf`, lecture d'un ELF en mémoire, pour les cubins). Seul le backend
+noyau de nouveau (`nvkmd/nouveau`, DRM) ne compile pas : `nvkmd_korin` le remplace.
+
 Les étapes 0 à 3 décident de tout : si GSP démarre et qu'une copie passe, le reste est du travail connu (le même
 chemin que pour l'Intel, plus NVK).
+
+## 9 bis. Plus tard : le second écran par le HDMI
+
+La table des sorties (DCB 4.1) du VBIOS du ZBook déclare le **HDMI sur la NVIDIA** (connecteur 4, type `0x61`,
+TMDS, SOR 4), avec l'eDP de l'écran interne (connecteur 3, `0x47` : il y a sans doute un commutateur, le mode « GPU
+dédié » du BIOS), deux DisplayPort (`0x46`, sans doute les USB-C) et un mini-DP (`0x48`). Le double écran par le
+HDMI demande donc un pilote d'affichage NVIDIA : le moteur d'affichage (classe `C57D` de Turing) par GSP-RM, le mode
+et la liaison TMDS, et un tampon de l'écran que la NVIDIA lit, Elegant composant toujours sur l'Intel. Après le calcul
+(il reprend GSP, canaux et mémoire des étapes 2 à 4). À vérifier d'abord : si un USB-C sort par l'Intel (sa VBT),
+un adaptateur USB-C vers HDMI donnerait le second écran sans la NVIDIA, si le pilote d'affichage Intel de Korin
+sait mener une deuxième sortie.
 
 ## 10. Risques
 
