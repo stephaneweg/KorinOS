@@ -488,6 +488,51 @@ static void para_write (std::string &o, const Doc &d, const Para *q, const char 
 	o += "</OE>\n";
 }
 
+// A table (its run from paragraph i) as OneNote writes one, in an <OE> of its own: <Table> (its lines' kind, width,
+// colour), <Columns> (their widths: OneNote's in points, ours in twips), <Row>s of <Cell>s (spans, shading; a cell
+// under another's span: covered="1", empty), each with its paragraphs in <OEChildren>. -> the paragraph after it.
+static int table_write (std::string &o, const Doc &d, int i)
+{
+	const Table *t = para_table (d, d.p[i]);
+	int j = i + 1;
+	while (j < d.n && d.p[j]->pf.tbl == d.p[i]->pf.tbl) j++;
+	o += "  <OE><Table";
+	xattr (o, "bordersVisible", t->border == TB_NONE ? "false" : "true");
+	xattr (o, "border", t->border == TB_ALL ? "all" : t->border == TB_NONE ? "none" : t->border == TB_OUTER ? "outer" : "rows");
+	xattr (o, "bw", t->bw);
+	if (t->bcolor != AUTO) xattr_color (o, "bcolor", t->bcolor);
+	if (t->header) o += " header=\"1\"";
+	if (t->indent) xattr (o, "indent", t->indent);
+	o += ">\n   <Columns>";
+	for (int c = 0; c < t->ncols; c++)
+	{
+		char w[24]; snprintf (w, sizeof w, "%.2f", t->colW[c] / 20.0);
+		o += "<Column"; xattr (o, "index", c); xattr (o, "width", w); xattr (o, "tw", t->colW[c]); o += "/>";
+	}
+	o += "</Columns>\n";
+	for (int r = 0; r < t->nrows; r++)
+	{
+		o += "   <Row";
+		if (t->rowH[r]) xattr (o, "h", t->rowH[r]);
+		o += ">\n";
+		for (int c = 0; c < t->ncols; c++)
+		{
+			const TCell &k = tcell (t, r, c);
+			if (k.covered) { o += "    <Cell covered=\"1\"/>\n"; continue; }
+			o += "    <Cell";
+			if (k.cs > 1) xattr (o, "colSpan", k.cs);
+			if (k.rs > 1) xattr (o, "rowSpan", k.rs);
+			if (k.fill != AUTO) xattr_color (o, "shadingColor", k.fill);
+			o += ">\n     <OEChildren>\n";
+			for (int m = i; m < j; m++) if (d.p[m]->pf.row == r && d.p[m]->pf.col == c) para_write (o, d, d.p[m], "      ");
+			o += "     </OEChildren>\n    </Cell>\n";
+		}
+		o += "   </Row>\n";
+	}
+	o += "  </Table></OE>\n";
+	return j;
+}
+
 static std::string page_xml (const Page &pg)
 {
 	s_ioPage = &pg;
@@ -523,7 +568,12 @@ static std::string page_xml (const Page &pg)
 			o += " <Outline"; xattr (o, "id", b->id); xattr (o, "x", b->x); xattr (o, "y", b->y); xattr (o, "w", b->w);
 			o += ">\n";
 		}
-		for (int i = 0; i < d.n; i++) para_write (o, d, d.p[i], "  ");
+		for (int i = 0; i < d.n; )
+		{
+			if (in_table (d.p[i]) && para_table (d, d.p[i])) { i = table_write (o, d, i); continue; }
+			para_write (o, d, d.p[i], "  ");
+			i++;
+		}
 		o += b->title ? " </Title>\n" : " </Outline>\n";
 	}
 	o += "</Page>\n";
@@ -552,6 +602,8 @@ static int utf8_cps (const std::string &s, unsigned *out, int cap)
 }
 
 // One <OE> (its START just read): a paragraph of d.
+static void table_read (Xml &x, Doc &d);
+static bool s_inTable;				// (a table's cell being read: no table in it)
 static Para *para_read (Xml &x, Doc &d)
 {
 	int st = style_key (x.str ("style"));
@@ -598,6 +650,7 @@ static Para *para_read (Xml &x, Doc &d)
 			para_insert (q, q->len, &fc, 1, doc_fmt (d, f));
 			continue;
 		}
+		if (x.is ("Table") && !s_inTable) { table_read (x, d); q->pf.tbl = -1; continue; }	// (its paragraphs put in d: this one dropped)
 		if (!x.is ("T")) { x.skip (); continue; }
 		CharFmt f = base;
 		std::string font = x.str ("font");
@@ -635,6 +688,76 @@ static Para *para_read (Xml &x, Doc &d)
 static Page *page_load_path (Notebook *nb, int sec, const char *pid, const std::string &path);
 static Page *page_load (Notebook *nb, int sec, const char *pid) { return page_load_path (nb, sec, pid, page_file (*nb, nb->secs[sec], pid)); }
 // A page read from a file of its own (a version, a page in the recycle bin): from path.
+// A <Table> (its START just read) -> its paragraphs, put at the end of d, in a new table of d.
+static void table_read (Xml &x, Doc &d)
+{
+	struct RCell { int cs, rs; bool covered; unsigned fill; std::vector<Para *> p; };
+	std::vector<std::vector<RCell>> rows;
+	std::vector<int> cols, rowH;
+	std::string bd = x.str ("border"), bv = x.str ("bordersVisible");
+	int border = bd == "none" ? TB_NONE : bd == "outer" ? TB_OUTER : bd == "rows" ? TB_ROWS : bd == "all" ? TB_ALL : bv == "false" ? TB_NONE : TB_ALL;
+	int bw = wclamp (x.num ("bw", 4), 1, 48), indent = wclamp (x.num ("indent", 0), 0, 20000);
+	std::string bc = x.str ("bcolor");
+	unsigned bcolor = bc.empty () ? 0x9AA3AF : (unsigned) dk_color_parse ((long) bc.c_str (), 0x9AA3AF);
+	bool header = x.num ("header", 0) != 0;
+	if (x.empty ()) { x.next (); return; }
+	s_inTable = true;
+	for (int e; (e = x.next ()) != DKX_EOF; )
+	{
+		if (e == DKX_END && x.is ("Table")) break;
+		if (e != DKX_START) continue;
+		if (x.is ("Columns") || x.is ("OEChildren")) continue;
+		if (x.is ("Column"))
+		{
+			int tw = x.num ("tw", 0);
+			if (tw <= 0) tw = (int) (atof (x.str ("width").c_str ()) * 20);
+			if (cols.size () < (size_t) MAXCOLS) cols.push_back (wclamp (tw > 0 ? tw : 1440, 120, 40000));
+			if (x.empty ()) x.next ();
+		}
+		else if (x.is ("Row")) { if (rows.size () < 500) { rows.push_back ({}); rowH.push_back (wclamp (x.num ("h", 0), 0, 30000)); } else x.skip (); }
+		else if (x.is ("Cell") && !rows.empty ())
+		{
+			RCell k; k.cs = wclamp (x.num ("colSpan", 1), 1, (int) MAXCOLS); k.rs = wclamp (x.num ("rowSpan", 1), 1, 500);
+			k.covered = x.num ("covered", 0) != 0;
+			std::string sc = x.str ("shadingColor");
+			k.fill = sc.empty () ? AUTO : (unsigned) dk_color_parse ((long) sc.c_str (), 0xFFFFFF);
+			rows.back ().push_back (k);
+			if (x.empty ()) x.next ();
+		}
+		else if (x.is ("OE") && !rows.empty () && !rows.back ().empty ()) rows.back ().back ().p.push_back (para_read (x, d));
+		else x.skip ();
+	}
+	s_inTable = false;
+	int nr = (int) rows.size (), nc = (int) cols.size ();
+	for (auto &r : rows) nc = wmax (nc, (int) r.size ());
+	nc = wmin (nc, (int) MAXCOLS);
+	if (nr == 0 || nc == 0) { for (auto &r : rows) for (auto &k : r) for (Para *q : k.p) para_free (q); return; }
+	Table *t = table_alloc (nr, nc);
+	for (int c = 0; c < nc; c++) t->colW[c] = c < (int) cols.size () ? cols[(size_t) c] : 1440;
+	for (int r = 0; r < nr; r++) t->rowH[r] = (short) wmin (rowH[(size_t) r], 30000);
+	for (int r = 0; r < nr; r++)					// (the spans, clamped; the cells under them: covered)
+		for (int c = 0; c < nc && c < (int) rows[(size_t) r].size (); c++)
+		{
+			const RCell &k = rows[(size_t) r][(size_t) c];
+			TCell &tc = tcell (t, r, c);
+			tc.fill = k.fill;
+			if (tc.covered || k.covered) continue;
+			tc.cs = (unsigned char) wmin (k.cs, nc - c); tc.rs = (unsigned char) wmin (wmin (k.rs, nr - r), 255);
+			for (int rr = r; rr < r + tc.rs; rr++) for (int cc = c; cc < c + tc.cs; cc++) if (rr != r || cc != c) tcell (t, rr, cc).covered = true;
+		}
+	t->border = (unsigned char) border; t->bw = (unsigned char) bw; t->bcolor = bcolor; t->header = header; t->indent = indent;
+	int idx = doc_table (d, t);
+	for (int r = 0; r < nr; r++)
+		for (int c = 0; c < nc; c++)
+		{
+			std::vector<Para *> ps;
+			if (c < (int) rows[(size_t) r].size ()) ps.swap (rows[(size_t) r][(size_t) c].p);
+			if (tcell (t, r, c).covered) { for (Para *q : ps) para_free (q); continue; }
+			if (ps.empty ()) { Para *e = para_styled (d, ST_NORMAL); e->pf.after = 0; ps.push_back (e); }
+			for (Para *q : ps) { q->pf.tbl = (short) idx; q->pf.row = (short) r; q->pf.col = (short) c; q->pf.after = 0; q->pf.line = 100; doc_put (d, d.n, q); }	// (a cell's spacing: as Insert > Table makes it)
+		}
+}
+
 static Page *page_parse (Notebook *nb, int sec, const char *pid, const char *buf, int n);
 static Page *page_load_path (Notebook *nb, int sec, const char *pid, const std::string &path)
 {
@@ -676,7 +799,12 @@ static Page *page_parse (Notebook *nb, int sec, const char *pid, const char *buf
 				if (title) pg->boxes.insert (pg->boxes.begin (), cur); else pg->boxes.push_back (cur);
 				if (x.empty ()) { x.next (); cur = 0; }
 			}
-			else if (x.is ("OE") && cur) doc_put (cur->doc, cur->doc.n, para_read (x, cur->doc));
+			else if (x.is ("OE") && cur)
+			{
+				Para *q = para_read (x, cur->doc);
+				if (q->pf.tbl == -1) para_free (q);			// (an <OE> holding a table)
+				else doc_put (cur->doc, cur->doc.n, q);
+			}
 			else if (x.is ("Embedded") && !cur)
 			{
 				Box *o = box_new (false);
@@ -708,6 +836,8 @@ static Page *page_parse (Notebook *nb, int sec, const char *pid, const char *buf
 	}
 	s_inPage = 0;
 	if (pg->boxes.empty () || !pg->boxes[0]->title) pg->boxes.insert (pg->boxes.begin (), box_new (true));
+	for (Box *b : pg->boxes)					// (a box that ends with a table: a paragraph after it, to write on)
+		if (b->kind == BK_TEXT && b->doc.n && in_table (b->doc.p[b->doc.n - 1])) doc_put (b->doc, b->doc.n, para_styled (b->doc, ST_NORMAL));
 	for (Box *b : pg->boxes) if (b->kind == BK_TEXT && b->doc.n == 0) doc_put (b->doc, 0, para_styled (b->doc, b->title ? ST_TITLE : ST_NORMAL));
 	return pg;
 }

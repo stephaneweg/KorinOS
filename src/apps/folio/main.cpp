@@ -37,7 +37,7 @@ static int g_tab;
 static long b_undo, b_redo, b_paste, b_cut, b_copy, g_style, b_bold, b_italic, b_under, b_strike, g_color, g_hilite, b_clearf,
             b_bullets, b_numbers, b_outdent, b_indent, b_todo, b_important, b_question, g_tagMenu, b_secure, b_tagsum;
 // Insertion's
-static long b_newPage, b_subPage, b_tpl, b_date, b_time, b_dateTime, b_link, b_image, b_file, b_table;
+static long b_newPage, b_subPage, b_tpl, b_textTable, b_date, b_time, b_dateTime, b_link, b_image, b_file, b_table;
 // Affichage's
 static long b_navToggle;
 
@@ -943,7 +943,7 @@ static bool wiki_choose (std::string &title)
 	for (const std::string &t : titles) { items += t; items += '\0'; }
 	items += '-'; items += '\0'; items += TR ("Nouvelle page\xE2\x80\xA6"); items += '\0'; items += '\0';
 	int cx = g_pvx + 200, cy = g_pvy + 200;
-	if (g_act) { box_layout (g_act); const Para *q = g_doc.p[g_caret.p]; int l = line_of (q, g_caret.o); cx = g_pvx + g_act->x + (x_of (q, g_caret.o) >> 6); cy = g_pvy - g_sy + g_act->y + ((g_act->py[(size_t) g_caret.p] + q->ln[l].y64 + q->ln[l].h64) >> 6) + 4; }
+	if (g_act) { box_layout (g_act); const Para *q = g_doc.p[g_caret.p]; int l = line_of (q, g_caret.o); cx = g_pvx + g_act->x + ((para_dx64 (q) + x_of (q, g_caret.o)) >> 6); cy = g_pvy - g_sy + g_act->y + ((g_act->py[(size_t) g_caret.p] + q->ln[l].y64 + q->ln[l].h64) >> 6) + 4; }
 	long k = ui_popup_local (cx, cy, (long) items.data (), 340);
 	if (k >= 0 && k < (long) titles.size ()) { title = titles[(size_t) k]; return true; }
 	if (k == (long) titles.size () + 1) return ask (TR ("Lien vers une page"), TR ("Titre de la page (cr\xC3\xA9\xC3\xA9" "e si elle n'existe pas) :"), title);
@@ -1402,6 +1402,34 @@ static void cmd_templates ()
 	}
 }
 
+// ---- a table in the text (Insert > Table…) ---------------------------------------------------------------------------
+static void table_dialog ()
+{
+	if (!g_page || g_page->readOnly || g_mode != VM_PAGE) return;
+	if (!g_act || g_act->title) goto_first_box ();
+	if (!g_act || g_act->title) return;
+	if (in_table (g_doc.p[g_caret.p])) { ui_message ((long) TR ("Ins\xC3\xA9rer un tableau"), (long) TR ("Le curseur est d\xC3\xA9j\xC3\xA0 dans un tableau : ajoutez-y des lignes ou des colonnes (clic droit)."), UM_OK); return; }
+	long d = ui_dialog_begin (420, 230, (long) TR ("Ins\xC3\xA9rer un tableau"));
+	dlg_title (TR ("Ins\xC3\xA9rer un tableau"));
+	static const char NUMS[] = "1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19|20";
+	ui_label (20, 52, 180, 20, (long) TR ("Colonnes"), ULB_DIM);
+	long cols = ui_dropdown (20, 74, 170, 32, (long) NUMS);
+	ui_label (210, 52, 180, 20, (long) TR ("Lignes"), ULB_DIM);
+	long rows = ui_dropdown (210, 74, 170, 32, (long) NUMS);
+	ui_w_set_value (cols, 2); ui_w_set_value (rows, 2);
+	ui_label (20, 120, 380, 40, (long) TR ("Tab passe \xC3\xA0 la cellule suivante ; dans la derni\xC3\xA8re, il ajoute une ligne."), ULB_DIM);
+	long e = ui_dialog_button (d, 0, (long) TR ("Ins\xC3\xA9rer"), 1, UB_DEFAULT, 420 - 20);
+	ui_dialog_button (d, 1, (long) TR ("Annuler"), 0, 0, e);
+	ui_dialog_cancel (d, 0);
+	long r = ui_dialog_run (d, 0, 0);
+	int nc = (int) ui_w_get_value (cols) + 1, nr = (int) ui_w_get_value (rows) + 1;
+	ui_dialog_end (d);
+	ui_w_focus (g_pview);
+	if (r != 1) return;
+	cmd_table_insert (nr, nc);
+	page_touch ();
+}
+
 // ---- the menus ----------------------------------------------------------------------------------------------------------
 enum {
 	M_NEWPAGE = 1, M_SUBPAGE, M_NEWSECTION, M_NEWGROUP, M_NEWNB, M_OPENNB, M_CLOSENB, M_RENSEC, M_SECCOLOR, M_DELSEC, M_DELPAGE, M_EXPORT, M_PRINT,
@@ -1410,7 +1438,8 @@ enum {
 	M_LEFT, M_CENTER, M_RIGHT, M_CLEARF,
 	M_TAG0 = 70, M_TAG1, /* … M_TAG9 = 79 */
 	M_PAGEDOWNLVL = 90, M_PAGEUPLVL, M_PAGEUP, M_PAGEDOWN, M_DATE, M_TIME, M_DATETIME, M_LINK, M_IMAGE, M_FILE, M_TABLE = 60,
-	M_NAV = 100, M_ABOUT, M_TAGSUM = 69, M_PAGECOLOR = 110, M_TEMPLATES = 117, M_SAVETPL = 119, M_RULES = 120
+	M_NAV = 100, M_ABOUT, M_TAGSUM = 69, M_PAGECOLOR = 110, M_TEMPLATES = 117, M_SAVETPL = 119, M_RULES = 120,
+	M_TEXTTABLE = 130, M_TBLOP = 131 /* … M_TBLOP + TO_SELECT */
 };
 static const char MENUS[] =
 	"M*\n" "I101\t\xC3\x80 propos de Folio\n"
@@ -1420,7 +1449,7 @@ static const char MENUS[] =
 	"-\n" "I12\tExporter en PDF\xE2\x80\xA6\tCtrl+Maj+E\n" "I13\tImprimer\xE2\x80\xA6\tCtrl+P\n"
 	"MÉdition\n" "I20\tAnnuler\tCtrl+Z\n" "I21\tRétablir\tCtrl+Y\n" "-\n" "I22\tCouper\tCtrl+X\n" "I23\tCopier\tCtrl+C\n" "I24\tColler\tCtrl+V\n"
 	"I25\tColler sans mise en forme\tCtrl+Maj+V\n" "-\n" "I26\tTout choisir\tCtrl+A\n" "I27\tRechercher partout\tCtrl+E\n" "-\n" "I28\tS\xC3\xA9" "curiser la s\xC3\xA9lection\xE2\x80\xA6\tCtrl+Maj+L\n"
-	"MInsertion\n" "I117\tMod\xC3\xA8les de page\xE2\x80\xA6\n" "-\n" "I60\tTableau calcul\xC3\xA9\n" "I98\tImage\xE2\x80\xA6\n" "I99\tFichier joint\xE2\x80\xA6\n" "-\n" "I94\tDate\tAlt+Maj+D\n" "I95\tHeure\tAlt+Maj+T\n" "I96\tDate et heure\tAlt+Maj+F\n" "-\n" "I97\tLien\xE2\x80\xA6\tCtrl+K\n"
+	"MInsertion\n" "I117\tMod\xC3\xA8les de page\xE2\x80\xA6\n" "-\n" "I130\tTableau\xE2\x80\xA6\tCtrl+Alt+T\n" "STableau\n" "I131\tIns\xC3\xA9rer une ligne au-dessus\n" "I132\tIns\xC3\xA9rer une ligne au-dessous\n" "I133\tIns\xC3\xA9rer une colonne \xC3\xA0 gauche\n" "I134\tIns\xC3\xA9rer une colonne \xC3\xA0 droite\n" "-\n" "I135\tSupprimer les lignes\n" "I136\tSupprimer les colonnes\n" "I137\tSupprimer le tableau\n" "-\n" "I138\tFusionner les cellules\n" "I139\tScinder la cellule\n" "I140\tLargeurs de colonnes \xC3\xA9gales\n" "-\n" "I141\tToutes les bordures\n" "I143\tLignes seulement\n" "I142\tSans bordure\n" "-\n" "I144\tOmbrer les cellules\n" "I145\tRetirer l'ombrage\n" "-\n" "I146\tChoisir le tableau\n" "E\n" "I60\tTableau calcul\xC3\xA9\n" "I98\tImage\xE2\x80\xA6\n" "I99\tFichier joint\xE2\x80\xA6\n" "-\n" "I94\tDate\tAlt+Maj+D\n" "I95\tHeure\tAlt+Maj+T\n" "I96\tDate et heure\tAlt+Maj+F\n" "-\n" "I97\tLien\xE2\x80\xA6\tCtrl+K\n"
 	"MFormat\n" "I40\tGras\tCtrl+B\n" "I41\tItalique\tCtrl+I\n" "I42\tSoulign\xC3\xA9\tCtrl+U\n" "I43\tBarr\xC3\xA9\n" "-\n"
 	"I44\tNormal\tCtrl+Maj+N\n" "I45\tTitre 1\tCtrl+Alt+1\n" "I46\tTitre 2\tCtrl+Alt+2\n" "I47\tTitre 3\tCtrl+Alt+3\n" "I48\tCitation\n" "I49\tCode\n" "-\n"
 	"I50\tListe \xC3\xA0 puces\tCtrl+.\n" "I51\tListe num\xC3\xA9rot\xC3\xA9" "e\tCtrl+/\n" "I52\tAugmenter le retrait\n" "I53\tDiminuer le retrait\n" "-\n"
@@ -1445,6 +1474,8 @@ static void command (long id)
 	if (id == M_TAGSUM) { tagsum_toggle (); return; }
 	if (id == 118) { versions_menu (); return; }
 	if (id == M_TEMPLATES) { cmd_templates (); return; }
+	if (id == M_TEXTTABLE) { table_dialog (); return; }
+	if (id >= M_TBLOP && id <= M_TBLOP + TO_SELECT) { cmd_table ((int) (id - M_TBLOP)); return; }
 	if (id == M_SAVETPL) { save_as_template (); return; }
 	if (id == M_EXPORT) { cmd_export (); return; }
 	if (id == M_PRINT) { cmd_print (); return; }
@@ -1571,7 +1602,8 @@ static void build_tools ()
 	b_newPage = tool (1, "+", "Nouvelle page", "Nouvelle page (Ctrl+N)", 0);
 	b_subPage = tool (1, "\xE2\x86\xB3", "Sous-page", "Nouvelle sous-page", 0);
 	b_tpl = tool (1, "\xE2\x96\xA5", "Mod\xC3\xA8les", "Mod\xC3\xA8les de page\xE2\x80\xA6", 0);
-	b_table = tool (1, "\xE2\x96\xA6", "Tableau calcul\xC3\xA9", "Tableau calcul\xC3\xA9 (les formules de Sheet)", UTB_SEP);
+	b_textTable = tool (1, "\xE2\x96\xA4", "Tableau", "Tableau dans le texte (Ctrl+Alt+T)", UTB_SEP);
+	b_table = tool (1, "\xE2\x96\xA6", "Tableau calcul\xC3\xA9", "Tableau calcul\xC3\xA9 (les formules de Sheet)", 0);
 	b_image = tool (1, "\xE2\x96\xA8", "Image", "Image\xE2\x80\xA6", UTB_SEP);
 	b_file = tool (1, "\xE2\x8E\x98", "Fichier joint", "Fichier joint\xE2\x80\xA6", 0);
 	b_link = tool (1, "\xF0\x9F\x94\x97", "Lien", "Lien (Ctrl+K)", UTB_SEP);
@@ -1786,6 +1818,7 @@ static void on_widget (long w, long code)
 		else if (w == b_newPage) command (M_NEWPAGE); else if (w == b_subPage) command (M_SUBPAGE);
 		else if (w == b_table) command (M_TABLE);
 		else if (w == b_tpl) command (M_TEMPLATES);
+		else if (w == b_textTable) command (M_TEXTTABLE);
 		else if (w == b_image) command (M_IMAGE); else if (w == b_file) command (M_FILE);
 		else if (w == b_link) command (M_LINK); else if (w == b_date) command (M_DATE); else if (w == b_time) command (M_TIME); else if (w == b_dateTime) command (M_DATETIME);
 		else if (w == b_navToggle) toggle_nav ();

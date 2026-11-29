@@ -13,6 +13,7 @@
 #define _folio_page_h
 
 #include <spawn.h>
+#include <algorithm>
 #include "../letters/app.h"
 #include "store.h"
 
@@ -167,6 +168,81 @@ static void box_place (Box *b)
 {
 	if (b->title) { b->x = TITLE_X; b->y = TITLE_Y; b->w = TITLE_W; }
 }
+// ---- tables in the text (Letters' tables: a run of paragraphs, each in a cell) -------------------------------------
+// A paragraph's left edge in its box (1/64 px): a cell's inside, else the box's.
+static inline int para_dx64 (const Para *q) { return in_table (q) ? q->x64 : 0; }
+static inline int px64_round (int v) { return ((v + 32) >> 6) << 6; }	// (whole pixels: the grid's lines fall on them)
+static int cell_pad_x () { return px64_round (tw2px64 (CELL_PAD_X)); }
+static int cell_pad_y () { return px64_round (tw2px64 (CELL_PAD_Y)); }
+// The table whose run starts at paragraph i, laid out from y (1/64 px from the box's top): its columns, its cells'
+// paragraphs in them (their tops in b->py, their left edges in x64), its rows. -> the paragraph after the run.
+static int table_layout (Box *b, Doc *d, int i, int *y)
+{
+	Table *t = para_table (*d, d->p[i]);
+	int tb = d->p[i]->pf.tbl, j = i + 1;
+	while (j < d->n && d->p[j]->pf.tbl == tb) j++;
+	int nr = t->nrows, nc = t->ncols;
+	t->colX64[0] = 0;
+	for (int c = 0; c < nc; c++) t->colX64[c + 1] = t->colX64[c] + wmax (px64_round (tw2px64 (t->colW[c])), 64 * 24);
+	t->w64 = t->colX64[nc];
+	t->x64 = px64_round (tw2px64 (t->indent));
+	int padX = cell_pad_x (), padY = cell_pad_y ();
+	std::vector<int> ch ((size_t) (nr * nc), 0);
+	for (int k = i; k < j; k++)
+	{
+		Para *q = d->p[k];
+		int r = wclamp ((int) q->pf.row, 0, nr - 1), c = wclamp ((int) q->pf.col, 0, nc - 1);
+		int cs = wclamp ((int) tcell (t, r, c).cs, 1, nc - c);
+		para_ensure (q, wmax (t->colX64[c + cs] - t->colX64[c] - 2 * padX, 64 * 8));
+		q->x64 = t->x64 + t->colX64[c] + padX;
+		bool first = k == i || !same_cell (d->p[k - 1], q);
+		ch[(size_t) (r * nc + c)] += (first ? 0 : tw2px64 (q->pf.before)) + q->h64 + tw2px64 (q->pf.after);
+	}
+	for (int r = 0; r < nr; r++)
+	{
+		int h = tw2px64 (t->rowH[r]);
+		for (int c = 0; c < nc; c++) { const TCell &cl = tcell (t, r, c); if (!cl.covered && cl.rs <= 1) h = wmax (h, ch[(size_t) (r * nc + c)] + 2 * padY); }
+		t->rowH64[r] = px64_round (wmax (h, 2 * padY + 64 * 18));
+	}
+	for (int r = 0; r < nr; r++)					// (a cell over several rows: its last row grows)
+		for (int c = 0; c < nc; c++)
+		{
+			const TCell &cl = tcell (t, r, c);
+			if (cl.covered || cl.rs <= 1) continue;
+			int last = wmin (r + (int) cl.rs, nr) - 1, have = 0;
+			for (int rr = r; rr <= last; rr++) have += t->rowH64[rr];
+			int need = ch[(size_t) (r * nc + c)] + 2 * padY;
+			if (need > have) t->rowH64[last] += px64_round (need - have + 63);
+		}
+	int y0 = px64_round (*y);
+	for (int r = 0; r < nr; r++) { t->rowPage[r] = 0; t->rowY64[r] = y0; y0 += t->rowH64[r]; }
+	std::fill (ch.begin (), ch.end (), 0);
+	for (int k = i; k < j; k++)
+	{
+		Para *q = d->p[k];
+		int r = wclamp ((int) q->pf.row, 0, nr - 1), c = wclamp ((int) q->pf.col, 0, nc - 1);
+		bool first = k == i || !same_cell (d->p[k - 1], q);
+		int &o = ch[(size_t) (r * nc + c)];
+		if (!first) o += tw2px64 (q->pf.before);
+		b->py[(size_t) k] = t->rowY64[r] + padY + o;
+		o += q->h64 + tw2px64 (q->pf.after);
+	}
+	*y = y0;
+	return j;
+}
+// The cell (its owner) of table t under (x64, y64) of the box, clamped to the table; false: y not in its rows.
+static bool table_cell_at (const Table *t, int x64, int y64, int *row, int *col)
+{
+	int nr = t->nrows, nc = t->ncols;
+	if (y64 < t->rowY64[0] || y64 >= t->rowY64[nr - 1] + t->rowH64[nr - 1]) return false;
+	int r = 0, c = 0;
+	while (r + 1 < nr && y64 >= t->rowY64[r + 1]) r++;
+	int x = x64 - t->x64;
+	while (c + 1 < nc && x >= t->colX64[c + 1]) c++;
+	cell_owner (t, r, c, row, col);
+	return true;
+}
+
 static void box_layout (Box *b)
 {
 	if (b->kind == BK_IMAGE) return;			// (its size is its own)
@@ -176,16 +252,27 @@ static void box_layout (Box *b)
 	Doc *d = box_doc (b);
 	layout_use (d);
 	number_lists (d->p, d->n);
+	for (int i = 0; i < d->n; i++)				// (a table wider than its box: the box grows)
+		if (in_table (d->p[i]) && (i == 0 || d->p[i - 1]->pf.tbl != d->p[i]->pf.tbl))
+			if (Table *t = para_table (*d, d->p[i])) { int tw = 0; for (int c = 0; c < t->ncols; c++) tw += wmax ((tw2px64 (t->colW[c]) + 32) >> 6, 24); b->w = wmax (b->w, tw + ((tw2px64 (t->indent) + 32) >> 6) + 2); }
 	int w64 = b->w << 6, y = 0;
 	b->py.resize ((size_t) d->n);
-	for (int i = 0; i < d->n; i++)
+	for (int i = 0; i < d->n; )
 	{
 		Para *q = d->p[i];
+		if (in_table (q) && para_table (*d, q))
+		{
+			if (i) y += 64 * 4;
+			i = table_layout (b, d, i, &y);
+			if (i < d->n) y += 64 * 4;
+			continue;
+		}
 		if (i) y += tw2px64 (q->pf.before);
 		b->py[(size_t) i] = y;
 		para_ensure (q, w64);
 		y += q->h64;
 		if (i < d->n - 1) y += tw2px64 (q->pf.after);
+		i++;
 	}
 	b->h = wmax ((y + 63) >> 6, 18);
 }
@@ -553,6 +640,33 @@ static void draw_file (Box *b)
 	ui_text ((long) sz.c_str (), x + (132 - sw) / 2, y + 98, jet (J_TEXTE3), 12, (long) ui.font, 0);
 }
 
+// A table's cells: their shading, their lines (as its borders say; none: faint guides while its box is edited).
+static void draw_table (Box *b, const Table *t)
+{
+	int ox = s_ox + b->x + (t->x64 >> 6), oy = s_oy + b->y, nr = t->nrows, nc = t->ncols;
+	if (oy + ((t->rowY64[nr - 1] + t->rowH64[nr - 1]) >> 6) < 0 || oy + (t->rowY64[0] >> 6) > g_vh) return;
+	unsigned line = t->bcolor == AUTO ? jet (J_LIGNE_FORTE) : doc_color (t->bcolor & 0xFFFFFF);
+	int lw = t->bw >= 12 ? 2 : 1;
+	for (int r = 0; r < nr; r++)
+		for (int c = 0; c < nc; c++)
+		{
+			const TCell &cl = tcell (t, r, c);
+			if (cl.covered) continue;
+			int ce = wmin (c + (int) cl.cs, nc), re = wmin (r + (int) cl.rs, nr) - 1;
+			int x0 = ox + (t->colX64[c] >> 6), x1 = ox + (t->colX64[ce] >> 6);
+			int y0 = oy + (t->rowY64[r] >> 6), y1 = oy + ((t->rowY64[re] + t->rowH64[re]) >> 6);
+			if (cl.fill != AUTO) ui_fill (x0, y0, x1 - x0, y1 - y0, doc_color (cl.fill & 0xFFFFFF, true));
+			if (t->border == TB_ALL) { ui_fill (x0, y0, x1 - x0 + lw, lw, line); ui_fill (x0, y1, x1 - x0 + lw, lw, line); ui_fill (x0, y0, lw, y1 - y0, line); ui_fill (x1, y0, lw, y1 - y0, line); }
+			else if (t->border == TB_ROWS) { ui_fill (x0, y0, x1 - x0, lw, line); ui_fill (x0, y1, x1 - x0, lw, line); }
+			else if (t->border == TB_NONE && b == g_act) { for (int x = x0; x < x1; x += 4) { ui_fill (x, y0, 2, 1, jet (J_LIGNE)); ui_fill (x, y1, 2, 1, jet (J_LIGNE)); } for (int y = y0; y < y1; y += 4) { ui_fill (x0, y, 1, 2, jet (J_LIGNE)); ui_fill (x1, y, 1, 2, jet (J_LIGNE)); } }
+		}
+	if (t->border == TB_OUTER)
+	{
+		int x0 = ox, x1 = ox + (t->colX64[nc] >> 6), y0 = oy + (t->rowY64[0] >> 6), y1 = oy + ((t->rowY64[nr - 1] + t->rowH64[nr - 1]) >> 6);
+		ui_fill (x0, y0, x1 - x0 + lw, lw, line); ui_fill (x0, y1, x1 - x0 + lw, lw, line); ui_fill (x0, y0, lw, y1 - y0, line); ui_fill (x1, y0, lw, y1 - y0, line);
+	}
+}
+
 static void draw_box (Box *b)
 {
 	if (b->kind == BK_IMAGE) { draw_image (b); return; }
@@ -562,6 +676,9 @@ static void draw_box (Box *b)
 	layout_use (d);
 	if (!b->title && (b == g_act || b == g_hover)) box_frame (b, b == g_act);
 	int tx = s_ox + b->x;
+	for (int i = 0; i < d->n; i++)				// the tables' cells: their shading, their lines
+		if (in_table (d->p[i]) && (i == 0 || d->p[i - 1]->pf.tbl != d->p[i]->pf.tbl))
+			if (const Table *t = para_table (*d, d->p[i])) draw_table (b, t);
 	Span urls[16];
 	for (int i = 0; i < d->n; i++)
 	{
@@ -569,7 +686,7 @@ static void draw_box (Box *b)
 		int ptop64 = ((s_oy + b->y) << 6) + b->py[(size_t) i];
 		if ((ptop64 >> 6) > g_vh || ((ptop64 + q->h64) >> 6) < 0) continue;
 		int nu = find_urls (q, urls, 16);
-		for (int l = 0; l < q->nln; l++) draw_line (b, d, i, q, l, tx, ptop64 + q->ln[l].y64, urls, nu);
+		for (int l = 0; l < q->nln; l++) draw_line (b, d, i, q, l, tx + (para_dx64 (q) >> 6), ptop64 + q->ln[l].y64, urls, nu);
 	}
 	// the caret
 	if (b == g_act && !has_sel () && g_caretOn)
@@ -577,7 +694,7 @@ static void draw_box (Box *b)
 		const Para *q = d->p[g_caret.p];
 		int l = line_of (q, g_caret.o, g_atEnd);
 		const Line &ln = q->ln[l];
-		int x = tx + ((x_of (q, g_caret.o, g_atEnd) + 32) >> 6);
+		int x = tx + ((para_dx64 (q) + x_of (q, g_caret.o, g_atEnd) + 32) >> 6);
 		int y = s_oy + b->y + ((b->py[(size_t) g_caret.p] + ln.y64) >> 6);
 		ui_fill (x, y, 2, wmax (ln.h64 >> 6, 12), jet (J_TEXTE1));
 	}
@@ -660,12 +777,33 @@ static Pos box_hit (Box *b, int px, int py, bool *atEnd)
 	Doc *d = box_doc (b);
 	layout_use (d);
 	int y64 = (py - b->y) << 6, x64 = (px - b->x) << 6;
-	int i = 0;
-	while (i + 1 < d->n && b->py[(size_t) i + 1] <= y64) i++;
+	int i = -1;
+	for (int k = 0; k < d->n; )					// (a table's rows under y: the cell under x, clamped)
+	{
+		const Para *q = d->p[k];
+		if (!in_table (q)) { k++; continue; }
+		int j = k + 1;
+		while (j < d->n && d->p[j]->pf.tbl == q->pf.tbl) j++;
+		const Table *t = para_table (*d, q);
+		int r, c;
+		if (t && table_cell_at (t, x64, y64, &r, &c))
+			for (int m = k; m < j; m++)
+				if (d->p[m]->pf.row == r && d->p[m]->pf.col == c && (i < 0 || b->py[(size_t) m] <= y64)) i = m;
+		if (i >= 0) break;
+		k = j;
+	}
+	if (i < 0)							// (else the text's paragraphs: the last one above y)
+		for (int k = 0; k < d->n; k++)
+		{
+			if (in_table (d->p[k])) continue;
+			if (i < 0 || b->py[(size_t) k] <= y64) i = k;
+			else break;
+		}
+	if (i < 0) i = 0;
 	const Para *q = d->p[i];
 	int rel = y64 - b->py[(size_t) i], l = 0;
 	while (l + 1 < q->nln && rel >= q->ln[l].y64 + q->ln[l].h64) l++;
-	return mkpos (i, offset_at_x (q, l, x64, atEnd));
+	return mkpos (i, offset_at_x (q, l, x64 - para_dx64 (q), atEnd));
 }
 enum { HIT_NONE, HIT_TEXT, HIT_BAR, HIT_RESIZE, HIT_TAG, HIT_OBJ, HIT_OBJSIZE, HIT_CELL };
 static Box *box_at (int px, int py, int *part, int *para)
@@ -728,7 +866,7 @@ static const char *secure_at (Box *b, Pos p, int px)
 	Doc *d = box_doc (b);
 	if (p.p < 0 || p.p >= d->n) return 0;
 	const Para *q = d->p[p.p];
-	int x64 = (px - b->x) << 6;
+	int x64 = ((px - b->x) << 6) - para_dx64 (q);
 	for (int i = p.o - 1; i <= p.o; i++)
 	{
 		if (i < 0 || i >= q->len || q->ch[i] != FIELD_CHAR) continue;
@@ -784,6 +922,8 @@ static int banner_button_at (int x, int y)
 	}
 	return -1;
 }
+static void table_menu (int vx, int vy);
+static void page_context (int vx, int vy);
 static long page_mouse (long, long kind, long mx, long my, long info)
 {
 	if (!g_page && !g_bannerText) return 0;
@@ -808,14 +948,9 @@ static long page_mouse (long, long kind, long mx, long my, long info)
 		           : part == HIT_TAG || link ? UC_HAND : UC_TEXT);
 		return 0;
 	}
-	if (kind == 1 && (buttons & 2) && !(buttons & 1))		// (the right button: a secured passage's menu)
+	if (kind == 1 && (buttons & 2) && !(buttons & 1))		// (the right button: as UN_CONTEXT, a passage's, a table's menu)
 	{
-		Box *b = box_at (px, py, &part, &para);
-		if (!b || b->kind != BK_TEXT || part != HIT_TEXT) return 0;
-		bool ae = false;
-		Pos p = box_hit (b, px, py, &ae);
-		const char *sid = secure_at (b, p, px);
-		if (sid && g_onSecure) { std::string id = sid; act_enter (b); g_onSecure (id.c_str (), true, (int) mx, (int) my); wake (); }
+		page_context ((int) mx, (int) my + (g_bannerText ? 48 : 0));
 		return 0;
 	}
 	if (kind == 1 && (buttons & 1))
@@ -930,6 +1065,13 @@ static void page_context (int vx, int vy)
 	bool ae = false;
 	Pos p = box_hit (b, px, py, &ae);
 	const char *sid = secure_at (b, p, px);
+	if (!sid && in_table (box_doc (b)->p[p.p]))			// (a table: its menu, the caret in the cell)
+	{
+		act_enter (b);
+		if (!has_sel () || !in_table (g_doc.p[sel_a ().p])) set_caret (p, false);
+		table_menu (vx, vy);
+		return;
+	}
 	if (!sid || !g_onSecure) return;
 	std::string id = sid;
 	act_enter (b);
@@ -948,18 +1090,37 @@ static long page_wheel (long, long notches)
 // ---- the keys ------------------------------------------------------------------------------------------------------------
 static void pf_tag (Para *q, int tag) { int cur = q->pf.tag & 0x7F; q->pf.tag = (unsigned char) (tag == 0 || cur == tag ? 0 : tag); q->dirty = true; }
 
+// Up / Down: the line above or below, under the column kept (g_goalX: from the box's left edge); in a table, the cell
+// above or below (the box searched downwards or upwards from the caret's line).
 static void vertical_move (int dir, bool shift)
 {
+	Box *b = g_act;
+	if (!b) return;
+	box_layout (b);
 	const Para *q = g_doc.p[g_caret.p];
 	int l = line_of (q, g_caret.o, g_atEnd);
-	if (g_goalX < 0) g_goalX = x_of (q, g_caret.o, g_atEnd);
+	if (g_goalX < 0) g_goalX = para_dx64 (q) + x_of (q, g_caret.o, g_atEnd);
 	int gx = g_goalX;
-	int tp = g_caret.p, tl = l + dir;
-	if (tl < 0) { tp--; if (tp < 0) { set_caret (mkpos (0, 0), shift); g_goalX = gx; return; } tl = g_doc.p[tp]->nln - 1; }
-	else if (tl >= q->nln) { tp++; tl = 0; if (tp >= g_doc.n) { set_caret (doc_end (g_doc), shift); g_goalX = gx; return; } }
 	bool ae = false;
-	int o = offset_at_x (g_doc.p[tp], wmax (tl, 0), gx, &ae);
-	set_caret (mkpos (tp, o), shift, ae);
+	if (l + dir >= 0 && l + dir < q->nln)
+	{
+		int o = offset_at_x (q, l + dir, gx - para_dx64 (q), &ae);
+		set_caret (mkpos (g_caret.p, o), shift, ae);
+		g_goalX = gx;
+		return;
+	}
+	int cp = g_caret.p, top = b->py[(size_t) cp] + q->ln[l].y64, bot = top + q->ln[l].h64;
+	for (int y = dir > 0 ? bot + 64 : top - 64; y >= 0 && y < (b->h << 6); y += dir * 64 * 3)
+	{
+		Pos p = box_hit (b, b->x + (gx >> 6), b->y + (y >> 6), &ae);
+		if (p.p != cp)
+		{
+			set_caret (p, shift, ae);
+			g_goalX = gx;
+			return;
+		}
+	}
+	set_caret (dir < 0 ? mkpos (0, 0) : doc_end (g_doc), shift);
 	g_goalX = gx;
 }
 
@@ -1140,6 +1301,7 @@ static long page_key (long, long hid, long ch, long mods)
 	case KEY_TAB:
 		if (g_act->title) { goto_first_box (); break; }
 		if (ctrl) return -1;
+		if (in_table (g_doc.p[c.p])) { ed_cell_tab (shift); break; }	// (a table: the next cell; the last one: a new row)
 		ed_para (pf_indent, shift ? -1 : 1);
 		break;
 	case KEY_BACKSPACE:
@@ -1196,6 +1358,67 @@ static void cmd_color (unsigned c, bool hilite)
 }
 static void cmd_clear_format () { if (editing ()) { ed_clear_format (); wake (); } }
 static void cmd_select_all () { if (editing ()) { set_caret (mkpos (0, 0), false); set_caret (doc_end (g_doc), true); wake (); } }
+
+// ---- tables in the text (Insert > Table; the table's menu) -----------------------------------------------------------
+static bool in_a_table () { return editing () && !g_act->title && in_table (g_doc.p[g_caret.p]); }
+// A table of nr x nc cells at the caret, as wide as its box (OneNote's look: thin grey lines).
+static void cmd_table_insert (int nr, int nc)
+{
+	if (!editing () || g_act->title || in_table (g_doc.p[g_caret.p])) return;
+	g_doc.page.left = g_doc.page.right = 0;
+	g_doc.page.w = px642tw (wmax (g_act->w - 8, 160) << 6);
+	ed_insert_table (nr, nc);
+	if (Table *t = para_table (g_doc, g_doc.p[g_caret.p])) { t->bcolor = 0x9AA3AF; t->bw = 4; }
+	wake ();
+}
+enum { TO_ROW_ABOVE, TO_ROW_BELOW, TO_COL_LEFT, TO_COL_RIGHT, TO_DEL_ROWS, TO_DEL_COLS, TO_DEL_TABLE, TO_MERGE, TO_SPLIT,
+       TO_EVEN, TO_BORDERS_ALL, TO_BORDERS_NONE, TO_BORDERS_ROWS, TO_HEADER_SHADE, TO_NO_SHADE, TO_SELECT };
+static void cmd_table (int op)
+{
+	if (!in_a_table ()) return;
+	switch (op)
+	{
+	case TO_ROW_ABOVE: ed_table_rows (false); break;
+	case TO_ROW_BELOW: ed_table_rows (true); break;
+	case TO_COL_LEFT: ed_table_cols (false); break;
+	case TO_COL_RIGHT: ed_table_cols (true); break;
+	case TO_DEL_ROWS: ed_table_del_rows (); break;
+	case TO_DEL_COLS: ed_table_del_cols (); break;
+	case TO_DEL_TABLE: ed_table_delete (); break;
+	case TO_MERGE: ed_table_merge (); break;
+	case TO_SPLIT: ed_table_split (); break;
+	case TO_EVEN: ed_table_even (); break;
+	case TO_NO_SHADE: ed_table_fill (AUTO); break;
+	case TO_HEADER_SHADE: ed_table_fill (0xE3EAF3); break;
+	case TO_SELECT: ed_table_select (SEL_TABLE); break;
+	case TO_BORDERS_ALL: case TO_BORDERS_NONE: case TO_BORDERS_ROWS:
+	{
+		int ta, tb;
+		Table *t = table_at (g_caret.p, &ta, &tb);
+		if (!t) break;
+		Table *nt = table_copy (t);
+		nt->border = (unsigned char) (op == TO_BORDERS_ALL ? TB_ALL : op == TO_BORDERS_NONE ? TB_NONE : TB_ROWS);
+		ed_table_set (g_caret.p, nt);
+		break;
+	}
+	}
+	wake ();
+}
+// The table's menu (the right button in a table), at the view's point (vx, vy).
+static void table_menu (int vx, int vy)
+{
+	static const char ITEMS[] = "Ins\xC3\xA9rer une ligne au-dessus\0Ins\xC3\xA9rer une ligne au-dessous\0Ins\xC3\xA9rer une colonne \xC3\xA0 gauche\0"
+		"Ins\xC3\xA9rer une colonne \xC3\xA0 droite\0-\0Supprimer les lignes\0Supprimer les colonnes\0Supprimer le tableau\0-\0"
+		"Fusionner les cellules\0Scinder la cellule\0Largeurs de colonnes \xC3\xA9gales\0-\0Toutes les bordures\0Lignes seulement\0Sans bordure\0-\0"
+		"Ombrer les cellules\0Retirer l'ombrage\0-\0Choisir le tableau\0";
+	static const int OPS[] = { TO_ROW_ABOVE, TO_ROW_BELOW, TO_COL_LEFT, TO_COL_RIGHT, -1, TO_DEL_ROWS, TO_DEL_COLS, TO_DEL_TABLE, -1,
+		TO_MERGE, TO_SPLIT, TO_EVEN, -1, TO_BORDERS_ALL, TO_BORDERS_ROWS, TO_BORDERS_NONE, -1, TO_HEADER_SHADE, TO_NO_SHADE, -1, TO_SELECT };
+	char t[1024]; int n = 0;
+	for (const char *p = ITEMS; *p; p += strlen (p) + 1) { const char *s2 = TR (p); size_t l = strlen (s2); if (n + (int) l + 2 >= (int) sizeof t) break; memcpy (t + n, s2, l + 1); n += (int) l + 1; }
+	t[n] = 0;
+	long k = ui_popup_local (vx + g_pvx, vy + g_pvy, (long) t, 300);
+	if (k >= 0 && k < (long) (sizeof OPS / sizeof OPS[0]) && OPS[k] >= 0) cmd_table (OPS[k]);
+}
 
 static void page_create_view (int x, int y, int w, int h)
 {

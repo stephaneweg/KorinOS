@@ -142,16 +142,45 @@ static void ex_frame (Ex &e, float x, float y, float w, float h, unsigned rgb)
 	ex_rect (e, x, y, 1, h, rgb); ex_rect (e, x + w - 1, y, 1, h, rgb);
 }
 
+// A table's cells: their shading, their lines (rows on the sheet of their top).
+static void ex_table (Ex &e, Box *b, const Table *t)
+{
+	float ox = b->x + t->x64 / 64.0f, oy = (float) b->y;
+	unsigned line = t->bcolor == AUTO ? 0x9AA3AF : t->bcolor & 0xFFFFFF;
+	int nr = t->nrows, nc = t->ncols;
+	for (int r = 0; r < nr; r++)
+	{
+		if (!ex_on (e, oy + t->rowY64[r] / 64.0f)) continue;
+		for (int c = 0; c < nc; c++)
+		{
+			const TCell &cl = tcell (t, r, c);
+			if (cl.covered) continue;
+			int ce = wmin (c + (int) cl.cs, nc), re = wmin (r + (int) cl.rs, nr) - 1;
+			float x0 = ox + t->colX64[c] / 64.0f, x1 = ox + t->colX64[ce] / 64.0f;
+			float y0 = oy + t->rowY64[r] / 64.0f, y1 = oy + (t->rowY64[re] + t->rowH64[re]) / 64.0f;
+			if (cl.fill != AUTO) ex_rect (e, x0, y0, x1 - x0, y1 - y0, cl.fill & 0xFFFFFF);
+			if (t->border == TB_ALL) ex_frame (e, x0, y0, x1 - x0 + 1, y1 - y0 + 1, line);
+			else if (t->border == TB_ROWS) { ex_rect (e, x0, y0, x1 - x0, 1, line); ex_rect (e, x0, y1, x1 - x0, 1, line); }
+		}
+	}
+	if (t->border == TB_OUTER)
+		ex_frame (e, ox, oy + t->rowY64[0] / 64.0f, t->colX64[nc] / 64.0f + 1, (t->rowY64[nr - 1] + t->rowH64[nr - 1] - t->rowY64[0]) / 64.0f + 1, line);
+}
+
 // A note container: its lines, as the screen draws them (Givre's colours).
 static void ex_box (Ex &e, Box *b)
 {
 	Doc *d = box_doc (b);
 	layout_use (d);
 	box_layout (b);
+	for (int i = 0; i < d->n; i++)
+		if (in_table (d->p[i]) && (i == 0 || d->p[i - 1]->pf.tbl != d->p[i]->pf.tbl))
+			if (const Table *t = para_table (*d, d->p[i])) ex_table (e, b, t);
 	Span urls[16];
 	for (int i = 0; i < d->n; i++)
 	{
 		const Para *q = d->p[i];
+		const float bx = b->x + para_dx64 (q) / 64.0f;		// (a cell's inside, or the box's left edge)
 		float ptop = b->y + b->py[(size_t) i] / 64.0f;
 		if (ptop + q->h64 / 64.0f < e.top || ptop >= e.bot) continue;
 		int nu = find_urls (q, urls, 16);
@@ -165,7 +194,7 @@ static void ex_box (Ex &e, Box *b)
 			auto xAt = [&] (int k) { return (float) (k < ln.end ? q->xs[k] : k == q->len ? wmax (q->xs[k], ln.xEnd64) : ln.xEnd64) / 64.0f; };
 			if (l == 0 && tg && tg < TAG_COUNT)						// the tag
 			{
-				float tx = (float) (b->x - TAG_X);
+				float tx = bx - TAG_X;
 				unsigned c = TAG_COLORS[tg];
 				if (tg == TAG_TODO)
 				{
@@ -179,7 +208,7 @@ static void ex_box (Ex &e, Box *b)
 			{
 				unsigned mk[16]; int mn = list_marker (q, mk);
 				TFont *f = cf_font (marker_font_cf (q));
-				float mx = b->x + tw2px64 (wmax (0, q->pf.left + q->pf.first)) / 64.0f;
+				float mx = bx + tw2px64 (wmax (0, q->pf.left + q->pf.first)) / 64.0f;
 				for (int k = 0; k < mn && f; k++) { ex_char (e, f->face, f->size64 / 64.0f, mx, base, mk[k], done ? 0x5F6877 : 0x14171C); mx += tf_advance (f, mk[k]) / 64.0f; }
 			}
 			for (int k = ln.start; k < ln.end; k++)
@@ -187,7 +216,7 @@ static void ex_box (Ex &e, Box *b)
 				const CharFmt &cf = d->fmt[q->cf[k]];
 				int raise = 0; TFont *f = cf_font (q->cf[k], &raise);
 				if (!f) continue;
-				float x = b->x + q->xs[k] / 64.0f, x1 = b->x + xAt (k + 1), y = base + raise / 64.0f, sz = f->size64 / 64.0f;
+				float x = bx + q->xs[k] / 64.0f, x1 = bx + xAt (k + 1), y = base + raise / 64.0f, sz = f->size64 / 64.0f;
 				float asc = f->ascent / 64.0f, hgt = (f->ascent + f->descent) / 64.0f;
 				unsigned c = q->ch[k];
 				if (c == FIELD_CHAR)								// a secured passage: its dots, in a frame
@@ -212,7 +241,7 @@ static void ex_box (Ex &e, Box *b)
 				if (urls[u].kind == 1 && urls[u].a < ln.end && urls[u].b > ln.start)
 				{
 					int a = wmax (urls[u].a, ln.start), z = wmin (urls[u].b, ln.end);
-					float x0 = b->x + q->xs[a] / 64.0f, x1 = b->x + xAt (z);
+					float x0 = bx + q->xs[a] / 64.0f, x1 = bx + xAt (z);
 					std::string url = para_slice (q, urls[u].a, urls[u].b);
 					if (url.compare (0, 4, "www.") == 0) url = "https://" + url;
 					e.w->link_uri (ex_x (e, x0), ex_y (e, ptop + ln.y64 / 64.0f), (x1 - x0) * e.k, ln.h64 / 64.0f * e.k, url.c_str ());
@@ -322,12 +351,21 @@ static void ex_measure (Ex &e, const ExOpts &o)
 		{
 			Doc *d = box_doc (b);
 			for (int i = 0; i < d->n && i < (int) b->py.size (); i++)
+			{
+				if (in_table (d->p[i]))					// (a table: its rows, whole)
+				{
+					const Table *t = para_table (*d, d->p[i]);
+					if (t && (i == 0 || d->p[i - 1]->pf.tbl != d->p[i]->pf.tbl))
+						for (int r = 0; r < t->nrows; r++) atoms.push_back ({ b->y + t->rowY64[r] / 64.0f, b->y + (t->rowY64[r] + t->rowH64[r]) / 64.0f });
+					continue;
+				}
 				for (int l = 0; l < d->p[i]->nln; l++)
 				{
 					const Line &ln = d->p[i]->ln[l];
 					float t = b->y + (b->py[(size_t) i] + ln.y64) / 64.0f;
 					atoms.push_back ({ t, t + ln.h64 / 64.0f });
 				}
+			}
 		}
 		else if (b->kind == BK_SHEET)
 		{

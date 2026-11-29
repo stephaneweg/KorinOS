@@ -32,6 +32,14 @@ Ctrl+8 Adresse, Ctrl+9 Téléphone ; Ctrl+0 les retire. Un clic sur la case d'un
 | Ctrl+Maj+S | Résumé des indicateurs |
 | Ctrl+Maj+E | Exporter en PDF (la page, la section ou le carnet) |
 | Ctrl+P | Imprimer |
+| Ctrl+Alt+T | Insérer un tableau dans le texte |
+
+## Les tableaux
+
+Insertion › Tableau… (Ctrl+Alt+T) pose un tableau dans le conteneur, au curseur. Tab passe à la cellule suivante (dans
+la dernière, il ajoute une ligne), Maj+Tab revient ; les flèches passent d'une cellule à l'autre. Le clic droit dans un
+tableau donne son menu : lignes, colonnes, fusion, bordures, ombrage. (Le « Tableau calculé » est autre chose : un
+morceau de classeur, avec ses formules.)
 
 ## Les modèles
 

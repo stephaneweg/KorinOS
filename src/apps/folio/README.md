@@ -89,6 +89,14 @@ traduire. `HOME:/documents/folio/.open` garde les carnets ouverts d'une fois sur
   `HOME:/documents/folio/.templates/<nom>.xml`) ; aperçus dessinés aux couleurs du thème ; couleur et lignes à
   choisir ; « Modèle par défaut de la section » (`template` dans `section.xml`) : Ctrl+N et « + Ajouter une page »
   le reprennent.
+* **Étape 2, lot 4 (tableaux)** : les tableaux de Letters dans un conteneur (Insertion › Tableau…, Ctrl+Alt+T) : un
+  tableau est une suite de paragraphes marqués de leur cellule (`ParaFmt.tbl/row/col`, `doc.h`), édités par les
+  fonctions de Letters (`ed_insert_table`, `ed_table_rows`/`cols`, fusion, `ed_cell_tab`) ; Folio fait leur mise en
+  page dans la boîte (`table_layout`, en pixels entiers ; le conteneur s'élargit au tableau), leur dessin (bordures
+  toutes, lignes, contour ou aucune, ombrage), le clic dans une cellule, Haut et Bas d'une cellule à l'autre, le menu
+  du clic droit, l'export PDF (une rangée n'est jamais coupée entre deux feuilles). Dans la page : `<OE><Table>` avec
+  `<Columns>` (largeurs en points comme OneNote, et en twips), `<Row>`, `<Cell>` (`colSpan`, `rowSpan`,
+  `shadingColor`, `covered`) et leurs `<OEChildren>`. Pas encore : tirer une bordure de colonne à la souris.
 
 ## Les morceaux de Sheet (tableaux calculés)
 
@@ -170,8 +178,8 @@ arrondit et le texte dessiné déborde de la mise en page sur un long mot.
 
 ## Pas encore
 
-Ce qui manque à UIKit et les étapes suivantes sont dans l'étude (§10 et §13) : tableaux dans le texte et mode poche
-(étape 2, lot 4), encre, audio, morceaux de Letters, Cardfile et Slides, import OneNote, protection de section. Export
+Ce qui manque à UIKit et les étapes suivantes sont dans l'étude (§10 et §13) : mode poche (étape 2, lot 4),
+diagrammes (étape 3 bis), encre, audio, morceaux de Letters, Cardfile et Slides, import OneNote, protection de section. Export
 en Markdown et en paquet `.zip` (écran n) : plus tard. Un modèle de l'utilisateur ne garde que le texte ; le texte des
 modèles de Folio est traduit ligne à ligne (`data/lang-en.txt`). Le texte collé est celui de Letters (son propre format entre ses
 fenêtres, sinon du texte brut) : le texte riche d'autres apps (`rtf`, `html`) attend que Letters, Jet et clipd le
