@@ -1,11 +1,11 @@
 # index des paquets de Korin OS pour PC -- tools/pkg/mkrepo.py (docs/PAQUETS.md)
 [repo]
 name = korin-packages
-date = 2026-11-29 03:45
+date = 2026-11-29 03:49
 abi = 633
 packages = 117
 board = pc
-serial = 78
+serial = 79
 
 [avdemo]
 title = Avalonia
@@ -2929,3 +2929,18 @@ needs = pc, abi >= 629
 required = 0
 restart = 0
 content = 63f1e0bba030ee5a6f999ffa381718a5fe391ddc090358fb878b465c625e21c5
+
+[qemu]
+title = QEMU
+version = 10.2.1-1
+category = Système
+author = Korin OS
+summary = QEMU 10.2.1 : l'émulateur et virtualiseur de machines x86-64 (qemu-system-x86_64, qemu-img), accéléré par l'hyperviseur du noyau (option hv)
+size = 8765680
+installed = 35644590
+sha256 = cf6218a194a1c1a8939bb093300257ea0538488a13036c063c2f7c443dbdc65e
+file = pkgs/qemu-10.2.1-1.opk
+needs = pc >= 2026.11.139, abi >= 633
+required = 0
+restart = 0
+content = 769a2d9a1ba3297a8f96291fa5340c0e656bb202202e33f2fac7b77d1d6d35c5
