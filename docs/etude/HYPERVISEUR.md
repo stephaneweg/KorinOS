@@ -111,9 +111,14 @@ grep -a hvtest build/pc/debug.log
 | `hvtest`, option `hv`, AMD-V imbriqué (QEMU TCG, 4 cœurs) | **26 réussis, 0 échec** : sortie E/S (l'invité écrit « K » sur le port 0xE9), lecture et écriture de sa mémoire par NPT, sortie `MEMORY` hors de sa mémoire, CPUID et HLT, `VCPU_STOP`, invité en boucle sans fin arrêté par un autre thread au bout de 302 ms, destruction, machine laissée à la fin du process |
 | `hvtest` sans l'option | « hyperviseur éteint » (état 0) |
 | `ktest` avec le module | 59 réussis, 0 échec |
+| **QEMU dans Korin, `-accel nvmm`** (29/11) : `tools/qemu/pctest.py prep --cmdline hv`, puis `qemu-system-x86_64 -m 64 -nic none -kernel /home/qemu/hello.elf -device isa-debug-exit,iobase=0xf4,iosize=4 -accel nvmm -display none -serial file:/tmp/s2.txt` | **marche, 3 fois sur 3** : SeaBIOS, l'option ROM multiboot puis le petit noyau de `tools/qemu/test/hello.asm` tournent sur l'hyperviseur ; sortie série juste (« Korin : bonjour depuis l'invite multiboot de QEMU », nombres premiers), code 67, 4,6 à 5,5 s (TCG : 3,6 à 4,3 s ; sous QEMU imbriqué les deux sont émulés, les temps ne disent rien de la vitesse réelle) |
+| Repli sans l'option `hv` : `-accel nvmm -accel tcg` | « failed to initialize nvmm: No such device / falling back to tcg », l'invité tourne en TCG |
 
-**À faire sur le ZBook** (VT-x, jamais essayé) : `hvtest` au moniteur, puis QEMU avec `-accel nvmm` (paquet `qemu`)
-et le front end. Ce qui n'a pas pu être vérifié ici : tout le chemin VT-x (VMXON, VMCS, EPT, VPID, sorties) ; les
+L'option **`hvdebug`** (avec `hv`) écrit au journal du noyau les 300 premières sorties rendues à QEMU (raison, RIP,
+CS, CR0, EFER, port ou adresse, octets de l'instruction) : `pctest.py prep --cmdline "hv hvdebug"`.
+
+**À faire sur le ZBook** (VT-x, jamais essayé) : `hvtest` au moniteur (ou `run hvtest`), puis QEMU avec
+`-accel nvmm` (paquet `qemu`) et le front end ; en cas de problème, `cmdline = hv hvdebug` et le journal. Ce qui n'a pas pu être vérifié ici : tout le chemin VT-x (VMXON, VMCS, EPT, VPID, sorties) ; les
 invités longs (Linux, Windows) avec beaucoup de vCPU.
 
 ## 7. Risques et suites

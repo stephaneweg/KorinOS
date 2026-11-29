@@ -85,7 +85,8 @@ def prep(a):
     if "/sys/svc/telnetd" not in s:
         s += "# essais de tools/qemu/pctest.py : telnet\n/sys/svc/telnetd\n"
         open(sv, "w", encoding="utf-8", newline="\n").write(s)
-    cfg = "default = korin\ntimeout = 0" + ("\ncmdline = hv" if a.hv else "")
+    cmd = a.cmdline or ("hv" if a.hv else "")
+    cfg = "default = korin\ntimeout = 0" + ("\ncmdline = " + cmd if cmd else "")
     subprocess.check_call([sys.executable, "-I", os.path.join(ROOT, "tools", "pc", "mkkorindisk.py"), IMG,
                            "--layout", "zbook", "--korin-mb", str(a.mb), "--sysroot", TROOT, "--no-windows",
                            "--cfg", cfg])
@@ -98,6 +99,7 @@ def main():
     ap.add_argument("cmd", nargs="*")
     ap.add_argument("--mb", type=int, default=400)
     ap.add_argument("--hv", action="store_true", help="prep : l'option hv du noyau (hyperviseur, -accel nvmm)")
+    ap.add_argument("--cmdline", help="prep : la ligne d'options du noyau entière (ex. « hv hvdebug »)")
     ap.add_argument("--quick", action="store_true", help="prep : garder la copie de l'arbre, refaire le reste")
     ap.add_argument("--port", type=int, default=2399)
     ap.add_argument("--hostfwd", action="append", default=[])
