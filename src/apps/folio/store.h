@@ -343,6 +343,9 @@ struct Page
 	bool dirty;			// changed since it was written
 	unsigned changedAt;		// (ticks of the last change: written a second later)
 	std::map<std::string, Secret> secrets;	// its secured passages, by id
+	int color;			// its paper (PAGE_COLORS, 0: the theme's)
+	int rules;			// its rule lines: 0 none, 1 lined, 2 a 5 mm grid, 3 a 1 cm grid
+	bool readOnly;			// (a version, a page in the recycle bin: looked at, not changed)
 };
 static const Page *s_ioPage;			// (the page being written or read: its secured passages)
 static Page *s_inPage;
@@ -488,6 +491,8 @@ static std::string page_xml (const Page &pg)
 	std::string o = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Page";
 	xattr (o, "id", pg.id);
 	char t[24]; snprintf (t, sizeof t, "%lld", pg.created); xattr (o, "created", t);
+	if (pg.color) xattr (o, "color", pg.color);
+	if (pg.rules) xattr (o, "rules", pg.rules);
 	o += ">\n";
 	for (const Box *b : pg.boxes)
 	{
@@ -631,7 +636,7 @@ static Page *page_load (Notebook *nb, int sec, const char *pid)
 	if (!buf) return 0;
 	Page *pg = new Page;
 	snprintf (pg->id, sizeof pg->id, "%s", pid);
-	pg->nb = nb; pg->sec = sec; pg->created = 0; pg->dirty = false; pg->changedAt = 0;
+	pg->nb = nb; pg->sec = sec; pg->created = 0; pg->dirty = false; pg->changedAt = 0; pg->color = pg->rules = 0; pg->readOnly = false;
 	s_inPage = pg;
 	{
 		Xml x (buf, n);
@@ -640,7 +645,7 @@ static Page *page_load (Notebook *nb, int sec, const char *pid)
 		{
 			if (e == DKX_END && (x.is ("Title") || x.is ("Outline"))) { cur = 0; continue; }
 			if (e != DKX_START) continue;
-			if (x.is ("Page")) pg->created = atoll (x.str ("created").c_str ());
+			if (x.is ("Page")) { pg->created = atoll (x.str ("created").c_str ()); pg->color = wclamp (x.num ("color", 0), 0, 6); pg->rules = wclamp (x.num ("rules", 0), 0, 3); }
 			else if (x.is ("Title") || x.is ("Outline"))
 			{
 				bool title = x.is ("Title");
@@ -708,7 +713,7 @@ static Page *page_new (Notebook *nb, int sec)
 {
 	Page *pg = new Page;
 	new_id (pg->id);
-	pg->nb = nb; pg->sec = sec; pg->created = (long long) time (0); pg->dirty = true; pg->changedAt = 0;
+	pg->nb = nb; pg->sec = sec; pg->created = (long long) time (0); pg->dirty = true; pg->changedAt = 0; pg->color = pg->rules = 0; pg->readOnly = false;
 	Box *t = box_new (true);
 	doc_put (t->doc, 0, para_styled (t->doc, ST_TITLE));
 	pg->boxes.push_back (t);

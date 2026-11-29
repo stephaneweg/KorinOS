@@ -298,7 +298,7 @@ static bool sheet_key (Box *b, long hid, long ch, long mods)
 		case KEY_BACKSPACE: if (o->caret > 0) { int p = utf8_prev (o->edit, o->caret); o->edit.erase ((size_t) p, (size_t) (o->caret - p)); o->caret = p; } break;
 		case KEY_DELETE: if (o->caret < (int) o->edit.size ()) { int p = utf8_next (o->edit, o->caret); o->edit.erase ((size_t) o->caret, (size_t) (p - o->caret)); } break;
 		default:
-			if (ctrl || ch < 32 || ch >= 0x110000 || (ch >= 127 && ch < 0xA0)) return hid != KEY_UP && hid != KEY_DOWN ? false : true;
+			if ((ctrl && !(mods & UI_MOD_ALT)) || ch < 32 || ch >= 0x110000 || (ch >= 127 && ch < 0xA0)) return hid != KEY_UP && hid != KEY_DOWN ? false : true;
 			{ char u[8]; int n = tf_utf8 ((unsigned) ch, u); o->edit.insert ((size_t) o->caret, u, (size_t) n); o->caret += n; }
 		}
 		ui_view_dirty (g_pview);
@@ -330,7 +330,7 @@ static bool sheet_key (Box *b, long hid, long ch, long mods)
 	}
 	default:
 		if (hid == 0x3B) { sheet_edit_start (b, 0); return true; }		// F2
-		if (!ctrl && ch >= 32 && ch < 0x110000 && !(ch >= 127 && ch < 0xA0))
+		if ((!ctrl || (mods & UI_MOD_ALT)) && ch >= 32 && ch < 0x110000 && !(ch >= 127 && ch < 0xA0))
 		{
 			char u[8]; int n = tf_utf8 ((unsigned) ch, u); u[n] = 0;
 			sheet_edit_start (b, u);

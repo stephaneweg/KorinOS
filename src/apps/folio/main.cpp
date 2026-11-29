@@ -33,7 +33,7 @@ static int g_tab;
 
 // Accueil's tools
 static long b_undo, b_redo, b_paste, b_cut, b_copy, g_style, b_bold, b_italic, b_under, b_strike, g_color, g_hilite, b_clearf,
-            b_bullets, b_numbers, b_outdent, b_indent, b_todo, b_important, b_question, g_tagMenu, b_secure;
+            b_bullets, b_numbers, b_outdent, b_indent, b_todo, b_important, b_question, g_tagMenu, b_secure, b_tagsum;
 // Insertion's
 static long b_newPage, b_subPage, b_date, b_time, b_dateTime, b_link, b_image, b_file, b_table;
 // Affichage's
@@ -826,6 +826,182 @@ static void insert_file (bool image)
 	wake ();
 }
 
+// ---- links to pages: [[title]] --------------------------------------------------------------------------------
+static std::string lower_str (const std::string &s) { std::vector<unsigned> f = folded (s); std::string o; for (unsigned c : f) { char u[8]; int n = tf_utf8 (c, u); o.append (u, (size_t) n); } return o; }
+// The page of that title in the notebook (the section shown first); none: a new one in this section.
+static void open_page_by_title (const std::string &title)
+{
+	Notebook *nb = cur_nb ();
+	if (!nb || title.empty ()) return;
+	std::string want = lower_str (title);
+	for (int pass = 0; pass < 2; pass++)
+		for (size_t s = 0; s < nb->secs.size (); s++)
+		{
+			if ((pass == 0) != ((int) s == g_sec)) continue;
+			section_load (*nb, nb->secs[s]);
+			for (size_t p = 0; p < nb->secs[s].pages.size (); p++)
+				if (lower_str (nb->secs[s].pages[p].title) == want) { save_page (); g_nb = (int) (nb == cur_nb () ? g_nb : g_nb); g_sec = (int) s; g_searching = false; nav1_fill (); nav2_fill (); show_page_at ((int) p); return; }
+		}
+	Section *s = cur_sec ();
+	if (!s) return;
+	save_page ();
+	Page *p = page_new (nb, g_sec);					// (a page that does not exist yet: made, its title given)
+	Doc &d = p->boxes[0]->doc;
+	unsigned *u = new unsigned[title.size () + 1];
+	int n = utf8_cps (title, u, (int) title.size () + 1);
+	para_insert (d.p[0], 0, u, n, d.p[0]->endCf);
+	delete[] u;
+	PageRef r; snprintf (r.id, sizeof r.id, "%s", p->id); r.level = 0; r.mtime = p->created; r.title = title;
+	s->pages.push_back (r);
+	page_save (*p);
+	section_save (*nb, *s);
+	page_free (p);
+	nav2_fill ();
+	show_page_at ((int) s->pages.size () - 1);
+}
+// « [[ » typed: the notebook's pages proposed (this section's first), the last line: a new page.
+static bool wiki_choose (std::string &title)
+{
+	Notebook *nb = cur_nb ();
+	if (!nb) return false;
+	std::vector<std::string> titles;
+	for (int pass = 0; pass < 2 && titles.size () < 18; pass++)
+		for (size_t s = 0; s < nb->secs.size () && titles.size () < 18; s++)
+		{
+			if ((pass == 0) != ((int) s == g_sec)) continue;
+			section_load (*nb, nb->secs[s]);
+			for (const PageRef &p : nb->secs[s].pages) if (!p.title.empty () && titles.size () < 18) titles.push_back (p.title);
+		}
+	std::string items;
+	for (const std::string &t : titles) { items += t; items += '\0'; }
+	items += '-'; items += '\0'; items += TR ("Nouvelle page\xE2\x80\xA6"); items += '\0'; items += '\0';
+	int cx = g_pvx + 200, cy = g_pvy + 200;
+	if (g_act) { box_layout (g_act); const Para *q = g_doc.p[g_caret.p]; int l = line_of (q, g_caret.o); cx = g_pvx + g_act->x + (x_of (q, g_caret.o) >> 6); cy = g_pvy - g_sy + g_act->y + ((g_act->py[(size_t) g_caret.p] + q->ln[l].y64 + q->ln[l].h64) >> 6) + 4; }
+	long k = ui_popup_local (cx, cy, (long) items.data (), 340);
+	if (k >= 0 && k < (long) titles.size ()) { title = titles[(size_t) k]; return true; }
+	if (k == (long) titles.size () + 1) return ask (TR ("Lien vers une page"), TR ("Titre de la page (cr\xC3\xA9\xC3\xA9" "e si elle n'existe pas) :"), title);
+	return false;
+}
+
+// ---- the summary of the tags (the right pane) -------------------------------------------------------------------
+enum { TAGSUM_W = 380 };
+struct TagItem { int tag; bool done; std::string text, where; int nb, sec; std::string pid; };
+static std::vector<TagItem> g_tagItems;
+struct TagRow { int tag; int item; };				// item < 0: the heading of a tag
+static std::vector<TagRow> g_tagRows;
+static bool g_tagShown;
+static long g_tagHead, g_tagScope, g_tagOpen, g_tagList, g_tagRefresh;
+
+static void tagsum_scan ()
+{
+	save_page ();
+	g_tagItems.clear ();
+	int scope = (int) ui_w_get_value (g_tagScope);		// 0 this section, 1 this notebook, 2 every notebook
+	for (size_t n = 0; n < g_nbs.size (); n++)
+	{
+		if (scope < 2 && (int) n != g_nb) continue;
+		Notebook *nb = g_nbs[n];
+		for (size_t s = 0; s < nb->secs.size (); s++)
+		{
+			if (scope == 0 && (int) s != g_sec) continue;
+			Section &sec = nb->secs[s];
+			section_load (*nb, sec);
+			for (const PageRef &p : sec.pages)
+			{
+				int len = 0;
+				char *b = read_all (page_file (*nb, sec, p.id), &len);
+				if (!b) continue;
+				{
+					Xml x (b, len);
+					int tag = 0; bool done = false, inT = false; std::string text;
+					for (int e; (e = x.next ()) != DKX_EOF; )
+					{
+						if (e == DKX_START && x.is ("OE")) { tag = wclamp (x.num ("tag", 0), 0, 127); done = x.num ("done", 0) != 0; text.clear (); if (x.empty ()) tag = 0; }
+						else if (e == DKX_START && x.is ("T")) inT = !x.empty ();
+						else if (e == DKX_END && x.is ("T")) inT = false;
+						else if (e == DKX_TEXT && inT && tag) text += x.text ();
+						else if (e == DKX_END && x.is ("OE") && tag > 0 && tag < TAG_COUNT)
+						{
+							g_tagItems.push_back ({ tag, done, text, sec.name + " \xE2\x80\xBA " + (p.title.empty () ? std::string (TR ("Sans titre")) : p.title), (int) n, (int) s, p.id });
+							tag = 0;
+						}
+					}
+				}
+				delete[] b;
+			}
+		}
+	}
+}
+static void tagsum_fill ()
+{
+	bool open = ui_w_get_value (g_tagOpen) != 0;
+	g_tagRows.clear ();
+	ui_list_clear (g_tagList);
+	for (int t = 1; t < TAG_COUNT; t++)
+	{
+		int count = 0;
+		for (const TagItem &it : g_tagItems) if (it.tag == t && (!open || !it.done)) count++;
+		if (!count) continue;
+		g_tagRows.push_back ({ t, -1 });
+		ui_list_add (g_tagList, (long) TR (TAG_NAMES[t]), -1);
+		for (size_t i = 0; i < g_tagItems.size (); i++)
+			if (g_tagItems[i].tag == t && (!open || !g_tagItems[i].done)) { g_tagRows.push_back ({ t, (int) i }); ui_list_add (g_tagList, (long) g_tagItems[i].text.c_str (), (long) i); }
+	}
+	ui_w_draw (g_tagList);
+	ui_view_dirty (g_tagHead);
+}
+static long tagsum_cell (long, long row, long, long x0, long y0, long w0, long h0, long sel)
+{
+	if (row < 0 || row >= (long) g_tagRows.size ()) return 0;
+	const TagRow &r = g_tagRows[(size_t) row];
+	int x = (int) x0, y = (int) y0, w = (int) w0, h = (int) h0, base = y + h / 2 + 5;
+	unsigned ink = sel ? accent_ink () : jet (J_TEXTE1);
+	if (r.item < 0)
+	{
+		int n = 0; bool open = ui_w_get_value (g_tagOpen) != 0;
+		for (const TagItem &it : g_tagItems) if (it.tag == r.tag && (!open || !it.done)) n++;
+		char t[80]; snprintf (t, sizeof t, "%s (%d)", TR (TAG_NAMES[r.tag]), n);
+		ui_text ((long) t, x + 12, base, sel ? ink : jet (J_TEXTE2), 13, (long) ui.font_b, 0);
+		return 1;
+	}
+	const TagItem &it = g_tagItems[(size_t) r.item];
+	draw_tag (it.tag, it.done, x + 10, y + h / 2 + 6);
+	int x2 = (int) ui_text_fit ((long) (it.text.empty () ? "\xE2\x80\xA6" : it.text.c_str ()), x + 34, base, it.done ? jet (J_TEXTE3) : ink, 13, (long) ui.font, (w - 44) * 3 / 5);
+	ui_text_fit ((long) it.where.c_str (), x2 + 10, base, sel ? ink : jet (J_TEXTE3), 12, (long) ui.font, x + w - 8 - x2 - 10);
+	return 1;
+}
+static void tagsum_head_paint (long, long w, long h)
+{
+	ui_fill (0, 0, w, h, jet (J_FACE));
+	ui_text ((long) TR ("R\xC3\xA9sum\xC3\xA9 des indicateurs"), 16, 26, jet (J_TEXTE1), 16, (long) ui.font_b, 0);
+	ui_text ((long) "\xC3\x97", (int) w - 30, 27, jet (J_TEXTE2), 18, (long) ui.font, 0);
+}
+static void layout_window (int w, int h);
+static long tagsum_head_mouse (long, long kind, long x, long, long)
+{
+	if (kind == 2 && x > TAGSUM_W - 44) { g_tagShown = false; layout_window ((int) ui.w, (int) ui.h); }
+	return 0;
+}
+static void tagsum_toggle ()
+{
+	g_tagShown = !g_tagShown;
+	if (g_tagShown) { tagsum_scan (); tagsum_fill (); }
+	layout_window ((int) ui.w, (int) ui.h);
+}
+static void open_page_id (int nb, int sec, const std::string &pid)
+{
+	save_page ();
+	g_nb = nb; g_sec = sec;
+	Section *s = cur_sec ();
+	if (!s) return;
+	section_load (*cur_nb (), *s);
+	int pg = 0;
+	for (size_t k = 0; k < s->pages.size (); k++) if (pid == s->pages[k].id) pg = (int) k;
+	g_searching = false;
+	nav1_fill (); nav2_fill ();
+	show_page_at (pg);
+}
+
 // ---- the menus ----------------------------------------------------------------------------------------------------------
 enum {
 	M_NEWPAGE = 1, M_SUBPAGE, M_NEWSECTION, M_NEWGROUP, M_NEWNB, M_OPENNB, M_CLOSENB, M_RENSEC, M_SECCOLOR, M_DELSEC, M_DELPAGE,
@@ -834,7 +1010,7 @@ enum {
 	M_LEFT, M_CENTER, M_RIGHT, M_CLEARF,
 	M_TAG0 = 70, M_TAG1, /* … M_TAG9 = 79 */
 	M_PAGEDOWNLVL = 90, M_PAGEUPLVL, M_PAGEUP, M_PAGEDOWN, M_DATE, M_TIME, M_DATETIME, M_LINK, M_IMAGE, M_FILE, M_TABLE = 60,
-	M_NAV = 100, M_ABOUT
+	M_NAV = 100, M_ABOUT, M_TAGSUM = 69, M_PAGECOLOR = 110, M_RULES = 120
 };
 static const char MENUS[] =
 	"M*\n" "I101\t\xC3\x80 propos de Folio\n"
@@ -850,17 +1026,22 @@ static const char MENUS[] =
 	"I54\tAligner \xC3\xA0 gauche\n" "I55\tCentrer\n" "I56\tAligner \xC3\xA0 droite\n" "-\n" "I57\tEffacer la mise en forme\n"
 	"MIndicateurs\n" "I71\t\xC3\x80 faire\tCtrl+1\n" "I72\tImportant\tCtrl+2\n" "I73\tQuestion\tCtrl+3\n" "I74\t\xC3\x80 retenir\tCtrl+4\n"
 	"I75\tD\xC3\xA9" "finition\tCtrl+5\n" "I76\tId\xC3\xA9" "e\tCtrl+6\n" "I77\tContact\tCtrl+7\n" "I78\tAdresse\tCtrl+8\n" "I79\tT\xC3\xA9l\xC3\xA9phone\tCtrl+9\n"
-	"-\n" "I70\tRetirer les indicateurs\tCtrl+0\n"
+	"-\n" "I70\tRetirer les indicateurs\tCtrl+0\n" "-\n" "I69\tR\xC3\xA9sum\xC3\xA9 des indicateurs\tCtrl+Maj+S\n"
 	"MPage\n" "I1\tNouvelle page\tCtrl+N\n" "I2\tNouvelle sous-page\n" "-\n" "I90\tAbaisser en sous-page\n" "I91\tRemonter d'un niveau\n"
-	"I92\tMonter la page\n" "I93\tDescendre la page\n" "-\n" "I11\tSupprimer la page\n"
+	"I92\tMonter la page\n" "I93\tDescendre la page\n" "-\n"
+	"SCouleur de page\n" "I110\tAucune\n" "I111\tBleu\n" "I112\tVert\n" "I113\tJaune\n" "I114\tRose\n" "I115\tGris\n" "I116\tSable\n" "E\n"
+	"SLignes de r\xC3\xA8gle\n" "I120\tAucune\n" "I121\tLign\xC3\xA9" "es\n" "I122\tQuadrill\xC3\xA9 5 mm\n" "I123\tQuadrill\xC3\xA9 1 cm\n" "E\n"
+	"-\n" "I11\tSupprimer la page\n"
 	"MAffichage\n" "I100\tVolet des carnets\n";
 
-static void layout_window (int w, int h);
 static void toggle_nav () { g_navShown = !g_navShown; layout_window ((int) ui.w, (int) ui.h); }
 
 static void command (long id)
 {
 	if (id >= M_TAG0 && id <= M_TAG0 + 9) { cmd_tag ((int) (id - M_TAG0)); return; }
+	if (g_page && !g_page->readOnly && id >= M_PAGECOLOR && id <= M_PAGECOLOR + 6) { g_page->color = (int) (id - M_PAGECOLOR); page_touch (); ui_view_dirty (g_pview); return; }
+	if (g_page && !g_page->readOnly && id >= M_RULES && id <= M_RULES + 3) { g_page->rules = (int) (id - M_RULES); page_touch (); ui_view_dirty (g_pview); return; }
+	if (id == M_TAGSUM) { tagsum_toggle (); return; }
 	switch (id)
 	{
 	case M_NEWPAGE: new_page (false); break;
@@ -977,6 +1158,7 @@ static void build_tools ()
 	b_todo = tool (0, "\xE2\x98\x91", "\xC3\x80 faire", "\xC3\x80 faire (Ctrl+1)", UTB_TOGGLE | UTB_SEP);
 	b_important = tool (0, "\xE2\x98\x85", "Important", "Important (Ctrl+2)", UTB_TOGGLE);
 	b_question = tool (0, "?", "Question", "Question (Ctrl+3)", UTB_TOGGLE);
+	b_tagsum = tool (0, "\xE2\x9A\x91", "R\xC3\xA9sum\xC3\xA9", "R\xC3\xA9sum\xC3\xA9 des indicateurs (Ctrl+Maj+S)", UTB_SEP);
 	b_secure = tool (0, "\xE2\x9A\xB7", "S\xC3\xA9" "curiser", "S\xC3\xA9" "curiser la s\xC3\xA9lection (Ctrl+Maj+L)", UTB_SEP);
 	g_tagMenu = tool_widget (0, ui_dropdown (0, 0, 150, c, (long) TR ("Indicateurs\xE2\x80\xA6|\xC3\x80 retenir|D\xC3\xA9" "finition|Id\xC3\xA9" "e|Contact|Adresse|T\xC3\xA9l\xC3\xA9phone|Aucun")), 150, 2);
 	// Insertion
@@ -1035,9 +1217,23 @@ static void layout_window (int w, int h)
 		ui_fill (x + n2w - 1, top, 1, bottom - top, jet (J_LIGNE));
 		x += n2w;
 	}
-	ui_w_move (g_pview, x, top, w - x, bottom - top);
+	int tsw = g_tagShown ? TAGSUM_W : 0;
+	ui_w_show (g_tagHead, g_tagShown); ui_w_show (g_tagScope, g_tagShown); ui_w_show (g_tagOpen, g_tagShown);
+	ui_w_show (g_tagList, g_tagShown); ui_w_show (g_tagRefresh, g_tagShown);
+	if (g_tagShown)
+	{
+		int px = w - TAGSUM_W;
+		ui_fill (px, top, TAGSUM_W, bottom - top, jet (J_FACE));
+		ui_fill (px, top, 1, bottom - top, jet (J_LIGNE));
+		ui_w_move (g_tagHead, px + 1, top, TAGSUM_W - 1, 44);
+		ui_w_move (g_tagScope, px + 16, top + 48, TAGSUM_W - 32, 32);
+		ui_w_move (g_tagOpen, px + 16, top + 88, TAGSUM_W - 32, 24);
+		ui_w_move (g_tagList, px + 1, top + 120, TAGSUM_W - 1, bottom - top - 120 - 52);
+		ui_w_move (g_tagRefresh, px + 16, bottom - 44, 140, 32);
+	}
+	ui_w_move (g_pview, x, top, w - x - tsw, bottom - top);
 	g_pvx = x; g_pvy = top;
-	g_vw = w - x; g_vh = bottom - top;
+	g_vw = w - x - tsw; g_vh = bottom - top;
 	ui_w_move (g_status, 0, bottom, w, STATUS_H);
 	ui_view_dirty (g_pview); ui_view_dirty (g_secHead); ui_view_dirty (g_status);
 	ui_w_draw (0);
@@ -1069,6 +1265,14 @@ static void build_window ()
 	g_nav2 = ui_list (0, 0, 10, 10, UL_NOSORT);
 	ui_list_cell (g_nav2, (long) nav2_cell);
 	page_create_view (0, 0, 10, 10);
+	g_tagHead = ui_view (0, 0, TAGSUM_W, 44, 0);
+	ui_view_on (g_tagHead, (long) tagsum_head_paint, (long) tagsum_head_mouse, 0, 0);
+	g_tagScope = ui_dropdown (0, 0, 300, 32, (long) TR ("Cette section|Ce carnet|Tous les carnets"));
+	ui_w_set_value (g_tagScope, 1);
+	g_tagOpen = ui_checkbox (0, 0, 300, 24, (long) TR ("Seulement les \xC3\xA9l\xC3\xA9ments non coch\xC3\xA9s"), 1);
+	g_tagList = ui_list (0, 0, 10, 10, UL_NOSORT);
+	ui_list_cell (g_tagList, (long) tagsum_cell);
+	g_tagRefresh = ui_pushbutton (0, 0, 140, 32, (long) TR ("Actualiser"), 0);
 	g_status = ui_view (0, 0, 10, STATUS_H, 0);
 	ui_view_on (g_status, (long) status_paint, 0, 0, 0);
 	ui_menu ((long) MENUS);
@@ -1084,6 +1288,14 @@ static void on_widget (long w, long code)
 	}
 	if (w == g_bSide && code == UN_ACTIVATE) toggle_nav ();
 	else if (w == g_tabs && code == UN_CHANGE) { g_tab = (int) ui_w_get_value (g_tabs); layout_window ((int) ui.w, (int) ui.h); }
+	else if ((w == g_tagScope && code == UN_CHANGE) || (w == g_tagRefresh && code == UN_ACTIVATE)) { tagsum_scan (); tagsum_fill (); }
+	else if (w == g_tagOpen && code == UN_CHANGE) tagsum_fill ();
+	else if (w == g_tagList && (code == UN_CHANGE || code == UN_ACTIVATE))
+	{
+		long r = ui_w_get_value (g_tagList);
+		if (r >= 0 && r < (long) g_tagRows.size () && g_tagRows[(size_t) r].item >= 0)
+		{ TagItem it = g_tagItems[(size_t) g_tagRows[(size_t) r].item]; open_page_id (it.nb, it.sec, it.pid); }
+	}
 	else if (w == g_search && code == UN_ACTIVATE) search ((const char *) ui_w_get_text (g_search));
 	else if (w == g_pageAdd && code == UN_ACTIVATE) { end_search (); new_page (false); }
 	else if (w == g_nav1 && (code == UN_CHANGE || code == UN_ACTIVATE || code == UN_CONTEXT))
@@ -1156,6 +1368,7 @@ static void on_widget (long w, long code)
 		else if (w == b_bullets) command (M_BULLETS); else if (w == b_numbers) command (M_NUMBERS);
 		else if (w == b_indent) command (M_INDENT); else if (w == b_outdent) command (M_OUTDENT);
 		else if (w == b_secure) command (M_SECURE);
+		else if (w == b_tagsum) command (M_TAGSUM);
 		else if (w == b_todo) command (M_TAG0 + (int) TAG_TODO); else if (w == b_important) command (M_TAG0 + (int) TAG_IMPORTANT); else if (w == b_question) command (M_TAG0 + (int) TAG_QUESTION);
 		else if (w == g_style) { static const int ST[] = { ST_NORMAL, ST_H1, ST_H2, ST_H3, ST_QUOTE, ST_CODE }; long v = ui_w_get_value (g_style); if (v >= 0 && v < 6) cmd_style (ST[v]); }
 		else if (w == g_tagMenu) { static const int TG[] = { -1, TAG_REMEMBER, TAG_DEFINITION, TAG_IDEA, TAG_CONTACT, TAG_ADDRESS, TAG_PHONE, 0 }; long v = ui_w_get_value (g_tagMenu); if (v > 0 && v < 8) cmd_tag (TG[v]); ui_w_set_value (g_tagMenu, 0); }
@@ -1205,6 +1418,8 @@ int main (int argc, char **argv)
 	ss::g_now = sheet_clock;
 	ss::fn_init ();
 	g_onSecure = on_secure;
+	g_onPageLink = open_page_by_title;
+	g_onWikiStart = wiki_choose;
 	g_secureShown = [] (const char *id) { return g_revealed.count (id) != 0; };
 	g_onPageChange = on_page_change;
 

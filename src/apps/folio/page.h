@@ -44,6 +44,9 @@ static unsigned doc_color (unsigned c, bool hilite = false)
 	if (hilite) return lum255 (c) > 110 ? ui_mix (c, 0x101216, 170) : c;
 	return lum255 (c) < 140 ? ui_mix (c, 0xFFFFFF, 130) : c;
 }
+// The paper of a page (Page::color): Givre's, Onyx Noir's (DESIGN-CARNET.md §9.3).
+static const unsigned PAGE_COLORS[7][2] = { { 0, 0 }, { 0xEEF4FC, 0x18212E }, { 0xEEF7EE, 0x17241C }, { 0xFFF9E0, 0x25221A },
+	{ 0xFCEEF4, 0x271C23 }, { 0xF3F4F6, 0x202328 }, { 0xF8F3EA, 0x25211B } };
 static const unsigned SECTION_COLORS[12] = { 0x2F6FD0, 0x0B7F7A, 0x2E8B3E, 0x6E7F12, 0xA87A00, 0xC85A12, 0xC8373D, 0xBF3A86, 0x7448D0, 0x7E62B8, 0x8B5E3C, 0x6B7480 };
 
 // ---- Folio's styles (Letters' table, with the notes' fonts: DejaVu Sans, 11 pt) ---------------------------------
@@ -88,6 +91,11 @@ static bool g_caretOn = true;
 static unsigned g_blinkAt;
 static void (*g_onPageChange) ();		// main's: the page changed (to be written; the title in the list)
 static const char *g_emptyText;			// what the view says with no page (0: nothing)
+static void (*g_onPageLink) (const std::string &title);	// main's: a link [[page]] clicked (the page shown, or made)
+static bool (*g_onWikiStart) (std::string &title);	// ... « [[ » typed: a page chosen (false: none)
+static void (*g_onBanner) (int button);		// ... a button of the read-only page's banner
+static const char *g_bannerText;			// (the banner of a version, of a page in the recycle bin: 0 none)
+static const char *g_bannerButtons[3];
 static void (*g_onSecure) (const char *id, bool menu, int x, int y);	// secure.h's: a secured passage clicked twice, or its menu
 static bool (*g_secureShown) (const char *id);	// ... shown in clear
 // sheetobj.h's: a piece of Sheet laid out, drawn, clicked, a key on it, its menu
@@ -203,7 +211,7 @@ static void clamp_scroll ()
 }
 
 // ---- the web's addresses in a paragraph ----------------------------------------------------------------------------
-struct Span { int a, b; };
+struct Span { int a, b, kind; };			// kind: 1 an address of the web, 2 a link to a page ([[title]])
 static bool is_url_end (unsigned c) { return c == ' ' || c == '\t' || c == 0x0B || c == 0xA0 || c == '"' || c == '<' || c == '>' || c == 0xAB || c == 0xBB; }
 static int find_urls (const Para *q, Span *out, int cap)
 {
@@ -217,10 +225,24 @@ static int find_urls (const Para *q, Span *out, int cap)
 		while (j < q->len && !is_url_end (q->ch[j])) j++;
 		while (j > i && (q->ch[j - 1] == '.' || q->ch[j - 1] == ',' || q->ch[j - 1] == ';' || q->ch[j - 1] == ':' || q->ch[j - 1] == '!'
 		                 || q->ch[j - 1] == '?' || q->ch[j - 1] == ')')) j--;
-		if (j - i > 7) { out[n].a = i; out[n].b = j; n++; }
+		if (j - i > 7) { out[n].a = i; out[n].b = j; out[n].kind = 1; n++; }
 		i = j;
 	}
+	for (int i = 0; i + 4 < q->len && n < cap; i++)		// [[a page's title]]
+	{
+		if (q->ch[i] != '[' || q->ch[i + 1] != '[') continue;
+		int j = i + 2;
+		while (j + 1 < q->len && j - i < 160 && q->ch[j] != ']' && q->ch[j] != '[' && q->ch[j] != 0x0B) j++;
+		if (j + 1 < q->len && q->ch[j] == ']' && q->ch[j + 1] == ']' && j > i + 2) { out[n].a = i; out[n].b = j + 2; out[n].kind = 2; n++; i = j + 1; }
+	}
 	return n;
+}
+// What a character is in the links of its paragraph: 0 nothing, 1 an address, 2 a page link's brackets, 3 its title.
+static int link_kind (const Span *u, int n, int i)
+{
+	for (int k = 0; k < n; k++)
+		if (i >= u[k].a && i < u[k].b) return u[k].kind == 1 ? 1 : (i < u[k].a + 2 || i >= u[k].b - 2) ? 2 : 3;
+	return 0;
 }
 static std::string para_slice (const Para *q, int a, int b)
 {
@@ -354,14 +376,12 @@ static void draw_line (Box *b, const Doc *d, int pi, const Para *q, int li, int 
 			i++;
 			continue;
 		}
-		bool link = false;
-		for (int k = 0; k < nurls; k++) if (i >= urls[k].a && i < urls[k].b) link = true;
+		int lk = link_kind (urls, nurls, i);
+		bool link = lk == 1 || lk == 3;
 		int j = i, n = 0;
 		while (j < ln.end && q->cf[j] == cf && n < 500 && j - i < 12)		// (a long word in pieces: each one where the layout puts it)
 		{
-			bool l2 = false;
-			for (int k = 0; k < nurls; k++) if (j >= urls[k].a && j < urls[k].b) l2 = true;
-			if (l2 != link) break;
+			if (link_kind (urls, nurls, j) != lk) break;
 			unsigned c = q->ch[j];
 			if (j > i && (c == ' ' || q->ch[j - 1] == ' ')) break;
 			if (c == '\t' || c == 0x0B || c == OBJ_CHAR || c == FIELD_CHAR) { if (j == i) j++; break; }
@@ -371,7 +391,8 @@ static void draw_line (Box *b, const Doc *d, int pi, const Para *q, int li, int 
 		word[n] = 0;
 		const CharFmt &f = d->fmt[cf];
 		int raise = 0; TFont *font = cf_font (cf, &raise);
-		unsigned col = done ? jet (J_TEXTE3) : link ? doc_color (0x1F5FC8) : f.color == AUTO ? jet (J_TEXTE1) : doc_color (f.color);
+		unsigned col = done ? jet (J_TEXTE3) : lk == 1 ? doc_color (0x1F5FC8) : lk == 3 ? doc_color (0x6B3FC4) : lk == 2 ? jet (J_TEXTE3)
+		             : f.color == AUTO ? jet (J_TEXTE1) : doc_color (f.color);
 		if (font && n && word[0] != ' ')
 		{
 			int x = (tx64 + xs[i] + 32) >> 6, y = base + (raise >> 6);
@@ -567,7 +588,8 @@ static const char *const DAYS_FR[7] = { "dimanche", "lundi", "mardi", "mercredi"
 static void page_paint (long, long w, long h)
 {
 	g_vw = (int) w; g_vh = (int) h;
-	ui_fill (0, 0, w, h, jet (J_SURFACE));
+	unsigned paper = g_page && g_page->color > 0 && g_page->color < 7 ? PAGE_COLORS[g_page->color][dark () ? 1 : 0] : jet (J_SURFACE);
+	ui_fill (0, 0, w, h, paper);
 	if (!g_page)
 	{
 		if (g_emptyText) ui_text_wrap ((long) g_emptyText, 56, 64, wmin ((int) w - 112, 560), jet (J_TEXTE2), (long) ui.font, 15, 0);
@@ -576,6 +598,14 @@ static void page_paint (long, long w, long h)
 	layout_page ();
 	clamp_scroll ();
 	s_ox = 0; s_oy = -g_sy;
+	if (g_bannerText) s_oy += 48;					// (the banner of a version, of the recycle bin)
+	if (g_page->rules)						// the rule lines (under the title), the grid
+	{
+		unsigned rc = dark () ? (g_page->rules == 1 ? 0x2E3440 : 0x262B34) : (g_page->rules == 1 ? 0xD5DCE7 : 0xE3E8EF);
+		int step = g_page->rules == 1 ? 22 : g_page->rules == 2 ? 19 : 38, top = g_page->rules == 1 ? title_bottom () + 40 : title_bottom () + 30;
+		for (int y = top; y + s_oy < (int) h; y += step) if (y + s_oy >= 0) ui_fill (0, y + s_oy, w, 1, rc);
+		if (g_page->rules > 1) for (int x = 0; x < (int) w; x += step) ui_fill (x, wmax (0, top + s_oy), 1, h, rc);
+	}
 	// the title, its line, the date and time
 	Box *t = g_page->boxes[0];
 	int ly = s_oy + title_bottom ();
@@ -591,6 +621,24 @@ static void page_paint (long, long w, long h)
 	}
 	if (box_empty (t) && g_act != t) ui_text ((long) TR ("Titre de la page"), s_ox + TITLE_X, s_oy + TITLE_Y + 28, jet (J_TEXTE3), 26, (long) ui.font, 0);
 	for (Box *b : g_page->boxes) draw_box (b);
+	if (g_bannerText)						// the banner: what this page is, its buttons
+	{
+		ui_fill (0, 0, w, 48, jet (J_CREUX));
+		ui_fill (0, 47, w, 1, jet (J_LIGNE));
+		ui_text_fit ((long) g_bannerText, 16, 30, jet (J_TEXTE1), 14, (long) ui.font_b, (int) w - 480);
+		int bx = (int) w - 16;
+		for (int i = 2; i >= 0; i--)
+		{
+			if (!g_bannerButtons[i]) continue;
+			int bw = (int) ui_text_width ((long) g_bannerButtons[i], 13, (long) ui.font) + 28;
+			bx -= bw;
+			unsigned bg = i == 0 ? jet (J_ACCENT) : jet (J_LIGNE_FORTE), in = i == 0 ? jet (J_ACCENT) : jet (J_SURFACE);
+			ui_rbox (bx, 8, bw, 32, 8, bg, bg);
+			ui_rbox (bx + 1, 9, bw - 2, 30, 7, in, in);
+			ui_text ((long) g_bannerButtons[i], bx + 14, 29, i == 0 ? (s_jet[TJ_ACCENT_INK / 4] & 0xFFFFFF) : jet (J_TEXTE1), 13, (long) ui.font, 0);
+			bx -= 8;
+		}
+	}
 	// a thin scroll bar
 	int ph = page_height ();
 	if (ph > g_vh)
@@ -663,7 +711,9 @@ static std::string url_at (Box *b, Pos p)
 	Doc *d = box_doc (b);
 	if (p.p < 0 || p.p >= d->n) return std::string ();
 	Span u[16]; int n = find_urls (d->p[p.p], u, 16);
-	for (int k = 0; k < n; k++) if (p.o >= u[k].a && p.o < u[k].b) return para_slice (d->p[p.p], u[k].a, u[k].b);
+	for (int k = 0; k < n; k++)
+		if (p.o >= u[k].a && p.o < u[k].b)
+			return u[k].kind == 2 ? "wiki:" + para_slice (d->p[p.p], u[k].a + 2, u[k].b - 2) : para_slice (d->p[p.p], u[k].a, u[k].b);
 	return std::string ();
 }
 
@@ -714,9 +764,30 @@ static Box *box_create (int px, int py)
 	return b;
 }
 
+// The banner's buttons (right to left, as drawn): the one under x, or -1.
+static int banner_button_at (int x, int y)
+{
+	if (y < 8 || y >= 40) return -1;
+	int bx = g_vw - 16;
+	for (int i = 2; i >= 0; i--)
+	{
+		if (!g_bannerButtons[i]) continue;
+		int bw = (int) ui_text_width ((long) g_bannerButtons[i], 13, (long) ui.font) + 28;
+		bx -= bw;
+		if (x >= bx && x < bx + bw) return i;
+		bx -= 8;
+	}
+	return -1;
+}
 static long page_mouse (long, long kind, long mx, long my, long info)
 {
 	if (!g_page) return 0;
+	if (g_bannerText)
+	{
+		if (my < 48) { if (kind == 1 && (info >> 8 & 1)) { int k = banner_button_at ((int) mx, (int) my); if (k >= 0 && g_onBanner) g_onBanner (k); } ui_cursor (UC_ARROW); return 0; }
+		my -= 48;
+	}
+	if (g_page->readOnly) { ui_cursor (UC_ARROW); return 0; }	// (looked at: nothing changes)
 	int px = (int) mx - s_ox, py = (int) my + g_sy;
 	int clicks = (int) (info & 255), buttons = (int) (info >> 8 & 255), mods = (int) (info >> 16);
 	bool shift = (mods & UI_MOD_SHIFT) != 0;
@@ -833,6 +904,7 @@ static long page_mouse (long, long kind, long mx, long my, long info)
 	}
 	if (kind == 2)
 	{
+		if (m_mode == MM_LINK && m_url.compare (0, 5, "wiki:") == 0) { std::string t = m_url.substr (5); m_mode = MM_NONE; if (g_onPageLink) g_onPageLink (t); return 0; }
 		if (m_mode == MM_LINK && !m_url.empty ()) open_url (m_url);
 		if (m_mode == MM_MOVE || m_mode == MM_RESIZE || ((m_mode == MM_OBJMOVE || m_mode == MM_OBJSIZE) && (px != m_x0 || py != m_y0))) page_touch ();
 		m_mode = MM_NONE;
@@ -844,7 +916,8 @@ static long page_mouse (long, long kind, long mx, long my, long info)
 // passage's menu.
 static void page_context (int vx, int vy)
 {
-	if (!g_page) return;
+	if (!g_page || g_page->readOnly) return;
+	if (g_bannerText) vy -= 48;
 	int px = vx - s_ox, py = vy + g_sy, part = HIT_NONE, para = -1;
 	Box *b = box_at (px, py, &part, &para);
 	if (b && b->kind == BK_SHEET && g_sheetMenu) { act_leave (); g_obj = b; g_sheetMenu (b, vx, vy); ui_view_dirty (g_pview); return; }
@@ -994,7 +1067,7 @@ static int paths_add (const char *list, int x, int y)
 
 static long page_key (long, long hid, long ch, long mods)
 {
-	if (!g_page) return -1;
+	if (!g_page || g_page->readOnly) return -1;
 	bool shift = (mods & UI_MOD_SHIFT) != 0, ctrl = (mods & UI_MOD_CTRL) != 0, alt = (mods & UI_MOD_ALT) != 0;
 	if (g_obj && g_obj->kind == BK_SHEET && g_sheetKey && g_sheetKey (g_obj, hid, ch, mods)) { ui_view_dirty (g_pview); return 0; }
 	if (g_obj)					// an image, a file chosen: deleted, moved by the arrows, opened
@@ -1076,11 +1149,23 @@ static long page_key (long, long hid, long ch, long mods)
 	default:
 		if (ctrl && !alt && (ch == '.' || ch == '/'))			// (Ctrl+. bullets, Ctrl+/ numbers: OneNote's)
 		{ ed_para (pf_list, ch == '.' ? LS_BULLET : LS_NUMBER); break; }
-		if (!ctrl && !alt && ((ch >= 32 && ch < 127) || (ch >= 0xA0 && ch < 0x110000)))
+		if ((!ctrl || alt) && ((ch >= 32 && ch < 127) || (ch >= 0xA0 && ch < 0x110000)))	// (AltGr: [ { @ # € on AZERTY)
 		{
 			unsigned u = (unsigned) ch;
 			ed_type (&u, 1, ED_TYPE);
 			if (u == ' ' && !g_act->title) auto_list ();
+			if (u == '[' && g_caret.o >= 2 && g_doc.p[g_caret.p]->ch[g_caret.o - 2] == '[' && !g_act->title && g_onWikiStart)
+			{
+				std::string t;
+				if (g_onWikiStart (t))					// (a page chosen: its title and the brackets closed)
+				{
+					t += "]]";
+					unsigned *w = new unsigned[t.size () + 1];
+					int m = utf8_cps (t, w, (int) t.size () + 1);
+					ed_type (w, m);
+					delete[] w;
+				}
+			}
 		}
 		else return -1;
 	}

@@ -62,6 +62,12 @@ traduire. `HOME:/documents/folio/.open` garde les carnets ouverts d'une fois sur
   déplace à la souris ou aux flèches, se copie (Ctrl+C : l'image, ou le fichier pour Fichiers), se coupe, se supprime ;
   un double-clic ou Entrée ouvre le fichier dans son app (`ui_assoc_open`). JPEG par `jpeg.c` (celui de Slides).
 * Les couleurs du document lisibles en Onyx Noir (la page suit le thème).
+* **Étape 2, lot 1** : couleur de page (6 papiers, Givre et Onyx Noir) et lignes de règle (lignées, quadrillé 5 mm,
+  1 cm), menu Page ; liens vers une page : `[[titre]]` (taper `[[` propose les pages du carnet, celles de la section
+  d'abord, et « Nouvelle page… »), un clic ouvre la page du carnet qui porte ce titre, ou la crée dans la section ;
+  résumé des indicateurs (Ctrl+Maj+S, volet de droite) : par indicateur, dans la section, le carnet ou tous les
+  carnets, les éléments non cochés seulement si l'on veut ; un clic ouvre la page. Les caractères tapés avec AltGr
+  (`[ { @ # €` en AZERTY) sont acceptés.
 
 ## Les morceaux de Sheet (tableaux calculés)
 
