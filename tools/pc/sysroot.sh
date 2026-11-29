@@ -63,7 +63,7 @@ copy_files firmware/pc/iwlwifi "$OUT/lib/firmware"
 # les micrologiciels de la NVIDIA (firmware/pc/nvidia : NVIDIA, redistribuables, LICENCE.nvidia à côté), avec leurs
 # dossiers comme dans linux-firmware : /lib/firmware/nvidia/tu116/acr/bl.bin (nvgpu frts)
 mkdir -p "$OUT/lib/firmware/nvidia/tu116/acr"
-copy_files firmware/pc/nvidia "$OUT/lib/firmware/nvidia" 'LICENCE*'
+copy_files firmware/pc/nvidia "$OUT/lib/firmware/nvidia"
 copy_files firmware/pc/nvidia/tu116/acr "$OUT/lib/firmware/nvidia/tu116/acr"
 [ -d build/sys/x86_64 ] && copy_files build/sys/x86_64 "$OUT/sys" # (Elegant, la session)
 copy_files build/kits/x86_64 "$OUT/lib" '*.so'
