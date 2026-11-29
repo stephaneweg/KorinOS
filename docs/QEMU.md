@@ -226,4 +226,5 @@ Le front end lance :
 * Plein écran (fenêtre sans cadre `WF_TOP`, comme SDL et Godot), presse-papiers, curseur de l'invité
   (`dpy_cursor_define`), plusieurs consoles (Ctrl+Alt+1…), changement de taille demandé à l'invité
   (`dpy_set_ui_info`, virtio-gpu).
-* Le paquet `qemu` (`tools/pkg/packages-pc.ini`) : pas encore fait.
+* Le paquet `qemu` (`tools/pkg/packages-pc.ini`, 29/11/2026) : `apps/qemu/` posé par `stage.sh`, `needs = pc >=
+  2026.11.139` (l'hyperviseur du noyau) ; Machines virtuelles (`app.vmmanager`) le demande.

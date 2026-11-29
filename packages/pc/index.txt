@@ -1,11 +1,11 @@
 # index des paquets de Korin OS pour PC -- tools/pkg/mkrepo.py (docs/PAQUETS.md)
 [repo]
 name = korin-packages
-date = 2026-11-28 23:39
+date = 2026-11-29 03:50
 abi = 633
 packages = 117
 board = pc
-serial = 76
+serial = 80
 
 [avdemo]
 title = Avalonia
@@ -725,18 +725,18 @@ content = d558ddbf43fe0f2a4e5fe4ba2217bc3f90951861ef25dd96dcb9870193406400
 
 [pc]
 title = Système Korin OS pour PC
-version = 2026.11.138
+version = 2026.11.139
 category = Système
 author = Korin OS
 summary = Le noyau, l'initrd, le chargeur, les services, les kits, Elegant, les commandes de /bin et les apps de base
-size = 34529711
-installed = 102189669
-sha256 = 74291f38f3b6870d6909672d28003924174d5bd818fbcea919967efebfbe8bd3
-file = pkgs/pc-2026.11.138.opk
+size = 35362139
+installed = 105007981
+sha256 = 7142c87a57d70b5c35e05bd656e103fe250f8c85a4c04bede775b5058e61fcf6
+file = pkgs/pc-2026.11.139.opk
 needs = 
 required = 1
 restart = 1
-content = b25372939bd21c5e396dd819db6d9ee689d7adc8d9a26dafc95a3ff6a3c0cafd
+content = 17d36480b9177e6cc788eccfa4c307886a2d9e781982fa47579bb7162bad3fab
 
 [2048]
 title = 2048
@@ -1265,18 +1265,18 @@ content = 305d2f20e84d80fc2b161055dea855698d1d8ff30c6cb9b61d370e9fa02b0e55
 
 [media]
 title = Media Player
-version = 1.0.9
+version = 1.0.10
 category = Multimédia
 author = Korin OS
 summary = 
-size = 325952
-installed = 667875
-sha256 = 8b7c74106be76d47835ddcceeb201e213f66a905fd6db6d51dfdda1296e0d3ab
-file = pkgs/media-1.0.9.opk
+size = 331653
+installed = 680163
+sha256 = cbac563c789d0d5b2d55cb40bca27a5a2f9cfc82973abc646c30f8c794ab6f07
+file = pkgs/media-1.0.10.opk
 needs = abi >= 626
 required = 0
 restart = 0
-content = 3f80740c90f322ab9423c25e84de6a6fa82c4a6786c40b1bacdadb159fca5f6d
+content = 247da9c87abea679c2ee6c728f7f62affd8f44081630225d99a4fbf962c57270
 
 [mediaplayer]
 title = Lecteur multimédia
@@ -2929,3 +2929,33 @@ needs = pc, abi >= 629
 required = 0
 restart = 0
 content = 63f1e0bba030ee5a6f999ffa381718a5fe391ddc090358fb878b465c625e21c5
+
+[qemu]
+title = QEMU
+version = 10.2.1-1
+category = Système
+author = Korin OS
+summary = QEMU 10.2.1 : l'émulateur et virtualiseur de machines x86-64 (qemu-system-x86_64, qemu-img), accéléré par l'hyperviseur du noyau (option hv)
+size = 8765680
+installed = 35644590
+sha256 = cf6218a194a1c1a8939bb093300257ea0538488a13036c063c2f7c443dbdc65e
+file = pkgs/qemu-10.2.1-1.opk
+needs = pc >= 2026.11.139, abi >= 633
+required = 0
+restart = 0
+content = 769a2d9a1ba3297a8f96291fa5340c0e656bb202202e33f2fac7b77d1d6d35c5
+
+[vmmanager]
+title = Machines virtuelles
+version = 1.0.1
+category = Système
+author = Korin OS
+summary = Machines virtuelles : créer, régler, démarrer et arrêter des machines virtuelles x86-64 sur QEMU (le paquet qemu), à la manière du Gestionnaire Hyper-V
+size = 296710
+installed = 506258
+sha256 = a8b9d5b8743cbbe2587393bb980e75f440432ada4c36cce3992718e5f065b32b
+file = pkgs/vmmanager-1.0.1.opk
+needs = qemu, abi >= 633
+required = 0
+restart = 0
+content = 26a366780fd6db0fb0a9f1b56b7ca744146761a59af850b17fac9eda994dca74

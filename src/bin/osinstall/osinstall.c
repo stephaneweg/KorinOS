@@ -1766,7 +1766,9 @@ int main(int argc, char **argv)
 	txt[0] = 0;
 	str_cat(txt, "# menu de démarrage (osinstall) ; la clé firmware (install) : ce chargeur crée son entrée du firmware, puis la passe à done\n"
 		     "default = korin\ntimeout = ");
-	str_cat(str_cat(txt + str_len(txt), to), "\nfirmware = install\n");
+	/* cmdline = hv : l'hyperviseur du noyau (NVMM, docs/etude/HYPERVISEUR.md) pour QEMU -accel nvmm (Machines
+	 * virtuelles) ; demandé par l'utilisateur le 29/11/2026 */
+	str_cat(str_cat(txt + str_len(txt), to), "\nfirmware = install\ncmdline = hv\n");
 	if ((r = wr_file("/media/tgtboot/korin/boot.cfg", txt, (u64)str_len(txt))) < 0)
 		return fail(r, "boot.cfg");
 	(void)ghead;
