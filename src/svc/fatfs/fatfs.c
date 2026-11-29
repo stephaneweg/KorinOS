@@ -1728,6 +1728,11 @@ static THREAD_ENTRY void demarrer(void *arg)
 		SVC_QUIT();
 	if (blk_request(BLK_INFO, 0, 0, 0) < 0) /* lecture seule ? son pid */
 		SVC_QUIT();
+	if (mb->c && mb->c != 512) { /* (29/11/2026 : un périphérique à secteurs de 2048, un lecteur de CD : isofs) */
+		ak_puts(nom_svc);
+		ak_puts(" : secteurs du périphérique autres que 512 octets : refusé (fatfs ne lit que des secteurs de 512)\n");
+		SVC_QUIT();
+	}
 	cc_disk = mb->b; /* (secteurs : fin du cache) */
 	if (mb->a)
 		lecture_seule = 1;

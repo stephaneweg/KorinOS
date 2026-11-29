@@ -35,6 +35,9 @@
  *    (module texte « bootpart » : GUID unique en GPT, « SSSSSSSS-NN » en MBR) ;
  *    la partition de ce disque qui l'a est servie aussi en « blk.boot »
  *    (init.txt monte / dessus), quel que soit son numéro, son nom, son bus ;
+ *  * des secteurs de 2048 ou 4096 octets (sector_size, 29/11/2026 : un futur lecteur de CD, imgblk -s) : annoncés par
+ *    BLK_INFO (c), les numéros et les nombres de secteurs du protocole sont alors dans cette unité ; pas de table lue
+ *    (le disque entier seulement) ; 512, et pour tout client qui ne regarde pas c, rien ne change ;
  *  * un support fixe qui ne sert plus (BLK_DRIVER_V4, idle_exit_s ; 29/11/2026, imgblk) : sans client vivant
  *    pendant idle_exit_s secondes, le pilote est fini (le disque démonté de partout, l'image est libérée) ;
  *  * une table MBR dont un indicateur d'amorçage n'est ni 0x00 ni 0x80, ou sans aucune partition, n'en est pas une :
@@ -90,6 +93,7 @@ static u64 disk_size; /* (pendant la lecture de la table) */
 static long disk_ro;
 static int plan_open; /* BLK_PLAN accepté : le disque entier écrivable (la garde du pilote décide) */
 static int par = 1;   /* fils par périphérique (concurrency du pilote, BLK_DRIVER_V3) */
+static u32 ss = 512, ss_shift = 9; /* octets par secteur du pilote (sector_size : 512, 2048, 4096), annoncés par BLK_INFO c */
 static u32 cl_lock;   /* (plusieurs fils) la table des clients */
 
 /* ---- verrou : un appel au pilote à la fois */
@@ -308,6 +312,10 @@ static void read_table(u64 disk)
 	disk_size = disk;
 	if (!disk)
 		return;
+	if (ss != 512) { /* (un lecteur de CD, secteurs de 2048 : pas de table lue, le disque entier seulement) */
+		blog("secteurs de %u octets : disque entier seulement\n", ss);
+		return;
+	}
 	if (call_rw(0, 0, 1, sector0, 0)) {
 		blog("secteur 0 illisible\n");
 		return;
@@ -434,8 +442,8 @@ static void describe(const struct dev *d)
 		if (d->size == (u64)-1)
 			blog("%s : taille inconnue%s\n", d->name, ro);
 		else
-			blog("%s : %lu secteurs (%lu Mo)%s\n", d->name, (unsigned long)d->size,
-			     (unsigned long)(d->size >> 11), ro);
+			blog("%s : %lu secteurs de %u octets (%lu Mo)%s\n", d->name, (unsigned long)d->size, ss,
+			     (unsigned long)(d->size >> (20 - ss_shift)), ro);
 	} else
 		blog("%s : type %02x, secteurs %lu à %lu (%lu Mo)%s\n", d->name, d->type, (unsigned long)d->base,
 		     (unsigned long)(d->base + d->size - 1), (unsigned long)(d->size >> 11), ro);
@@ -667,7 +675,7 @@ static long op_rw(struct dev *d, struct msg *m)
 		return E_PERM;
 	struct client *c = &c0;
 	u64 sec = m->a, n = m->b, addr = m->c;
-	if (addr < c->start || n > (c->end - c->start) >> 9 || addr + (n << 9) > c->end || sec + n > d->size ||
+	if (addr < c->start || n > (c->end - c->start) >> ss_shift || addr + (n << ss_shift) > c->end || sec + n > d->size ||
 	    sec + n < sec)
 		return E_INVAL;
 	u64 phys = c->phys ? addr - c->start + c->phys : 0;
@@ -694,9 +702,9 @@ static long op_read_direct(struct dev *d, long req, struct msg *m)
 	if (!d->size)
 		return E_IO;
 	u64 sec = m->a, n = m->b;
-	if (!n || n > BLK_D_MAX || sec + n > d->size || sec + n < sec)
+	if (!n || n > ((u64)BLK_D_MAX >> (ss_shift - 9)) || sec + n > d->size || sec + n < sec) /* (1 Mo au plus) */
 		return E_INVAL;
-	long va = korin_sys4(SYS_SVC_MAP_CALLER, req, m->c, n << 9, MC_WRITE);
+	long va = korin_sys4(SYS_SVC_MAP_CALLER, req, m->c, n << ss_shift, MC_WRITE);
 	if (va < 0)
 		return va;
 	u64 phys[BLK_SG_PAGES];
@@ -798,7 +806,7 @@ static THREAD_ENTRY void dev_thread(struct dev *d)
 		case BLK_INFO:
 			m.a = d->ro;
 			m.b = (i64)d->size;
-			m.c = 512;
+			m.c = ss; /* octets par secteur (29/11/2026 : celle du pilote ; 512 pour tous sauf un lecteur de CD) */
 			m.d = korin_sys0(SYS_GETPID);
 			r = 0;
 			break;
@@ -858,12 +866,17 @@ static THREAD_ENTRY void dev_thread(struct dev *d)
 NORETURN void blk_serve(struct blk_driver *d)
 {
 	drv = d;
-	if (d->version < 1 || d->version > BLK_DRIVER_V4 || (d->sector_size && d->sector_size != 512) ||
+	if (d->version < 1 || d->version > BLK_DRIVER_V4 ||
+	    (d->sector_size && d->sector_size != 512 && d->sector_size != 2048 && d->sector_size != 4096) ||
 	    !d->read || !d->name || (d->present && !d->capacity)) {
 		blog("pilote refusé (version %u, secteurs de %u octets)\n", d->version, d->sector_size);
 		exit(1);
 	}
 	snprintf(disk_name, sizeof disk_name, "%s", d->name);
+	if (d->sector_size) {
+		ss = d->sector_size;
+		ss_shift = ss == 4096 ? 12 : ss == 2048 ? 11 : 9;
+	}
 	if (d->version >= BLK_DRIVER_V3 && d->concurrency > 1)
 		par = d->concurrency > BLK_PAR_MAX ? BLK_PAR_MAX : (int)d->concurrency;
 	if (d->version >= BLK_DRIVER_V4 && !d->present)

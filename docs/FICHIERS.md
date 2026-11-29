@@ -504,6 +504,8 @@ protocole dans `isofs.c` (comme ext4fs).
 | UDF | 1.02 à 2.60 : suite de reconnaissance (BEA01, NSR02, NSR03), ancre au bloc 256 (blocs de 2048, 512, 4096 ou 1024 octets), suite principale des descripteurs (partitions, volume logique), cartes de type 1 et 2 (« *UDF Metadata Partition » : le fichier des métadonnées, ou son miroir ; « *UDF Sparable Partition » lue comme physique), FSD, File Entry et Extended File Entry, allocations courtes, longues, étendues, intégrées, suites d'allocation (258), extents non enregistrés lus comme des zéros, FID (effacés et parents sautés), noms OSTA CS0 (8 et 16 bits), étiquette = nom du volume logique. **Pas lu** : la partition virtuelle (VAT, disques à écriture unique gravés par paquets) |
 | Choix de l'arbre | UDF s'il y en a un (une ISO d'installation de Windows n'a qu'un README dans sa partie ISO 9660), sinon Rock Ridge, sinon Joliet, sinon ISO 9660 ; une UDF illisible retombe sur la partie ISO |
 | Service | toute écriture (ouvrir pour écrire, créer, effacer, renommer, dater) : `E_ROFS` ; `FS_INFO` : `FS_T_ISO9660` (8) ou `FS_T_UDF` (9), 0 octet libre, l'étiquette ; `FS_SYNC` : 0 fichier à écrire ; cache de 512 blocs de 2048 octets pour dossiers et descripteurs, lectures de 8 Ko et plus à côté, par 64 Ko ; les noms : casse exacte, sinon sans la casse ASCII ; pas de bit d'exécution (vfs le tient par `.exec` et `/etc/exec.txt`) |
+| Périphérique | isofs ne dépend que de l'interface bloc (`BLK_INFO`, `BLK_ATTACH`, `BLK_READ`), comme fatfs et ext4fs : jamais d'imgblk ni du fichier. Aujourd'hui une image servie par imgblk (telle quelle, sans conversion : `blk.imgN`, ou la partition d'une ISO hybride) ; demain un vrai lecteur (un pilote ATAPI, AHCI ou USB qui servira `blk.cd0`) : une ligne `cd0 = blk.cd0, isofs` de `/etc/mounts.txt` le montera sur `/media/cd0`, en lecture seule d'office (isofs n'écrit jamais) |
+| Taille des secteurs | **le protocole l'annonçait déjà** : `BLK_INFO` rend c = octets par secteur (blkserv y mettait 512 en dur), et `struct blk_driver` avait `sector_size` (refusé s'il n'était pas 512). Choix du 29/11/2026, rien d'ajouté au protocole : blkserv accepte `sector_size` 2048 et 4096 et l'annonce dans c ; **les numéros et les nombres de secteurs de `BLK_READ`, `BLK_WRITE`, `BLK_READ_D` sont alors dans cette unité** (comme un vrai lecteur de CD) ; pas de table de partitions lue (le disque entier seulement) ; `BLK_READ_D` borné à 1 Mo. Un client ancien qui ne regarde pas c ne voit rien changer sur les périphériques à 512 (tous aujourd'hui). isofs lit c et traduit (isor lit en secteurs de 512 : un bloc de 2048 = 4 secteurs de 512 ou 1 de 2048) ; fatfs et ext4fs refusent un c autre que 512 (« secteurs du périphérique autres que 512 octets : refusé »). Pour essayer : `imgblk -s 2048` (`imgmount -s 2048 IMAGE`) présente une image en secteurs de 2048, comme un lecteur de CD |
 | Extension `.iso` | aussi déclarée par l'émulateur GameCube : `/etc/fileassoc.ini` la donne à Images disque (« les extensions que plusieurs applications déclarent »), qui passe un disque de GameCube ou de Wii (marques en 0x1C, 0x18) à `gcemu` |
 
 Vérifié par `src/svc/isofs/test/hosttest.py` (isor.c compilé pour Linux, AddressSanitizer et UBSan) : genisoimage (ISO
@@ -512,10 +514,13 @@ sauté), pycdlib (son UDF : structures 1.02), mkudffs (UDF 1.02, 1.50, 2.01 vide
 à partition virtuelle : refusé), une partition de métadonnées UDF 2.50 fabriquée par le banc (`to_metadata` : un fichier de
 métadonnées qui couvre la partition physique, cohérent avec isor mais pas fait par un autre outil), un MBR devant l'ISO ;
 2 007 fichiers dans 12 niveaux et un dossier de 2 000 fichiers relus octet pour octet, noms, dates ; `--big` : 4,5 Go en
-ISO 9660 niveau 3 (2 extents) et en UDF, relus octet pour octet (SHA-256) : 43 vérifications, 0 échec (avec `--big` et
-pycdlib). Sous QEMU : une ISO Rock Ridge + Joliet, un pont UDF, une ISO hybride (ISO sur `/media/imgN` et sa partition EFI
+ISO 9660 niveau 3 (2 extents) et en UDF, relus octet pour octet (SHA-256) ; le service lui-même (`isofshost.c` : isofs.c et
+ses opérations FS_*) relit deux images en entier sur un périphérique simulé à secteurs de 512 puis de 2048 octets, et
+refuse les écritures (`E_ROFS`) : 49 vérifications, 0 échec (avec `--big` et pycdlib). Sous QEMU : une ISO Rock Ridge + Joliet, un pont UDF, une ISO hybride (ISO sur `/media/imgN` et sa partition EFI
 FAT12 sur `/media/imgNp2`) montées ensemble, listées, copiées vers `/tmp`, écritures refusées, démontées ; l'app (double-clic
-sur une `.iso` dans Fichiers, l'image hybride) ; Disques nomme ISO 9660. Pas essayé : une vraie image de Windows (pas
+sur une `.iso` dans Fichiers, l'image hybride) ; Disques nomme ISO 9660 ; une ISO et un pont UDF servis par
+`imgblk -s 2048` (« 440 secteurs de 2048 octets ») montés par isofs, leurs fichiers identiques à ceux de la même ISO à 512 ;
+fatfs sur un périphérique à 2048 : refusé. Pas essayé : une vraie image de Windows (pas
 téléchargée ici ; à ma connaissance en UDF 1.02, le cas vérifié), une vraie UDF 2.50 d'un autre fabricant, le Pi.
 
 ## 5. Descripteur dans appkit

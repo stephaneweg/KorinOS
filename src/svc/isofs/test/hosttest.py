@@ -11,7 +11,8 @@ genisoimage, xorriso, mkudffs et pycdlib (29/11/2026).
    2.50 sur BD-R : partition virtuelle, refusée), un lien symbolique (Rock Ridge, UDF : non montré), une image hybride
    (MBR devant l'ISO) ; --big : un fichier de 4,5 Go en ISO 9660 niveau 3 (plusieurs extents) et en UDF (allocations
    d'1 Go au plus), creux sur l'hôte ;
-3. chaque arbre est recopié par isohost (dump) et comparé à l'original : mêmes noms, mêmes tailles, mêmes octets, mêmes
+3. chaque arbre est recopié par isohost (dump) et comparé à l'original ; le service isofs lui-même (isofshost : ses
+   opérations FS_*) relit deux images sur un périphérique simulé à secteurs de 512 puis de 2048 octets ; puis : mêmes noms, mêmes tailles, mêmes octets, mêmes
    dates (à la seconde) ; l'étiquette et l'arbre choisi par défaut (UDF > Rock Ridge > Joliet > ISO 9660).
 Dépendances : gcc, genisoimage, xorriso, udftools (mkudffs). Sortie : une ligne par vérification, le bilan à la fin.
 """
@@ -45,6 +46,39 @@ def build(work):
     exe = os.path.join(work, "isohost")
     subprocess.check_call(["gcc", "-std=gnu11", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-fsanitize=address,undefined",
                            "-fno-sanitize-recover=undefined", os.path.join(HERE, "isohost.c"), "-o", exe])
+    return exe
+
+
+def build_service(work):
+    """isofshost : isofs.c inclus, fsowner.c et isor.c à part, korin_kit.h copié avec ses appels système en fonction"""
+    import re
+    st = os.path.join(work, "stub")
+    os.makedirs(st, exist_ok=True)
+    src = open(os.path.join(ROOT, "src", "kits", "common", "korin_kit.h"), encoding="utf-8").read()
+    i = src.index("#if defined(__aarch64__)")
+    j = src.index("#endif", i) + len("#endif")
+    src = src[:i] + "long korin_sys6(long n, long a, long b, long c, long d, long e, long f);" + src[j:]
+    open(os.path.join(st, "korin_kit.h"), "w", encoding="utf-8").write(
+        src.replace('#define KIT_HIDDEN __attribute__((visibility("hidden")))', "#define KIT_HIDDEN"))
+    with open(os.path.join(st, "korin_sys_nr.h"), "w", encoding="utf-8") as f:
+        f.write("#ifndef KORIN_SYS_NR_H\n#define KORIN_SYS_NR_H\n")
+        for line in open(os.path.join(ROOT, "src", "inc", "syscalls.inc"), encoding="latin-1"):
+            m = re.match(r"^(SYS_[A-Z0-9_]*)\s*=\s*(0x[0-9A-Fa-f]+)", line)
+            if m:
+                f.write("#define %s %s\n" % m.groups())
+        f.write("#endif\n")
+    isodir = os.path.join(ROOT, "src", "svc", "isofs")
+    flags = ["-std=gnu11", "-g", "-O1", "-w", "-I" + st, "-I" + os.path.join(ROOT, "src", "lib", "korinrt"),
+             "-I" + os.path.join(ROOT, "src", "svc", "common"), "-I" + isodir,
+             "-DBUF_VA_BASE=({ extern unsigned long fathost_bufs; fathost_bufs; })",
+             "-fsanitize=address,undefined", "-fno-sanitize-recover=undefined", "-fno-sanitize=alignment"]
+    objs = []
+    for s in (os.path.join(isodir, "isor.c"), os.path.join(ROOT, "src", "svc", "common", "fsowner.c")):
+        o = os.path.join(work, os.path.basename(s) + ".svc.o")
+        subprocess.check_call(["gcc"] + flags + ["-c", s, "-o", o])
+        objs.append(o)
+    exe = os.path.join(work, "isofshost")
+    subprocess.check_call(["gcc"] + flags + [os.path.join(HERE, "isofshost.c")] + objs + ["-o", exe])
     return exe
 
 
@@ -325,6 +359,28 @@ iso.write(dst)
         h.write(mbr)
     rc, s = info(exe, hyb)
     check(rc == 0 and s.startswith("arbre rr "), "hybride (MBR devant l'ISO) : " + s)
+
+    # 8 bis. le SERVICE isofs (isofs.c : ses opérations, sa traduction des secteurs) sur un périphérique simulé à
+    # secteurs de 512 octets (imgblk) et de 2048 (un futur lecteur de CD), comme src/svc/fatfs/test/fathost.c
+    svc = build_service(work)
+    for ss in ("512", "2048"):
+        for name in ("rr.iso", "udf102.iso"):
+            o = os.path.join(work, "svc_out")
+            if os.path.isdir(o):
+                shutil.rmtree(o)
+            os.makedirs(o)
+            p = subprocess.run([svc, img(name), ss, "dump", o], capture_output=True)
+            diffs = []
+            for d, dirs, files in os.walk(full):
+                rel = os.path.relpath(d, full)
+                for f in files:
+                    b = os.path.join(o, rel, f)
+                    if not os.path.isfile(b) or not filecmp.cmp(os.path.join(d, f), b, shallow=False):
+                        diffs.append(os.path.join(rel, f))
+            check(p.returncode == 0 and not diffs, "service isofs, secteurs de %s : %s relu en entier" % (ss, name),
+                  p.stderr.decode(errors="replace") + " ".join(diffs[:10]))
+        p = subprocess.run([svc, img("udf102.iso"), ss, "ro"], capture_output=True)
+        check(p.returncode == 0, "service isofs, secteurs de %s : écritures refusées (E_ROFS) ; %s" % (ss, p.stdout.decode().strip()))
 
     # 9. ce qui n'en est pas un : refusé
     z = img("zeros.bin")

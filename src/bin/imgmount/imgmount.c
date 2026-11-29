@@ -8,7 +8,8 @@
  *   imgmount -u [-f] POINT|imgN     démonte un volume (/media/img0p1, img0p1, /media/img0) ou tous ceux d'une image
  *                                   (img0 : aussi ses partitions) ;
  *                                   l'image est libérée d'elle-même dès qu'aucun volume ne s'en sert (imgblk -t)
- * « HOME:/a » devient le chemin du dossier personnel ($HOME). Une image déjà servie (le même fichier) est reprise sous son nom. Le service imgblk se lance avec les droits
+ * « HOME:/a » devient le chemin du dossier personnel ($HOME). -s 2048 (essai) : imgblk présente l'image en secteurs de 2048 octets, comme
+ * un lecteur de CD (le disque entier seulement : isofs, pas fatfs). Une image déjà servie (le même fichier) est reprise sous son nom. Le service imgblk se lance avec les droits
  * de l'administrateur (uid 0 : sudo imgmount …) ; monter et démonter, non (vfs permet blk.img* sous /media).
  * Codes : 0, 1 (refus, erreur), 2 (usage). */
 #include "korinrt.h"
@@ -302,6 +303,8 @@ static void quote(char *o, const char *s)
 }
 
 /* -> le numéro N de blk.imgN qui sert path (le même fichier déjà servi, sinon un imgblk lancé), < 0 : erreur */
+static long sector_opt; /* -s 2048 (essai) : imgblk présente des secteurs de cette taille, comme un lecteur de CD */
+
 static long serve(const char *path, int ro, const char *arg)
 {
 	served_scan();
@@ -329,7 +332,13 @@ static long serve(const char *path, int ro, const char *arg)
 	static char args[1100];
 	char t[24];
 	args[0] = 0;
-	char *e = str_cat(args, ro ? "-t -r img" : "-t img");
+	char *e = str_cat(args, ro ? "-t -r " : "-t ");
+	if (sector_opt) {
+		e = str_cat(e, "-s ");
+		e = str_cat(e, num((u64)sector_opt, t));
+		e = str_cat(e, " ");
+	}
+	e = str_cat(e, "img");
 	e = str_cat(e, num((u64)n, t));
 	e = str_cat(e, " ");
 	quote(e, path);
@@ -544,6 +553,11 @@ int main(int argc, char **argv)
 				force = 1;
 			else if (s[1] == 'l')
 				lst = 1;
+			else if (s[1] == 's' && i + 1 < argc) { /* -s 2048 : essai, des secteurs de lecteur de CD */
+				sector_opt = (long)parse_dec(argv[++i]);
+				if (sector_opt != 512 && sector_opt != 2048 && sector_opt != 4096)
+					goto usage;
+			}
 			else
 				goto usage;
 			continue;

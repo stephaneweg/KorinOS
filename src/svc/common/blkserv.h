@@ -96,7 +96,8 @@ struct blk_gpt {
 struct blk_driver {
 	/* -- propriétés */
 	u32 version;      /* BLK_DRIVER_V1 */
-	u32 sector_size;  /* octets par secteur : 512 seulement (0 : 512) */
+	u32 sector_size;  /* octets par secteur : 512 (0 : 512) ; 2048 ou 4096 (29/11/2026 : un lecteur de CD) : annoncés par
+			   * BLK_INFO c, numéros et nombres de secteurs dans cette unité, pas de table lue (disque entier) */
 	void *ctx;        /* passé à chaque opération */
 	const char *name; /* le disque : « sd0 », « usb0 », « nvme0 » (15 caractères au plus) */
 	u64 sectors;      /* support fixe : capacité (0 : inconnue, pas de borne) ; amovible : voir capacity */
@@ -165,7 +166,7 @@ struct blk_driver {
 };
 
 /* sert le pilote : lit la table, enregistre et sert les périphériques ; ne
- * revient pas (version inconnue, sector_size autre que 512 : fin, code 1) */
+ * revient pas (version inconnue, sector_size autre que 512, 2048, 4096 : fin, code 1) */
 NORETURN void blk_serve(struct blk_driver *d);
 
 /* un nom libre « <préfixe>N » (blk.<préfixe>N pas encore enregistré, N de 0 à

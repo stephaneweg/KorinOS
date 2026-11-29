@@ -51,6 +51,7 @@ char *str_cat(char *d, const char *s) /* (comme AppKit : copié à d, la fin ren
 }
 long str_len(const char *s) { return (long)strlen(s); }
 void *ak_malloc(u64 n) { return malloc(n); }
+long ak_puts(const char *s) { return fputs(s, stderr); }
 
 /* ---- le périphérique bloc : l'image */
 static int img_fd = -1;

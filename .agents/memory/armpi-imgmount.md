@@ -1,6 +1,6 @@
 ---
 name: armpi-imgmount
-description: "29/11 : FAT12 et FAT16 dans fatfs (C, aussi le Pi), app Images disque (src/apps/imgmount) et commande imgmount, imgblk -r/-t et BLK_STATS ; vérifié sous Linux (fathost) et QEMU PC ; pas commité par l'agent, pas publié"
+description: "29/11 : FAT12 et FAT16 dans fatfs, isofs (ISO 9660, Joliet, Rock Ridge, UDF, lecture seule), app Images disque et commande imgmount, imgblk -r/-t/-s et BLK_STATS, secteurs de 2048 dans blkserv ; vérifié sous Linux et QEMU PC ; pas publié"
 metadata:
   type: project
 ---
@@ -21,5 +21,12 @@ Demande de l'utilisateur (29/11) : monter des images de disquettes et de vieux d
 * Pièges : `str_cat` de korinrt copie à l'adresse donnée (pas de concaténation) ; HOME: vaut « / » pour l'uid 0
   (imgblk) : l'app et la commande résolvent « HOME:/ » par $HOME ; vfs ne tient que 8 volumes ; ne jamais `git stash`
   dans l'arbre partagé (un autre agent y travaille).
-* Reste : le Pi pas essayé ; pas de service ISO 9660 (une ISO hybride se monte par sa partition FAT) ; mcp/files.c
-  ne nomme pas FAT12/16.
+* isofs (src/svc/isofs : isor.c la lecture, isofs.c le protocole) : UDF > Rock Ridge > Joliet > ISO ; liens sautés ;
+  E_ROFS ; FS_T_ISO9660 8, FS_T_UDF 9 ; vfs le connaît (fs_svcs). Bancs : src/svc/isofs/test/hosttest.py (isohost : la
+  lecture ; isofshost : le service à 512 et 2048) ; --big (4,5 Go), --pycdlib (venv avec pycdlib). `.iso` : fileassoc.ini
+  la donne à imgmount, qui passe un disque GameCube/Wii à gcemu. Hybride : disque entier (num 0) + partitions, la p1 qui
+  recouvre l'ISO n'est pas montée en plus (dp_redundant).
+* Taille des secteurs : BLK_INFO c (déjà au protocole) ; blkserv accepte sector_size 2048/4096 (unités du protocole =
+  celles annoncées, pas de table) ; fatfs et ext4fs refusent c != 512 ; `imgblk -s 2048` / `imgmount -s 2048` pour essayer.
+* Reste : le Pi pas essayé ; UDF à partition virtuelle (VAT) non lu ; métadonnées UDF 2.50 essayées seulement sur une
+  image fabriquée par le banc ; pas de vraie ISO de Windows essayée ; mcp/files.c ne nomme pas FAT12/16/ISO.

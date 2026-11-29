@@ -532,6 +532,11 @@ int main(int argc, char **argv)
 		SVC_QUIT();
 	if (blk_request(BLK_INFO, 0, 0, 0) < 0)
 		SVC_QUIT();
+	if (msg_blk.c && msg_blk.c != 512) { /* (29/11/2026 : un lecteur de CD, secteurs de 2048 : pas pour ext4fs) */
+		ak_puts(nom_svc);
+		ak_puts(" : secteurs du périphérique autres que 512 octets : refusé\n");
+		SVC_QUIT();
+	}
 	secteurs = msg_blk.b;
 	if (msg_blk.a) /* le périphérique est protégé en écriture */
 		ro = 1;
