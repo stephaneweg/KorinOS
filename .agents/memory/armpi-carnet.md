@@ -61,3 +61,9 @@ fait tomber l'app) — le widget est `ui_pushbutton` ; `print_dialog` rend 0 san
 (Folio teste `print_printers` avant) ; une clé de `lang-en.txt` ne peut pas contenir de `\n`. Essai : `NOSNAP=1` sur
 `folio_run.py` (scratchpad) garde le disque, puis `dd` de la partition KORIN OS (secteur 145408) et `mcopy` pour
 relire un PDF exporté (`pdftotext`, `pdftoppm`).
+**Publié le 29/11** : branche fusionnée dans main (205e874, conflit seul : la liste des apps de tools/office/build.sh,
+folio + imgmount gardés), puis **folio 1.0.0 PC** (`pub.py folio --new --tree build/pc/apps/sdroot --api`, abi 633,
+6ed9a70 ; pub.py retire la ligne `folio = 1.0.0` de [pc] de versions.ini, 1.0.0 étant la valeur par défaut). Pas
+publiés : folio pour le Pi (jamais lancé sur le Pi), sheet 1.0.10 PC / 1.0.6 Pi (le format `x-sheet` du Copier, pour
+coller une plage dans Folio) et letters 1.0.13 / 1.0.6 (STYLES en pointeur, sans effet visible) : versions déjà
+montées dans versions.ini.
