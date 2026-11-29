@@ -156,3 +156,5 @@
 - [MuseScore](armpi-musescore.md) — 25/11 : MuseScore Studio 4.7.7 sur Qt de Korin, son par AudioKit, menus dans la barre globale, français ; converti, affiché, joué, imprimé sous QEMU PC ; musescore 4.7.7-0.1 publié (25/11), catégorie Musique
 - [Boîte à rythmes](armpi-drums.md) — 24/11 : app drums (MIDI canal 10, 61 percussions comme Koton, mesures et signatures), paquets PC drums et drums-samples 1.0.0 publiés ; Pi pas publié
 - [7z](armpi-7z.md) — 28/11 : lecture du 7z dans ArchiveKit (LZMA SDK 26.06 tel quel dans lzma/, ar_7z.c en flux), Archiveur ; pc 2026.11.134, help 1.0.8, archiver 1.0.10 publiés ; Pi pas publié
+- [QEMU](armpi-qemu.md) — 28-29/11 : QEMU 10.2.1 dans Korin PC (tools/qemu, docs/QEMU.md) : -display korin, -audiodev korin, slirp, QMP TCP, nvmm ; vu en TCG et en nvmm sous QEMU ; front end src/apps/vmmanager
+- [Hyperviseur](armpi-hyperviseur.md) — 28-29/11 : NVMM de NetBSD dans le noyau PC (module isolé, SYS_HV, option hv), libnvmm, -accel nvmm vérifié sous AMD-V émulé ; VT-x à essayer sur le ZBook
