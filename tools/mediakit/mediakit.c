@@ -152,6 +152,14 @@ const struct av_codec_impl *av__stub_of(int codec) { (void)codec; return 0; }
 /* (dav1d) nombre de coeurs : un seul thread de decodage */
 long onyx_dav1d_sysconf(int name);
 
+#if defined(AV_WITH_FFMPEG) && defined(__x86_64__)
+#define MK_SWS 1
+int av__ff_convert(void **ctx, const struct av_frame *f, uint8_t *dst, int stride, int w, int h);
+void av__ff_convert_free(void **ctx);
+#else
+#define MK_SWS 0
+#endif
+
 extern long mk_on_stack(long (*fn)(void *), void *arg, void *top);
 
 /* ---- structures rendues au programme (champs de 64 bits : docs/MEDIAKIT.md) ------------- */
@@ -241,6 +249,7 @@ struct mk {
 	size_t rgb_cap;
 	int32_t *xmap;
 	int xmap_cap;
+	void *conv;				/* (PC) le contexte de libswscale : av__ff_convert */
 	/* pile des decodeurs */
 	void *stack;
 	int on_stack;
@@ -436,6 +445,9 @@ static void mk_free(struct mk *m)
 	free(m->apend);
 	free(m->rgb);
 	free(m->xmap);
+#if MK_SWS
+	av__ff_convert_free(&m->conv);
+#endif
 	free(m->io);
 	if (m->stack) mk_vm_unmap(m->stack, MK_STACK);
 	free(m);
@@ -741,6 +753,12 @@ long mk_video_convert(long h, uint8_t *dst, long stride, long w, long hh)
 	struct mk *m = handle_of(h);
 	if (!m) return MK_E_BADF;
 	if (!m->have_vf || !dst || w <= 0 || hh <= 0 || stride < w * 4) return MK_E_INVAL;
+#if MK_SWS
+	/* le PC : conversion et mise a l'echelle en une passe, par l'assembleur de libswscale (av_yuv.c n'y a
+	 * que son C) */
+	if (av__ff_convert(&m->conv, &m->vf, dst, (int)stride, (int)w, (int)hh) == 0)
+		return 0;
+#endif
 	if (w == m->vf.width && hh == m->vf.height) {
 		av_yuv_to_rgb(&m->vf, dst, (int)stride, AV_PIX_BGRA);
 		return 0;
@@ -933,6 +951,16 @@ static long seek_body(void *arg)
 	m->vdrained = m->adrained = 0;
 	if (m->rs) { av_resampler_free(m->rs); m->rs = 0; }
 	m->apend_n = m->apend_pos = 0;
+	if (pos >= 0 && a->t > 0 && at == 0) {
+		/* (Matroska dont les Cues ne sont pas encore lues : la recherche se fait en deux temps, le
+		 * demultiplexeur ne sait pas encore ou il arrive) le temps atteint : celui du premier paquet de
+		 * la piste choisie (video, sinon son), lu ici et garde dans sa file */
+		struct pq *q = m->vt >= 0 ? &m->vq : &m->aq;
+		for (int k = 0; k < 4096 && !q->n; k++)
+			if (pull_one(m) <= 0) break;
+		if (q->n && q->head->p.pts != AV_NOTIME && q->head->p.pts > 0)
+			at = q->head->p.pts <= a->t ? q->head->p.pts : a->t;
+	}
 	return at;
 }
 

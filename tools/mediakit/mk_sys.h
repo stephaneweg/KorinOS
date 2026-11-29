@@ -29,6 +29,19 @@ static inline long mk_svc(long n, long a, long b, long c, long d)
 	__asm__ volatile("svc 0" : "+r"(x0), "+r"(x1), "+r"(x2), "+r"(x3) : "r"(x8) : "memory", "cc");
 	return x0;
 }
+/* (six arguments : THREAD_CREATE_EX, mk_thread.c) */
+static inline long mk_svc6(long n, long a, long b, long c, long d, long e, long f)
+{
+	register long x0 __asm__("x0") = a;
+	register long x1 __asm__("x1") = b;
+	register long x2 __asm__("x2") = c;
+	register long x3 __asm__("x3") = d;
+	register long x4 __asm__("x4") = e;
+	register long x5 __asm__("x5") = f;
+	register long x8 __asm__("x8") = n;
+	__asm__ volatile("svc 0" : "+r"(x0), "+r"(x1), "+r"(x2), "+r"(x3), "+r"(x4), "+r"(x5) : "r"(x8) : "memory", "cc");
+	return x0;
+}
 #elif defined(__x86_64__)
 /* Korin PC : syscall, numero dans rax, arguments rdi rsi rdx r10 (src/kits/common/korin_kit.h) */
 static inline long mk_svc(long n, long a, long b, long c, long d)
@@ -36,6 +49,17 @@ static inline long mk_svc(long n, long a, long b, long c, long d)
 	register long r10 __asm__("r10") = d;
 	long r;
 	__asm__ volatile("syscall" : "=a"(r) : "a"(n), "D"(a), "S"(b), "d"(c), "r"(r10) : "rcx", "r11", "memory", "cc");
+	return r;
+}
+/* (six arguments : THREAD_CREATE_EX, mk_thread.c) */
+static inline long mk_svc6(long n, long a, long b, long c, long d, long e, long f)
+{
+	register long r10 __asm__("r10") = d;
+	register long r8 __asm__("r8") = e;
+	register long r9 __asm__("r9") = f;
+	long r;
+	__asm__ volatile("syscall" : "=a"(r) : "a"(n), "D"(a), "S"(b), "d"(c), "r"(r10), "r"(r8), "r"(r9)
+			 : "rcx", "r11", "memory", "cc");
 	return r;
 }
 #else

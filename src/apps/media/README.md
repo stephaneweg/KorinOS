@@ -37,9 +37,15 @@ Fichiers de l'application : `HOME:/media/` (`settings.ini`, `library.tsv`, `stat
   fond vient de la pochette (bandeau d'album, « en lecture », mini-lecteur), le rouleau MIDI (toujours sombre).
 * **Musique** (`player.h`) : `ak_play` d'AudioKit (décodeurs, MIDI, FM, thread, flux). Un petit thread à nous ouvre et ferme,
   parce qu'un MIDI charge la SoundFont de 32 Mo : la fenêtre n'attend jamais. Plus de décodeur ni de synthé dans le programme.
-* **Vidéo** (`watch.h`) : la boucle de `mediaplayer` dans un thread : MediaKit convertit dans la surface attachée
-  (`ui_surface`, aucune recopie), AudioKit joue, l'horloge est celle du son ; la fenêtre ne fait que signaler les images. La
-  surface se déplace sous un verrou. Bilan de la dernière vidéo : `HOME:/media/lastvideo.txt`.
+* **Vidéo** (`watch.h`, 28/11/2026) : deux threads, une poignée MediaKit chacun. Le **décodeur** (la piste vidéo seule)
+  décode d'avance et convertit chaque image, à la taille de la surface, dans une petite file (3 à 8 images, 48 Mo au plus) :
+  une image longue à décoder (image clé, scène chargée, lecture du disque) ne retarde plus la suivante, et une image déjà en
+  retard n'est pas convertie. Le **lecteur** (la piste son seule) tient le flux d'AudioKit plein, sans attendre le décodage,
+  et copie l'image de la file dans la surface attachée (`ui_surface`) quand l'horloge du son l'atteint ; une image d'une
+  autre taille (la fenêtre vient de changer) est mise à l'échelle au plus proche. Recherche : la file vidée (un numéro de
+  génération), la vidéo va à l'image clé d'avant, le son la rejoint (le temps de sa première image décodée). La fenêtre ne
+  fait que signaler les images ; la surface se déplace sous un verrou. Bilan de la dernière vidéo :
+  `HOME:/media/lastvideo.txt` (images montrées, sautées, dont avant conversion, décodage et conversion par image, tailles).
 * **Vignettes** (`thumbs.h`) : une poignée MediaKit à elles, cachées en JPEG ; **pochettes** (`covers.h`) : `image.c`.
 * **Plein écran** : `ui_dialog_at` (fenêtre sans cadre, comme le diaporama de Slides), la surface dedans.
 
@@ -74,6 +80,11 @@ Fichiers de l'application : `HOME:/media/` (`settings.ini`, `library.tsv`, `stat
 * Son : FM Song, MIDI (GeneralUser GS, rouleau de notes) ; signal lu dans le `out.wav` de QEMU. Vidéo VP8 + Opus 640 × 360 :
   son et image, lecture, pause, position, volume, plein écran aller et retour, reprise au bon endroit, vignette et barre rouge.
 * VP8 360p : 410 images montrées, 0 sautée en 20,8 s, décodage 13,4 ms par image, son actif. VP9 480p joué en 800 × 600.
+* PC (QEMU q35, 4 cœurs, 28/11/2026), le décodeur d'avance et MediaKit sur plusieurs cœurs : H.264 1080p + AAC, H.265
+  1080p sans son, VP9 720p + Opus en `.mkv` et `.webm` ; lecture, pause, recherche avant et arrière (jusqu'à la fin), fin
+  (Revoir), relance par Espace, plein écran aller et retour, vignettes ; l'ancien kit avec le nouveau lecteur (le cas du Pi)
+  aussi. Avant, une vidéo trop lourde jouait au ralenti (le son se vidait pendant le décodage, l'horloge ralentissait) ; elle
+  garde maintenant le bon temps.
 * Fichiers abîmés (.mp3, .flac, .ogg, .opus, .wav, .mid, .fms, .webm, .mp4) : pas de faute, message à la lecture.
   `tags.h` et `midi.h` seuls, sur PC, ASan + UBSan : 36 000 fichiers abîmés sans faute.
 * `pibuild app /src/apps/media media` par le GCC natif sous QEMU : 227 s, binaire de 500 712 octets comme la chaîne croisée.
@@ -84,5 +95,7 @@ Fichiers de l'application : `HOME:/media/` (`settings.ini`, `library.tsv`, `stat
   synchronisation sur la durée d'un film, ni le tactile. `lastvideo.txt` donne la mesure à faire.
 * Le binaire natif n'a pas été relancé (il fait la même taille que celui essayé). Double-clic sur une image pour le plein
   écran, renommer et effacer une liste, propriétés (dialogue écrit, jamais ouvert), Maj / Ctrl + clic, pochette dans une
-  étiquette ID3 ou FLAC, aléatoire et répétition, épisodes d'une série, fin de vidéo (Revoir).
+  étiquette ID3 ou FLAC, aléatoire et répétition, épisodes d'une série.
+* Le lecteur à deux threads (28/11/2026) sur le Pi et sur le vrai ZBook : essayé sous QEMU seulement (sur le Pi : avec son
+  kit précompilé, sans les threads de FFmpeg) ; un film entier, la synchronisation sur sa durée.
 * Ouverture par le gestionnaire de fichiers (`opens` dans `app.txt`).

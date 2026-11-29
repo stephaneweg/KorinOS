@@ -21,7 +21,7 @@
 - [FreeBASIC](armpi-freebasic.md) — fbc dans /gcc, GCC en backend, gfxlib2 sur UIKit, .bi des kits ; dans main, essayé sur le Pi (31/10)
 - [Pas de pont pour Onyx](armpi-pas-de-pont-onyx.md) — règle limitée aux apps Onyx ; ports tiers : couche d'adaptation UIKit permise
 - [UIKit multi-fenêtres](armpi-uikit-fenetres.md) — bloc par fenêtre, WF_MODAL bloque tout le programme, listes déroulantes = menus ; pièges d'essai QEMU
-- [Media Player](armpi-media-player.md) — port d'Onyx dans src/apps/media (media.app), à côté de mediaplayer asm ; dans main ; essayé sous QEMU seulement
+- [Media Player](armpi-media-player.md) — port d'Onyx dans src/apps/media (media.app), à côté de mediaplayer asm ; dans main ; essayé sous QEMU seulement ; 28/11 : décodage d'avance, FFmpeg multicœur + asm x86 (PC), kit Pi pas essayé
 - [Circuits](armpi-circuits.md) — port d'Onyx dans src/apps/circuits ; dans main, QEMU seulement ; pièges VNC et dock
 - [Résolution à chaud](armpi-resolution-chaud.md) — minuteur dans Elegant, liste annotée par l'EDID ; dans main, à valider sur le Pi
 - [Émulateurs](armpi-emulateurs.md) — NES GBC SNES GBA N64 gamelib en asm, dans main ; EmuKit, mapping dans HIDManager, WEV_PAD au focus, trois vues

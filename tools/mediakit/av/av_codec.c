@@ -90,6 +90,12 @@ const struct av_codec_info *av_codec_list(int *n)
 static const struct av_codec_impl *impl_for(const struct av_track *t)
 {
 	const struct av_codec_impl *im = t->codec == AV_C_FFMPEG ? NULL : impl_of(t->codec);
+#if defined(AV_WITH_FFMPEG) && defined(MK_ARMPI) && defined(__x86_64__)
+	/* Korin PC : VP8 et VP9 par FFmpeg (son assembleur x86 et ses threads ; libvpx y est en C seul, sur un
+	 * coeur) */
+	if ((t->codec == AV_C_VP8 || t->codec == AV_C_VP9) && av__ff_decodes(t))
+		return &av_ff_any_codec;
+#endif
 #ifdef AV_WITH_FFMPEG
 	if ((im == NULL || im->open == av_ff_any_codec.open) && av__ff_decodes(t))
 		return &av_ff_any_codec;

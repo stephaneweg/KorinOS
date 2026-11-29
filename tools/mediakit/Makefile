@@ -70,7 +70,7 @@ VPX_OBJ   := $(call obj,$(VPX_SRC))
 DAV1D_OBJ := $(call obj,$(DAV1D_SRC) $(DAV1D_ASM))
 TMPL_OBJ  := $(call obj,$(DAV1D_TMPL))
 AV_OBJ    := $(call obj,$(AV_SRC))
-GLUE_OBJ  := $(OUT)/mediakit_table.o $(OUT)/mediakit.o $(OUT)/mk_libc.o $(OUT)/mk_math.o
+GLUE_OBJ  := $(OUT)/mediakit_table.o $(OUT)/mediakit.o $(OUT)/mk_libc.o $(OUT)/mk_math.o $(OUT)/mk_thread.o
 ALL_OBJ   := $(GLUE_OBJ) $(AV_OBJ) $(VPX_OBJ) $(DAV1D_OBJ) $(TMPL_OBJ)
 
 $(VPX_OBJ): CF := $(VPX_CF)
@@ -91,6 +91,8 @@ $(OUT)/mediakit.o: $(HERE)/mediakit.c $(HERE)/mk_sys.h $(HERE)/av/av.h
 	$(CC) $(BASE) $(GLUE_CF) -c $< -o $@
 $(OUT)/mk_libc.o: $(HERE)/mk_libc.c $(HERE)/mk_sys.h
 	$(CC) $(BASE) $(GLUE_CF) -fno-builtin -fno-tree-loop-distribute-patterns -c $< -o $@
+$(OUT)/mk_thread.o: $(HERE)/mk_thread.c $(HERE)/mk_sys.h
+	$(CC) $(BASE) $(GLUE_CF) -fno-builtin -c $< -o $@
 $(OUT)/mk_math.o: $(HERE)/mk_math.c
 	$(CC) $(BASE) $(GLUE_CF) -fno-builtin -c $< -o $@
 $(OUT)/mediakit_table.o: $(GLUE_S) $(HERE)/kit_table.inc
