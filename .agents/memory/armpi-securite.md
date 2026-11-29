@@ -173,7 +173,7 @@ la chaîne Qt + MuseScore (JOBS=2, 4 cœurs) : 3 h et ~45 Go (host-obj et x86_64
 **28-29/11 (session du durcissement)** : faits et publiés (pc 2026.11.138, pkgman 1.0.30) : compteur de références des
 pages du PC borné (`pmm_ref` refuse à 65 535, `tools/pc/reftest.c`), N12 (600 000 tours, empreinte récrite à la
 connexion), N13 en partie (shadow.ini écrit puis renommé), N19 en partie (pas de https -> http, réception bornée ;
-expiration de l'index : décision de l'utilisateur en attente). Sur main, **pas encore publiés** (pc 2026.11.139) :
+expiration de l'index : décision de l'utilisateur en attente). Publiés le 29/11 dans pc 2026.11.139 (avec l'hyperviseur NVMM, MediaKit, osinstall qui écrit « cmdline = hv »), puis media 1.0.10, qemu 10.2.1-1 (nouveau) et vmmanager 1.0.1 (nouveau) :
 couche sûre noircie dans les captures (Elegant), repère de trois mots (korinrt `secure_mark`, 17 bits, un ancien
 repère reçoit un objet), la carte montre le programme vérifié (authd `exe_verifie`, N6 en partie), avec le nouveau
 MediaKit. Pièges pour publier : `PC_QUICK=1 tools/pc/build.sh` ne refait ni les kits ni `libkorinrt.a` (login et
@@ -183,3 +183,5 @@ sys/elegant, sys/authcard, sys/login, lib/mediakit.so, res/lang/en.txt, korin/*,
 tierces de MediaKit (libvpx, dav1d, ffmpeg) se prennent d'Onyx par un clone partiel (build/onyx, révision de
 tools/extra/fetch.sh) ; nasm est là. GitHub Pages garde l'index 10 min (max-age=600) : Logiciels peut ne pas voir une
 publication tout de suite.
+W^X : QEMU (TCG) réserve 260 Mo RWX (journal « w^x : qemu-system-x86_64 … VM_PROTECT ») : une exception à prévoir
+avant le refus, ou son tampon de code en double projection (QEMU sait le faire : --enable-... split-wx).
