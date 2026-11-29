@@ -541,6 +541,14 @@ des modèles.
 
 **Maquettes validées par l'utilisateur le 29/11** (« les maquettes me conviennent »).
 
+11. **Diagrammes (29/11, après la publication de folio 1.0.0)** : un **objet Diagramme** dans la page (formes avec
+    texte, liens et flèches qui suivent les formes, enregistré en SVG dans le carnet, « Ouvrir » dans l'app de
+    diagrammes ou dans Vector), **et une nouvelle app de bureautique** pour créer des diagrammes, organigrammes et
+    schémas (boîtes, liens, flèches…). **Maquettes du designer d'abord**, à valider avant de coder ; **après le lot 4**
+    de l'étape 2. Le moteur des diagrammes (modèle, connecteurs, dessin, SVG) sert aux deux : il va dans une
+    bibliothèque commune, pas dans Folio. Le diagramme écrit en texte (façon Mermaid) et l'insertion d'un SVG ne sont
+    pas retenus pour l'instant.
+
 ## 13. Étapes proposées
 
 | Étape | Contenu | Effort |
@@ -549,6 +557,7 @@ des modèles.
 | 1 | **Première version utile** : stockage (dossier, une page par fichier, enregistrement auto, verrou), fenêtre B, carnets, sections, groupes, pages et sous-pages (créer, renommer, glisser), conteneurs, texte riche, styles, listes, indicateurs et Ctrl+1 à 9, URL reconnues et ouvertes dans Jet, couper-copier-coller (texte, riche, URL, image), Ctrl+F | L |
 | 2 | Images, fichiers joints, tableaux, liens `[[ ]]`, recherche Ctrl+E (index), résumé des indicateurs, modèles, couleur et lignes de page, versions, corbeille, export PDF, impression, mode poche | L |
 | 3 | Encre et dessin : stylos, surligneur, gomme, lasso, formes, règle, encre en forme, doigt sur le Pi | L |
+| 3 bis | Diagrammes (question 11) : maquettes du designer, moteur commun, app de diagrammes, objet Diagramme dans Folio | L |
 | 4 | Chiffrement d'un passage ; bouton de collage complet (cartes de lien, fichiers en pièces jointes ou images) | M |
 | 5 | Audio ; impression de fichier (rendu par le Lecteur PDF) ; objets incorporés : plage de Sheet et graphique, puis Letters, Cardfile, Slides ; liés et mis à jour ; import des exports .docx et PDF de OneNote | L |
 | 6 | Import des fichiers `.one` et `.onepkg` de OneNote (CAB et LZX dans ArchiveKit), protection d'une section, rétroliens, équations | M à L |

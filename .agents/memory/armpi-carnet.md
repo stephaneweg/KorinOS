@@ -67,3 +67,6 @@ folio + imgmount gardés), puis **folio 1.0.0 PC** (`pub.py folio --new --tree b
 publiés : folio pour le Pi (jamais lancé sur le Pi), sheet 1.0.10 PC / 1.0.6 Pi (le format `x-sheet` du Copier, pour
 coller une plage dans Folio) et letters 1.0.13 / 1.0.6 (STYLES en pointeur, sans effet visible) : versions déjà
 montées dans versions.ini.
+**Diagrammes (décision du 29/11)** : objet Diagramme dans Folio (SVG dans le carnet) **et** une nouvelle app de
+bureautique de diagrammes (organigrammes, schémas : boîtes, liens, flèches) ; maquettes du designer d'abord ; après le
+lot 4 de l'étape 2 ; moteur commun aux deux (DESIGN-CARNET.md §12 bis question 11, étape 3 bis).
