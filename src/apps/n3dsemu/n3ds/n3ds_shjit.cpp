@@ -30,6 +30,8 @@ extern "C" void *mmap (void *addr, size_t len, int prot, int flags, int fd, long
 namespace n3ds
 {
 
+#if defined(__aarch64__)
+
 enum { CODE_WORDS = 4096, ARENA_BYTES = 1 << 20, ENTRIES = 32, CONSTS_SWIZZLE = 0, CONSTS_MASK = 256, CONSTS_ONE = 272, CONSTS_COUNT = 273 };
 
 struct ShaderJit
@@ -383,5 +385,14 @@ ShaderCode shaderCompile (ShaderJit **pj, const u32 *code, const u32 *opdesc, u3
 // The shader's code or its descriptors changed: what was compiled is forgotten.
 void shaderJitReset (ShaderJit *j) { if (j) { j->entries = 0; j->used = 0; } }
 const void *shaderJitConsts (const ShaderJit *j) { return j->consts; }
+
+#else	// (un autre hote : les vertex shaders a l'interprete de n3ds_pica.cpp, ou en GLSL sur le GPU)
+
+struct ShaderJit { int unused; };
+ShaderCode shaderCompile (ShaderJit **, const u32 *, const u32 *, u32) { return 0; }
+void shaderJitReset (ShaderJit *) {}
+const void *shaderJitConsts (const ShaderJit *) { return 0; }
+
+#endif
 
 } // namespace n3ds

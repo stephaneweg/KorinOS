@@ -1,6 +1,7 @@
 //
 // n3dsemu -- l'emulateur Nintendo 3DS (docs/EMULATEURS.md) : le coeur d'Onyx (n3ds/), un ARM11 interprete et recompile
-// ecrit ici, le GPU sur Mesa (n3ds/n3ds_gl.cpp) ou en logiciel, sur EmuKit.
+// ecrit ici (vers A64 sur le Pi, vers x86-64 sur le PC), le GPU sur Mesa (n3ds/n3ds_gl.cpp, GlKit) ou en logiciel,
+// sur EmuKit.
 //     n3dsemu [--soft] [--full] jeu.3ds
 // Les deux ecrans dans une image : celui du bas centre sous celui du haut, ou a cote (View > Side by Side). L'ecran
 // tactile a la souris. Une ROM de plusieurs Go n'est pas lue en memoire : le coeur en lit des morceaux quand le jeu
@@ -26,7 +27,14 @@ static Source g_src;
 static bool g_side, g_arrowsPad, g_every, g_noGpu;
 static volatile int g_touchDown, g_touchX, g_touchY;
 static u8 *g_sav; static u32 g_savCap;
-extern "C" void n3ds_blit (unsigned *dst, long pitch, const unsigned *src, int w, int h);
+#if defined(__aarch64__)
+extern "C" void n3ds_blit (unsigned *dst, long pitch, const unsigned *src, int w, int h);	// (n3ds/n3ds_kern.S)
+#else
+static void n3ds_blit (unsigned *dst, long pitch, const unsigned *src, int w, int h)
+{
+	for (int y = 0; y < h; y++) memcpy ((char *) dst + y * pitch, src + y * w, (size_t) w * 4);
+}
+#endif
 static u32 g_top[TW * SH], g_bottom[BW * SH];
 
 static bool fileRead (void *, u64 off, void *dst, u32 n)

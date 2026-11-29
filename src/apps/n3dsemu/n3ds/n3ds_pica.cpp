@@ -49,10 +49,20 @@
 #include "n3ds/n3ds.h"
 #include "n3ds/pica_gen.h"
 #include "n3ds/picavs_ref.h"		// (the tests' check of the lighting; plain arithmetic)
+// (n3ds_kern.S : AArch64 seulement ; ailleurs, les boucles en C++ qui leur servent de reference)
+#if defined(__aarch64__)
+#define N3DS_KERN 1
 extern "C" void n3ds_tile (n3ds::u32 *dst, long pitch, const n3ds::u8 *src, int format);
 extern "C" void n3ds_etc1 (n3ds::u32 *dst, long pitch, const n3ds::u8 *src, int alpha);
 extern "C" void n3ds_xfer_rgb8 (n3ds::u8 *dst, const n3ds::u32 *src, long n);
 extern "C" void n3ds_xfer_rgba8 (n3ds::u8 *dst, const n3ds::u32 *src, long n);
+#else
+#define N3DS_KERN 0
+static inline void n3ds_tile (n3ds::u32 *, long, const n3ds::u8 *, int) {}
+static inline void n3ds_etc1 (n3ds::u32 *, long, const n3ds::u8 *, int) {}
+static inline void n3ds_xfer_rgb8 (n3ds::u8 *, const n3ds::u32 *, long) {}
+static inline void n3ds_xfer_rgba8 (n3ds::u8 *, const n3ds::u32 *, long) {}
+#endif
 
 namespace n3ds {
 
@@ -1026,7 +1036,7 @@ static void texDecoded (Pica *p, Texture &t)
 	slot->serial++; slot->epoch = p->epoch;
 	slot->data = t.data; slot->w = t.w; slot->h = t.h; slot->format = t.format; slot->check = check; slot->used = ++p->decodedClock;
 	if (!slot->px) return;
-	if (!((t.w | t.h) & 7) && t.format <= 13)					// (tuile par tuile, en assembleur : n3ds_kern.S)
+	if (N3DS_KERN && !((t.w | t.h) & 7) && t.format <= 13)				// (tuile par tuile, en assembleur : n3ds_kern.S)
 	{
 		const size_t pitch = (size_t) t.w * 4;
 		const u8 *src = t.data;
@@ -3951,7 +3961,7 @@ void picaDisplayTransfer (Machine *m, const u32 *c)
 				if (iy >= inH) continue;
 				const u32 *src = host->pixels + (size_t) (iy + row0) * inW;
 				u8 *d = hout + (size_t) oy * outW * ob;
-				if (!sx && outW <= inW && (to.colorFormat == 1 || to.colorFormat == 0))	// (l'ecran : en assembleur)
+				if (N3DS_KERN && !sx && outW <= inW && (to.colorFormat == 1 || to.colorFormat == 0))	// (l'ecran : en assembleur)
 				{
 					if (to.colorFormat == 1) n3ds_xfer_rgb8 (d, src, outW); else n3ds_xfer_rgba8 (d, src, outW);
 					continue;
