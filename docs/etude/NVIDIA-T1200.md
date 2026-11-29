@@ -263,6 +263,13 @@ Essayée contre le VBIOS du ZBook dans un faux GPU sur le PC du cloud : FWSEC à
 sûr), DMEM 0x3f0, DMEMMAPPER à +0x360, tampon de commande à +0x3b0, patch conforme ; sous QEMU (pas de NVIDIA) : arrêt
 propre. WPR2 reste en place jusqu'à l'extinction : après l'essai, **éteindre** le PC (pas redémarrer).
 
+**Étape 2a RÉUSSIE sur le ZBook (29/11, pc 2026.11.143)** : `sudo nvgpu frts` : GFW fini (`0x118128 = ffffff8f`,
+`0x118234 = 3ff`), falcon GSP arrêté, pas en RISC-V ; `0x625f04 = 1` (bit 3 nul : l'espace de travail est en haut,
+`0xfff00000`), FRTS à `0xffe00000` (1 Mo) ; FWSEC copié en DMA (`0x82eb000`), chargeur à `0xfe00` ; le falcon s'arrête
+aussitôt, boîtes `0 0`, erreur de FWSEC `0000`, **WPR2 `00ffe000 .. 00ffee00`**, soit `0xffe00000 .. 0xffee0000` +
+128 Ko : exactement la région FRTS demandée. Le premier micrologiciel signé de NVIDIA lancé par Korin. Suite : 2b,
+booter sur SEC2 et GSP-RM.
+
 Les étapes 0 à 3 décident de tout : si GSP démarre et qu'une copie passe, le reste est du travail connu (le même
 chemin que pour l'Intel, plus NVK).
 
