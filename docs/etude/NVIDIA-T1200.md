@@ -215,6 +215,16 @@ l'image 0 : comme nouveau (`nvbios_addr`), dans l'**image de données de NVIDIA*
 la première sonde arrêtait sa copie à l'image « dernière » : la seconde copie toute la fenêtre, cherche cette image,
 et lit la table des falcons (l'entrée de FWSEC, type 0x85).
 
+**Le VBIOS du ZBook, lu en entier (second journal, 29/11)** : la fenêtre PROM rend 356 Ko, cinq images enchaînées
+(la structure NPDE, alignée sur 16 octets de l'adresse absolue, dit la taille et la dernière ; nouveau `image.c`,
+`npde.c`) : x86 (`0x00000`, 60 Ko), EFI (`0x0f000`, 71 Ko, « dernière » pour le PCIR, pas pour le NPDE), **deux images
+de données de NVIDIA** (type `0xe0`, en-tête « VN » `0x4E56`) à `0x20e00` (48 Ko) et `0x2d000` (167 Ko), puis l'IFR
+(type `0x70`, `0x56c00`, la dernière). Adresses au-delà de l'image 0 : `a − 0xf000 + 0x20e00` (`nvbios_addr`). La
+table des falcons (BIT `p` → `0xf154` → `0x20f54`) : version 1, 16 entrées de 6 octets ; **FWSEC (type `0x85`,
+« prod ») à `0x44838`** dans la copie : descripteur version 2 (`0x003c0201` : en-tête de 60 octets, image de 40 432
+octets) ; aussi `0x45` (FWSEC de débogage), `0x42/0x82`, `0x43/0x83`, `0x49/0x89`, `0x01`, `0x08`. Tout ce que
+l'étape 2 demande au VBIOS est là, lisible sans rien écrire. La sonde suit maintenant cette chaîne elle-même.
+
 Les étapes 0 à 3 décident de tout : si GSP démarre et qu'une copie passe, le reste est du travail connu (le même
 chemin que pour l'Intel, plus NVK).
 

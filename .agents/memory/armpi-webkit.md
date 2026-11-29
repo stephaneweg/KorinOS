@@ -80,3 +80,9 @@ woff2common avant brotlidec : build-jet.sh, jet-sdk.py). Dans le cloud : Unified
 `format("woff2-variations")` ; sans ENABLE_VARIATION_FONTS (0 chez Onyx), supportsFormat de FontCustomPlatformDataSkia
 refusait tout format « -variations » : police jamais chargée (« preloaded but not used »), rectangles. Patch 0020 :
 ces formats acceptés (Skia applique les axes quand même). Jet 1.4.20 ; UnifiedSource-platform-58 recompilé.
+
+**Plantage à voir (29/11/2026, journal du ZBook)** : glisser des fichiers (de Fichiers) vers la barre de saisie de
+Claude (claude.ai) dans Jet : le process de l'**interface** (pas le process web) s'arrête sur une faute de page à
+une adresse nulle (« process 65 (jet) arrêté : exception 14 … à 571b01a9ab, cr2 0 ») ; les autres process de Jet
+finissent proprement. Adresse dans la zone des kits et bibliothèques (ASLR) : à reproduire sous QEMU (glisser-déposer
+de Fichiers vers une zone de saisie de fichiers d'une page) pour la rattacher à une fonction.
