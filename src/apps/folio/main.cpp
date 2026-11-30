@@ -871,7 +871,8 @@ static void paste (bool plain)
 }
 static void copy_object (bool cut)
 {
-	if (!g_obj) return;
+	if (!g_obj || (g_obj->kind == BK_OTHER && !cut)) return;
+	if (g_obj->kind == BK_OTHER) { obj_delete (); return; }			// (cut: deleted, nothing to copy)
 	if (g_obj->kind == BK_SHEET) { sheet_copy (g_obj); if (cut) obj_delete (); return; }
 	std::string path = media_path (g_obj);
 	if (g_obj->kind == BK_IMAGE && (image_load (g_obj), g_obj->px))

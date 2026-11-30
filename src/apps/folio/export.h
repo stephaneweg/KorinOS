@@ -434,6 +434,7 @@ static int ex_page (pdfw::Writer &w, const ExOpts &o, int level, const std::stri
 			if (b->kind == BK_TEXT) ex_box (e, b);
 			else if (b->kind == BK_IMAGE) ex_image (e, b);
 			else if (b->kind == BK_FILE) ex_file (e, b);
+			else if (b->kind == BK_OTHER && ex_on (e, (float) b->y)) { ex_frame (e, (float) b->x, (float) b->y, (float) b->w, (float) b->h, 0xB8BFC9); ex_text (e, b->name, UFN_BOLD, 13, b->x + 10.0f, b->y + 22.0f, 0x4C5563); }
 			else if (b->kind == BK_SHEET) ex_sheet (e, b);
 		}
 		if (e.sheets > 1)						// the sheet's number, at its foot

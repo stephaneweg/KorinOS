@@ -536,6 +536,26 @@ l'import de draw.io et de Visio.
     *Recommandation : les garder en pistes (étape 6)* ; le collage d'une liste à retraits couvre déjà le cas le plus
     courant.
 
+## 12 bis. Réponses de l'utilisateur (30/11)
+
+**Maquettes validées le 30/11** (« elles me conviennent »).
+
+1. **Nom : Diagram** (pas Schema, la recommandation) : `diagram.app`, fichiers **`.diagram.svg`**, presse-papiers
+   **`x-diagram`**, dossier `HOME:/documents/diagram`. Les maquettes disent encore « Schema » : lire « Diagram »
+   partout (« Ouvrir dans Diagram »).
+2. **Format : le SVG qui garde le diagramme** (recommandation), draw.io en import puis en export.
+3. **Enregistrement automatique** (recommandation), avec « Enregistrer une copie… » et les versions.
+7. **Visio plus tard, si besoin** (recommandation) : `.vsdx` en lecture à l'étape 6 seulement.
+
+Les autres questions suivent la recommandation : `HOME:/documents/diagram`, planche sombre en Onyx Noir et export sur
+papier blanc, liens coudés avec évitement, bibliothèque C++ commune dans `src/lib/diagram`, objet incorporé dans Folio
+(lié sur demande), « Ouvrir avec Vector » avec un avertissement, sept bibliothèques de formes, Mermaid et SVG quelconque
+en pistes.
+
+**Étape 0 commencée le 30/11** : Folio garde tout objet qu'il ne connaît pas (`<Embedded>` d'un autre genre, tout autre
+élément de la page), tel qu'il a été écrit (`BK_OTHER`, `Box::raw`), montré comme « objet d'une version plus
+récente » ; publié dans folio 1.0.2.
+
 ## 13. Étapes proposées
 
 | Étape | Contenu | Effort |
