@@ -534,7 +534,7 @@ une par ICD. llama.cpp choisira alors par `GGML_VK_VISIBLE_DEVICES`. En attendan
 **Étape 5 RÉUSSIE sur le ZBook (30/11, nvktest 1.0.0)** : `sudo nvgpu start`, puis `nvktest` : **RÉUSSI**. NVK (Mesa
 26.2) sur le vrai TU117 par le service : 4 contextes (deux files de copie et un canal de copie sur CE2, le canal GR avec
 copie, 3D et calcul), tampons, sémaphores entre files, attente avant le signal, et **le shader de calcul compilé par NAK
-exécuté par le GPU et vérifié** (v[i] = 3i + 7) ; aucune faute ni perte au service, client rendu proprement. Vulkan
+exécuté par le GPU et vérifié** (v[i] = 3i + 7, 262 144 mots en 2,8 ms ; compilation 238 ms) ; Vulkan 1.4.354, 177 extensions, 3900 Mo de VRAM et 24 Go de mémoire du PC annoncés, appareil créé en 69 ms, sémaphore entre files en 0,05 ms ; aucune faute ni perte au service, client rendu proprement. Vulkan
 tourne sur la NVIDIA de Korin. Suite : VkKit à deux GPU (un second kit pour NVK et un vrai chargeur), puis llama.cpp
 avec `GGML_VULKAN` (étape 6).
 
