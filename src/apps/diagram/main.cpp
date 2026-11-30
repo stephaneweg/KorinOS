@@ -790,7 +790,7 @@ static void on_resize (long w, long h) { layout_window ((int) w, (int) h); }
 
 static void command (long id)
 {
-	if (id >= M_AR && id <= M_AR + AR_BACK) { cmd_arrange ((int) (id - M_AR)); return; }
+	if (id >= M_AR && id <= (long) M_AR + (long) AR_BACK) { cmd_arrange ((int) (id - M_AR)); return; }
 	switch (id)
 	{
 	case M_NEW: new_doc (); refresh_title (); break;
@@ -875,7 +875,7 @@ static void board_context (int vx, int vy)
 	t[n] = 0;
 	long k = ui_popup_local (vx + g_vx, vy + g_vy, (long) t, 260);
 	if (s) switch (k) { case 0: command (M_CUT); break; case 1: command (M_COPY); break; case 2: command (M_PASTE); break; case 3: command (M_DUP); break;
-	                    case 5: dg::text_begin (g_ed, s->id, false); break; case 7: command (M_AR + AR_FRONT); break; case 8: command (M_AR + AR_BACK); break;
+	                    case 5: dg::text_begin (g_ed, s->id, false); break; case 7: command ((long) M_AR + (long) AR_FRONT); break; case 8: command ((long) M_AR + (long) AR_BACK); break;
 	                    case 10: command (M_TREE); break; case 12: command (M_DELETE); break; }
 	else if (l) switch (k)
 	{
@@ -921,7 +921,7 @@ static void on_widget (long w, long code)
 	else
 	{
 		for (int i = 0; i < 6; i++) if (w == b_quick[i]) { cmd_quick (i); return; }
-		for (int i = 0; i < 10; i++) if (w == b_al[i]) { command (M_AR + i); return; }
+		for (int i = 0; i < 10; i++) if (w == b_al[i]) { command ((long) M_AR + i); return; }
 	}
 	ui_w_focus (g_view);
 }
