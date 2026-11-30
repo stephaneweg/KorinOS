@@ -1,0 +1,83 @@
+#!/bin/bash
+# llama-run : lance llama.cpp sur un modele GGUF, sur la NVIDIA (Vulkan, NVK) si son service tourne, sinon sur le
+# processeur. Paquet llamacpp (tools/llamacpp/README.md).
+#
+#   llama-run MODELE.gguf [options] [-- options de llama.cpp...]
+#
+#   (sans option)  llama-server : l'API compatible OpenAI sur http://127.0.0.1:8080/v1 (Vibe, OpenJarvis...)
+#   --chat         llama-cli : le chat au terminal, a la place du serveur
+#   --moe          un modele MoE plus gros que la VRAM (gpt-oss-20b, Gemma 4 26B-A4B...) : les experts en RAM
+#                  (--cpu-moe), le reste sur le GPU
+#   --start        demarre la NVIDIA (sudo nvgpu start) si son service ne tourne pas
+#   --cpu          le processeur seul, sans GPU
+#   --port N       le port du serveur (8080) ; --ctx N : le contexte (16384) ; --threads N : les threads (8)
+#   le reste       passe tel quel a llama-server ou llama-cli (apres « -- », ou toute option inconnue)
+#
+# Exemples :
+#   llama-run ~/modeles/gpt-oss-20b-mxfp4.gguf --moe --start
+#   llama-run ~/modeles/gemma-4-E4B-it-Q4_K_M.gguf --chat
+#   llama-run ~/modeles/modele.gguf -- --temp 0.2
+set -u
+
+usage () {
+	sed -n '2,22p' "$0" | sed 's/^#//; s/^ //'	# (le sed de Korin n'a pas de \{n,m\})
+	exit "${1:-0}"
+}
+
+MODEL= CHAT=0 MOE=0 START=0 CPU=0 PORT=8080 CTX=16384 THREADS=8
+EXTRA=()
+while [ $# -gt 0 ]; do
+	case "$1" in
+	-h|--help) usage 0 ;;
+	--chat) CHAT=1 ;;
+	--moe) MOE=1 ;;
+	--start) START=1 ;;
+	--cpu) CPU=1 ;;
+	--port) PORT=$2; shift ;;
+	--ctx) CTX=$2; shift ;;
+	--threads) THREADS=$2; shift ;;
+	--) shift; EXTRA+=("$@"); break ;;
+	*)
+		if [ -z "$MODEL" ] && [ "${1#-}" = "$1" ]; then
+			MODEL=$1
+		else
+			EXTRA+=("$1")
+		fi ;;
+	esac
+	shift
+done
+[ -n "$MODEL" ] || { echo "llama-run : quel modele ? (llama-run MODELE.gguf ; --help)" >&2; exit 1; }
+[ -f "$MODEL" ] || { echo "llama-run : pas de fichier $MODEL" >&2; exit 1; }
+
+# la NVIDIA : le service nvgpu doit tourner (GSP-RM demarre)
+GPU=0
+if [ "$CPU" = 0 ]; then
+	if nvgpu status >/dev/null 2>&1; then
+		GPU=1
+	elif [ "$START" = 1 ]; then
+		echo "llama-run : demarrage de la NVIDIA (sudo nvgpu start)"
+		sudo nvgpu start && nvgpu status >/dev/null 2>&1 && GPU=1
+	fi
+	[ "$GPU" = 1 ] || echo "llama-run : la NVIDIA n'est pas demarree (sudo nvgpu start, ou llama-run --start) : le processeur seul" >&2
+fi
+
+ARGS=(-m "$MODEL" -c "$CTX" -t "$THREADS")
+if [ "$GPU" = 1 ]; then
+	# la NVIDIA seule (l'Intel n'aiderait pas, et llama.cpp partagerait le modele entre les deux)
+	export KORIN_VK_GPU=nvidia
+	ARGS+=(-ngl 99)
+	# MoE : les experts en RAM ; --no-host : les poids en RAM dans la memoire ordinaire (la memoire « epinglee »
+	# de Vulkan, vue du GPU, est limitee sous Korin)
+	[ "$MOE" = 1 ] && ARGS+=(--cpu-moe --no-host)
+	if [ "$MOE" = 1 ]; then echo "llama-run : $MODEL sur la NVIDIA, les experts en RAM"
+	else echo "llama-run : $MODEL sur la NVIDIA"; fi
+else
+	ARGS+=(--device none)
+	echo "llama-run : $MODEL sur le processeur ($THREADS threads)"
+fi
+
+if [ "$CHAT" = 1 ]; then
+	exec llama-cli "${ARGS[@]}" "${EXTRA[@]}"
+fi
+echo "llama-run : serveur sur http://127.0.0.1:$PORT/v1 (arret : Ctrl+C, au besoin kill -9 : llama-server ne s'arrete pas toujours)"
+exec llama-server "${ARGS[@]}" --host 127.0.0.1 --port "$PORT" --jinja "${EXTRA[@]}"

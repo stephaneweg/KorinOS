@@ -56,7 +56,7 @@ def prep(a):
                     ignore=lambda d, names: ["devtools"] if os.path.samefile(d, sysroot) else [])
     b = os.path.join(TROOT, "bin")
     tree = os.path.join(PC, "llamacpp", "tree", "bin")
-    for p in ("llama-server", "llama-cli", "llama-bench", "test-backend-ops"):
+    for p in ("llama-run", "llama-server", "llama-cli", "llama-bench", "test-backend-ops"):
         put(os.path.join(tree, p), os.path.join(b, p))
     sd = os.path.join(PC, "mesa", "sdroot")
     put(os.path.join(sd, "lib", "vkkit.so"), os.path.join(TROOT, "lib", "vkkit.so"), 0o644)

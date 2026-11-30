@@ -13,15 +13,24 @@
 /* (le relais de libvkkit.a : la vraie fonction est dans le kit, liee au premier appel) */
 extern PFN_vkVoidFunction vk_icdGetInstanceProcAddr (VkInstance instance, const char *name);
 
+/* la dernière instance créée : les trampolines de vkkit_protos.c (gen_protos.py) y cherchent les fonctions */
+static VkInstance s_instance;
+
+VKAPI_ATTR VkResult VKAPI_CALL vkCreateInstance (const VkInstanceCreateInfo *info, const VkAllocationCallbacks *alloc,
+						 VkInstance *instance);
+
 VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL vkGetInstanceProcAddr (VkInstance instance, const char *name)
 {
 	if (name && __builtin_strcmp (name, "vkGetInstanceProcAddr") == 0)
 		return (PFN_vkVoidFunction) vkGetInstanceProcAddr;
+	/* (llama.cpp : vulkan.hpp prend vkCreateInstance par ici, puis appelle des fonctions en direct, comme
+	 * vkGetPhysicalDeviceFeatures2 : la nôtre, qui retient l'instance) */
+	if (name && __builtin_strcmp (name, "vkCreateInstance") == 0)
+		return (PFN_vkVoidFunction) vkCreateInstance;
+	if (instance && !s_instance)
+		s_instance = instance;
 	return vk_icdGetInstanceProcAddr (instance, name);
 }
-
-/* la dernière instance créée : les trampolines de vkkit_protos.c (gen_protos.py) y cherchent les fonctions */
-static VkInstance s_instance;
 
 VKAPI_ATTR VkResult VKAPI_CALL vkCreateInstance (const VkInstanceCreateInfo *info, const VkAllocationCallbacks *alloc,
 						 VkInstance *instance)

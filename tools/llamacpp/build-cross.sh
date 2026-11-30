@@ -8,6 +8,7 @@
 #   build/pc/llamacpp/tree/bin/llama-cli          le chat au terminal
 #   build/pc/llamacpp/tree/bin/llama-bench        les mesures (lecture du prompt, generation)
 #   build/pc/llamacpp/tree/bin/test-backend-ops   compare chaque operation du GPU a celle du processeur
+#   build/pc/llamacpp/tree/bin/llama-run          le lanceur : llama-run MODELE.gguf (tools/llamacpp/llama-run)
 # puis : python3 tools/pkg/pub.py llamacpp --tree build/pc/llamacpp/tree
 #
 # Il faut sur la machine de construction : la chaine croisee (/opt/toolchains), cmake, ninja, gcc de l'hote (pour
@@ -106,6 +107,9 @@ for p in llama-server llama-cli llama-bench test-backend-ops; do
 	${KORIN_TOOLCHAINS:-/opt/toolchains}/x86_64-onyx-elf-14.2/bin/x86_64-onyx-elf-strip -o "$OUT/tree/bin/$p" "$B/bin/$p"
 	chmod 755 "$OUT/tree/bin/$p"
 done
+# llama-run : le lanceur (le modele en parametre, la NVIDIA si son service tourne)
+cp "$HERE/llama-run" "$OUT/tree/bin/llama-run"
+chmod 755 "$OUT/tree/bin/llama-run"
 git -C "$S" rev-parse HEAD >"$OUT/commit.txt"
 ls -l "$OUT/tree/bin"
 say "fait"
