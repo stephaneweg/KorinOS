@@ -117,7 +117,9 @@ dossiers, `Cache-Control: no-store`.
 ## 7. Plus tard
 
 * **Gestionnaires** PHP (FastCGI ou `php` en process) et .NET (ASP.NET Core, Kestrel derrière webd), par extension ou
-  par chemin, choisis dans la configuration du site.
+  par chemin, choisis dans la configuration du site. **Étude du 30/11** : [etude/BASE-DE-DONNEES.md](etude/BASE-DE-DONNEES.md)
+  §7 et §8 (POST, sessions, connexion Korin par authd, gestionnaires `fastcgi` pour le natif et PHP, `proxy` pour
+  .NET ; premier exécutable : le module web de la base de données).
 * **Let's Encrypt** (reporté par l'utilisateur le 14/11) (ACME, RFC 8555) : défi HTTP-01 servi par webd (`/.well-known/acme-challenge/`), renouvellement à
   30 jours de la fin, essais sur *staging* ; DNS-01 plus tard ([etude/PC-PILOTES.md](etude/PC-PILOTES.md)).
   Essais avec Pebble (le serveur ACME de test) en local, puis *staging* ; chez l'utilisateur : un domaine vers son IP

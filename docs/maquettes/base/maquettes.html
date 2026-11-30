@@ -1,0 +1,725 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maquettes de Records</title>
+<style>
+/* Jetons d'UIKit (src/kits/uikit/uk_theme.c : uk_jet_givre, uk_jet_noir, uk_jet_more), noms de uk_consts.h */
+:root, .th-givre {
+  --face:#F5F6F8; --surface:#FFFFFF; --sunken:#ECEEF2; --raised:#FFFFFF;
+  --line:#E2E5EA; --line-strong:#B8BFC9; --text1:#14171C; --text2:#4C5563; --text3:#5F6877;
+  --accent:#2563D8; --accent-light:#E4ECFB; --accent-dark:#1D4FB3; --accent-vivid:#2563D8;
+  --danger:#D93A3F; --success:#1E8A5A; --warning:#C4861C; --bar:#F7F8FA;
+  --title-active:#E9EDF2; --menu:#FFFFFF; --accent-ink:#FFFFFF; --hover:#E9ECF1;
+  /* calculés dans l'app (ui_mix) */
+  --x-accent-text:var(--accent); --x-danger-text:#C0262D; --x-success-text:#17714A; --x-warning-text:#7A5208;
+  --x-warning-bg:#FBF1DC; --x-danger-bg:#FBE7E8; --x-success-bg:#E3F3EB;
+  --x-sh3:0 4px 14px rgba(0,0,0,.16), 0 1px 3px rgba(0,0,0,.10);
+  --x-desk:#D6DEE9; --x-grid:#E3E8EF; --x-band:#E9EDF2; --x-row-alt:#FAFBFC; --x-dim:rgba(20,23,28,.32);
+  /* objets de la base (glyphes du volet de navigation) */
+  --o-table:#2563D8; --o-query:#7340E0; --o-view:#0B7F7A; --o-form:#C85A12; --o-report:#1E8A5A;
+}
+.th-noir {
+  --face:#15171B; --surface:#1B1E23; --sunken:#101216; --raised:#262A31;
+  --line:#2A2E36; --line-strong:#525966; --text1:#ECEEF2; --text2:#B0B6C0; --text3:#8B929D;
+  --accent:#2F72DC; --accent-light:#1C2F4D; --accent-dark:#2560C0; --accent-vivid:#7DB4F2;
+  --danger:#D93A3F; --success:#46A758; --warning:#F1B33B; --bar:#15171B;
+  --title-active:#1F2228; --menu:#262A31; --accent-ink:#FFFFFF; --hover:#23272E;
+  --x-accent-text:var(--accent-vivid); --x-danger-text:#F07174; --x-success-text:#6CCB7A; --x-warning-text:#F1C26A;
+  --x-warning-bg:#3A2F17; --x-danger-bg:#3D1D20; --x-success-bg:#173322;
+  --x-sh3:0 4px 14px rgba(0,0,0,.42), 0 1px 3px rgba(0,0,0,.30);
+  --x-desk:#1A1E26; --x-grid:#262B34; --x-band:#20242B; --x-row-alt:#1E2126; --x-dim:rgba(0,0,0,.5);
+  --o-table:#7DB4F2; --o-query:#A88BF5; --o-view:#4CC9BE; --o-form:#F2964F; --o-report:#6CCB7A;
+}
+html,body{margin:0;padding:0}
+body{background:var(--face);color:var(--text1);font-family:"DejaVu Sans",Verdana,sans-serif;font-size:14px}
+#bar{position:sticky;top:0;z-index:50;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 16px;background:var(--bar);border-bottom:1px solid var(--line)}
+#bar h1{font-size:14px;margin:0 8px 0 0;font-weight:bold}
+#bar select,#bar button{font:inherit;font-size:13px;height:32px;border-radius:8px;border:1px solid var(--line-strong);background:var(--raised);color:var(--text1);padding:0 10px;cursor:pointer}
+#bar button.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+#bar .seg{display:inline-flex}
+#bar .seg button{border-radius:0;margin-left:-1px}
+#bar .seg button:first-child{border-radius:8px 0 0 8px;margin-left:0}
+#bar .seg button:last-child{border-radius:0 8px 8px 0}
+#bar .sp{flex:1}
+#cap{padding:8px 16px 0;color:var(--text2);font-size:13px;max-width:1200px;line-height:19px}
+#wrap{padding:12px 16px 32px}
+#holder{position:relative;overflow:hidden}
+@media (max-width:700px){#bar{padding:8px}#wrap{padding:8px}}
+
+/* ---------- l'écran ---------- */
+.stage{position:absolute;left:0;top:0;overflow:hidden;background:var(--face);color:var(--text1);transform-origin:0 0;font-size:14px;box-shadow:0 0 0 1px var(--line);display:flex;flex-direction:column}
+.stage *{box-sizing:border-box}
+.ic{fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;flex:none;display:inline-block;vertical-align:-3px}
+.capzone{position:absolute;z-index:40;pointer-events:none;background:repeating-linear-gradient(45deg,rgba(217,58,63,.30) 0 6px,rgba(217,58,63,.10) 6px 12px);outline:1px solid #D93A3F;display:none}
+.showcap .capzone{display:block}
+.row{display:flex;align-items:center}
+.col{display:flex;flex-direction:column}
+.f1{flex:1;min-width:0}
+.mut{color:var(--text2)}.mut3{color:var(--text3)}
+.sm{font-size:13px}.xs{font-size:12px}
+.b{font-weight:bold}
+.ell{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mono{font-family:"DejaVu Sans Mono",monospace}
+
+/* barre de menus d'Elegant */
+.mb{height:30px;flex:none;display:flex;align-items:center;gap:2px;padding:0 10px;background:var(--bar);border-bottom:1px solid var(--line);font-size:13px}
+.mb span{padding:0 9px;height:24px;line-height:24px;border-radius:6px}
+.mb span.on{background:var(--accent);color:var(--accent-ink)}
+.mb .k{font-weight:bold}
+.mb .r{margin-left:auto;color:var(--text2)}
+/* fenêtre */
+.win{flex:1;display:flex;flex-direction:column;min-height:0;position:relative}
+.rb1{height:40px;flex:none;display:flex;align-items:center;gap:6px;padding:0 120px 0 8px;background:var(--title-active);border-bottom:1px solid var(--line)}
+.rb2{height:44px;flex:none;display:flex;align-items:center;gap:4px;padding:0 8px;background:var(--face);border-bottom:1px solid var(--line)}
+.ib{width:32px;height:32px;border-radius:7px;display:flex;align-items:center;justify-content:center;color:var(--text2)}
+.ib.on{background:var(--accent-light);color:var(--x-accent-text)}
+.tab{height:30px;padding:0 12px;border-radius:7px;display:flex;align-items:center;font-size:13px;color:var(--text2)}
+.tab.on{background:var(--face);color:var(--text1);font-weight:bold;box-shadow:0 0 0 1px var(--line)}
+.tab.ctx{color:var(--x-accent-text)}
+.tab.ctx.on{color:var(--x-accent-text)}
+.doc{font-weight:bold;padding:0 10px 0 6px;font-size:14px;display:flex;align-items:center;gap:6px}
+.srch{width:300px;height:30px;border-radius:7px;border:1px solid var(--line-strong);background:var(--surface);display:flex;align-items:center;gap:6px;padding:0 8px;color:var(--text3);font-size:13px}
+.sep{width:1px;height:28px;background:var(--line);margin:0 6px}
+.tb{height:32px;padding:0 10px;border-radius:7px;display:flex;align-items:center;gap:6px;font-size:13px;color:var(--text1)}
+.tb .ic{color:var(--text2)}
+.tb.on{background:var(--accent-light);color:var(--x-accent-text)}.tb.on .ic{color:var(--x-accent-text)}
+.btn{height:32px;padding:0 14px;border-radius:8px;border:1px solid var(--line-strong);background:var(--raised);display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--text1);white-space:nowrap}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.dng{color:var(--x-danger-text)}
+.btn.sm{height:28px;padding:0 10px}
+.fld{height:32px;border-radius:7px;border:1px solid var(--line-strong);background:var(--surface);display:flex;align-items:center;padding:0 9px;font-size:14px;color:var(--text1);gap:6px;min-width:0;white-space:nowrap;overflow:hidden}
+.fld.foc{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-light)}
+.fld.err{border-color:var(--danger)}
+.fld .dd{margin-left:auto;color:var(--text2)}
+.chk{width:18px;height:18px;border-radius:4px;border:1.5px solid var(--line-strong);background:var(--surface);display:flex;align-items:center;justify-content:center;flex:none}
+.chk.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.rad{width:18px;height:18px;border-radius:50%;border:1.5px solid var(--line-strong);background:var(--surface);flex:none;display:flex;align-items:center;justify-content:center}
+.rad.on{border-color:var(--accent)}.rad.on::after{content:"";width:9px;height:9px;border-radius:50%;background:var(--accent)}
+.sw{width:36px;height:20px;border-radius:10px;background:var(--line-strong);position:relative;flex:none}
+.sw::after{content:"";position:absolute;left:2px;top:2px;width:16px;height:16px;border-radius:50%;background:#fff}
+.sw.on{background:var(--accent)}.sw.on::after{left:18px}
+.pill{height:22px;padding:0 8px;border-radius:11px;font-size:12px;display:inline-flex;align-items:center;gap:4px;background:var(--sunken);color:var(--text2);white-space:nowrap}
+.pill.acc{background:var(--accent-light);color:var(--x-accent-text)}
+.pill.ok{background:var(--x-success-bg);color:var(--x-success-text)}
+.pill.warn{background:var(--x-warning-bg);color:var(--x-warning-text)}
+
+/* volet de navigation */
+.nav{width:272px;flex:none;background:var(--sunken);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.nav .hd{padding:10px 10px 6px}
+.ng{height:30px;display:flex;align-items:center;gap:6px;padding:0 10px;font-size:12px;font-weight:bold;color:var(--text2);text-transform:uppercase;letter-spacing:.04em}
+.ng .n{margin-left:auto;font-weight:normal}
+.ni{height:30px;display:flex;align-items:center;gap:8px;padding:0 10px 0 16px;margin:0 6px;border-radius:7px;font-size:14px}
+.ni.on{background:var(--accent-light);color:var(--x-accent-text)}
+.ni .w{margin-left:auto;color:var(--x-accent-text)}
+/* onglets des objets */
+.otabs{height:34px;flex:none;display:flex;align-items:flex-end;gap:2px;padding:0 8px;background:var(--face);border-bottom:1px solid var(--line)}
+.ot{height:30px;padding:0 10px;display:flex;align-items:center;gap:7px;font-size:13px;color:var(--text2);border-radius:7px 7px 0 0;border:1px solid transparent;border-bottom:none}
+.ot.on{background:var(--surface);color:var(--text1);border-color:var(--line);margin-bottom:-1px;height:31px}
+.ot .x{color:var(--text3);margin-left:4px}
+.sb{height:28px;flex:none;display:flex;align-items:center;gap:14px;padding:0 10px;background:var(--face);border-top:1px solid var(--line);font-size:12px;color:var(--text2)}
+.recnav{display:flex;align-items:center;gap:2px}
+.recnav .ib{width:24px;height:22px}
+.recnav .fld{height:22px;font-size:12px;width:96px;padding:0 6px}
+
+/* grille (feuille de données) */
+.grid{border-collapse:separate;border-spacing:0;font-size:14px;width:100%;background:var(--surface)}
+.grid th{position:sticky;top:0;height:32px;background:var(--face);border-bottom:1px solid var(--line-strong);border-right:1px solid var(--line);text-align:left;padding:0 8px;font-weight:bold;font-size:13px;white-space:nowrap}
+.grid td{height:30px;border-bottom:1px solid var(--line);border-right:1px solid var(--line);padding:0 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px}
+.grid tr:nth-child(even) td{background:var(--x-row-alt)}
+.grid td.sel,.grid tr.sel td{background:var(--accent-light)!important}
+.grid td.cur{box-shadow:inset 0 0 0 2px var(--accent)}
+.grid td.rh,.grid th.rh{width:28px;max-width:28px;padding:0;text-align:center;background:var(--face)!important;color:var(--text3);font-size:12px}
+.grid td.num{text-align:right;font-variant-numeric:tabular-nums}
+.grid tr.new td{color:var(--text3)}
+.grid th .s{color:var(--text3);font-weight:normal;margin-left:4px}
+
+/* panneaux, cartes, dialogues */
+.panel{background:var(--face);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.ph{height:40px;display:flex;align-items:center;gap:8px;padding:0 14px;font-weight:bold;border-bottom:1px solid var(--line)}
+.pr{display:flex;align-items:center;gap:10px;min-height:36px;padding:2px 14px;font-size:13px}
+.pr .l{width:128px;flex:none;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pr .fld{height:28px;font-size:13px;flex:1}
+.psec{padding:12px 14px 4px;font-size:12px;font-weight:bold;color:var(--text2);text-transform:uppercase;letter-spacing:.04em}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px}
+.dlg{position:absolute;background:var(--face);border-radius:12px;box-shadow:var(--x-sh3),0 0 0 1px var(--line);display:flex;flex-direction:column;overflow:hidden}
+.dlg .dh{height:48px;display:flex;align-items:center;padding:0 20px;font-weight:bold;font-size:15px;border-bottom:1px solid var(--line)}
+.dlg .df{height:60px;display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:0 20px;border-top:1px solid var(--line);margin-top:auto}
+.dim{position:absolute;inset:0;background:var(--x-dim)}
+.menu{position:absolute;background:var(--menu);border-radius:10px;box-shadow:var(--x-sh3),0 0 0 1px var(--line);padding:6px;font-size:13px;z-index:5}
+.mi{height:28px;display:flex;align-items:center;gap:8px;padding:0 10px;border-radius:6px;white-space:nowrap}
+.mi.on{background:var(--accent);color:var(--accent-ink)}
+.mi .k{margin-left:auto;padding-left:24px;color:var(--text3)}
+.mi.on .k{color:var(--accent-ink)}
+.msep{height:1px;background:var(--line);margin:5px 4px}
+.note{border-radius:8px;padding:9px 12px;font-size:13px;line-height:18px;display:flex;gap:8px}
+.note.warn{background:var(--x-warning-bg);color:var(--x-warning-text)}
+.note.info{background:var(--accent-light);color:var(--x-accent-text)}
+.note.err{background:var(--x-danger-bg);color:var(--x-danger-text)}
+
+/* concepteurs */
+.desk{background:var(--x-desk);position:relative;overflow:hidden}
+.tbl{position:absolute;width:190px;background:var(--surface);border:1px solid var(--line-strong);border-radius:8px;box-shadow:var(--x-sh3);font-size:13px;overflow:hidden}
+.tbl .h{height:30px;white-space:nowrap;display:flex;align-items:center;gap:6px;padding:0 10px;font-weight:bold;background:var(--title-active);border-bottom:1px solid var(--line)}
+.tbl .f{height:24px;display:flex;align-items:center;gap:6px;padding:0 10px}
+.tbl .f.k{font-weight:bold}
+.tbl .f.hl{background:var(--accent-light);color:var(--x-accent-text)}
+.qbe{border-collapse:separate;border-spacing:0;font-size:13px;background:var(--surface)}
+.qbe td{height:30px;min-width:150px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:0 8px}
+.qbe td.h{min-width:96px;background:var(--face);color:var(--text2);font-weight:bold}
+.qbe td.cur{box-shadow:inset 0 0 0 2px var(--accent)}
+.canvas{position:absolute;background:var(--surface);box-shadow:var(--x-sh3)}
+.band{position:absolute;left:0;right:0;height:24px;display:flex;align-items:center;gap:6px;padding:0 8px;font-size:12px;font-weight:bold;color:var(--text2);background:var(--x-band);border-top:1px solid var(--line-strong);border-bottom:1px solid var(--line)}
+.ctl{position:absolute;border:1px solid var(--line-strong);background:var(--surface);font-size:13px;display:flex;align-items:center;padding:0 6px;color:var(--text1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ctl.sel{overflow:visible}
+.ctl.lb{border:1px dashed transparent;background:transparent;color:var(--text2)}
+.ctl.sel{outline:2px solid var(--accent);outline-offset:1px}
+.ctl.sel::after{content:"";position:absolute;right:-6px;bottom:-6px;width:8px;height:8px;background:var(--surface);border:2px solid var(--accent)}
+.gridbg{background-image:linear-gradient(var(--x-grid) 1px,transparent 1px),linear-gradient(90deg,var(--x-grid) 1px,transparent 1px);background-size:12px 12px}
+.ruler{background:var(--face);color:var(--text3);font-size:10px;position:absolute}
+
+/* papier (aperçu, PDF : toujours blanc) */
+.paper{position:absolute;background:#fff;color:#14171C;box-shadow:0 2px 10px rgba(0,0,0,.25);font-family:"DejaVu Sans",Verdana,sans-serif}
+.paper .pt{position:absolute;white-space:nowrap}
+
+/* navigateur Jet et page web de Records */
+.jet{position:absolute;inset:0;display:flex;flex-direction:column}
+.jet .jt{height:38px;display:flex;align-items:flex-end;gap:4px;padding:0 120px 0 10px;background:var(--title-active)}
+.jet .jtab{height:32px;width:260px;border-radius:9px 9px 0 0;background:var(--face);display:flex;align-items:center;gap:8px;padding:0 12px;font-size:13px}
+.jet .ja{height:44px;display:flex;align-items:center;gap:6px;padding:0 10px;background:var(--face);border-bottom:1px solid var(--line)}
+.jet .url{flex:1;height:32px;border-radius:16px;background:var(--sunken);display:flex;align-items:center;gap:8px;padding:0 14px;font-size:14px}
+.web{flex:1;overflow:hidden;position:relative;background:var(--face)}
+.wh{height:56px;display:flex;align-items:center;gap:12px;padding:0 32px;background:var(--surface);border-bottom:1px solid var(--line)}
+.wh .logo{width:28px;height:28px;border-radius:7px;background:var(--accent);color:var(--accent-ink);display:flex;align-items:center;justify-content:center;font-weight:bold}
+.wl{display:block;font-size:13px;color:var(--text2);margin:0 0 5px}
+.wf{height:38px;border-radius:8px;border:1px solid var(--line-strong);background:var(--surface);display:flex;align-items:center;padding:0 12px;font-size:15px}
+.wf.ro{background:var(--sunken);border-color:var(--line)}
+</style>
+</head>
+<body class="th-givre">
+<div id="bar">
+  <h1>Records · maquettes</h1>
+  <select id="sel" aria-label="Écran"></select>
+  <button id="state">État 1 / 1</button>
+  <button id="fit">Taille réelle</button>
+  <button id="capbtn">Zone FRAME_CAP_W</button>
+  <span class="sp"></span>
+  <span class="seg" id="theme"><button data-t="givre" class="on">Givre</button><button data-t="noir">Onyx Noir</button><button data-t="auto">Auto</button></span>
+</div>
+<div id="cap"></div>
+<div id="wrap"><div id="holder"></div></div>
+<script>
+// ---------- glyphes (grille de 24, trait 1,5) ----------
+const GL = {
+  table:'<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 9.5h17M3.5 14.5h17M10 9.5v10"/>',
+  query:'<rect x="3.5" y="4.5" width="10" height="12" rx="2"/><path d="M6.5 8.5h4M6.5 11.5h4"/><circle cx="16" cy="15" r="3.5"/><path d="M18.6 17.6l2.4 2.4"/>',
+  view:'<path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
+  form:'<rect x="4.5" y="3.5" width="15" height="17" rx="2"/><path d="M8 8h3M8 12h3M8 16h3"/><rect x="13" y="7" width="3.5" height="2" rx=".5"/><rect x="13" y="11" width="3.5" height="2" rx=".5"/>',
+  report:'<path d="M6 3.5h8l4.5 4.5v12.5H6z"/><path d="M14 3.5V8h4.5"/><path d="M9 17v-3M12 17v-5M15 17v-2"/>',
+  globe:'<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.6 3.6 5.4 3.6 8.5s-1.1 5.9-3.6 8.5c-2.5-2.6-3.6-5.4-3.6-8.5S9.5 6.1 12 3.5z"/>',
+  key:'<circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l2.5 2.5M14 9l2 2"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>', minus:'<path d="M5 12h14"/>',
+  search:'<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/>',
+  down:'<path d="M7 10l5 5 5-5"/>', right:'<path d="M10 7l5 5-5 5"/>', left:'<path d="M14 7l-5 5 5 5"/>',
+  first:'<path d="M7 6v12M16 7l-5 5 5 5"/>', last:'<path d="M17 6v12M8 7l5 5-5 5"/>',
+  undo:'<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/>', redo:'<path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 000 12h3"/>',
+  sidebar:'<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M9.5 4.5v15"/>',
+  filter:'<path d="M4 5h16l-6 7.5V19l-4-2v-4.5z"/>',
+  sortaz:'<path d="M7 4v16M4 17l3 3 3-3"/><path d="M13 5h5l-5 6h5M13 14h5M15.5 14v6"/>',
+  sortza:'<path d="M7 20V4M4 7l3-3 3 3"/><path d="M13 5h5l-5 6h5"/>',
+  play:'<path d="M7 5l12 7-12 7z"/>',
+  sql:'<path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/>',
+  link:'<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/>',
+  print:'<path d="M6.5 9V3.5h11V9"/><rect x="3.5" y="9" width="17" height="8" rx="2"/><path d="M6.5 14h11v6.5h-11z"/>',
+  pdf:'<path d="M6 3.5h8l4.5 4.5v12.5H6z"/><path d="M14 3.5V8h4.5"/><path d="M9 13h6M9 16h4"/>',
+  user:'<circle cx="12" cy="8" r="4"/><path d="M4.5 20c1.4-3.8 4.2-5.8 7.5-5.8s6.1 2 7.5 5.8"/>',
+  users:'<circle cx="9" cy="8.5" r="3.5"/><path d="M2.5 19.5c1.1-3.3 3.6-5 6.5-5s5.4 1.7 6.5 5"/><path d="M15 5.2a3.5 3.5 0 010 6.6M17.5 14.8c1.7.6 3.1 2.2 3.9 4.7"/>',
+  lock:'<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 018 0v3"/>',
+  unlock:'<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 017.6-1.7"/>',
+  check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  x:'<path d="M6 6l12 12M18 6L6 18"/>',
+  copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2"/>',
+  open:'<path d="M14 4.5h5.5V10M19.5 4.5L11 13"/><path d="M17 14v4.5a1.5 1.5 0 01-1.5 1.5h-10A1.5 1.5 0 014 18.5v-10A1.5 1.5 0 015.5 7H10"/>',
+  folder:'<path d="M3.5 7a2 2 0 012-2h4l2 2.5h7a2 2 0 012 2v8a2 2 0 01-2 2h-13a2 2 0 01-2-2z"/>',
+  file:'<path d="M6 3.5h8l4.5 4.5v12.5H6z"/><path d="M14 3.5V8h4.5"/>',
+  import:'<path d="M12 4v11M7.5 10.5L12 15l4.5-4.5"/><path d="M4.5 15v3.5a2 2 0 002 2h11a2 2 0 002-2V15"/>',
+  export:'<path d="M12 15V4M7.5 8.5L12 4l4.5 4.5"/><path d="M4.5 15v3.5a2 2 0 002 2h11a2 2 0 002-2V15"/>',
+  rel:'<rect x="3" y="4" width="7" height="6" rx="1.5"/><rect x="14" y="14" width="7" height="6" rx="1.5"/><path d="M10 7h3a1.5 1.5 0 011.5 1.5V14"/>',
+  wand:'<path d="M4 20L15 9M13 7l4 4"/><path d="M18 3v3M16.5 4.5h3M20 9v2M19 10h2M9 3v2M8 4h2"/>',
+  text:'<path d="M5 6h14M12 6v13"/>', label:'<path d="M4.5 12V6.5a2 2 0 012-2H12l7.5 7.5-7.5 7.5-7.5-7.5z"/><circle cx="8.5" cy="8.5" r="1"/>',
+  combo:'<rect x="3.5" y="7" width="17" height="10" rx="2"/><path d="M14.5 7v10M16 11l1.5 1.5L19 11"/>',
+  checkbox:'<rect x="4.5" y="4.5" width="15" height="15" rx="3"/><path d="M8.2 12.2l2.6 2.6 5-5.6"/>',
+  button:'<rect x="3.5" y="7" width="17" height="10" rx="5"/>',
+  subform:'<rect x="3.5" y="3.5" width="17" height="17" rx="2"/><rect x="7" y="11" width="10" height="6.5" rx="1"/><path d="M7 7h6"/>',
+  image:'<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M4 18l5-5 4 4 3-3 4 4"/>',
+  tabs:'<path d="M3.5 9.5V6.5a2 2 0 012-2h4l1.5 2h7.5a2 2 0 012 2v10a2 2 0 01-2 2h-13a2 2 0 01-2-2z"/><path d="M3.5 9.5h17"/>',
+  line:'<path d="M5 19L19 5"/>', rect:'<rect x="4.5" y="6.5" width="15" height="11" rx="1"/>',
+  group:'<path d="M4 7h16M4 12h10M4 17h6"/>', sum:'<path d="M17 5H7l6 7-6 7h10"/>',
+  page:'<path d="M6 3.5h12v17H6z"/><path d="M9 8h6M9 12h6"/>',
+  zoomin:'<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5M8 10.5h5M10.5 8v5"/>',
+  zoomout:'<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5M8 10.5h5"/>',
+  menu:'<path d="M4 7h16M4 12h16M4 17h16"/>', more:'<circle cx="6" cy="12" r="1" fill="currentColor"/><circle cx="12" cy="12" r="1" fill="currentColor"/><circle cx="18" cy="12" r="1" fill="currentColor"/>',
+  reload:'<path d="M19 12a7 7 0 11-2.1-5"/><path d="M19.5 4.5v4h-4"/>',
+  home:'<path d="M4 11l8-7 8 7M6 9.5V20h12V9.5"/>', star:'<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z"/>',
+  warn:'<path d="M12 3.5l9 16H3z"/><path d="M12 10v4.5"/><circle cx="12" cy="17.3" r=".9" fill="currentColor"/>',
+  info:'<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5"/><circle cx="12" cy="7.8" r=".9" fill="currentColor"/>',
+  trash:'<path d="M4.5 7h15M10 7V4.5h4V7M6.5 7l1 13h9l1-13"/>', save:'<path d="M5 3.5h11.5L20.5 7.5v11a2 2 0 01-2 2h-13a2 2 0 01-2-2v-13a2 2 0 012-2z"/><path d="M8 3.5v5h7v-5M7.5 20.5v-6h9v6"/>',
+  calendar:'<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+  db:'<ellipse cx="12" cy="6" rx="7.5" ry="2.8"/><path d="M4.5 6v12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8V6M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8"/>',
+};
+const I = (n, s = 18, c = '') => `<svg class="ic" width="${s}" height="${s}" viewBox="0 0 24 24" ${c ? `style="color:var(--${c})"` : ''}>${GL[n] || ''}</svg>`;
+const OBJ = { table: 'o-table', query: 'o-query', view: 'o-view', form: 'o-form', report: 'o-report' };
+
+// ---------- la base d'exemple : « Atelier Lumen » (vente de luminaires) ----------
+const CLIENTS = [
+  [1,'Dubois','Anne','Atelier Dubois','Liège','04 223 18 40','anne@dubois.be','2019-03-12',1],
+  [2,'Lambert','Marc','','Namur','081 22 45 10','marc.lambert@mail.be','2020-06-01',1],
+  [3,'Peeters','Sofie','Peeters & fils','Gand','09 233 41 02','sofie@peeters.be','2018-11-23',1],
+  [4,'Martin','Julie','Café du Pont','Liège','04 342 77 15','contact@cafedupont.be','2021-01-08',1],
+  [5,'Janssens','Pieter','','Anvers','03 225 61 90','p.janssens@mail.be','2022-09-14',0],
+  [6,'Leroy','Claire','Studio Leroy','Bruxelles','02 512 30 44','claire@studioleroy.be','2017-05-30',1],
+  [7,'Renard','Hugo','','Mons','065 31 22 08','hugo.renard@mail.be','2023-02-02',1],
+  [8,'Wouters','Lien','Hôtel Iris','Bruges','050 44 18 72','reception@hoteliris.be','2019-10-17',1],
+  [9,'Simon','Élodie','','Liège','04 254 90 31','elodie.simon@mail.be','2024-04-21',1],
+  [10,'Claes','Tom','Claes Design','Louvain','016 23 55 81','tom@claesdesign.be','2020-12-03',1],
+  [11,'Gérard','Luc','','Charleroi','071 30 12 66','luc.gerard@mail.be','2021-07-19',0],
+  [12,'Mertens','Eva','Bistro Eva','Namur','081 74 20 39','eva@bistroeva.be','2022-03-28',1],
+  [13,'Lejeune','Paul','','Liège','04 221 63 50','paul.lejeune@mail.be','2018-08-08',1],
+  [14,'Maes','Inge','Galerie Maes','Gand','09 225 09 47','inge@galeriemaes.be','2023-11-11',1],
+  [15,'Lemaire','Chloé','','Arlon','063 21 88 14','chloe.lemaire@mail.be','2024-01-15',1],
+  [16,'Jacobs','Wim','Jacobs Bureau','Hasselt','011 22 73 05','wim@jacobsbureau.be','2019-06-06',1],
+  [17,'Collin','Marie','','Liège','04 366 41 27','marie.collin@mail.be','2025-02-10',1],
+  [18,'Goossens','Bart','','Malines','015 20 39 92','bart.goossens@mail.be','2021-10-04',0],
+  [19,'Hubert','Sarah','Librairie Hubert','Namur','081 22 13 58','sarah@librairiehubert.be','2020-02-26',1],
+  [20,'Willems','Koen','','Courtrai','056 21 47 60','koen.willems@mail.be','2022-12-19',1],
+  [21,'Lefèvre','Nina','Lefèvre Archi','Liège','04 237 85 12','nina@lefevrearchi.be','2017-09-01',1],
+  [22,'Dumont','Alex','','Wavre','010 24 66 37','alex.dumont@mail.be','2025-06-30',1],
+  [23,'Vermeulen','Ann','','Ostende','059 50 31 73','ann.vermeulen@mail.be','2023-05-05',1],
+  [24,'Laurent','Théo','Laurent Immo','Liège','04 290 12 84','theo@laurentimmo.be','2018-04-14',1],
+];
+const fmtD = s => s.split('-').reverse().join('/');
+const NAVOBJ = {
+  table: ['Catégories','Clients','Commandes','Fournisseurs','Lignes de commande','Produits'],
+  query: ['Chiffre par mois','Clients de Liège','Commandes à livrer','Produits sous le seuil','Total par commande'],
+  view: ['v_ventes_par_client'],
+  form: ['Commande','Fiche client','Fiche produit','Menu principal','Prise de rendez-vous'],
+  report: ['Catalogue','Étiquettes clients','Factures','Ventes par client'],
+};
+const EXPOSED = { 'Fiche client': 1, 'Prise de rendez-vous': 1, 'Ventes par client': 1, 'Catalogue': 1 };
+const GNAME = { table: 'Tables', query: 'Requêtes', view: 'Vues', form: 'Formulaires', report: 'États' };
+
+// ---------- morceaux de la fenêtre ----------
+function menubar(on = '', pi = false) {
+  const m = pi ? ['Fichier','Édition','Données','Aide'] : ['Fichier','Édition','Affichage','Insertion','Création','Données','Outils','Fenêtre','Aide'];
+  return `<div class="mb" style="${pi ? 'height:36px;font-size:14px' : ''}"><span class="k">${pi ? '◆' : 'Korin OS'}</span><span class="k">Records</span>${m.map(x => `<span class="${x === on ? 'on' : ''}">${x}</span>`).join('')}<span class="r">${pi ? '72 % · 14:32' : 'lun. 30 nov. · 14:32'}</span></div>`;
+}
+function rb1(tabs, on, ctx) {
+  const t = ['Accueil','Créer','Données externes','Outils de la base'];
+  return `<div class="rb1"><div class="ib on" title="Volet de navigation">${I('sidebar')}</div><div class="ib">${I('undo')}</div><div class="ib">${I('redo')}</div>
+  <div class="doc">${I('db', 18, 'accent')}Atelier Lumen</div>
+  ${t.map(x => `<div class="tab ${x === on ? 'on' : ''}">${x}</div>`).join('')}${ctx ? `<div class="tab ctx ${ctx === on ? 'on' : ''}">${ctx}</div>` : ''}
+  <span class="f1"></span><div class="srch">${I('search', 16)}Objet, champ, commande (Ctrl+K)</div><span class="pill ok">${I('check', 14)}Enregistré</span></div>`;
+}
+const tb = (ic, s, on) => `<div class="tb ${on ? 'on' : ''}">${ic ? I(ic) : ''}${s || ''}</div>`;
+const SEP = '<div class="sep"></div>';
+function nav(sel, opts = {}) {
+  let h = `<div class="nav"><div class="hd"><div class="fld" style="height:30px;font-size:13px;color:var(--text3)">${I('search', 16)}Chercher un objet</div></div><div class="f1" style="overflow:hidden">`;
+  for (const k of ['table','query','view','form','report']) {
+    const fold = opts.fold && opts.fold.includes(k);
+    h += `<div class="ng">${I(fold ? 'right' : 'down', 14)}${GNAME[k]}<span class="n">${NAVOBJ[k].length}</span></div>`;
+    if (!fold) for (const n of NAVOBJ[k]) h += `<div class="ni ${n === sel ? 'on' : ''}">${I(k, 18, n === sel ? '' : OBJ[k])}<span class="ell">${n}</span>${EXPOSED[n] && (k === 'form' || k === 'report') ? `<span class="w" title="Exposé sur le web">${I('globe', 15)}</span>` : ''}</div>`;
+  }
+  return h + `</div><div style="height:44px;border-top:1px solid var(--line);display:flex;align-items:center;gap:8px;padding:0 12px;font-size:12px;color:var(--text2)">${I('globe', 15, 'x-accent-text')}<span class="f1 ell">Publiée sur korin.local · 4 objets exposés</span></div></div>`;
+}
+function otabs(list, on) {
+  return `<div class="otabs">${list.map(([k, n]) => `<div class="ot ${n === on ? 'on' : ''}">${I(k, 16, OBJ[k])}${n}<span class="x">${I('x', 13)}</span></div>`).join('')}</div>`;
+}
+function capzone(top = 30) { return `<div class="capzone" style="right:0;top:${top}px;width:112px;height:32px"></div>`; }
+function shell(o) {
+  return `${menubar(o.menu)}<div class="win">${rb1(null, o.tab, o.ctx)}<div class="rb2">${o.tools}</div>
+  <div class="row f1" style="align-items:stretch;min-height:0">${o.nav === false ? '' : nav(o.sel, o.navopts)}<div class="col f1" style="min-height:0">${o.otabs || ''}<div class="f1" style="position:relative;min-height:0;overflow:hidden">${o.body}</div>${o.sb ? `<div class="sb">${o.sb}</div>` : ''}</div>${o.right || ''}</div>${o.over || ''}</div>${capzone()}`;
+}
+const OPEN = [['table','Clients'],['query','Total par commande'],['form','Fiche client'],['report','Ventes par client']];
+
+// =====================================================================
+// a. Accueil
+function scrHome() {
+  const tpl = [['Base vide','db','Commencer par une table'],['Contacts','users','Personnes, sociétés, suivi'],['Ventes','report','Clients, produits, commandes, factures'],['Inventaire','table','Articles, emplacements, mouvements'],['Bibliothèque','file','Livres, prêts, membres'],['Rendez-vous','calendar','Agenda, clients, prestations'],['Association','users','Membres, cotisations, activités'],['Projets','form','Tâches, temps passé, factures']];
+  const rec = [['Atelier Lumen','HOME:/documents/records','il y a 2 h','globe'],['Club de vélo','PUBLIC:/documents/records','hier',''],['Bibliothèque de la maison','HOME:/documents/records','le 21 nov.',''],['Inventaire du garage','/media/usb0/données','le 2 nov.',''],['Comptes de l\'ASBL','/net/nas/compta','le 14 oct.','']];
+  return `${menubar()}<div class="win"><div class="row f1" style="align-items:stretch">
+  <div class="col" style="width:300px;background:var(--sunken);border-right:1px solid var(--line);padding:24px 16px;gap:8px">
+    <div class="row" style="gap:10px;font-size:20px;font-weight:bold;margin-bottom:14px">${I('db', 28, 'accent')}Records</div>
+    <div class="btn pri" style="height:36px;justify-content:center">${I('plus', 16)}Base vide</div>
+    <div class="btn" style="height:36px;justify-content:center">${I('folder', 16)}Ouvrir… <span class="mut3">Ctrl+O</span></div>
+    <div class="ng" style="padding:18px 4px 4px">Emplacements</div>
+    ${['HOME:/documents/records','PUBLIC:/documents/records','/media/usb0','/net/nas'].map(x => `<div class="ni" style="margin:0;padding-left:6px">${I('folder', 16, 'text2')}<span class="ell">${x}</span></div>`).join('')}
+    <span class="f1"></span>
+    <div class="ni" style="margin:0;padding-left:6px">${I('import', 16, 'text2')}Importer (CSV, Excel, Access)…</div>
+    <div class="ni" style="margin:0;padding-left:6px">${I('info', 16, 'text2')}Prendre en main</div>
+  </div>
+  <div class="f1" style="padding:32px 40px 0 40px;overflow:hidden">
+    <div style="font-size:22px;font-weight:bold">Commencer une base</div>
+    <div class="mut" style="margin:6px 0 18px">Un modèle donne les tables, les relations, les formulaires et les états ; tout se change ensuite.</div>
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:16px;max-width:1320px">
+    ${tpl.map(([n, ic, d], i) => `<div class="card" style="height:150px;display:flex;flex-direction:column;overflow:hidden;${i === 2 ? 'box-shadow:0 0 0 2px var(--accent)' : ''}">
+      <div style="flex:1;background:var(--sunken);display:flex;align-items:center;justify-content:center;gap:10px;color:var(--text3)">${i === 0 ? I('plus', 34) : `${I('table', 26, 'o-table')}${I('form', 26, 'o-form')}${I('report', 26, 'o-report')}`}</div>
+      <div style="padding:9px 12px"><div class="b">${n}</div><div class="sm mut ell">${d}</div></div></div>`).join('')}
+    </div>
+    <div style="font-size:16px;font-weight:bold;margin:30px 0 8px">Récents</div>
+    <div class="card" style="max-width:1320px;overflow:hidden">
+    ${rec.map(([n, p, d, w], i) => `<div class="row" style="height:48px;gap:12px;padding:0 14px;${i ? 'border-top:1px solid var(--line)' : ''}">${I('db', 22, 'accent')}<div class="f1"><div class="b">${n}</div><div class="xs mut">${p}</div></div>${w ? `<span class="pill acc">${I('globe', 13)}Publiée</span>` : ''}<span class="sm mut" style="width:110px;text-align:right">${d}</span></div>`).join('')}
+    </div>
+  </div></div></div>${capzone()}`;
+}
+
+// b. Feuille de données
+function scrSheet(st) {
+  const cols = ['N°','Nom','Prénom','Société','Ville','Téléphone','Courriel','Client depuis','Actif'];
+  let rows = CLIENTS.map((r, i) => `<tr class="${i === 3 ? 'sel' : ''}"><td class="rh">${i === 3 ? '▸' : ''}</td>${r.map((v, j) => j === 8 ? `<td style="text-align:center"><span class="chk ${v ? 'on' : ''}" style="display:inline-flex">${v ? I('check', 13) : ''}</span></td>` : `<td class="${j === 0 ? 'num' : ''} ${i === 3 && j === 4 ? 'cur' : ''}">${j === 7 ? fmtD(v) : v}</td>`).join('')}</tr>`).join('');
+  if (st === 1) rows = CLIENTS.filter(r => r[4] === 'Liège').map((r, i) => `<tr><td class="rh"></td>${r.map((v, j) => j === 8 ? `<td style="text-align:center"><span class="chk ${v ? 'on' : ''}" style="display:inline-flex">${v ? I('check', 13) : ''}</span></td>` : `<td class="${j === 0 ? 'num' : ''}">${j === 7 ? fmtD(v) : v}</td>`).join('')}</tr>`).join('');
+  rows += `<tr class="new"><td class="rh">*</td><td class="num">(Nouveau)</td>${'<td></td>'.repeat(8)}</tr>`;
+  const head = `<tr><th class="rh"></th>${cols.map((c, j) => `<th>${c}${j === 1 && st === 0 ? `<span class="s">▲</span>` : ''}${j === 4 && st === 1 ? ` <span style="color:var(--x-accent-text)">${I('filter', 13)}</span>` : ''}</th>`).join('')}</tr>`;
+  const menu = st === 2 ? `<div class="menu" style="left:${272 + 680}px;top:${30 + 40 + 44 + 34 + 32}px;width:290px">
+    <div class="mi">${I('sortaz', 16)}Trier de A à Z</div><div class="mi">${I('sortza', 16)}Trier de Z à A</div><div class="msep"></div>
+    <div class="mi">${I('filter', 16)}Effacer le filtre de Ville</div><div class="mi">Filtres de texte<span class="k">›</span></div><div class="msep"></div>
+    <div style="padding:4px 6px"><div class="fld" style="height:28px;font-size:13px;color:var(--text3)">${I('search', 14)}Chercher</div></div>
+    ${[['(Tout)',0],['Anvers',0],['Arlon',0],['Bruges',0],['Bruxelles',0],['Charleroi',0],['Liège',1],['Namur',1]].map(([v, c]) => `<div class="mi"><span class="chk ${c ? 'on' : ''}">${c ? I('check', 13) : ''}</span>${v}</div>`).join('')}
+    <div class="row" style="justify-content:flex-end;gap:6px;padding:8px 4px 2px"><div class="btn sm">Annuler</div><div class="btn sm pri">Filtrer</div></div></div>` : '';
+  const tools = `${tb('table', 'Feuille de données', 1)}${tb('key', 'Création')}${SEP}${tb('sortaz', 'Croissant')}${tb('sortza', 'Décroissant')}${tb('filter', 'Filtrer', st === 1)}${tb('', 'Filtre par sélection')}${SEP}${tb('plus', 'Nouveau')}${tb('save', 'Enregistrer')}${tb('trash', 'Supprimer')}${SEP}${tb('search', 'Rechercher')}${tb('sum', 'Totaux')}<span class="f1"></span>${tb('export', 'Exporter')}`;
+  const sb = `<div class="recnav">Enregistrement : <div class="ib">${I('first', 14)}</div><div class="ib">${I('left', 14)}</div><div class="fld">${st === 1 ? '1 sur 7' : '4 sur 248'}</div><div class="ib">${I('right', 14)}</div><div class="ib">${I('last', 14)}</div><div class="ib">${I('plus', 14)}</div></div>${st === 1 ? `<span class="pill acc">${I('filter', 12)}Filtré : Ville = Liège</span>` : '<span>Sans filtre</span>'}<span class="f1"></span><span>Table Clients · 248 enregistrements</span>`;
+  return shell({ tab: 'Accueil', ctx: 'Champs de table', sel: 'Clients', tools, otabs: otabs(OPEN, 'Clients'), body: `<div style="position:absolute;inset:0;overflow:hidden;background:var(--surface)"><table class="grid">${head}${rows}</table></div>${menu}`, sb });
+}
+
+// c. Concepteur de table
+function scrTableDesign() {
+  const F = [['key','N°','NuméroAuto','Numéro de la commande'],['','Client','Liste de choix (Clients)','Qui commande'],['','Date','Date','Date de la commande'],['','Livraison prévue','Date',''],['','Statut','Liste de valeurs','Devis, Commandée, Livrée, Payée'],['','Remise','Nombre décimal','En pour cent'],['','Frais de port','Monétaire',''],['','Payée','Oui/Non',''],['','Note','Texte long','']];
+  const rows = F.map((f, i) => `<tr class="${i === 6 ? 'sel' : ''}"><td class="rh">${f[0] ? I('key', 14, 'warning') : (i === 6 ? '▸' : '')}</td><td>${f[1]}</td><td>${f[2]}${i === 6 ? `<span style="float:right;color:var(--text2)">${I('down', 14)}</span>` : ''}</td><td class="mut">${f[3]}</td></tr>`).join('') + `<tr class="new"><td class="rh">*</td><td></td><td></td><td></td></tr>`;
+  const props = [['Devise','EUR (€)'],['Décimales','2'],['Format','# ##0,00 €'],['Valeur par défaut','0'],['Valide si','>= 0'],['Message','Les frais de port ne peuvent pas être négatifs.'],['Obligatoire','Non'],['Indexé','Non'],['Légende','Frais de port']];
+  const tools = `${tb('table', 'Feuille de données')}${tb('key', 'Création', 1)}${SEP}${tb('key', 'Clé primaire')}${tb('plus', 'Insérer un champ')}${tb('trash', 'Supprimer le champ')}${SEP}${tb('', 'Index')}${tb('rel', 'Relations')}${tb('', 'Validation de la table')}<span class="f1"></span>${tb('sql', 'Voir le SQL')}`;
+  const body = `<div class="col" style="position:absolute;inset:0;background:var(--surface)">
+   <div class="f1" style="overflow:hidden"><table class="grid"><tr><th class="rh"></th><th style="width:300px">Nom du champ</th><th style="width:340px">Type</th><th>Description (facultative)</th></tr>${rows}</table></div>
+   <div style="height:390px;border-top:1px solid var(--line-strong);background:var(--face);display:flex">
+     <div style="width:560px;padding:8px 0;border-right:1px solid var(--line)"><div class="psec">Propriétés du champ Frais de port</div>${props.map(([l, v], i) => `<div class="pr"><span class="l">${l}</span><div class="fld ${i === 4 ? 'foc' : ''}">${v}</div></div>`).join('')}</div>
+     <div class="f1" style="padding:22px 26px;line-height:21px;color:var(--text2);font-size:13px">
+       <div class="b" style="color:var(--text1);font-size:14px;margin-bottom:6px">Monétaire</div>
+       Un montant exact : il est gardé en centimes (nombre entier), jamais arrondi par un calcul en virgule flottante.<br>
+       <b style="color:var(--text1)">Valide si</b> devient une contrainte de la table : la base refuse la valeur, même écrite par un autre programme, et Records montre le message.<br><br>
+       <div class="note info" style="max-width:640px">${I('info', 16)}<span>Enregistrer va <b>reconstruire</b> la table Commandes (le type de Remise change) : 1 204 lignes recopiées, aucune valeur perdue. Un aperçu est montré avant.</span></div>
+     </div></div></div>`;
+  return shell({ tab: 'Création', ctx: 'Création de table', sel: 'Commandes', tools, otabs: otabs([['table','Clients'],['table','Commandes']], 'Commandes'), body, sb: '<span>Table Commandes · 9 champs · clé : N°</span><span class="f1"></span><span>F6 : passer à la grille, aux propriétés</span>' });
+}
+
+// d. Relations
+function scrRelations() {
+  const T = (x, y, n, f, hl = []) => `<div class="tbl" style="left:${x}px;top:${y}px"><div class="h">${I('table', 15, 'o-table')}${n}</div>${f.map((v, i) => `<div class="f ${i === 0 ? 'k' : ''} ${hl.includes(i) ? 'hl' : ''}">${i === 0 ? I('key', 13, 'warning') : '<span style="width:13px"></span>'}${v}</div>`).join('')}</div>`;
+  const svg = `<svg style="position:absolute;inset:0" width="1648" height="900"><g fill="none" stroke="var(--text2)" stroke-width="2">
+    <path d="M250 152 H335 V256 H420"/><path d="M610 232 H685 V176 H760"/><path d="M950 200 H1030 V272 H1110"/><path d="M1110 320 H1070 V502 H1110"/><path d="M250 152 H290 V536 H760"/></g>
+    <g font-size="13" font-weight="bold" fill="var(--text1)" font-family="DejaVu Sans"><text x="256" y="146">1</text><text x="404" y="250">∞</text><text x="616" y="226">1</text><text x="744" y="170">∞</text><text x="956" y="194">∞</text><text x="1094" y="266">1</text><text x="1076" y="314">∞</text><text x="1094" y="496">1</text><text x="744" y="530">∞</text></g></svg>`;
+  const body = `<div class="desk gridbg" style="position:absolute;inset:0;background-color:var(--x-desk)">${svg}
+    ${T(60, 110, 'Clients', ['N°','Nom','Prénom','Société','Ville','Courriel'], [0])}
+    ${T(420, 190, 'Commandes', ['N°','Client','Date','Statut','Remise','Payée'], [1])}
+    ${T(760, 110, 'Lignes de commande', ['N°','Commande','Produit','Quantité','Prix unitaire'])}
+    ${T(1110, 230, 'Produits', ['N°','Nom','Catégorie','Fournisseur','Prix','Stock'])}
+    ${T(1110, 460, 'Catégories', ['N°','Nom'])}
+    ${T(760, 470, 'Rendez-vous', ['N°','Client','Quand','Objet'])}
+    <div class="dlg" style="left:300px;top:470px;width:420px;height:330px"><div class="dh">Relation Clients → Commandes</div>
+      <div style="padding:14px 20px;font-size:13px;display:flex;flex-direction:column;gap:10px">
+        <div class="row" style="gap:10px"><div class="f1"><div class="mut xs">Table</div><div class="fld">Clients</div></div><div class="f1"><div class="mut xs">Table liée</div><div class="fld">Commandes</div></div></div>
+        <div class="row" style="gap:10px"><div class="f1"><div class="fld">N°</div></div><div class="f1"><div class="fld">Client</div></div></div>
+        <div class="row" style="gap:8px"><span class="chk on">${I('check', 13)}</span>Appliquer l'intégrité référentielle</div>
+        <div class="row" style="gap:8px"><span class="chk">${''}</span>Mettre à jour en cascade</div>
+        <div class="row" style="gap:8px"><span class="chk">${''}</span>Supprimer en cascade <span class="mut3">(efface ses commandes)</span></div>
+        <div class="mut xs">Un à plusieurs</div></div>
+      <div class="df"><div class="btn">Annuler</div><div class="btn pri">Créer</div></div></div></div>`;
+  const tools = `${tb('plus', 'Ajouter des tables')}${tb('', 'Tout montrer')}${tb('', 'Relations directes')}${SEP}${tb('rel', 'Modifier la relation')}${tb('trash', 'Supprimer')}${SEP}${tb('wand', 'Disposer')}<span class="f1"></span>${tb('print', 'Imprimer le schéma')}`;
+  return shell({ tab: 'Outils de la base', ctx: 'Relations', sel: '', tools, otabs: otabs([['table','Clients'],['table','Relations']], 'Relations').replace(I('table', 16, OBJ.table) + 'Relations', I('rel', 16, 'text2') + 'Relations'), body, sb: '<span>6 tables · 5 relations · intégrité appliquée sur 5</span><span class="f1"></span><span>Tirer un champ sur un autre : nouvelle relation</span>' });
+}
+
+// e. Requête
+function scrQuery(st) {
+  const T = (x, y, n, f, hl = []) => `<div class="tbl" style="left:${x}px;top:${y}px;width:180px"><div class="h">${I('table', 15, 'o-table')}${n}</div>${f.map((v, i) => `<div class="f ${hl.includes(i) ? 'hl' : ''}">${v}</div>`).join('')}</div>`;
+  const tools = `${tb('play', 'Exécuter', 0)}${SEP}${tb('key', 'Création', st === 0)}${tb('sql', 'SQL', st === 1)}${tb('table', 'Résultats', st === 2)}${SEP}${tb('', 'Sélection', 1)}${tb('', 'Analyse croisée')}${tb('', 'Mise à jour')}${tb('', 'Ajout')}${tb('', 'Suppression')}${tb('', 'Création de table')}${SEP}${tb('sum', 'Totaux', 1)}${tb('', 'Paramètres…')}<span class="f1"></span>${tb('view', 'Enregistrer comme vue')}`;
+  let body;
+  if (st === 0) {
+    const cols = [['Société','Clients','','✓','',''],['Nom','Clients','Croissant','✓','',''],['Ville','Clients','','✓','= "Liège"','= "Namur"'],['Date','Commandes','','','Entre [Date début] Et [Date fin]','Entre [Date début] Et [Date fin]'],['Total : [Quantité]*[Prix unitaire]','Lignes de commande','Décroissant','✓','> 100','> 100']];
+    body = `<div class="col" style="position:absolute;inset:0">
+      <div class="desk gridbg" style="height:330px;background-color:var(--x-desk)"><svg style="position:absolute;inset:0" width="1600" height="330"><g fill="none" stroke="var(--text2)" stroke-width="2"><path d="M220 96 H290 V120 H360"/><path d="M540 96 H690"/></g></svg>
+        ${T(40, 30, 'Clients', ['*','N°','Nom','Société','Ville','Courriel'], [3, 4])}${T(360, 30, 'Commandes', ['*','N°','Client','Date','Statut'], [3])}${T(690, 30, 'Lignes de commande', ['*','Commande','Produit','Quantité','Prix unitaire'], [3, 4])}
+        <div class="pill" style="position:absolute;left:40px;top:290px">Tirer un champ dans la grille ; tirer un champ sur un autre : une jointure</div></div>
+      <div class="f1" style="overflow:hidden;background:var(--surface);border-top:1px solid var(--line-strong)"><table class="qbe">
+      ${['Champ','Table','Opération','Tri','Afficher','Critères','Ou'].map((h, r) => `<tr><td class="h">${h}</td>${cols.map((c, j) => { const v = r === 0 ? c[0] : r === 1 ? c[1] : r === 2 ? (j === 4 ? 'Somme' : 'Regrouper') : r === 3 ? c[2] : r === 4 ? (c[3] ? `<span class="chk on" style="display:inline-flex">${I('check', 13)}</span>` : '<span class="chk" style="display:inline-flex"></span>') : r === 5 ? c[4] : c[5]; return `<td class="${r === 5 && j === 3 ? 'cur' : ''}" style="min-width:${j === 4 ? 300 : j === 3 ? 290 : 170}px">${v}</td>`; }).join('')}<td style="min-width:200px"></td></tr>`).join('')}</table>
+      <div class="note info" style="margin:12px;max-width:760px">${I('info', 16)}<span><b>[Date début]</b> et <b>[Date fin]</b> sont des paramètres : demandés à l'exécution, ou donnés par le formulaire qui ouvre la requête. Type : Date.</span></div></div></div>`;
+  } else if (st === 1) {
+    const sql = `<span style="color:var(--x-accent-text)">SELECT</span> c."Société", c."Nom", c."Ville",
+       <span style="color:var(--x-accent-text)">sum</span>(l."Quantité" * l."Prix unitaire") <span style="color:var(--x-accent-text)">AS</span> "Total"
+<span style="color:var(--x-accent-text)">FROM</span> "Clients" c
+  <span style="color:var(--x-accent-text)">JOIN</span> "Commandes" o <span style="color:var(--x-accent-text)">ON</span> o."Client" = c."N°"
+  <span style="color:var(--x-accent-text)">JOIN</span> "Lignes de commande" l <span style="color:var(--x-accent-text)">ON</span> l."Commande" = o."N°"
+<span style="color:var(--x-accent-text)">WHERE</span> c."Ville" <span style="color:var(--x-accent-text)">IN</span> (<span style="color:var(--x-success-text)">'Liège'</span>, <span style="color:var(--x-success-text)">'Namur'</span>)
+  <span style="color:var(--x-accent-text)">AND</span> o."Date" <span style="color:var(--x-accent-text)">BETWEEN</span> :"Date début" <span style="color:var(--x-accent-text)">AND</span> :"Date fin"
+<span style="color:var(--x-accent-text)">GROUP BY</span> c."Société", c."Nom", c."Ville"
+<span style="color:var(--x-accent-text)">HAVING</span> "Total" > 100
+<span style="color:var(--x-accent-text)">ORDER BY</span> c."Nom", "Total" <span style="color:var(--x-accent-text)">DESC</span>;`;
+    body = `<div class="col" style="position:absolute;inset:0;background:var(--surface)"><div class="row" style="height:36px;gap:8px;padding:0 14px;border-bottom:1px solid var(--line);font-size:13px"><span class="pill ok">${I('check', 13)}SQL valide</span><span class="mut">Le concepteur peut montrer cette requête</span><span class="f1"></span><span class="mut">Ligne 7, col. 42</span></div>
+      <div class="row f1" style="align-items:stretch"><div class="mono" style="width:44px;padding:14px 8px;text-align:right;color:var(--text3);background:var(--face);border-right:1px solid var(--line);font-size:14px;line-height:22px">${Array.from({ length: 12 }, (_, i) => i + 1).join('<br>')}</div><pre class="mono f1" style="margin:0;padding:14px 16px;font-size:14px;line-height:22px">${sql}</pre></div></div>`;
+  } else {
+    const R = [['Atelier Dubois','Dubois','Liège','2 418,60 €'],['','Collin','Liège','312,00 €'],['Café du Pont','Martin','Liège','1 980,00 €'],['Bistro Eva','Mertens','Namur','1 204,50 €'],['Librairie Hubert','Hubert','Namur','688,90 €'],['','Lambert','Namur','245,00 €'],['Lefèvre Archi','Lefèvre','Liège','3 612,40 €'],['','Lejeune','Liège','154,90 €'],['Laurent Immo','Laurent','Liège','2 090,00 €'],['','Simon','Liège','402,30 €']];
+    body = `<div style="position:absolute;inset:0;background:var(--surface)"><table class="grid"><tr><th class="rh"></th><th>Société</th><th>Nom</th><th>Ville</th><th style="text-align:right">Total</th></tr>${R.map(r => `<tr><td class="rh"></td><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td class="num">${r[3]}</td></tr>`).join('')}</table>
+      <div class="dlg" style="left:520px;top:120px;width:420px;height:250px"><div class="dh">Paramètres de la requête</div><div style="padding:16px 20px;display:flex;flex-direction:column;gap:12px"><div><div class="mut sm" style="margin-bottom:4px">Date début</div><div class="fld foc">01/01/2026<span class="dd">${I('calendar', 16)}</span></div></div><div><div class="mut sm" style="margin-bottom:4px">Date fin</div><div class="fld">30/11/2026<span class="dd">${I('calendar', 16)}</span></div></div></div><div class="df"><div class="btn">Annuler</div><div class="btn pri">Exécuter</div></div></div></div>`;
+  }
+  return shell({ tab: 'Création', ctx: 'Création de requête', sel: 'Total par commande', tools, otabs: otabs(OPEN, 'Total par commande'), body, sb: st === 2 ? '<span>10 lignes · 38 ms</span><span class="f1"></span><span>Les totaux ne se modifient pas</span>' : '<span>Requête de sélection · 2 paramètres · regroupée</span><span class="f1"></span><span>Ctrl+Entrée : exécuter</span>' });
+}
+
+// f. Concepteur de formulaire (et g. publier : panneau Web)
+function formCanvas(sel) {
+  const C = (x, y, w, l, v, s = '') => `<div class="ctl lb" style="left:${x}px;top:${y}px;width:120px;height:28px">${l}</div><div class="ctl ${s}" style="left:${x + 128}px;top:${y}px;width:${w}px;height:28px">${v}</div>`;
+  return `<div class="canvas gridbg" style="left:40px;top:44px;width:880px;height:720px">
+    <div class="band" style="top:0">${I('down', 12)}En-tête de formulaire</div>
+    <div class="ctl lb" style="left:20px;top:36px;width:400px;height:36px;font-size:20px;font-weight:bold;color:var(--text1)">Fiche client</div>
+    <div class="ctl" style="left:640px;top:38px;width:216px;height:30px;justify-content:center;border-radius:6px">${I('report', 14)}&nbsp;Ventes de ce client</div>
+    <div class="band" style="top:86px">${I('down', 12)}Détail</div>
+    ${C(20, 126, 120, 'N°', 'N°')}${C(20, 162, 260, 'Nom', 'Nom', sel === 'nom' ? 'sel' : '')}${C(20, 198, 260, 'Prénom', 'Prénom')}${C(20, 234, 260, 'Société', 'Société')}
+    ${C(440, 126, 260, 'Ville', 'Ville')}${C(440, 162, 260, 'Téléphone', 'Téléphone')}${C(440, 198, 260, 'Courriel', 'Courriel')}
+    <div class="ctl lb" style="left:440px;top:234px;width:120px;height:28px">Actif</div><div class="ctl" style="left:568px;top:238px;width:20px;height:20px;padding:0"></div>
+    <div class="ctl lb" style="left:20px;top:282px;width:200px;height:28px;font-weight:bold;color:var(--text1)">Commandes</div>
+    <div class="ctl ${sel === 'sub' ? 'sel' : ''}" style="left:20px;top:314px;width:836px;height:250px;align-items:flex-start;padding:8px;flex-direction:column;gap:6px;background:var(--face)"><span class="mut">${I('subform', 14)} Sous-formulaire : Commandes du client</span><span class="mono xs mut3">père : N° · fils : Client</span></div>
+    <div class="band" style="top:590px">${I('down', 12)}Pied de formulaire</div>
+    <div class="ctl lb" style="left:20px;top:626px;width:500px;height:28px">=Compte([Commandes].[N°]) & " commandes"</div>
+  </div>`;
+}
+function propPanel(tab, title, rows) {
+  const tabs = ['Format','Données','Actions','Web'];
+  return `<div class="panel" style="width:360px"><div class="ph">${title}</div><div class="row" style="gap:2px;padding:8px 10px;border-bottom:1px solid var(--line)">${tabs.map(t => `<div class="tab ${t === tab ? 'on' : ''}" style="flex:1;justify-content:center">${t === 'Web' ? I('globe', 14) + '&nbsp;' : ''}${t}</div>`).join('')}</div><div style="padding:6px 0;overflow:hidden" class="f1">${rows}</div></div>`;
+}
+function scrFormDesign() {
+  const rows = [['Nom du contrôle','txtNom'],['Source','Nom'],['Format',''],['Valeur par défaut',''],['Valide si','Est Pas Null'],['Message','Le nom est obligatoire.'],['Activé','Oui'],['Verrouillé','Non'],['Ordre de tabulation','2'],['Info-bulle','Nom de famille'],['Ancrage','Gauche']].map(([l, v], i) => `<div class="pr"><span class="l">${l}</span><div class="fld ${i === 1 ? 'foc' : ''}">${v}${i === 1 ? `<span class="dd">${I('down', 14)}</span>` : ''}</div></div>`).join('');
+  const fl = `<div class="col" style="width:230px;background:var(--face);border-right:1px solid var(--line)"><div class="ph" style="font-size:13px">Champs de Clients</div>${['N°','Nom','Prénom','Société','Ville','Téléphone','Courriel','Client depuis','Actif'].map(f => `<div class="ni" style="padding-left:10px;font-size:13px;height:28px">${I('text', 14, 'text3')}${f}</div>`).join('')}<div class="mut xs" style="padding:12px 14px;line-height:17px">Tirer un champ sur le formulaire : une étiquette et un contrôle lié.</div></div>`;
+  const tools = `${tb('form', 'Formulaire')}${tb('table', 'Page')}${tb('key', 'Création', 1)}${SEP}${tb('label', 'Étiquette')}${tb('text', 'Zone de texte')}${tb('combo', 'Liste déroulante')}${tb('checkbox', 'Case')}${tb('button', 'Bouton')}${tb('subform', 'Sous-formulaire')}${tb('tabs', 'Onglets')}${tb('image', 'Image')}${tb('rect', '')}${tb('line', '')}${SEP}${tb('', 'Aligner')}${tb('', 'Même taille')}<span class="f1"></span>${tb('wand', 'Formulaire rapide')}`;
+  const body = `<div class="row" style="position:absolute;inset:0;align-items:stretch">${fl}<div class="desk f1" style="position:relative"><div class="ruler" style="left:40px;top:20px;width:880px;height:20px;border-bottom:1px solid var(--line)"></div>${formCanvas('nom')}</div></div>`;
+  return shell({ tab: 'Création', ctx: 'Création de formulaire', sel: 'Fiche client', tools, otabs: otabs(OPEN, 'Fiche client'), body, right: propPanel('Données', 'Zone de texte : txtNom', rows), sb: '<span>Source : Clients · formulaire simple · 11 contrôles</span><span class="f1"></span><span>Grille 6 px · aimanter</span>' });
+}
+
+// g. Formulaire en service
+function scrForm(st) {
+  const F = (l, v, w = 340, cls = '') => `<div class="row" style="gap:10px;height:40px"><span class="mut" style="width:110px;font-size:13px">${l}</span><div class="fld ${cls}" style="width:${w}px">${v}</div></div>`;
+  const C = [['2026-118','14/11/2026','Livrée','3','612,40 €'],['2026-097','02/10/2026','Payée','5','1 480,00 €'],['2026-061','28/06/2026','Payée','2','310,00 €'],['2025-244','12/12/2025','Payée','4','1 210,00 €']];
+  const tools = `${tb('form', 'Formulaire', 1)}${tb('table', 'Feuille')}${tb('key', 'Création')}${SEP}${tb('plus', 'Nouveau')}${tb('save', 'Enregistrer')}${tb('trash', 'Supprimer')}${SEP}${tb('filter', 'Filtrer')}${tb('search', 'Rechercher')}${SEP}${tb('report', 'Ventes de ce client')}${tb('print', 'Imprimer la fiche')}<span class="f1"></span>${tb('globe', 'Exposé · ouvrir dans Jet')}`;
+  const err = st === 1;
+  const body = `<div style="position:absolute;inset:0;background:var(--surface);overflow:hidden;padding:26px 40px">
+    <div class="row" style="gap:12px;margin-bottom:18px"><div style="font-size:22px;font-weight:bold">Fiche client</div><span class="pill">N° 21</span><span class="f1"></span><div class="btn">${I('report', 16)}Ventes de ce client</div></div>
+    ${err ? `<div class="note err" style="max-width:900px;margin-bottom:12px">${I('warn', 16)}<span><b>Courriel</b> : l'adresse doit contenir un @. L'enregistrement n'est pas écrit ; corrigez ou appuyez sur Échap pour revenir à l'ancienne valeur.</span></div>` : ''}
+    <div class="row" style="align-items:flex-start;gap:60px"><div>${F('Nom', 'Lefèvre')}${F('Prénom', 'Nina')}${F('Société', 'Lefèvre Archi')}${F('Client depuis', '01/09/2017', 180)}</div>
+    <div>${F('Ville', 'Liège<span class="dd">' + I('down', 14) + '</span>')}${F('Téléphone', '04 237 85 12')}${F('Courriel', err ? 'nina.lefevrearchi.be' : 'nina@lefevrearchi.be', 340, err ? 'err foc' : '')}<div class="row" style="gap:10px;height:40px"><span class="mut" style="width:110px;font-size:13px">Actif</span><span class="chk on">${I('check', 13)}</span></div></div></div>
+    <div class="b" style="margin:22px 0 8px">Commandes</div>
+    <div class="card" style="max-width:1100px;overflow:hidden"><table class="grid"><tr><th>Commande</th><th>Date</th><th>Statut</th><th style="text-align:right">Lignes</th><th style="text-align:right">Total</th></tr>${C.map((r, i) => `<tr class="${i === 0 ? 'sel' : ''}"><td>${r[0]}</td><td>${r[1]}</td><td><span class="pill ${r[2] === 'Payée' ? 'ok' : 'acc'}">${r[2]}</span></td><td class="num">${r[3]}</td><td class="num">${r[4]}</td></tr>`).join('')}<tr class="new"><td>(Nouvelle)</td><td></td><td></td><td></td><td></td></tr></table></div>
+    <div class="mut sm" style="margin-top:10px">4 commandes · 3 612,40 € en 2026</div></div>`;
+  const sb = `<div class="recnav">Client : <div class="ib">${I('first', 14)}</div><div class="ib">${I('left', 14)}</div><div class="fld">21 sur 248</div><div class="ib">${I('right', 14)}</div><div class="ib">${I('last', 14)}</div><div class="ib">${I('plus', 14)}</div></div>${err ? '<span style="color:var(--x-danger-text)">Modifié, pas enregistré</span>' : '<span>Enregistré</span>'}<span class="f1"></span><span>Échap : annuler la saisie · Maj+Entrée : enregistrer</span>`;
+  return shell({ tab: 'Accueil', ctx: 'Formulaire', sel: 'Fiche client', tools, otabs: otabs(OPEN, 'Fiche client'), body, sb });
+}
+
+// h. Concepteur d'état
+function scrReportDesign() {
+  const B = (y, n) => `<div class="band" style="top:${y}px">${I('down', 12)}${n}</div>`;
+  const c = (x, y, w, v, s = '', st = '') => `<div class="ctl ${s}" style="left:${x}px;top:${y}px;width:${w}px;height:26px;${st}">${v}</div>`;
+  const tools = `${tb('report', 'État')}${tb('page', 'Aperçu')}${tb('key', 'Création', 1)}${SEP}${tb('group', 'Regrouper et trier', 1)}${tb('sum', 'Totaux')}${tb('', 'N° de page')}${tb('', 'Date')}${SEP}${tb('label', 'Étiquette')}${tb('text', 'Zone de texte')}${tb('subform', 'Sous-état')}${tb('image', 'Image')}${tb('line', '')}${tb('rect', '')}${SEP}${tb('', 'Mise en page')}<span class="f1"></span>${tb('wand', 'État rapide')}`;
+  const canvas = `<div class="canvas gridbg" style="left:40px;top:30px;width:794px;height:660px">
+    ${B(0, 'En-tête d\'état')}${c(16, 34, 420, 'Ventes par client', 'lb', 'font-size:20px;font-weight:bold;color:var(--text1);height:32px')}${c(470, 38, 308, '=Format(Date();"d mmmm yyyy")', 'lb', 'justify-content:flex-end')}
+    ${B(80, 'En-tête de page')}${c(16, 112, 200, 'Date', 'lb', 'font-weight:bold')}${c(220, 112, 260, 'Commande', 'lb', 'font-weight:bold')}${c(560, 112, 218, 'Montant', 'lb', 'font-weight:bold;justify-content:flex-end')}
+    ${B(150, 'En-tête de groupe : Client')}${c(16, 184, 460, '=[Société] & " — " & [Nom]', 'sel', 'font-weight:bold')}
+    ${B(222, 'Détail')}${c(16, 254, 200, 'Date')}${c(220, 254, 260, 'Commande')}${c(560, 254, 218, 'Montant', '', 'justify-content:flex-end')}
+    ${B(292, 'Pied de groupe : Client')}${c(220, 324, 260, 'Total du client', 'lb')}${c(560, 324, 218, '=Somme([Montant])', '', 'justify-content:flex-end;font-weight:bold')}
+    ${B(364, 'Pied de page')}${c(420, 396, 358, '="Page " & [Page] & " sur " & [Pages]', 'lb', 'justify-content:flex-end')}
+    ${B(434, 'Pied d\'état')}${c(220, 466, 260, 'Total général', 'lb', 'font-weight:bold')}${c(560, 466, 218, '=Somme([Montant])', '', 'justify-content:flex-end;font-weight:bold')}
+  </div>`;
+  const grp = `<div style="position:absolute;left:0;right:0;bottom:0;height:150px;background:var(--face);border-top:1px solid var(--line-strong);padding:10px 16px;font-size:13px">
+    <div class="b" style="margin-bottom:8px">Regrouper, trier, totaliser</div>
+    <div class="row" style="gap:8px;height:34px"><span class="pill acc">Groupe</span>sur <div class="fld" style="height:28px;width:180px">Client</div>du plus petit au plus grand <span class="mut">·</span> en-tête <span class="chk on">${I('check', 12)}</span> pied <span class="chk on">${I('check', 12)}</span> <span class="mut">·</span> garder le groupe sur une page <div class="fld" style="height:28px;width:200px">En entier<span class="dd">${I('down', 14)}</span></div></div>
+    <div class="row" style="gap:8px;height:34px"><span class="pill">Tri</span>sur <div class="fld" style="height:28px;width:180px">Date</div>du plus ancien au plus récent</div>
+    <div class="row" style="gap:12px;height:34px;color:var(--x-accent-text)">${I('plus', 14)}Ajouter un groupe ${I('plus', 14)}Ajouter un tri</div></div>`;
+  const rows = [['Nom','txtClient'],['Source','=[Société] & " — " & [Nom]'],['Peut grandir','Oui'],['Peut rétrécir','Non'],['Police','DejaVu Sans, 11 pt, gras'],['Couleur','Texte 1 (thème)'],['Masquer les doublons','Non']].map(([l, v]) => `<div class="pr"><span class="l">${l}</span><div class="fld">${v}</div></div>`).join('');
+  const body = `<div class="desk" style="position:absolute;inset:0">${canvas}${grp}</div>`;
+  return shell({ tab: 'Création', ctx: 'Création d\'état', sel: 'Ventes par client', tools, otabs: otabs(OPEN, 'Ventes par client'), body, right: propPanel('Format', 'Zone de texte : txtClient', rows), sb: '<span>Source : Total par commande · A4 portrait · marges 15 mm</span><span class="f1"></span><span>Les états s\'impriment toujours sur papier blanc</span>' });
+}
+
+// i. Aperçu avant impression
+function scrPreview() {
+  const G = [['Atelier Dubois — Dubois',[['03/02/2026','2026-014','840,00 €'],['18/05/2026','2026-052','1 268,60 €'],['09/10/2026','2026-101','310,00 €']],'2 418,60 €'],['Bistro Eva — Mertens',[['21/03/2026','2026-030','704,50 €'],['06/09/2026','2026-088','500,00 €']],'1 204,50 €'],['Café du Pont — Martin',[['12/01/2026','2026-003','1 480,00 €'],['30/06/2026','2026-064','500,00 €']],'1 980,00 €'],['Lefèvre Archi — Lefèvre',[['28/06/2026','2026-061','310,00 €'],['02/10/2026','2026-097','1 480,00 €'],['14/11/2026','2026-118','1 822,40 €']],'3 612,40 €']];
+  let y = 120, h = '';
+  const P = (x, yy, s, st = '') => `<div class="pt" style="left:${x}px;top:${yy}px;${st}">${s}</div>`;
+  h += P(56, 52, 'Ventes par client', 'font-size:22px;font-weight:bold') + P(470, 60, '30 novembre 2026', 'font-size:12px;color:#4C5563;width:212px;text-align:right');
+  h += P(56, 100, 'Date', 'font-size:11px;font-weight:bold') + P(200, 100, 'Commande', 'font-size:11px;font-weight:bold') + P(560, 100, 'Montant', 'font-size:11px;font-weight:bold;width:122px;text-align:right') + `<div style="position:absolute;left:56px;right:56px;top:118px;height:1px;background:#14171C"></div>`;
+  y = 132;
+  for (const [n, L, t] of G) {
+    h += P(56, y, n, 'font-size:13px;font-weight:bold'); y += 24;
+    for (const l of L) { h += P(56, y, l[0], 'font-size:12px') + P(200, y, l[1], 'font-size:12px') + P(560, y, l[2], 'font-size:12px;width:122px;text-align:right'); y += 20; }
+    h += `<div style="position:absolute;left:520px;right:56px;top:${y + 2}px;height:1px;background:#B8BFC9"></div>` + P(200, y + 6, 'Total du client', 'font-size:12px;color:#4C5563') + P(560, y + 6, t, 'font-size:12px;font-weight:bold;width:122px;text-align:right'); y += 40;
+  }
+  h += P(560, 1018, 'Page 1 sur 3', 'font-size:11px;color:#4C5563;width:122px;text-align:right');
+  const tools = `${tb('print', 'Imprimer…', 1)}${tb('pdf', 'Exporter en PDF')}${tb('export', 'Exporter…')}${SEP}${tb('', 'A4')}${tb('', 'Portrait', 1)}${tb('', 'Paysage')}${tb('', 'Marges')}${SEP}${tb('zoomout', '')}${tb('', '75 %')}${tb('zoomin', '')}${tb('page', 'Une page', 1)}${tb('', 'Deux pages')}<span class="f1"></span>${tb('x', 'Fermer l\'aperçu')}`;
+  const body = `<div class="desk" style="position:absolute;inset:0"><div class="paper" style="left:330px;top:24px;width:738px;height:1044px;transform:scale(.75);transform-origin:0 0">${h}</div><div class="paper" style="left:900px;top:24px;width:738px;height:1044px;transform:scale(.75);transform-origin:0 0;opacity:.0"></div></div>`;
+  const sb = `<div class="recnav">Page : <div class="ib">${I('first', 14)}</div><div class="ib">${I('left', 14)}</div><div class="fld">1 sur 3</div><div class="ib">${I('right', 14)}</div><div class="ib">${I('last', 14)}</div></div><span class="f1"></span><span>Imprimante : Brother HL-L2350 (PrinterKit)</span>`;
+  return shell({ tab: 'Accueil', ctx: 'Aperçu avant impression', sel: 'Ventes par client', tools, otabs: otabs(OPEN, 'Ventes par client'), body, sb });
+}
+
+// j. Publier sur le web
+function scrPublish(st) {
+  const who = [['Tout visiteur','sans connexion ; à éviter pour une fiche qui montre des données personnelles',0],['Tout compte Korin de cette machine','la connexion Korin suffit',0],['Des groupes','compta, accueil',1],['Des comptes','',0]];
+  const rows = `<div style="padding:14px">
+    <div class="row" style="gap:10px;margin-bottom:12px"><span class="sw on"></span><span class="b">Exposer ce formulaire</span></div>
+    <div class="mut xs" style="margin-bottom:4px">Adresse</div>
+    <div class="row" style="gap:6px;margin-bottom:6px"><div class="fld f1 sm ell" style="height:30px">https://korin.local/Forms/Fiche%20client</div><div class="ib">${I('copy', 16)}</div><div class="ib">${I('open', 16)}</div></div>
+    <div class="psec" style="padding:14px 0 6px">Qui peut l'ouvrir</div>
+    ${who.map(([t, d, on]) => `<div class="row" style="gap:10px;align-items:flex-start;padding:6px 0"><span class="rad ${on ? 'on' : ''}" style="margin-top:1px"></span><div><div class="sm">${t}</div>${d ? `<div class="xs mut" style="margin-top:2px">${d}</div>` : ''}</div></div>`).join('')}
+    <div class="row" style="gap:6px;padding:4px 0 0 28px"><span class="pill acc">${I('users', 13)}compta ${I('x', 11)}</span><span class="pill acc">${I('users', 13)}accueil ${I('x', 11)}</span><span class="pill">${I('plus', 12)}Ajouter</span></div>
+    <div class="psec" style="padding:16px 0 6px">Ce qu'ils peuvent faire</div>
+    <div class="fld" style="height:30px;font-size:13px">Modifier (sans supprimer)<span class="dd">${I('down', 14)}</span></div>
+    <div class="xs mut" style="margin-top:4px;line-height:16px">Lire · Ajouter seulement · Modifier · Modifier et supprimer</div>
+    <div class="psec" style="padding:16px 0 6px">Avec lui</div>
+    <div class="sm" style="line-height:22px">${I('subform', 14, 'text2')} Commandes du client <span class="mut">(sous-formulaire, lu avec lui)</span><br>${I('report', 14, 'text2')} Bouton « Ventes de ce client » → état <b>exposé</b></div>
+    <div class="note info" style="margin-top:14px">${I('info', 16)}<span>Cocher « Exposer » ne demande rien : c'est écrit dans la base. La base est publiée sur <b>korin.local</b> (site Atelier).</span></div></div>`;
+  const dlg = st === 1 ? `<div class="dim"></div><div class="dlg" style="left:560px;top:180px;width:640px;height:600px"><div class="dh">${I('globe', 18, 'x-accent-text')}&nbsp;Publier la base sur le web</div>
+    <div style="padding:16px 22px;display:flex;flex-direction:column;gap:12px;font-size:13px">
+      <div class="mut" style="line-height:19px">Le serveur web de Korin montrera les formulaires et les états cochés « Exposer », à ceux que vous choisissez. Les visiteurs se connectent avec leur compte Korin.</div>
+      <div><div class="mut xs" style="margin-bottom:4px">Site</div><div class="fld">Atelier — https://korin.local, http://*:80<span class="dd">${I('down', 14)}</span></div></div>
+      <div><div class="mut xs" style="margin-bottom:4px">Préfixe des adresses</div><div class="row" style="gap:8px"><div class="fld" style="width:160px">/</div><span class="mut">une seule base sur ce site ; sinon « /atelier »</span></div></div>
+      <div><div class="mut xs" style="margin-bottom:4px">Le serveur lit la base avec le compte</div><div class="fld ro" style="background:var(--sunken)">anne (vous)</div></div>
+      <div class="card" style="padding:10px 12px;line-height:21px"><div class="b sm" style="margin-bottom:2px">Les adresses</div><span class="mono xs">https://korin.local/Forms/</span> <span class="mut xs">la liste</span><br><span class="mono xs">https://korin.local/Forms/Fiche%20client</span><br><span class="mono xs">https://korin.local/Reports/Ventes%20par%20client</span> <span class="mut xs">(et .pdf)</span></div>
+      <div class="note warn">${I('lock', 16)}<span>La connexion se fait en <b>https</b> seulement. Le site a un certificat auto-signé : les navigateurs le signaleront une fois.</span></div>
+    </div><div class="df"><span class="mut sm" style="margin-right:auto">${I('lock', 14)} demande votre mot de passe</span><div class="btn">Annuler</div><div class="btn pri">Publier</div></div></div>` : '';
+  const tools = `${tb('form', 'Formulaire')}${tb('key', 'Création', 1)}${SEP}${tb('globe', 'Publier la base…', st === 1)}${tb('open', 'Ouvrir dans Jet')}${tb('', 'Objets exposés')}<span class="f1"></span>${tb('wand', 'Formulaire rapide')}`;
+  const body = `<div class="desk" style="position:absolute;inset:0">${formCanvas('')}</div>`;
+  return shell({ tab: 'Création', ctx: 'Création de formulaire', sel: 'Fiche client', tools, otabs: otabs(OPEN, 'Fiche client'), body, right: propPanel('Web', 'Formulaire : Fiche client', rows), sb: '<span>Exposé · groupes compta, accueil · modification</span><span class="f1"></span><span>Journal du serveur : Réglages › Serveur web</span>', over: dlg });
+}
+
+// k. Le web, dans Jet
+function scrWeb(st) {
+  const url = ['https://korin.local/_korin/login?next=/Forms/Fiche%20client','https://korin.local/Forms/Fiche%20client?id=21','https://korin.local/Reports/Ventes%20par%20client','http://192.168.1.40/_korin/login'][st];
+  const title = ['Connexion · korin.local','Fiche client · Atelier Lumen','Ventes par client · Atelier Lumen','Connexion · korin.local'][st];
+  const head = (right = '') => `<div class="wh"><div class="logo">A</div><div class="b" style="font-size:16px">Atelier Lumen</div><span class="mut sm">Formulaires · États</span><span class="f1"></span>${right}</div>`;
+  const who = `<span class="row sm" style="gap:6px">${I('user', 16, 'text2')}anne</span><div class="btn sm">Se déconnecter</div>`;
+  let page = '';
+  if (st === 0 || st === 3) {
+    page = `<div style="display:flex;justify-content:center;padding-top:110px"><div class="card" style="width:420px;padding:32px;box-shadow:var(--x-sh3)">
+      <div class="row" style="gap:10px;margin-bottom:6px"><div class="logo" style="width:32px;height:32px;border-radius:8px;background:var(--accent);color:var(--accent-ink);display:flex;align-items:center;justify-content:center">${I('lock', 18)}</div><div style="font-size:20px;font-weight:bold">Connexion</div></div>
+      <div class="mut sm" style="margin-bottom:22px;line-height:19px">« Fiche client » demande un compte de <b>korin.local</b>.</div>
+      ${st === 3 ? `<div class="note warn" style="line-height:19px">${I('lock', 16)}<span>Cette page n'est pas chiffrée : le mot de passe ne peut pas être envoyé.<br><b style="text-decoration:underline">Continuer en https</b></span></div>` : `
+      <label class="wl">Nom du compte</label><div class="wf" style="margin-bottom:14px;border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-light)">anne</div>
+      <label class="wl">Mot de passe</label><div class="wf" style="margin-bottom:22px">••••••••••</div>
+      <div class="btn pri" style="width:100%;height:40px;justify-content:center;font-size:15px">Se connecter</div>
+      <div class="mut xs" style="margin-top:16px;line-height:17px">Votre compte Korin, celui de l'écran de connexion. Le serveur ne garde pas votre mot de passe.</div>`}
+    </div></div>`;
+  } else if (st === 1) {
+    const F = (l, v, ro) => `<div style="margin-bottom:14px"><label class="wl">${l}</label><div class="wf ${ro ? 'ro' : ''}">${v}</div></div>`;
+    const C = [['2026-118','14/11/2026','Livrée','612,40 €'],['2026-097','02/10/2026','Payée','1 480,00 €'],['2026-061','28/06/2026','Payée','310,00 €']];
+    page = head(who) + `<div style="max-width:980px;margin:28px auto 0;padding:0 24px">
+      <div class="row" style="gap:12px;margin-bottom:18px"><div style="font-size:24px;font-weight:bold">Fiche client</div><span class="pill">N° 21</span><span class="f1"></span>
+      <div class="row" style="gap:4px"><div class="btn sm">${I('first', 14)}</div><div class="btn sm">${I('left', 14)}</div><span class="sm mut" style="padding:0 8px">21 sur 248</span><div class="btn sm">${I('right', 14)}</div><div class="btn sm">${I('last', 14)}</div><div class="btn sm">${I('plus', 14)}Nouveau</div></div></div>
+      <div class="card" style="padding:24px 26px"><div style="display:grid;grid-template-columns:1fr 1fr;column-gap:28px">
+      ${F('N°', '21', 1)}${F('Ville', 'Liège')}${F('Nom', 'Lefèvre')}${F('Téléphone', '04 237 85 12')}${F('Prénom', 'Nina')}${F('Courriel', 'nina@lefevrearchi.be')}${F('Société', 'Lefèvre Archi')}<div style="margin-bottom:14px"><label class="wl">Actif</label><div class="row" style="height:38px;gap:8px"><span class="chk on">${I('check', 13)}</span>Oui</div></div></div>
+      <div class="b" style="margin:8px 0 8px">Commandes</div><table class="grid" style="border:1px solid var(--line);border-radius:8px"><tr><th>Commande</th><th>Date</th><th>Statut</th><th style="text-align:right">Total</th></tr>${C.map(r => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td class="num">${r[3]}</td></tr>`).join('')}</table>
+      <div class="row" style="gap:8px;margin-top:20px"><div class="btn pri" style="height:38px">${I('save', 16)}Enregistrer</div><div class="btn" style="height:38px">Annuler les changements</div><span class="f1"></span><div class="btn" style="height:38px">${I('report', 16)}Ventes de ce client</div></div></div></div>`;
+  } else {
+    const R = [['Atelier Dubois — Dubois','2 418,60 €'],['Bistro Eva — Mertens','1 204,50 €'],['Café du Pont — Martin','1 980,00 €'],['Lefèvre Archi — Lefèvre','3 612,40 €'],['Librairie Hubert — Hubert','688,90 €']];
+    page = head(who) + `<div style="max-width:980px;margin:28px auto 0;padding:0 24px"><div class="row" style="gap:10px;margin-bottom:6px"><div style="font-size:24px;font-weight:bold">Ventes par client</div><span class="f1"></span><div class="btn">${I('pdf', 16)}PDF</div><div class="btn">${I('print', 16)}Imprimer</div></div>
+      <div class="mut sm" style="margin-bottom:16px">Du 01/01/2026 au 30/11/2026 · <span style="color:var(--x-accent-text);text-decoration:underline">changer</span></div>
+      <div class="card" style="padding:8px 0">${R.map(([n, t], i) => `<div class="row" style="height:46px;padding:0 22px;${i ? 'border-top:1px solid var(--line)' : ''}"><span class="b f1">${n}</span><span class="mut sm" style="width:160px">${2 + (i % 2)} commandes</span><span class="b" style="width:140px;text-align:right">${t}</span></div>`).join('')}
+      <div class="row" style="height:50px;padding:0 22px;border-top:2px solid var(--line-strong)"><span class="b f1">Total général</span><span class="b" style="width:140px;text-align:right">9 904,40 €</span></div></div>
+      <div class="mut xs" style="margin-top:10px">Page web de l'état ; le PDF a la mise en page exacte de l'aperçu de Records.</div></div>`;
+  }
+  return `${menubar().replace('<span class="k">Records</span>', '<span class="k">Jet</span>')}<div class="win"><div class="jet"><div class="jt"><div class="jtab">${I(st === 2 ? 'report' : 'form', 15, 'text2')}<span class="ell f1">${title}</span>${I('x', 13)}</div><div class="ib" style="height:30px">${I('plus', 16)}</div></div>
+    <div class="ja"><div class="ib">${I('left', 18)}</div><div class="ib">${I('right', 18)}</div><div class="ib">${I('reload', 18)}</div><div class="url">${st === 3 ? `<span style="color:var(--x-warning-text)">${I('unlock', 16)}</span>` : `<span style="color:var(--x-success-text)">${I('lock', 16)}</span>`}<span class="ell">${url}</span></div><div class="ib">${I('star', 18)}</div><div class="ib">${I('menu', 18)}</div></div>
+    <div class="web">${page}</div></div></div>${capzone()}`;
+}
+
+// l. Pi, mode poche
+function scrPi() {
+  const F = (l, v) => `<div style="margin-bottom:8px"><div class="mut" style="font-size:13px;margin-bottom:3px">${l}</div><div class="fld" style="height:36px">${v}</div></div>`;
+  return `${menubar('', true)}<div class="win"><div class="row" style="height:44px;gap:6px;padding:0 120px 0 6px;background:var(--title-active);border-bottom:1px solid var(--line)"><div class="ib" style="width:36px;height:36px">${I('menu', 20)}</div><div class="ib" style="width:36px;height:36px">${I('undo', 20)}</div><div class="b ell" style="font-size:15px">Fiche client</div><span class="f1"></span><div class="ib" style="width:36px;height:36px">${I('search', 20)}</div></div>
+    <div class="f1" style="padding:12px 16px;background:var(--surface);overflow:hidden">
+      <div class="row" style="gap:8px;margin-bottom:10px"><div style="font-size:18px;font-weight:bold">Lefèvre Nina</div><span class="pill">N° 21</span></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;column-gap:14px">${F('Nom', 'Lefèvre')}${F('Prénom', 'Nina')}${F('Société', 'Lefèvre Archi')}${F('Ville', 'Liège<span class="dd">' + I('down', 16) + '</span>')}${F('Téléphone', '04 237 85 12')}${F('Courriel', 'nina@lefevrearchi.be')}</div>
+      <div class="row" style="height:40px;gap:8px;margin-top:4px;border-top:1px solid var(--line)"><span class="b">Commandes</span><span class="mut sm">4 · 3 612,40 €</span><span class="f1"></span><span style="color:var(--x-accent-text)" class="row sm">Ouvrir ${I('right', 16)}</span></div>
+      ${[['2026-118','14/11/2026','Livrée','612,40 €'],['2026-097','02/10/2026','Payée','1 480,00 €'],['2026-061','28/06/2026','Payée','310,00 €']].map(r => `<div class="row" style="height:36px;gap:10px;border-top:1px solid var(--line);font-size:14px"><span style="width:90px">${r[0]}</span><span class="mut" style="width:100px">${r[1]}</span><span class="pill ${r[2] === 'Payée' ? 'ok' : 'acc'}">${r[2]}</span><span class="f1"></span><span>${r[3]}</span></div>`).join('')}</div>
+    <div class="row" style="height:52px;gap:6px;padding:0 10px;border-top:1px solid var(--line);background:var(--face)">${['first','left'].map(i => `<div class="btn" style="width:44px;height:36px;justify-content:center;padding:0">${I(i, 18)}</div>`).join('')}<span class="f1" style="text-align:center" class="sm">21 sur 248</span>${['right','last'].map(i => `<div class="btn" style="width:44px;height:36px;justify-content:center;padding:0">${I(i, 18)}</div>`).join('')}<div class="btn pri" style="height:36px">${I('plus', 16)}Nouveau</div></div>
+  </div>${capzone(36).replace('top:36px', 'top:36px')}`;
+}
+
+// m. Import CSV
+function scrImport() {
+  const cols = [['Nom','Texte court'],['Prénom','Texte court'],['Ville','Texte court'],['Code postal','Nombre entier'],['Inscrit le','Date'],['Cotisation','Monétaire'],['Actif','Oui/Non']];
+  const data = [['Hendrickx','Lotte','Liège','4000','03/01/2025','35,00','oui'],['Moreau','Jules','Namur','5000','17/02/2025','35,00','oui'],['Petit','Camille','Liège','4020','22/02/2025','20,00','non'],['Bertrand','Louis','Huy','4500','05/03/2025','35,00','oui'],['Dupont','Léa','Liège','4030','11/04/2025','35,00','oui'],['Thomas','Inès','Verviers','4800','02/05/2025','20,00','oui']];
+  const dlg = `<div class="dim"></div><div class="dlg" style="left:330px;top:120px;width:1260px;height:800px"><div class="dh">Importer un fichier CSV<span class="f1"></span><span class="mut sm" style="font-weight:normal">membres-2025.csv · 312 lignes</span></div>
+    <div class="row" style="height:44px;gap:6px;padding:0 20px;border-bottom:1px solid var(--line);font-size:13px">${['1  Fichier','2  Colonnes','3  Destination'].map((s, i) => `<span class="pill ${i === 1 ? 'acc' : i === 0 ? 'ok' : ''}" style="height:26px;padding:0 12px">${i === 0 ? I('check', 13) : ''}${s}</span>`).join(`<span class="mut3">›</span>`)}</div>
+    <div style="padding:14px 20px;display:flex;flex-direction:column;gap:12px;font-size:13px;min-height:0" class="f1">
+      <div class="row" style="gap:18px"><span>Séparateur</span><div class="fld" style="height:28px;width:150px">Point-virgule<span class="dd">${I('down', 14)}</span></div><span>Codage</span><div class="fld" style="height:28px;width:150px">UTF-8<span class="dd">${I('down', 14)}</span></div><span class="row" style="gap:6px"><span class="chk on">${I('check', 12)}</span>Première ligne : noms des colonnes</span><span>Dates</span><div class="fld" style="height:28px;width:150px">JJ/MM/AAAA<span class="dd">${I('down', 14)}</span></div><span>Décimales</span><div class="fld" style="height:28px;width:90px">virgule</div></div>
+      <div class="card" style="overflow:hidden"><table class="grid"><tr>${cols.map(([n, t]) => `<th style="padding:6px 8px;height:62px;vertical-align:top"><div>${n}</div><div class="fld" style="height:26px;font-size:12px;font-weight:normal;margin-top:4px">${t}<span class="dd">${I('down', 12)}</span></div></th>`).join('')}</tr>${data.map(r => `<tr>${r.map((v, j) => `<td class="${j === 3 || j === 5 ? 'num' : ''}">${v}</td>`).join('')}</tr>`).join('')}</table></div>
+      <div class="note warn">${I('warn', 16)}<span><b>Code postal</b> : 3 lignes ne sont pas des nombres (« B-4000 »). Elles seront importées dans la table <b>Erreurs d'importation</b>, avec la raison. <span style="text-decoration:underline">Passer la colonne en Texte court</span></span></div>
+      <div class="note info">${I('info', 16)}<span>Types devinés sur les 312 lignes. Oui/Non reconnaît oui, non, vrai, faux, 1, 0, x.</span></div></div>
+    <div class="df"><div class="btn" style="margin-right:auto">Précédent</div><div class="btn">Annuler</div><div class="btn pri">Suivant : destination</div></div></div>`;
+  const tools = `${tb('import', 'CSV', 1)}${tb('import', 'Excel')}${tb('import', 'Autre base SQLite')}${tb('import', 'Cardfile')}${SEP}${tb('export', 'Exporter en CSV')}${tb('export', 'Exporter en Excel')}${tb('pdf', 'PDF')}${SEP}${tb('link', 'Lier une table…')}`;
+  return shell({ tab: 'Données externes', sel: 'Clients', tools, otabs: otabs(OPEN, 'Clients'), body: `<div style="position:absolute;inset:0;background:var(--surface)"></div>`, sb: '<span></span>', over: dlg });
+}
+
+// ---------- les écrans ----------
+const SCREENS = [
+  { id: 'a', n: 'a. Accueil', f: scrHome, s: ['Modèles et récents'] },
+  { id: 'b', n: 'b. Feuille de données', f: scrSheet, s: ['La table Clients, triée par nom', 'Filtrée : Ville = Liège', 'Le menu de la colonne Ville'] },
+  { id: 'c', n: 'c. Concepteur de table', f: scrTableDesign, s: ['Commandes : un champ monétaire'] },
+  { id: 'd', n: 'd. Relations', f: scrRelations, s: ['Les relations, et le dialogue d\'une relation'] },
+  { id: 'e', n: 'e. Requête', f: scrQuery, s: ['Création : tables, jointures, grille', 'Le SQL', 'Les paramètres, puis les résultats'] },
+  { id: 'f', n: 'f. Concepteur de formulaire', f: scrFormDesign, s: ['Fiche client, un contrôle choisi'] },
+  { id: 'g', n: 'g. Formulaire', f: scrForm, s: ['Fiche client et ses commandes', 'Une valeur refusée'] },
+  { id: 'h', n: 'h. Concepteur d\'état', f: scrReportDesign, s: ['Ventes par client : bandes et groupes'] },
+  { id: 'i', n: 'i. Aperçu avant impression', f: scrPreview, s: ['Page 1 sur 3'] },
+  { id: 'j', n: 'j. Publier sur le web', f: scrPublish, s: ['Le panneau Web d\'un formulaire', 'Publier la base (une fois)'] },
+  { id: 'k', n: 'k. Sur le web, dans Jet', f: scrWeb, s: ['La connexion Korin', 'Le formulaire', 'L\'état', 'En http : pas de mot de passe'] },
+  { id: 'l', n: 'l. Pi, mode poche (800 × 600)', f: scrPi, s: ['Un formulaire'], w: 800, h: 600 },
+  { id: 'm', n: 'm. Importer un CSV', f: scrImport, s: ['Les colonnes et leurs types'] },
+];
+const CAPS = {
+  a: 'L\'accueil : une base vide, huit modèles, les récents. Une base publiée porte une pastille.',
+  b: 'La feuille de données : une grille modifiable, comme un tableur, mais chaque colonne a un type. La ligne * ajoute un enregistrement. La barre du bas navigue et dit le filtre.',
+  c: 'Le concepteur de table : nom, type, description ; en bas, les propriétés du champ choisi. Un changement qui reconstruit la table est annoncé.',
+  d: 'Les relations : on tire un champ sur un autre. 1 et ∞ disent le sens ; l\'intégrité référentielle est cochée par défaut.',
+  e: 'Une requête : trois vues du même objet (Création, SQL, Résultats). Critères à la manière d\'Access, paramètres entre crochets.',
+  f: 'Le concepteur de formulaire : les champs à gauche, le formulaire au centre (sections), les propriétés à droite, en quatre onglets : Format, Données, Actions, Web.',
+  g: 'Le formulaire en service, avec un sous-formulaire. Une valeur refusée par la base est dite au-dessus, avec le message du champ.',
+  h: 'Le concepteur d\'état : des bandes (en-têtes, groupes, détail, pieds) ; en bas, regrouper, trier, totaliser.',
+  i: 'L\'aperçu avant impression : la page telle qu\'elle sortira de l\'imprimante et du PDF, toujours sur papier blanc.',
+  j: 'Exposer un formulaire : un interrupteur, qui peut l\'ouvrir, ce qu\'il peut faire. Publier la base sur un site se fait une fois, avec le mot de passe (élévation).',
+  k: 'Ce que voit un visiteur, ici dans Jet : la connexion avec son compte Korin, le formulaire, l\'état (et son PDF). En http, la page de connexion refuse le mot de passe.',
+  l: 'Sur le Pi, en mode poche : un formulaire en plein écran, contrôles de 36 px, navigation en bas.',
+  m: 'L\'import d\'un CSV : séparateur, codage, dates, types devinés colonne par colonne ; les lignes qui ne passent pas vont dans une table d\'erreurs.',
+};
+let cur = 0, st = 0, fit = true;
+const sel = document.getElementById('sel'), holder = document.getElementById('holder');
+SCREENS.forEach((s, i) => { const o = document.createElement('option'); o.value = i; o.textContent = s.n; sel.appendChild(o); });
+function render() {
+  const S = SCREENS[cur], w = S.w || 1920, h = S.h || 1080;
+  holder.innerHTML = `<div class="stage" id="stage" style="width:${w}px;height:${h}px">${S.f(st)}</div>`;
+  document.getElementById('state').textContent = `État ${st + 1} / ${S.s.length} : ${S.s[st]}`;
+  document.getElementById('cap').textContent = CAPS[S.id] || '';
+  scale();
+}
+function scale() {
+  const S = SCREENS[cur], w = S.w || 1920, h = S.h || 1080, g = document.getElementById('stage');
+  const avail = document.getElementById('wrap').clientWidth - 32;
+  const k = fit ? Math.min(1, avail / w) : 1;
+  g.style.transform = `scale(${k})`; holder.style.width = (w * k) + 'px'; holder.style.height = (h * k) + 'px';
+}
+sel.onchange = () => { cur = +sel.value; st = 0; render(); };
+document.getElementById('state').onclick = () => { st = (st + 1) % SCREENS[cur].s.length; render(); };
+document.getElementById('fit').onclick = e => { fit = !fit; e.target.textContent = fit ? 'Taille réelle' : 'Taille ajustée'; scale(); };
+document.getElementById('capbtn').onclick = e => { document.body.classList.toggle('showcap'); e.target.classList.toggle('on'); };
+const mq = matchMedia('(prefers-color-scheme: dark)');
+let tmode = 'givre';
+function applyTheme() { const dark = tmode === 'noir' || (tmode === 'auto' && mq.matches); document.body.className = (dark ? 'th-noir' : 'th-givre') + (document.body.classList.contains('showcap') ? ' showcap' : ''); }
+document.querySelectorAll('#theme button').forEach(b => b.onclick = () => { tmode = b.dataset.t; document.querySelectorAll('#theme button').forEach(x => x.classList.toggle('on', x === b)); applyTheme(); });
+mq.addEventListener && mq.addEventListener('change', applyTheme);
+addEventListener('resize', scale);
+addEventListener('keydown', e => { if (e.key === 'ArrowRight') { cur = (cur + 1) % SCREENS.length; st = 0; sel.value = cur; render(); } if (e.key === 'ArrowLeft') { cur = (cur + SCREENS.length - 1) % SCREENS.length; st = 0; sel.value = cur; render(); } if (e.key === ' ') { e.preventDefault(); document.getElementById('state').click(); } });
+render();
+</script>
+</body>
+</html>

@@ -228,7 +228,7 @@ juste), puis lit les jetons. Effort réel : c'est la partie la plus délicate du
 
 ### 5.3 Les résultats
 
-Une grille virtuelle (`ui_list_virtual` étendu, §11 de l'étude de design) qui lit par pages : `LIMIT 200 OFFSET` est
+Une grille virtuelle (`ui_grid`, manque 1 du §10 de l'étude de design) qui lit par pages : `LIMIT 200 OFFSET` est
 trop lent sur une grande table ; on parcourt par **clé** (`WHERE rowid > :dernier ORDER BY rowid LIMIT 200`) quand la
 source est une table, et on garde l'instruction ouverte pour une requête. Le nombre total (`count(*)`) se calcule à
 part, sans bloquer l'affichage. **Modifiable** si chaque colonne vient d'une seule table qui a une clé
@@ -485,7 +485,7 @@ faites depuis le web).
 
 ## 10. Exposer, et qui peut voir
 
-Dans l'app, chaque formulaire et chaque état a un panneau **« Publier sur le web »** (écran **k** de l'étude de
+Dans l'app, chaque formulaire et chaque état a un panneau **« Publier sur le web »** (écran **j** de l'étude de
 design) qui écrit `korin_web` :
 
 | Réglage | Valeurs |
