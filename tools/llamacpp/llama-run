@@ -10,7 +10,9 @@
 #                  (--cpu-moe), le reste sur le GPU
 #   --start        demarre la NVIDIA (sudo nvgpu start) si son service ne tourne pas
 #   --cpu          le processeur seul, sans GPU
-#   --port N       le port du serveur (8080) ; --ctx N : le contexte (16384) ; --threads N : les threads (8)
+#   --port N       le port du serveur (8080) ; --threads N : les threads (8)
+#   --ctx N        le contexte (defaut : celui du modele, que llama.cpp reduit si la memoire manque ; Vibe envoie
+#                  plus de 16 000 mots des le premier message)
 #   le reste       passe tel quel a llama-server ou llama-cli (apres « -- », ou toute option inconnue)
 #
 # Exemples :
@@ -20,11 +22,11 @@
 set -u
 
 usage () {
-	sed -n '2,22p' "$0" | sed 's/^#//; s/^ //'	# (le sed de Korin n'a pas de \{n,m\})
+	sed -n '2,24p' "$0" | sed 's/^#//; s/^ //'	# (le sed de Korin n'a pas de \{n,m\})
 	exit "${1:-0}"
 }
 
-MODEL= CHAT=0 MOE=0 START=0 CPU=0 PORT=8080 CTX=16384 THREADS=8
+MODEL= CHAT=0 MOE=0 START=0 CPU=0 PORT=8080 CTX= THREADS=8
 EXTRA=()
 while [ $# -gt 0 ]; do
 	case "$1" in
@@ -61,7 +63,9 @@ if [ "$CPU" = 0 ]; then
 	[ "$GPU" = 1 ] || echo "llama-run : la NVIDIA n'est pas demarree (sudo nvgpu start, ou llama-run --start) : le processeur seul" >&2
 fi
 
-ARGS=(-m "$MODEL" -c "$CTX" -t "$THREADS")
+ARGS=(-m "$MODEL" -t "$THREADS")
+# (sans -c : le contexte du modele ; --fit de llama.cpp le reduit pour tenir dans la memoire du GPU)
+[ -n "$CTX" ] && ARGS+=(-c "$CTX")
 if [ "$GPU" = 1 ]; then
 	# la NVIDIA seule (l'Intel n'aiderait pas, et llama.cpp partagerait le modele entre les deux)
 	export KORIN_VK_GPU=nvidia

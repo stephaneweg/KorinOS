@@ -63,7 +63,7 @@ llama-run ~/modeles/modele.gguf -- --n-cpu-moe 20 --temp 0.2   # après « -- »
 Sur la NVIDIA : `KORIN_VK_GPU=nvidia` (l'Intel n'est pas chargée : llama.cpp partagerait sinon le modèle entre les
 deux GPU), `-ngl 99` ; `--moe` ajoute `--cpu-moe --no-host` (les experts en RAM ordinaire : la mémoire « épinglée »
 de Vulkan est faite de tampons partagés, limités dans le noyau, `BUF_MAX`). Options : `--port` (8080), `--ctx`
-(16384), `--threads` (8), `--start`, `--chat`, `--cpu`.
+(défaut : le contexte du modèle, réduit par llama.cpp si la mémoire manque ; Vibe envoie plus de 16 000 mots dès le premier message), `--threads` (8), `--start`, `--chat`, `--cpu`.
 
 **Un modèle plus gros que les 4 Go (gpt-oss-20b, ~12 Go en MXFP4)** : MoE à 32 experts par couche, 4 actifs par
 mot (~3,6 G paramètres actifs). `--moe` (`--cpu-moe`) laisse les tenseurs d'experts en RAM (le gros du fichier) et met
