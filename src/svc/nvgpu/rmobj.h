@@ -172,9 +172,10 @@ static int rm_alloc(struct rmobj *o, u32 hclient, u32 hparent, u32 handle, u32 c
 	rpc->paramsSize = psize;
 	if (psize)
 		memcpy(rpc->params, params, psize);
-	slog("   RM_ALLOC %s : client %08x, parent %08x, objet %08x, classe %#06x, %u octets de paramètres\n", name,
-	     hclient, hparent, handle, cls, psize);
-	if (psize)
+	if (!rpc_quiet)
+		slog("   RM_ALLOC %s : client %08x, parent %08x, objet %08x, classe %#06x, %u octets de paramètres\n", name,
+		     hclient, hparent, handle, cls, psize);
+	if (psize && (!rpc_quiet || verbose))
 		rm_dump("params", params, psize, verbose ? 4096 : 128);
 	struct nvfw_gsp_rpc *reply = 0;
 	if (rpc_push(rpc, REPLY_RECV, sizeof(*rpc), &reply, 5000) < 0) {
@@ -198,7 +199,8 @@ static int rm_alloc(struct rmobj *o, u32 hclient, u32 hparent, u32 handle, u32 c
 		     r->hClass);
 	if (psize && back >= psize)
 		memcpy(params, r->params, psize);
-	slog("   RM_ALLOC %s : fait (statut 0, %u octets de paramètres en retour)\n", name, back);
+	if (!rpc_quiet)
+		slog("   RM_ALLOC %s : fait (statut 0, %u octets de paramètres en retour)\n", name, back);
 	o->live = 1;
 	rc = 0;
 out:
@@ -219,7 +221,8 @@ static int rm_free(struct rmobj *o)
 	rpc->params.hRoot = o->hclient;
 	rpc->params.hObjectParent = 0;
 	rpc->params.hObjectOld = o->handle;
-	slog("   FREE %s : client %08x, objet %08x\n", o->name, o->hclient, o->handle);
+	if (!rpc_quiet)
+		slog("   FREE %s : client %08x, objet %08x\n", o->name, o->hclient, o->handle);
 	struct nvfw_gsp_rpc *reply = 0;
 	if (rpc_push(rpc, REPLY_RECV, sizeof(*rpc), &reply, 5000) < 0) {
 		slog("   FREE %s : pas de réponse utilisable de GSP-RM\n", o->name);
@@ -252,9 +255,10 @@ static int rm_ctrl(u32 hclient, u32 hobject, u32 cmd, void *params, u32 psize, c
 	rpc->paramsSize = psize;
 	if (psize)
 		memcpy(rpc->params, params, psize);
-	slog("   RM_CONTROL %s (%#010x) : client %08x, objet %08x, %u octets de paramètres\n", name, cmd, hclient,
-	     hobject, psize);
-	if (psize)
+	if (!rpc_quiet)
+		slog("   RM_CONTROL %s (%#010x) : client %08x, objet %08x, %u octets de paramètres\n", name, cmd, hclient,
+		     hobject, psize);
+	if (psize && (!rpc_quiet || verbose))
 		rm_dump("params", params, psize, verbose ? 4096 : 64);
 	struct nvfw_gsp_rpc *reply = 0;
 	if (rpc_push(rpc, REPLY_RECV, sizeof(*rpc), &reply, 5000) < 0) {
@@ -278,7 +282,8 @@ static int rm_ctrl(u32 hclient, u32 hobject, u32 cmd, void *params, u32 psize, c
 			slog("   RM_CONTROL %s : %u octets en retour pour %u (le reste laissé tel quel)\n", name, back, psize);
 		memcpy(params, r->params, umin(back, psize));
 	}
-	slog("   RM_CONTROL %s : fait (statut 0, %u octets en retour)\n", name, back);
+	if (!rpc_quiet)
+		slog("   RM_CONTROL %s : fait (statut 0, %u octets en retour)\n", name, back);
 	rc = 0;
 out:
 	free(reply);

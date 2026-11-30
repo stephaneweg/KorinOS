@@ -1,0 +1,172 @@
+#define BIT(n) (1u << (n))
+#include <stddef.h>
+#include "/tmp/claude-0/-home-user-KorinOS/125fdb0a-0575-5fb8-ace6-cbb84d0128bf/scratchpad/linux/drivers/gpu/drm/nouveau/nvkm/subdev/gsp/rm/r535/nvrm/gsp.h"
+#include "/tmp/claude-0/-home-user-KorinOS/125fdb0a-0575-5fb8-ace6-cbb84d0128bf/scratchpad/linux/drivers/gpu/drm/nouveau/nvkm/subdev/gsp/rm/r535/nvrm/rpcfn.h"
+#include "/tmp/claude-0/-home-user-KorinOS/125fdb0a-0575-5fb8-ace6-cbb84d0128bf/scratchpad/linux/drivers/gpu/drm/nouveau/nvkm/subdev/gsp/rm/r535/nvrm/msgfn.h"
+#include "/tmp/claude-0/-home-user-KorinOS/125fdb0a-0575-5fb8-ace6-cbb84d0128bf/scratchpad/linux/drivers/gpu/drm/nouveau/nvkm/subdev/gsp/rm/r535/nvrm/alloc.h"
+#include "/tmp/claude-0/-home-user-KorinOS/125fdb0a-0575-5fb8-ace6-cbb84d0128bf/scratchpad/linux/drivers/gpu/drm/nouveau/nvkm/subdev/gsp/rm/r535/nvrm/ctrl.h"
+#include "/tmp/claude-0/-home-user-KorinOS/125fdb0a-0575-5fb8-ace6-cbb84d0128bf/scratchpad/linux/drivers/gpu/drm/nouveau/nvkm/subdev/gsp/rm/r535/nvrm/client.h"
+#include "/tmp/claude-0/-home-user-KorinOS/125fdb0a-0575-5fb8-ace6-cbb84d0128bf/scratchpad/linux/drivers/gpu/drm/nouveau/nvkm/subdev/gsp/rm/r535/nvrm/device.h"
+#include "/tmp/claude-0/-home-user-KorinOS/125fdb0a-0575-5fb8-ace6-cbb84d0128bf/scratchpad/linux/drivers/gpu/drm/nouveau/nvkm/subdev/gsp/rm/r535/nvrm/ce.h"
+#include "/tmp/claude-0/-home-user-KorinOS/125fdb0a-0575-5fb8-ace6-cbb84d0128bf/scratchpad/linux/drivers/gpu/drm/nouveau/nvkm/subdev/gsp/rm/r535/nvrm/vmm.h"
+#include "/tmp/claude-0/-home-user-KorinOS/125fdb0a-0575-5fb8-ace6-cbb84d0128bf/scratchpad/linux/drivers/gpu/drm/nouveau/nvkm/subdev/gsp/rm/r535/nvrm/fifo.h"
+#include "/tmp/claude-0/-home-user-KorinOS/125fdb0a-0575-5fb8-ace6-cbb84d0128bf/scratchpad/linux/drivers/gpu/drm/nouveau/nvkm/subdev/gsp/rm/r535/nvrm/event.h"
+#include "/tmp/claude-0/-home-user-KorinOS/125fdb0a-0575-5fb8-ace6-cbb84d0128bf/scratchpad/linux/drivers/gpu/drm/nouveau/nvkm/subdev/gsp/rm/r535/nvrm/engine.h"
+typedef struct { NvU32 workSubmitToken; } NVC36F_CTRL_CMD_GPFIFO_GET_WORK_SUBMIT_TOKEN_PARAMS; /* ctrlc36f.h 535.113.01, recopié */
+#define NVRM_ASSERT(c) _Static_assert(c, #c)
+NVRM_ASSERT(sizeof(GspFwWprMeta) == 256);
+NVRM_ASSERT(offsetof(GspFwWprMeta, sysmemAddrOfSignature) == 72);
+NVRM_ASSERT(offsetof(GspFwWprMeta, gspFwRsvdStart) == 88);
+NVRM_ASSERT(offsetof(GspFwWprMeta, gspFwWprEnd) == 168);
+NVRM_ASSERT(offsetof(GspFwWprMeta, bootCount) == 200);
+NVRM_ASSERT(offsetof(GspFwWprMeta, partitionRpcAddr) == 208);
+NVRM_ASSERT(offsetof(GspFwWprMeta, lsUcodeVersion) == 236);
+NVRM_ASSERT(offsetof(GspFwWprMeta, gspFwHeapVfPartitionCount) == 240);
+NVRM_ASSERT(offsetof(GspFwWprMeta, verified) == 248);
+NVRM_ASSERT(sizeof(msgqTxHeader) == 32);
+NVRM_ASSERT(sizeof(msgqRxHeader) == 4);
+NVRM_ASSERT(sizeof(MESSAGE_QUEUE_INIT_ARGUMENTS) == 48);
+NVRM_ASSERT(offsetof(MESSAGE_QUEUE_INIT_ARGUMENTS, cmdQueueOffset) == 16);
+NVRM_ASSERT(sizeof(GSP_SR_INIT_ARGUMENTS) == 12);
+NVRM_ASSERT(sizeof(GSP_ARGUMENTS_CACHED) == 80);
+NVRM_ASSERT(offsetof(GSP_ARGUMENTS_CACHED, srInitArguments) == 48);
+NVRM_ASSERT(offsetof(GSP_ARGUMENTS_CACHED, gpuInstance) == 60);
+NVRM_ASSERT(offsetof(GSP_ARGUMENTS_CACHED, profilerArgs) == 64);
+NVRM_ASSERT(sizeof(LibosMemoryRegionInitArgument) == 32);
+NVRM_ASSERT(offsetof(LibosMemoryRegionInitArgument, kind) == 24);
+NVRM_ASSERT(sizeof(RM_RISCV_UCODE_DESC) == 84);
+NVRM_ASSERT(offsetof(RM_RISCV_UCODE_DESC, appVersion) == 28);
+NVRM_ASSERT(offsetof(RM_RISCV_UCODE_DESC, manifestOffset) == 32);
+NVRM_ASSERT(offsetof(RM_RISCV_UCODE_DESC, monitorDataOffset) == 40);
+NVRM_ASSERT(offsetof(RM_RISCV_UCODE_DESC, monitorCodeOffset) == 48);
+NVRM_ASSERT(sizeof(BUSINFO) == 10);
+NVRM_ASSERT(sizeof(ACPI_METHOD_DATA) == 484);
+NVRM_ASSERT(sizeof(GSP_VF_INFO) == 40);
+NVRM_ASSERT(sizeof(GspSystemInfo) == 664);
+NVRM_ASSERT(offsetof(GspSystemInfo, maxUserVa) == 56);
+NVRM_ASSERT(offsetof(GspSystemInfo, pciConfigMirrorBase) == 64);
+NVRM_ASSERT(offsetof(GspSystemInfo, oorArch) == 72);
+NVRM_ASSERT(offsetof(GspSystemInfo, clPdbProperties) == 80);
+NVRM_ASSERT(offsetof(GspSystemInfo, Chipset) == 88);
+NVRM_ASSERT(offsetof(GspSystemInfo, FHBBusInfo) == 100);
+NVRM_ASSERT(offsetof(GspSystemInfo, acpiMethodData) == 120);
+NVRM_ASSERT(offsetof(GspSystemInfo, hypervisorType) == 604);
+NVRM_ASSERT(offsetof(GspSystemInfo, sysTimerOffsetNs) == 616);
+NVRM_ASSERT(offsetof(GspSystemInfo, gspVFInfo) == 624);
+NVRM_ASSERT(sizeof(PACKED_REGISTRY_ENTRY) == 16);
+NVRM_ASSERT(sizeof(PACKED_REGISTRY_TABLE) == 8);
+NVRM_ASSERT(sizeof(rpc_unloading_guest_driver_v1F_07) == 8);
+NVRM_ASSERT(offsetof(rpc_unloading_guest_driver_v1F_07, newLevel) == 4);
+NVRM_ASSERT(sizeof(rpc_os_error_log_v17_00) == 268);
+NVRM_ASSERT(sizeof(rpc_rc_triggered_v17_02) == 20);
+NVRM_ASSERT(offsetof(rpc_rc_triggered_v17_02, partitionAttributionId) == 16);
+NVRM_ASSERT(sizeof(rpc_post_event_v17_00) == 32);
+NVRM_ASSERT(offsetof(rpc_post_event_v17_00, status) == 20);
+NVRM_ASSERT(offsetof(rpc_post_event_v17_00, eventData) == 29);
+NVRM_ASSERT(sizeof(rpc_run_cpu_sequencer_v17_00) == 40);
+NVRM_ASSERT(offsetof(rpc_run_cpu_sequencer_v17_00, commandBuffer) == 40);
+NVRM_ASSERT(sizeof(GSP_SEQUENCER_BUFFER_CMD) == 24);
+NVRM_ASSERT(sizeof(NV2080_CTRL_CMD_FB_GET_FB_REGION_FB_REGION_INFO) == 48);
+NVRM_ASSERT(sizeof(NV2080_CTRL_CMD_FB_GET_FB_REGION_INFO_PARAMS) == 776);
+NVRM_ASSERT(sizeof(GspStaticConfigInfo) == 2168);
+NVRM_ASSERT(offsetof(GspStaticConfigInfo, gidInfo) == 24);
+NVRM_ASSERT(offsetof(GspStaticConfigInfo, gpcInfo) == 292);
+NVRM_ASSERT(offsetof(GspStaticConfigInfo, tpcInfo) == 296);
+NVRM_ASSERT(offsetof(GspStaticConfigInfo, SKUInfo) == 808);
+NVRM_ASSERT(offsetof(GspStaticConfigInfo, fbRegionInfoParams) == 840);
+NVRM_ASSERT(offsetof(GspStaticConfigInfo, computeBranding) == 1616);
+NVRM_ASSERT(offsetof(GspStaticConfigInfo, sriovCaps) == 1624);
+NVRM_ASSERT(offsetof(GspStaticConfigInfo, engineCaps) == 1700);
+NVRM_ASSERT(offsetof(GspStaticConfigInfo, SM_info) == 1708);
+NVRM_ASSERT(offsetof(GspStaticConfigInfo, fb_length) == 1752);
+NVRM_ASSERT(offsetof(GspStaticConfigInfo, l2_cache_size) == 1776);
+NVRM_ASSERT(offsetof(GspStaticConfigInfo, gpuNameString) == 1820);
+NVRM_ASSERT(offsetof(GspStaticConfigInfo, bIsMobile) == 2084);
+NVRM_ASSERT(offsetof(GspStaticConfigInfo, bar1PdeBase) == 2088);
+NVRM_ASSERT(offsetof(GspStaticConfigInfo, bar2PdeBase) == 2096);
+NVRM_ASSERT(offsetof(GspStaticConfigInfo, vbiosSubVendor) == 2108);
+NVRM_ASSERT(offsetof(GspStaticConfigInfo, displaylessMaxPixels) == 2144);
+NVRM_ASSERT(offsetof(GspStaticConfigInfo, hInternalClient) == 2152);
+NVRM_ASSERT(offsetof(GspStaticConfigInfo, hInternalSubdevice) == 2160);
+NVRM_ASSERT(offsetof(GspStaticConfigInfo, bIsGpuUefi) == 2166);
+NVRM_ASSERT(sizeof(rpc_message_header_v03_00) == 32);
+NVRM_ASSERT(offsetof(GSP_MSG_QUEUE_ELEMENT, rpc) == 48);
+NVRM_ASSERT(sizeof(rpc_gsp_rm_alloc_v03_00) == 32);
+NVRM_ASSERT(offsetof(rpc_gsp_rm_alloc_v03_00, status) == 16);
+NVRM_ASSERT(offsetof(rpc_gsp_rm_alloc_v03_00, params) == 32);
+NVRM_ASSERT(sizeof(NVOS00_PARAMETERS_v03_00) == 16);
+NVRM_ASSERT(sizeof(rpc_free_v03_00) == 16);
+NVRM_ASSERT(sizeof(rpc_gsp_rm_control_v03_00) == 24);
+NVRM_ASSERT(offsetof(rpc_gsp_rm_control_v03_00, status) == 12);
+NVRM_ASSERT(offsetof(rpc_gsp_rm_control_v03_00, params) == 24);
+NVRM_ASSERT(sizeof(NV0000_ALLOC_PARAMETERS) == 108);
+NVRM_ASSERT(sizeof(NV0080_ALLOC_PARAMETERS) == 56);
+NVRM_ASSERT(offsetof(NV0080_ALLOC_PARAMETERS, vaSpaceSize) == 24);
+NVRM_ASSERT(offsetof(NV0080_ALLOC_PARAMETERS, vaMode) == 48);
+NVRM_ASSERT(sizeof(NV2080_ALLOC_PARAMETERS) == 4);
+NVRM_ASSERT(sizeof(NV_VASPACE_ALLOCATION_PARAMETERS) == 48);
+NVRM_ASSERT(offsetof(NV_VASPACE_ALLOCATION_PARAMETERS, vaSize) == 8);
+NVRM_ASSERT(offsetof(NV_VASPACE_ALLOCATION_PARAMETERS, bigPageSize) == 32);
+NVRM_ASSERT(offsetof(NV_VASPACE_ALLOCATION_PARAMETERS, vaBase) == 40);
+NVRM_ASSERT(sizeof(NV0080_CTRL_DMA_SET_PAGE_DIRECTORY_PARAMS) == 32);
+NVRM_ASSERT(offsetof(NV0080_CTRL_DMA_SET_PAGE_DIRECTORY_PARAMS, numEntries) == 8);
+NVRM_ASSERT(offsetof(NV0080_CTRL_DMA_SET_PAGE_DIRECTORY_PARAMS, hVASpace) == 16);
+NVRM_ASSERT(offsetof(NV0080_CTRL_DMA_SET_PAGE_DIRECTORY_PARAMS, pasid) == 28);
+NVRM_ASSERT(sizeof(NV0080_CTRL_DMA_UNSET_PAGE_DIRECTORY_PARAMS) == 8);
+NVRM_ASSERT(sizeof(NV2080_CTRL_FIFO_DEVICE_ENTRY) == 100);
+NVRM_ASSERT(offsetof(NV2080_CTRL_FIFO_DEVICE_ENTRY, pbdmaIds) == 64);
+NVRM_ASSERT(offsetof(NV2080_CTRL_FIFO_DEVICE_ENTRY, numPbdmas) == 80);
+NVRM_ASSERT(offsetof(NV2080_CTRL_FIFO_DEVICE_ENTRY, engineName) == 84);
+NVRM_ASSERT(sizeof(NV2080_CTRL_FIFO_GET_DEVICE_INFO_TABLE_PARAMS) == 3212);
+NVRM_ASSERT(offsetof(NV2080_CTRL_FIFO_GET_DEVICE_INFO_TABLE_PARAMS, entries) == 12);
+NVRM_ASSERT(ENGINE_INFO_TYPE_RUNLIST == 3);
+NVRM_ASSERT(ENGINE_INFO_TYPE_INSTANCE_ID == 10);
+NVRM_ASSERT(ENGINE_INFO_TYPE_KERNEL_RM_MAX == 15);
+NVRM_ASSERT(sizeof(NV2080_CTRL_CE_GET_FAULT_METHOD_BUFFER_SIZE_PARAMS) == 4);
+NVRM_ASSERT(sizeof(NV_MEMORY_DESC_PARAMS) == 24);
+NVRM_ASSERT(sizeof(NV_CHANNEL_ALLOC_PARAMS) == 360);
+NVRM_ASSERT(offsetof(NV_CHANNEL_ALLOC_PARAMS, gpFifoOffset) == 8);
+NVRM_ASSERT(offsetof(NV_CHANNEL_ALLOC_PARAMS, flags) == 20);
+NVRM_ASSERT(offsetof(NV_CHANNEL_ALLOC_PARAMS, hVASpace) == 28);
+NVRM_ASSERT(offsetof(NV_CHANNEL_ALLOC_PARAMS, userdOffset) == 64);
+NVRM_ASSERT(offsetof(NV_CHANNEL_ALLOC_PARAMS, engineType) == 128);
+NVRM_ASSERT(offsetof(NV_CHANNEL_ALLOC_PARAMS, instanceMem) == 144);
+NVRM_ASSERT(offsetof(NV_CHANNEL_ALLOC_PARAMS, userdMem) == 168);
+NVRM_ASSERT(offsetof(NV_CHANNEL_ALLOC_PARAMS, ramfcMem) == 192);
+NVRM_ASSERT(offsetof(NV_CHANNEL_ALLOC_PARAMS, mthdbufMem) == 216);
+NVRM_ASSERT(offsetof(NV_CHANNEL_ALLOC_PARAMS, hPhysChannelGroup) == 240);
+NVRM_ASSERT(offsetof(NV_CHANNEL_ALLOC_PARAMS, internalFlags) == 244);
+NVRM_ASSERT(offsetof(NV_CHANNEL_ALLOC_PARAMS, errorNotifierMem) == 248);
+NVRM_ASSERT(offsetof(NV_CHANNEL_ALLOC_PARAMS, ProcessID) == 296);
+NVRM_ASSERT(offsetof(NV_CHANNEL_ALLOC_PARAMS, hmacNonce) == 328);
+NVRM_ASSERT(sizeof(NVA06F_CTRL_BIND_PARAMS) == 4);
+NVRM_ASSERT(sizeof(NVA06F_CTRL_GPFIFO_SCHEDULE_PARAMS) == 2);
+NVRM_ASSERT(sizeof(NVC0B5_ALLOCATION_PARAMETERS) == 8);
+NVRM_ASSERT(sizeof(NVC36F_CTRL_CMD_GPFIFO_GET_WORK_SUBMIT_TOKEN_PARAMS) == 4);
+_Static_assert((NV_VGPU_MSG_FUNCTION_FREE) == (10), "NV_VGPU_MSG_FUNCTION_FREE");
+_Static_assert((NV_VGPU_MSG_FUNCTION_GSP_RM_CONTROL) == (76), "NV_VGPU_MSG_FUNCTION_GSP_RM_CONTROL");
+_Static_assert((NV_VGPU_MSG_FUNCTION_GSP_RM_ALLOC) == (103), "NV_VGPU_MSG_FUNCTION_GSP_RM_ALLOC");
+_Static_assert((NV_VGPU_MSG_EVENT_RC_TRIGGERED) == (0x1004), "NV_VGPU_MSG_EVENT_RC_TRIGGERED");
+_Static_assert((NV_VGPU_MSG_EVENT_MMU_FAULT_QUEUED) == (0x1005), "NV_VGPU_MSG_EVENT_MMU_FAULT_QUEUED");
+_Static_assert((NV01_ROOT) == ((0x0U)), "NV01_ROOT");
+_Static_assert((NV01_DEVICE_0) == ((0x80U)), "NV01_DEVICE_0");
+_Static_assert((NV20_SUBDEVICE_0) == ((0x2080U)), "NV20_SUBDEVICE_0");
+_Static_assert((FERMI_VASPACE_A) == ((0x000090f1)), "FERMI_VASPACE_A");
+_Static_assert((NV_VASPACE_ALLOCATION_INDEX_GPU_NEW) == (0x00), "NV_VASPACE_ALLOCATION_INDEX_GPU_NEW");
+_Static_assert((NV_VASPACE_ALLOCATION_FLAGS_IS_EXTERNALLY_OWNED) == ((1u << 3)), "NV_VASPACE_ALLOCATION_FLAGS_IS_EXTERNALLY_OWNED");
+_Static_assert((NV0080_CTRL_CMD_DMA_SET_PAGE_DIRECTORY) == ((0x801813U)), "NV0080_CTRL_CMD_DMA_SET_PAGE_DIRECTORY");
+_Static_assert((NV0080_CTRL_CMD_DMA_UNSET_PAGE_DIRECTORY) == ((0x801814U)), "NV0080_CTRL_CMD_DMA_UNSET_PAGE_DIRECTORY");
+_Static_assert((NV0080_CTRL_DMA_SET_PAGE_DIRECTORY_FLAGS_APERTURE_VIDMEM) == ((0x00000000U)), "NV0080_CTRL_DMA_SET_PAGE_DIRECTORY_FLAGS_APERTURE_VIDMEM");
+_Static_assert((NV0080_CTRL_DMA_SET_PAGE_DIRECTORY_FLAGS_APERTURE_SYSMEM_COH) == ((0x00000001U)), "NV0080_CTRL_DMA_SET_PAGE_DIRECTORY_FLAGS_APERTURE_SYSMEM_COH");
+_Static_assert((NV2080_CTRL_CMD_FIFO_GET_DEVICE_INFO_TABLE) == ((0x20801112)), "NV2080_CTRL_CMD_FIFO_GET_DEVICE_INFO_TABLE");
+_Static_assert((NV2080_CTRL_CMD_CE_GET_FAULT_METHOD_BUFFER_SIZE) == ((0x20802a08)), "NV2080_CTRL_CMD_CE_GET_FAULT_METHOD_BUFFER_SIZE");
+_Static_assert((NVA06F_CTRL_CMD_BIND) == ((0xa06f0104)), "NVA06F_CTRL_CMD_BIND");
+_Static_assert((NVA06F_CTRL_CMD_GPFIFO_SCHEDULE) == ((0xa06f0103)), "NVA06F_CTRL_CMD_GPFIFO_SCHEDULE");
+_Static_assert((RM_ENGINE_TYPE_GR0) == (0x01), "RM_ENGINE_TYPE_GR0");
+_Static_assert((RM_ENGINE_TYPE_COPY0) == (0x09), "RM_ENGINE_TYPE_COPY0");
+_Static_assert((RM_ENGINE_TYPE_COPY9) == (0x12), "RM_ENGINE_TYPE_COPY9");
+_Static_assert((RM_ENGINE_TYPE_SW) == (0x2c), "RM_ENGINE_TYPE_SW");
+_Static_assert((NV2080_ENGINE_TYPE_GR0) == (0x01), "NV2080_ENGINE_TYPE_GR0");
+_Static_assert((NV2080_ENGINE_TYPE_COPY0) == (0x09), "NV2080_ENGINE_TYPE_COPY0");
+_Static_assert((NV2080_CTRL_FIFO_GET_DEVICE_INFO_TABLE_MAX_ENTRIES) == (32), "NV2080_CTRL_FIFO_GET_DEVICE_INFO_TABLE_MAX_ENTRIES");
+_Static_assert((NV_MAX_SUBDEVICES) == (8), "NV_MAX_SUBDEVICES");

@@ -81,7 +81,7 @@ backend `nvkmd_korin` est plus petit et plus propre que d'imiter les ioctls de n
 `EXEC`, `syncobj`, `GEM_*`, `CHANNEL_*`, `NVIF`…), et il ne dépend pas de leur évolution.
 
 **Sécurité (N3, N11).** Le service a les droits du matériel (MMIO, DMA, IRQ) par sa ligne dans la table des capacités
-de vfs (`table_caps`, groupes `G_MMIO | G_DMA | G_IRQ`, comme `intelgpu`). Sans IOMMU (VT-d : étape 4 du durcissement),
+de vfs (`table_caps` : `G_PCI`, soit `G_MMIO | G_DMA | G_IRQ | G_SVC`, comme `intelgpu` sans `G_WS`). Sans IOMMU (VT-d : étape 4 du durcissement),
 le GPU peut lire toute la mémoire : le service doit seul écrire les tables de pages du GPU, ne donner aux clients que
 leurs propres tampons, et rendre la mémoire DMA d'un client fini par `DMA_RELEASE` (les limbes DMA du noyau). Le
 micrologiciel est vérifié par le GPU lui-même (signature NVIDIA) ; le paquet qui le porte est signé comme les autres.
@@ -189,7 +189,7 @@ Les niveaux 2 et 3 sont un chantier à part, après le pilote ; ils servent auss
 | 1 | Sonde `nvgpu probe` : allumage (D0), BAR0, lecture du VBIOS, extraction de FWSEC, tailles ; rien d'écrit | ZBook |
 | 2 | Démarrage GSP : WPR2, FWSEC-FRTS, booter sur SEC2, files de messages, `GET_GSP_STATIC_INFO` (taille de la VRAM au journal) ; puis l'arrêt propre (`booter_unload`) | ZBook (le plus risqué ; nouveau ligne à ligne) |
 | 3 | Mémoire et canaux : client, espace d'adresses, BAR1, un canal GPFIFO, **une copie par le moteur de copie** (VRAM ↔ RAM) vérifiée | ZBook |
-| 4 | Le service `nvgpu` (protocole calqué sur `nvkmd`), table des capacités, limbes DMA | ZBook ; protocole à blanc sous QEMU (comme `simu` d'intelgpu) |
+| 4 | Le service `nvgpu` (protocole calqué sur `nvkmd`, `nvgpu_proto.h`), contexte doré du GR, canaux de calcul, limbes DMA | banc d'essai (faux GSP-RM, faux GPU) ; ZBook |
 | 5 | Mesa : NVK + NAK pour Korin, backend `nvkmd_korin` ; VkKit avec deux GPU ; `vktest` sur la NVIDIA | construction dans le cloud ; essai sur le ZBook |
 | 6 | llama.cpp avec `GGML_VULKAN` (`glslc` pour Korin, ou construction croisée) ; Gemma 4 E4B puis 26B-A4B | ZBook |
 | 7 | Colibri, niveau 2 (§ 8) | ZBook |
@@ -323,6 +323,93 @@ identique octet pour octet, B relue par PRAMIN aussi** ; débit mesuré à l'heu
 arrêté, WPR2 levé. Les étapes 0 à 3 sont faites : le GPU exécute ce que Korin lui donne. Suite : étape 4, le service
 `nvgpu` (GSP-RM démarré une fois, objets et canaux à la demande) et le calcul (canal GR avec contexte doré, objet
 `TURING_COMPUTE_A`), puis `nvkmd_korin` branché dessus (étape 5).
+
+**Étape 4, le service (écrite le 30/11, pas encore essayée sur le ZBook)** : `sudo nvgpu start` au Terminal (la
+commande de `/bin` fait lancer `/sys/svc/nvgpu` par init2 et recopie ses lignes jusqu'à « PRÊT ») ; `nvgpu test`
+depuis n'importe quel compte (un client : il ne demande aucun droit) ; `nvgpu status` ; `sudo nvgpu stop` (droits de
+`/sys` ou uid 0). Pas au démarrage : la ligne `pci:10de:1fbc = /sys/svc/nvgpu serve` de `/etc/drivers.txt` reste en
+commentaire tant que ce n'est pas validé. Tant que le service tourne, `probe`, `frts`, `gsp` et `copy` refusent, et le
+service refuse de démarrer si l'une d'elles tient le GPU (pcid le refuserait de toute façon). Journaux :
+`/home/public/nvgpu-service.log` (récrit toutes les 5 s au plus, le démarrage gardé) et `/home/public/nvgpu-test.log`.
+Fichiers : `svc.h` (le service), `vram.h` (tas de VRAM, plages, réserve DMA), `pgt.h` (un espace d'adressage complet
+du GPU), `gr.h` (le contexte doré), `test.h` (l'essai), `nvgpu_proto.h` (le protocole, à inclure tel quel par
+`nvkmd_korin` à l'étape 5).
+
+* **Démarrage** : `gsp_boot` (comme « gsp »), la table des moteurs (GR0 sur la liste 0 avec CE0 et CE1, la copie seule
+  sur CE2 comme l'étape 3), `CE_GET_FAULT_METHOD_BUFFER_SIZE`, le tas de VRAM (les régions de `GET_GSP_STATIC_INFO`
+  que nouveau garde : ni réservées ni protégées, avec compression et ISO : ~3,9 Go), un tableau d'USERD de
+  2048 × 0x200 octets (comme `fifo->userd` : l'USERD du canal n à `n × 0x200`, d'accord avec les drapeaux
+  `USERD_INDEX`), la page de vidage (`0x100c10`, remise à la fin), puis **le contexte doré, ligne à ligne d'après
+  `r535_gr_oneinit`** : un client RM, un `FERMI_VASPACE_A` **non externe** sur nos tables, la plage de 512 Mo à 4 Go
+  laissée à RM (`VASPACE_COPY_SERVER_RESERVED_PDES` : PD3, PD2, PD1 et leurs tailles 32, 4096, 4096 octets, pages
+  2^47, 2^38, 2^29), un canal GR (numéro 0, privilégié, instance de 0x12000 octets à zéro, USERD à +0x1000, ni BIND
+  ni SCHEDULE, la PDB écrite par RM), `INTERNAL_STATIC_KGR_GET_CONTEXT_BUFFERS_INFO` (la table de
+  `r535_gr_get_ctxbuf_info` : MAIN + 64 pages d'en-têtes de sous-contextes, PATCH, et les globaux BUNDLE_CB,
+  PAGEPOOL, ATTRIBUTE_CB, RTV_CB_GLOBAL, FECS_EVENT, PRIV_ACCESS_MAP et sa copie UNRESTRICTED ; pages 2^12, 2^16 ou
+  2^21 selon la taille, alignement d'ATTRIBUTE_CB sur sa taille), `GPU_PROMOTE_CTX` de tous (en VRAM, à zéro ceux
+  qu'on initialise, projetés en accès privilégié, lecture seule pour les cartes d'accès, PRIV_ACCESS_MAP non projeté),
+  l'objet 3D `TURING_A` qui fait construire le contexte doré par RM, puis tout est rendu sauf les tampons globaux.
+  **Un seul écart** : le tampon des méthodes du canal doré est une vraie page DMA (nouveau y passe une adresse de VRAM
+  sous l'ouverture « mémoire du PC » ; le canal doré ne tourne jamais). Enfin le canal de copie du service
+  (privilégié, sur CE2) : il remet la VRAM à zéro en **adresses physiques** (`SET_DST_PHYS_MODE` LOCAL_FB, la
+  constante de REMAP comme `nvk_upload_queue_fill`), essayé sur 1 Mo relu par PRAMIN au démarrage ; s'il échoue,
+  PRAMIN sert (~25 Mo/s : lent pour de grosses allocations).
+* **Le protocole** (`nvgpu_proto.h`, message de 512 o comme intelgpu) et ce qu'il donne à `nvkmd` :
+
+| Opération | nvkmd | Ce que fait le service |
+|---|---|---|
+| `INFO`, `VRAM_USED`, `TIMESTAMP` | `pdev` (dev_info), `get_vram_used`, `get_gpu_timestamp` | l'identité, les GPC/TPC de GSP-RM, les classes, VRAM, `bar_size` 0, les adresses du client ; PTIMER |
+| `DEV_CREATE` / `DESTROY` | `create_dev` / `destroy` | client RM, appareil, sous-appareil, `FERMI_VASPACE_A` externe et `DMA_SET_PAGE_DIRECTORY` sur nos tables (comme l'étape 3) |
+| `CHUNK` / `CHUNK_FREE` | (la mémoire GART) | un tampon partagé du client (`BUF_CREATE` ≤ 64 Mo, `BUF_GRANT` au service) ; le client y découpe ses BO GART, comme `korin_i915` |
+| `VRAM_ALLOC` / `VRAM_FREE` | `alloc_mem(VRAM)` / `free` | la VRAM remise à zéro ; rendue au tas quand les lots déjà donnés sont finis |
+| `BIND` (11 par appel) | `va_bind_mem`, `va_unbind`, `ctx_bind` | PTE de 4 Ko (VRAM avec `pte_kind`, ou GART), lecture seule possible, vidage du TLB en fin de lot |
+| `CTX_CREATE` / `DESTROY` | `create_ctx(engines)` / `destroy` | COPY seul : canal sur CE2 ; sinon canal GR (`priv = false` comme abi16) avec les objets de `nouveau_ws_context_create` (copie du GR = CE0, 2D, 3D, M2MF, calcul) et `PROMOTE_CTX` avant le premier objet graphique |
+| `EXEC` (29 par appel, `MORE`) | `ctx_exec` (`incomplete`, `no_prefetch`) | les entrées GPFIFO du client, puis une barrière à nous (sémaphore de l'hôte en 64 bits, avec WFI, puis SYS_MEMBAR), GP_PUT, sonnette ; rend la valeur |
+| `WAIT`, `CTX_STATUS` | `ctx_wait`, `ctx_sync`, synchros chronologiques | la barrière : le client la lit lui-même dans son morceau (16 o : valeur, raison d'une perte), `WAIT` attend sans tourner |
+| `STATUS`, `STOP` | — | l'état ; l'arrêt propre (sudo) |
+
+* **Ce qui reste au client** : BIND n'est pas un canal (le client fait ses liaisons par `BIND`). Les synchros (`vk_sync`) restent dans le client :
+  une synchro signalée par un contexte est atteinte quand sa barrière atteint la valeur de ce lot. **Pas de
+  projection de la VRAM pour le processeur** (`bar_size` 0) : il faudrait un appel du noyau qui donne à un client une
+  projection d'une plage de BAR (Korin n'a que des tampons de RAM), et les tables de la BAR1 de RM (comme
+  `r535_bar_bar1_init`) ; NVK annonce quand même un type « VRAM visible de l'hôte » dès Maxwell
+  (`nvk_physical_device.c`) : à retirer dans `korin-nvk.patch` quand `bar_size_B` vaut 0 (étape 5).
+* **Adresses** : le client a `[4 Ko, 2^39)` (comme NVK sur nouveau, `NOUVEAU_WS_DEVICE_KERNEL_RESERVATION_START`), le
+  service garde `[2^39, 2^39 + 64 Go)` dans chaque appareil (GPFIFO et commandes du service en lecture seule pour le
+  GPU, la page de la barrière, les tampons de contexte en accès privilégié) : sous 2^40, car une entrée GPFIFO et un
+  sémaphore de l'hôte n'ont que 8 bits d'adresse haute. Tables GP100 complètes (PD3 à PT), créées à la demande,
+  pages de 4 Ko seulement (les grandes pages de 64 Ko viendront si le TLB coûte), avec une copie en RAM de chaque PT
+  pour retrouver les PTE d'une mémoire rendue.
+* **Pertes** : `RC_TRIGGERED` d'un de nos canaux, une faute de la MMU dont l'instance est la nôtre, ou un lot sans fin
+  (20 s, `hang=ms`) : le contexte est perdu (raison dans sa barrière, `WAIT` et `EXEC` rendent `E_IO`) ; un lot sans
+  fin libère aussi le canal chez RM (comme `nouveau_channel_kill`). **Un client qui finit** (avis `SVC_OP_END`) : ses
+  canaux sont libérés chez RM (le GPU n'y touche plus), puis sa VRAM, ses tables, ses morceaux.
+* **Sécurité** : poignées = indice + génération + pid du propriétaire ; tailles et décalages vérifiés avant d'écrire
+  la moindre PTE ; aucune adresse physique ne sort ; canaux des clients non privilégiés (ceux de nouveau aussi) ; le
+  service garde la table des capacités de la sonde (`G_PCI` : MMIO, DMA dont l'adresse physique d'un tampon, IRQ,
+  SVC) : rien à ajouter. **Limbes DMA** : le noyau garde 10 s les pages DMA d'un pilote fini, jusqu'à ce que pcid
+  coupe le maître du bus de ses fonctions puis dise `DMA_RELEASE` ; pcid épargnait toute fonction d'affichage (le
+  framebuffer du GOP de l'Intel) : **il coupe maintenant aussi celui d'une NVIDIA** (`10de`, `src/svc/pcid/pcid.c`),
+  car un GSP-RM laissé en marche (service tué sans `stop`) lit et écrit nos pages DMA. Le service ne rend sa mémoire
+  DMA qu'à sa fin (pas d'appel pour la rendre avant) : il la réutilise (réserve par taille). Tué sans arrêt
+  propre : WPR2 reste, GSP-RM coupé du bus ; **éteindre le PC** (pas redémarrer).
+* **Vérifié hors ligne** (banc d'essai : le service et `nvgpu test` dans le même process, faux GSP-RM, faux GPU à
+  plusieurs canaux ; ASan et UBSan propres) : tout va bien (deux clients l'un après l'autre : 31 vérifications
+  chacun, puis un client qui finit au milieu de ses lots) ; RC sur le canal GR ; canal GR bloqué (perdu au délai,
+  libéré) ; contexte doré refusé (arrêt propre) ; copie physique sans effet (PRAMIN prend le relais) ; faute de la
+  MMU rendue au client ; canal GR refusé. Le faux RM vérifie chaque paramètre contre r535 (l'ordre du doré, les niveaux
+  de `COPY_SERVER_RESERVED_PDES` relus dans nos tables, chaque entrée de `PROMOTE_CTX` relue dans les tables du canal :
+  PRIV, lecture seule, contiguïté, mise à zéro, mêmes globaux que le doré ; la PDE de RM pas écrasée ; les tampons de
+  contexte encore projetés quand le canal est libéré ; les drapeaux des canaux) ; la fin rend tout (objets RM, VRAM,
+  tampons, numéros de canal, fenêtre PRAMIN, page de vidage, WPR2 levé). 13 tailles et décalages de plus vérifiés
+  contre les en-têtes de nouveau, et les drapeaux des 2048 numéros de canal (privilégiés ou non) contre son `drf.h`.
+  `nvgpu copy` et `gsp` donnent le même journal qu'avant. **Ce que le banc ne prouve pas** : que RM accepte le doré
+  et nos tampons (c'est le pas de nouveau, qui marche sur TU117), que le GR exécute (le faux GR ne fait que les
+  sémaphores et M2MF), la copie en adresses physiques sur le vrai CE.
+* **À essayer sur le ZBook** (après un démarrage à froid) : `sudo nvgpu start` (attendre « PRÊT ») ; `nvgpu test`
+  (attendu : « RÉUSSI : 31 vérifications ») ; `nvgpu status` ; `sudo nvgpu stop` (attendu : « ARRÊTÉ proprement »,
+  WPR2 levé). Envoyer `/home/public/nvgpu-service.log` et `/home/public/nvgpu-test.log`. En cas d'échec au doré :
+  le journal dit l'étape ; `-v` donne tous les RPC.
 
 Les étapes 0 à 3 décident de tout : si GSP démarre et qu'une copie passe, le reste est du travail connu (le même
 chemin que pour l'Intel, plus NVK).

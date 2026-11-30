@@ -43,10 +43,25 @@
  *	                     mémoire du PC), un canal TURING_CHANNEL_GPFIFO_A sur un moteur de copie (bloc d'instance et
  *	                     USERD en VRAM), l'objet TURING_DMA_COPY_A ; une copie A -> B (VRAM) -> C de 1 Mo vérifiée
  *	                     octet pour octet, le débit ; puis tout est libéré et GSP-RM arrêté comme « gsp ». Journal :
- *	                     /home/public/nvgpu-copy.log. « chid=N » : un autre numéro de canal (0 par défaut). */
+ *	                     /home/public/nvgpu-copy.log. « chid=N » : un autre numéro de canal (0 par défaut).
+ *
+ * Étape 4, le service (svc.h, avec vram.h, pgt.h, gr.h ; protocole : nvgpu_proto.h) :
+ *	sudo nvgpu start     GSP-RM démarré une fois (comme « gsp »), le contexte doré du moteur graphique (gr.h,
+ *	                     r535_gr_oneinit), un canal de copie à lui (la VRAM remise à zéro), puis le service
+ *	                     « nvgpu » : pour chaque client, des appareils (espace d'adressage du GPU, tables tenues
+ *	                     ici), de la VRAM, des liaisons, des contextes (canal de copie, ou canal GR avec copie, 2D,
+ *	                     3D, M2MF et calcul), des lots et leurs barrières ; jusqu'à « sudo nvgpu stop ». Journal :
+ *	                     /home/public/nvgpu-service.log. « hang=ms » : un lot plus long perd son contexte (20 s).
+ *	                     « serve » : la même chose, pour hwmanager (la ligne de drivers.txt est en commentaire).
+ *	nvgpu test           un client d'essai, depuis n'importe quel compte (test.h) ; /home/public/nvgpu-test.log
+ *	nvgpu status         l'état du service ; « sudo nvgpu stop » : l'arrêt propre (tout rendu, GSP-RM arrêté).
+ * Tant que le service tourne, probe, frts, gsp et copy refusent (ils prennent le GPU eux-mêmes ; pcid aussi le
+ * refuserait), et le service refuse de démarrer si l'une d'elles tient le GPU. */
 #include "korinrt.h"
 #include "pci.h"
 #include "sysfront.h"
+#include "caller.h"
+#include "nvgpu_proto.h"
 
 #define BAR0_SIZE (16ul << 20)
 #define PROM_OFF 0x300000u
@@ -87,6 +102,10 @@
 static char *tee;
 static u32 tee_len, tee_max;
 
+/* les commandes qui parlent au service (test, status, stop) tournent dans le Terminal : au bureau, leurs lignes vont
+ * aussi à la sortie standard (vslog ne l'écrit que dans un tube), comme intelgpu */
+static int front_stdout;
+
 static void nvlog(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 static void nvlog(const char *fmt, ...)
 {
@@ -99,6 +118,15 @@ static void nvlog(const char *fmt, ...)
 		va_end(aq);
 		if (n > 0)
 			tee_len += (u32)n < tee_max - tee_len - 1 ? (u32)n : tee_max - tee_len - 1;
+	}
+	if (front_stdout) {
+		char b[480];
+		va_list aq;
+		va_copy(aq, ap);
+		int n = snprintf(b, sizeof b, "nvgpu : ");
+		n += vsnprintf(b + n, sizeof b - n, fmt, aq);
+		va_end(aq);
+		sys_write(1, b, (u64)(n < (int)sizeof b ? n : (int)sizeof b - 1));
 	}
 	vslog(fmt, ap);
 	va_end(ap);
@@ -123,11 +151,16 @@ static u32 rd(u32 off)
 	return v;
 }
 
+#ifndef WR_HOOK /* (le banc d'essai sur PC s'en sert pour voir chaque coup de sonnette) */
+#define WR_HOOK(off, v) ((void)0)
+#endif
+
 static void wr(u32 off, u32 v)
 {
 	if (verbose)
 		slog("écrit %06x <- %08x\n", off, v);
 	*(volatile u32 *)(mmio + off) = v;
+	WR_HOOK(off, v);
 }
 
 static void mask(u32 off, u32 m, u32 v)
@@ -550,11 +583,47 @@ static int probe(void)
 #include "mmu.h"
 #include "chan.h"
 #include "copy.h"
+#include "vram.h"
+#include "pgt.h"
+#include "gr.h"
+#include "svc.h"
+#include "test.h"
+
+/* le service tient le GPU : les commandes qui le prennent elles-mêmes refusent (pcid refuserait aussi la fonction) */
+static int service_running(void)
+{
+	if (korin_sys2(SYS_SVC_OPEN, NVG_SVC_NAME, 0) < 0)
+		return 0;
+	slog("le service nvgpu tient le GPU : « sudo nvgpu stop » d'abord (probe, frts, gsp et copy le prennent "
+	     "eux-mêmes)\n");
+	return 1;
+}
+
+static void usage(void)
+{
+	slog("sudo nvgpu probe [rom] [-v]   la sonde de la NVIDIA, en lecture seule (docs/etude/NVIDIA-T1200.md)\n");
+	slog("sudo nvgpu frts [rom] [-v]    étape 2a : FWSEC-FRTS (écrit dans le GPU ; ensuite, ÉTEINDRE le PC)\n");
+	slog("sudo nvgpu gsp [rom] [-v]     étape 2b : démarrer GSP-RM puis l'arrêter (d'un GPU tout juste allumé ; "
+	     "si WPR2 reste en place, ÉTEINDRE le PC)\n");
+	slog("sudo nvgpu copy [ptsys] [chid=N] [rom] [-v]   étape 3 : GSP-RM, un canal sur un moteur de copie, A -> B "
+	     "(VRAM) -> C vérifié, débit, puis l'arrêt ; ptsys : les tables de pages en mémoire du PC (sinon en VRAM, "
+	     "comme nouveau) ; chid : le numéro du canal (0) ; journal dans " COPY_LOG_FILE " (si WPR2 reste en place, "
+	     "ÉTEINDRE le PC)\n");
+	slog("sudo nvgpu start [hang=ms] [-v]   étape 4 : le service (GSP-RM démarré une fois, contexte doré, canaux à "
+	     "la demande, protocole nvgpu_proto.h) ; hang : un lot plus long perd son contexte (20000) ; journal dans "
+	     NVG_LOG_FILE "\n");
+	slog("nvgpu test                    un client d'essai du service (copie, canal GR avec calcul, 3D, M2MF), "
+	     "depuis n'importe quel compte ; journal dans " TEST_LOG_FILE "\n");
+	slog("nvgpu status | sudo nvgpu stop   l'état du service ; son arrêt propre (tout rendu, GSP-RM arrêté, WPR2 "
+	     "levé)\n");
+}
 
 int main(int argc, char **argv)
 {
 	slog_name("nvgpu");
-	int want_probe = 0, want_frts = 0, want_gsp = 0, want_copy = 0;
+	int want_probe = 0, want_frts = 0, want_gsp = 0, want_copy = 0, want_serve = 0, want_test = 0, want_status = 0,
+	    want_stop = 0;
+	long hang_ms = 20000;
 	for (int i = 1; i < argc; i++) {
 		if (!strcmp(argv[i], "probe"))
 			want_probe = 1;
@@ -564,6 +633,16 @@ int main(int argc, char **argv)
 			want_gsp = 1;
 		else if (!strcmp(argv[i], "copy"))
 			want_copy = 1;
+		else if (!strcmp(argv[i], "start") || !strcmp(argv[i], "serve"))
+			want_serve = 1;
+		else if (!strcmp(argv[i], "test"))
+			want_test = 1;
+		else if (!strcmp(argv[i], "status"))
+			want_status = 1;
+		else if (!strcmp(argv[i], "stop"))
+			want_stop = 1;
+		else if (!strncmp(argv[i], "hang=", 5))
+			hang_ms = atoi(argv[i] + 5);
 		else if (!strcmp(argv[i], "ptsys"))
 			K.pt_sys = 1;
 		else if (!strncmp(argv[i], "chid=", 5))
@@ -573,19 +652,35 @@ int main(int argc, char **argv)
 		else if (!strcmp(argv[i], "-v"))
 			verbose = 1;
 	}
-	if (want_probe + want_frts + want_gsp + want_copy != 1) {
-		slog("sudo nvgpu probe [rom] [-v]   la sonde de la NVIDIA, en lecture seule (docs/etude/NVIDIA-T1200.md)\n");
-		slog("sudo nvgpu frts [rom] [-v]    étape 2a : FWSEC-FRTS (écrit dans le GPU ; ensuite, ÉTEINDRE le PC)\n");
-		slog("sudo nvgpu gsp [rom] [-v]     étape 2b : démarrer GSP-RM puis l'arrêter (d'un GPU tout juste allumé ; "
-		     "si WPR2 reste en place, ÉTEINDRE le PC)\n");
-		slog("sudo nvgpu copy [ptsys] [chid=N] [rom] [-v]   étape 3 : GSP-RM, un canal sur un moteur de copie, A -> B "
-		     "(VRAM) -> C vérifié, débit, puis l'arrêt ; ptsys : les tables de pages en mémoire du PC (sinon en VRAM, "
-		     "comme nouveau) ; chid : le numéro du canal (0) ; journal dans " COPY_LOG_FILE " (si WPR2 reste en place, "
-		     "ÉTEINDRE le PC)\n");
+	if (!sysfront_rights() || want_test || want_status || want_stop) { /* (au Terminal) */
+		long fl = korin_sys0(SYS_PROC_FLAGS);
+		front_stdout = !(fl >= 0 && (fl & 2)) && korin_sys1(SYS_WS_SIGNAL, 0) != -19;
+	}
+	if (want_probe + want_frts + want_gsp + want_copy + want_serve + want_test + want_status + want_stop != 1) {
+		usage();
 		return 1;
 	}
-	if (!sysfront_rights()) /* (depuis /bin : lancé par init2, ses lignes recopiées ici) */
-		return sysfront_run("/sys/svc/nvgpu", argc, argv, 0);
+	if (want_test || want_status || want_stop) { /* (un client du service : sans droits) */
+		if (want_test) {
+			tee_max = 256u << 10;
+			tee = malloc(tee_max);
+			if (!tee)
+				tee_max = 0;
+			return test_client();
+		}
+		return svc_front(want_stop);
+	}
+	if (!want_serve && service_running())
+		return 1;
+	if (!sysfront_rights()) /* (depuis /bin : lancé par init2, ses lignes recopiées ici ; le service : jusqu'à PRÊT) */
+		return sysfront_run("/sys/svc/nvgpu", argc, argv, want_serve ? "PRÊT" : 0);
+	if (want_serve) {
+		tee_max = 2u << 20;
+		tee = malloc(tee_max);
+		if (!tee)
+			tee_max = 0;
+		return serve(hang_ms);
+	}
 	if (want_gsp || want_copy) {
 		tee_max = want_copy ? 1u << 20 : 512u << 10;
 		tee = malloc(tee_max);

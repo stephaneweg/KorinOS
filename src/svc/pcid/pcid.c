@@ -415,9 +415,12 @@ static int release_pid(int pid) /* -> le nombre de fonctions qu'il tenait */
 		if (funcs[i].owner == pid) {
 			n++;
 			funcs[i].owner = 0;
-			/* maître du bus coupé : plus de DMA d'un pilote disparu ; sauf l'affichage, dont le
-			 * framebuffer du GOP sert à l'écran (sonde du GPU Intel, docs/etude/GPU-INTEL.md) */
-			if (funcs[i].cls != 0x03)
+			/* maître du bus coupé : plus de DMA d'un pilote disparu ; sauf l'affichage intégré, dont
+			 * le framebuffer du GOP (en mémoire du PC) sert à l'écran (sonde du GPU Intel,
+			 * docs/etude/GPU-INTEL.md). Une NVIDIA (10de) le perd aussi : son GSP-RM lit et écrit nos
+			 * pages DMA tant qu'il tourne (nvgpu tué sans arrêt propre), et un GPU discret affiche
+			 * depuis sa propre VRAM (docs/etude/NVIDIA-T1200.md, étape 4) */
+			if (funcs[i].cls != 0x03 || funcs[i].vendor == 0x10DE)
 				wr(funcs[i].addr, 4, 2, rd(funcs[i].addr, 4, 2) & ~4u);
 		}
 	return n;
