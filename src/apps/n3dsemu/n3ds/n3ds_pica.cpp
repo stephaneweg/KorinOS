@@ -1983,7 +1983,7 @@ static void flushAside (Pica *p)
 {
 	Machine *m = p->m;
 	if (gpuKeeps (p)) return;						// (a frame the GPU may draw: at its transfer)
-	if (!p->jobCount || !m->parallelBegin || m->traceGpu) { flush (p); return; }
+	if (!p->jobCount || !m->parallelBegin || m->traceGpu || m->gpuDraw) { flush (p); return; }	// (le GPU : pas de rendu logiciel pendant que le programme continue)
 	// (drawn while the program goes on: it must not read these targets meanwhile -- kept from it, or drawn at once)
 	for (u32 k = 0; k < p->stateCount; k++)
 		if (p->states[k].ok && !guardSet (p, p->states[k].colorPhys, (u32) (p->states[k].t.w * p->states[k].t.h) * (u32) p->states[k].t.colorBytes)) { flush (p); return; }

@@ -13,6 +13,7 @@
 #include <stdlib.h>
 #include <fcntl.h>
 #include <unistd.h>
+#include <sys/time.h>
 #include <emukit.h>
 #include "n3ds/n3ds.h"
 #include "n3ds/n3ds_gl.h"
@@ -55,6 +56,9 @@ static Machine *machineNew ()
 	Machine *m = new (std::nothrow) Machine;
 	if (!m || !m->init ()) return 0;
 	m->setUser ("ARMPI", 2, 2);
+#if defined(__x86_64__)
+	hostHelpers (m, 0);						// (le PC : les autres coeurs ombrent les sommets, n3ds_pool.cpp)
+#endif
 	m->monoOnly = true;						// (un seul oeil : l'ecran du Pi n'en a qu'un)
 	int ff = open ("/apps/n3dsemu.app/sysfont.bcfnt", O_RDONLY);
 	if (ff >= 0)
@@ -114,9 +118,21 @@ static void frame (void *, unsigned *px, long pitch, long pad, long flags)
 	g_m->setInput (b, cx, cy, g_touchDown != 0, g_touchX, g_touchY);
 	const bool skip = (flags & EMF_SKIP) && !g_every;
 	g_m->skipDraw = skip;
+	// (N3DS_SLOW=ms : chaque image plus longue, detaillee sur la sortie d'erreur ; lancer depuis le Terminal)
+	static const double slowMs = getenv ("N3DS_SLOW") ? atof (getenv ("N3DS_SLOW")) : 0;
+	static int frameNo;
+	struct timeval fa;
+	if (slowMs > 0) { gettimeofday (&fa, 0); n3ds_gl_mark (g_m); }
+	frameNo++;
 	g_m->runFrame ();
+	if (!skip) g_m->gpuSync ();
+	if (slowMs > 0)
+	{
+		struct timeval fb; gettimeofday (&fb, 0);
+		const double ms = (double) (fb.tv_sec - fa.tv_sec) * 1000.0 + (double) (fb.tv_usec - fa.tv_usec) / 1000.0;
+		if (ms > slowMs) n3ds_gl_slow (g_m, frameNo, ms, stderr);
+	}
 	if (skip) return;
-	g_m->gpuSync ();
 	g_m->screenImage (SCREEN_TOP, g_top);
 	g_m->screenImage (SCREEN_BOTTOM, g_bottom);
 	const long W = g_side ? TW + BW : TW;
