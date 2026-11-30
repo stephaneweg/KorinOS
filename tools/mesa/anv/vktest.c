@@ -9,10 +9,17 @@
  * v[i] = i * 3 + 7, constantes poussees) : pipeline compile par le pilote (le compilateur de shaders), envoi,
  * verification ; c'est le chemin de llama.cpp.
  *
- *     vktest            sur le GPU (le service intelgpu doit tourner)
+ *     vktest            sur le GPU (le service intelgpu doit tourner ; NVK : le service nvgpu)
  *     vktest --dry      a blanc (KORIN_VK_DRY : lots comptes, pas lances ; pas de verification)
+ * Avec NVK, trois modes, dits au debut : le vrai GPU (service nvgpu), a blanc (--dry), ou le faux service
+ * (tools/nvidia/fake/nvgpufake.c : le protocole du service, la copie executee, pas les shaders : ce qu'un
+ * shader ecrit n'est pas verifie, ce que la copie ecrit l'est). Puis des synchros : un semaphore binaire entre
+ * deux lots et une barriere (VkFence), puis une attente avant le signal (un lot qui attend une valeur
+ * chronologique que le processeur donne ensuite).
  *     vktest -v         plus de capacites (toutes les extensions)
  *     vktest -d         les messages de Mesa et du faux libdrm a l'ecran (KORIN_DRM_DEBUG)
+ *     vktest --cpu-wait --trace   (NVK) NVK_KORIN_CPU_WAIT=1 : les attentes entre canaux par le processeur ;
+ *                       NVK_KORIN_TRACE=1 : morceaux, contextes, lots (avec -d pour les voir)
  *     vktest --win      (VkKit) de plus, une fenetre : une surface de Korin (vulkan_korin.h), une chaine d'echange,
  *                       un fond qui change de teinte et un carre qui se deplace (sans shader : effacement et copie),
  *                       jusqu'a la fermeture ; les images par seconde au Terminal
@@ -38,6 +45,11 @@ extern PFN_vkVoidFunction vk_icdGetInstanceProcAddr (VkInstance instance, const 
 static PFN_vkGetInstanceProcAddr gipa;
 static VkInstance inst;
 static int fails;
+/* ce qui s'execute : 0 tout (le vrai GPU), 1 rien (a blanc), 2 la copie seulement (le faux service de NVK) */
+static int mode;
+#define MODE_GPU 0
+#define MODE_DRY 1
+#define MODE_FAKE 2
 
 #define IFN(n) PFN_##n n = (PFN_##n) gipa (inst, #n)
 
@@ -162,6 +174,9 @@ run_compute (VkDevice dev, PFN_vkGetDeviceProcAddr gdpa, VkQueue q, VkCommandPoo
 		;
 	else if (dry)
 		printf ("[--] à blanc : calcul soumis (%.2f ms), pas exécuté, pas vérifié\n", te);
+	else if (mode == MODE_FAKE)
+		printf ("[--] faux service : calcul soumis et fini (%.2f ms), le shader n'est pas exécuté, pas vérifié\n",
+			te);
 	else {
 		long badv = 0;
 		for (uint32_t i = 0; i < n; i++)
@@ -442,6 +457,128 @@ static int run_window (VkPhysicalDevice gpu, VkDevice dev, VkQueue q, uint32_t q
 }
 #endif
 
+/* les synchros, sur deux files (NVK : les deux files de copie seule, deux canaux du moteur de copie : la
+ * copie et le remplissage y sont faits par le moteur de copie, pas par des shaders ; anv : la file de dessin
+ * deux fois) : (1) la file A remplit B[h, h + 4K) et signale un semaphore binaire, la file B l'attend, copie
+ * B[h, h + 4K) dans B[h + 4K, h + 8K) et signale une barriere (VkFence) ; (2) une attente avant le signal : la
+ * file A attend la valeur 5 d'une chronologique, copie B[h, h + 4K) dans B[h + 8K, h + 12K) et signale une autre
+ * chronologique a 1 ; rien ne doit partir avant que le processeur donne 5. Verifie les donnees si le GPU (ou le
+ * faux service) execute. */
+#define SYNC_FILL 0x7E57F111u
+static int
+run_syncs (VkDevice dev, PFN_vkGetDeviceProcAddr gdpa, VkQueue qa, VkQueue qb, VkCommandPool pool, VkBuffer b,
+	   uint32_t *map, VkDeviceSize sz)
+{
+	CFN (vkAllocateCommandBuffers);
+	CFN (vkBeginCommandBuffer);
+	CFN (vkEndCommandBuffer);
+	CFN (vkCmdCopyBuffer);
+	CFN (vkCmdFillBuffer);
+	CFN (vkCmdPipelineBarrier);
+	CFN (vkQueueSubmit);
+	CFN (vkCreateSemaphore);
+	CFN (vkDestroySemaphore);
+	CFN (vkCreateFence);
+	CFN (vkDestroyFence);
+	CFN (vkWaitForFences);
+	CFN (vkSignalSemaphore);
+	CFN (vkWaitSemaphores);
+	CFN (vkGetSemaphoreCounterValue);
+	CFN (vkQueueWaitIdle);
+	int bad = 0;
+	const VkDeviceSize h = sz / 2, k4 = 4096;
+	VkCommandBufferAllocateInfo cai = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, NULL, pool,
+					    VK_COMMAND_BUFFER_LEVEL_PRIMARY, 3 };
+	VkCommandBuffer cb[3];
+	check ("vkAllocateCommandBuffers (synchros)", vkAllocateCommandBuffers (dev, &cai, cb));
+	const VkBufferCopy cp[3] = { { 0, h, k4 }, { h, h + k4, k4 }, { h, h + 2 * k4, k4 } };
+	VkMemoryBarrier mb = { VK_STRUCTURE_TYPE_MEMORY_BARRIER, NULL, VK_ACCESS_TRANSFER_WRITE_BIT,
+			       VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_HOST_READ_BIT };
+	for (int i = 0; i < 3; i++) {
+		VkCommandBufferBeginInfo cbi = { VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, NULL,
+						 VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT, NULL };
+		vkBeginCommandBuffer (cb[i], &cbi);
+		if (i == 0)
+			vkCmdFillBuffer (cb[i], b, h, k4, SYNC_FILL);
+		else
+			vkCmdCopyBuffer (cb[i], b, b, 1, &cp[i]);
+		vkCmdPipelineBarrier (cb[i], VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &mb, 0,
+				      NULL, 0, NULL);
+		check ("vkEndCommandBuffer (synchros)", vkEndCommandBuffer (cb[i]));
+	}
+	VkSemaphoreCreateInfo bsi = { VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO, NULL, 0 };
+	VkSemaphoreTypeCreateInfo sti = { VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO, NULL, VK_SEMAPHORE_TYPE_TIMELINE, 0 };
+	VkSemaphoreCreateInfo tsi = { VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO, &sti, 0 };
+	VkFenceCreateInfo fci = { VK_STRUCTURE_TYPE_FENCE_CREATE_INFO, NULL, 0 };
+	VkSemaphore bs, t5, t1;
+	VkFence f;
+	check ("vkCreateSemaphore (binaire)", vkCreateSemaphore (dev, &bsi, NULL, &bs));
+	check ("vkCreateSemaphore (chronologique)", vkCreateSemaphore (dev, &tsi, NULL, &t5));
+	check ("vkCreateSemaphore (chronologique)", vkCreateSemaphore (dev, &tsi, NULL, &t1));
+	check ("vkCreateFence", vkCreateFence (dev, &fci, NULL, &f));
+	if (fails)
+		return 0;
+	/* (1) binaire puis barriere */
+	double t0 = now_ms ();
+	VkPipelineStageFlags st = VK_PIPELINE_STAGE_TRANSFER_BIT;
+	VkSubmitInfo s1 = { VK_STRUCTURE_TYPE_SUBMIT_INFO, NULL, 0, NULL, NULL, 1, &cb[0], 1, &bs };
+	VkSubmitInfo s2 = { VK_STRUCTURE_TYPE_SUBMIT_INFO, NULL, 1, &bs, &st, 1, &cb[1], 0, NULL };
+	check ("vkQueueSubmit (semaphore binaire)", vkQueueSubmit (qa, 1, &s1, VK_NULL_HANDLE));
+	check ("vkQueueSubmit (attente du binaire, barriere)", vkQueueSubmit (qb, 1, &s2, f));
+	VkResult r = vkWaitForFences (dev, 1, &f, VK_TRUE, 5000000000ull);
+	if (r != VK_SUCCESS)
+		printf ("[ÉCHEC] la barrière (VkFence) n'arrive pas (VkResult %d)\n", (int) r), bad++;
+	else if (mode != MODE_DRY) {
+		long n = 0;
+		for (size_t i = 0; i < k4 / 4; i++)
+			n += (map[h / 4 + i] != SYNC_FILL) + (map[(h + k4) / 4 + i] != SYNC_FILL);
+		if (n)
+			printf ("[ÉCHEC] semaphore binaire : %ld mots faux apres un remplissage et une copie dependante "
+				"(%08x %08x, attendu %08x)\n", n, map[h / 4], map[(h + k4) / 4], SYNC_FILL), bad++;
+		else
+			printf ("[ok] semaphore binaire entre deux files, barrière attendue en %.2f ms, remplissage et "
+				"copie vérifiés\n", now_ms () - t0);
+	} else
+		printf ("[ok] semaphore binaire entre deux lots, barrière attendue (à blanc) en %.2f ms\n", now_ms () - t0);
+	/* (2) l'attente avant le signal */
+	const uint64_t five = 5, one = 1;
+	VkTimelineSemaphoreSubmitInfo tw = { VK_STRUCTURE_TYPE_TIMELINE_SEMAPHORE_SUBMIT_INFO, NULL, 1, &five, 1, &one };
+	VkSubmitInfo s3 = { VK_STRUCTURE_TYPE_SUBMIT_INFO, &tw, 1, &t5, &st, 1, &cb[2], 1, &t1 };
+	check ("vkQueueSubmit (attente avant le signal)", vkQueueSubmit (qa, 1, &s3, VK_NULL_HANDLE));
+	struct timespec ts = { 0, 100000000 };
+	nanosleep (&ts, NULL);
+	uint64_t v = 99;
+	vkGetSemaphoreCounterValue (dev, t1, &v);
+	const uint32_t before = map[(h + 2 * k4) / 4];
+	if (v != 0 || (mode != MODE_DRY && before != 0xA5A5A5A5u))
+		printf ("[ÉCHEC] un lot est parti avant son signal (valeur %llu, %08x)\n", (unsigned long long) v, before),
+			bad++;
+	VkSemaphoreSignalInfo ssi = { VK_STRUCTURE_TYPE_SEMAPHORE_SIGNAL_INFO, NULL, t5, 5 };
+	t0 = now_ms ();
+	check ("vkSignalSemaphore", vkSignalSemaphore (dev, &ssi));
+	VkSemaphoreWaitInfo swi = { VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO, NULL, 0, 1, &t1, &one };
+	r = vkWaitSemaphores (dev, &swi, 5000000000ull);
+	if (r != VK_SUCCESS)
+		printf ("[ÉCHEC] attente avant le signal : le lot ne finit pas (VkResult %d)\n", (int) r), bad++;
+	else {
+		long n = 0;
+		for (size_t i = 0; mode != MODE_DRY && i < k4 / 4; i++)
+			n += map[(h + 2 * k4) / 4 + i] != SYNC_FILL;
+		if (n)
+			printf ("[ÉCHEC] attente avant le signal : %ld mots faux\n", n), bad++;
+		else if (!bad)
+			printf ("[ok] attente avant le signal : le lot attend la valeur 5, part au signal du processeur, "
+				"fini en %.2f ms%s\n", now_ms () - t0, mode == MODE_DRY ? " (à blanc)" : ", copie vérifiée");
+	}
+	vkQueueWaitIdle (qa);
+	vkQueueWaitIdle (qb);
+	vkDestroyFence (dev, f, NULL);
+	vkDestroySemaphore (dev, bs, NULL);
+	vkDestroySemaphore (dev, t5, NULL);
+	vkDestroySemaphore (dev, t1, NULL);
+	return bad;
+}
+
 int main (int argc, char **argv)
 {
 	int dry = 0, verbose = 0, win = 0;
@@ -460,6 +597,10 @@ int main (int argc, char **argv)
 			verbose = 1;
 		else if (!strcmp (argv[i], "--win"))
 			win = 1;
+		else if (!strcmp (argv[i], "--cpu-wait"))	/* (NVK : les attentes entre canaux par le processeur) */
+			setenv ("NVK_KORIN_CPU_WAIT", "1", 1);
+		else if (!strcmp (argv[i], "--trace"))		/* (NVK : morceaux, contextes, lots au journal) */
+			setenv ("NVK_KORIN_TRACE", "1", 1);
 		else if (!strcmp (argv[i], "-d")) {
 			setenv ("KORIN_DRM_DEBUG", "1", 1);
 			setenv ("MESA_LOG_LEVEL", "debug", 1);
@@ -544,8 +685,13 @@ int main (int argc, char **argv)
 	uint32_t n = 0;
 	r = vkEnumeratePhysicalDevices (inst, &n, NULL);
 	if (r != VK_SUCCESS || n == 0) {
+#ifdef VKTEST_NVK
+		printf ("[ÉCHEC] pas de GPU NVIDIA (VkResult %d, %u GPU) : service nvgpu absent ? (sudo nvgpu start, "
+			"nvgpu status ; vktest --dry : sans le GPU)\n", (int) r, n);
+#else
 		printf ("[ÉCHEC] aucun GPU Vulkan (VkResult %d, %u GPU) : le service intelgpu tourne-t-il ? "
 			"(/bin/intelgpu status ; journal : lignes korin_i915, anv)\n", (int) r, n);
+#endif
 		vkDestroyInstance (inst, NULL);
 		return 1;
 	}
@@ -559,6 +705,14 @@ int main (int argc, char **argv)
 		VK_API_VERSION_MINOR (pp.apiVersion), VK_API_VERSION_PATCH (pp.apiVersion),
 		VK_API_VERSION_MAJOR (pp.driverVersion), VK_API_VERSION_MINOR (pp.driverVersion),
 		VK_API_VERSION_PATCH (pp.driverVersion), now_ms () - t0);
+	mode = dry ? MODE_DRY : strstr (pp.deviceName, "faux service") ? MODE_FAKE : MODE_GPU;
+	printf ("     mode : %s\n", mode == MODE_DRY ? "à blanc (rien n'est exécuté)"
+		: mode == MODE_FAKE ? "faux service nvgpu (le protocole du service ; la copie exécutée, pas les shaders)"
+		: "le GPU (" VKTEST_DRIVER
+#ifdef VKTEST_NVK
+		  ", service nvgpu"
+#endif
+		  ")");
 	printf ("     limites : image 2D %u, groupe de calcul %u x %u x %u (%u fils), push %u o, ancrage UBO %llu o\n",
 		pp.limits.maxImageDimension2D, pp.limits.maxComputeWorkGroupSize[0], pp.limits.maxComputeWorkGroupSize[1],
 		pp.limits.maxComputeWorkGroupSize[2], pp.limits.maxComputeWorkGroupInvocations,
@@ -574,8 +728,11 @@ int main (int argc, char **argv)
 	if (nq > 8)
 		nq = 8;
 	vkGetPhysicalDeviceQueueFamilyProperties (gpu, &nq, qf);
-	uint32_t qfi = UINT32_MAX;
+	uint32_t qfi = UINT32_MAX, tfi = UINT32_MAX;
 	for (uint32_t i = 0; i < nq; i++) {
+		if (tfi == UINT32_MAX && (qf[i].queueFlags & VK_QUEUE_TRANSFER_BIT) &&
+		    !(qf[i].queueFlags & (VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT)))
+			tfi = i;
 		printf ("     file %u : %u x %s%s%s%s\n", i, qf[i].queueCount,
 			qf[i].queueFlags & VK_QUEUE_GRAPHICS_BIT ? "dessin " : "",
 			qf[i].queueFlags & VK_QUEUE_COMPUTE_BIT ? "calcul " : "",
@@ -612,11 +769,15 @@ int main (int argc, char **argv)
 
 	/* ---- un peripherique, une file */
 	t0 = now_ms ();
-	float prio = 1.0f;
-	VkDeviceQueueCreateInfo qci = { VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO, NULL, 0, qfi, 1, &prio };
+	static const float prio[2] = { 1.0f, 1.0f };
+	/* la file de dessin, et deux files de copie seule s'il y en a (NVK) */
+	const uint32_t ntq = tfi == UINT32_MAX ? 0 : qf[tfi].queueCount >= 2 ? 2 : 1;
+	VkDeviceQueueCreateInfo qci[2] = { { VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO, NULL, 0, qfi, 1, prio },
+					   { VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO, NULL, 0, tfi, ntq, prio } };
 	VkPhysicalDeviceTimelineSemaphoreFeatures tsf = { VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_TIMELINE_SEMAPHORE_FEATURES,
 							  NULL, VK_TRUE };
-	VkDeviceCreateInfo dci = { VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, &tsf, 0, 1, &qci, 0, NULL, 0, NULL, NULL };
+	VkDeviceCreateInfo dci = { VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, &tsf, 0, ntq ? 2 : 1, qci, 0, NULL, 0, NULL,
+				   NULL };
 	static const char *dev_ext[] = { VK_KHR_SWAPCHAIN_EXTENSION_NAME };
 	if (win) {
 		dci.enabledExtensionCount = 1;
@@ -649,8 +810,13 @@ int main (int argc, char **argv)
 	DFN (vkWaitSemaphores);
 	DFN (vkDeviceWaitIdle);
 	DFN (vkDestroyDevice);
-	VkQueue q;
+	VkQueue q, tq[2];
 	vkGetDeviceQueue (dev, qfi, 0, &q);
+	tq[0] = tq[1] = q;
+	if (ntq) {
+		vkGetDeviceQueue (dev, tfi, 0, &tq[0]);
+		vkGetDeviceQueue (dev, tfi, ntq - 1, &tq[1]);
+	}
 
 	/* ---- deux tampons visibles du processeur, 1 Mo */
 	const VkDeviceSize sz = 1 << 20;
@@ -680,7 +846,7 @@ int main (int argc, char **argv)
 		check ("vkMapMemory", vkMapMemory (dev, mem[i], 0, sz, 0, (void **) &map[i]));
 		if (fails)
 			return 1;
-		memset (map[i], 0x5A, sz);
+		memset (map[i], i ? 0xA5 : 0x5A, sz);
 	}
 	printf ("[ok] deux tampons de 1 Mo, vus du processeur\n");
 
@@ -726,17 +892,22 @@ int main (int argc, char **argv)
 	if (!fails)
 		printf ("[ok] lot soumis et fini en %.2f ms (barrière chronologique attendue)\n", tl);
 
-	/* ---- verification */
+	/* ---- verification (le faux service : sur la file de dessin, NVK remplit et copie par des shaders, pas
+	 * executes ; la copie et le remplissage par le moteur de copie sont verifies avec les synchros) */
+	const uint32_t fillv = 0xC0FFEE42u;
 	if (dry)
 		printf ("[--] à blanc : rien n'est parti, pas de vérification des tampons\n");
-	else if (!fails) {
+	else if (mode == MODE_FAKE) {
+		printf ("[--] faux service : remplissage et copie de la file de dessin (des shaders de NVK) pas "
+			"exécutés, pas vérifiés\n");
+	} else if (!fails) {
 		long badA = 0, badB = 0;
 		for (size_t i = 0; i < sz / 4; i++)
-			badA += map[0][i] != 0xC0FFEE42u;
+			badA += map[0][i] != fillv;
 		for (size_t i = 0; i < sz / 8; i++)
-			badB += map[1][i] != 0xC0FFEE42u;
+			badB += map[1][i] != fillv;
 		for (size_t i = sz / 8; i < sz / 4; i++)
-			badB += map[1][i] != 0x5A5A5A5Au;
+			badB += map[1][i] != 0xA5A5A5A5u;
 		if (badA || badB)
 			printf ("[ÉCHEC] tampons : %ld mots faux dans A (rempli), %ld dans B (copie) ; A[0] %08x B[0] %08x\n",
 				badA, badB, map[0][0], map[1][0]), fails++;
@@ -744,6 +915,14 @@ int main (int argc, char **argv)
 			printf ("[ok] tampons vérifiés : A rempli par le GPU (1 Mo), sa moitié copiée dans B, le reste de B "
 				"intact\n");
 	}
+	VkCommandPool tpool = pool;
+	if (ntq) {
+		VkCommandPoolCreateInfo tpci = { VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO, NULL, 0, tfi };
+		check ("vkCreateCommandPool (copie)", vkCreateCommandPool (dev, &tpci, NULL, &tpool));
+		printf ("[ok] %u file(s) de copie seule (famille %u) : les synchros y passent\n", ntq, tfi);
+	}
+	if (!fails)
+		fails += run_syncs (dev, gdpa, tq[0], tq[1], tpool, buf[1], map[1], sz);
 	if (!fails)
 		fails += run_compute (dev, gdpa, q, pool, buf[0], map[0], sz, dry);
 #ifdef VKTEST_KIT
