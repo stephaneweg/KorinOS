@@ -37,7 +37,7 @@ using namespace n3ds;
 	X(DEPTHFUNC, DepthFunc) X(DEPTHMASK, DepthMask) X(DISABLE, Disable) X(DISABLEVERTEXATTRIBARRAY, DisableVertexAttribArray) X(DRAWARRAYS, DrawArrays) X(DRAWELEMENTS, DrawElements) \
 	X(ENABLE, Enable) X(ENABLEVERTEXATTRIBARRAY, EnableVertexAttribArray) X(FINISH, Finish) X(FRAMEBUFFERRENDERBUFFER, FramebufferRenderbuffer) X(FRAMEBUFFERTEXTURE2D, FramebufferTexture2D) \
 	X(FRONTFACE, FrontFace) X(GENBUFFERS, GenBuffers) X(GENFRAMEBUFFERS, GenFramebuffers) X(GENRENDERBUFFERS, GenRenderbuffers) X(GENTEXTURES, GenTextures) X(GENVERTEXARRAYS, GenVertexArrays) \
-	X(GETERROR, GetError) X(GETPROGRAMINFOLOG, GetProgramInfoLog) X(GETPROGRAMIV, GetProgramiv) X(GETSHADERINFOLOG, GetShaderInfoLog) X(GETSHADERIV, GetShaderiv) X(GETUNIFORMLOCATION, GetUniformLocation) \
+	X(GETERROR, GetError) X(GETSTRING, GetString) X(GETPROGRAMINFOLOG, GetProgramInfoLog) X(GETPROGRAMIV, GetProgramiv) X(GETSHADERINFOLOG, GetShaderInfoLog) X(GETSHADERIV, GetShaderiv) X(GETUNIFORMLOCATION, GetUniformLocation) \
 	X(LINKPROGRAM, LinkProgram) X(PIXELSTOREI, PixelStorei) X(READPIXELS, ReadPixels) X(RENDERBUFFERSTORAGE, RenderbufferStorage) X(SCISSOR, Scissor) X(SHADERSOURCE, ShaderSource) \
 	X(STENCILFUNC, StencilFunc) X(STENCILMASK, StencilMask) X(STENCILOP, StencilOp) X(TEXIMAGE2D, TexImage2D) X(TEXPARAMETERI, TexParameteri) X(TEXSUBIMAGE2D, TexSubImage2D) \
 	X(UNIFORM1I, Uniform1i) X(UNIFORM1IV, Uniform1iv) X(UNIFORM4FV, Uniform4fv) X(USEPROGRAM, UseProgram) X(VERTEXATTRIBPOINTER, VertexAttribPointer) X(VIEWPORT, Viewport)
@@ -97,6 +97,28 @@ static void vertexText (char *d, int cap, int nv)
 	snprintf (d + n, (size_t) (cap - n), "}\n");
 }
 
+// apres glLinkProgram : le resultat (attendu s'il n'est pas fini), les uniformes ; false : refuse, p detruit
+static bool linkEnd (GLuint p, GLint *uU, GLint *uC)
+{
+	GLint ok = 0;
+	glGetProgramiv (p, GL_LINK_STATUS, &ok);
+	if (!ok)
+	{
+		char log[1024];
+		glGetProgramInfoLog (p, sizeof log, 0, log);
+		fprintf (stderr, "n3ds_gl : lien refuse : %s\n", log);
+		glDeleteProgram (p);
+		return false;
+	}
+	glUseProgram (p);
+	*uU = glGetUniformLocation (p, "u");
+	const GLint lc = glGetUniformLocation (p, "c");
+	if (uC) *uC = lc; else g.lastC = lc;
+	for (int i = 0; i < 3; i++) { char nm[4] = { 't', (char) ('0' + i), 0, 0 }; GLint l = glGetUniformLocation (p, nm); if (l >= 0) glUniform1i (l, i); }
+	{ GLint l = glGetUniformLocation (p, "tm"); if (l >= 0) glUniform1i (l, 3); l = glGetUniformLocation (p, "tc"); if (l >= 0) glUniform1i (l, 4); }
+	return true;
+}
+
 // nv : les vec4 de varyings, vi : les vec4 d'entrees d'un vertex shader du jeu (-1 : un lot deja ombre)
 static GLuint link (const char *vs, const char *fs, int nv, GLint *uU, int vi = -1, GLint *uC = 0)
 {
@@ -112,23 +134,7 @@ static GLuint link (const char *vs, const char *fs, int nv, GLint *uU, int vi = 
 	}
 	glLinkProgram (p);
 	glDeleteShader (v); glDeleteShader (f);
-	GLint ok = 0;
-	glGetProgramiv (p, GL_LINK_STATUS, &ok);
-	if (!ok)
-	{
-		char log[1024];
-		glGetProgramInfoLog (p, sizeof log, 0, log);
-		fprintf (stderr, "n3ds_gl : lien refuse : %s\n", log);
-		glDeleteProgram (p);
-		return 0;
-	}
-	glUseProgram (p);
-	*uU = glGetUniformLocation (p, "u");
-	const GLint lc = glGetUniformLocation (p, "c");
-	if (uC) *uC = lc; else g.lastC = lc;
-	for (int i = 0; i < 3; i++) { char nm[4] = { 't', (char) ('0' + i), 0, 0 }; GLint l = glGetUniformLocation (p, nm); if (l >= 0) glUniform1i (l, i); }
-	{ GLint l = glGetUniformLocation (p, "tm"); if (l >= 0) glUniform1i (l, 3); l = glGetUniformLocation (p, "tc"); if (l >= 0) glUniform1i (l, 4); }
-	return p;
+	return linkEnd (p, uU, uC) ? p : 0;
 }
 
 static Prog *slot (u32 key)
@@ -153,8 +159,55 @@ static struct
 } W = { PTHREAD_MUTEX_INITIALIZER, PTHREAD_COND_INITIALIZER, PTHREAD_COND_INITIALIZER };
 static int (*g_makeCurrent) (void *, void *);
 
+// Un dessin a blanc du programme qu'un thread de compilation vient de lier, dans l'etat de ceux du jeu (une cible RGBA8
+// avec profondeur et pochoir, des textures aux unites 0 a 4, ses attributs) : Mesa et le pilote y font la variante du
+// programme pour cet etat, que sinon le premier vrai dessin ferait sur le thread de la machine (iris : des centaines
+// de ms quand plusieurs programmes arrivent ensemble -- l'intro de A Link Between Worlds)
+struct Warm { GLuint fbo, tex, rb, vao, vbo, t[5]; bool made; };
+static void warm (Warm &w, GLuint p, int attrs)
+{
+	if (!w.made)
+	{
+		w.made = true;
+		glGenTextures (1, &w.tex); glBindTexture (GL_TEXTURE_2D, w.tex);
+		glTexImage2D (GL_TEXTURE_2D, 0, GL_RGBA8, 64, 64, 0, GL_RGBA, GL_UNSIGNED_BYTE, 0);
+		glGenRenderbuffers (1, &w.rb); glBindRenderbuffer (GL_RENDERBUFFER, w.rb);
+		glRenderbufferStorage (GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, 64, 64);
+		glGenFramebuffers (1, &w.fbo); glBindFramebuffer (GL_FRAMEBUFFER, w.fbo);
+		glFramebufferTexture2D (GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, w.tex, 0);
+		glFramebufferRenderbuffer (GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, w.rb);
+		static const u32 px = 0xFFFFFFFFu; static const float one = 1.0f;
+		glGenTextures (5, w.t);
+		for (int i = 0; i < 5; i++)
+		{
+			glActiveTexture (GL_TEXTURE0 + (GLenum) i);
+			glBindTexture (GL_TEXTURE_2D, w.t[i]);
+			if (i == 3) glTexImage2D (GL_TEXTURE_2D, 0, GL_R32F, 1, 1, 0, GL_RED, GL_FLOAT, &one);
+			else glTexImage2D (GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, &px);
+			glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST); glTexParameteri (GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+		}
+		glGenVertexArrays (1, &w.vao); glBindVertexArray (w.vao);
+		glGenBuffers (1, &w.vbo); glBindBuffer (GL_ARRAY_BUFFER, w.vbo);
+		glBufferData (GL_ARRAY_BUFFER, 3 * ATTR_MAX * 16, 0, GL_STATIC_DRAW);
+		glFrontFace (GL_CW);
+		glEnable (GL_DEPTH_TEST); glDepthFunc (GL_LESS);
+	}
+	glBindFramebuffer (GL_FRAMEBUFFER, w.fbo);
+	glViewport (0, 0, 64, 64);
+	glUseProgram (p);
+	glBindVertexArray (w.vao); glBindBuffer (GL_ARRAY_BUFFER, w.vbo);
+	if (attrs > ATTR_MAX) attrs = ATTR_MAX;
+	for (int k = 0; k < ATTR_MAX; k++)
+		if (k < attrs) { glEnableVertexAttribArray ((GLuint) k); glVertexAttribPointer ((GLuint) k, 4, GL_FLOAT, GL_FALSE, attrs * 16, (const void *) (size_t) (16 * k)); }
+		else glDisableVertexAttribArray ((GLuint) k);
+	glDrawArrays (GL_TRIANGLES, 0, 3);
+	glFinish ();
+}
+
 static __attribute__ ((unused)) void *compiler (void *arg)
 {
+	static Warm warms[4];
+	static const bool noWarm = getenv ("N3DS_GL_NOWARM") != 0;
 	const int me = (int) (long) arg;
 	g_makeCurrent (W.ctx[me], W.surf[me]);
 	for (;;)
@@ -167,6 +220,7 @@ static __attribute__ ((unused)) void *compiler (void *arg)
 		pthread_mutex_unlock (&W.mu);
 		GLint uU = -1, uC = -1;
 		const GLuint pr = link (j.vs, j.fs, j.nv, &uU, j.vi, &uC);
+		if (pr && !noWarm) warm (warms[me], pr, j.vi >= 0 ? j.vi : j.nv + 1);
 		glUseProgram (0);
 		j.p->p = pr; j.p->uU = uU; j.p->uC = uC; j.p->ok = pr != 0;
 		__atomic_store_n (&j.p->state, 2, __ATOMIC_RELEASE);
@@ -195,6 +249,52 @@ static bool submit (Prog *p, const char *vs, const char *fs, int nv, int vi, boo
 	pthread_mutex_unlock (&W.mu);
 	g.async++;
 	return true;
+}
+
+// ---- la compilation parallele du pilote (GL_KHR_parallel_shader_compile : iris) : le programme est lie dans le
+// contexte de la machine -- iris ne partage pas ses shaders entre contextes (caps.shareable_shaders) : ce qu'un autre
+// contexte compile ne lui sert pas --, le pilote en fait le code sur ses threads, on demande s'il a fini sans attendre.
+// Le travail du GLSL au NIR reste sur ce thread : un budget par image.
+static bool g_par;
+enum { COMPLETION_STATUS = 0x91B1 };
+static bool parSubmit (Prog *p, const char *vs, const char *fs, int nv, int vi)
+{
+	if ((double) g.spent > g_budgetMs * 1000.0) return false;
+	const u64 t1 = usNow ();
+	GLuint v = glCreateShader (GL_VERTEX_SHADER), f = glCreateShader (GL_FRAGMENT_SHADER);
+	glShaderSource (v, 1, &vs, 0); glCompileShader (v);
+	glShaderSource (f, 1, &fs, 0); glCompileShader (f);
+	GLuint pr = glCreateProgram ();
+	glAttachShader (pr, v); glAttachShader (pr, f);
+	if (vi >= 0) for (int i = 0; i < vi; i++) { char nm[8]; snprintf (nm, sizeof nm, "i%d", i); glBindAttribLocation (pr, (GLuint) i, nm); }
+	else
+	{
+		glBindAttribLocation (pr, 0, "a");
+		for (int i = 0; i < nv; i++) { char nm[8]; snprintf (nm, sizeof nm, "a%d", i); glBindAttribLocation (pr, (GLuint) (i + 1), nm); }
+	}
+	glLinkProgram (pr);
+	glDeleteShader (v); glDeleteShader (f);
+	p->p = pr; p->tried = true; p->state = 1;
+	g.spent += usNow () - t1; g.async++;
+	return true;
+}
+// encore en compilation ? (le pilote a fini : le programme est pris)
+static bool pending (Prog *p)
+{
+	if (__atomic_load_n (&p->state, __ATOMIC_ACQUIRE) != 1) return false;
+	if (!g_par) return true;
+	GLint done = 0;
+	glGetProgramiv (p->p, COMPLETION_STATUS, &done);
+	if (!done) return true;
+	GLint uU = -1, uC = -1;
+	p->ok = linkEnd (p->p, &uU, &uC);
+	if (!p->ok) p->p = 0;
+	p->uU = uU; p->uC = uC; p->state = 2;
+	return false;
+}
+static bool submitAny (Prog *p, const char *vs, const char *fs, int nv, int vi, bool first)
+{
+	return g_par ? parSubmit (p, vs, fs, nv, vi) : submit (p, vs, fs, nv, vi, first);
 }
 
 // la file videe et le thread au repos (avant de toucher aux programmes : remise a zero, fin)
@@ -238,10 +338,10 @@ static Prog *program (const GpuFrame *f, const GpuBatch &b, u64 t0, bool &reduce
 	const GpuProgramInfo &P = f->programs[b.program];
 	const char *text = (const char *) P.words;
 	(void) t0;
-	if (W.on)
+	if (W.on || g_par)
 	{
-		// (le vrai, des qu'il est pret ; sinon le frere reduit, et le vrai part au thread de compilation)
-		if (p->tried && __atomic_load_n (&p->state, __ATOMIC_ACQUIRE) != 1)
+		// (le vrai, des qu'il est pret ; sinon le frere reduit, et le vrai part a la compilation)
+		if (p->tried && !pending (p))
 		{
 			if (p->ok) return p;
 			if (b.vprog >= 0) return 0;
@@ -250,7 +350,7 @@ static Prog *program (const GpuFrame *f, const GpuBatch &b, u64 t0, bool &reduce
 		{
 			static char vs[4096];
 			vertexText (vs, sizeof vs, (int) (P.nVary + 3) / 4);
-			submit (p, vs, text, (int) (P.nVary + 3) / 4, -1);
+			submitAny (p, vs, text, (int) (P.nVary + 3) / 4, -1, false);
 		}
 		if (b.vprog >= 0) return 0;				// (vsReady l'a dit pret : ne vient pas ici)
 		reduced = true;
@@ -298,10 +398,10 @@ static bool vsReady (void *, u32 vprog, const GpuVProgramInfo *v, u32 program, c
 {
 	Prog *p = slot ((program << 12 | (vprog + 1)) << 1);
 	if (!p) return false;
-	if (W.on)
+	if (W.on || g_par)
 	{
-		if (p->tried) return __atomic_load_n (&p->state, __ATOMIC_ACQUIRE) != 1 && p->ok;
-		if (!submit (p, (const char *) v->vs, (const char *) f->words, (int) (f->nVary + 3) / 4, (int) (v->inputs + 3) / 4, true)) g.vsNotReady++;
+		if (p->tried) return !pending (p) && p->ok;
+		if (!submitAny (p, (const char *) v->vs, (const char *) f->words, (int) (f->nVary + 3) / 4, (int) (v->inputs + 3) / 4, true)) g.vsNotReady++;
 		return false;
 	}
 	if (p->tried) return p->ok;
@@ -582,7 +682,7 @@ int n3ds_gl_dry;
 bool n3ds_gl_async (void *(*proc) (const char *), void *ctx, void *surf, int (*makeCurrent) (void *, void *))
 {
 	if (!ctx || !surf || W.threads >= 4) { if (!W.on) fprintf (stderr, "n3ds_gl : pas de thread de compilation, un budget par image\n"); return W.on; }
-	if (!W.on && !n3ds_gl_begin (proc, 0)) return false;
+	(void) proc;
 	g_makeCurrent = makeCurrent;
 	W.ctx[W.threads] = ctx; W.surf[W.threads] = surf;
 	pthread_attr_t at;
@@ -594,6 +694,25 @@ bool n3ds_gl_async (void *(*proc) (const char *), void *ctx, void *surf, int (*m
 	if (!W.on) fprintf (stderr, "n3ds_gl : pas de thread de compilation, un budget par image\n");
 	return W.on;
 }
+// La methode de compilation, apres n3ds_gl_begin (le contexte de la machine courant) : N3DS_GL_MODE=sync (un budget par
+// image), workers (des threads a contexte partage : les pilotes qui partagent leurs shaders, llvmpipe), parallel (la
+// compilation parallele du pilote : iris) ; par defaut, workers pour llvmpipe, parallel pour les autres. newWorker
+// donne le contexte partage et la surface d'un thread.
+static void chooseMode (void *(*proc) (const char *), bool (*newWorker) (void **ctx, void **surf), int (*makeCurrent) (void *, void *))
+{
+	const char *r = (const char *) glGetString (GL_RENDERER), *e = getenv ("N3DS_GL_MODE");
+	const char *mode = getenv ("N3DS_GL_SYNC") ? "sync" : e ? e : r && strstr (r, "llvmpipe") ? "workers" : "parallel";
+	if (!strcmp (mode, "parallel"))
+	{
+		void (*maxThreads) (GLuint) = (void (*) (GLuint)) proc ("glMaxShaderCompilerThreadsKHR");
+		if (maxThreads) maxThreads (0xFFFFFFFFu);
+		g_par = true;
+	}
+	else if (!strcmp (mode, "workers"))
+		for (int i = n3ds_gl_threads (); i > 0; i--) { void *c = 0, *sf = 0; if (newWorker (&c, &sf)) n3ds_gl_async (proc, c, sf, makeCurrent); }
+	fprintf (stderr, "n3ds_gl : %s, compilation %s\n", r ? r : "?", g_par ? "parallele du pilote" : W.on ? "par des threads a contexte partage" : "dans l'image (un budget)");
+}
+
 // combien de threads de compilation : la moitie des coeurs de l'hote, de 1 a 3 (N3DS_GL_THREADS=n)
 int n3ds_gl_threads ()
 {
@@ -613,15 +732,10 @@ int n3ds_gl_setup (Machine *m)
 		g_ctx = armgl_context (3, 0, 0);
 		g_surf = armgl_surface (16, 16);
 		if (!g_ctx || !g_surf || !armgl_make_current (g_ctx, g_surf)) { g_ctx = 0; return 0; }
-		// le thread de compilation : un contexte qui partage les objets de celui-ci
-		if (!getenv ("N3DS_GL_SYNC") && !n3ds_gl_dry)
-		{
-			for (int i = n3ds_gl_threads (); i > 0; i--)
-			{
-				void *c = armgl_context (3, 0, g_ctx);
-				n3ds_gl_async (armgl_proc, c, c ? armgl_surface (16, 16) : 0, armgl_make_current);
-			}
-		}
+		if (!n3ds_gl_begin (armgl_proc, m)) return 0;
+		if (!n3ds_gl_dry)
+			chooseMode (armgl_proc, [] (void **c, void **sf) { *c = armgl_context (3, 0, g_ctx); *sf = *c ? armgl_surface (16, 16) : 0; return *sf != 0; }, armgl_make_current);
+		return 1;
 	}
 	return n3ds_gl_begin (armgl_proc, m) ? 1 : 0;
 }
@@ -649,14 +763,16 @@ int n3ds_gl_setup (Machine *m)
 		EGLSurface sf = eglCreatePbufferSurface (g_dpy, c, pb);
 		x = eglCreateContext (g_dpy, c, EGL_NO_CONTEXT, at);
 		if (!eglMakeCurrent (g_dpy, sf, sf, x)) return 0;
-		if (!getenv ("N3DS_GL_SYNC"))
+		if (!n3ds_gl_begin (eglProc, m)) return 0;
+		static EGLConfig cf; cf = c;
+		chooseMode (eglProc, [] (void **ctx, void **surf)
 		{
-			for (int i = n3ds_gl_threads (); i > 0; i--)
-			{
-				EGLContext y = eglCreateContext (g_dpy, c, x, at);
-				n3ds_gl_async (eglProc, y, eglCreatePbufferSurface (g_dpy, c, pb), eglCurrent);
-			}
-		}
+			static const EGLint a2[] = { EGL_CONTEXT_MAJOR_VERSION, 3, EGL_CONTEXT_MINOR_VERSION, 0, EGL_NONE };
+			const EGLint p2[] = { EGL_WIDTH, 16, EGL_HEIGHT, 16, EGL_NONE };
+			*ctx = eglCreateContext (g_dpy, cf, x, a2); *surf = eglCreatePbufferSurface (g_dpy, cf, p2);
+			return *ctx != 0 && *surf != 0;
+		}, eglCurrent);
+		return 1;
 	}
 	return n3ds_gl_begin (eglProc, m) ? 1 : 0;
 }
