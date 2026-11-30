@@ -1,11 +1,11 @@
 # index des paquets de Korin OS pour PC -- tools/pkg/mkrepo.py (docs/PAQUETS.md)
 [repo]
 name = korin-packages
-date = 2026-11-30 03:03
+date = 2026-11-30 04:04
 abi = 633
 packages = 117
 board = pc
-serial = 94
+serial = 95
 
 [avdemo]
 title = Avalonia
@@ -3004,3 +3004,18 @@ needs = abi >= 633
 required = 0
 restart = 0
 content = b289a612a4309110f8276267a3f2830b1532829cba03f0cfbcaef815beb9cc1f
+
+[nvktest]
+title = Essai de Vulkan sur la NVIDIA (NVK)
+version = 1.0.0
+category = Développement
+author = Korin OS
+summary = nvktest : Vulkan sur la NVIDIA par NVK (Mesa) et le service nvgpu : le GPU, ses files, la mémoire, les synchros, un shader de calcul compilé par NAK et vérifié (sudo nvgpu start d'abord
+size = 4272348
+installed = 18476608
+sha256 = 486c2ef496a4c51753fe1598fdf0ce124b309d1db791e465f8db3790f39e2422
+file = pkgs/nvktest-1.0.0.opk
+needs = nvidia-gsp, abi >= 633
+required = 0
+restart = 0
+content = 9e2e1a7350e0233bca60ac460df58516dc1406154d1920122b9693e8d09088c0
