@@ -15,7 +15,7 @@ namespace dg {
 static bool layable (const Shape &s) { return s.type != "basic.container" && s.type != "basic.text" && !s.locked; }
 
 // ---- a tree ----------------------------------------------------------------------------------------------------------
-enum { TREE_GAP_X = 28, TREE_GAP_Y = 56 };
+static const float TREE_GAP_X = 28, TREE_GAP_Y = 56;
 struct TNode { int shape; std::vector<int> kids; float sub; };	// (sub: its subtree's width)
 static float tree_measure (std::vector<TNode> &n, const Page &pg, int i)
 {
@@ -68,7 +68,7 @@ static void layout_tree (Page &pg, const std::string &rootId)
 }
 
 // ---- layers ----------------------------------------------------------------------------------------------------------
-enum { LAYER_GAP_X = 48, LAYER_GAP_Y = 52 };
+static const float LAYER_GAP_X = 48, LAYER_GAP_Y = 52;
 // All the linked shapes in layers, from (x0, y0).
 static void layout_layers (Page &pg, float x0, float y0)
 {
