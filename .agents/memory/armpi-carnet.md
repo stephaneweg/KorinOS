@@ -87,3 +87,6 @@ sur l'hôte), app `src/apps/diagram` (Diagram : bibliothèque, planche, proprié
 objet `BK_DIAGRAM` de Folio (`diagobj.h`, crochets `g_diag*` de page.h, `embed/<id>.diagram.svg`). Essais : Diagram
 sous QEMU par scratchpad/tools/diag_run.py (remplace folio par diagram dans etc/session de l'image d'essai : remettre
 folio pour folio_run.py) ; un nom de fichier accentué dans l'image d'essai la casse (le disque ne démarre plus).
+**Publié le 30/11** : main 7724bc7 (fusion de la branche : moteur, app Diagram, objet de Folio), puis **diagram 1.0.0 PC**
+(`pub.py diagram --new --tree build/pc/apps/sdroot --api`, abi 633) et **folio 1.0.3 PC**. Pas sur le Pi. Pas encore
+vérifiés à l'écran : Onyx Noir et le mode poche de Diagram.
