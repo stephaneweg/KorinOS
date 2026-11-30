@@ -10,6 +10,8 @@ Le moteur commun à l'app **Diagram** et à l'objet Diagramme de Folio (étude :
 | `route.h` | les tracés : coudé (grille clairsemée sur les bords des formes agrandies, A* par nœud et direction, coût d'un coude, côté déjà pris), droit, courbe ; séparation des segments superposés, sauf un tronc commun |
 | `render.h` | une page dessinée sur un `Canvas` : formes, textes coupés en lignes, liens à coins arrondis, flèches, étiquettes |
 | `xml.h` | un petit lecteur XML à soi et les échappements |
+| `editor.h` | la souris et les touches sur une page : outils, choisir (cadre, Maj), déplacer (grille, repères d'alignement), poignées, relier depuis un point d'accroche (accroche magnétique), bouts d'un lien rattachés, texte modifié sur place, annulation (copies de la page), copier-coller (`x-diagram`), et ce qu'il dessine par-dessus |
+| `layout.h` | la mise en page automatique : arbre (organigramme), couches (logigramme : boucles retournées, plus long chemin, barycentres) |
 | `svgio.h` | le format `.diagram.svg` : un SVG lisible partout (la page 1 dessinée) avec le diagramme dans `<metadata>` (`urn:korin:diagram:1`, préfixe `dg`) |
 
 Unités : pixels de la page à 96 par pouce (A4 à l'italienne : 1123 × 794). Couleurs du document : celles de Givre ; une
@@ -26,5 +28,10 @@ Trois diagrammes de référence (le logigramme de la maquette b, un organigramme
 16 liens) : tracés, écrits, relus, réécrits ; le banc échoue si un lien coudé traverse une forme ou si l'aller-retour
 n'est pas identique à l'octet. Le 30/11, sur la machine du cloud : 0,2 ms, 0,1 ms et 3 ms ; aucun croisement.
 
-Pas encore : le dessin à l'écran et en PDF (`Canvas` de l'app, `pdfw::Writer::path_ex`), l'éditeur (`editor.h`),
-l'annulation, la mise en page automatique (`layout.h` : arbre, couches), les autres bibliothèques de formes.
+Le banc essaie aussi l'éditeur (une forme faite et nommée, un lien tiré d'un point d'accroche, un déplacement,
+l'annulation, copier-coller) et les deux mises en page (formes dispersées puis remises en ordre). `render.h` donne
+aussi `flatten` et `dashes` aux toiles qui ne savent que remplir des polygones et tracer des segments (la vue de l'app,
+par `ui_vp_poly` et `ui_vp_line`).
+
+Pas encore : les toiles de l'app (écran, PDF par `pdfw::Writer::path_ex`), les autres bibliothèques de formes
+(Organigramme, Flèches, Réseau, UML simple, Plan simple), les couloirs, la carte mentale.

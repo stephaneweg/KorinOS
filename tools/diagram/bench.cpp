@@ -6,7 +6,8 @@
 //
 #include <chrono>
 #include <stdio.h>
-#include "diagram/svgio.h"
+#include "diagram/editor.h"
+#include "diagram/layout.h"
 
 using namespace dg;
 
@@ -98,13 +99,62 @@ static int crossings (const Page &p)
 }
 static int bends (const Page &p) { int n = 0; for (const Link &l : p.links) if (l.route == ROUTE_ORTHO && l.path.size () > 2) n += (int) l.path.size () - 2; return n; }
 
+// The layouts: the shapes scattered, then laid out again.
+static Doc scatter (Doc d, unsigned seed)
+{
+	for (Shape &s : d.pages[0].shapes) { seed = seed * 1103515245u + 12345u; s.r.x = (float) (seed >> 8 & 511) + 40; seed = seed * 1103515245u + 12345u; s.r.y = (float) (seed >> 8 & 511) + 40; }
+	return d;
+}
+// The editor, by hand: a shape made and named, a link drawn from its port to another shape, a move, an undo, a copy.
+static int editor_test (Doc &d)
+{
+	int bad = 0;
+	Editor e; ed_init (e, &d);
+	Page &p = d.pages[0];
+	size_t ns = p.shapes.size (), nl = p.links.size ();
+	e.tool = T_SHAPE; e.shapeType = "flow.process";
+	ed_down (e, { 700, 400 }, 0, 1); ed_up (e, { 700, 400 });
+	for (const char *c : { "N", "o", "u", "v", "e", "l", "l", "e" }) ed_key (e, K_CHAR, c, 0);
+	ed_key (e, K_ESC, "", 0);
+	ed_key (e, K_ESC, "", 0);						// (the text ended, then nothing chosen)
+	if (p.shapes.size () != ns + 1 || p.shapes.back ().text != "Nouvelle") { printf ("  éditeur : forme ou texte manquants\n"); bad++; }
+	std::string made = p.shapes.back ().id;
+	Port pt[8]; shape_ports (p.shapes.back (), pt);
+	Pt from = pt[PORT_S].at, to = { p.shapes[1].r.cx (), p.shapes[1].r.cy () };
+	ed_move (e, from, false);
+	ed_down (e, from, 0, 1);
+	for (int k = 1; k <= 10; k++) ed_move (e, { from.x + (to.x - from.x) * k / 10, from.y + (to.y - from.y) * k / 10 }, true);
+	ed_up (e, to);
+	if (p.links.size () != nl + 1 || p.links.back ().from != made || p.links.back ().to != p.shapes[1].id) { printf ("  éditeur : lien non fait\n"); bad++; }
+	Pt c = { p.shapes[1].r.cx (), p.shapes[1].r.cy () };
+	ed_down (e, c, 0, 1);
+	for (int k = 1; k <= 5; k++) ed_move (e, { c.x + 30.0f * k, c.y }, true);
+	ed_up (e, { c.x + 150, c.y });
+	float moved = p.shapes[1].r.cx ();
+	ed_key (e, K_CHAR, "z", MOD_CTRL);
+	if (fabsf (e.pg ().shapes[1].r.cx () - c.x) > 0.5f || fabsf (moved - c.x) < 100) { printf ("  éditeur : déplacement ou annulation faux\n"); bad++; }
+	e.sel = { e.pg ().shapes[0].id, e.pg ().shapes[1].id };
+	std::string clip = ed_copy (e);
+	size_t before = e.pg ().shapes.size ();
+	ed_paste (e, clip, { 900, 600 });
+	if (e.pg ().shapes.size () != before + 2) { printf ("  éditeur : coller\n"); bad++; }
+	return bad;
+}
+
 static bool save (const std::string &path, const std::string &s) { FILE *f = fopen (path.c_str (), "wb"); if (!f) return false; fwrite (s.data (), 1, s.size (), f); fclose (f); return true; }
 
 int main (int argc, char **argv)
 {
 	std::string out = argc > 1 ? argv[1] : ".";
 	int fails = 0;
-	struct Case { const char *name; Doc d; } cases[] = { { "flowchart", flowchart () }, { "orgchart", orgchart () }, { "maze8", maze (8) } };
+	Doc tree = scatter (orgchart (), 7), layers = scatter (flowchart (), 11), ed = flowchart ();
+	layout_tree (tree.pages[0], tree.pages[0].shapes[0].id);
+	layout_layers (layers.pages[0], 40, 40);
+	int eb = editor_test (ed);
+	printf ("éditeur : %s\n", eb ? "ÉCHEC" : "forme, texte, lien tiré d'un point d'accroche, déplacement, annulation, copier-coller : bons");
+	fails += eb;
+	struct Case { const char *name; Doc d; } cases[] = { { "flowchart", flowchart () }, { "orgchart", orgchart () }, { "maze8", maze (8) },
+		{ "tree", tree }, { "layers", layers }, { "edited", ed } };
 	for (Case &c : cases)
 	{
 		auto t0 = std::chrono::steady_clock::now ();
@@ -115,6 +165,7 @@ int main (int argc, char **argv)
 		bool ok = svg_read (s1.data (), s1.size (), back);
 		std::string s2 = ok ? svg_write (back) : "";
 		bool same = ok && s1 == s2;
+		if (!same && ok) { size_t k = 0; while (k < s1.size () && k < s2.size () && s1[k] == s2[k]) k++; printf ("  (diffère à l'octet %zu : « %s » / « %s »)\n", k, s1.substr (k > 60 ? k - 60 : 0, 120).c_str (), s2.substr (k > 60 ? k - 60 : 0, 120).c_str ()); }
 		int cr = crossings (c.d.pages[0]);
 		printf ("%-10s %3zu formes %3zu liens  routage %7.2f ms  coudes %3d  traversées %d  aller-retour %s\n", c.name, c.d.pages[0].shapes.size (), c.d.pages[0].links.size (), ms, bends (c.d.pages[0]), cr, same ? "identique" : "DIFFÉRENT");
 		if (!same || cr) fails++;

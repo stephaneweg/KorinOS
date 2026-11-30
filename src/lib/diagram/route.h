@@ -84,6 +84,10 @@ static bool route_ortho (const std::vector<Rect> &ob, const std::vector<RouteEnd
 	float pad = 240;
 	std::vector<Rect> near;
 	for (const Rect &r : ob) if (r.r () > minx - pad && r.x < maxx + pad && r.b () > miny - pad && r.y < maxy + pad) near.push_back (r);
+	for (Rect &r : near)							// (a shape too near an end, its margin over the end's stub: its own box only)
+		for (const std::vector<RouteEnd> *e : { &A, &B })
+			for (const RouteEnd &q : *e)
+				if (q.stub.x > r.x && q.stub.x < r.r () && q.stub.y > r.y && q.stub.y < r.b ()) r = r.grow (-(MARGIN - 1.5f));
 	for (const Rect &r : near) { xs.push_back (r.x); xs.push_back (r.r ()); ys.push_back (r.y); ys.push_back (r.b ()); }
 	xs.push_back (minx - pad); xs.push_back (maxx + pad); ys.push_back (miny - pad); ys.push_back (maxy + pad);
 	auto uniq = [] (std::vector<float> &v) { std::sort (v.begin (), v.end ()); std::vector<float> o; for (float f : v) if (o.empty () || f - o.back () > 0.25f) o.push_back (f); v.swap (o); };

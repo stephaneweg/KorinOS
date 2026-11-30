@@ -79,9 +79,15 @@ static void put_style (std::string &o, const Style &s)
 }
 static const char *const END_NAMES[] = { "none", "arrow", "open", "diamond", "circle" };
 static const char *const ROUTE_NAMES[] = { "orthogonal", "straight", "curved" };
+static float q100 (float v) { return roundf (v * 100) / 100; }		// (the places as written: read back the same)
 static std::string svg_write (Doc &d)
 {
-	for (Page &p : d.pages) route_all (p);
+	for (Page &p : d.pages)
+	{
+		for (Shape &s : p.shapes) s.r = { q100 (s.r.x), q100 (s.r.y), q100 (s.r.w), q100 (s.r.h) };
+		for (Link &l : p.links) { l.p0 = { q100 (l.p0.x), q100 (l.p0.y) }; l.p1 = { q100 (l.p1.x), q100 (l.p1.y) }; l.labelAt = q100 (l.labelAt); }
+		route_all (p);
+	}
 	const Page &p1 = d.pages[0];
 	std::string o = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:dg=\"urn:korin:diagram:1\"";
 	o += " width=\"" + svg_num (p1.w) + "\" height=\"" + svg_num (p1.h) + "\" viewBox=\"0 0 " + svg_num (p1.w) + " " + svg_num (p1.h) + "\">\n<metadata>\n";

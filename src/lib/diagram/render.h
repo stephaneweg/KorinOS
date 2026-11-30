@@ -35,6 +35,59 @@ struct Canvas
 	virtual unsigned color (unsigned c, bool fill) { (void) fill; return c; }
 };
 
+// ---- for canvases that only fill polygons and draw segments (the app's view: ui_vp_poly, ui_vp_line) ----------------
+// A path as polylines (its curves cut in pieces of about `tol` px); closed ones end on their first point.
+static void flatten (const Path &p, std::vector<std::vector<Pt>> &out, float tol = 0.5f)
+{
+	out.clear ();
+	for (size_t i = 0; i < p.pt.size (); i++)
+	{
+		unsigned char v = p.verb[i];
+		if (v == PV_MOVE || out.empty ()) { out.push_back ({ p.pt[i] }); if (v == PV_MOVE) continue; }
+		std::vector<Pt> &c = out.back ();
+		if (v == PV_LINE) c.push_back (p.pt[i]);
+		else if (v == PV_CLOSE) { if (c.size () > 1) c.push_back (c[0]); }
+		else if (v == PV_CURVE && i + 2 < p.pt.size ())
+		{
+			Pt a = c.back (), b = p.pt[i], cc = p.pt[i + 1], d = p.pt[i + 2];
+			float len = dist (a, b) + dist (b, cc) + dist (cc, d);
+			int n = (int) fminf (64, fmaxf (2, sqrtf (len / fmaxf (tol, 0.05f)) * 1.5f));
+			for (int k = 1; k <= n; k++)
+			{
+				float t = (float) k / n, u = 1 - t;
+				c.push_back ({ u * u * u * a.x + 3 * u * u * t * b.x + 3 * u * t * t * cc.x + t * t * t * d.x, u * u * u * a.y + 3 * u * u * t * b.y + 3 * u * t * t * cc.y + t * t * t * d.y });
+			}
+			i += 2;
+		}
+	}
+}
+// A polyline cut into dashes (DASH_*, lengths in line widths: 4 on, 2.5 off; dotted: 1 on, 2 off).
+static void dashes (const std::vector<Pt> &line, int dash, float w, std::vector<std::vector<Pt>> &out)
+{
+	out.clear ();
+	if (dash == DASH_NONE) { out.push_back (line); return; }
+	float on = dash == DASH_DASHED ? 4 * w : w, off = dash == DASH_DASHED ? 2.5f * w : 2 * w, left = on;
+	bool drawing = true;
+	std::vector<Pt> cur;
+	if (!line.empty ()) cur.push_back (line[0]);
+	for (size_t i = 1; i < line.size (); i++)
+	{
+		Pt a = line[i - 1], b = line[i];
+		float d = dist (a, b), at = 0;
+		while (d - at > left)
+		{
+			at += left;
+			Pt q = { a.x + (b.x - a.x) * at / d, a.y + (b.y - a.y) * at / d };
+			if (drawing) { cur.push_back (q); out.push_back (cur); cur.clear (); }
+			else cur = { q };
+			drawing = !drawing; left = drawing ? on : off;
+		}
+		left -= d - at;
+		if (drawing) cur.push_back (b);
+	}
+	if (drawing && cur.size () > 1) out.push_back (cur);
+}
+
 // ---- text ------------------------------------------------------------------------------------------------------------
 // The lines of a text in a width (words kept whole when they fit; a word longer than the width: cut).
 static void wrap_text (Canvas &cv, const std::string &text, float size, bool bold, float width, std::vector<std::string> &lines)
