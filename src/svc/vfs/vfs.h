@@ -155,6 +155,12 @@ long session_uid_de(void);               /* le compte de la session, 0 : aucun *
 u64 acces_bits(const char *interne);     /* propriétaire et genre pour V_STATX (bits 32-57) */
 long acces_verifier(long pid, const char *interne, int ecrire); /* access.c : 0 ou E_ACCES */
 long acces_renommer(long pid, const char *src, const char *dst); /* access.c : un dossier qui contient un chemin protégé */
+/* ---- locks.c : les verrous de fichiers de POSIX (V_LOCK) */
+#define V_LOCK 59
+long ops_locks(long req, int *deferred);
+void locks_tick(void);
+long locks_any(void);
+void locks_pid_gone(long pid);
 /* ---- watch.c : le guet d'un dossier (VFS_WATCH) */
 long watch_op(void);
 void watch_touch(const char *interne);  /* un nom a changé : le guet de son dossier */

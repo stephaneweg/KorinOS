@@ -567,7 +567,7 @@ et la page n'envoyait pas le mot de passe ([WEBKIT.md](WEBKIT.md), « Connexion 
   fichier est recopié et un répertoire rend `EXDEV` ; `ftruncate` relit et réécrit le fichier, 64 fichiers ouverts au plus par process (AppKit ; `getrlimit (RLIMIT_NOFILE)` le dit depuis le 21/11/2026,
   `rlim_max` et `_SC_OPEN_MAX` restent à 1024, la table des descripteurs),
   `statvfs` donne la vraie place du volume (FS_INFO de son service ; place inconnue : `f_blocks` = 0 ;
-  `fstatvfs` : des valeurs fixes), pas de verrous (`flock`, `F_SETLK` : 0).
+  `fstatvfs` : des valeurs fixes). **Verrous de fichiers** (01/12/2026) : voir « Verrous de fichiers » plus bas.
 * **IPC** : pas de socket `AF_UNIX` nommé (`socket (AF_UNIX)`, `bind`, `connect` : seulement
   `socketpair`) ; `SCM_RIGHTS` ne porte que des canaux locaux et de la mémoire partagée (un tube de
   vfs, un fichier, un socket de NetKit : `EOPNOTSUPP`) ; `read` / `write` d'un objet partagé :
@@ -628,6 +628,16 @@ jusqu'à 255 caractères dans le système de fichiers, mais un chemin passe par 
   virtuel (« `/apps/x` » plutôt que « `SD0:/apps/x` »), sinon un programme qui comparait les deux formes se trompait
   (Irrlicht montait un dossier par `realpath`, le listait depuis `getcwd` et coupait chaque nom : SuperTuxKart ne
   trouvait plus ses modèles). Avec l'arbre unique, il n'y a plus qu'une forme.
+* **Verrous de fichiers** (`fd.c`, 01/12/2026 ; étape 0 de la base de données, docs/etude/BASE-DE-DONNEES.md §3) :
+  `fcntl (F_SETLK, F_SETLKW, F_GETLK)`, `flock`, `lockf` sont de vrais verrous, tenus par vfs pour tout le
+  système (`V_LOCK`, 59 ; `src/svc/vfs/locks.c`) : verrous d'octets **par process** et par chemin du fichier,
+  lecture partagée, écriture exclusive ; `F_SETLKW` attend (vfs répond plus tard ; au bout de 20 s il rend la main
+  et libposix redemande), `EDEADLK` si l'attente bouclerait ; fermer **n'importe quel** descripteur du fichier rend
+  tous les verrous du process sur ce fichier (règle de POSIX, que SQLite connaît) ; un process qui meurt les rend
+  tous. `flock` pose un verrou sur tout le fichier **au nom du process** (pas de la description ouverte, comme BSD :
+  deux `open` du même fichier dans un process ne se gênent pas). Limites : 128 fichiers verrouillés et 1024 plages
+  en même temps (`ENOLCK` au-delà), 64 attentes ; deux chemins vers le même fichier (un chemin virtuel) sont deux
+  fichiers ; un vfs d'avant `V_LOCK` (`E_INVAL`) : tout est accordé, comme avant. Essai : `posixtest lock`.
 * **`flockfile`, `ftrylockfile`, `funlockfile`** (`stdiolock.c`, 10/11/2026, pour git) : le verrou
   récursif que newlib garde dans chaque `FILE` (rien pour un `FILE` de `sprintf`) ; `getgrnam`,
   `getgrnam_r` (seul « `root` », gid 0) et `initgroups` (sans effet), comme `getgrgid`.

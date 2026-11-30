@@ -119,6 +119,23 @@ vfs sait partager les pages d'un fichier (piste notée, pas demandée). `db_open
 Sur FAT32 et exFAT (le Pi, `/media/sd1`), le fichier n'a pas de propriétaire : la publication dit sous quel compte
 le module tourne (§8.3).
 
+### 3.4 Fait (01/12/2026)
+
+* **vfs** : `src/svc/vfs/locks.c`, opération `V_LOCK` (59, `src/inc/fs.inc`) : verrous d'octets par process et par
+  chemin résolu ; lecture partagée, écriture exclusive ; attente différée (`F_SETLKW`, 20 s puis le client redemande),
+  `E_DEADLK` si l'attente bouclerait ; libérés à la mort du process (`SVC_OP_END`) et à la fermeture d'un descripteur
+  du fichier ; tables fixes (128 fichiers, 1024 plages, 64 attentes : AppKit n'a pas de `free`).
+* **libposix** (`fd.c`) : `fcntl (F_GETLK, F_SETLK, F_SETLKW)`, `flock` (tout le fichier, au nom du process),
+  `lockf` ; `close` rend les verrous du process sur le fichier ; un vfs plus ancien (`E_INVAL`) : tout accordé comme
+  avant. [POSIX.md](../POSIX.md), « Verrous de fichiers ».
+* **Vérifié** : la logique de `locks.c` seule sur l'hôte (faux vfs, AddressSanitizer : conflits, découpe des plages,
+  attente puis réveil, fermeture, mort, interblocage, délai) ; **Korin PC sous QEMU** (q35, NVMe d'essai) :
+  `posixtest lock` 14/14 (deux process, `F_GETLK`, `flock`, `F_SETLKW` réveillé par un `close`, mort du détenteur),
+  et sans régression `posixtest fork file io proc ipc misc thread` (171 réussis ; le seul échec, `getrlimit
+  (RLIMIT_NOFILE)` attendu à 1024, est antérieur). **Pas essayé** : le Pi (vfs construit pour AArch64, libposix du Pi
+  pas reconstruite : sa sortie va dans `prebuilt/`), deux `sqlite3` en même temps (il n'y a pas encore de `sqlite3`
+  pour Korin : étape 1). Aucun paquet publié (vfs est dans l'initrd du paquet `pc`).
+
 ## 4. Le fichier
 
 ### 4.1 Un fichier SQLite ordinaire
@@ -574,7 +591,7 @@ web que si celui-là est exposé aussi (le concepteur le signale).
 
 | Étape | Contenu | Effort |
 |---|---|---|
-| 0 | **Verrous** dans vfs et libposix (`V_LOCK`, `F_SETLK`, `F_SETLKW`, `F_GETLK`, `flock`), essais `posixtest` et deux `sqlite3` ; `pdfwrite.h` en bibliothèque commune | M |
+| 0 | **Verrous** dans vfs et libposix (`V_LOCK`, `F_SETLK`, `F_SETLKW`, `F_GETLK`, `flock`), essais `posixtest` et deux `sqlite3` ; `pdfwrite.h` en bibliothèque commune. **Verrous faits le 01/12** (§3.4) ; reste l'essai à deux `sqlite3` (avec l'étape 1) et `pdfwrite.h` | M |
 | 1 | **DBKit** avec le pilote SQLite ; `sqlite3` en ligne de commande dans `/devtools` (pour les essais et les utilisateurs) ; banc d'essai (schéma, types, 100 000 lignes, temps sur le PC) | M |
 | 2 | **Base, les tables** : accueil, volet de navigation, concepteur de table (types, clés, index, validation, plan de modification), feuille de données (grille virtuelle modifiable, tri, filtre), relations, import et export CSV et XLSX | L |
 | 3 | **Requêtes et vues** : concepteur (tables, jointures tirées, grille), SQL, paramètres, totaux, analyse croisée, requêtes action, vues ; l'analyseur du SQL vers le concepteur | L |

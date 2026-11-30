@@ -144,6 +144,7 @@ long __armpi_vfs_call (struct __armpi_msg *m);	/* -> resultat (reponse dans m) *
 #define V_RENAME		43		/* ancien, 0, nouveau, 0 ; E_XDEV : volumes differents */
 #define V_STATX			46		/* comme V_STAT ; c + ARMPI_ATTR_EXEC : executable */
 #define V_CHMOD			47		/* a = mode, chemin : index des executables de vfs */
+#define V_LOCK			59		/* verrous de POSIX (vfs, locks.c) : a genre, b debut, c longueur, d drapeaux ; chemin */
 #define V_PIPE_ROOM		48		/* a bout d'ecriture -> octets libres, E_PIPE ; E_INVAL : vfs ancien */
 #define VFS_PATHQ		24		/* donnees : chemin -> 1 s'il est virtuel (/etc/paths.txt) */
 #define VFS_PATHLIST		25		/* a premiere entree -> nombre, b suivante ; donnees : virtuel, 0, physique interne, 0... */

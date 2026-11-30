@@ -1,6 +1,6 @@
 /*
- * sys/file.h -- newlib's, plus flock (libposix file.c: always granted -- one process per
- * file in practice; there is no lock manager).
+ * sys/file.h -- newlib's, plus flock (libposix fd.c: a whole-file lock held by vfs for the process,
+ * V_LOCK, src/svc/vfs/locks.c).
  *
  * Copyright (c) 2026 Stéphane Wegener and the Onyx contributors. MIT licence: Permission is
  * hereby granted, free of charge, to any person obtaining a copy of this software and associated

@@ -87,6 +87,8 @@ VFS_VOLINFO	= 49			; donnees : volume -> donnees : volume du service (fs.<vol>),
 VFS_BOOT_BEGIN	= 50			; -> donnees « /boot » (a = 1 : monte a la demande, a rendre)
 					; ou « / » (pas de /boot dans mounts.txt)
 VFS_BOOT_END	= 51			; la demande rendue (la derniere : /boot demonte)
+V_LOCK		= 59			; verrous d'octets de POSIX (src/svc/vfs/locks.c) : a genre (0, 1 lecture, 2 ecriture), b debut,
+					; c longueur (0 : jusqu'au bout), d drapeaux (1 attendre, 2 tester, 4 tout rendre : close) ; donnees : chemin
 VFS_WATCH	= 58			; a = rang (0..7) ; donnees : dossier (vide : retire) -> avis korin.fs.watch.<pid> du bus, valeur : les rangs changes
 FS_DATA_MAX	= 464
 ; vfs, chemins des programmes (docs/FICHIERS.md, 4.1) : chemin tel que le

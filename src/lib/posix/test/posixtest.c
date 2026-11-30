@@ -27,6 +27,7 @@
 #include <stdarg.h>
 #include <unistd.h>
 #include <fcntl.h>
+#include <sys/file.h>
 #include <errno.h>
 #include <time.h>
 #include <utime.h>
@@ -4012,6 +4013,106 @@ static void group_dl (void)
 	       sr, (int) pid, (int) w, status);
 }
 
+/* ---- lock : les verrous de fichiers de POSIX (V_LOCK de vfs, src/svc/vfs/locks.c ; BASE-DE-DONNEES.md §3) ---- */
+#define LOCK_FILE "/tmp/posixtest-lock.dat"
+
+static int lk_set (int fd, int cmd, short type, off_t start, off_t len)
+{
+	struct flock fl;
+	memset (&fl, 0, sizeof fl);
+	fl.l_type = type;
+	fl.l_whence = SEEK_SET;
+	fl.l_start = start;
+	fl.l_len = len;
+	return fcntl (fd, cmd, &fl);
+}
+
+/* le fils, pendant que le pere tient [0, 10[ en ecriture et [100, 110[ en lecture : bits d'echec */
+static int lk_child (void *arg)
+{
+	(void) arg;
+	int bad = 0;
+	int fd = open (LOCK_FILE, O_RDWR);
+	if (fd < 0)
+		return 0x80;
+	if (lk_set (fd, F_SETLK, F_WRLCK, 0, 10) == 0 || (errno != EAGAIN && errno != EACCES))
+		bad |= 1;					/* pris par le pere */
+	if (lk_set (fd, F_SETLK, F_WRLCK, 10, 10) != 0)
+		bad |= 2;					/* la plage d'a cote est libre */
+	struct flock q;
+	memset (&q, 0, sizeof q);
+	q.l_type = F_WRLCK;
+	q.l_whence = SEEK_SET;
+	q.l_start = 5;
+	q.l_len = 1;
+	if (fcntl (fd, F_GETLK, &q) != 0 || q.l_type != F_WRLCK || q.l_pid != getppid () || q.l_start != 0 || q.l_len != 10)
+		bad |= 4;					/* F_GETLK dit qui gene */
+	if (lk_set (fd, F_SETLK, F_RDLCK, 100, 10) != 0)
+		bad |= 8;					/* deux lecteurs */
+	if (lk_set (fd, F_SETLK, F_WRLCK, 100, 10) == 0)
+		bad |= 16;					/* pas d'ecriture sur une lecture d'un autre */
+	if (flock (fd, LOCK_EX | LOCK_NB) == 0)
+		bad |= 32;					/* flock gene par le pere */
+	/* attendre [0, 10[ : le pere le rend en fermant un autre descripteur du fichier */
+	if (lk_set (fd, F_SETLKW, F_WRLCK, 0, 10) != 0)
+		bad |= 64;
+	return bad;
+}
+
+static int lk_hold_exit (void *arg)
+{
+	(void) arg;
+	int fd = open (LOCK_FILE, O_RDWR);
+	return fd >= 0 && lk_set (fd, F_SETLK, F_WRLCK, 0, 0) == 0 ? 7 : 1;	/* sort sans rien rendre */
+}
+
+static void group_lock (void)
+{
+	s_group = "lock";
+	int fd = open (LOCK_FILE, O_RDWR | O_CREAT | O_TRUNC, 0644);
+	if (fd < 0)
+	{
+		skip ("file locks", "no /tmp");
+		return;
+	}
+	write (fd, "0123456789abcdefghij", 20);
+	CHECK ("F_SETLK: a write lock on [0, 10[", lk_set (fd, F_SETLK, F_WRLCK, 0, 10) == 0, "errno %d", errno);
+	CHECK ("F_SETLK: a read lock on [100, 110[", lk_set (fd, F_SETLK, F_RDLCK, 100, 10) == 0, "errno %d", errno);
+	CHECK ("the same process: a lock over its own lock is no conflict", lk_set (fd, F_SETLK, F_WRLCK, 0, 10) == 0, "errno %d", errno);
+	CHECK ("flock in the same process", flock (fd, LOCK_SH | LOCK_NB) == 0 && flock (fd, LOCK_UN) == 0, "errno %d", errno);
+	CHECK ("F_SETLK: a read lock on [100, 110[ again", lk_set (fd, F_SETLK, F_RDLCK, 100, 10) == 0 && lk_set (fd, F_SETLK, F_WRLCK, 0, 10) == 0, "errno %d", errno);
+
+	fflush (stdout);
+	pid_t p = fork ();
+	if (p == 0)
+		_exit (lk_child (0));
+	if (p < 0)
+	{
+		skip ("file locks between processes", "no fork");
+		close (fd);
+		return;
+	}
+	usleep (400000);					/* (le fils attend dans F_SETLKW) */
+	int fd2 = open (LOCK_FILE, O_RDONLY);
+	close (fd2);						/* POSIX : tous les verrous du process sur le fichier partent */
+	int st = 0;
+	waitpid (p, &st, 0);
+	int bad = WIFEXITED (st) ? WEXITSTATUS (st) : 0xFF;
+	CHECK ("another process: a held range is refused (EAGAIN)", !(bad & 1) && !(bad & 0x80), "child %x", bad);
+	CHECK ("another process: the range next to it is free", !(bad & 2), "child %x", bad);
+	CHECK ("F_GETLK: the blocking lock, its range and its pid", !(bad & 4), "child %x", bad);
+	CHECK ("two readers share a range; a writer is refused", !(bad & 8) && !(bad & 16), "child %x", bad);
+	CHECK ("flock: LOCK_EX | LOCK_NB refused while another process holds the file", !(bad & 32), "child %x", bad);
+	CHECK ("F_SETLKW waits, and closing any descriptor of the file releases the locks", !(bad & 64), "child %x", bad);
+
+	st = fork_run (lk_hold_exit, 0);
+	CHECK ("a process that ends without unlocking", WIFEXITED (st) && WEXITSTATUS (st) == 7, "status %x", st);
+	CHECK ("... has its locks released", lk_set (fd, F_SETLK, F_WRLCK, 0, 0) == 0, "errno %d", errno);
+	CHECK ("F_UNLCK", lk_set (fd, F_SETLK, F_UNLCK, 0, 0) == 0, "errno %d", errno);
+	close (fd);
+	unlink (LOCK_FILE);
+}
+
 int main (int argc, char **argv)
 {
 	if (argc > 2 && !strcmp (argv[1], "--child"))
@@ -4022,7 +4123,7 @@ int main (int argc, char **argv)
 	setvbuf (stdout, 0, _IOLBF, 0);
 	probe_kernel ();
 	static const char *all[] = { "mem", "thread", "file", "io", "time", "proc", "fork", "exec", "xbit", "signal", "alarm", "ipc", "net", "misc",
-				     "cxx", "dl", "tree", 0 };
+				     "cxx", "dl", "tree", "lock", 0 };
 	const char *const *groups = all;
 	const char *sel[16];
 	const char *fileDir = 0;
@@ -4061,7 +4162,8 @@ int main (int argc, char **argv)
 		else if (!strcmp (g, "cxx")) group_cxx ();
 		else if (!strcmp (g, "dl")) group_dl ();
 		else if (!strcmp (g, "tree")) group_tree ();
-		else printf ("posixtest: no group '%s' (mem thread file io time proc fork exec xbit signal alarm ipc net misc cxx dl tree loop)\n", g);
+		else if (!strcmp (g, "lock")) group_lock ();
+		else printf ("posixtest: no group '%s' (mem thread file io time proc fork exec xbit signal alarm ipc net misc cxx dl tree lock loop)\n", g);
 	}
 	printf ("posixtest: %d passed, %d failed, %d skipped\n", s_pass, s_fail, s_skip);
 	return s_fail;

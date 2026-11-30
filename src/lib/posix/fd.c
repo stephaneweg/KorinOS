@@ -32,7 +32,17 @@
 #include <unistd.h>
 #include <fcntl.h>
 #include <errno.h>
+#include <sys/stat.h>
 #include "posix_internal.h"
+
+/* (flock : les valeurs de sys/file.h de libposix, sans l'inclure : newlib a la sienne) */
+#define LOCK_SH_V	1
+#define LOCK_EX_V	2
+#define LOCK_NB_V	4
+#define LOCK_UN_V	8
+
+struct __posix_ofd;
+static void locks_on_close (struct __posix_ofd *d);	/* (verrous de fichiers, plus bas) */
 
 static struct
 {
@@ -275,6 +285,7 @@ int __posix_fd_close (int fd)
 	__posix_unlock (&s_fdLock);
 	if (d == 0)
 		return POSIX_ERR (EBADF);
+	locks_on_close (d);
 	int r = 0;
 	if (__atomic_sub_fetch (&d->refs, 1, __ATOMIC_ACQ_REL) == 0)
 		r = __posix_ofd_release (d);
@@ -434,6 +445,128 @@ int dup2 (int fd, int fd2)
 	return dup3 (fd, fd2, 0);
 }
 
+/* ---- verrous de fichiers : V_LOCK de vfs (src/svc/vfs/locks.c ; docs/etude/BASE-DE-DONNEES.md §3) ----
+ * Les verrous d'octets de POSIX, tenus par vfs pour tout le systeme : par process, par chemin du fichier.
+ * Fermer un descripteur du fichier rend tous les verrous du process sur ce fichier (POSIX). flock et lockf
+ * passent par eux : flock verrouille tout le fichier au nom du process (pas de la description, comme BSD :
+ * deux open du meme fichier dans un process ne se genent pas). Un vfs d'avant V_LOCK (E_INVAL) : tout est
+ * accorde, comme avant. */
+#define LK_WAIT		1
+#define LK_TEST		2
+#define LK_CLOSE	4
+#define E_AGAIN_V	-11
+#define E_INVAL_V	-22
+#define E_DEADLK_V	-35
+#define E_NOLCK_V	-37
+static volatile int s_locks_used;		/* un verrou a ete pose : close previent vfs */
+
+static long lock_call (const char *path, int type, long long start, long long len, int flags, struct __armpi_msg *m)
+{
+	size_t n = strlen (path);
+	if (n >= sizeof m->data)
+		return -36;
+	memset (m, 0, sizeof *m);
+	m->op = V_LOCK;
+	m->a = type;
+	m->b = start;
+	m->c = len;
+	m->d = flags;
+	memcpy (m->data, path, n + 1);
+	m->len = (unsigned) n + 1;
+	return __armpi_vfs_call (m);
+}
+
+static int lock_err (long r)
+{
+	switch (r)
+	{
+	case E_AGAIN_V:	return POSIX_ERR (EAGAIN);
+	case E_DEADLK_V:	return POSIX_ERR (EDEADLK);
+	case E_NOLCK_V:	return POSIX_ERR (ENOLCK);
+	default:	return (int) POSIX_SYS (r);
+	}
+}
+
+/* (verrou de la description non tenu) genre 0 rendre, 1 lecture, 2 ecriture sur [start, start + len[ (len 0 :
+ * jusqu'au bout) ; wait : attendre ; -> 0, ou -1 et errno */
+static int lock_range (struct __posix_ofd *d, int type, long long start, long long len, int wait)
+{
+	struct __armpi_msg m;
+	for (;;)
+	{
+		long r = lock_call (d->path, type, start, len, wait ? LK_WAIT : 0, &m);
+		if (r == E_AGAIN_V && wait && m.d == 1)	/* (vfs rend la main au bout de 20 s : on redemande) */
+			continue;
+		if (r == E_INVAL_V)			/* (vfs d'avant V_LOCK : accorde) */
+			return 0;
+		if (r < 0)
+			return lock_err (r);
+		if (type)
+			s_locks_used = 1;
+		return 0;
+	}
+}
+
+static int posix_lock (int fd, struct __posix_ofd *d, int cmd, struct flock *fl)
+{
+	if (fl == 0)
+		return POSIX_ERR (EFAULT);
+	if (d->type != POSIX_FD_FILE || d->path == 0)
+		return POSIX_ERR (EINVAL);
+	int type = fl->l_type == F_RDLCK ? 1 : fl->l_type == F_WRLCK ? 2 : fl->l_type == F_UNLCK ? 0 : -1;
+	if (type < 0)
+		return POSIX_ERR (EINVAL);
+	int acc = d->flags & O_ACCMODE;
+	if (cmd != F_GETLK && ((type == 1 && acc == O_WRONLY) || (type == 2 && acc == O_RDONLY)))
+		return POSIX_ERR (EBADF);
+	long long base = 0;
+	if (fl->l_whence == SEEK_CUR)
+		base = lseek (fd, 0, SEEK_CUR);
+	else if (fl->l_whence == SEEK_END)
+	{
+		struct stat st;
+		base = fstat (fd, &st) == 0 ? (long long) st.st_size : -1;
+	}
+	else if (fl->l_whence != SEEK_SET)
+		return POSIX_ERR (EINVAL);
+	if (base < 0)
+		return -1;
+	long long start = base + fl->l_start, len = fl->l_len;
+	if (len < 0)
+	{
+		start += len;
+		len = -len;
+	}
+	if (start < 0)
+		return POSIX_ERR (EINVAL);
+	if (cmd != F_GETLK)
+		return lock_range (d, type, start, len, cmd == F_SETLKW);
+	struct __armpi_msg m;
+	long r = lock_call (d->path, type ? type : 2, start, len, LK_TEST, &m);
+	if (r == E_INVAL_V || (r == 0 && m.a == 0))
+	{
+		fl->l_type = F_UNLCK;
+		return 0;
+	}
+	if (r < 0)
+		return lock_err (r);
+	fl->l_type = m.a == 1 ? F_RDLCK : F_WRLCK;
+	fl->l_whence = SEEK_SET;
+	fl->l_start = m.b;
+	fl->l_len = m.c;
+	fl->l_pid = (pid_t) m.d;
+	return 0;
+}
+
+/* close d'un descripteur de fichier : les verrous du process sur ce fichier sont rendus (POSIX) */
+static void locks_on_close (struct __posix_ofd *d)
+{
+	if (!s_locks_used || d->type != POSIX_FD_FILE || d->path == 0)
+		return;
+	struct __armpi_msg m;
+	lock_call (d->path, 0, 0, 0, LK_CLOSE, &m);
+}
+
 /* ---- fcntl ---- */
 int fcntl (int fd, int cmd, ...)
 {
@@ -474,14 +607,9 @@ int fcntl (int fd, int cmd, ...)
 		r = d->type == POSIX_FD_SHM ? __posix_shm_seals (d, cmd == F_ADD_SEALS, (int) arg) : POSIX_ERR (EINVAL);
 		break;
 	case F_GETLK:
-	{
-		struct flock *fl = (struct flock *) arg;
-		if (fl)
-			fl->l_type = F_UNLCK;		/* no lock manager: nothing ever conflicts */
-		break;
-	}
 	case F_SETLK:
 	case F_SETLKW:
+		r = posix_lock (fd, d, cmd, (struct flock *) arg);
 		break;
 	case F_GETOWN:
 	case F_SETOWN:
@@ -497,18 +625,54 @@ int _fcntl (int fd, int cmd, int arg) { return fcntl (fd, cmd, (long) arg); }
 
 int flock (int fd, int op)
 {
-	(void) op;
 	struct __posix_ofd *d = __posix_fd_get (fd);
 	if (d == 0)
 		return -1;
+	int r;
+	int what = op & ~LOCK_NB_V;
+	if (d->type != POSIX_FD_FILE || d->path == 0)
+		r = POSIX_ERR (EINVAL);
+	else if (what == LOCK_SH_V || what == LOCK_EX_V || what == LOCK_UN_V)
+	{
+		r = lock_range (d, what == LOCK_SH_V ? 1 : what == LOCK_EX_V ? 2 : 0, 0, 0, !(op & LOCK_NB_V));
+		if (r < 0 && errno == EAGAIN)
+			errno = EWOULDBLOCK;
+	}
+	else
+		r = POSIX_ERR (EINVAL);
 	__posix_fd_put (d);
-	return 0;
+	return r;
 }
 
+/* lockf : un verrou d'ecriture de la position courante sur len octets (0 : jusqu'au bout ; negatif : avant) */
 int lockf (int fd, int cmd, off_t len)
 {
-	(void) cmd; (void) len;
-	return flock (fd, 0);
+	struct flock fl;
+	memset (&fl, 0, sizeof fl);
+	fl.l_whence = SEEK_CUR;
+	fl.l_start = 0;
+	fl.l_len = len;
+	switch (cmd)
+	{
+	case F_ULOCK:
+		fl.l_type = F_UNLCK;
+		return fcntl (fd, F_SETLK, &fl);
+	case F_LOCK:
+		fl.l_type = F_WRLCK;
+		return fcntl (fd, F_SETLKW, &fl);
+	case F_TLOCK:
+		fl.l_type = F_WRLCK;
+		return fcntl (fd, F_SETLK, &fl);
+	case F_TEST:
+		fl.l_type = F_WRLCK;
+		if (fcntl (fd, F_GETLK, &fl) < 0)
+			return -1;
+		if (fl.l_type == F_UNLCK || fl.l_pid == getpid ())
+			return 0;
+		return POSIX_ERR (EACCES);
+	default:
+		return POSIX_ERR (EINVAL);
+	}
 }
 
 int getdtablesize (void) { return POSIX_FD_MAX; }

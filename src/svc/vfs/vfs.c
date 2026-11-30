@@ -1055,7 +1055,8 @@ static THREAD_ENTRY void servir(void *arg)
 		mutex_lock(&recv);
 		mutex_lock(&big);
 		waits_tick(); /* lectures de tubes trop longues */
-		long wait = waits_any() ? 500 : 60000;
+		locks_tick(); /* attentes de verrous trop longues (locks.c) */
+		long wait = waits_any() || locks_any() ? 500 : 60000;
 		long wn = watch_flush(); /* les avis des guets (watch.c) ; le prochain dû */
 		if (wn >= 0 && wn < wait)
 			wait = wn + 1;
@@ -1086,6 +1087,7 @@ static void traiter(long req)
 			ends_pid_gone(msg.a); /* ses bouts de tubes sont fermés */
 			pid_forget(msg.a); /* sa fiche est rendue */
 			watch_pid_gone(msg.a); /* ses guets */
+			locks_pid_gone(msg.a); /* ses verrous de fichiers (locks.c) */
 			return;
 		}
 		if (op == SVC_OP_BIRTH) { /* le fils reçoit le dossier du père, ses entrées / sorties */
@@ -1124,6 +1126,11 @@ static void traiter(long req)
 			current_req = req; /* (SVC_FORWARD : vers_volume) */
 			r = ops_chemins();
 			if (answered) /* transmise : le service répond */
+				return;
+		} else if (op == V_LOCK) { /* verrous de fichiers (locks.c) */
+			int deferred;
+			r = ops_locks(req, &deferred);
+			if (deferred) /* réponse différée : la place se libérera */
 				return;
 		} else if (op == V_FILE_END || op == V_END_FILE) {
 			r = ops_bouts();

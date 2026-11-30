@@ -1,6 +1,6 @@
 ---
 name: armpi-base-de-donnees
-description: "App Base (comme Access, SQLite, DBKit, concepteur à la LightSwitch) + exposer formulaires/états sur webd avec la connexion Korin : études et maquettes validées le 01/12, rien de codé"
+description: "App Base (comme Access, SQLite, DBKit, concepteur à la LightSwitch) + exposer formulaires/états sur webd avec la connexion Korin : études et maquettes validées le 01/12, étape 0 (verrous de vfs) faite le 01/12"
 metadata:
   type: project
 ---
@@ -29,6 +29,12 @@ GridView) ; les états gardent bandes et points (lecture de l'étude). Exposer :
 **Why:** ligne « À venir » de BUREAUTIQUE.md (19/11) ; même démarche que Diagram et Folio (étude puis maquettes
 validées avant le code).
 
-**How to apply:** études et maquettes validées (01/12) ; prochaine étape du plan : étape 0 (verrous de vfs) puis
-DBKit, quand l'utilisateur lance le code. Réponses dans §12 bis (design) et §13 bis (technique). Voir [[armpi-idee-web]] (webd),
+**01/12 : étape 0 faite (verrous)** : vfs `src/svc/vfs/locks.c` (V_LOCK 59), libposix `fd.c` (fcntl, flock, lockf,
+close) ; vérifié sur l'hôte et sous QEMU PC (`posixtest lock` 14/14, pas de régression) ; pas essayé sur le Pi, pas
+de paquet publié ; reste l'essai à deux sqlite3 (étape 1, DBKit) et `pdfwrite.h` commun. Recette d'essai PC : arbre
+réduit (sans vkkit/glkit/mediakit/soundfonts/fonts : partition de 65 Mo), `EFI/BOOT/BOOTX64.EFI` dans l'arbre (OVMF
+sans shell), programme à essayer en ligne de `etc/services.txt` (sortie au journal), `qemu_nvme.py --boot-disk --log`.
+Piège : un script Python qui écrit en mode texte sous Windows passe le fichier en CRLF : `newline=''`.
+
+**How to apply:** prochaine étape : 1 (DBKit + sqlite3 en ligne de commande), quand l'utilisateur lance le code. Réponses dans §12 bis (design) et §13 bis (technique). Voir [[armpi-idee-web]] (webd),
 [[armpi-a-faire]] (plan bureautique), [[armpi-pas-de-securite-attaquant]].
