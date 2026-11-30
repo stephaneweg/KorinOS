@@ -105,6 +105,9 @@ fi
 # VkKit du PC (Vulkan : anv en kit partagé, tools/mesa/build-anv.sh puis build-vkkit-pc.sh), s'il est construit ;
 # comme GlKit, dans /lib et pas dans l'initrd. vktest (lié au kit) : le paquet vktest (packages-pc.ini)
 [ -f build/pc/mesa/sdroot/lib/vkkit.so ] && cp build/pc/mesa/sdroot/lib/vkkit.so "$OUT/lib/"
+# le kit de NVK (la NVIDIA, tools/mesa/build-nvk.sh), que le chargeur de vkkit.so lie au process s'il est là
+# (docs/etude/VULKAN.md, § 5) : le paquet vkkitnv (packages-pc.ini), pas pc
+[ -f build/pc/mesa/sdroot/lib/vkkitnv.so ] && cp build/pc/mesa/sdroot/lib/vkkitnv.so "$OUT/lib/"
 [ -f build/pc/mesa/sdroot/bin/vktest ] && cp build/pc/mesa/sdroot/bin/vktest "$OUT/bin/"
 # MediaKit du PC (WebM, Matroska, MP4 ; H.264, H.265, VP8, VP9 par FFmpeg et son assembleur x86, sur plusieurs
 # cœurs ; AV1 en C : ARCH=x86_64 sh tools/mediakit/build.sh), s'il est

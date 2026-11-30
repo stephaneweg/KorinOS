@@ -63,7 +63,7 @@ H int glkit_ready;
 H char glkit_msg[160];
 static const struct glkit_import *s_imp;
 static long s_nimp;
-static long s_tls_off;
+static long s_tls_off, s_tls_size;
 
 static int str_eq (const char *a, const char *b)
 {
@@ -284,6 +284,7 @@ H long glkit_init (const struct glkit_import *imp, long n, long tls_off, long tl
 	s_imp = imp;
 	s_nimp = n;
 	s_tls_off = tls_off;
+	s_tls_size = tls_size;
 	if (!relocate (__rela_dyn_start, __rela_dyn_end) || !relocate (__rela_plt_start, __rela_plt_end))
 		return -1;
 	glkit_ready = 1;
@@ -297,6 +298,23 @@ H long glkit_init (const struct glkit_import *imp, long n, long tls_off, long tl
 #endif
 	return 0;
 }
+
+#ifdef KIT_NO_GLAPI
+/* (VkKit : son chargeur de Vulkan, tools/mesa/vkkit/vkloader.c, lie lui-meme un autre kit a ce process, celui de
+ * NVK : avec la meme table de symboles du programme, et la fin de la zone par thread, apres celle de ce kit, alignee
+ * sur 64 octets comme la zone) -> 0, ou -1 avant glkit_init */
+H long glkit_sub_area (const struct glkit_import **imp, long *n, long *tls_off, long *tls_size)
+{
+	if (!glkit_ready)
+		return -1;
+	long used = (GLKIT_TLS_SIZE + 63) & ~63L;
+	*imp = s_imp;
+	*n = s_nimp;
+	*tls_off = s_tls_off + used;
+	*tls_size = s_tls_size > used ? s_tls_size - used : 0;
+	return 0;
+}
+#endif
 
 /* 3 : le texte de la derniere erreur */
 H const char *glkit_error (void)

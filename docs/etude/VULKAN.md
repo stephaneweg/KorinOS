@@ -13,7 +13,8 @@ d'Intel de Mesa), puis sur la NVIDIA (NVK), en réutilisant le même travail. Le
 | 2 | anv en kit partagé (VkKit, comme GlKit), un chargeur minimal (`vkGetInstanceProcAddr`) | publié (pc 2026.11.29, vktest 1.0.1), à essayer sur le ZBook |
 | 3 | la WSI de Korin : une surface headless montrée dans une fenêtre d'Elegant | publiée (vktest 1.0.1 : `vktest --win`), à essayer sur le ZBook |
 | 4 | Godot : la plateforme `korin` sur Vulkan (Forward+, Mobile) | publié (godot, godot-templates 4.7.2-2.2), à essayer sur le ZBook |
-| 5 | NVIDIA : service du GPU (GSP), backend `nvkmd` de NVK (plutôt qu'un faux libdrm), NVK ; GL par zink | étudié le 29/11 : [NVIDIA-T1200.md](NVIDIA-T1200.md) |
+| 5 | NVIDIA : service du GPU (GSP), backend `nvkmd` de NVK (plutôt qu'un faux libdrm), NVK ; GL par zink | NVK **validé sur le ZBook (30/11)** : [NVIDIA-T1200.md](NVIDIA-T1200.md) |
+| 6 | VkKit à deux GPU : NVK en second kit (`/lib/vkkitnv.so`), un vrai chargeur dans `/lib/vkkit.so` | écrit le 30/11, essayé sous QEMU (anv à blanc, NVK par le faux service) ; à essayer sur le ZBook (§ 5) |
 
 Ce que Vulkan apporte sur l'Intel UHD du ZBook : les rendus Forward+ et Mobile de Godot (fonctions), pas de la
 vitesse (Forward+ y est en général plus lent que Compatibility). Les étapes 2 à 4 servent telles quelles à NVK.
@@ -127,3 +128,111 @@ La plateforme `korin` de Godot (`tools/godot/platform/korin`) a Vulkan quand `li
 * `korin.patch` : volk n'ouvre pas `libvulkan.so.1` ; il prend `vk_icdGetInstanceProcAddr` de `libvkkit.a`, après
   avoir vérifié que `/lib/vkkit.so` est là (`armpi_kit_open`) : sans le kit, un échec propre (repli en
   Compatibility) plutôt que la fin du programme au premier appel.
+
+## 5. Deux GPU : le chargeur de VkKit (étape 6, 30/11)
+
+Le ZBook a deux GPU : l'Intel (anv, service intelgpu) et la NVIDIA (NVK, service nvgpu,
+[NVIDIA-T1200.md](NVIDIA-T1200.md)). VkKit les montre tous les deux à tout programme qui passe par lui (Godot,
+Blender, vktest, bientôt llama.cpp), comme le chargeur de Khronos (Vulkan-Loader) le fait sous Linux.
+
+**Deux kits.** Relier anv et NVK dans un seul objet ne marche pas (le runtime de Vulkan de Mesa, `libmesa_util`, NIR
+et le compilateur en double, construits par deux configurations de meson ; deux faux libdrm). Donc :
+
+| Kit | Contenu | Exporte |
+|---|---|---|
+| `/lib/vkkit.so` (26 Mo) | anv, sa WSI de Korin, le faux libdrm, **et le chargeur** (`tools/mesa/vkkit/vkloader.c`) | les `vk_icd*` du chargeur ; ceux d'anv sont renommés `anv_icd*` (`objcopy --redefine-sym` sur des copies des archives qui les nomment, `build-vkkit-pc.sh`) |
+| `/lib/vkkitnv.so` (16 Mo) | NVK, NAK (Rust), `nvkmd_korin`, le libdrm vide | les `vk_icd*` de NVK : un pilote ordinaire |
+
+Les deux exportent les mêmes noms : ce n'est pas un conflit, un kit de Korin n'a pas d'espace de noms commun avec un
+autre. Chaque kit se lie lui-même (`glkit.c`, renommé) : ses propres symboles d'abord, puis ceux que le programme lui
+donne par nom (libc, libstdc++, libgcc) ; tout le reste est caché (`-fvisibility=hidden`, script de version :
+`kit_table` et les trois `vk_icd*` seuls dans `.dynsym`, vérifié par `readelf --dyn-syms`). Les deux runtimes de
+Mesa, leurs `vk_*` et leurs variables vivent donc côte à côte dans un process sans se voir.
+
+**Le chargeur est dans le kit**, pas dans `libvkkit.a` : un programme déjà relié (Godot par volk et
+`vk_icdGetInstanceProcAddr`, Blender par `vkkit_protos.c`) a les deux GPU sans être relié à nouveau. Il lie lui-même
+`vkkitnv.so` au process à la première commande globale : `armpi_kit_open("vkkitnv")` (pris au programme, symbole
+faible), puis `vkkitnv_init` avec **la même table de symboles du programme** et **la fin de la zone par thread** du
+programme (après celle de vkkit, alignée sur 64 octets : `vkkit_sub_area` dans `glkit.c`). La `libvkkit.a` nouvelle
+donne au programme les imports des deux kits (`finish.py` avec un second kit : 214 au lieu de 192) et une zone de 1 Ko
+(vkkit en prend 16 octets, NVK 100). Un programme relié à une `libvkkit.a` d'avant ne donne ni `armpi_kit_open` ni ce
+que seul NVK prend (`_Unwind_*` de Rust, `pthread_key_*`, `realpath`, `writev`…) : il garde **anv seul**, comme avant
+(relier à nouveau pour avoir la NVIDIA). Le kit absent, le service nvgpu arrêté, un kit qui ne se lie pas : un GPU de
+moins, jamais une erreur.
+
+**Un seul pilote : le chargeur s'efface.** Quand anv est le seul (pas de `vkkitnv.so`, `KORIN_VK_GPU=intel`, ou NVK
+sans GPU : son instance est créée, ses GPU comptés, puis elle est détruite), l'instance rendue est celle d'anv et
+toutes les fonctions sont celles d'anv, telles quelles : ce que faisait VkKit avant (pas un trampoline de plus).
+
+**Deux pilotes : le contrat du chargeur** (celui de Vulkan-Loader, interface des pilotes version 7, négociée avec
+chacun) :
+
+* **Instance** : une instance dans chaque pilote, avec les extensions demandées qu'il a (une extension qu'aucun n'a :
+  `VK_ERROR_EXTENSION_NOT_PRESENT`) ; `vkEnumerateInstanceExtensionProperties` rend l'union ; pas de couches (celles
+  demandées sont ignorées, comme avant). L'objet rendu est au chargeur.
+* **GPU** : `vkEnumeratePhysicalDevices` met bout à bout les GPU des pilotes, en objets du chargeur (le pilote, son
+  `VkPhysicalDevice`) ; **ordre** : celui de Vulkan-Loader sous Linux, les GPU séparés d'abord, puis les intégrés —
+  la NVIDIA en 0, l'Intel en 1. Raison : les programmes simples prennent le GPU 0, et pour le calcul (llama.cpp) c'est
+  la NVIDIA qu'il faut ; Godot et Blender choisissent eux-mêmes (le GPU séparé s'il sait montrer, ci-dessous).
+  `vkEnumeratePhysicalDeviceGroups` : les groupes de chaque pilote, traduits, dans le même ordre. Les fonctions qui
+  prennent un `VkPhysicalDevice` passent par un trampoline (`vkloader_gen.h`, produit par `gen_loader.py` depuis
+  `vulkan_core.h` : 77 fonctions) vers la fonction du pilote de ce GPU, prise à la création de l'instance.
+* **Appareil** : `vkCreateDevice` va au pilote du GPU (un `VkDeviceGroupDeviceCreateInfo` traduit le temps de
+  l'appel) ; le chargeur met **sa table** (`struct vkl_device` : les 671 fonctions d'appareil du pilote) **dans le
+  premier mot** de l'appareil, de ses files (`vkGetDeviceQueue`, `vkGetDeviceQueue2`) et de ses tampons de commandes
+  (`vkAllocateCommandBuffers`) : le mot `VK_LOADER_DATA` que les pilotes laissent au chargeur (Mesa n'y relit jamais
+  rien : `vk_object_base_init` l'écrit, un tampon recyclé est réécrit à son allocation). `vkGetDeviceProcAddr` rend
+  les fonctions **du pilote, directement**, sauf celles qui créent ces objets, prennent une surface (chaînes
+  d'échange) ou nomment un objet du chargeur (`vkSetDebugUtilsObjectNameEXT`…) ; `vkGetInstanceProcAddr` d'une
+  fonction d'appareil rend un trampoline qui lit ce premier mot (Blender, volk avant `volkLoadDevice`).
+* **Surfaces** (`VK_EXT_headless_surface` avec `VkKorinSurfaceInfo`, § 3) : un objet du chargeur, une surface dans
+  chaque pilote qui a `VK_KHR_surface` ; `vkGetPhysicalDeviceSurface*` et `vkCreateSwapchainKHR` prennent celle du
+  pilote du GPU. NVK de Korin n'a pas de WSI (pas de plateforme de fenêtres : ni `VK_KHR_surface`, ni
+  `VK_KHR_swapchain`) : ses GPU répondent `VK_FALSE` à `vkGetPhysicalDeviceSurfaceSupportKHR`. Montrer une image de
+  la NVIDIA dans une fenêtre d'Elegant demandera une WSI pour NVK (un tampon de la GART vu par Elegant).
+* **Messagers** de `VK_EXT_debug_utils` et `VK_EXT_debug_report` : un par pilote.
+
+**Choisir le GPU.** `KORIN_VK_GPU` : les pilotes à prendre, dans l'ordre où leurs GPU sont rendus (`intel` ou `anv`,
+`nvidia` ou `nvk`, séparés par des virgules). `KORIN_VK_GPU=intel` : anv seul, comme avant (NVK pas même chargé) ;
+`KORIN_VK_GPU=nvidia` : la NVIDIA seule ; `KORIN_VK_GPU=intel,nvidia` : les deux, l'Intel en 0. llama.cpp a aussi
+`GGML_VK_VISIBLE_DEVICES` (les numéros de la liste). `VK_LOADER_DEBUG=1` : ce que fait le chargeur (pilotes, GPU,
+ordre), sur la sortie d'erreur.
+
+**vktest** dit maintenant la liste des GPU, puis essaie le premier (avec `--win`, le premier qui sait montrer) ;
+`vktest --all` : chacun l'un après l'autre et le résultat de chacun ; `vktest --gpu N` : le GPU N ; `--dry-intel`,
+`--dry-nvidia` : un seul pilote à blanc.
+
+**Limites.** Les kits de Korin tiennent dans 16 places (`KIT_MAX` du noyau) : avec glkit, vkkit, vkkitnv et mediakit,
+le ZBook en prend 16 ; un kit de plus demandera d'agrandir la table (`src/kernel/core/kits.c`, et la zone des kits de
+`mm.h`). La zone par thread d'un kit est mise à zéro (pas de `.tdata` recopié) : NVK en a 32 octets (la liste des
+destructeurs par thread de la std de Rust, un `Vec` vide dont le pointeur « pendant » devient nul : sans effet, un
+`Vec` de capacité 0 n'est jamais lu ni rendu).
+
+Construction (dans WSL) : `sh tools/mesa/build-nvk.sh` (NVK, puis les kits) ou `sh tools/mesa/build-vkkit-pc.sh`
+(seul : `vkkitnv.so` si NVK est construit, `vkkit.so`, `libvkkit.a`, `vktest`) ; `VKKIT_NO_NVK=1` : sans NVK.
+`tools/pc/sysroot.sh` met `vkkitnv.so` dans `/lib` (paquet `vkkitnv`, à part de `pc` comme `nvidia-gsp`).
+
+**Vérifié sous QEMU (30/11, image PC q35 sans GPU ; `vktest`, `vktestold` — le vktest d'avant, relié à l'ancienne
+`libvkkit.a` — et `nvgpufake` dans `/bin`, `VK_LOADER_DEBUG=1`)** :
+
+* `nvgpufake /bin/vktest --all --dry-intel` : deux pilotes, **deux GPU** : « 0 : NVIDIA T1200 Laptop GPU (faux
+  service) (GPU séparé, NVK) ; sans fenêtres », « 1 : Intel(R) UHD Graphics (TGL GT1) (GPU intégré, anv, à blanc) ».
+  GPU 0 : tout le chemin de NVK à travers le chargeur (4 contextes, 13 lots, 46 liaisons, aucune faute au faux
+  service ; sémaphore entre deux files et attente avant le signal, copies vérifiées ; shader compilé par NAK ; les
+  fonctions de file et d'appareil prises par `vkGetInstanceProcAddr`, donc par les trampolines du premier mot) ;
+  GPU 1 : anv à blanc par le chargeur, jusqu'au calcul (ci-dessous). Les deux runtimes de Mesa dans un process.
+* `vktest --all --dry` (NVK et anv à blanc) : les deux ; `vktest --all --dry-nvidia` (anv sans GPU, NVK à blanc) :
+  « instance à 2 pilotes, 1 GPU », **RÉUSSI**.
+* `vktest --dry-intel` sans service nvgpu : NVK chargé, « pas de GPU NVIDIA », puis « l'instance d'anv seule » : le
+  chemin d'un pilote, 1 GPU.
+* `KORIN_VK_GPU=nvidia,intel … vktest --gpu 1` : l'ordre suit la variable, le GPU 1 est l'Intel ;
+  `KORIN_VK_GPU=intel` : « 1 pilote (anv seul) », NVK pas chargé.
+* `vktestold --dry` (programme d'avant, kit nouveau) : « programme relié à une libvkkit.a d'avant (pas
+  d'armpi_kit_open) », anv seul, **la même sortie** que le vktest d'avant sur l'ancien kit ; sans `vkkitnv.so` dans
+  `/lib` : « pas de /lib/vkkitnv.so », anv seul.
+* **Une faute d'anv à blanc, d'avant ce travail** : sur l'Intel à blanc, le calcul (`run_compute`), juste après
+  l'attente avant le signal, tombe dans `i915_queue_exec_locked` (une attente ou un signal dont le `vk_sync` n'est pas
+  un syncobj DRM : pointeur nul). L'ancien kit et l'ancien vktest font la même faute au même endroit : elle n'a rien
+  à voir avec le chargeur ; à voir sur le vrai GPU (le faux libdrm à blanc, ou les chronologiques émulées).
+* Ce que QEMU ne montre pas : les deux vrais GPU ensemble (le calcul vérifié sur chacun), `vktest --win` à travers le
+  chargeur, Godot et Blender (reliés à l'ancienne `libvkkit.a` : l'Intel seul).

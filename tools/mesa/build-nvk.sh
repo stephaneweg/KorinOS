@@ -3,6 +3,7 @@
 # Korin PC (configure-nvk.sh), et vktest relie en statique avec NVK et son backend nvkmd_korin :
 #   ~/armpi-mesa/out-x86_64/nvk/vktest     (statique, avec symboles)
 #   ~/armpi-mesa/out-x86_64/nvk/nvgpufake  (le faux service, tools/nvidia/fake)
+#   build/pc/mesa/sdroot/lib/vkkitnv.so     (le kit de NVK : la NVIDIA dans VkKit, build-vkkit-pc.sh)
 # vktest : le GPU par le service nvgpu (sudo nvgpu start), ou a blanc (vktest --dry : NVK_KORIN_DRY, un TU117
 # decrit, rien d'execute), ou sous le faux service (nvgpufake /bin/vktest). docs/etude/NVIDIA-T1200.md.
 #     sh tools/mesa/build-nvk.sh
@@ -52,9 +53,10 @@ for a in $LIBS_REL; do
 done
 LIBS="$LIBS $(cat "$OUT/libelf.txt")"
 [ -f "$OUT/zlib.txt" ] && LIBS="$LIBS $(cat "$OUT/zlib.txt")"
-# (pour un VkKit a deux GPU : les archives prises en entier, puis les autres)
+# (pour le kit de NVK, build-vkkit-pc.sh : les archives prises en entier, puis les autres, et nos objets)
 echo "$WA" > "$V/whole.txt"
 echo "$LIBS" > "$V/libs.txt"
+echo "$V/korin_nvk_id.o $V/korin_nodrm.o" > "$V/objs.txt"
 if ! ${TC}g++ -specs=$POSIX/lib/posix.specs -Wl,--gc-sections "$V/vktest.o" -Wl,--whole-archive $WA \
 	-Wl,--no-whole-archive -Wl,--start-group "$V/korin_nvk_id.o" "$V/korin_nodrm.o" $LIBS -lm -Wl,--end-group \
 	-o "$V/vktest" 2> "$V/link.log"; then
@@ -69,3 +71,6 @@ ls -l "$V/vktest"
 ${TC}gcc -specs=$POSIX/lib/posix.specs -O2 -Wall -I"$ARMPI_ROOT/src/svc/nvgpu" \
 	"$ARMPI_ROOT/tools/nvidia/fake/nvgpufake.c" -o "$V/nvgpufake" -lpthread
 ls -l "$V/nvgpufake"
+# le kit de NVK (/lib/vkkitnv.so, que le chargeur de VkKit lie au process) ; et VkKit a nouveau si anv est construit
+# (libvkkit.a donne au kit de NVK ce qu'il prend au programme)
+if [ -f "$OUT/anv/whole.txt" ]; then sh "$M/build-vkkit-pc.sh"; else VKKIT_DRIVER=nvk sh "$M/build-vkkit-pc.sh"; fi

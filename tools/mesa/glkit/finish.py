@@ -1,7 +1,10 @@
 """finish.py -- GlKit : verifie l'objet partage lie par build-glkit.sh, le met en kit d'ARMPI
 (ET_EXEC, que le noyau accepte) et ecrit les sources du cote programme (libglkit.a).
 
-    python3 finish.py glkit.elf glkit.so dossier-des-sources-generees
+    python3 finish.py glkit.elf glkit.so dossier-des-sources-generees [autre-kit.elf...]
+
+(autres kits : leurs imports s'ajoutent a glkit_imports.c ; VkKit, dont le chargeur lie lui-meme le kit de NVK au
+process avec la table de symboles du programme : tools/mesa/build-vkkit-pc.sh)
 
 Verifie : deux PT_LOAD (code a 0, puis variables), aucune relocation dans le code (il est partage
 par tous les process), seulement les relocations que glkit.c sait faire.
@@ -22,6 +25,7 @@ R_OK_X64 = {1: "ABS64", 6: "GLOB_DAT", 7: "JUMP_SLOT", 8: "RELATIVE", 16: "DTPMO
             18: "TLS_TPREL64", 36: "TLSDESC", 37: "IRELATIVE"}
 
 src, dst, gen = sys.argv[1], sys.argv[2], sys.argv[3]
+extra = sys.argv[4:]
 b = bytearray(open(src, "rb").read())
 assert b[:4] == b"\x7fELF" and b[4] == 2, "pas un ELF64"
 X64 = struct.unpack_from("<H", b, 18)[0] == 62     # EM_X86_64
@@ -75,6 +79,38 @@ for j in range(1, sym_size // 24):
             imports.append((name, bind == 2, typ == 6))
     elif typ == 2 and not name.startswith("glkit_"):
         exports.append(name)
+
+# les imports des autres kits (le symbole faible seulement s'il l'est partout)
+def dyn_imports(path):
+    e = bytearray(open(path, "rb").read())
+    shoff = struct.unpack_from("<Q", e, 40)[0]
+    shentsize, shnum, shstrndx = struct.unpack_from("<HHH", e, 58)
+    sstr = struct.unpack_from("<Q", e, shoff + shstrndx * shentsize + 24)[0]
+    ss = {}
+    for i in range(shnum):
+        sh_name, sh_type, _, _, sh_off, sh_size = struct.unpack_from("<IIQQQQ", e, shoff + i * shentsize)
+        ss[e[sstr + sh_name:e.index(0, sstr + sh_name)].decode()] = (sh_off, sh_size)
+    so, sz = ss[".dynsym"]
+    st = ss[".dynstr"][0]
+    r = []
+    for j in range(1, sz // 24):
+        st_name, st_info, _, st_shndx, _, _ = struct.unpack_from("<IBBHQQ", e, so + j * 24)
+        nm = e[st + st_name:e.index(0, st + st_name)].decode()
+        if st_shndx == 0 and nm:
+            r.append((nm, st_info >> 4 == 2, st_info & 15 == 6))
+    return r
+
+if extra:
+    known = {n: (w, t) for n, w, t in imports}
+    for path in extra:
+        for n, w, t in dyn_imports(path):
+            if n in known:
+                known[n] = (known[n][0] and w, known[n][1] or t)
+            else:
+                known[n] = (w, t)
+    added = len(known) - len(imports)
+    imports = [(n, w, t) for n, (w, t) in known.items()]
+    print("glkit : %d imports de plus (%s)" % (added, " ".join(extra)))
 imports.sort()
 exports.sort()
 print("glkit : %d symboles pris au programme, %d fonctions exportees" % (len(imports), len(exports)))

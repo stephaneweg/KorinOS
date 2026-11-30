@@ -12,7 +12,7 @@ Les compétences de `.agents/skills/` détaillent chaque domaine ; chargez celle
 |---|---|
 | Agir sur le système | `korin-system` (les bases : volumes, shell, commandes, prudence), `korin-sys-files`, `korin-sys-processes`, `korin-sys-network`, `korin-sys-settings`, `korin-sys-packages` |
 | Langages | `korin-lang-asm`, `korin-lang-c`, `korin-lang-cpp`, `korin-lang-freebasic`, `korin-lang-qbasic`, `korin-lang-csharp`, `korin-lang-csharp-avalonia`, `korin-lang-csharp-winforms` |
-| Kits (API) | `korin-kit-uikit`, `-appkit`, `-netkit`, `-audiokit`, `-mediakit`, `-gpukit`, `-glkit`, `-gpiokit`, `-buskit`, `-archivekit`, `-documentkit`, `-printerkit`, `-emukit` |
+| Kits (API) | `korin-kit-uikit`, `-appkit`, `-netkit`, `-audiokit`, `-mediakit`, `-gpukit`, `-glkit`, `-vkkit`, `-gpiokit`, `-buskit`, `-archivekit`, `-documentkit`, `-printerkit`, `-emukit` |
 | Transversal | `korin-posix` (limites de la couche POSIX), `korin-port` (porter une app), `korin-dev-packages` (faire et publier des paquets) |
 
 Le langage dit **comment** appeler un kit ; la compétence du kit dit **quoi** appeler.

@@ -129,8 +129,9 @@ D'après les messages qu'utilise nouveau (`rm/r535`, ~7 000 lignes de C, dont l'
 * **NAK** (le compilateur de shaders de NVK) est en Rust (~55 000 lignes) : Mesa demande rustc ≥ 1.85, bindgen
   ≥ 0.71.1 (sauf 0.72.0, 0.73.0 et 0.73.1) et meson ≥ 1.7. La cible `x86_64-unknown-korin` existe
   ([RUST.md](../RUST.md)) : NAK se construit en croisé avec Mesa.
-* **VkKit** : son chargeur doit voir deux GPU (anv et NVK) ; llama.cpp choisit par `GGML_VK_VISIBLE_DEVICES` (voie
-  proposée à l'étape 5, § 9 : un second kit et un vrai chargeur).
+* **VkKit** : son chargeur doit voir deux GPU (anv et NVK) ; llama.cpp choisit par `GGML_VK_VISIBLE_DEVICES` (fait
+  le 30/11 : un second kit, `/lib/vkkitnv.so`, et un vrai chargeur dans `/lib/vkkit.so`, § 9 et
+  [VULKAN.md](VULKAN.md) § 5).
 * **Essai** : `vktest` sur la NVIDIA (instance, GPU, un lot vérifié), comme pour anv.
 
 ## 7. llama.cpp et Gemma 4
@@ -202,7 +203,7 @@ Les niveaux 2 et 3 sont un chantier à part, après le pilote ; ils servent auss
 | 2 | Démarrage GSP : WPR2, FWSEC-FRTS, booter sur SEC2, files de messages, `GET_GSP_STATIC_INFO` (taille de la VRAM au journal) ; puis l'arrêt propre (`booter_unload`) | ZBook (le plus risqué ; nouveau ligne à ligne) |
 | 3 | Mémoire et canaux : client, espace d'adresses, BAR1, un canal GPFIFO, **une copie par le moteur de copie** (VRAM ↔ RAM) vérifiée | ZBook |
 | 4 | Le service `nvgpu` (protocole calqué sur `nvkmd`, `nvgpu_proto.h`), contexte doré du GR, canaux de calcul, limbes DMA | banc d'essai (faux GSP-RM, faux GPU) ; ZBook |
-| 5 | Mesa : NVK + NAK pour Korin, backend `nvkmd_korin` ; VkKit avec deux GPU ; `vktest` sur la NVIDIA | construction dans le cloud ; essai sur le ZBook |
+| 5 | Mesa : NVK + NAK pour Korin, backend `nvkmd_korin` ; VkKit avec deux GPU ; `vktest` sur la NVIDIA | NVK réussi sur le ZBook (30/11) ; VkKit à deux GPU écrit le 30/11, QEMU seulement |
 | 6 | llama.cpp avec `GGML_VULKAN` (`glslc` pour Korin, ou construction croisée) ; Gemma 4 E4B puis 26B-A4B | ZBook |
 | 7 | Colibri, niveau 2 (§ 8) | ZBook |
 
@@ -528,7 +529,7 @@ attente avant le signal avec copies vérifiées, shader compilé par NAK, **calc
 passe, l'attente par le GPU est en cause) ; `nvktest --trace -d` pour le détail ; `sudo nvgpu stop`. Envoyer la sortie
 de vktest et `/home/public/nvgpu-service.log`.
 
-**VkKit avec deux GPU (proposé, pas fait)** : `/lib/vkkit.so` est anv seul, et son chargeur (`vkkit_loader.c`) n'en
+**VkKit avec deux GPU (proposé le 30/11 ; fait le même jour, plus bas : « VkKit à deux GPU »)** : `/lib/vkkit.so` est anv seul, et son chargeur (`vkkit_loader.c`) n'en
 est pas un : il rend les fonctions d'anv telles quelles (les objets d'anv portent la marque du chargeur). Relier NVK
 dans le même kit ne marche pas : les deux pilotes contiennent chacun le runtime de Vulkan de Mesa (relié en entier :
 `vk_*` en double), `vk_icdGetInstanceProcAddr` en double, et des copies de `libmesa_util`, NIR, `libcompiler`
@@ -548,6 +549,34 @@ copie, 3D et calcul), tampons, sémaphores entre files, attente avant le signal,
 exécuté par le GPU et vérifié** (v[i] = 3i + 7, 262 144 mots en 2,8 ms ; compilation 238 ms) ; Vulkan 1.4.354, 177 extensions, 3900 Mo de VRAM et 24 Go de mémoire du PC annoncés, appareil créé en 69 ms, sémaphore entre files en 0,05 ms ; aucune faute ni perte au service, client rendu proprement. Vulkan
 tourne sur la NVIDIA de Korin. Suite : VkKit à deux GPU (un second kit pour NVK et un vrai chargeur), puis llama.cpp
 avec `GGML_VULKAN` (étape 6).
+
+**VkKit à deux GPU (écrit le 30/11, essayé sous QEMU seulement)** : la proposition ci-dessus, avec une différence :
+**le chargeur est dans `/lib/vkkit.so`**, pas dans `libvkkit.a`, pour que Godot et Blender, déjà reliés, aient les
+deux GPU sans être reliés à nouveau. Le détail : [VULKAN.md](VULKAN.md) § 5. En bref :
+
+* `/lib/vkkitnv.so` (16 Mo) : NVK, NAK et `nvkmd_korin` en kit (`build-vkkit-pc.sh`, appelé par `build-nvk.sh`),
+  ses `vk_icd*` tels quels ; `/lib/vkkit.so` : anv (ses `vk_icd*` renommés `anv_icd*`) et le chargeur
+  (`tools/mesa/vkkit/vkloader.c`), qui lie `vkkitnv.so` au process à la première commande globale (la table de
+  symboles du programme, la fin de sa zone par thread). Deux runtimes de Mesa côte à côte dans un process : chaque
+  kit se lie à lui-même d'abord, tout le reste est caché.
+* Un pilote seul (pas de `vkkitnv.so`, service nvgpu arrêté, `KORIN_VK_GPU=intel`) : l'instance d'anv telle quelle,
+  comme avant. Deux pilotes : une instance par pilote, les GPU mis bout à bout (**la NVIDIA en 0**, les GPU séparés
+  d'abord comme Vulkan-Loader sous Linux), trampolines pour les fonctions d'appareil physique, la table du chargeur
+  dans le premier mot des appareils, files et tampons de commandes, surfaces par pilote (NVK de Korin n'en a pas :
+  pas de fenêtre sur la NVIDIA, le calcul seulement).
+* Choix : `KORIN_VK_GPU=nvidia`, `intel`, `intel,nvidia` ; llama.cpp : `GGML_VK_VISIBLE_DEVICES`.
+  `VK_LOADER_DEBUG=1` : ce que fait le chargeur.
+* Un programme relié à une `libvkkit.a` d'avant (Godot, Blender des paquets actuels) garde l'Intel seul : il ne donne
+  pas au kit ce dont NVK a besoin (20 symboles de plus : `_Unwind_*` de Rust, `pthread_key_*`…) ; le relier à
+  nouveau pour la NVIDIA.
+* `vktest` : la liste des GPU, puis les essais sur le premier ; `--all` sur chacun, `--gpu N`, `--dry-intel`,
+  `--dry-nvidia`.
+
+**À essayer sur le ZBook** (paquets `pc`, `vktest`, `vkkitnv`) : `sudo nvgpu start`, puis `export VK_LOADER_DEBUG=1` et `vktest
+--all` (attendu : deux GPU, « 0 : NVIDIA T1200 Laptop GPU (GPU séparé, NVK) », « 1 : Intel(R) UHD Graphics (TGL GT1)
+(GPU intégré, anv) », puis RÉUSSI pour chacun, calcul vérifié sur les deux) ; `vktest --win` (la fenêtre sur l'Intel,
+le premier GPU qui sait montrer) ; `sudo nvgpu stop`, puis `vktest` (l'Intel seul, comme avant) ;
+`sudo nvgpu start`, `export KORIN_VK_GPU=intel`, `vktest` (l'Intel seul, NVK pas chargé), `unset KORIN_VK_GPU`. Envoyer les sorties et `/home/public/nvgpu-service.log`.
 
 Les étapes 0 à 3 décident de tout : si GSP démarre et qu'une copie passe, le reste est du travail connu (le même
 chemin que pour l'Intel, plus NVK).

@@ -22,7 +22,14 @@
  *                       NVK_KORIN_TRACE=1 : morceaux, contextes, lots (avec -d pour les voir)
  *     vktest --win      (VkKit) de plus, une fenetre : une surface de Korin (vulkan_korin.h), une chaine d'echange,
  *                       un fond qui change de teinte et un carre qui se deplace (sans shader : effacement et copie),
- *                       jusqu'a la fermeture ; les images par seconde au Terminal
+ *                       jusqu'a la fermeture ; les images par seconde au Terminal (sur le premier GPU qui sait
+ *                       montrer : NVK de Korin n'a pas de fenetres)
+ * La liste des GPU d'abord (VkKit : ceux d'anv et de NVK, dans l'ordre du chargeur, KORIN_VK_GPU), puis les essais
+ * sur le premier :
+ *     vktest --all      sur chaque GPU, l'un apres l'autre, et le resultat de chacun
+ *     vktest --gpu N    sur le GPU N de la liste
+ *     vktest --dry-intel, --dry-nvidia   un seul pilote a blanc (KORIN_VK_DRY, NVK_KORIN_DRY) : sous QEMU,
+ *                       « nvgpufake /bin/vktest --all --dry-intel » montre les deux GPU
  */
 #include <stdint.h>
 #include <stdio.h>
@@ -36,6 +43,8 @@
 
 #ifdef VKTEST_NVK
 #define VKTEST_DRIVER "NVK"
+#elif defined VKTEST_KIT
+#define VKTEST_DRIVER "VkKit : anv, NVK"
 #else
 #define VKTEST_DRIVER "anv"
 #endif
@@ -579,140 +588,45 @@ run_syncs (VkDevice dev, PFN_vkGetDeviceProcAddr gdpa, VkQueue qa, VkQueue qb, V
 	return bad;
 }
 
-int main (int argc, char **argv)
+/* le temps de la recherche des GPU (vkEnumeratePhysicalDevices) */
+static double s_enum_ms;
+
+/* le pilote d'un GPU (VkKit en a deux : anv, NVK) */
+static const char *drv_name (const VkPhysicalDeviceProperties *pp)
 {
-	int dry = 0, verbose = 0, win = 0;
-	{	/* une faute dit toujours ou elle a eu lieu (pas seulement avec -d) */
-		struct sigaction sa;
-		memset (&sa, 0, sizeof sa);
-		sa.sa_sigaction = on_fault;
-		sa.sa_flags = SA_SIGINFO;
-		sigaction (SIGSEGV, &sa, NULL);
-		sigaction (SIGILL, &sa, NULL);
-	}
-	for (int i = 1; i < argc; i++) {
-		if (!strcmp (argv[i], "--dry"))
-			dry = 1;
-		else if (!strcmp (argv[i], "-v"))
-			verbose = 1;
-		else if (!strcmp (argv[i], "--win"))
-			win = 1;
-		else if (!strcmp (argv[i], "--cpu-wait"))	/* (NVK : les attentes entre canaux par le processeur) */
-			setenv ("NVK_KORIN_CPU_WAIT", "1", 1);
-		else if (!strcmp (argv[i], "--trace"))		/* (NVK : morceaux, contextes, lots au journal) */
-			setenv ("NVK_KORIN_TRACE", "1", 1);
-		else if (!strcmp (argv[i], "-d")) {
-			setenv ("KORIN_DRM_DEBUG", "1", 1);
-			setenv ("MESA_LOG_LEVEL", "debug", 1);
-			dup2 (1, 2);		/* (les messages de Mesa vont sur la sortie d'erreur) */
-		}
-	}
-	if (dry) {
-		setenv ("KORIN_VK_DRY", "1", 1);
-		setenv ("NVK_KORIN_DRY", "1", 1);	/* (NVK : le TU117 decrit, nvkmd_korin) */
-	}
-	setvbuf (stdout, NULL, _IONBF, 0);
-#if defined VKTEST_STATIC && !defined VKTEST_NVK
-	if (getenv ("KORIN_DRM_DEBUG")) {
-		/* (diagnostic : ce qu'anv fait avant de garder le GPU, a la main) */
-		extern int korin_anv_open (void);
-		extern _Bool intel_get_device_info_from_fd (int fd, void *devinfo, int min_ver, int max_ver);
-		static char devinfo[1 << 16];
-		int fd = korin_anv_open ();
-		int ok = fd >= 0 && intel_get_device_info_from_fd (fd, devinfo, 9, -1);
-		printf ("diagnostic : descripteur %d, identification de la puce %s\n", fd, ok ? "bonne" : "RATÉE");
-	}
-#endif
-	gipa = (PFN_vkGetInstanceProcAddr) vk_icdGetInstanceProcAddr;
-	printf ("vktest : Vulkan sur Korin PC (" VKTEST_DRIVER ")%s\n", dry ? ", à blanc" : "");
+	return pp->vendorID == 0x10DE ? "NVK" : pp->vendorID == 0x8086 ? "anv" : "?";
+}
 
-	/* ---- instance */
-	double t0 = now_ms ();
-	IFN (vkCreateInstance);
-	IFN (vkEnumerateInstanceVersion);
-	uint32_t iv = VK_API_VERSION_1_0;
-	if (vkEnumerateInstanceVersion)
-		vkEnumerateInstanceVersion (&iv);
-	VkApplicationInfo app = { VK_STRUCTURE_TYPE_APPLICATION_INFO, NULL, "vktest", 1, "korin", 1, VK_API_VERSION_1_3 };
-	VkInstanceCreateInfo ici = { VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO, NULL, 0, &app, 0, NULL, 0, NULL };
-	/* -d : les messages du pilote (vk_errorf d'anv) par VK_EXT_debug_utils, a l'ecran */
-	static const char *dbg_ext[] = { VK_EXT_DEBUG_UTILS_EXTENSION_NAME };
-	VkDebugUtilsMessengerCreateInfoEXT dmi = { VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT, NULL, 0,
-						   VK_DEBUG_UTILS_MESSAGE_SEVERITY_VERBOSE_BIT_EXT |
-							   VK_DEBUG_UTILS_MESSAGE_SEVERITY_INFO_BIT_EXT |
-							   VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT |
-							   VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT,
-						   VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT |
-							   VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT |
-							   VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT,
-						   debug_message, NULL };
-	static const char *ext[4];
-	uint32_t next = 0;
-	if (getenv ("KORIN_DRM_DEBUG")) {
-		ici.pNext = &dmi;
-		ext[next++] = dbg_ext[0];
-	}
-	if (win) {
-		ext[next++] = VK_KHR_SURFACE_EXTENSION_NAME;
-		ext[next++] = VK_EXT_HEADLESS_SURFACE_EXTENSION_NAME;
-	}
-	ici.enabledExtensionCount = next;
-	ici.ppEnabledExtensionNames = ext;
-	VkResult r = vkCreateInstance (&ici, NULL, &inst);
-	if (r != VK_SUCCESS) {
-		printf ("[ÉCHEC] vkCreateInstance : VkResult %d\n", (int) r);
-		return 1;
-	}
-	printf ("[ok] instance Vulkan %u.%u.%u en %.1f ms\n", VK_API_VERSION_MAJOR (iv), VK_API_VERSION_MINOR (iv),
-		VK_API_VERSION_PATCH (iv), now_ms () - t0);
-	if (getenv ("KORIN_DRM_DEBUG")) {	/* (le messager de pNext ne vaut que pendant vkCreateInstance) */
-		IFN (vkCreateDebugUtilsMessengerEXT);
-		VkDebugUtilsMessengerEXT m;
-		if (vkCreateDebugUtilsMessengerEXT)
-			vkCreateDebugUtilsMessengerEXT (inst, &dmi, NULL, &m);
-	}
+/* ce GPU est-il a blanc (--dry : les deux ; --dry-intel : KORIN_VK_DRY ; --dry-nvidia : NVK_KORIN_DRY) */
+static int gpu_dry (const VkPhysicalDeviceProperties *pp)
+{
+	return getenv (pp->vendorID == 0x10DE ? "NVK_KORIN_DRY" : "KORIN_VK_DRY") != NULL;
+}
 
-	/* ---- le GPU */
-	IFN (vkEnumeratePhysicalDevices);
+/* les essais sur un GPU -> le nombre d'echecs */
+static int test_gpu (VkPhysicalDevice gpu, int verbose, int win)
+{
 	IFN (vkGetPhysicalDeviceProperties);
 	IFN (vkGetPhysicalDeviceMemoryProperties);
 	IFN (vkGetPhysicalDeviceQueueFamilyProperties);
 	IFN (vkGetPhysicalDeviceFeatures2);
 	IFN (vkEnumerateDeviceExtensionProperties);
 	IFN (vkCreateDevice);
-	IFN (vkDestroyInstance);
-	t0 = now_ms ();
-	uint32_t n = 0;
-	r = vkEnumeratePhysicalDevices (inst, &n, NULL);
-	if (r != VK_SUCCESS || n == 0) {
-#ifdef VKTEST_NVK
-		printf ("[ÉCHEC] pas de GPU NVIDIA (VkResult %d, %u GPU) : service nvgpu absent ? (sudo nvgpu start, "
-			"nvgpu status ; vktest --dry : sans le GPU)\n", (int) r, n);
-#else
-		printf ("[ÉCHEC] aucun GPU Vulkan (VkResult %d, %u GPU) : le service intelgpu tourne-t-il ? "
-			"(/bin/intelgpu status ; journal : lignes korin_i915, anv)\n", (int) r, n);
-#endif
-		vkDestroyInstance (inst, NULL);
-		return 1;
-	}
-	VkPhysicalDevice gpu;
-	n = 1;
-	vkEnumeratePhysicalDevices (inst, &n, &gpu);
+	fails = 0;
 	VkPhysicalDeviceProperties pp;
 	vkGetPhysicalDeviceProperties (gpu, &pp);
-	printf ("[ok] GPU : %s (%s, %04x:%04x), Vulkan %u.%u.%u, pilote %u.%u.%u, trouvé en %.1f ms\n", pp.deviceName,
-		type_name (pp.deviceType), pp.vendorID, pp.deviceID, VK_API_VERSION_MAJOR (pp.apiVersion),
+	const char *drv = drv_name (&pp);
+	const int dry = gpu_dry (&pp);
+	printf ("[ok] GPU : %s (%s, %04x:%04x, %s), Vulkan %u.%u.%u, pilote %u.%u.%u, trouvé en %.1f ms\n", pp.deviceName,
+		type_name (pp.deviceType), pp.vendorID, pp.deviceID, drv, VK_API_VERSION_MAJOR (pp.apiVersion),
 		VK_API_VERSION_MINOR (pp.apiVersion), VK_API_VERSION_PATCH (pp.apiVersion),
 		VK_API_VERSION_MAJOR (pp.driverVersion), VK_API_VERSION_MINOR (pp.driverVersion),
-		VK_API_VERSION_PATCH (pp.driverVersion), now_ms () - t0);
+		VK_API_VERSION_PATCH (pp.driverVersion), s_enum_ms);
 	mode = dry ? MODE_DRY : strstr (pp.deviceName, "faux service") ? MODE_FAKE : MODE_GPU;
-	printf ("     mode : %s\n", mode == MODE_DRY ? "à blanc (rien n'est exécuté)"
+	printf ("     mode : %s%s%s\n", mode == MODE_DRY ? "à blanc (rien n'est exécuté)"
 		: mode == MODE_FAKE ? "faux service nvgpu (le protocole du service ; la copie exécutée, pas les shaders)"
-		: "le GPU (" VKTEST_DRIVER
-#ifdef VKTEST_NVK
-		  ", service nvgpu"
-#endif
-		  ")");
+		: "le GPU (", mode == MODE_GPU ? drv : "",
+		mode != MODE_GPU ? "" : pp.vendorID == 0x10DE ? ", service nvgpu)" : ", service intelgpu)");
 	printf ("     limites : image 2D %u, groupe de calcul %u x %u x %u (%u fils), push %u o, ancrage UBO %llu o\n",
 		pp.limits.maxImageDimension2D, pp.limits.maxComputeWorkGroupSize[0], pp.limits.maxComputeWorkGroupSize[1],
 		pp.limits.maxComputeWorkGroupSize[2], pp.limits.maxComputeWorkGroupInvocations,
@@ -768,7 +682,7 @@ int main (int argc, char **argv)
 	}
 
 	/* ---- un peripherique, une file */
-	t0 = now_ms ();
+	double t0 = now_ms ();
 	static const float prio[2] = { 1.0f, 1.0f };
 	/* la file de dessin, et deux files de copie seule s'il y en a (NVK) */
 	const uint32_t ntq = tfi == UINT32_MAX ? 0 : qf[tfi].queueCount >= 2 ? 2 : 1;
@@ -784,7 +698,7 @@ int main (int argc, char **argv)
 		dci.ppEnabledExtensionNames = dev_ext;
 	}
 	VkDevice dev;
-	r = vkCreateDevice (gpu, &dci, NULL, &dev);
+	VkResult r = vkCreateDevice (gpu, &dci, NULL, &dev);
 	if (r != VK_SUCCESS) {
 		printf ("[ÉCHEC] vkCreateDevice : VkResult %d\n", (int) r);
 		return 1;
@@ -929,13 +843,203 @@ int main (int argc, char **argv)
 	if (win && !fails)
 		fails += run_window (gpu, dev, q, qfi, &mp, gdpa);
 #endif
+	/* des fonctions d'appareil prises par vkGetInstanceProcAddr (comme volk avant volkLoadDevice, ou Blender) : avec
+	 * deux pilotes, les trampolines du chargeur de VkKit, qui lisent le premier mot de la file et de l'appareil */
+	PFN_vkQueueWaitIdle qwi = (PFN_vkQueueWaitIdle) gipa (inst, "vkQueueWaitIdle");
+	PFN_vkDeviceWaitIdle dwi = (PFN_vkDeviceWaitIdle) gipa (inst, "vkDeviceWaitIdle");
+	if (!fails && qwi && dwi) {
+		check ("vkQueueWaitIdle (par vkGetInstanceProcAddr)", qwi (q));
+		check ("vkDeviceWaitIdle (par vkGetInstanceProcAddr)", dwi (dev));
+		if (!fails)
+			printf ("[ok] fonctions d'appareil par vkGetInstanceProcAddr (file, appareil)\n");
+	}
 	vkDeviceWaitIdle (dev);
 	if (win)
 		printf ("vktest : fin : périphérique\n");
 	vkDestroyDevice (dev, NULL);
+	return fails;
+}
+
+int main (int argc, char **argv)
+{
+	int dry = 0, verbose = 0, win = 0, all = 0, gpu_index = -1;
+	{	/* une faute dit toujours ou elle a eu lieu (pas seulement avec -d) */
+		struct sigaction sa;
+		memset (&sa, 0, sizeof sa);
+		sa.sa_sigaction = on_fault;
+		sa.sa_flags = SA_SIGINFO;
+		sigaction (SIGSEGV, &sa, NULL);
+		sigaction (SIGILL, &sa, NULL);
+	}
+	for (int i = 1; i < argc; i++) {
+		if (!strcmp (argv[i], "--dry"))
+			dry = 1;
+		else if (!strcmp (argv[i], "-v"))
+			verbose = 1;
+		else if (!strcmp (argv[i], "--win"))
+			win = 1;
+		else if (!strcmp (argv[i], "--all"))		/* (chaque GPU, l'un apres l'autre) */
+			all = 1;
+		else if (!strcmp (argv[i], "--gpu") && i + 1 < argc)	/* (le GPU n de la liste) */
+			gpu_index = atoi (argv[++i]);
+		else if (!strcmp (argv[i], "--dry-intel"))	/* (anv seul a blanc : KORIN_VK_DRY) */
+			setenv ("KORIN_VK_DRY", "1", 1);
+		else if (!strcmp (argv[i], "--dry-nvidia"))	/* (NVK seul a blanc : NVK_KORIN_DRY) */
+			setenv ("NVK_KORIN_DRY", "1", 1);
+		else if (!strcmp (argv[i], "--cpu-wait"))	/* (NVK : les attentes entre canaux par le processeur) */
+			setenv ("NVK_KORIN_CPU_WAIT", "1", 1);
+		else if (!strcmp (argv[i], "--trace"))		/* (NVK : morceaux, contextes, lots au journal) */
+			setenv ("NVK_KORIN_TRACE", "1", 1);
+		else if (!strcmp (argv[i], "-d")) {
+			setenv ("KORIN_DRM_DEBUG", "1", 1);
+			setenv ("MESA_LOG_LEVEL", "debug", 1);
+			dup2 (1, 2);		/* (les messages de Mesa vont sur la sortie d'erreur) */
+		}
+	}
+	if (dry) {
+		setenv ("KORIN_VK_DRY", "1", 1);
+		setenv ("NVK_KORIN_DRY", "1", 1);	/* (NVK : le TU117 decrit, nvkmd_korin) */
+	}
+	setvbuf (stdout, NULL, _IONBF, 0);
+#if defined VKTEST_STATIC && !defined VKTEST_NVK
+	if (getenv ("KORIN_DRM_DEBUG")) {
+		/* (diagnostic : ce qu'anv fait avant de garder le GPU, a la main) */
+		extern int korin_anv_open (void);
+		extern _Bool intel_get_device_info_from_fd (int fd, void *devinfo, int min_ver, int max_ver);
+		static char devinfo[1 << 16];
+		int fd = korin_anv_open ();
+		int ok = fd >= 0 && intel_get_device_info_from_fd (fd, devinfo, 9, -1);
+		printf ("diagnostic : descripteur %d, identification de la puce %s\n", fd, ok ? "bonne" : "RATÉE");
+	}
+#endif
+	gipa = (PFN_vkGetInstanceProcAddr) vk_icdGetInstanceProcAddr;
+	printf ("vktest : Vulkan sur Korin PC (" VKTEST_DRIVER ")%s\n", dry ? ", à blanc" : "");
+
+	/* ---- instance */
+	double t0 = now_ms ();
+	IFN (vkCreateInstance);
+	IFN (vkEnumerateInstanceVersion);
+	uint32_t iv = VK_API_VERSION_1_0;
+	if (vkEnumerateInstanceVersion)
+		vkEnumerateInstanceVersion (&iv);
+	VkApplicationInfo app = { VK_STRUCTURE_TYPE_APPLICATION_INFO, NULL, "vktest", 1, "korin", 1, VK_API_VERSION_1_3 };
+	VkInstanceCreateInfo ici = { VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO, NULL, 0, &app, 0, NULL, 0, NULL };
+	/* -d : les messages du pilote (vk_errorf d'anv) par VK_EXT_debug_utils, a l'ecran */
+	static const char *dbg_ext[] = { VK_EXT_DEBUG_UTILS_EXTENSION_NAME };
+	VkDebugUtilsMessengerCreateInfoEXT dmi = { VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT, NULL, 0,
+						   VK_DEBUG_UTILS_MESSAGE_SEVERITY_VERBOSE_BIT_EXT |
+							   VK_DEBUG_UTILS_MESSAGE_SEVERITY_INFO_BIT_EXT |
+							   VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT |
+							   VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT,
+						   VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT |
+							   VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT |
+							   VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT,
+						   debug_message, NULL };
+	static const char *ext[4];
+	uint32_t next = 0;
+	if (getenv ("KORIN_DRM_DEBUG")) {
+		ici.pNext = &dmi;
+		ext[next++] = dbg_ext[0];
+	}
+	if (win) {
+		ext[next++] = VK_KHR_SURFACE_EXTENSION_NAME;
+		ext[next++] = VK_EXT_HEADLESS_SURFACE_EXTENSION_NAME;
+	}
+	ici.enabledExtensionCount = next;
+	ici.ppEnabledExtensionNames = ext;
+	VkResult r = vkCreateInstance (&ici, NULL, &inst);
+	if (r != VK_SUCCESS) {
+		printf ("[ÉCHEC] vkCreateInstance : VkResult %d\n", (int) r);
+		return 1;
+	}
+	printf ("[ok] instance Vulkan %u.%u.%u en %.1f ms\n", VK_API_VERSION_MAJOR (iv), VK_API_VERSION_MINOR (iv),
+		VK_API_VERSION_PATCH (iv), now_ms () - t0);
+	if (getenv ("KORIN_DRM_DEBUG")) {	/* (le messager de pNext ne vaut que pendant vkCreateInstance) */
+		IFN (vkCreateDebugUtilsMessengerEXT);
+		VkDebugUtilsMessengerEXT m;
+		if (vkCreateDebugUtilsMessengerEXT)
+			vkCreateDebugUtilsMessengerEXT (inst, &dmi, NULL, &m);
+	}
+
+	/* ---- le GPU */
+	IFN (vkEnumeratePhysicalDevices);
+	IFN (vkGetPhysicalDeviceProperties);
+	IFN (vkEnumerateDeviceExtensionProperties);
+	IFN (vkDestroyInstance);
+	t0 = now_ms ();
+	uint32_t n = 0;
+	r = vkEnumeratePhysicalDevices (inst, &n, NULL);
+	if (r != VK_SUCCESS || n == 0) {
+#ifdef VKTEST_NVK
+		printf ("[ÉCHEC] pas de GPU NVIDIA (VkResult %d, %u GPU) : service nvgpu absent ? (sudo nvgpu start, "
+			"nvgpu status ; vktest --dry : sans le GPU)\n", (int) r, n);
+#else
+		printf ("[ÉCHEC] aucun GPU Vulkan (VkResult %d, %u GPU) : le service intelgpu tourne-t-il ? "
+			"(/bin/intelgpu status ; journal : lignes korin_i915, anv ; la NVIDIA : sudo nvgpu start)\n",
+			(int) r, n);
+#endif
+		vkDestroyInstance (inst, NULL);
+		return 1;
+	}
+	/* ---- les GPU (VkKit : ceux de tous les pilotes, dans l'ordre du chargeur ; KORIN_VK_GPU) */
+	VkPhysicalDevice gpus[8];
+	if (n > 8)
+		n = 8;
+	vkEnumeratePhysicalDevices (inst, &n, gpus);
+	s_enum_ms = now_ms () - t0;
+	int present[8];
+	printf ("[ok] %u GPU, trouvé%s en %.1f ms :\n", n, n > 1 ? "s" : "", s_enum_ms);
+	for (uint32_t i = 0; i < n; i++) {
+		VkPhysicalDeviceProperties pp;
+		vkGetPhysicalDeviceProperties (gpus[i], &pp);
+		uint32_t ne = 0;
+		present[i] = 0;
+		vkEnumerateDeviceExtensionProperties (gpus[i], NULL, &ne, NULL);
+		VkExtensionProperties *ep = ne ? calloc (ne, sizeof *ep) : NULL;
+		if (ep && vkEnumerateDeviceExtensionProperties (gpus[i], NULL, &ne, ep) >= 0)
+			for (uint32_t k = 0; k < ne; k++)
+				present[i] |= !strcmp (ep[k].extensionName, VK_KHR_SWAPCHAIN_EXTENSION_NAME);
+		free (ep);
+		printf ("     %u : %s (%s, %s%s)%s\n", i, pp.deviceName, type_name (pp.deviceType), drv_name (&pp),
+			gpu_dry (&pp) ? ", à blanc" : "", present[i] ? "" : " ; sans fenêtres (pas de VK_KHR_swapchain)");
+	}
+	/* lesquels essayer : --all, --gpu N, sinon le premier (avec --win : le premier qui sait montrer) */
+	uint32_t pick[8], np = 0;
+	if (all)
+		for (uint32_t i = 0; i < n; i++)
+			pick[np++] = i;
+	else if (gpu_index >= 0) {
+		if ((uint32_t) gpu_index >= n) {
+			printf ("[ÉCHEC] --gpu %d : il n'y a que %u GPU\n", gpu_index, n);
+			vkDestroyInstance (inst, NULL);
+			return 1;
+		}
+		pick[np++] = (uint32_t) gpu_index;
+	} else {
+		uint32_t g = 0;
+		while (win && g + 1 < n && !present[g])
+			g++;
+		pick[np++] = g;
+	}
+	int total = 0, res[8];
+	for (uint32_t i = 0; i < np; i++) {
+		if (np > 1)
+			printf ("\n==== GPU %u\n", pick[i]);
+		res[i] = test_gpu (gpus[pick[i]], verbose, win && present[pick[i]]);
+		total += res[i] != 0;
+	}
+	if (np > 1) {
+		printf ("\n");
+		for (uint32_t i = 0; i < np; i++) {
+			VkPhysicalDeviceProperties pp;
+			vkGetPhysicalDeviceProperties (gpus[pick[i]], &pp);
+			printf ("vktest : GPU %u (%s) : %s\n", pick[i], pp.deviceName, res[i] ? "ÉCHEC" : "RÉUSSI");
+		}
+	}
+	fails = total;
 	if (win)
 		printf ("vktest : fin : instance\n");
 	vkDestroyInstance (inst, NULL);
-	printf ("vktest : %s\n", fails ? "ÉCHEC (voir plus haut ; journal : lignes korin_i915, intelgpu)" : "RÉUSSI");
+	printf ("vktest : %s\n", fails ? "ÉCHEC (voir plus haut ; journal : lignes korin_i915, intelgpu, nvgpu)" : "RÉUSSI");
 	return fails ? 1 : 0;
 }
