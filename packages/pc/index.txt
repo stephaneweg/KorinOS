@@ -1,11 +1,11 @@
 # index des paquets de Korin OS pour PC -- tools/pkg/mkrepo.py (docs/PAQUETS.md)
 [repo]
 name = korin-packages
-date = 2026-11-30 01:57
+date = 2026-11-30 02:31
 abi = 633
 packages = 117
 board = pc
-serial = 91
+serial = 93
 
 [avdemo]
 title = Avalonia
@@ -2977,30 +2977,30 @@ content = 8f931f8ca96c40f4b9a4bd7b954e0dc0a5a6bcec0c235d1b1c7ab6fa9d1d3377
 
 [folio]
 title = Folio
-version = 1.0.1
+version = 1.0.2
 category = Bureautique
 author = Korin OS
 summary = Le carnet de notes (carnets, sections, pages libres, indicateurs)
-size = 2188419
-installed = 5546912
-sha256 = 4d6e0d80b4ce44936b839710ddaa6aa4f4a5edaa7e8b7c8ed276aea2341a6bdd
-file = pkgs/folio-1.0.1.opk
+size = 2189396
+installed = 5547137
+sha256 = 283bc585496aeb8f0f4c22481ab6249128586c8e2edd03dd9fe38cd5a9be49ae
+file = pkgs/folio-1.0.2.opk
 needs = abi >= 633
 required = 0
 restart = 0
-content = 69f392e10ccfd4b0ec75e2dd41ab5c4902f3dc962b4213617c85474d4fe63bda
+content = 9f213124ba93b58df911792b76e57c5eaacb513058a2985029ec1ce7427e8448
 
 [n3dsemu]
 title = Nintendo 3DS
-version = 1.0.3
+version = 1.0.4
 category = Émulateurs
 author = Korin OS
 summary = 
-size = 501081
-installed = 1219101
-sha256 = c1f0fedb5523e80899c55c8217e8c9667a9ec9f1f46d5b15501115f5cfac6b21
-file = pkgs/n3dsemu-1.0.3.opk
+size = 503283
+installed = 1223197
+sha256 = 4286d55d2733109823838980f252d80391f4b05de6da3872bd81e9fc8c30181b
+file = pkgs/n3dsemu-1.0.4.opk
 needs = abi >= 633
 required = 0
 restart = 0
-content = 076b54f60a520e1c2bf3c52677792794fc0534448ff740c1486271d6c2ec22b9
+content = 7a9b5bef2c820c1c6140bf9483b8afa6ee9d6e9326171f956a1a6a55b000c24e

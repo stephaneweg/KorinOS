@@ -290,3 +290,5 @@ Ombrer les cellules = Shade the cells
 Retirer l'ombrage = Remove the shading
 Choisir le tableau = Select the table
 Les autres outils = More tools
+Objet = Object
+Cet objet vient d'une version plus récente de Folio : il est gardé tel quel. Mettez Folio à jour pour le voir. = This object comes from a later version of Folio: it is kept as it is. Update Folio to see it.

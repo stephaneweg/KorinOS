@@ -106,6 +106,12 @@ traduire. `HOME:/documents/folio/.open` garde les carnets ouverts d'une fois sur
   élargir une boîte : sur le PC. Essayé sous QEMU PC avec un écran de 800 × 600 (`-vga none -device
   VGA,xres=800,yres=600,edid=on`, des variables UEFI neuves).
 
+* **Objets d'une version plus récente** (30/11, folio 1.0.2) : un `<Embedded>` d'un autre genre que `sheet` (le
+  diagramme à venir, `kind="diagram"`) ou tout autre élément inconnu de la page est **gardé tel qu'il a été écrit**
+  (`BK_OTHER`, son XML dans `Box::raw`, lu par `Xml::raw` d'après `dk_xml_pos`) et réécrit à l'identique ; s'il a une
+  place (`x`, `y`, `w`, `h`), il est montré comme « objet d'une version plus récente », se choisit et se supprime, ne se
+  déplace pas. Avant, folio 1.0.0 et 1.0.1 le perdaient au premier enregistrement de la page.
+
 ## Les morceaux de Sheet (tableaux calculés)
 
 Une plage copiée dans Sheet (Ctrl+C) se colle dans Folio (Ctrl+V) comme un tableau qui calcule encore ; Insertion ›

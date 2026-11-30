@@ -1573,11 +1573,18 @@ static void rasterize (Pica *p, const Target &t, const Fragment &f, u32 cull, Sc
 	if (y0 >= y1) return;
 	if (p->m->gpuSkip & 32) return;
 	u64 nPixels = 0, nDepth = 0, nAlpha = 0;
-	const float inv = 1.0f / area;
 	const u32 depthMax = t.depthBytes == 2 ? 0xFFFF : 0xFFFFFF;
-	// an edge shared by two triangles belongs to one: the left and the lower ones are in
+	// an edge shared by two triangles belongs to one: the left and the lower ones are in. The edges are measured in
+	// integers, the corners put on a grid of 1/256 pixel: exact, the same for both triangles (in floats, a pixel of a
+	// quad's diagonal could be in neither, or in both)
+	auto snap = [] (float v) { return (s64) llrintf (v * 256.0f); };
+	const s64 X0 = snap (s0.x), Y0 = snap (s0.y), X1 = snap (s1.x), Y1 = snap (s1.y), X2 = snap (s2.x), Y2 = snap (s2.y);
+	const s64 E0x = X2 - X1, E0y = Y2 - Y1, E1x = X0 - X2, E1y = Y0 - Y2, E2x = X1 - X0, E2y = Y1 - Y0;
+	const s64 areaI = E2x * (Y2 - Y0) - E2y * (X2 - X0);
+	if (areaI <= 0) return;						// (flat on the grid)
+	const float inv = 1.0f / (float) areaI;
 	const float e0x = s2.x - s1.x, e0y = s2.y - s1.y, e1x = s0.x - s2.x, e1y = s0.y - s2.y, e2x = s1.x - s0.x, e2y = s1.y - s0.y;
-	const bool in0 = e0y < 0 || (e0y == 0 && e0x > 0), in1 = e1y < 0 || (e1y == 0 && e1x > 0), in2 = e2y < 0 || (e2y == 0 && e2x > 0);
+	const bool in0 = E0y < 0 || (E0y == 0 && E0x > 0), in1 = E1y < 0 || (E1y == 0 && E1x > 0), in2 = E2y < 0 || (E2y == 0 && E2x > 0);
 	Scratch &k = p->scratch[worker];
 	k.n = 0;
 	// where a stage finds each source's channels (an input the draw does not use: its neutral value)
@@ -1834,15 +1841,14 @@ static void rasterize (Pica *p, const Target &t, const Fragment &f, u32 cull, Sc
 		int xa = x0, xb = x1;
 		if (lo > (float) x0) { const float v = lo - 2.0f; xa = v >= (float) x1 ? x1 : (int) v; if (xa < x0) xa = x0; }
 		if (hi < (float) x1) { const float v = hi + 2.0f; xb = v <= (float) x0 ? x0 : (int) v; if (xb > x1) xb = x1; }
-		for (int x = xa; x < xb; x++)
+		const s64 PY = (s64) y * 256 + 128, PX0 = (s64) xa * 256 + 128;
+		s64 w0 = E0x * (PY - Y1) - E0y * (PX0 - X1), w1 = E1x * (PY - Y2) - E1y * (PX0 - X2), w2 = E2x * (PY - Y0) - E2y * (PX0 - X0);
+		const s64 d0 = -E0y * 256, d1 = -E1y * 256, d2 = -E2y * 256;
+		for (int x = xa; x < xb; x++, w0 += d0, w1 += d1, w2 += d2)
 		{
-			const float px = (float) x + 0.5f;
-			const float w0 = e0x * (py - s1.y) - e0y * (px - s1.x);
-			const float w1 = e1x * (py - s2.y) - e1y * (px - s2.x);
-			const float w2 = e2x * (py - s0.y) - e2y * (px - s0.x);
 			if (w0 < 0 || w1 < 0 || w2 < 0) continue;
 			if ((w0 == 0 && !in0) || (w1 == 0 && !in1) || (w2 == 0 && !in2)) continue;
-			const float l0 = w0 * inv, l1 = w1 * inv, l2 = w2 * inv;
+			const float l0 = (float) w0 * inv, l1 = (float) w1 * inv, l2 = (float) w2 * inv;
 			const u32 at = tiled ((u32) x, row, (u32) t.w);
 			u32 depth = 0;
 			if (useStencil)
@@ -1977,7 +1983,7 @@ static void flushAside (Pica *p)
 {
 	Machine *m = p->m;
 	if (gpuKeeps (p)) return;						// (a frame the GPU may draw: at its transfer)
-	if (!p->jobCount || !m->parallelBegin || m->traceGpu) { flush (p); return; }
+	if (!p->jobCount || !m->parallelBegin || m->traceGpu || m->gpuDraw) { flush (p); return; }	// (le GPU : pas de rendu logiciel pendant que le programme continue)
 	// (drawn while the program goes on: it must not read these targets meanwhile -- kept from it, or drawn at once)
 	for (u32 k = 0; k < p->stateCount; k++)
 		if (p->states[k].ok && !guardSet (p, p->states[k].colorPhys, (u32) (p->states[k].t.w * p->states[k].t.h) * (u32) p->states[k].t.colorBytes)) { flush (p); return; }
@@ -2694,8 +2700,14 @@ static void triangle (Pica *p, const Vertex &a, const Vertex &b, const Vertex &c
 			if (d[i] >= 0) out[m++] = in[i];
 			if ((d[i] >= 0) != (d[j] >= 0))
 			{
-				const float k = d[i] / (d[i] - d[j]);
-				for (int e = 0; e < A_COUNT; e++) out[m].a[e] = in[i].a[e] + (in[j].a[e] - in[i].a[e]) * k;
+				// (depuis le sommet du cote garde : une arete commune a deux triangles, parcourue dans un sens par l'un
+				// et dans l'autre par le second, est coupee au meme point dans les deux -- sinon une couture, des
+				// pixels sur la diagonale d'un quadrilatere coupe par le bord de la vue)
+				const bool fromI = d[i] >= 0;
+				const Vertex &va = fromI ? in[i] : in[j], &vb = fromI ? in[j] : in[i];
+				const float da = fromI ? d[i] : d[j], db = fromI ? d[j] : d[i];
+				const float k = da / (da - db);
+				for (int e = 0; e < A_COUNT; e++) out[m].a[e] = va.a[e] + (vb.a[e] - va.a[e]) * k;
 				m++;
 			}
 		}

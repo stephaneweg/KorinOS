@@ -514,6 +514,7 @@ const void *shaderJitConsts (const ShaderJit *jit);
 void picaBeforeFill (Machine *m, u32 physStart, u32 physEnd);	// memory is about to be filled: what is queued for it is drawn first
 void picaAfterFill (Machine *m, u32 physStart, u32 physEnd, int width);
 bool picaBusy (const Machine *m);		// a list's triangles are being drawn aside
+int hostHelpers (Machine *m, int n);	// (n3ds_pool.cpp) les aides de l'hote : des threads POSIX ; -> combien
 bool picaDone (Machine *m);			// ... and the helpers have finished them
 bool picaGuestTouch (Machine *m, u32 va);	// the program reaches a buffer kept from it: finished, given back -> true
 void picaSync (Machine *m);			// ... this thread helps, waits, and the list is over

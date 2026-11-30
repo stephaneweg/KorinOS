@@ -397,7 +397,43 @@ sur le chemin qui ne saute pas, les redéfinissait, ceux d'avant le saut n'étai
 pris. Cinq programmes sur 400 le montraient (`fuzz_n3ds.py`), aucun ensuite. La correction change le binaire du Pi, qui
 n'a pas été réessayé sur le vrai Pi.
 
-Pas fait : un jeu (aucune ROM 3DS du commerce dans le cloud), le vrai GPU Intel (iris) et la vitesse sur le ZBook, les
+**Saccades (30/11/2026)**, vues sur le ZBook dans l'intro d'*A Link Between Worlds* quand la caméra bouge :
+
+* **La compilation des programmes GL sur un thread à part** (`n3ds_gl.cpp`) : un second contexte qui partage les objets
+  de celui de la machine compile et lie les programmes complets ; en attendant, le lot passe par son frère réduit (ou
+  le processeur ombre ses sommets). Avant, le budget de 3 ms était vérifié *avant* de compiler, et une liaison sur iris
+  (GLSL, NIR, code Intel) prend des dizaines de ms : une image longue par programme nouveau, juste quand la caméra
+  découvre des objets. Les frères réduits, peu nombreux, sont gardés par leur texte. `N3DS_GL_SYNC=1` : l'ancien budget.
+  Sous QEMU (softpipe) : l'image finale identique à celle de la voie synchrone, pixel pour pixel.
+* **Les vertex shaders au processeur** (l'interprète, sans recompilateur sur le PC) : `__builtin_shuffle` en un
+  PSHUFB (`-mssse3` pour n3dsemu, vérifié au lancement) : 0,21 µs par sommet au lieu de 0,8 (un shader de 29
+  instructions), soit 3,6 ms au lieu de 14 pour les 17 000 sommets d'une image du titre de Zelda.
+* **Les coutures** (pixels sur la diagonale d'un quadrilatère) : le découpage contre les plans de la vue coupe une arête
+  depuis son sommet gardé (deux triangles qui la parcourent en sens inverse la coupent au même point) ; le rendu
+  logiciel mesure ses arêtes en entiers sur une grille de 1/256 de pixel (exact). Un programme d'essai (quadrilatères
+  tournés en mélange additif, un grand coupé par les bords, des sprites plaqués pixel pour pixel) : ni pixel double, ni
+  trou, ni texel faux, en logiciel et en GL ; le défaut vu sur le ZBook n'y est pas reproduit sans le jeu.
+
+**Saccades, suite (30/11/2026)**, avec le jeu de l'utilisateur (*A Link Between Worlds*, Europe) sur l'hôte : le banc
+`run_n3ds` relié au Mesa du système par EGL (`n3ds_gl.cpp` avec `N3DS_EGL` : llvmpipe, sans écran) rejoue l'intro sur la voie
+GPU. Le survol du château : 1.0.3 (compilation dans l'image) des pics de 644, 282, 375 ms ; 1.0.4 (en arrière-plan) 86 et
+157 ms. Le reste : les lots dont le vertex shader n'est pas encore compilé, ombrés par le processeur (jusqu'à 62 000 sommets,
+25 ms dans une image). D'où :
+
+* **les aides de l'hôte** (`n3ds_pool.cpp`, `Machine::parallelBegin`) : les autres cœurs du PC ombrent ces sommets (et font
+  le rendu logiciel) ; sur la voie GPU, pas de rendu logiciel pendant que le programme continue. Le Pi reste sans aides.
+  Mêmes images avec et sans aides (les programmes d'essai, 1 000 images de Zelda en rendu logiciel). `N3DS_HELPERS=n` ;
+* **plusieurs threads de compilation** (la moitié des cœurs, 3 au plus, `N3DS_GL_THREADS=n`), les vertex shaders en tête de
+  file ;
+* **un relevé des images lentes dans l'app** : `N3DS_SLOW=33 /apps/n3dsemu.app/main jeu.3ds` depuis le Terminal, une ligne
+  par image plus longue (processeur, listes, ombrage, transferts, GPU ; lots, programmes, file de compilation, textures,
+  appels GL, lecture) : la mesure sur le vrai GPU (iris), que llvmpipe ne remplace pas (il rend et compile ses variantes
+  dans les appels).
+
+Zelda tourne aussi dans Korin PC sous QEMU (softpipe, `pctest_n3ds.py prep --mb 1400 … jeu.3ds` : la ROM sur le disque
+d'essai local seulement).
+
+Pas fait : le vrai GPU Intel (iris) et la vitesse sur le ZBook, les
 vertex shaders compilés pour x86-64 (le GPU les fait en GLSL ; au processeur, l'interprète), le son et la manette.
 
 Banc : `python3 -I tools/emu/fuzz_n3ds.py --seeds 1-400 "N3DS_NOJIT=1 BANC {elf} 20" "BANC {elf} 20"`, où BANC est

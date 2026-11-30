@@ -119,6 +119,9 @@ int main (int argc, char **argv)
 	static Machine *m = new Machine;
 	if (!m->init ()) { fprintf (stderr, "init\n"); return 1; }
 	m->debugOut = debugOut;
+#if defined(N3DS_PI) && defined(__x86_64__)
+	printf ("aides : %d\n", hostHelpers (m, 0));
+#endif
 #ifdef N3DS_PORT
 	m->texCheck = getenv ("N3DS_TEXCHECK") != 0;
 #endif
@@ -155,6 +158,7 @@ int main (int argc, char **argv)
 		fflush (stdout);
 	}
 	struct timeval tv; gettimeofday (&tv, 0);
+	double worst = 0; int worstAt = 0;		// (l'image la plus longue de la tranche : une saccade)
 	unsigned long long t0 = (unsigned long long) tv.tv_sec * 1000000ull + (unsigned long long) tv.tv_usec, lists0 = 0, trans0 = 0, fills0 = 0, gpu0 = 0, soft0 = 0, usGpu0 = 0, vs0 = 0, same0 = 0;
 #endif
 	static u32 top[TOP_W * SCREEN_H], bot[BOTTOM_W * SCREEN_H];
@@ -174,18 +178,33 @@ int main (int argc, char **argv)
 		}
 		g_frameNow = n;
 		m->setInput (held, 0, 0, false, 0, 0);
+#ifdef N3DS_PI
+		struct timeval fa; gettimeofday (&fa, 0);
+		// (N3DS_SLOW=ms : chaque image plus longue, detaillee : n3ds_gl_slow, comme l'app)
+		static const double slowMs = getenv ("N3DS_SLOW") ? atof (getenv ("N3DS_SLOW")) : 0;
+		if (slowMs > 0) n3ds_gl_mark (m);
+#endif
 		m->runFrame ();
 		m->gpuSync ();
+#ifdef N3DS_PI
+		{
+			struct timeval fb; gettimeofday (&fb, 0);
+			const double ms = (double) (fb.tv_sec - fa.tv_sec) * 1000.0 + (double) (fb.tv_usec - fa.tv_usec) / 1000.0;
+			if (ms > worst) { worst = ms; worstAt = n; }
+			if (slowMs > 0 && ms > slowMs) n3ds_gl_slow (m, n, ms, stdout);
+		}
+#endif
 		m->screenImage (SCREEN_TOP, top); m->screenImage (SCREEN_BOTTOM, bot);
 #ifdef N3DS_PI
 		if ((n % 60) == 59)
 		{
 			gettimeofday (&tv, 0);
 			const unsigned long long t1 = (unsigned long long) tv.tv_sec * 1000000ull + (unsigned long long) tv.tv_usec;
-			printf ("f %d : %.2f ms par image, listes %.2f, transferts %.2f, remplissages %.2f, GPU %.2f ; images GPU %llu, logiciel %llu, memes %llu ; sommets GLSL %llu\n", n + 1, (double) (t1 - t0) / 60000.0,
+			printf ("f %d : %.2f ms par image (la plus longue %.1f, image %d), listes %.2f, transferts %.2f, remplissages %.2f, GPU %.2f ; images GPU %llu, logiciel %llu, memes %llu ; sommets GLSL %llu\n", n + 1, (double) (t1 - t0) / 60000.0, worst, worstAt,
 				(double) (m->gsp.usLists - lists0) / 60000.0, (double) (m->gsp.usTransfers - trans0) / 60000.0, (double) (m->gsp.usFills - fills0) / 60000.0, (double) (m->gsp.usGpu - usGpu0) / 60000.0,
 				(unsigned long long) (m->gsp.gpuFrames - gpu0), (unsigned long long) (m->gsp.softFrames - soft0), (unsigned long long) (m->gsp.sameFrames - same0), (unsigned long long) (m->gsp.vsVertices - vs0));
 			fflush (stdout);
+			worst = 0;
 			lists0 = m->gsp.usLists; trans0 = m->gsp.usTransfers; fills0 = m->gsp.usFills; gpu0 = m->gsp.gpuFrames; soft0 = m->gsp.softFrames; usGpu0 = m->gsp.usGpu; vs0 = m->gsp.vsVertices; same0 = m->gsp.sameFrames;
 			gettimeofday (&tv, 0);
 			t0 = (unsigned long long) tv.tv_sec * 1000000ull + (unsigned long long) tv.tv_usec;
