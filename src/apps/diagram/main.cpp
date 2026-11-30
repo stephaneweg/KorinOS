@@ -73,8 +73,19 @@ static void changed ()
 	refresh_title ();
 }
 // After an event: the changes the editor made (its undo grew, a text being typed) mark the document.
+// The page grown to hold its shapes (as Visio does: a diagram never runs off its page); by sheets' halves.
+static void page_fit ()
+{
+	dg::Page &pg = page ();
+	float r = 0, b = 0;
+	for (const dg::Shape &s : pg.shapes) { r = fmaxf (r, s.r.r ()); b = fmaxf (b, s.r.b ()); }
+	for (const dg::Link &l : pg.links) for (const dg::Pt &q : l.path) { r = fmaxf (r, q.x); b = fmaxf (b, q.y); }
+	while (r + 20 > pg.w) pg.w += 1123 / 2.0f;
+	while (b + 20 > pg.h) pg.h += 794 / 2.0f;
+}
 static void after_edit ()
 {
+	if (g_ed.mode == dg::EM_NONE) page_fit ();
 	size_t n = g_ed.undo.size () + g_ed.redo.size () * 1000;
 	if (n != g_undoN || !g_ed.editId.empty ()) { g_undoN = n; changed (); }
 	ui_view_dirty (g_view);
@@ -99,7 +110,7 @@ static void save ()
 		}
 	}
 	if (!g_ed.editId.empty ()) dg::text_apply (g_ed);			// (the text being typed: written as it is)
-	if (write_all (g_path, dg::svg_write (g_doc))) { g_dirty = false; g_savedAt = (unsigned) time (0); }
+	if (write_all (g_path, dg::svg_write (g_doc))) { g_dirty = false; g_savedAt = (unsigned) time (0); write_all (docs_dir () + "/.last", g_path); }
 	refresh_title ();
 }
 static bool load (const std::string &path)
@@ -114,6 +125,8 @@ static bool load (const std::string &path)
 	g_doc = d;
 	dg::ed_init (g_ed, &g_doc);
 	g_path = path; g_dirty = false; g_undoN = 0;
+	make_dirs (docs_dir ());
+	write_all (docs_dir () + "/.last", g_path);				// (reopened at the next start)
 	return true;
 }
 static void new_doc ()
@@ -947,7 +960,13 @@ int main (int argc, char **argv)
 	ui_min_size (640, 420);
 	ui_on_resize ((long) on_resize, 0);
 	new_doc ();
-	if (argc > 1 && argv[1][0] && !load (argv[1])) ui_message ((long) "Diagram", (long) TR ("Ce fichier n'est pas un diagramme."), UM_OK);
+	if (argc > 1 && argv[1][0]) { if (!load (argv[1])) ui_message ((long) "Diagram", (long) TR ("Ce fichier n'est pas un diagramme."), UM_OK); }
+	else															// (the last one, as it was left)
+	{
+		int n = 0;
+		char *last = read_file ((docs_dir () + "/.last").c_str (), &n);
+		if (last) { std::string p (last, (size_t) n); delete[] last; if (file_exists (p)) load (p); }
+	}
 	build_window ();
 	g_narrow = ui.w < 900;
 	if (g_narrow) g_libShown = false;

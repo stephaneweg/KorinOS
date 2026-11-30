@@ -148,6 +148,7 @@ int main (int argc, char **argv)
 	std::string out = argc > 1 ? argv[1] : ".";
 	int fails = 0;
 	Doc tree = scatter (orgchart (), 7), layers = scatter (flowchart (), 11), ed = flowchart ();
+	{ Doc sc = layers; save (out + "/scattered.diagram.svg", svg_write (sc)); }	// (the app's test: a flowchart to lay out)
 	layout_tree (tree.pages[0], tree.pages[0].shapes[0].id);
 	layout_layers (layers.pages[0], 40, 40);
 	int eb = editor_test (ed);
