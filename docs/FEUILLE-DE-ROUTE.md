@@ -525,7 +525,7 @@ Découpage décidé le 29/10/2026 : trois kits, chacun chargé seulement par qui
       connexions nommées vont dans le **coffre à secrets** (docs/KEYVAULT.md, fait depuis), le TLS par OpenSSL
       (déjà porté). Le nom reste à confirmer : SqlKit (décidé le 29/10) ou DBKit.
       **Études du 30/11** : docs/etude/BASE-DE-DONNEES.md (API, verrous de vfs, format, webd) et
-      docs/DESIGN-BASE-DE-DONNEES.md (l'app, maquettes), à valider.
+      docs/DESIGN-BASE-DE-DONNEES.md (l'app **Base**, maquettes). **Nom décidé le 30/11 : DBKit** (préfixe `db_`).
 
 ## Chantier perf (remplace le chantier IPC, 30/10/2026)
 

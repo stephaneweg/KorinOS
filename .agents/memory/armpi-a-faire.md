@@ -50,8 +50,8 @@ Cause pas trouvée en lisant le code ; il faut les lignes `iwl :` du journal d'u
 comme Visio ; base de données comme Access sur SQLite (concepteurs de tables, requêtes avec jointures, vues,
 formulaires et leur concepteur ; Cardfile reste la base simple d'une table) ; carnet comme OneNote (images collées,
 fichiers joints, URL ouvertes dans Jet). Une étude DESIGN-<NOM>.md chacune avant le code ; rien de commencé.
-La base de données passe par un **kit** (19/11) : le SqlKit déjà prévu le 29/10 (FEUILLE-DE-ROUTE 8 bis), en C, SQLite
-d'abord puis SQL Server, MySQL, PostgreSQL ; identifiants dans le coffre ; nom SqlKit ou DBKit à confirmer.
+La base de données passe par un **kit** (19/11) : le kit déjà prévu le 29/10 (SqlKit, renommé **DBKit** le 30/11) (FEUILLE-DE-ROUTE 8 bis), en C, SQLite
+d'abord puis SQL Server, MySQL, PostgreSQL ; identifiants dans le coffre ; nom DBKit décidé le 30/11 (voir armpi-base-de-donnees).
 
 **22/11 : raccourcis en AZERTY — FAIT et publié (pc 2026.11.89, d0b0e0c)** :
 UIKit (shortcut_match, src/kits/uikit/uk_misc.c) compare le raccourci au code HID en position US, et hidmanager

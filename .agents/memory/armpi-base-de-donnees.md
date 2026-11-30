@@ -1,6 +1,6 @@
 ---
 name: armpi-base-de-donnees
-description: "App comme Access sur SQLite (Records proposé) + exposer formulaires/états sur webd avec la connexion Korin : études technique et design du 30/11, maquettes, rien de validé ni de commencé"
+description: "App Base (comme Access, SQLite, DBKit) + exposer formulaires/états sur webd avec la connexion Korin : études et maquettes du 30/11, réponses notées, concepteur à la LightSwitch à valider, rien de codé"
 metadata:
   type: project
 ---
@@ -11,19 +11,24 @@ un formulaire ou un état sur webd** (`site/Forms/<nom>`, `site/Reports/<nom>`),
 l'autorisation par la **connexion Korin**. C'est aussi le début des **exécutables de webd** (natif d'abord, C# et PHP
 plus tard) ; le module de la base de données est le premier.
 
-Faits le 30/11 (à valider par l'utilisateur, rien de commencé dans le code) :
-- `docs/etude/BASE-DE-DONNEES.md` : SqlKit (C, pilote SQLite en module), **verrous de fichiers dans vfs en étape 0**
-  (aujourd'hui `F_SETLK`/`flock` ne font rien dans libposix : SQLite n'est sûr que dans un process), journal DELETE
-  pas WAL, fichier `.records.db` + tables `korin_*` (objets en JSON), tables STRICT, `src/lib/dbforms` (rendu UIKit et
-  HTML), webd 1.1 (POST, sessions, `/_korin/login`), gestionnaires **FastCGI** sur socketpair connecté (variante Korin, natif ; PHP demandera un vrai socket d'écoute : listen/accept AF_UNIX absents) et
-  **proxy** (.NET), travailleur à l'uid du publieur, nouvelle op **`AUTH_WEB`** d'authd (AUTH_VERIFY ouvre le coffre et
-  compte les échecs par appelant), login refusé en http hors localhost. 12 questions.
-- `docs/DESIGN-BASE-DE-DONNEES.md` + `docs/maquettes/base/maquettes.html` (13 écrans a–m, 22 états, Givre/Onyx Noir) :
-  nom **Records** recommandé ; 11 questions.
+Documents : `docs/etude/BASE-DE-DONNEES.md` (§13 bis : réponses), `docs/DESIGN-BASE-DE-DONNEES.md` (§12 bis : réponses
+et questions 12 à 14), `docs/maquettes/base/maquettes.html` (13 écrans a–m, 26 états, Givre/Onyx Noir).
 
-**Why:** suite de la ligne « À venir » de BUREAUTIQUE.md (19/11) ; même démarche que Diagram et Folio (étude puis
-maquettes validées avant le code).
+**Décisions de l'utilisateur (30/11)** : nom **Base** (`base.app`, `HOME:` / `PUBLIC:/documents/base` ; extension
+`.base.db` proposée par l'étude, pas confirmée) ; kit **DBKit** (préfixe `db_`) ; formulaires et états **dans le fichier
+SQLite** (`korin_objects`, JSON) ; verrous de fichiers **dans vfs** en étape 0 ; tables STRICT ; expressions par
+SQLite ; **BASIC des formulaires plus tard** ; FastCGI (natif, sur socketpair connecté ; PHP demandera un vrai socket
+d'écoute) et proxy (.NET) ; **connexion aussi en http** (avertissement, cookie Secure seulement en https) ; `AUTH_WEB` ;
+travailleur au compte du publieur **ou d'un autre compte** (base dans PUBLIC ou règle `/etc/access.ini`, élévation) ;
+qui voit / mode **demandés au moment de cocher Exposer** ; **pas d'import Access** ; **PC d'abord**, Pi plus tard ;
+Cardfile reste. Concepteur : **à la Visual Studio LightSwitch** (table et ses relations au même endroit, relation dite
+en phrases) ; écrans c–f refaits le 30/11, et questions ouvertes : garder le schéma d'ensemble (d), variante simple des
+requêtes, formulaires en arbre (recommandé) ou à positions libres.
 
-**How to apply:** attendre les réponses (questions §13 technique, §12 design) avant d'écrire du code ; noter les
-réponses dans les deux docs (§ « Réponses de l'utilisateur ») comme pour DESIGN-DIAGRAMMES.md. Voir [[armpi-idee-web]]
-(webd), [[armpi-a-faire]] (plan bureautique), [[armpi-pas-de-securite-attaquant]].
+**Why:** ligne « À venir » de BUREAUTIQUE.md (19/11) ; même démarche que Diagram et Folio (étude puis maquettes
+validées avant le code).
+
+**How to apply:** attendre l'avis sur les maquettes LightSwitch et les questions 12 à 14 du design avant de coder ;
+noter les réponses dans §12 bis / §13 bis. Lectures faites par l'étude (à corriger si l'utilisateur dit autre chose) :
+le premier « D8 : oui » = D5 (copie automatique), « T5 » en double = T4 ok. Voir [[armpi-idee-web]] (webd),
+[[armpi-a-faire]] (plan bureautique), [[armpi-pas-de-securite-attaquant]].

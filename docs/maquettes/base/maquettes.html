@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Maquettes de Records</title>
+<title>Maquettes de Base</title>
 <style>
 /* Jetons d'UIKit (src/kits/uikit/uk_theme.c : uk_jet_givre, uk_jet_noir, uk_jet_more), noms de uk_consts.h */
 :root, .th-givre {
@@ -183,7 +183,7 @@ body{background:var(--face);color:var(--text1);font-family:"DejaVu Sans",Verdana
 .paper{position:absolute;background:#fff;color:#14171C;box-shadow:0 2px 10px rgba(0,0,0,.25);font-family:"DejaVu Sans",Verdana,sans-serif}
 .paper .pt{position:absolute;white-space:nowrap}
 
-/* navigateur Jet et page web de Records */
+/* navigateur Jet et page web de Base */
 .jet{position:absolute;inset:0;display:flex;flex-direction:column}
 .jet .jt{height:38px;display:flex;align-items:flex-end;gap:4px;padding:0 120px 0 10px;background:var(--title-active)}
 .jet .jtab{height:32px;width:260px;border-radius:9px 9px 0 0;background:var(--face);display:flex;align-items:center;gap:8px;padding:0 12px;font-size:13px}
@@ -199,7 +199,7 @@ body{background:var(--face);color:var(--text1);font-family:"DejaVu Sans",Verdana
 </head>
 <body class="th-givre">
 <div id="bar">
-  <h1>Records · maquettes</h1>
+  <h1>Base · maquettes</h1>
   <select id="sel" aria-label="Écran"></select>
   <button id="state">État 1 / 1</button>
   <button id="fit">Taille réelle</button>
@@ -312,7 +312,7 @@ const GNAME = { table: 'Tables', query: 'Requêtes', view: 'Vues', form: 'Formul
 // ---------- morceaux de la fenêtre ----------
 function menubar(on = '', pi = false) {
   const m = pi ? ['Fichier','Édition','Données','Aide'] : ['Fichier','Édition','Affichage','Insertion','Création','Données','Outils','Fenêtre','Aide'];
-  return `<div class="mb" style="${pi ? 'height:36px;font-size:14px' : ''}"><span class="k">${pi ? '◆' : 'Korin OS'}</span><span class="k">Records</span>${m.map(x => `<span class="${x === on ? 'on' : ''}">${x}</span>`).join('')}<span class="r">${pi ? '72 % · 14:32' : 'lun. 30 nov. · 14:32'}</span></div>`;
+  return `<div class="mb" style="${pi ? 'height:36px;font-size:14px' : ''}"><span class="k">${pi ? '◆' : 'Korin OS'}</span><span class="k">Base</span>${m.map(x => `<span class="${x === on ? 'on' : ''}">${x}</span>`).join('')}<span class="r">${pi ? '72 % · 14:32' : 'lun. 30 nov. · 14:32'}</span></div>`;
 }
 function rb1(tabs, on, ctx) {
   const t = ['Accueil','Créer','Données externes','Outils de la base'];
@@ -346,16 +346,16 @@ const OPEN = [['table','Clients'],['query','Total par commande'],['form','Fiche 
 // a. Accueil
 function scrHome() {
   const tpl = [['Base vide','db','Commencer par une table'],['Contacts','users','Personnes, sociétés, suivi'],['Ventes','report','Clients, produits, commandes, factures'],['Inventaire','table','Articles, emplacements, mouvements'],['Bibliothèque','file','Livres, prêts, membres'],['Rendez-vous','calendar','Agenda, clients, prestations'],['Association','users','Membres, cotisations, activités'],['Projets','form','Tâches, temps passé, factures']];
-  const rec = [['Atelier Lumen','HOME:/documents/records','il y a 2 h','globe'],['Club de vélo','PUBLIC:/documents/records','hier',''],['Bibliothèque de la maison','HOME:/documents/records','le 21 nov.',''],['Inventaire du garage','/media/usb0/données','le 2 nov.',''],['Comptes de l\'ASBL','/net/nas/compta','le 14 oct.','']];
+  const rec = [['Atelier Lumen','HOME:/documents/base','il y a 2 h','globe'],['Club de vélo','PUBLIC:/documents/base','hier',''],['Bibliothèque de la maison','HOME:/documents/base','le 21 nov.',''],['Inventaire du garage','/media/usb0/données','le 2 nov.',''],['Comptes de l\'ASBL','/net/nas/compta','le 14 oct.','']];
   return `${menubar()}<div class="win"><div class="row f1" style="align-items:stretch">
   <div class="col" style="width:300px;background:var(--sunken);border-right:1px solid var(--line);padding:24px 16px;gap:8px">
-    <div class="row" style="gap:10px;font-size:20px;font-weight:bold;margin-bottom:14px">${I('db', 28, 'accent')}Records</div>
+    <div class="row" style="gap:10px;font-size:20px;font-weight:bold;margin-bottom:14px">${I('db', 28, 'accent')}Base</div>
     <div class="btn pri" style="height:36px;justify-content:center">${I('plus', 16)}Base vide</div>
     <div class="btn" style="height:36px;justify-content:center">${I('folder', 16)}Ouvrir… <span class="mut3">Ctrl+O</span></div>
     <div class="ng" style="padding:18px 4px 4px">Emplacements</div>
-    ${['HOME:/documents/records','PUBLIC:/documents/records','/media/usb0','/net/nas'].map(x => `<div class="ni" style="margin:0;padding-left:6px">${I('folder', 16, 'text2')}<span class="ell">${x}</span></div>`).join('')}
+    ${['HOME:/documents/base','PUBLIC:/documents/base','/media/usb0','/net/nas'].map(x => `<div class="ni" style="margin:0;padding-left:6px">${I('folder', 16, 'text2')}<span class="ell">${x}</span></div>`).join('')}
     <span class="f1"></span>
-    <div class="ni" style="margin:0;padding-left:6px">${I('import', 16, 'text2')}Importer (CSV, Excel, Access)…</div>
+    <div class="ni" style="margin:0;padding-left:6px">${I('import', 16, 'text2')}Importer (CSV, Excel)…</div>
     <div class="ni" style="margin:0;padding-left:6px">${I('info', 16, 'text2')}Prendre en main</div>
   </div>
   <div class="f1" style="padding:32px 40px 0 40px;overflow:hidden">
@@ -391,26 +391,90 @@ function scrSheet(st) {
   return shell({ tab: 'Accueil', ctx: 'Champs de table', sel: 'Clients', tools, otabs: otabs(OPEN, 'Clients'), body: `<div style="position:absolute;inset:0;overflow:hidden;background:var(--surface)"><table class="grid">${head}${rows}</table></div>${menu}`, sb });
 }
 
-// c. Concepteur de table
-function scrTableDesign() {
-  const F = [['key','N°','NuméroAuto','Numéro de la commande'],['','Client','Liste de choix (Clients)','Qui commande'],['','Date','Date','Date de la commande'],['','Livraison prévue','Date',''],['','Statut','Liste de valeurs','Devis, Commandée, Livrée, Payée'],['','Remise','Nombre décimal','En pour cent'],['','Frais de port','Monétaire',''],['','Payée','Oui/Non',''],['','Note','Texte long','']];
-  const rows = F.map((f, i) => `<tr class="${i === 6 ? 'sel' : ''}"><td class="rh">${f[0] ? I('key', 14, 'warning') : (i === 6 ? '▸' : '')}</td><td>${f[1]}</td><td>${f[2]}${i === 6 ? `<span style="float:right;color:var(--text2)">${I('down', 14)}</span>` : ''}</td><td class="mut">${f[3]}</td></tr>`).join('') + `<tr class="new"><td class="rh">*</td><td></td><td></td><td></td></tr>`;
-  const props = [['Devise','EUR (€)'],['Décimales','2'],['Format','# ##0,00 €'],['Valeur par défaut','0'],['Valide si','>= 0'],['Message','Les frais de port ne peuvent pas être négatifs.'],['Obligatoire','Non'],['Indexé','Non'],['Légende','Frais de port']];
-  const tools = `${tb('table', 'Feuille de données')}${tb('key', 'Création', 1)}${SEP}${tb('key', 'Clé primaire')}${tb('plus', 'Insérer un champ')}${tb('trash', 'Supprimer le champ')}${SEP}${tb('', 'Index')}${tb('rel', 'Relations')}${tb('', 'Validation de la table')}<span class="f1"></span>${tb('sql', 'Voir le SQL')}`;
-  const body = `<div class="col" style="position:absolute;inset:0;background:var(--surface)">
-   <div class="f1" style="overflow:hidden"><table class="grid"><tr><th class="rh"></th><th style="width:300px">Nom du champ</th><th style="width:340px">Type</th><th>Description (facultative)</th></tr>${rows}</table></div>
-   <div style="height:390px;border-top:1px solid var(--line-strong);background:var(--face);display:flex">
-     <div style="width:560px;padding:8px 0;border-right:1px solid var(--line)"><div class="psec">Propriétés du champ Frais de port</div>${props.map(([l, v], i) => `<div class="pr"><span class="l">${l}</span><div class="fld ${i === 4 ? 'foc' : ''}">${v}</div></div>`).join('')}</div>
-     <div class="f1" style="padding:22px 26px;line-height:21px;color:var(--text2);font-size:13px">
-       <div class="b" style="color:var(--text1);font-size:14px;margin-bottom:6px">Monétaire</div>
-       Un montant exact : il est gardé en centimes (nombre entier), jamais arrondi par un calcul en virgule flottante.<br>
-       <b style="color:var(--text1)">Valide si</b> devient une contrainte de la table : la base refuse la valeur, même écrite par un autre programme, et Records montre le message.<br><br>
-       <div class="note info" style="max-width:640px">${I('info', 16)}<span>Enregistrer va <b>reconstruire</b> la table Commandes (le type de Remise change) : 1 204 lignes recopiées, aucune valeur perdue. Un aperçu est montré avant.</span></div>
-     </div></div></div>`;
-  return shell({ tab: 'Création', ctx: 'Création de table', sel: 'Commandes', tools, otabs: otabs([['table','Clients'],['table','Commandes']], 'Commandes'), body, sb: '<span>Table Commandes · 9 champs · clé : N°</span><span class="f1"></span><span>F6 : passer à la grille, aux propriétés</span>' });
+// c. Concepteur de table et de ses relations (à la LightSwitch)
+function scrTableDesign(st) {
+  // champs de Commandes : [clé, nom, type, obligatoire, genre] ; genre : 'fk' (vers un parent), 'col' (collection d'enfants)
+  const F = [['k','N°','NuméroAuto',1],['','Client','→ Clients',1,'fk'],['','Date','Date',1],['','Livraison prévue','Date',0],['','Statut','Texte court · liste de choix',1],['','Remise','Nombre décimal',0],['','Frais de port','Monétaire',1],['','Payée','Oui/Non',1],['','Note','Texte long',0],['','Lignes','Lignes de commande (collection)',0,'col']];
+  const selI = st === 2 ? 4 : 6;
+  const row = (f, i) => `<div class="row" style="height:30px;gap:8px;padding:0 12px;border-top:1px solid var(--line);font-size:14px;${i === selI ? 'background:var(--accent-light)' : ''}">
+    <span style="width:16px">${f[0] ? I('key', 14, 'warning') : f[4] === 'fk' ? I('link', 14, 'o-table') : f[4] === 'col' ? I('rel', 14, 'o-table') : ''}</span>
+    <span style="width:200px">${f[1]}</span>
+    <span class="f1" style="${f[4] ? 'color:var(--x-accent-text)' : ''}">${f[2]}</span>
+    <span style="width:26px;display:flex;justify-content:center">${f[4] === 'col' ? '' : `<span class="chk ${f[3] ? 'on' : ''}">${f[3] ? I('check', 12) : ''}</span>`}</span></div>`;
+  const card = `<div class="card" style="position:absolute;left:250px;top:210px;width:640px;overflow:hidden;box-shadow:var(--x-sh3)">
+    <div class="row" style="height:36px;padding:0 12px;gap:8px;background:var(--accent);color:var(--accent-ink);font-weight:bold">${I('table', 16)}Commandes<span class="f1"></span><span style="font-weight:normal;font-size:12px">1 204 lignes</span></div>
+    <div class="row" style="height:28px;gap:8px;padding:0 12px;font-size:12px;color:var(--text2);font-weight:bold;background:var(--face)"><span style="width:16px"></span><span style="width:200px">Nom</span><span class="f1">Type</span><span>Oblig.</span></div>
+    ${F.map(row).join('')}
+    <div class="row" style="height:30px;gap:8px;padding:0 12px;border-top:1px solid var(--line);color:var(--text3);font-style:italic"><span style="width:16px"></span>&lt;Ajouter un champ&gt;</div></div>`;
+  const box = (x, y, n, sub) => `<div class="card" style="position:absolute;left:${x}px;top:${y}px;width:210px;overflow:hidden;font-size:13px;white-space:nowrap"><div class="row" style="height:26px;gap:6px;padding:0 8px;background:var(--title-active);font-weight:bold">${I('table', 14, 'o-table')}${n}</div><div style="padding:4px 8px;color:var(--text2)">${sub}</div></div>`;
+  const links = `<svg style="position:absolute;inset:0" width="1100" height="760"><g fill="none" stroke="var(--text2)" stroke-width="1.5"><path d="M335 116 V182 H270 V210"/><path d="M890 559 H950 V543 H1010"/></g>
+    <g font-size="12" font-weight="bold" fill="var(--text1)" font-family="DejaVu Sans"><text x="341" y="132">1</text><text x="276" y="204">∞</text><text x="896" y="554">1</text><text x="994" y="538">∞</text></g></svg>`;
+  const diagram = `<div style="position:absolute;inset:0;background:var(--surface)">${links}${box(250, 60, 'Clients', 'Commandes (collection)')}${box(1010, 530, 'Lignes de commande', 'Commande → Commandes')}${card}
+    <div class="mut sm" style="position:absolute;left:250px;top:24px">Les tables liées à Commandes : un clic ouvre la table, un double-clic sur un trait ouvre la relation.</div></div>`;
+  const P = rows => rows.map(([l, v]) => `<div class="pr"><span class="l">${l}</span><div class="fld ${l === 'Valide si' ? 'foc' : ''}">${v}</div></div>`).join('');
+  const right = `<div class="panel" style="width:360px"><div class="ph">Champ : ${st === 2 ? 'Statut' : 'Frais de port'}</div><div class="f1" style="overflow:hidden;padding:4px 0">
+    <div class="psec">Général</div>${st === 2 ? P([['Nom','Statut'],['Type','Texte court'],['Taille','25'],['Valeur par défaut','Devis']]) + `<div class="pr"><span class="l"></span><span style="color:var(--x-accent-text);text-decoration:underline" class="sm">Liste de choix…</span></div>` : P([['Nom','Frais de port'],['Type','Monétaire'],['Devise','EUR (€)'],['Décimales','2'],['Format','# ##0,00 €'],['Valeur par défaut','0'],['Légende','Frais de port'],['Description','Ajoutés au total']])}
+    <div class="psec">Validation</div>${st === 2 ? P([['Obligatoire','Oui']]) : P([['Obligatoire','Oui'],['Valide si','>= 0'],['Message','Les frais de port ne peuvent pas être négatifs.'],['Indexé','Non'],['Unique','Non']])}</div></div>`;
+  let over = '';
+  if (st === 1) over = `<div class="dim"></div><div class="dlg" style="left:600px;top:190px;width:640px;height:620px"><div class="dh">Nouvelle relation</div>
+    <div style="padding:14px 20px;font-size:13px;display:flex;flex-direction:column;gap:10px">
+      <div class="mut">Choisissez les deux tables et ce qui les relie.</div>
+      <table class="qbe" style="width:100%;border:1px solid var(--line)"><tr><td class="h"></td><td class="h">De</td><td class="h">Vers</td></tr>
+        <tr><td class="h">Table</td><td class="mut">Commandes</td><td><div class="fld" style="height:28px">Clients<span class="dd">${I('down', 14)}</span></div></td></tr>
+        <tr><td class="h">Combien</td><td><div class="fld" style="height:28px">Plusieurs<span class="dd">${I('down', 14)}</span></div></td><td><div class="fld" style="height:28px">Un<span class="dd">${I('down', 14)}</span></div></td></tr>
+        <tr><td class="h">À la suppression</td><td></td><td><div class="fld foc" style="height:28px">Refuser<span class="dd">${I('down', 14)}</span></div></td></tr>
+        <tr><td class="h">Nom du lien</td><td><div class="fld" style="height:28px">Client</div></td><td><div class="fld" style="height:28px">Commandes</div></td></tr></table>
+      <div class="row" style="justify-content:center;gap:0;padding:14px 0;background:var(--sunken);border-radius:8px">
+        <div class="card" style="width:150px;font-size:12px;overflow:hidden"><div style="padding:4px 8px;background:var(--accent);color:var(--accent-ink);font-weight:bold">Commandes</div><div style="padding:4px 8px">Client</div></div>
+        <svg width="120" height="40"><path d="M4 26 H116" stroke="var(--text2)" stroke-width="1.5"/><text x="8" y="20" font-size="13" font-weight="bold" fill="var(--text1)">∞</text><text x="104" y="20" font-size="13" font-weight="bold" fill="var(--text1)">1</text></svg>
+        <div class="card" style="width:150px;font-size:12px;overflow:hidden"><div style="padding:4px 8px;background:var(--accent);color:var(--accent-ink);font-weight:bold">Clients</div><div style="padding:4px 8px">Commandes</div></div></div>
+      <div style="line-height:22px">Une <b>commande</b> doit avoir un <b>client</b>.<br>Un <b>client</b> peut avoir plusieurs <b>commandes</b>.<br>Un <b>client</b> qui a des commandes <b>ne peut pas être supprimé</b>.</div>
+      <div class="mut xs">À la suppression : Refuser · Supprimer aussi ses commandes · Laisser les commandes sans client</div></div>
+    <div class="df"><span class="mut sm" style="margin-right:auto">Ajoute le champ Client (→ Clients) à Commandes</span><div class="btn">Annuler</div><div class="btn pri">OK</div></div></div>`;
+  if (st === 2) over = `<div class="dim"></div><div class="dlg" style="left:640px;top:230px;width:520px;height:470px"><div class="dh">Liste de choix : Statut</div>
+    <div style="padding:14px 20px;font-size:13px"><div class="mut" style="margin-bottom:8px">Les valeurs permises. La base refuse toute autre valeur.</div>
+    <table class="qbe" style="width:100%;border:1px solid var(--line)"><tr><td class="h">Valeur gardée</td><td class="h">Texte affiché</td></tr>
+    ${[['devis','Devis'],['commandee','Commandée'],['livree','Livrée'],['payee','Payée']].map(([a, b], i) => `<tr><td class="mono ${i === 3 ? 'cur' : ''}">${a}</td><td>${b}</td></tr>`).join('')}<tr><td class="mut3" style="font-style:italic">&lt;Ajouter&gt;</td><td></td></tr></table></div>
+    <div class="df"><div class="btn">Annuler</div><div class="btn pri">OK</div></div></div>`;
+  const tools = `${tb('table', 'Feuille de données')}${tb('key', 'Création', 1)}${SEP}${tb('plus', 'Champ')}${tb('rel', 'Relation…', st === 1)}${tb('sum', 'Champ calculé')}${tb('query', 'Requête')}${tb('table', 'Nouvelle table')}${SEP}${tb('', 'Index…')}${tb('', 'Règle de la table…')}${tb('link', 'Lier une table externe…')}<span class="f1"></span>${tb('sql', 'Voir le SQL')}`;
+  return shell({ tab: 'Création', ctx: 'Création de table', sel: 'Commandes', tools, otabs: otabs([['table','Clients'],['table','Commandes']], 'Commandes'), body: diagram, right, over, sb: '<span>Table Commandes · 9 champs, 2 relations · clé : N°</span><span class="f1"></span><span>Entrée sur &lt;Ajouter un champ&gt; : nouveau champ · Suppr : retirer</span>' });
 }
 
-// d. Relations
+// e bis. Requête simple (à la LightSwitch) : filtre, tri, paramètres
+function queryLS() {
+  const sel = (v, w, acc) => `<div class="fld" style="height:30px;width:${w}px;font-size:13px;${acc ? 'color:var(--x-accent-text)' : ''}">${v}<span class="dd">${I('down', 13)}</span></div>`;
+  const cond = (a, b, c, d, e) => `<div class="row" style="gap:6px;height:40px"><div class="ib" style="width:28px;height:28px;color:var(--x-danger-text)">${I('x', 15)}</div>${sel(a, 90)}${sel(b, 170)}${sel(c, 150)}${sel(d, 120)}<div class="fld" style="height:30px;width:200px;font-size:13px">${e}</div></div>`;
+  const sec = (t, inner, add) => `<div style="border-bottom:1px solid var(--line);padding:10px 0 14px"><div class="row b" style="gap:6px;height:30px">${I('down', 14)}${t}</div><div style="padding-left:28px">${inner}<div class="row sm" style="gap:6px;height:30px;color:var(--x-accent-text)">${I('plus', 14)}${add}</div></div></div>`;
+  return `<div style="position:absolute;inset:0;background:var(--surface);padding:14px 28px;overflow:hidden">
+    <div class="row" style="gap:10px;margin-bottom:6px"><span style="font-size:18px;font-weight:bold">Clients de Liège</span><span class="pill">${I('table', 12)} source : Clients</span><span class="f1"></span><div class="btn sm">${I('table', 14)}Passer à la grille (jointures)</div></div>
+    ${sec('Filtre', cond('Où', 'Ville', '= (égal à)', 'Valeur', 'Liège') + `<div class="row" style="gap:6px;height:40px"><div class="ib" style="width:28px;height:28px;color:var(--x-danger-text)">${I('x', 15)}</div>${sel('Et', 90)}${sel('Client depuis', 170)}${sel('>= (après ou le)', 150)}${sel('Paramètre', 120, 1)}${sel('Depuis', 200)}</div>`, 'Ajouter une condition')}
+    ${sec('Tri', `<div class="row" style="gap:6px;height:40px"><div class="ib" style="width:28px;height:28px;color:var(--x-danger-text)">${I('x', 15)}</div>${sel('Nom', 170)}${sel('Croissant', 150)}</div>`, 'Ajouter un tri')}
+    ${sec('Paramètres', `<div class="row" style="gap:6px;height:40px"><div class="ib" style="width:28px;height:28px;color:var(--x-danger-text)">${I('x', 15)}</div><div class="fld" style="height:30px;width:170px;font-size:13px">Depuis</div>${sel('Date', 150)}<span class="row sm" style="gap:6px"><span class="chk">${''}</span>Facultatif (vide : pas de filtre)</span></div>`, 'Ajouter un paramètre')}
+    <div class="note info" style="max-width:760px;margin-top:14px">${I('info', 16)}<span>Une requête sur <b>une seule table</b> se décrit ici, sans SQL. Pour joindre plusieurs tables, regrouper ou totaliser : la grille.</span></div></div>`;
+}
+
+// f bis. Formulaire en arbre (à la LightSwitch)
+function formTree() {
+  const N = (d, ic, t, ctl, sel, mut) => `<div class="row" style="height:30px;gap:6px;padding-left:${10 + d * 20}px;font-size:13px;${sel ? 'background:var(--accent-light);color:var(--x-accent-text)' : ''}">${I(ic, 15, mut ? 'text3' : '')}<span class="${mut ? 'mut3' : ''}">${t}</span>${ctl ? `<span class="pill" style="margin-left:4px">${ctl} ${I('down', 11)}</span>` : ''}</div>`;
+  const data = `<div class="col" style="width:250px;background:var(--face);border-right:1px solid var(--line)"><div class="ph" style="font-size:13px">Données du formulaire</div>
+    ${N(0, 'table', 'Clients')}${N(1, 'text', 'Nom')}${N(1, 'text', 'Prénom')}${N(1, 'text', 'Société')}${N(1, 'text', 'Ville')}${N(1, 'text', 'Courriel')}${N(1, 'rel', 'Commandes')}${N(0, 'query', 'Paramètres')}${N(1, 'text', 'Ville choisie', '', 0, 1)}
+    <div class="mut xs" style="padding:12px 14px;line-height:17px">Tirer une donnée dans l'arbre : un contrôle lié.</div></div>`;
+  const tree = `<div class="col" style="width:520px;background:var(--surface);border-right:1px solid var(--line)"><div class="ph" style="font-size:13px">Fiche client<span class="f1"></span><span class="pill">Liste et détails</span></div><div style="padding:6px 0">
+    ${N(0, 'form', 'Fiche client', 'Lignes')}${N(1, 'group', 'Haut', 'Colonnes')}${N(2, 'group', 'Gauche', 'Lignes')}${N(3, 'text', 'Nom', 'Zone de texte', 1)}${N(3, 'text', 'Prénom', 'Zone de texte')}${N(3, 'text', 'Société', 'Zone de texte')}
+    ${N(2, 'group', 'Droite', 'Lignes')}${N(3, 'combo', 'Ville', 'Liste déroulante')}${N(3, 'text', 'Téléphone', 'Zone de texte')}${N(3, 'text', 'Courriel', 'Lien courriel')}${N(3, 'checkbox', 'Actif', 'Case')}
+    ${N(1, 'subform', 'Commandes', 'Grille')}${N(2, 'text', 'N°, Date, Statut, Total', '')}${N(1, 'button', 'Barre de commandes', '')}${N(2, 'button', 'Ventes de ce client', 'Bouton')}
+    <div class="row sm" style="gap:6px;height:30px;padding-left:30px;color:var(--x-accent-text)">${I('plus', 14)}Ajouter</div></div></div>`;
+  const F = (l, v, s) => `<div style="margin-bottom:8px"><div class="mut xs" style="margin-bottom:2px">${l}</div><div class="fld" style="height:28px;font-size:13px;${s ? 'box-shadow:0 0 0 2px var(--accent)' : ''}">${v}</div></div>`;
+  const prev = `<div class="f1" style="background:var(--x-desk);padding:18px;overflow:hidden"><div class="mut xs" style="margin-bottom:6px">Aperçu · 1100 px <span class="pill" style="margin-left:6px">Téléphone</span></div>
+    <div class="card" style="padding:16px"><div class="b" style="font-size:16px;margin-bottom:10px">Fiche client</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;column-gap:14px">${F('Nom', 'Lefèvre', 1)}${F('Ville', 'Liège')}${F('Prénom', 'Nina')}${F('Téléphone', '04 237 85 12')}${F('Société', 'Lefèvre Archi')}${F('Courriel', 'nina@lefevrearchi.be')}</div>
+    <div class="b sm" style="margin:6px 0">Commandes</div><table class="grid" style="font-size:12px"><tr><th>N°</th><th>Date</th><th>Statut</th></tr><tr><td>2026-118</td><td>14/11/2026</td><td>Livrée</td></tr><tr><td>2026-097</td><td>02/10/2026</td><td>Payée</td></tr></table>
+    <div class="btn sm" style="margin-top:10px">Ventes de ce client</div></div>
+    <div class="note info" style="margin-top:12px">${I('info', 16)}<span>Un arbre de lignes et de colonnes : le même formulaire se met en page seul sur un grand écran, une fenêtre étroite, un téléphone (web).</span></div></div>`;
+  return `<div class="row" style="position:absolute;inset:0;align-items:stretch">${data}${tree}${prev}</div>`;
+}
+
+// d. Schéma de la base (vue d'ensemble)
 function scrRelations() {
   const T = (x, y, n, f, hl = []) => `<div class="tbl" style="left:${x}px;top:${y}px"><div class="h">${I('table', 15, 'o-table')}${n}</div>${f.map((v, i) => `<div class="f ${i === 0 ? 'k' : ''} ${hl.includes(i) ? 'hl' : ''}">${i === 0 ? I('key', 13, 'warning') : '<span style="width:13px"></span>'}${v}</div>`).join('')}</div>`;
   const svg = `<svg style="position:absolute;inset:0" width="1648" height="900"><g fill="none" stroke="var(--text2)" stroke-width="2">
@@ -423,15 +487,7 @@ function scrRelations() {
     ${T(1110, 230, 'Produits', ['N°','Nom','Catégorie','Fournisseur','Prix','Stock'])}
     ${T(1110, 460, 'Catégories', ['N°','Nom'])}
     ${T(760, 470, 'Rendez-vous', ['N°','Client','Quand','Objet'])}
-    <div class="dlg" style="left:300px;top:470px;width:420px;height:330px"><div class="dh">Relation Clients → Commandes</div>
-      <div style="padding:14px 20px;font-size:13px;display:flex;flex-direction:column;gap:10px">
-        <div class="row" style="gap:10px"><div class="f1"><div class="mut xs">Table</div><div class="fld">Clients</div></div><div class="f1"><div class="mut xs">Table liée</div><div class="fld">Commandes</div></div></div>
-        <div class="row" style="gap:10px"><div class="f1"><div class="fld">N°</div></div><div class="f1"><div class="fld">Client</div></div></div>
-        <div class="row" style="gap:8px"><span class="chk on">${I('check', 13)}</span>Appliquer l'intégrité référentielle</div>
-        <div class="row" style="gap:8px"><span class="chk">${''}</span>Mettre à jour en cascade</div>
-        <div class="row" style="gap:8px"><span class="chk">${''}</span>Supprimer en cascade <span class="mut3">(efface ses commandes)</span></div>
-        <div class="mut xs">Un à plusieurs</div></div>
-      <div class="df"><div class="btn">Annuler</div><div class="btn pri">Créer</div></div></div></div>`;
+    </div>`;
   const tools = `${tb('plus', 'Ajouter des tables')}${tb('', 'Tout montrer')}${tb('', 'Relations directes')}${SEP}${tb('rel', 'Modifier la relation')}${tb('trash', 'Supprimer')}${SEP}${tb('wand', 'Disposer')}<span class="f1"></span>${tb('print', 'Imprimer le schéma')}`;
   return shell({ tab: 'Outils de la base', ctx: 'Relations', sel: '', tools, otabs: otabs([['table','Clients'],['table','Relations']], 'Relations').replace(I('table', 16, OBJ.table) + 'Relations', I('rel', 16, 'text2') + 'Relations'), body, sb: '<span>6 tables · 5 relations · intégrité appliquée sur 5</span><span class="f1"></span><span>Tirer un champ sur un autre : nouvelle relation</span>' });
 }
@@ -450,6 +506,8 @@ function scrQuery(st) {
       <div class="f1" style="overflow:hidden;background:var(--surface);border-top:1px solid var(--line-strong)"><table class="qbe">
       ${['Champ','Table','Opération','Tri','Afficher','Critères','Ou'].map((h, r) => `<tr><td class="h">${h}</td>${cols.map((c, j) => { const v = r === 0 ? c[0] : r === 1 ? c[1] : r === 2 ? (j === 4 ? 'Somme' : 'Regrouper') : r === 3 ? c[2] : r === 4 ? (c[3] ? `<span class="chk on" style="display:inline-flex">${I('check', 13)}</span>` : '<span class="chk" style="display:inline-flex"></span>') : r === 5 ? c[4] : c[5]; return `<td class="${r === 5 && j === 3 ? 'cur' : ''}" style="min-width:${j === 4 ? 300 : j === 3 ? 290 : 170}px">${v}</td>`; }).join('')}<td style="min-width:200px"></td></tr>`).join('')}</table>
       <div class="note info" style="margin:12px;max-width:760px">${I('info', 16)}<span><b>[Date début]</b> et <b>[Date fin]</b> sont des paramètres : demandés à l'exécution, ou donnés par le formulaire qui ouvre la requête. Type : Date.</span></div></div></div>`;
+  } else if (st === 3) {
+    body = queryLS();
   } else if (st === 1) {
     const sql = `<span style="color:var(--x-accent-text)">SELECT</span> c."Société", c."Nom", c."Ville",
        <span style="color:var(--x-accent-text)">sum</span>(l."Quantité" * l."Prix unitaire") <span style="color:var(--x-accent-text)">AS</span> "Total"
@@ -468,7 +526,7 @@ function scrQuery(st) {
     body = `<div style="position:absolute;inset:0;background:var(--surface)"><table class="grid"><tr><th class="rh"></th><th>Société</th><th>Nom</th><th>Ville</th><th style="text-align:right">Total</th></tr>${R.map(r => `<tr><td class="rh"></td><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td class="num">${r[3]}</td></tr>`).join('')}</table>
       <div class="dlg" style="left:520px;top:120px;width:420px;height:250px"><div class="dh">Paramètres de la requête</div><div style="padding:16px 20px;display:flex;flex-direction:column;gap:12px"><div><div class="mut sm" style="margin-bottom:4px">Date début</div><div class="fld foc">01/01/2026<span class="dd">${I('calendar', 16)}</span></div></div><div><div class="mut sm" style="margin-bottom:4px">Date fin</div><div class="fld">30/11/2026<span class="dd">${I('calendar', 16)}</span></div></div></div><div class="df"><div class="btn">Annuler</div><div class="btn pri">Exécuter</div></div></div></div>`;
   }
-  return shell({ tab: 'Création', ctx: 'Création de requête', sel: 'Total par commande', tools, otabs: otabs(OPEN, 'Total par commande'), body, sb: st === 2 ? '<span>10 lignes · 38 ms</span><span class="f1"></span><span>Les totaux ne se modifient pas</span>' : '<span>Requête de sélection · 2 paramètres · regroupée</span><span class="f1"></span><span>Ctrl+Entrée : exécuter</span>' });
+  return shell({ tab: 'Création', ctx: 'Création de requête', sel: st === 3 ? 'Clients de Liège' : 'Total par commande', tools, otabs: st === 3 ? otabs([['table','Clients'],['query','Clients de Liège']], 'Clients de Liège') : otabs(OPEN, 'Total par commande'), body, sb: st === 3 ? '<span>Requête simple sur Clients · 1 paramètre</span><span class="f1"></span><span>Le SQL reste visible dans l’onglet SQL</span>' : st === 2 ? '<span>10 lignes · 38 ms</span><span class="f1"></span><span>Les totaux ne se modifient pas</span>' : '<span>Requête de sélection · 2 paramètres · regroupée</span><span class="f1"></span><span>Ctrl+Entrée : exécuter</span>' });
 }
 
 // f. Concepteur de formulaire (et g. publier : panneau Web)
@@ -492,12 +550,12 @@ function propPanel(tab, title, rows) {
   const tabs = ['Format','Données','Actions','Web'];
   return `<div class="panel" style="width:360px"><div class="ph">${title}</div><div class="row" style="gap:2px;padding:8px 10px;border-bottom:1px solid var(--line)">${tabs.map(t => `<div class="tab ${t === tab ? 'on' : ''}" style="flex:1;justify-content:center">${t === 'Web' ? I('globe', 14) + '&nbsp;' : ''}${t}</div>`).join('')}</div><div style="padding:6px 0;overflow:hidden" class="f1">${rows}</div></div>`;
 }
-function scrFormDesign() {
+function scrFormDesign(st) {
   const rows = [['Nom du contrôle','txtNom'],['Source','Nom'],['Format',''],['Valeur par défaut',''],['Valide si','Est Pas Null'],['Message','Le nom est obligatoire.'],['Activé','Oui'],['Verrouillé','Non'],['Ordre de tabulation','2'],['Info-bulle','Nom de famille'],['Ancrage','Gauche']].map(([l, v], i) => `<div class="pr"><span class="l">${l}</span><div class="fld ${i === 1 ? 'foc' : ''}">${v}${i === 1 ? `<span class="dd">${I('down', 14)}</span>` : ''}</div></div>`).join('');
   const fl = `<div class="col" style="width:230px;background:var(--face);border-right:1px solid var(--line)"><div class="ph" style="font-size:13px">Champs de Clients</div>${['N°','Nom','Prénom','Société','Ville','Téléphone','Courriel','Client depuis','Actif'].map(f => `<div class="ni" style="padding-left:10px;font-size:13px;height:28px">${I('text', 14, 'text3')}${f}</div>`).join('')}<div class="mut xs" style="padding:12px 14px;line-height:17px">Tirer un champ sur le formulaire : une étiquette et un contrôle lié.</div></div>`;
   const tools = `${tb('form', 'Formulaire')}${tb('table', 'Page')}${tb('key', 'Création', 1)}${SEP}${tb('label', 'Étiquette')}${tb('text', 'Zone de texte')}${tb('combo', 'Liste déroulante')}${tb('checkbox', 'Case')}${tb('button', 'Bouton')}${tb('subform', 'Sous-formulaire')}${tb('tabs', 'Onglets')}${tb('image', 'Image')}${tb('rect', '')}${tb('line', '')}${SEP}${tb('', 'Aligner')}${tb('', 'Même taille')}<span class="f1"></span>${tb('wand', 'Formulaire rapide')}`;
-  const body = `<div class="row" style="position:absolute;inset:0;align-items:stretch">${fl}<div class="desk f1" style="position:relative"><div class="ruler" style="left:40px;top:20px;width:880px;height:20px;border-bottom:1px solid var(--line)"></div>${formCanvas('nom')}</div></div>`;
-  return shell({ tab: 'Création', ctx: 'Création de formulaire', sel: 'Fiche client', tools, otabs: otabs(OPEN, 'Fiche client'), body, right: propPanel('Données', 'Zone de texte : txtNom', rows), sb: '<span>Source : Clients · formulaire simple · 11 contrôles</span><span class="f1"></span><span>Grille 6 px · aimanter</span>' });
+  const body = st === 1 ? formTree() : `<div class="row" style="position:absolute;inset:0;align-items:stretch">${fl}<div class="desk f1" style="position:relative"><div class="ruler" style="left:40px;top:20px;width:880px;height:20px;border-bottom:1px solid var(--line)"></div>${formCanvas('nom')}</div></div>`;
+  return shell({ tab: 'Création', ctx: 'Création de formulaire', sel: 'Fiche client', tools, otabs: otabs(OPEN, 'Fiche client'), body, right: propPanel('Données', 'Zone de texte : txtNom', rows), sb: '<span>Source : Clients · formulaire simple · 11 contrôles</span><span class="f1"></span><span>' + (st === 1 ? 'Arbre : glisser pour déplacer, flèche d’un nœud pour changer son contrôle' : 'Grille 6 px · aimanter') + '</span>' });
 }
 
 // g. Formulaire en service
@@ -583,9 +641,9 @@ function scrPublish(st) {
       <div class="mut" style="line-height:19px">Le serveur web de Korin montrera les formulaires et les états cochés « Exposer », à ceux que vous choisissez. Les visiteurs se connectent avec leur compte Korin.</div>
       <div><div class="mut xs" style="margin-bottom:4px">Site</div><div class="fld">Atelier — https://korin.local, http://*:80<span class="dd">${I('down', 14)}</span></div></div>
       <div><div class="mut xs" style="margin-bottom:4px">Préfixe des adresses</div><div class="row" style="gap:8px"><div class="fld" style="width:160px">/</div><span class="mut">une seule base sur ce site ; sinon « /atelier »</span></div></div>
-      <div><div class="mut xs" style="margin-bottom:4px">Le serveur lit la base avec le compte</div><div class="fld ro" style="background:var(--sunken)">anne (vous)</div></div>
+      <div><div class="mut xs" style="margin-bottom:4px">Le serveur lit la base avec le compte</div><div class="fld">anne (vous)<span class="dd">${I('down', 14)}</span></div><div class="row xs" style="gap:6px;margin-top:4px;color:var(--x-success-text)">${I('check', 13)}ce compte peut lire et écrire la base et son dossier</div><div class="xs mut" style="margin-top:2px">Un autre compte (par exemple « web ») : la base doit être dans PUBLIC:/documents/base, ou une règle d'accès est accordée (élévation).</div></div>
       <div class="card" style="padding:10px 12px;line-height:21px"><div class="b sm" style="margin-bottom:2px">Les adresses</div><span class="mono xs">https://korin.local/Forms/</span> <span class="mut xs">la liste</span><br><span class="mono xs">https://korin.local/Forms/Fiche%20client</span><br><span class="mono xs">https://korin.local/Reports/Ventes%20par%20client</span> <span class="mut xs">(et .pdf)</span></div>
-      <div class="note warn">${I('lock', 16)}<span>La connexion se fait en <b>https</b> seulement. Le site a un certificat auto-signé : les navigateurs le signaleront une fois.</span></div>
+      <div class="note warn">${I('lock', 16)}<span>Le site a aussi une liaison <b>http</b> : la connexion y est possible, mais le mot de passe passe en clair. Préférez https (certificat auto-signé : les navigateurs le signaleront une fois).</span></div>
     </div><div class="df"><span class="mut sm" style="margin-right:auto">${I('lock', 14)} demande votre mot de passe</span><div class="btn">Annuler</div><div class="btn pri">Publier</div></div></div>` : '';
   const tools = `${tb('form', 'Formulaire')}${tb('key', 'Création', 1)}${SEP}${tb('globe', 'Publier la base…', st === 1)}${tb('open', 'Ouvrir dans Jet')}${tb('', 'Objets exposés')}<span class="f1"></span>${tb('wand', 'Formulaire rapide')}`;
   const body = `<div class="desk" style="position:absolute;inset:0">${formCanvas('')}</div>`;
@@ -603,7 +661,7 @@ function scrWeb(st) {
     page = `<div style="display:flex;justify-content:center;padding-top:110px"><div class="card" style="width:420px;padding:32px;box-shadow:var(--x-sh3)">
       <div class="row" style="gap:10px;margin-bottom:6px"><div class="logo" style="width:32px;height:32px;border-radius:8px;background:var(--accent);color:var(--accent-ink);display:flex;align-items:center;justify-content:center">${I('lock', 18)}</div><div style="font-size:20px;font-weight:bold">Connexion</div></div>
       <div class="mut sm" style="margin-bottom:22px;line-height:19px">« Fiche client » demande un compte de <b>korin.local</b>.</div>
-      ${st === 3 ? `<div class="note warn" style="line-height:19px">${I('lock', 16)}<span>Cette page n'est pas chiffrée : le mot de passe ne peut pas être envoyé.<br><b style="text-decoration:underline">Continuer en https</b></span></div>` : `
+      ${st === 3 ? `<div class="note warn" style="line-height:19px;margin-bottom:16px">${I('unlock', 16)}<span>Cette page n'est pas chiffrée : le mot de passe passera en clair sur le réseau. <b style="text-decoration:underline">Passer en https</b></span></div>` : ''}${`
       <label class="wl">Nom du compte</label><div class="wf" style="margin-bottom:14px;border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-light)">anne</div>
       <label class="wl">Mot de passe</label><div class="wf" style="margin-bottom:22px">••••••••••</div>
       <div class="btn pri" style="width:100%;height:40px;justify-content:center;font-size:15px">Se connecter</div>
@@ -625,9 +683,9 @@ function scrWeb(st) {
       <div class="mut sm" style="margin-bottom:16px">Du 01/01/2026 au 30/11/2026 · <span style="color:var(--x-accent-text);text-decoration:underline">changer</span></div>
       <div class="card" style="padding:8px 0">${R.map(([n, t], i) => `<div class="row" style="height:46px;padding:0 22px;${i ? 'border-top:1px solid var(--line)' : ''}"><span class="b f1">${n}</span><span class="mut sm" style="width:160px">${2 + (i % 2)} commandes</span><span class="b" style="width:140px;text-align:right">${t}</span></div>`).join('')}
       <div class="row" style="height:50px;padding:0 22px;border-top:2px solid var(--line-strong)"><span class="b f1">Total général</span><span class="b" style="width:140px;text-align:right">9 904,40 €</span></div></div>
-      <div class="mut xs" style="margin-top:10px">Page web de l'état ; le PDF a la mise en page exacte de l'aperçu de Records.</div></div>`;
+      <div class="mut xs" style="margin-top:10px">Page web de l'état ; le PDF a la mise en page exacte de l'aperçu de Base.</div></div>`;
   }
-  return `${menubar().replace('<span class="k">Records</span>', '<span class="k">Jet</span>')}<div class="win"><div class="jet"><div class="jt"><div class="jtab">${I(st === 2 ? 'report' : 'form', 15, 'text2')}<span class="ell f1">${title}</span>${I('x', 13)}</div><div class="ib" style="height:30px">${I('plus', 16)}</div></div>
+  return `${menubar().replace('<span class="k">Base</span>', '<span class="k">Jet</span>')}<div class="win"><div class="jet"><div class="jt"><div class="jtab">${I(st === 2 ? 'report' : 'form', 15, 'text2')}<span class="ell f1">${title}</span>${I('x', 13)}</div><div class="ib" style="height:30px">${I('plus', 16)}</div></div>
     <div class="ja"><div class="ib">${I('left', 18)}</div><div class="ib">${I('right', 18)}</div><div class="ib">${I('reload', 18)}</div><div class="url">${st === 3 ? `<span style="color:var(--x-warning-text)">${I('unlock', 16)}</span>` : `<span style="color:var(--x-success-text)">${I('lock', 16)}</span>`}<span class="ell">${url}</span></div><div class="ib">${I('star', 18)}</div><div class="ib">${I('menu', 18)}</div></div>
     <div class="web">${page}</div></div></div>${capzone()}`;
 }
@@ -665,31 +723,31 @@ function scrImport() {
 const SCREENS = [
   { id: 'a', n: 'a. Accueil', f: scrHome, s: ['Modèles et récents'] },
   { id: 'b', n: 'b. Feuille de données', f: scrSheet, s: ['La table Clients, triée par nom', 'Filtrée : Ville = Liège', 'Le menu de la colonne Ville'] },
-  { id: 'c', n: 'c. Concepteur de table', f: scrTableDesign, s: ['Commandes : un champ monétaire'] },
-  { id: 'd', n: 'd. Relations', f: scrRelations, s: ['Les relations, et le dialogue d\'une relation'] },
-  { id: 'e', n: 'e. Requête', f: scrQuery, s: ['Création : tables, jointures, grille', 'Le SQL', 'Les paramètres, puis les résultats'] },
-  { id: 'f', n: 'f. Concepteur de formulaire', f: scrFormDesign, s: ['Fiche client, un contrôle choisi'] },
+  { id: 'c', n: 'c. Table et relations (LightSwitch)', f: scrTableDesign, s: ['Commandes, ses champs et ses tables liées', 'Nouvelle relation, dite en phrases', 'Liste de choix d\'un champ'] },
+  { id: 'd', n: 'd. Schéma de la base', f: scrRelations, s: ['Vue d\'ensemble (question ouverte)'] },
+  { id: 'e', n: 'e. Requête', f: scrQuery, s: ['Création : tables, jointures, grille', 'Le SQL', 'Les paramètres, puis les résultats', 'Variante simple : filtre, tri, paramètres (LightSwitch)'] },
+  { id: 'f', n: 'f. Concepteur de formulaire', f: scrFormDesign, s: ['Positions libres (Access)', 'Variante : arbre de lignes et colonnes (LightSwitch)'] },
   { id: 'g', n: 'g. Formulaire', f: scrForm, s: ['Fiche client et ses commandes', 'Une valeur refusée'] },
   { id: 'h', n: 'h. Concepteur d\'état', f: scrReportDesign, s: ['Ventes par client : bandes et groupes'] },
   { id: 'i', n: 'i. Aperçu avant impression', f: scrPreview, s: ['Page 1 sur 3'] },
   { id: 'j', n: 'j. Publier sur le web', f: scrPublish, s: ['Le panneau Web d\'un formulaire', 'Publier la base (une fois)'] },
-  { id: 'k', n: 'k. Sur le web, dans Jet', f: scrWeb, s: ['La connexion Korin', 'Le formulaire', 'L\'état', 'En http : pas de mot de passe'] },
-  { id: 'l', n: 'l. Pi, mode poche (800 × 600)', f: scrPi, s: ['Un formulaire'], w: 800, h: 600 },
+  { id: 'k', n: 'k. Sur le web, dans Jet', f: scrWeb, s: ['La connexion Korin', 'Le formulaire', 'L\'état', 'En http : un avertissement'] },
+  { id: 'l', n: 'l. Pi, mode poche (plus tard)', f: scrPi, s: ['Un formulaire'], w: 800, h: 600 },
   { id: 'm', n: 'm. Importer un CSV', f: scrImport, s: ['Les colonnes et leurs types'] },
 ];
 const CAPS = {
   a: 'L\'accueil : une base vide, huit modèles, les récents. Une base publiée porte une pastille.',
   b: 'La feuille de données : une grille modifiable, comme un tableur, mais chaque colonne a un type. La ligne * ajoute un enregistrement. La barre du bas navigue et dit le filtre.',
-  c: 'Le concepteur de table : nom, type, description ; en bas, les propriétés du champ choisi. Un changement qui reconstruit la table est annoncé.',
-  d: 'Les relations : on tire un champ sur un autre. 1 et ∞ disent le sens ; l\'intégrité référentielle est cochée par défaut.',
-  e: 'Une requête : trois vues du même objet (Création, SQL, Résultats). Critères à la manière d\'Access, paramètres entre crochets.',
-  f: 'Le concepteur de formulaire : les champs à gauche, le formulaire au centre (sections), les propriétés à droite, en quatre onglets : Format, Données, Actions, Web.',
+  c: 'La table et ses relations au même endroit, comme dans LightSwitch : la table au centre (nom, type, obligatoire), ses tables liées autour, les propriétés du champ à droite. Une relation se crée et se lit en phrases.',
+  d: 'Le schéma de toute la base, en lecture : un double-clic ouvre une table dans son concepteur. À garder ou à retirer (question ouverte).',
+  e: 'Une requête : Création (grille d\'Access, avec jointures), SQL, Résultats ; état 4 : la variante simple de LightSwitch (filtre, tri, paramètres) pour une seule table.',
+  f: 'Le concepteur de formulaire. État 1 : positions libres, comme Access. État 2 : un arbre de lignes et de colonnes, comme LightSwitch, avec son aperçu ; il se met en page seul (fenêtre, web, téléphone).',
   g: 'Le formulaire en service, avec un sous-formulaire. Une valeur refusée par la base est dite au-dessus, avec le message du champ.',
   h: 'Le concepteur d\'état : des bandes (en-têtes, groupes, détail, pieds) ; en bas, regrouper, trier, totaliser.',
   i: 'L\'aperçu avant impression : la page telle qu\'elle sortira de l\'imprimante et du PDF, toujours sur papier blanc.',
   j: 'Exposer un formulaire : un interrupteur, qui peut l\'ouvrir, ce qu\'il peut faire. Publier la base sur un site se fait une fois, avec le mot de passe (élévation).',
-  k: 'Ce que voit un visiteur, ici dans Jet : la connexion avec son compte Korin, le formulaire, l\'état (et son PDF). En http, la page de connexion refuse le mot de passe.',
-  l: 'Sur le Pi, en mode poche : un formulaire en plein écran, contrôles de 36 px, navigation en bas.',
+  k: 'Ce que voit un visiteur, ici dans Jet : la connexion avec son compte Korin, le formulaire, l\'état (et son PDF). En http, la page de connexion avertit que le mot de passe passe en clair.',
+  l: 'Plus tard (le PC d\'abord, décision du 30/11). Sur le Pi, en mode poche : un formulaire en plein écran, contrôles de 36 px.',
   m: 'L\'import d\'un CSV : séparateur, codage, dates, types devinés colonne par colonne ; les lignes qui ne passent pas vont dans une table d\'erreurs.',
 };
 let cur = 0, st = 0, fit = true;
