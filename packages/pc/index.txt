@@ -5,7 +5,7 @@ date = 2026-11-30 05:47
 abi = 633
 packages = 117
 board = pc
-serial = 100
+serial = 101
 
 [avdemo]
 title = Avalonia
@@ -3034,3 +3034,18 @@ needs = abi >= 633
 required = 0
 restart = 0
 content = 908d0ba0da1297dbe825b60b5192a1838d782e52ca8da2bce1206f2a3cb5fe84
+
+[vkkitnv]
+title = Vulkan sur la NVIDIA (NVK)
+version = 1.0.0
+category = Système
+author = Korin OS
+summary = Le pilote Vulkan de la NVIDIA (NVK et NAK de Mesa, par le service nvgpu) pour VkKit : les programmes Vulkan (llama.cpp, Godot, Blender, vktest) voient la NVIDIA à côté du GPU Intel (sudo nvgpu start d'abord)
+size = 3356992
+installed = 15955216
+sha256 = 850b1a9e62f67a43637ae460edcaed88481f5a8889b2fdc1565020e3d09bd477
+file = pkgs/vkkitnv-1.0.0.opk
+needs = pc >= 2026.11.147, nvidia-gsp, abi >= 633
+required = 0
+restart = 0
+content = 5013eb37aa99de5fe3b2ccc130e0c18af1566a07aa54c11165af8dc12772eaa0
