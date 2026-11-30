@@ -27,7 +27,7 @@ KEEP_GOING=${KEEP_GOING:-0}
 [ -f "$POSIX/lib/posix.specs" ] || { echo "apps : d'abord ARCH=x86_64 sh tools/posix/build.sh" >&2; exit 1; }
 # (la liste de tools/office/build.sh, avec les apps passées de l'asm au C ; printd est un service de src/sys, vector
 # demande Skia : à part ; pkgman vient de tools/pkg/build.sh sur le Pi)
-ALL="letters sheet slides folio cardfile media circuits basic qbasic qbstudio gpiolab turtle cosmozoom irc mail telegram
+ALL="letters sheet slides folio diagram cardfile media circuits basic qbasic qbstudio gpiolab turtle cosmozoom irc mail telegram
 courier calendar notes paint pdf photos printd archiver iconedit disks pinball critters arabesque pocketqi help imageview
 screenshot budget ndsemu nesemu gbemu gbaemu snesemu n64emu gcemu n3dsemu terminal files welcome editor viewer calculator uidemo builder mediaplayer mixer music piano
 recorder targets bubbles arkanoid pkgman pkg pkgd webd smbd smbfs oauthd keyvault gdrivefs taskd webstudio koton llm vibe claude mai forge
