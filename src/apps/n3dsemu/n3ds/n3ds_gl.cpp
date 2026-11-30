@@ -727,6 +727,11 @@ int n3ds_gl_setup (Machine *m)
 {
 	if (!g_ctx)
 	{
+		// Sans le cache de shaders de Mesa : sur Korin PC, sa base de donnees (un fichier verrouille, vide sur disque a
+		// chaque shader) faisait des images de 1 a 3,5 s dans l'intro de A Link Between Worlds, que l'utilisateur ne
+		// voit plus sans elle (30/11/2026) ; iris compile assez vite (72 ms au plus sur cette intro, cache vide).
+		// N3DS_GL_CACHE=1 : le cache quand meme.
+		if (!getenv ("N3DS_GL_CACHE")) setenv ("MESA_SHADER_CACHE_DISABLE", "true", 0);
 		const int mode = armgl_init (n3ds_gl_dry ? ARMGL_F_DRY : 0);
 		if (mode == ARMGL_NONE) { fprintf (stderr, "n3ds_gl : pas de GPU, rendu logiciel\n"); return 0; }
 		g_ctx = armgl_context (3, 0, 0);
