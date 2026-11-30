@@ -1,11 +1,11 @@
 # index des paquets de Korin OS pour PC -- tools/pkg/mkrepo.py (docs/PAQUETS.md)
 [repo]
 name = korin-packages
-date = 2026-11-30 05:47
+date = 2026-11-30 05:48
 abi = 633
 packages = 117
 board = pc
-serial = 101
+serial = 102
 
 [avdemo]
 title = Avalonia
@@ -679,19 +679,19 @@ restart = 0
 content = df35e65f0593bdb91aa8aaa3cb8ea5a8f692c8d27d02cc4386a97930fc8cd000
 
 [vktest]
-title = Essai de Vulkan (anv)
-version = 1.0.4
+title = Essai de Vulkan (VkKit)
+version = 1.0.5
 category = Développement
 author = Korin OS
-summary = vktest : Vulkan sur le GPU Intel (anv de Mesa, VkKit) : le GPU, ses capacités, un lot vérifié
-size = 205367
-installed = 426968
-sha256 = 629f6eb1d0ee93bd8c12b7a62e4108f0c5d1aa4f3d5da26fbcb0bf5e60a673b6
-file = pkgs/vktest-1.0.4.opk
+summary = vktest : Vulkan par VkKit : la liste des GPU (Intel par anv, NVIDIA par NVK), les capacités, un lot, des synchros et un calcul vérifiés
+size = 216023
+installed = 451544
+sha256 = 36abd8329b94aff0557f981cfea569c4acc67fffcd8f4fc684cd9251bddb267e
+file = pkgs/vktest-1.0.5.opk
 needs = pc, abi >= 626
 required = 0
 restart = 0
-content = 4d093df519910dcb66bd4cba30f8ddf6bd8b179b41f69cf9a8966dcc1c01d1dc
+content = 5c26be97d51a9ab7cfa5d472be41a66d0ce7b8f0ed2929a157e5d11eb9d2ed5b
 
 [webd]
 title = Serveur web
