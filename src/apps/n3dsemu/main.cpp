@@ -186,6 +186,9 @@ static const char *lang_text (const char *s)
 
 int main (int argc, char **argv)
 {
+#if defined(__x86_64__) && defined(__SSSE3__)
+	if (!__builtin_cpu_supports ("ssse3")) { fprintf (stderr, "n3dsemu : il faut un processeur avec SSSE3\n"); return 1; }
+#endif
 	emukit_kit_open ();
 	d.error = lang_text (d.error);
 	int n = 1;
