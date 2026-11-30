@@ -88,7 +88,14 @@ static struct bo *bos;
 static uint32_t nbos;
 static struct gctx *ctxs;
 static uint32_t nctxs;
-static uint32_t *syncs;			/* numero de lot par syncobj (0 : signale) */
+static uint32_t *syncs;			/* numero de lot par syncobj (0 : signale ; NOFENCE : sans lot) */
+/* un syncobj sans lot : cree sans DRM_SYNCOBJ_CREATE_SIGNALED, ou remis a zero (DRM_IOCTL_SYNCOBJ_RESET). Comme
+ * sous Linux, il n'est PAS signale : une attente avec WAIT_FOR_SUBMIT attend qu'un lot le signale, sans elle
+ * -EINVAL. (30/11 : avant, tenu pour signale ; le runtime de Vulkan, avec son fil de soumission, croyait un
+ * sync pas encore soumis deja fini : vkQueueWaitIdle detruisait le sien avant que le fil le soumette, et anv
+ * tombait dans i915_queue_exec_locked sur ce sync libere ; et une attente d'un semaphore binaire pas encore
+ * signale passait.) UINT32_MAX : place libre. */
+#define NOFENCE (UINT32_MAX - 1)
 static uint32_t nsyncs;
 /* un syncobj chronologique : ses points en attente (point, lot), du plus ancien au plus recent, et le plus
  * grand point atteint. Les lots finissent dans l'ordre : un point est atteint quand son lot est fini. Blender
@@ -746,8 +753,7 @@ static int sync_new (uint32_t flags, uint32_t *h)
 			syncs[0] = 0;
 		nsyncs = n;
 	}
-	(void) flags;
-	syncs[i] = 0;			/* signale (et tant qu'aucun lot ne le signale) */
+	syncs[i] = (flags & DRM_SYNCOBJ_CREATE_SIGNALED) ? 0 : NOFENCE;
 	memset (&tls[i], 0, sizeof tls[i]);
 	*h = i;
 	return 0;
@@ -758,9 +764,17 @@ static int sync_ok (uint32_t h)
 	return h && h < nsyncs && syncs[h] != UINT32_MAX;
 }
 
+/* son dernier lot (0 : signale, ou sans lot) */
 static uint32_t sync_seq (uint32_t h)
 {
-	return sync_ok (h) ? syncs[h] : 0;
+	return sync_ok (h) && syncs[h] != NOFENCE ? syncs[h] : 0;
+}
+
+/* remis a zero : sans lot */
+static void sync_reset (uint32_t h)
+{
+	if (sync_ok (h))
+		syncs[h] = NOFENCE;
 }
 
 /* les points dont le lot est fini passent a « atteint » */
@@ -810,13 +824,16 @@ static uint64_t sync_value (uint32_t h)
 	return tls[h].reached;
 }
 
-/* le lot a attendre pour le point pt de h (pt 0 : binaire, son dernier lot) ; 1 : point pas encore soumis */
+/* le lot a attendre pour le point pt de h (pt 0 : binaire, son dernier lot) ; 1 : point (ou binaire) pas encore
+ * soumis */
 static int sync_target (uint32_t h, uint64_t pt, uint32_t *seq)
 {
 	*seq = 0;
 	if (!sync_ok (h))
 		return 0;
 	if (!pt) {
+		if (syncs[h] == NOFENCE)
+			return 1;
 		*seq = syncs[h];
 		return 0;
 	}
@@ -833,9 +850,15 @@ static int sync_target (uint32_t h, uint64_t pt, uint32_t *seq)
 }
 
 /* timeout absolu (CLOCK_MONOTONIC) ; pts : les points (NULL : binaires) ; all : tous -> 0, -ETIME. Un point pas
- * encore soumis (attente avant soumission) : on regarde de nouveau toutes les millisecondes. */
-static int sync_wait (const uint32_t *h, const uint64_t *pts, uint32_t n, int64_t abs_ns, int all, uint32_t *first)
+ * encore soumis (attente avant soumission) : on regarde de nouveau toutes les millisecondes. Un binaire sans lot :
+ * de meme avec submit (DRM_SYNCOBJ_WAIT_FLAGS_WAIT_FOR_SUBMIT), sinon -EINVAL (comme Linux). */
+static int sync_wait (const uint32_t *h, const uint64_t *pts, uint32_t n, int64_t abs_ns, int all, int submit,
+		      uint32_t *first)
 {
+	if (!submit)
+		for (uint32_t i = 0; i < n; i++)
+			if ((!pts || !pts[i]) && sync_ok (h[i]) && syncs[h[i]] == NOFENCE)
+				return -EINVAL;
 	for (;;) {
 		int64_t rel = abs_ns <= 0 ? 0 : abs_ns - (int64_t) now_ns ();
 		if (abs_ns == INT64_MAX)
@@ -891,6 +914,11 @@ static int sync_wait (const uint32_t *h, const uint64_t *pts, uint32_t n, int64_
 static void sync_transfer (uint32_t d, uint64_t dp, uint32_t s, uint64_t sp)
 {
 	uint32_t seq;
+	if (!sp && sync_ok (s) && syncs[s] == NOFENCE) {	/* un binaire sans lot : le binaire d'arrivee aussi */
+		if (!dp)
+			sync_reset (d);
+		return;
+	}
 	if (sync_target (s, sp, &seq))
 		seq = sync_seq (s);	/* (pas encore soumis : son dernier lot, au mieux) */
 	sync_signal (d, dp, seq);
@@ -1054,13 +1082,15 @@ static int ioctl_locked (unsigned long request, void *arg)
 	case DRM_IOCTL_SYNCOBJ_WAIT: {
 		struct drm_syncobj_wait *w = arg;
 		return sync_wait ((uint32_t *) (uintptr_t) w->handles, NULL, w->count_handles, w->timeout_nsec,
-				  (w->flags & DRM_SYNCOBJ_WAIT_FLAGS_WAIT_ALL) != 0, &w->first_signaled);
+				  (w->flags & DRM_SYNCOBJ_WAIT_FLAGS_WAIT_ALL) != 0,
+				  (w->flags & DRM_SYNCOBJ_WAIT_FLAGS_WAIT_FOR_SUBMIT) != 0, &w->first_signaled);
 	}
 	case DRM_IOCTL_SYNCOBJ_TIMELINE_WAIT: {
 		struct drm_syncobj_timeline_wait *w = arg;
 		return sync_wait ((uint32_t *) (uintptr_t) w->handles, (uint64_t *) (uintptr_t) w->points,
 				  w->count_handles, w->timeout_nsec,
-				  (w->flags & DRM_SYNCOBJ_WAIT_FLAGS_WAIT_ALL) != 0, &w->first_signaled);
+				  (w->flags & DRM_SYNCOBJ_WAIT_FLAGS_WAIT_ALL) != 0,
+				  (w->flags & DRM_SYNCOBJ_WAIT_FLAGS_WAIT_FOR_SUBMIT) != 0, &w->first_signaled);
 	}
 	case DRM_IOCTL_SYNCOBJ_QUERY: {
 		struct drm_syncobj_timeline_array *a = arg;
@@ -1071,11 +1101,14 @@ static int ioctl_locked (unsigned long request, void *arg)
 		return 0;
 	}
 	case DRM_IOCTL_SYNCOBJ_RESET:
-	case DRM_IOCTL_SYNCOBJ_SIGNAL: {		/* un syncobj sans lot est tenu pour signale */
+	case DRM_IOCTL_SYNCOBJ_SIGNAL: {		/* (signale par l'hote : tout de suite) */
 		struct drm_syncobj_array *a = arg;
 		uint32_t *h = (void *) (uintptr_t) a->handles;
 		for (uint32_t i = 0; i < a->count_handles; i++)
-			sync_signal (h[i], 0, 0);
+			if (request == DRM_IOCTL_SYNCOBJ_RESET)
+				sync_reset (h[i]);
+			else
+				sync_signal (h[i], 0, 0);
 		return 0;
 	}
 	case DRM_IOCTL_SYNCOBJ_TIMELINE_SIGNAL: {
@@ -1251,7 +1284,8 @@ int drmSyncobjWait (int fd, uint32_t *h, unsigned n, int64_t t, unsigned f, uint
 {
 	(void) fd;
 	pthread_mutex_lock (&lock);
-	int r = sync_wait (h, NULL, n, t, (f & DRM_SYNCOBJ_WAIT_FLAGS_WAIT_ALL) != 0, first);
+	int r = sync_wait (h, NULL, n, t, (f & DRM_SYNCOBJ_WAIT_FLAGS_WAIT_ALL) != 0,
+			   (f & DRM_SYNCOBJ_WAIT_FLAGS_WAIT_FOR_SUBMIT) != 0, first);
 	pthread_mutex_unlock (&lock);
 	return locked (r);
 }
@@ -1268,13 +1302,22 @@ int drmSyncobjTimelineSignal (int fd, const uint32_t *h, uint64_t *p, uint32_t n
 	pthread_mutex_unlock (&lock);
 	return 0;
 }
-int drmSyncobjReset (int fd, const uint32_t *h, uint32_t n) { return drmSyncobjTimelineSignal (fd, h, NULL, n); }
+int drmSyncobjReset (int fd, const uint32_t *h, uint32_t n)
+{
+	(void) fd;
+	pthread_mutex_lock (&lock);
+	for (uint32_t i = 0; i < n; i++)
+		sync_reset (h[i]);
+	pthread_mutex_unlock (&lock);
+	return 0;
+}
 int drmSyncobjSignal (int fd, const uint32_t *h, uint32_t n) { return drmSyncobjTimelineSignal (fd, h, NULL, n); }
 int drmSyncobjTimelineWait (int fd, uint32_t *h, uint64_t *p, unsigned n, int64_t t, unsigned f, uint32_t *first)
 {
 	(void) fd;
 	pthread_mutex_lock (&lock);
-	int r = sync_wait (h, p, n, t, (f & DRM_SYNCOBJ_WAIT_FLAGS_WAIT_ALL) != 0, first);
+	int r = sync_wait (h, p, n, t, (f & DRM_SYNCOBJ_WAIT_FLAGS_WAIT_ALL) != 0,
+			   (f & DRM_SYNCOBJ_WAIT_FLAGS_WAIT_FOR_SUBMIT) != 0, first);
 	pthread_mutex_unlock (&lock);
 	return locked (r);
 }
