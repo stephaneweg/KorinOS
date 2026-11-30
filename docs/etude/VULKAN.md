@@ -234,5 +234,11 @@ Construction (dans WSL) : `sh tools/mesa/build-nvk.sh` (NVK, puis les kits) ou `
   l'attente avant le signal, tombe dans `i915_queue_exec_locked` (une attente ou un signal dont le `vk_sync` n'est pas
   un syncobj DRM : pointeur nul). L'ancien kit et l'ancien vktest font la même faute au même endroit : elle n'a rien
   à voir avec le chargeur ; à voir sur le vrai GPU (le faux libdrm à blanc, ou les chronologiques émulées).
+  **Corrigée le 30/11 (pc 2026.11.148)** : le faux libdrm (`korin_i915.c`) tenait un syncobj sans lot (créé sans
+  `SIGNALED`, ou remis à zéro) pour signalé. Après l'attente avant le signal, le runtime de Vulkan passe par son fil de
+  soumission : `vkQueueWaitIdle` attendait son sync (rendu tout de suite), le détruisait, et le fil soumettait ensuite
+  ce sync libéré (la faute) ; la même cause laissait passer l'attente d'un sémaphore binaire pas encore soumis (le
+  « sémaphore binaire pas respecté » vu sur le ZBook). Maintenant comme Linux : sans lot, `WAIT_FOR_SUBMIT` attend,
+  sinon `-EINVAL`. `vktest --all` à blanc et sous `nvgpufake` : RÉUSSI sur les deux GPU (QEMU) ; vrai GPU à revoir.
 * Ce que QEMU ne montre pas : les deux vrais GPU ensemble (le calcul vérifié sur chacun), `vktest --win` à travers le
   chargeur, Godot et Blender (reliés à l'ancienne `libvkkit.a` : l'Intel seul).

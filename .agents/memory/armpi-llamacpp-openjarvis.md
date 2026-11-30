@@ -41,3 +41,11 @@ service `nvgpu`, NVK par un backend `nvkmd` korin, Vulkan de llama.cpp ; Gemma 4
 **30/11 : idée d'agent de code graphique natif** (pas de Python) : `korin-agent` en C (boucle d'agent sur API compatible OpenAI, outils de code, korin-mcp branché, compétences), piloté par la façade UIKit de Vibe en ACP. L'utilisateur veut l'étude (`docs/etude/AGENT-NATIF.md`) **après avoir joué avec Vibe sur gpt-oss-20b** (étape 6). Codex CLI (Rust) étudié comme alternative en terminal, pas retenu pour l'instant.
 
 **30/11 : VkKit à deux GPU publié** (pc 2026.11.147, vkkitnv 1.0.0, vktest 1.0.5) : sur le ZBook, `vktest --all` liste 0 NVIDIA, 1 Intel ; la NVIDIA RÉUSSIT par le chargeur (`vktest`, `vktest --gpu 0`, `KORIN_VK_GPU=nvidia`). L'Intel plante dans les nouveaux essais de synchro (sémaphore binaire pas respecté, faute dans i915_queue_exec_locked) : bug du chemin anv de Korin, en correction. NVK n'a pas de WSI : `--win` sur la NVIDIA rend -7 (VK_KHR_surface), attendu.
+
+**30/11 soir : étape 6 faite jusqu'aux paquets (QEMU seulement)** : VkKit et NVK reconstruits sur la machine de
+l'utilisateur (WSL : bindgen 0.71.1 et cbindgen dans ~/.cache/korin-rust-x86_64/cargo/bin, glslc par apt) ; la faute
+d'anv corrigée (faux libdrm : un syncobj sans lot n'est plus signalé) ; llama.cpp **construit en croisé**
+(`tools/llamacpp/build-cross.sh`, plus dans Korin) avec Vulkan ; `llama-run MODELE.gguf [--moe] [--chat] [--start]`
+(le lanceur demandé par l'utilisateur). Publiés : pc 2026.11.148, vkkitnv 1.0.1, vktest 1.0.6, llamacpp 1.0.1 (61 Mo,
+dans pkgs/). Essai QEMU : `tools/llamacpp/pctest.py prep|run` (en root dans WSL pour KVM). Reste : le ZBook
+(README « Premier essai sur le ZBook » : test-backend-ops d'abord, puis gpt-oss-20b --moe et Vibe).

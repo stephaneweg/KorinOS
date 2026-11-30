@@ -27,8 +27,68 @@ python3 tools/pkg/pub.py llamacpp --new --tree build/pc/llamacpp/tree   # premi�
 ```
 
 `build.sh` prend llama.cpp au commit `LLAMA_COMMIT` (variable ; `af5c583` du 23/11/2026, celui qui a été essayé),
-puis applique `0001-ggml-gros-blocs-par-mmap.patch` (`git apply`).
-La construction croisée depuis WSL (`x86_64-onyx-elf`, comme `tools/rg`) n'est pas faite.
+puis applique `0001-ggml-gros-blocs-par-mmap.patch` (`git apply`). Il construit le processeur seul : **le paquet
+publié depuis le 30/11 (llamacpp 1.0.1) vient de `build-cross.sh`**, plus bas.
+
+## Vulkan : la NVIDIA (30/11/2026)
+
+Le paquet a le backend Vulkan de ggml, sur VkKit : la NVIDIA T1200 par NVK et le service `nvgpu`
+(docs/etude/NVIDIA-T1200.md, étape 6), l'Intel par anv. Il se construit **en croisé dans WSL** (libvkkit.a et les
+en-têtes de Vulkan ne sont pas dans `/devtools/gcc`, et Korin n'a pas `glslc`) :
+
+```sh
+sh tools/mesa/build-nvk.sh             # NVK, puis vkkit.so, vkkitnv.so et libvkkit.a (qui connaît les deux kits)
+sudo apt install glslc                 # (une fois) les shaders GLSL -> SPIR-V
+sh tools/llamacpp/build-cross.sh       # ~/korin-llamacpp, puis build/pc/llamacpp/tree/bin/
+python3 tools/pkg/pub.py llamacpp --tree build/pc/llamacpp/tree
+```
+
+`build-cross.sh` : `korin-cross.cmake` (la chaîne de Blender, plus `GGML_KORIN_BIGALLOC`), Vulkan-Headers à la version
+des en-têtes de Mesa (`VK_HEADER_VERSION` de libvkkit.a : `vulkan.hpp`), SPIRV-Headers, `vulkan-shaders-gen`
+construit pour l'hôte par llama.cpp lui-même ; ggml prend toutes les fonctions par `vkGetInstanceProcAddr`
+(libvkkit.a). `GGML_VULKAN=0` : le processeur seul. Programmes : `llama-run`, `llama-server`, `llama-cli`,
+`llama-bench`, `test-backend-ops` (~50 Mo chacun : les shaders SPIR-V y sont).
+
+**Lancer un modèle : `llama-run`** (`tools/llamacpp/llama-run`, dans `/bin`) : le modèle en paramètre, la NVIDIA si
+son service tourne (`nvgpu status`), sinon le processeur :
+
+```bash
+sudo nvgpu start                                           # la NVIDIA (une fois par démarrage ; ou llama-run --start)
+llama-run ~/modeles/gpt-oss-20b-mxfp4.gguf --moe           # serveur http://127.0.0.1:8080/v1, experts en RAM
+llama-run ~/modeles/gemma-4-E4B-it-Q4_K_M.gguf --chat      # le chat au terminal, tout sur le GPU
+llama-run ~/modeles/modele.gguf --cpu                      # le processeur seul
+llama-run ~/modeles/modele.gguf -- --n-cpu-moe 20 --temp 0.2   # après « -- » : options de llama.cpp
+```
+
+Sur la NVIDIA : `KORIN_VK_GPU=nvidia` (l'Intel n'est pas chargée : llama.cpp partagerait sinon le modèle entre les
+deux GPU), `-ngl 99` ; `--moe` ajoute `--cpu-moe --no-host` (les experts en RAM ordinaire : la mémoire « épinglée »
+de Vulkan est faite de tampons partagés, limités dans le noyau, `BUF_MAX`). Options : `--port` (8080), `--ctx`
+(16384), `--threads` (8), `--start`, `--chat`, `--cpu`.
+
+**Un modèle plus gros que les 4 Go (gpt-oss-20b, ~12 Go en MXFP4)** : MoE à 32 experts par couche, 4 actifs par
+mot (~3,6 G paramètres actifs). `--moe` (`--cpu-moe`) laisse les tenseurs d'experts en RAM (le gros du fichier) et met
+sur la NVIDIA le reste : attention, normes, embeddings, routeur, et le cache KV, soit ~1,5 à 2 Go. La lecture du
+prompt profite du GPU ; la génération reste bornée par les experts lus en RAM à chaque mot. S'il reste de la VRAM
+(`nvgpu status`, ou le journal de llama-server), quelques couches d'experts sur le GPU aussi :
+`llama-run M -- --n-cpu-moe 20 --no-host` (les experts des 20 premières couches en RAM, ceux des suivantes en VRAM ;
+sans `--moe`), en baissant 20 tant que ça tient.
+
+**Premier essai sur le ZBook** (démarrage à froid) :
+
+```bash
+sudo nvgpu start
+llama-cli --list-devices                       # attendu : Vulkan0: NVIDIA T1200 Laptop GPU (NVK TU117)
+KORIN_VK_GPU=nvidia test-backend-ops -b Vulkan0 -o ADD      # puis -o MUL_MAT : le GPU comparé au processeur, « OK »
+llama-bench -m ~/modeles/M.gguf -dev none                   # le processeur
+KORIN_VK_GPU=nvidia llama-bench -m ~/modeles/M.gguf -ngl 99 # la NVIDIA
+llama-run ~/modeles/gpt-oss-20b-mxfp4.gguf --moe            # puis Vibe sur http://127.0.0.1:8080/v1
+```
+
+`test-backend-ops` d'abord : une opération fausse sur NVK donnerait du texte sans queue ni tête plus tard. Vérifié
+sous QEMU seulement (pas de GPU) : `tools/llamacpp/pctest.py` ; le processeur (llama-bench sur stories260K) ; sous
+le faux service (`nvgpufake /bin/llama-cli --list-devices` : la NVIDIA vue ; `test-backend-ops -b Vulkan0` : 5 668 lots,
+aucune faute, comparaisons fausses puisque le faux service n'exécute pas les shaders ; le modèle entier chargé sur la
+NVIDIA et la génération lancée) ; `llama-run` (le serveur écoute, le processeur quand le service ne tourne pas).
 
 ## Ce qui est propre à Korin
 
@@ -79,9 +139,7 @@ Qwen3.5-2B Q4_K_M : lecture du texte 68 à 90 mots/s, génération 11 mots/s ; 1
 - **`/tmp` refuse les noms de fichiers longs** (Errno 22 vers 90 caractères) : `TMPDIR` sur le disque.
 - **Le `malloc` de newlib est plafonné à 2 Go par bloc** (taille en `int`) : pour tout programme de Korin ; ggml
   passe par `mmap` au-delà de 1 Go (plus haut). Ne pas essayer d'allocations géantes : un essai à 40 Go a gelé le PC.
-- Pas de GPU : le backend Vulkan demanderait les en-têtes de Vulkan, une couche `vk*` sur VkKit
-  (`vk_icdGetInstanceProcAddr`) et `glslc` pour les shaders ; le GPU Intel (UHD GT1) gagnerait peu, le NVIDIA T1200
-  davantage quand il aura un pilote.
+- `llama-cli --chat` en tâche de fond s'arrête (il lit le terminal) : le lancer au premier plan.
 
 `gguf_meta.py` affiche les métadonnées d'un fichier GGUF sans numpy (architecture, contexte, couches, têtes) :
 `python3 tools/llamacpp/gguf_meta.py modele.gguf context_length head_count`.

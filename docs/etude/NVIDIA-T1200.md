@@ -204,7 +204,7 @@ Les niveaux 2 et 3 sont un chantier à part, après le pilote ; ils servent auss
 | 3 | Mémoire et canaux : client, espace d'adresses, BAR1, un canal GPFIFO, **une copie par le moteur de copie** (VRAM ↔ RAM) vérifiée | ZBook |
 | 4 | Le service `nvgpu` (protocole calqué sur `nvkmd`, `nvgpu_proto.h`), contexte doré du GR, canaux de calcul, limbes DMA | banc d'essai (faux GSP-RM, faux GPU) ; ZBook |
 | 5 | Mesa : NVK + NAK pour Korin, backend `nvkmd_korin` ; VkKit avec deux GPU ; `vktest` sur la NVIDIA | NVK réussi sur le ZBook (30/11) ; VkKit à deux GPU écrit le 30/11, QEMU seulement |
-| 6 | llama.cpp avec `GGML_VULKAN` (`glslc` pour Korin, ou construction croisée) ; Gemma 4 E4B puis 26B-A4B | ZBook |
+| 6 | llama.cpp avec `GGML_VULKAN` (construction croisée dans WSL, `tools/llamacpp/build-cross.sh`) ; gpt-oss-20b, Gemma 4 E4B puis 26B-A4B | paquet llamacpp 1.0.1 (30/11) : QEMU et faux service seulement ; ZBook à faire |
 | 7 | Colibri, niveau 2 (§ 8) | ZBook |
 
 **Étape 1, la sonde (écrite le 29/11, `src/svc/nvgpu/nvgpu.c`)** : `sudo nvgpu probe` au Terminal (un compte ne fait
@@ -577,6 +577,19 @@ deux GPU sans être reliés à nouveau. Le détail : [VULKAN.md](VULKAN.md) § 5
 (GPU intégré, anv) », puis RÉUSSI pour chacun, calcul vérifié sur les deux) ; `vktest --win` (la fenêtre sur l'Intel,
 le premier GPU qui sait montrer) ; `sudo nvgpu stop`, puis `vktest` (l'Intel seul, comme avant) ;
 `sudo nvgpu start`, `export KORIN_VK_GPU=intel`, `vktest` (l'Intel seul, NVK pas chargé), `unset KORIN_VK_GPU`. Envoyer les sorties et `/home/public/nvgpu-service.log`.
+
+**Étape 6, llama.cpp sur Vulkan (30/11, QEMU seulement)** : llama.cpp `af5c583` construit en croisé dans WSL avec
+`GGML_VULKAN` sur libvkkit.a (`tools/llamacpp/build-cross.sh`, `korin-cross.cmake` ; glslc de l'hôte, Vulkan-Headers
+à la version de Mesa) ; paquet **llamacpp 1.0.1** : `llama-run` (le lanceur : le modèle en paramètre, la NVIDIA si le
+service tourne ; `--moe` = `--cpu-moe --no-host`), `llama-server`, `llama-cli`, `llama-bench`, `test-backend-ops`.
+Avec, publiés le même jour : pc 2026.11.148 (vkkit.so : le correctif des syncobj sans lot, VULKAN.md § 5), vkkitnv
+1.0.1, vktest 1.0.6 (la VkKit à deux GPU reconstruite sur la machine de l'utilisateur ; libvkkit.a retient l'instance
+que vulkan.hpp crée par `vkGetInstanceProcAddr`). Vérifié sous QEMU (`tools/llamacpp/pctest.py`, KVM) : le processeur
+(llama-bench, stories260K) ; sous `nvgpufake` : `llama-cli --list-devices` voit « Vulkan0: NVIDIA T1200 Laptop GPU »,
+`test-backend-ops -b Vulkan0 -o ADD` va au bout (5 668 lots, 0 faute ; comparaisons fausses : shaders pas exécutés),
+le modèle entier chargé sur la NVIDIA (`-ngl 99`) et la génération lancée. **À faire sur le ZBook** : les commandes
+de `tools/llamacpp/README.md` (« Premier essai sur le ZBook ») : `test-backend-ops` d'abord, puis `llama-bench`
+processeur / NVIDIA, puis gpt-oss-20b par `llama-run … --moe` et Vibe.
 
 Les étapes 0 à 3 décident de tout : si GSP démarre et qu'une copie passe, le reste est du travail connu (le même
 chemin que pour l'Intel, plus NVK).
