@@ -531,6 +531,13 @@ du pilote (les fonctions d'appareil restent directes) ; les surfaces (`VkSurface
 une par ICD. llama.cpp choisira alors par `GGML_VK_VISIBLE_DEVICES`. En attendant, une application liée en statique
 (comme vktest) a NVK seul.
 
+**Étape 5 RÉUSSIE sur le ZBook (30/11, nvktest 1.0.0)** : `sudo nvgpu start`, puis `nvktest` : **RÉUSSI**. NVK (Mesa
+26.2) sur le vrai TU117 par le service : 4 contextes (deux files de copie et un canal de copie sur CE2, le canal GR avec
+copie, 3D et calcul), tampons, sémaphores entre files, attente avant le signal, et **le shader de calcul compilé par NAK
+exécuté par le GPU et vérifié** (v[i] = 3i + 7) ; aucune faute ni perte au service, client rendu proprement. Vulkan
+tourne sur la NVIDIA de Korin. Suite : VkKit à deux GPU (un second kit pour NVK et un vrai chargeur), puis llama.cpp
+avec `GGML_VULKAN` (étape 6).
+
 Les étapes 0 à 3 décident de tout : si GSP démarre et qu'une copie passe, le reste est du travail connu (le même
 chemin que pour l'Intel, plus NVK).
 
