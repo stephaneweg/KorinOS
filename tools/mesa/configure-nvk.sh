@@ -85,11 +85,18 @@ PATCH=$ARMPI_ROOT/tools/mesa/korin-pc.patch
 git -C "$SRC" apply --check -R "$PATCH" 2>/dev/null || git -C "$SRC" apply "$PATCH"
 cp "$ARMPI_ROOT/tools/mesa/wsi/wsi_common_korin.c" "$SRC/src/vulkan/wsi/"
 # NVK sur Korin : korin-nvk.patch (le backend choisi, l'enumeration sans DRM, l'identite korin_nvk_id) et le
-# backend lui-meme (tools/mesa/nvk/nvkmd_korin), copie dans la source
+# backend lui-meme (tools/mesa/nvk/nvkmd_korin, et le protocole du service : src/svc/nvgpu/nvgpu_proto.h),
+# copies dans la source
 NPATCH=$ARMPI_ROOT/tools/mesa/korin-nvk.patch
-git -C "$SRC" apply --check -R "$NPATCH" 2>/dev/null || git -C "$SRC" apply "$NPATCH"
+# (une version plus ancienne de la retouche deja appliquee : src/nouveau remis tel quel d'abord ; seule
+# korin-nvk.patch y touche, korin-pc.patch non)
+if ! git -C "$SRC" apply --check -R "$NPATCH" 2>/dev/null; then
+	git -C "$SRC" apply --check "$NPATCH" 2>/dev/null || git -C "$SRC" checkout -- src/nouveau
+	git -C "$SRC" apply "$NPATCH"
+fi
 mkdir -p "$SRC/src/nouveau/vulkan/nvkmd/korin"
-cp "$ARMPI_ROOT"/tools/mesa/nvk/nvkmd_korin/nvkmd_korin.[ch] "$SRC/src/nouveau/vulkan/nvkmd/korin/"
+cp "$ARMPI_ROOT"/tools/mesa/nvk/nvkmd_korin/nvkmd_korin.[ch] "$ARMPI_ROOT/src/svc/nvgpu/nvgpu_proto.h" \
+	"$SRC/src/nouveau/vulkan/nvkmd/korin/"
 if [ -f "$P/zlib.pc" ]; then CACHE="-Dshader-cache=enabled -Dzlib=enabled"; else CACHE="-Dshader-cache=disabled -Dzlib=disabled"; fi
 rm -rf "$OUT/build-nvk"
 cd "$SRC"

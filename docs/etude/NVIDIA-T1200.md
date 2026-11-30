@@ -129,7 +129,8 @@ D'après les messages qu'utilise nouveau (`rm/r535`, ~7 000 lignes de C, dont l'
 * **NAK** (le compilateur de shaders de NVK) est en Rust (~55 000 lignes) : Mesa demande rustc ≥ 1.85, bindgen
   ≥ 0.71.1 (sauf 0.72.0, 0.73.0 et 0.73.1) et meson ≥ 1.7. La cible `x86_64-unknown-korin` existe
   ([RUST.md](../RUST.md)) : NAK se construit en croisé avec Mesa.
-* **VkKit** : son chargeur doit voir deux GPU (anv et NVK) ; llama.cpp choisit par `GGML_VK_VISIBLE_DEVICES`.
+* **VkKit** : son chargeur doit voir deux GPU (anv et NVK) ; llama.cpp choisit par `GGML_VK_VISIBLE_DEVICES` (voie
+  proposée à l'étape 5, § 9 : un second kit et un vrai chargeur).
 * **Essai** : `vktest` sur la NVIDIA (instance, GPU, un lot vérifié), comme pour anv.
 
 ## 7. llama.cpp et Gemma 4
@@ -373,7 +374,7 @@ du GPU), `gr.h` (le contexte doré), `test.h` (l'essai), `nvgpu_proto.h` (le pro
   projection de la VRAM pour le processeur** (`bar_size` 0) : il faudrait un appel du noyau qui donne à un client une
   projection d'une plage de BAR (Korin n'a que des tampons de RAM), et les tables de la BAR1 de RM (comme
   `r535_bar_bar1_init`) ; NVK annonce quand même un type « VRAM visible de l'hôte » dès Maxwell
-  (`nvk_physical_device.c`) : à retirer dans `korin-nvk.patch` quand `bar_size_B` vaut 0 (étape 5).
+  (`nvk_physical_device.c`) : retiré dans `korin-nvk.patch` quand `bar_size_B` vaut 0 (étape 5, fait le 30/11).
 * **Adresses** : le client a `[4 Ko, 2^39)` (comme NVK sur nouveau, `NOUVEAU_WS_DEVICE_KERNEL_RESERVATION_START`), le
   service garde `[2^39, 2^39 + 64 Go)` dans chaque appareil (GPFIFO et commandes du service en lecture seule pour le
   GPU, la page de la barrière, les tampons de contexte en accès privilégié) : sous 2^40, car une entrée GPFIFO et un
@@ -419,6 +420,116 @@ calcul) : le lot s'exécute, sémaphores de `TURING_COMPUTE_A` et `TURING_A` éc
 `KEPLER_INLINE_TO_MEMORY_B`, 4 Ko copiés par la copie du canal GR ; barrière 64 bits de l'hôte lue sans appel ; refus
 attendus (poignées, adresses, STOP d'un compte) ; tout rendu. `sudo nvgpu stop` : « ARRÊTÉ proprement : 7 lots en 23 s,
 0 contexte perdu », WPR2 levé. Suite : étape 5, `nvkmd_korin` sur le service (NVK et NAK sur le vrai GPU, vktest).
+
+**Étape 5, NVK sur le service (écrite le 30/11, essayée sous QEMU seulement)** : `nvkmd_korin`
+(`tools/mesa/nvk/nvkmd_korin`) a maintenant deux modes : le **service nvgpu** s'il tourne (sinon pas de GPU, une liste
+vide : « pas de GPU NVIDIA »), et le mode à blanc sur demande (`NVK_KORIN_DRY=1`). Avec le service :
+
+* **pdev** : `NVG_OP_INFO` (version, état, puce de Turing, adresses `[4 Ko, 2^39)` et pages de 4 Ko vérifiées) ->
+  `nv_device_info` : nom, identité PCI, GPC/TPC/warps de GSP-RM, classes, VRAM = le tas du service, `bar_size` 0.
+  `kmd_info` : `get_vram_used` (toute la VRAM prise, par `VRAM_USED`), ni dma-buf, ni mémoire pavée à l'allocation
+  (`has_alloc_tiled` : pas de modificateurs à partager), ni projection fixe, ni compression. Le mode à blanc a aussi
+  `bar_size` 0 maintenant : mêmes types de mémoire que le vrai.
+* **Mémoire** : tout ce qui doit être vu du processeur (`CAN_MAP`) ou demandé en GART va en **GART** : des tranches de
+  morceaux communs de 16 Mo (tas `util_vma` par morceau ; au-delà de 4 Mo, un morceau à soi ; plus de 64 Mo : des
+  tampons de numéros consécutifs, projetés bout à bout, comme `korin_i915`) ; un morceau commun vide est rendu
+  (`CHUNK_FREE`, et s'il est encore pris, `E_BUSY`, réessayé plus tard). Le reste (`LOCAL`, `VRAM`) en **VRAM**
+  (`VRAM_ALLOC` ; VRAM pleine et `LOCAL` sans sorte de PTE : la GART). La VRAM n'est pas projetable (`map` refusé) :
+  NVK, sans grande BAR, envoie déjà ses shaders par sa file d'envoi (moteur de copie) ; le type « VRAM visible »
+  est retiré (`korin-nvk.patch`). **Limites** : 64 morceaux par client au service, 128 tampons partagés dans tout le
+  noyau (`BUF_MAX`).
+* **Adresses et liaisons** : deux tas d'adresses comme nouveau ; `bind`/`unbind` par `NVG_OP_BIND` (11 par appel,
+  deux liaisons qui se suivent fusionnées), VRAM avec la `pte_kind` de l'adresse ; libérer une adresse la délie.
+  **La GART est liée en sorte 0** : le service refuse une sorte en mémoire du PC ; une image pavée (Z24S8,
+  GENERIC_MEMORY...) n'y va que si l'application choisit un type visible de l'hôte (copie d'image par l'hôte) — sous
+  Linux, nouveau y met la sorte (sans compression) ; un avertissement le dit. Pas de PTE « éparses » : une adresse
+  `SPARSE` jamais liée fait une faute, pas un zéro (résidence éparse : pas pour llama.cpp).
+* **Contextes** : `CTX_CREATE` avec les moteurs de NVK (`COPY` seul : un canal de copie sur CE2 — la file d'envoi de
+  NVK, et les **deux files de copie seule** que NVK montre maintenant, `has_transfer_queue` : sans elles, NVK copie
+  et remplit par des shaders ; llama.cpp y fait ses envois — ; sinon le canal GR) et la barrière dans une page GART de l'appareil (256 places). **Le backend lie lui-même
+  les sous-canaux** (copie 4, 2D 3, M2MF 2, plus 3D 0 et calcul 1) par un premier lot à lui : NVK ne fait
+  `SET_OBJECT` que pour la 3D et le calcul (sous Linux, le reste est lié sans lui) ; c'est ce que `nvgpu test` a
+  fait sur le ZBook. `BIND` (file éparse) : pas de canal, liaisons tout de suite.
+* **Lots** : `exec` -> `NVG_OP_EXEC`, 29 entrées par appel, `NVG_EXEC_MORE` entre deux appels d'une même soumission
+  (une méthode coupée, `incomplete`, reste dans la même suite), `NO_PREFETCH` ; une barrière forcée entre deux entrées
+  complètes toutes les 256 entrées (la GPFIFO du service a 1024 places) ; `E_AGAIN` (GPFIFO pleine) : attendre un lot
+  de plus, redonner ; `E_IO` : contexte perdu -> `VK_ERROR_DEVICE_LOST`.
+* **Synchros** (`nvkmd_korin_sync`, un verrou commun) : une valeur atteinte, et des **points** (valeur, contexte,
+  barrière N). `signal` d'un contexte : un point pour la dernière barrière donnée (ou tout de suite si elle est déjà
+  passée) ; une valeur est atteinte quand la barrière, **lue dans le morceau sans appel**, arrive à N. Les attentes
+  du processeur relisent les barrières, tournent un peu, puis dorment dans le service (`NVG_OP_WAIT`, par tranches
+  de 50 ms, 2 ms si l'on attend « n'importe laquelle ») ; sans point (signal du processeur attendu), sur une
+  condition que chaque changement réveille. `WAIT_PENDING` : soumis = un point existe ; le runtime de Vulkan
+  (« assisted », fil de soumission à la demande) ne donne donc à NVK que des attentes déjà soumises.
+  **L'attente d'un lot sur un autre contexte** (`ctx_wait`, par exemple la file principale qui attend la file
+  d'envoi des shaders) : **par le GPU**, un sémaphore de l'hôte `ACQ_STRICT_GEQ` 64 bits (avec
+  `ACQUIRE_SWITCH_TSG`) sur la barrière de l'autre canal, mis dans un lot à nous juste avant les commandes suivantes
+  (ou seul, avant un `signal` sans lot) ; même canal : rien (la barrière attend l'inactivité du moteur). Pour un
+  autre appareil, le contexte `BIND`, ou `NVK_KORIN_CPU_WAIT=1` : le processeur attend avant de soumettre. Un
+  contexte détruit garde sa chronologie (comptée) : ses points tombent à sa valeur finale ; des lots jamais finis la
+  rendent perdue (`DEVICE_LOST` aux attentes).
+* `get_gpu_timestamp` : `NVG_OP_TIMESTAMP` (PTIMER, ns). `NVK_KORIN_TRACE=1` : morceaux, contextes, et à la fin de
+  chaque contexte ses lots et ses attentes (par le GPU, par le processeur).
+* **`korin-nvk.patch`** : en plus d'avant, une seule retouche : pas de type de mémoire « VRAM visible de l'hôte »
+  quand `bar_size_B` vaut 0. Le protocole (`src/svc/nvgpu/nvgpu_proto.h`) est copié à côté du backend
+  (`configure-nvk.sh`, `build-nvk.sh`).
+* **vktest** (`tools/mesa/anv/vktest.c`) dit son mode (le GPU, à blanc, faux service), puis en plus de remplir, copier
+  et calculer sur la file de dessin : **des synchros sur les deux files de copie seule** (deux canaux du moteur de
+  copie : un remplissage sur la première, qui signale un sémaphore binaire, que la seconde attend — **une attente
+  entre deux canaux, par le GPU** — avant de copier ; une `VkFence` ; une attente avant le signal : un lot attend la
+  valeur 5 d'une chronologique que le processeur donne 100 ms plus tard, rien ne doit partir avant), remplissage et
+  copies vérifiés. Sans service : « pas de GPU NVIDIA : service nvgpu absent ? ».
+* **Le faux service** `nvgpufake` (`tools/nvidia/fake/nvgpufake.c`, construit par `build-nvk.sh`) : un service
+  « nvgpu » de compte (sans droits) qui lance la commande donnée et la sert, avec les vérifications du vrai service
+  (poignées, bornes, sorte refusée en GART, `CHUNK_FREE` occupé, GPFIFO pleine) et un « GPU » qui lit vraiment les
+  commandes de chaque canal, dans l'ordre, 2 ms après leur envoi : `SET_OBJECT` (une méthode d'un sous-canal non lié
+  est une faute), sémaphores de l'hôte (écritures, et **attentes ACQ_* qui bloquent vraiment le canal**), la copie
+  (pitch, lignes, remap et constantes, son sémaphore), l'écriture en ligne (M2MF/3D/calcul), les sémaphores de rapport ;
+  toute adresse doit être liée (sinon faute de la MMU, contexte perdu). Les shaders (calcul, dessin) ne sont pas
+  exécutés : vktest le sait (le nom du GPU) et ne vérifie que ce que la copie écrit.
+
+**Vérifié sous QEMU (30/11, image PC, vktest et nvgpufake dans `/bin`)** :
+* `vktest --dry` : **RÉUSSI** (mode « à blanc », deux types de mémoire : VRAM 4096 Mo et mémoire du PC ; file de
+  dessin et deux files de copie ; lot et barrière chronologique ; sémaphore binaire entre deux files et `VkFence` ;
+  attente avant le signal ; shader compilé par NAK) ;
+* `vktest` sans service : « pas de GPU NVIDIA (VkResult 0, 0 GPU) : service nvgpu absent ? », code 1, rien d'autre ;
+* `nvgpufake /bin/vktest` : **RÉUSSI**, tout le chemin du protocole : appareil physique par `INFO` (« NVIDIA T1200
+  Laptop GPU (faux service) », 3900 Mo), 4 contextes (la file d'envoi et les deux files de copie : canaux de copie ;
+  la file de dessin : canal GR, moteurs `0x15` = copie, 3D, calcul), 13 lots, 46 liaisons, 4 VRAM, un morceau,
+  **sous-canaux tous liés** (aucune méthode d'un sous-canal non lié : le premier lot du backend fait son travail),
+  aucune faute de la MMU (toute adresse que NVK donne au GPU est liée), 5 copies et 4 remplissages par le moteur de
+  copie (dont les shaders envoyés en VRAM par la file d'envoi), **remplissage et copie vérifiés** à travers un
+  sémaphore binaire entre deux canaux, attente avant le signal vérifiée ; 3 attentes entre canaux par le GPU ;
+* `nvgpufake -r -d 20` (canaux pris du dernier au premier, lots finis 20 ms après l'envoi) : RÉUSSI, et **2 des 3
+  attentes par le GPU ont vraiment bloqué** leur canal avant de passer (le sémaphore ACQ_STRICT_GEQ 64 bits sur la
+  barrière de l'autre canal est bien formé, et placé avant les commandes qui en dépendent) ;
+* `nvgpufake -g 5 -d 30` (GPFIFO de 5 entrées, lots lents) : RÉUSSI, la GPFIFO pleine une fois (`E_AGAIN` : le
+  backend attend un lot de plus et redonne).
+* Ce que QEMU ne montre pas : que le vrai GPU exécute les shaders de NVK (le remplissage et la copie de la file de
+  dessin, le calcul), et que le sémaphore d'attente de l'hôte se comporte sur le TU117 comme dans le faux service.
+
+**À essayer sur le ZBook** (démarrage à froid) : le vktest de NVK (`~/armpi-mesa/out-x86_64/nvk/vktest`, 18 Mo,
+statique) copié en **`/bin/nvktest`** (le `/bin/vktest` du paquet est celui d'anv, lié à VkKit ; hors de `/bin`, la
+règle d'exécution le refuse) ; `sudo nvgpu start` (PRÊT) ; `nvktest` depuis un compte ordinaire, attendu : « mode : le
+GPU (NVK, service nvgpu) », tampons vérifiés (A rempli par un shader de NVK, sa moitié copiée), sémaphore binaire et
+attente avant le signal avec copies vérifiées, shader compilé par NAK, **calcul vérifié (v[i] = 3i + 7)**, « RÉUSSI »
+; puis `nvktest --cpu-wait` (`NVK_KORIN_CPU_WAIT=1` : les attentes entre canaux par le processeur : si seul celui-ci
+passe, l'attente par le GPU est en cause) ; `nvktest --trace -d` pour le détail ; `sudo nvgpu stop`. Envoyer la sortie
+de vktest et `/home/public/nvgpu-service.log`.
+
+**VkKit avec deux GPU (proposé, pas fait)** : `/lib/vkkit.so` est anv seul, et son chargeur (`vkkit_loader.c`) n'en
+est pas un : il rend les fonctions d'anv telles quelles (les objets d'anv portent la marque du chargeur). Relier NVK
+dans le même kit ne marche pas : les deux pilotes contiennent chacun le runtime de Vulkan de Mesa (relié en entier :
+`vk_*` en double), `vk_icdGetInstanceProcAddr` en double, et des copies de `libmesa_util`, NIR, `libcompiler`
+construites avec deux configurations meson différentes (`build-vk` et `build-nvk`) ; les deux faux libdrm
+(`korin_i915.c`, `korin_nodrm.c`) aussi. La voie proposée : **un second kit `/lib/vkkit-nv.so`** (NVK, construit
+comme vkkit par `build-vkkit-pc.sh` avec `VKKIT_DRIVER=nvk`, ses symboles renommés comme GlKit et VkKit le sont déjà
+l'un de l'autre, sa zone par thread mesurée), et **un vrai chargeur dans `libvkkit.a`** : deux ICD, une instance dans
+chacun, `vkEnumeratePhysicalDevices` qui met bout à bout leurs GPU, des trampolines pour les fonctions d'instance qui
+prennent un `VkPhysicalDevice` (le pilote de ce GPU), `vkCreateDevice` vers le bon ICD puis `vkGetDeviceProcAddr`
+du pilote (les fonctions d'appareil restent directes) ; les surfaces (`VkSurfaceKHR`) enveloppées par le chargeur,
+une par ICD. llama.cpp choisira alors par `GGML_VK_VISIBLE_DEVICES`. En attendant, une application liée en statique
+(comme vktest) a NVK seul.
 
 Les étapes 0 à 3 décident de tout : si GSP démarre et qu'une copie passe, le reste est du travail connu (le même
 chemin que pour l'Intel, plus NVK).

@@ -103,7 +103,7 @@ index 1a5f7ea..f57c40a 100644
     *pInstance = nvk_instance_to_handle(instance);
     return VK_SUCCESS;
 diff --git a/src/nouveau/vulkan/nvk_physical_device.c b/src/nouveau/vulkan/nvk_physical_device.c
-index 71242e7..fef028a 100644
+index 71242e7..f993d96 100644
 --- a/src/nouveau/vulkan/nvk_physical_device.c
 +++ b/src/nouveau/vulkan/nvk_physical_device.c
 @@ -16,7 +16,11 @@
@@ -118,7 +118,21 @@ index 71242e7..fef028a 100644
  #include "git_sha1.h"
  #include "util/detect_os.h"
  #include "util/disk_cache.h"
-@@ -1710,6 +1714,22 @@ fail_nvkmd:
+@@ -1617,7 +1621,13 @@ nvk_create_drm_physical_device(struct vk_instance *_instance,
+          .heapIndex = vram_heap_idx,
+       };
+ 
++#ifdef __armpi__
++      /* Korin : sans BAR (bar_size_B 0, le service nvgpu ne projette pas la VRAM), pas de VRAM visible du
++       * processeur : ce qui doit l'etre va en memoire du PC (nvkmd_korin) */
++      if (pdev->info.cls_eng3d >= MAXWELL_A && pdev->info.bar_size_B > 0) {
++#else
+       if (pdev->info.cls_eng3d >= MAXWELL_A) {
++#endif
+          pdev->mem_types[pdev->mem_type_count++] = (VkMemoryType) {
+             .propertyFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT |
+                              VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT |
+@@ -1710,6 +1720,22 @@ fail_nvkmd:
     return result;
  }
  

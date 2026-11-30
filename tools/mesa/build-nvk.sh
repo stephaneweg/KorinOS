@@ -2,8 +2,9 @@
 # build-nvk : les bibliotheques de NVK (le pilote Vulkan de NVIDIA de Mesa, et NAK, son compilateur en Rust) pour
 # Korin PC (configure-nvk.sh), et vktest relie en statique avec NVK et son backend nvkmd_korin :
 #   ~/armpi-mesa/out-x86_64/nvk/vktest     (statique, avec symboles)
-# A blanc pour l'instant (NVK_KORIN_DRY, vktest --dry : un TU117 decrit, rien d'execute) ; le service nvgpu
-# viendra a l'etape 4. docs/etude/NVIDIA-T1200.md.
+#   ~/armpi-mesa/out-x86_64/nvk/nvgpufake  (le faux service, tools/nvidia/fake)
+# vktest : le GPU par le service nvgpu (sudo nvgpu start), ou a blanc (vktest --dry : NVK_KORIN_DRY, un TU117
+# decrit, rien d'execute), ou sous le faux service (nvgpufake /bin/vktest). docs/etude/NVIDIA-T1200.md.
 #     sh tools/mesa/build-nvk.sh
 set -eu
 . "$(dirname "$0")/env.sh"
@@ -18,8 +19,8 @@ RK=${KORIN_RUST:-$HOME/.cache/korin-rust-x86_64}
 . "$RK/env.sh"
 PATH=$A/clc/bin:$A/venv/bin:$HOME/.cargo/bin:$PATH
 # le backend, a jour dans la source (configure-nvk.sh l'y a mis)
-for f in nvkmd_korin.c nvkmd_korin.h; do
-	cmp -s "$M/nvk/nvkmd_korin/$f" "$SRC/src/nouveau/vulkan/nvkmd/korin/$f" || cp "$M/nvk/nvkmd_korin/$f" "$SRC/src/nouveau/vulkan/nvkmd/korin/"
+for f in "$M/nvk/nvkmd_korin/nvkmd_korin.c" "$M/nvk/nvkmd_korin/nvkmd_korin.h" "$ARMPI_ROOT/src/svc/nvgpu/nvgpu_proto.h"; do
+	cmp -s "$f" "$SRC/src/nouveau/vulkan/nvkmd/korin/${f##*/}" || cp "$f" "$SRC/src/nouveau/vulkan/nvkmd/korin/"
 done
 # les archives que meson relie dans libvulkan_nouveau.so, sauf le winsys DRM de nouveau (pas sur Korin)
 LIBS_REL="src/nouveau/vulkan/libnvk.a
@@ -63,3 +64,8 @@ if ! ${TC}g++ -specs=$POSIX/lib/posix.specs -Wl,--gc-sections "$V/vktest.o" -Wl,
 	exit 1
 fi
 ls -l "$V/vktest"
+# le faux service nvgpu (tools/nvidia/fake) : le protocole du service sans le GPU, pour essayer vktest et NVK
+# sous QEMU (« nvgpufake /bin/vktest »)
+${TC}gcc -specs=$POSIX/lib/posix.specs -O2 -Wall -I"$ARMPI_ROOT/src/svc/nvgpu" \
+	"$ARMPI_ROOT/tools/nvidia/fake/nvgpufake.c" -o "$V/nvgpufake" -lpthread
+ls -l "$V/nvgpufake"
