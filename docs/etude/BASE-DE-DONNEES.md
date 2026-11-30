@@ -348,8 +348,8 @@ PHP, et le **mandataire HTTP** pour .NET :
 
 | Genre | Pour | Comment |
 |---|---|---|
-| **`fastcgi`** | **natif** (C, C++ : `recordsweb`), et tout programme qui parle FastCGI | webd lance le programme et lui parle FastCGI sur un `socketpair` (stdin du fils, comme la norme le prévoit : `FCGI_LISTENSOCK_FILENO = 0`) ; un petit nombre de travailleurs gardés en vie (1 à 4, réglable), relancés s'ils meurent |
-| **`php`** (plus tard) | PHP | un `fastcgi` avec `php-cgi` et ses réglages (`SCRIPT_FILENAME` d'après `root`) : `php-cgi` parle FastCGI de lui-même |
+| **`fastcgi`** | **natif** (C, C++ : `recordsweb`), et tout programme qui parle FastCGI | webd lance le programme et lui parle FastCGI sur un `socketpair` **déjà connecté**, en fd 0. C'est une **variante de Korin** : la norme veut en fd 0 (`FCGI_LISTENSOCK_FILENO`) un socket **qui écoute**, sur lequel l'application fait `accept`, et libposix n'a ni `listen` ni `accept` sur `AF_UNIX` (seulement `socketpair`, [POSIX.md](../POSIX.md)). Une connexion par travailleur : autant de requêtes en même temps que de travailleurs (1 à 4, réglable, relancés s'ils meurent), sauf si `src/lib/fcgi` apprend le multiplexage (`FCGI_MPXS_CONNS`) |
+| **`php`** (plus tard) | PHP | `php-cgi` et ses réglages (`SCRIPT_FILENAME` d'après `root`). **Préalable** : `php-cgi` ne passe en FastCGI que si `getpeername(0)` échoue avec `ENOTCONN` (un socket qui écoute, `main/fastcgi.c`) ; sur notre `socketpair` connecté, il ferait du CGI simple. Il faudra l'un de : `listen` et `accept` sur un `AF_UNIX` sans nom dans libposix (webd passe alors un vrai socket d'écoute, la norme exacte), un port TCP local quand netd saura lier `127.0.0.1`, ou une petite retouche de `fastcgi.c` |
 | **`proxy`** (plus tard) | .NET (ASP.NET Core, Kestrel), et tout serveur HTTP local | webd relaie la requête en HTTP/1.1 vers `127.0.0.1:port` et ajoute `X-Forwarded-For`, `X-Forwarded-Proto`, et l'utilisateur connecté (§8.2) ; ASP.NET Core le lit par `UseForwardedHeaders` et un petit gestionnaire d'authentification fourni avec le paquet .NET de Korin |
 
 **Pourquoi FastCGI et pas un module `.so` chargé dans webd** (comme les volets de Réglages) :
@@ -358,8 +358,10 @@ PHP, et le **mandataire HTTP** pour .NET :
   projet ne se défend pas contre un attaquant, mais il veut résister aux bugs (décision du 29/10).
 * **Les droits** : le travailleur tourne **avec l'uid du compte qui a publié** (§8.3), pas en uid 0 : les règles
   d'accès de vfs s'appliquent à ce qu'il lit et écrit. Un module dans webd aurait les droits de root.
-* **Un seul contrat pour les trois langages** : PHP le parle déjà, et un programme C# peut le parler aussi s'il ne veut
-  pas Kestrel. Le « natif » n'est pas un cas à part.
+* **Un seul contrat pour les trois langages** : FastCGI pour le natif et PHP (avec le préalable de PHP ci-dessus), et
+  un programme C# peut le parler aussi s'il ne veut pas Kestrel. Le « natif » n'est pas un cas à part. Le jour où
+  libposix saura `listen` / `accept` sur `AF_UNIX`, webd passera aux travailleurs un socket d'écoute et tout parlera
+  la norme exacte ; `src/lib/fcgi` accepte les deux dès le départ (connecté ou en écoute, selon `getpeername(0)`).
 * **Ce qu'il faut est là** : `socketpair (AF_UNIX, SOCK_STREAM)` et `posix_spawn` sont dans libposix et vérifiés
   (`posixtest`, ipc) ; pas besoin de socket `AF_UNIX` nommé (absent) ni de port TCP local (netd lie tout le réseau).
 * Le coût : une copie des octets par socket, et un process par travailleur gardé en vie (pas un par requête, comme
@@ -553,8 +555,10 @@ L'étude de design a les questions d'interface ; celles-ci décident l'architect
    *Recommandation : oui.*
 6. **Du code derrière les formulaires** (§6.5) : des actions seulement, ou plus tard un BASIC des formulaires sur la VM
    de `src/lib/basic` ? *Recommandation : des actions d'abord ; le BASIC seulement si les actions ne suffisent pas.*
-7. **Le contrat des exécutables** (§7.2) : FastCGI pour le natif et PHP, mandataire HTTP pour .NET, plutôt qu'un module
-   `.so` dans webd ? *Recommandation : oui* (isolation, uid du publieur, un contrat pour tous).
+7. **Le contrat des exécutables** (§7.2) : un seul contrat FastCGI (natif d'abord, sur un `socketpair` connecté ; PHP
+   ensuite, avec son préalable : un socket d'écoute), mandataire HTTP pour .NET, plutôt qu'un module `.so` dans webd ?
+   *Recommandation : oui* (isolation, uid du publieur, un contrat pour tous) ; le préalable de PHP se règle quand PHP
+   viendra.
 8. **La connexion en http** (§8.4) : refusée hors `localhost` ? *Recommandation : oui* ; https auto-signé existe déjà
    dans webd.
 9. **`AUTH_WEB`** dans authd (§8.2), qui n'ouvre pas le coffre et compte les échecs par adresse ? *Recommandation :
@@ -579,4 +583,6 @@ L'étude de design a les questions d'interface ; celles-ci décident l'architect
 * **webd s'ouvre au code** : une erreur dans le contrôle des droits de `recordsweb` publie une base. Les contrôles sont
   dans un seul endroit (une fonction `can_see(objet, visiteur, méthode)`), avec ses essais (tableau des cas : anonyme,
   compte, groupe, mode, objet non exposé, sous-formulaire).
+* **PHP et FastCGI** : `php-cgi` veut un socket d'écoute en fd 0 (§7.2) ; sans `listen` / `accept` sur `AF_UNIX` dans
+  libposix (ou un port local, ou une retouche de PHP), le gestionnaire `php` ne marchera pas tel quel.
 * **Le mot de passe** passe par webd : jamais écrit au journal, effacé de la mémoire après `AUTH_WEB`.

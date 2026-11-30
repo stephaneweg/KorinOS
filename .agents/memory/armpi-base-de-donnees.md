@@ -15,10 +15,10 @@ Faits le 30/11 (à valider par l'utilisateur, rien de commencé dans le code) :
 - `docs/etude/BASE-DE-DONNEES.md` : SqlKit (C, pilote SQLite en module), **verrous de fichiers dans vfs en étape 0**
   (aujourd'hui `F_SETLK`/`flock` ne font rien dans libposix : SQLite n'est sûr que dans un process), journal DELETE
   pas WAL, fichier `.records.db` + tables `korin_*` (objets en JSON), tables STRICT, `src/lib/dbforms` (rendu UIKit et
-  HTML), webd 1.1 (POST, sessions, `/_korin/login`), gestionnaires **FastCGI** sur socketpair (natif, PHP) et
+  HTML), webd 1.1 (POST, sessions, `/_korin/login`), gestionnaires **FastCGI** sur socketpair connecté (variante Korin, natif ; PHP demandera un vrai socket d'écoute : listen/accept AF_UNIX absents) et
   **proxy** (.NET), travailleur à l'uid du publieur, nouvelle op **`AUTH_WEB`** d'authd (AUTH_VERIFY ouvre le coffre et
   compte les échecs par appelant), login refusé en http hors localhost. 12 questions.
-- `docs/DESIGN-BASE-DE-DONNEES.md` + `docs/maquettes/base/maquettes.html` (13 écrans a–m, 20 états, Givre/Onyx Noir) :
+- `docs/DESIGN-BASE-DE-DONNEES.md` + `docs/maquettes/base/maquettes.html` (13 écrans a–m, 22 états, Givre/Onyx Noir) :
   nom **Records** recommandé ; 11 questions.
 
 **Why:** suite de la ligne « À venir » de BUREAUTIQUE.md (19/11) ; même démarche que Diagram et Folio (étude puis

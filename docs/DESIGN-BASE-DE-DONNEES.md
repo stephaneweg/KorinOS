@@ -13,7 +13,7 @@ connexion) est dans [etude/BASE-DE-DONNEES.md](etude/BASE-DE-DONNEES.md). Elle s
 **Records**, la recommandation. **Rien n'est validé** : l'étude et les maquettes attendent la réponse de l'utilisateur.
 
 **Maquettes** : [maquettes/base/maquettes.html](maquettes/base/maquettes.html) (un seul fichier, sans ressource
-externe ; à ouvrir dans un navigateur). Treize écrans, de **a** à **m**, vingt états en tout ; 1920 × 1080, sauf le Pi
+externe ; à ouvrir dans un navigateur). Treize écrans, de **a** à **m**, vingt-deux états en tout ; 1920 × 1080, sauf le Pi
 (800 × 600) ; un sélecteur d'écran (flèches gauche et droite), un bouton *État* (Espace), Givre / Onyx Noir / Auto,
 *Taille réelle* ou *ajustée*, et un bouton qui montre la zone `FRAME_CAP_W`. Une base d'exemple, **Atelier Lumen**
 (une boutique de luminaires : clients, commandes, produits), sert dans tous les écrans.
@@ -21,7 +21,7 @@ externe ; à ouvrir dans un navigateur). Treize écrans, de **a** à **m**, ving
 **Niveau de preuve.** HTML aux pixels réels ; couleurs de l'interface par des variables CSS nommées comme les jetons, aux
 valeurs de `uk_theme.c` (`uk_jet_givre`, `uk_jet_noir`, `uk_jet_more`), et quelques mélanges calculés comme le ferait
 l'app (`ui_mix`) ; géométrie de Givre calme (texte 14, petit 13, ligne 30, contrôle 32, menu 28 ; 36 en densité
-tactile) ; polices DejaVu. Chaque écran a été regardé dans les deux thèmes ; contrairement à l'étude de Diagram, **pas
+tactile) ; polices DejaVu. Chaque écran a été regardé à l'œil dans les deux thèmes (pas chaque état dans les deux) ; contrairement à l'étude de Diagram, **pas
 de vérification par script** (contraste, débordements, zone `FRAME_CAP_W`) : à faire si les maquettes sont retenues.
 Les glyphes sont dessinés pour l'étude ; les vrais viendront de `tools/icons`.
 
