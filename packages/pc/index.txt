@@ -1,11 +1,11 @@
 # index des paquets de Korin OS pour PC -- tools/pkg/mkrepo.py (docs/PAQUETS.md)
 [repo]
 name = korin-packages
-date = 2026-11-30 04:07
+date = 2026-11-30 05:06
 abi = 633
 packages = 117
 board = pc
-serial = 97
+serial = 99
 
 [avdemo]
 title = Avalonia
@@ -1085,18 +1085,18 @@ content = 8da376b40e0276219bd684e5d1b8e8969a185ff3ae58f85a70f4790de29006d6
 
 [gcemu]
 title = GameCube
-version = 1.0.6
+version = 1.0.7
 category = Émulateurs
 author = Korin OS
 summary = 
-size = 437297
+size = 437422
 installed = 958648
-sha256 = 472adb7f23a79eb496bc72344188305f0424162a1d765b6ef8abca5dbc9232ef
-file = pkgs/gcemu-1.0.6.opk
+sha256 = dd563065f9f5935eb1d9ad2506a70da7e06a75349f2e5e6c59d3bee5d2f75bc1
+file = pkgs/gcemu-1.0.7.opk
 needs = abi >= 626
 required = 0
 restart = 0
-content = 192a4e1e792944760ae340b6f125f0f99cea3c6d42057c52d1eefbf6639a3e44
+content = 7730c5f5a5c07562561f9ca19be308edfeb2e0b80436da284308eed79618d7ea
 
 [gpiolab]
 title = GPIO Lab
@@ -2992,18 +2992,18 @@ content = 8b6508b271c3323e53d05fd235d3c11e4e12dd14b5f6c8e9f4b0337f0b609a1a
 
 [n3dsemu]
 title = Nintendo 3DS
-version = 1.0.5
+version = 1.0.6
 category = Émulateurs
 author = Korin OS
 summary = 
-size = 505307
-installed = 1227293
-sha256 = b10836335c9d9dddf32a41d8e0f4af4d5480207742188bba95d140330d8ca232
-file = pkgs/n3dsemu-1.0.5.opk
+size = 507247
+installed = 1231389
+sha256 = 80f21dca38fcd58e0efd9d56a5b4b67dd89f4fecdeb3d3557b65d30023a2a388
+file = pkgs/n3dsemu-1.0.6.opk
 needs = abi >= 633
 required = 0
 restart = 0
-content = b289a612a4309110f8276267a3f2830b1532829cba03f0cfbcaef815beb9cc1f
+content = 54e0be85c0be692f1123dd8636fe586e58d204eca2b2d01fc99381aee7ad03f3
 
 [nvktest]
 title = Essai de Vulkan sur la NVIDIA (NVK)

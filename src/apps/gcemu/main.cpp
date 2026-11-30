@@ -482,6 +482,9 @@ static void trace_thread (long)
 static bool gl_start ()
 {
 	if (g_noGl) return false;
+	// (sans le cache de shaders de Mesa, comme n3dsemu : sur Korin PC sa base de donnees faisait des images de plusieurs
+	// secondes ; GC_GL_CACHE=1 pour le garder)
+	if (!getenv ("GC_GL_CACHE")) setenv ("MESA_SHADER_CACHE_DISABLE", "true", 0);
 	int mode = armgl_init (g_dry ? ARMGL_F_DRY : 0);
 	if (mode == ARMGL_NONE) return false;
 	g_glMode = mode;

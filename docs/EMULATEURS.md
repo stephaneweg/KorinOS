@@ -430,6 +430,17 @@ GPU. Le survol du château : 1.0.3 (compilation dans l'image) des pics de 644, 2
   appels GL, lecture) : la mesure sur le vrai GPU (iris), que llvmpipe ne remplace pas (il rend et compile ses variantes
   dans les appels).
 
+**La cause, trouvée (30/11/2026)** : sur le ZBook, `MESA_SHADER_CACHE_DISABLE=1` fait disparaître les saccades. Le cache de
+shaders de Mesa est, sur Korin PC, en mode base de données (`korin-pc.patch`, `util/mesa_cache_db.c` : un fichier
+verrouillé par `flock` et vidé sur disque à chaque shader ajouté) ; les écritures de fichiers de Korin le rendent lent au
+point de faire des images de 1 à 3,5 s. Avec le compilateur d'iris lui-même (Tiger Lake, le drm-shim de Mesa sur l'hôte,
+`~/hostiris`), cache vide, l'intro ne dépasse jamais 72 ms par image. n3dsemu coupe donc le cache (`N3DS_GL_CACHE=1` pour
+le garder). Et iris ne partage pas ses shaders entre contextes (`caps.shareable_shaders`) : les threads à contexte partagé
+lui sont inutiles, n3dsemu prend pour lui la compilation parallèle du pilote (`GL_KHR_parallel_shader_compile`, dans le
+contexte de la machine), les threads pour llvmpipe (`N3DS_GL_MODE=sync|workers|parallel`). **À reprendre pour tout Korin
+PC** : ce cache ralentit sans doute de même les autres apps GL (Godot, Blender, Jet) ; le mode à plusieurs fichiers ou des
+écritures plus rapides.
+
 Zelda tourne aussi dans Korin PC sous QEMU (softpipe, `pctest_n3ds.py prep --mb 1400 … jeu.3ds` : la ROM sur le disque
 d'essai local seulement).
 
