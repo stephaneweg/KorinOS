@@ -1,11 +1,11 @@
 # index des paquets de Korin OS pour PC -- tools/pkg/mkrepo.py (docs/PAQUETS.md)
 [repo]
 name = korin-packages
-date = 2026-11-30 04:04
+date = 2026-11-30 04:07
 abi = 633
 packages = 117
 board = pc
-serial = 95
+serial = 96
 
 [avdemo]
 title = Avalonia
@@ -3019,3 +3019,18 @@ needs = nvidia-gsp, abi >= 633
 required = 0
 restart = 0
 content = 9e2e1a7350e0233bca60ac460df58516dc1406154d1920122b9693e8d09088c0
+
+[diagram]
+title = Diagram
+version = 1.0.0
+category = Bureautique
+author = Korin OS
+summary = Les diagrammes (organigrammes, logigrammes, schémas
+size = 317169
+installed = 632379
+sha256 = 61d8e750a31ae526e36eb4bae0e382073dee1ff8507c524b0612aead448028d8
+file = pkgs/diagram-1.0.0.opk
+needs = abi >= 633
+required = 0
+restart = 0
+content = 908d0ba0da1297dbe825b60b5192a1838d782e52ca8da2bce1206f2a3cb5fe84
