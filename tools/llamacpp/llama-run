@@ -6,15 +6,14 @@
 #
 #   (sans option)  llama-server : l'API compatible OpenAI sur http://127.0.0.1:8080/v1 (Vibe, OpenJarvis...)
 #   --chat         llama-cli : le chat au terminal, a la place du serveur
-#                  Sur la NVIDIA, llama.cpp (--fit) partage lui-meme le modele entre la VRAM et la RAM : autant de
-#                  couches que la VRAM en tient, et pour un MoE les experts qui ne tiennent pas restent en RAM ;
-#                  un modele dense plus gros que la VRAM (Devstral) garde ses dernieres couches en RAM
-#   --moe          force TOUS les experts d'un MoE en RAM (--cpu-moe) et le reste sur le GPU ; d'habitude inutile
+#   --moe          force TOUS les experts d'un MoE en RAM (--cpu-moe) et le reste sur le GPU ; d'habitude inutile :
+#                  sur la NVIDIA, llama.cpp (--fit) partage lui-meme le modele entre la VRAM et la RAM (autant de
+#                  couches que la VRAM en tient ; pour un MoE, les experts qui ne tiennent pas restent en RAM)
 #   --start        demarre la NVIDIA (sudo nvgpu start) si son service ne tourne pas
 #   --cpu          le processeur seul, sans GPU
 #   --port N       le port du serveur (8080) ; --threads N : les threads (8)
-#   --ctx N        le contexte (defaut : celui du modele, que llama.cpp reduit si la memoire manque ; Vibe envoie
-#                  plus de 16 000 mots des le premier message)
+#   --ctx N        le contexte (32768 ; Vibe envoie plus de 16 000 mots des le premier message ; 0 : celui du modele,
+#                  attention : son cache peut depasser la RAM, ~40 Go pour Devstral a 256K)
 #   le reste       passe tel quel a llama-server ou llama-cli (apres « -- », ou toute option inconnue)
 #
 # Exemples :
@@ -25,11 +24,11 @@
 set -u
 
 usage () {
-	sed -n '2,27p' "$0" | sed 's/^#//; s/^ //'	# (le sed de Korin n'a pas de \{n,m\})
+	sed -n '2,26p' "$0" | sed 's/^#//; s/^ //'	# (le sed de Korin n'a pas de \{n,m\})
 	exit "${1:-0}"
 }
 
-MODEL= CHAT=0 MOE=0 START=0 CPU=0 PORT=8080 CTX= THREADS=8
+MODEL= CHAT=0 MOE=0 START=0 CPU=0 PORT=8080 CTX=32768 THREADS=8
 EXTRA=()
 while [ $# -gt 0 ]; do
 	case "$1" in
@@ -67,8 +66,10 @@ if [ "$CPU" = 0 ]; then
 fi
 
 ARGS=(-m "$MODEL" -t "$THREADS")
-# (sans -c : le contexte du modele ; --fit de llama.cpp le reduit pour tenir dans la memoire du GPU)
-[ -n "$CTX" ] && ARGS+=(-c "$CTX")
+# le contexte : borne par defaut. Le cache du contexte des couches gardees en RAM y va, et --fit de llama.cpp ne
+# regarde que la memoire du GPU : le contexte entier d'un modele (256K pour Devstral) a depasse les 32 Go du ZBook
+# (30/11). 0 : celui du modele.
+ARGS+=(-c "$CTX")
 if [ "$GPU" = 1 ]; then
 	# la NVIDIA seule (l'Intel n'aiderait pas, et llama.cpp partagerait le modele entre les deux)
 	export KORIN_VK_GPU=nvidia
