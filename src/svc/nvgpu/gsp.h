@@ -803,6 +803,9 @@ static struct {
 	u32 cnt;
 } msgq;
 static u32 rpc_seq;
+/* le service (svc.h) une fois prêt : les RPC ordinaires ne vont plus au journal (sauf -v), seulement les
+ * erreurs et les événements */
+static int rpc_quiet;
 
 static void show_falcons(const char *when)
 {
@@ -1441,9 +1444,10 @@ static int cmdq_push(struct nvfw_gsp_rpc *rpc)
 		csum ^= *ptr++;
 	msg->checksum = (u32)(csum >> 32) ^ (u32)csum;
 	u32 wptr = *cmdq.wptr, off = 0;
-	slog("   cmdq <- %s (fn %u) : RPC %u octets (en-tête compris), séquence RPC %u, élément %u, %u page(s), "
-	     "somme %08x, écriture %u, lecture (GSP) %u\n", fn_name(rpc->function), rpc->function, rpc->length,
-	     rpc->sequence, msg->sequence, msg->elem_count, msg->checksum, wptr, *cmdq.rptr);
+	if (!rpc_quiet)
+		slog("   cmdq <- %s (fn %u) : RPC %u octets (en-tête compris), séquence RPC %u, élément %u, %u page(s), "
+		     "somme %08x, écriture %u, lecture (GSP) %u\n", fn_name(rpc->function), rpc->function, rpc->length,
+		     rpc->sequence, msg->sequence, msg->elem_count, msg->checksum, wptr, *cmdq.rptr);
 	if (wptr >= cmdq.cnt) {
 		slog("   cmdq : pointeur d'écriture %u hors de la file\n", wptr);
 		free(msg);
@@ -1657,9 +1661,10 @@ static int msg_recv(u32 fn, u32 gsp_rpc_len, struct nvfw_gsp_rpc **reply, int ti
 		struct nvfw_gsp_rpc *rpc = msgq_recv(gsp_rpc_len, deadline);
 		if (!rpc)
 			return -1;
-		slog("   msgq -> %s (%#x) : %u octets, résultat %#x, séquence %u ; lecture %u -> %u (%ld ms)\n",
-		     fn_name(rpc->function), rpc->function, rpc->length, rpc->rpc_result, rpc->sequence, r0, *msgq.rptr,
-		     sys_time_ms() - wait_t0);
+		if (!rpc_quiet)
+			slog("   msgq -> %s (%#x) : %u octets, résultat %#x, séquence %u ; lecture %u -> %u (%ld ms)\n",
+			     fn_name(rpc->function), rpc->function, rpc->length, rpc->rpc_result, rpc->sequence, r0, *msgq.rptr,
+			     sys_time_ms() - wait_t0);
 		if (rpc->rpc_result) {
 			slog("   msgq : le GSP rend une erreur\n");
 			msg_dump(rpc);
@@ -2055,6 +2060,12 @@ static void show_mmu_fault_regs(const char *when)
 	     i1 & 0x1f, st);
 }
 
+/* ce que le service (svc.h) fait d'un événement : seulement noter (pas de RPC ici, on est peut-être au milieu
+ * d'une réponse attendue) */
+static void (*ev_rc_hook)(const rpc_rc_triggered_v17_02 *m);
+static void (*ev_mmu_hook)(void);
+static void (*ev_xid_hook)(u32 xid, u32 runlist, u32 chid);
+
 static void msg_ntfy(struct nvfw_gsp_rpc *rpc)
 {
 	u8 *data = rpc->data;
@@ -2076,6 +2087,8 @@ static void msg_ntfy(struct nvfw_gsp_rpc *rpc)
 		slog("   GSP-RM : RC_TRIGGERED : moteur %#x, canal %u, type %u (%s), portée %u, partition %u\n",
 		     m->nv2080EngineType, m->chid, m->exceptType, rc_name(m->exceptType), m->scope,
 		     m->partitionAttributionId);
+		if (ev_rc_hook)
+			ev_rc_hook(m);
 		break;
 	}
 	case NV_VGPU_MSG_EVENT_MMU_FAULT_QUEUED:
@@ -2086,6 +2099,8 @@ static void msg_ntfy(struct nvfw_gsp_rpc *rpc)
 		if (repc)
 			hexdump("mmu", data, umin(repc, 64), 0);
 		show_mmu_fault_regs("à l'événement");
+		if (ev_mmu_hook)
+			ev_mmu_hook();
 		break;
 	case NV_VGPU_MSG_EVENT_POST_EVENT: {
 		/* r535_gsp_msg_post_event : une notification pour un objet d'événement d'un client */
@@ -2116,6 +2131,8 @@ static void msg_ntfy(struct nvfw_gsp_rpc *rpc)
 		s[k] = 0;
 		ev_xid++;
 		slog("   GSP-RM : ERREUR Xid:%u (liste %u, canal %u) %s\n", e->exceptType, e->runlistId, e->chid, s);
+		if (ev_xid_hook)
+			ev_xid_hook(e->exceptType, e->runlistId, e->chid);
 		break;
 	}
 	case NV_VGPU_MSG_EVENT_UCODE_LIBOS_PRINT:
@@ -2139,6 +2156,8 @@ static void msg_ntfy(struct nvfw_gsp_rpc *rpc)
 static struct {
 	u32 hclient, hdevice, hsubdevice;
 	u64 bar1_pde, bar2_pde, fb_length;
+	u32 gpcs, tpcs, max_warps, l2_kb, bus_width; /* (le service les donne à ses clients) */
+	char name[NV2080_GPU_MAX_NAME_STRING_LENGTH];
 	u32 nregions;
 	struct {
 		u64 base, limit, reserved;
@@ -2207,6 +2226,12 @@ static int get_static_info(void)
 	SI.bar1_pde = s->bar1PdeBase;
 	SI.bar2_pde = s->bar2PdeBase;
 	SI.fb_length = s->fb_length;
+	SI.gpcs = gpcs;
+	SI.tpcs = tpcs;
+	SI.max_warps = s->SM_info.maxWarpsPerSM;
+	SI.l2_kb = s->l2_cache_size >> 10;
+	SI.bus_width = s->fb_bus_width;
+	memcpy(SI.name, name, sizeof SI.name - 1);
 	SI.nregions = nr;
 	for (u32 i = 0; i < nr; i++) {
 		const NV2080_CTRL_CMD_FB_GET_FB_REGION_FB_REGION_INFO *r = &fb->fbRegion[i];

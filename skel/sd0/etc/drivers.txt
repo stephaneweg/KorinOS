@@ -65,6 +65,13 @@ pci:8086:43c8 = /sys/svc/hda
 # Frequence du GPU : freq=max par defaut (aussi freq=rp1, freq=min ou freq=<MHz>, ex. freq=900 pour chauffer moins).
 pci:8086:9a60 = /sys/svc/intelgpu serve
 
+# GPU NVIDIA du ZBook (T1200, Turing TU117, 10de:1fbc ; docs/etude/NVIDIA-T1200.md, etape 4) : le
+# service nvgpu (GSP-RM, contexte dore, canaux pour NVK). PAS ENCORE au demarrage : on le lance a la
+# main (sudo nvgpu start, puis nvgpu test ; sudo nvgpu stop pour l'arreter) tant qu'il n'est pas
+# valide sur le ZBook. Pour le lancer au demarrage : enlever le # devant la ligne (il refuse si WPR2
+# est deja en place : apres un arret qui n'a pas ete propre, eteindre le PC, pas redemarrer).
+# pci:10de:1fbc = /sys/svc/nvgpu serve
+
 # touchpad du ZBook (ELAN0750 en HID over I2C sur le controleur I2C0 du LPSS, 8086:43e8 ;
 # docs/etude/TOUCHPAD-PC.md) : i2chid, reglages dans /etc/i2chid.txt, vitesse dans /etc/pointer.ini ;
 # valide sur le ZBook le 13/11. Pour revenir au lancement a la main (i2chid run) : mettre # devant la ligne.

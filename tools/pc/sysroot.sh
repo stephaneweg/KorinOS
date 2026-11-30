@@ -48,7 +48,8 @@ copy_files build/svc/x86_64 "$OUT/sys/svc"
 # intelgpu aussi dans bin : lancé de là (sans droits), il parle au Terminal (start, status, stop) et y recopie les
 # lignes de test et probe ; un programme de /sys lancé par bash passe par init2 et n'écrit qu'au journal
 [ -f build/svc/x86_64/intelgpu ] && cp build/svc/x86_64/intelgpu "$OUT/bin/intelgpu"
-# nvgpu aussi (la sonde de la NVIDIA : « nvgpu probe » au Terminal, docs/etude/NVIDIA-T1200.md)
+# nvgpu aussi (la NVIDIA, docs/etude/NVIDIA-T1200.md : « sudo nvgpu probe », « sudo nvgpu start » au Terminal ;
+# « nvgpu test » et « nvgpu status » y tournent eux-mêmes, sans droits, en clients du service)
 [ -f build/svc/x86_64/nvgpu ] && cp build/svc/x86_64/nvgpu "$OUT/bin/nvgpu"
 # iwl (Wi-Fi AX201, lancé à la main : docs/etude/PC-PILOTES.md « Wi-Fi AX201 ») de même, et son micrologiciel
 # (firmware/pc/iwlwifi : Intel, redistribuable, LICENCE.iwlwifi_firmware à côté) dans /lib/firmware
