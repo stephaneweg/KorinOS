@@ -318,8 +318,8 @@ static void notebook_unlock (Notebook &nb)
 }
 
 // ---- a page: its note containers (Letters' documents) -------------------------------------------------------------
-enum { BK_TEXT, BK_IMAGE, BK_FILE, BK_SHEET, BK_OTHER };	// a box's kind: note container (or the title), image, attached file, a piece of Sheet,
-						// an object of a later version of Folio (a diagram…: kept as written, raw)
+enum { BK_TEXT, BK_IMAGE, BK_FILE, BK_SHEET, BK_OTHER, BK_DIAGRAM };	// a box's kind: note container (or the title), image, attached file, a piece of Sheet,
+						// an object of a later version of Folio (kept as written, raw), a diagram (diagobj.h)
 struct Box
 {
 	int kind;			// BK_*
@@ -566,6 +566,13 @@ static std::string page_xml (const Page &pg)
 	{
 		const Doc &d = b->doc;
 		if (b->kind == BK_OTHER) { o += " "; o += b->raw; o += "\n"; continue; }	// (as it was read)
+		if (b->kind == BK_DIAGRAM)
+		{
+			o += " <Embedded kind=\"diagram\""; xattr (o, "id", b->id); xattr (o, "x", box_x (b)); xattr (o, "y", box_y (b));
+			xattr (o, "w", box_w (b)); xattr (o, "h", box_h (b)); xattr (o, "src", b->src.c_str ()); xattr (o, "name", b->name.c_str ());
+			o += "/>\n";
+			continue;
+		}
 		if (b->kind == BK_SHEET)
 		{
 			o += " <Embedded kind=\"sheet\""; xattr (o, "id", b->id); xattr (o, "x", box_x (b)); xattr (o, "y", box_y (b));
@@ -835,6 +842,15 @@ static Page *page_parse (Notebook *nb, int sec, const char *pid, const char *buf
 				o->x = wclamp (x.num ("x", 40), 0, 20000); o->y = wclamp (x.num ("y", 120), 0, 200000);
 				o->w = 200; o->h = 60;
 				o->src = x.str ("src"); o->name = x.str ("name");
+				bool diagram = x.str ("kind") == "diagram" && o->src.compare (0, 6, "embed/") == 0 && o->src.find ("..") == std::string::npos;
+				if (diagram)							// (a diagram: src/lib/diagram's format, drawn at w x h)
+				{
+					o->kind = BK_DIAGRAM;
+					o->w = wclamp (x.num ("w", 480), 40, 8000); o->h = wclamp (x.num ("h", 240), 30, 8000);
+					pg->boxes.push_back (o);
+					if (!x.empty ()) x.skip ();
+					continue;
+				}
 				if (x.str ("kind") != "sheet" || o->src.compare (0, 6, "embed/") != 0 || o->src.find ("..") != std::string::npos)
 				{									// (an object of a later Folio: kept as it is, never lost)
 					o->kind = BK_OTHER; o->name = x.str ("kind");

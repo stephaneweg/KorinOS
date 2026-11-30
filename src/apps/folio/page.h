@@ -101,6 +101,14 @@ static bool g_versionTaken;			// (the page shown: its state before this visit ke
 static void (*g_onSecure) (const char *id, bool menu, int x, int y);	// secure.h's: a secured passage clicked twice, or its menu
 static bool (*g_secureShown) (const char *id);	// ... shown in clear
 // sheetobj.h's: a piece of Sheet laid out, drawn, clicked, a key on it, its menu
+// A diagram (diagobj.h): its drawing at (x, y) of the view, the mouse and the keys while it is edited in place (x, y
+// from its top left; kind: 1 press, 0 move, 2 release), its menu, whether it is being edited.
+static void (*g_diagDraw) (Box *b, int x, int y);
+static void (*g_diagMouse) (Box *b, int kind, int x, int y, int clicks, int mods);
+static bool (*g_diagKey) (Box *b, long hid, long ch, long mods);
+static void (*g_diagMenu) (Box *b, int vx, int vy);
+static bool (*g_diagEditing) (Box *b);
+static void (*g_diagStop) (Box *b);			// (the editing ends: a press elsewhere)
 static void (*g_sheetLayout) (Box *b);
 static void (*g_sheetDraw) (Box *b, int x, int y);
 static void (*g_sheetMouse) (Box *b, int x, int y, int clicks);
@@ -174,7 +182,7 @@ static void column_leave ()
 {
 	if (!g_page) return;
 	for (Box *b : g_page->boxes)
-		if (b->inCol) { b->x = b->hx; b->y = b->hy; b->w = b->hw; if (b->kind == BK_IMAGE) b->h = b->hh; b->inCol = false; doc_dirty_all (b == g_act ? g_doc : b->doc); }
+		if (b->inCol) { b->x = b->hx; b->y = b->hy; b->w = b->hw; if (b->kind == BK_IMAGE || b->kind == BK_DIAGRAM) b->h = b->hh; b->inCol = false; doc_dirty_all (b == g_act ? g_doc : b->doc); }
 }
 // A box made in the pocket layout: its own place under the others.
 static void column_adopt (Box *b)
@@ -269,7 +277,7 @@ static void box_layout (Box *b)
 	if (b->kind == BK_IMAGE) return;			// (its size is its own)
 	if (b->kind == BK_SHEET) { if (g_sheetLayout) g_sheetLayout (b); return; }
 	if (b->kind == BK_FILE) { b->w = 132; b->h = 112; return; }
-	if (b->kind == BK_OTHER) return;			// (its size: as written)
+	if (b->kind == BK_OTHER || b->kind == BK_DIAGRAM) return;	// (its size: as written)
 	box_place (b);
 	Doc *d = box_doc (b);
 	layout_use (d);
@@ -326,7 +334,7 @@ static void layout_page ()
 	{
 		b->x = COL_X; b->y = y + (b->kind == BK_SHEET ? 24 : 0);
 		if (b->kind == BK_TEXT) { if (b->w != cw) { b->w = cw; doc_dirty_all (b == g_act ? g_doc : b->doc); } }
-		else if (b->kind == BK_IMAGE) { b->w = wmin (b->hw, cw); b->h = b->hw > 0 ? (int) ((long long) b->hh * b->w / b->hw) : b->hh; }
+		else if (b->kind == BK_IMAGE || b->kind == BK_DIAGRAM) { b->w = wmin (b->hw, cw); b->h = b->hw > 0 ? (int) ((long long) b->hh * b->w / b->hw) : b->hh; }
 		box_layout (b);
 		y = b->y + b->h + COL_GAP + (b->kind == BK_TEXT ? BAR_H + PAD_B : 0);
 	}
@@ -724,6 +732,7 @@ static void draw_box (Box *b)
 	if (b->kind == BK_IMAGE) { draw_image (b); return; }
 	if (b->kind == BK_FILE) { draw_file (b); return; }
 	if (b->kind == BK_OTHER) { draw_other (b); return; }
+	if (b->kind == BK_DIAGRAM) { if (g_diagDraw) g_diagDraw (b, s_ox + b->x, s_oy + b->y); if (b == g_obj && !(g_diagEditing && g_diagEditing (b))) obj_handles (s_ox + b->x, s_oy + b->y, b->w, b->h); else if (b == g_hover && b != g_obj) ui_frame (s_ox + b->x - 1, s_oy + b->y - 1, b->w + 2, b->h + 2, jet (J_LIGNE_FORTE)); return; }
 	if (b->kind == BK_SHEET) { if (g_sheetDraw) g_sheetDraw (b, s_ox + b->x, s_oy + b->y); return; }
 	Doc *d = box_doc (b);
 	layout_use (d);
@@ -875,7 +884,8 @@ static Box *box_at (int px, int py, int *part, int *para)
 		}
 		if (b->kind != BK_TEXT)
 		{
-			if (b == g_obj && b->kind == BK_IMAGE && px >= b->x + b->w - 8 && px < b->x + b->w + 8 && py >= b->y + b->h - 8 && py < b->y + b->h + 8)
+			if (b->kind == BK_DIAGRAM && b == g_obj && g_diagEditing && g_diagEditing (b) && px >= b->x && px < b->x + b->w && py >= b->y && py < b->y + b->h) { *part = HIT_CELL; return b; }
+			if (b == g_obj && (b->kind == BK_IMAGE || b->kind == BK_DIAGRAM) && px >= b->x + b->w - 8 && px < b->x + b->w + 8 && py >= b->y + b->h - 8 && py < b->y + b->h + 8)
 			{ *part = HIT_OBJSIZE; return b; }
 			if (px >= b->x && px < b->x + b->w && py >= b->y && py < b->y + b->h) { *part = HIT_OBJ; return b; }
 			continue;
@@ -933,7 +943,7 @@ static const char *secure_at (Box *b, Pos p, int px)
 }
 
 // ---- the mouse -----------------------------------------------------------------------------------------------------------
-enum { MM_NONE, MM_SELECT, MM_MOVE, MM_RESIZE, MM_LINK, MM_OBJMOVE, MM_OBJSIZE };
+enum { MM_NONE, MM_SELECT, MM_MOVE, MM_RESIZE, MM_LINK, MM_OBJMOVE, MM_OBJSIZE, MM_DIAG };
 static int m_mode, m_x0, m_y0, m_bx, m_by, m_bw, m_bh;
 static std::string m_url;
 
@@ -995,6 +1005,7 @@ static long page_mouse (long, long kind, long mx, long my, long info)
 	if (kind == 0 && !(buttons & 1))
 	{
 		Box *b = box_at (px, py, &part, &para);
+		if (b && part == HIT_CELL && b->kind == BK_DIAGRAM && g_diagMouse) { g_diagMouse (b, 0, px - b->x, py - b->y, 0, mods); ui_cursor (UC_ARROW); ui_view_dirty (g_pview); return 0; }
 		if (b != g_hover) { g_hover = b; ui_view_dirty (g_pview); }
 		bool link = false;
 		if (b && part == HIT_TEXT) { bool ae; link = !url_at (b, box_hit (b, px, py, &ae)).empty (); }
@@ -1012,6 +1023,14 @@ static long page_mouse (long, long kind, long mx, long my, long info)
 	{
 		Box *b = box_at (px, py, &part, &para);
 		m_x0 = px; m_y0 = py; m_mode = MM_NONE;
+		if (g_obj && g_obj->kind == BK_DIAGRAM && g_diagEditing && g_diagEditing (g_obj) && !(b == g_obj && part == HIT_CELL) && g_diagStop) g_diagStop (g_obj);
+		if (b && part == HIT_CELL && b->kind == BK_DIAGRAM)
+		{
+			if (g_diagMouse) g_diagMouse (b, 1, px - b->x, py - b->y, clicks, mods);
+			m_mode = MM_DIAG;
+			ui_view_dirty (g_pview);
+			return 0;
+		}
 		if (b && part == HIT_CELL)
 		{
 			act_leave ();
@@ -1029,6 +1048,7 @@ static long page_mouse (long, long kind, long mx, long my, long info)
 			g_obj = b;
 			m_bx = b->x; m_by = b->y; m_bw = b->w; m_bh = b->h;
 			m_mode = g_column || b->kind == BK_OTHER ? MM_NONE : part == HIT_OBJ ? MM_OBJMOVE : MM_OBJSIZE;	// (an unknown object: where it is)
+			if (clicks == 2 && part == HIT_OBJ && b->kind == BK_DIAGRAM) { m_mode = MM_NONE; if (g_diagMouse) g_diagMouse (b, 1, px - b->x, py - b->y, 2, mods); ui_view_dirty (g_pview); return 0; }	// (edited in place)
 			if (clicks == 2 && part == HIT_OBJ && b->kind != BK_SHEET && b->kind != BK_OTHER) { m_mode = MM_NONE; ui_assoc_open ((long) media_path (b).c_str ()); }	// (opened by its app)
 			ui_view_dirty (g_pview);
 			return 0;
@@ -1074,6 +1094,8 @@ static long page_mouse (long, long kind, long mx, long my, long info)
 		wake ();
 		return 0;
 	}
+	if (kind == 0 && (buttons & 1) && m_mode == MM_DIAG && g_obj && g_diagMouse) { g_diagMouse (g_obj, 0, px - g_obj->x, py - g_obj->y, 1, mods); ui_view_dirty (g_pview); return 0; }
+	if (kind == 2 && m_mode == MM_DIAG && g_obj && g_diagMouse) { m_mode = MM_NONE; g_diagMouse (g_obj, 2, px - g_obj->x, py - g_obj->y, 0, mods); ui_view_dirty (g_pview); return 0; }
 	if (kind == 0 && (buttons & 1))
 	{
 		if (m_mode == MM_LINK && (abs (px - m_x0) > 4 || abs (py - m_y0) > 4)) m_mode = MM_SELECT;
@@ -1116,6 +1138,7 @@ static void page_context (int vx, int vy)
 	int px = vx - s_ox, py = vy + g_sy, part = HIT_NONE, para = -1;
 	Box *b = box_at (px, py, &part, &para);
 	if (b && b->kind == BK_SHEET && g_sheetMenu) { act_leave (); g_obj = b; g_sheetMenu (b, vx, vy); ui_view_dirty (g_pview); return; }
+	if (b && b->kind == BK_DIAGRAM && g_diagMenu) { act_leave (); g_obj = b; g_diagMenu (b, vx, vy); ui_view_dirty (g_pview); return; }
 	if (!b || b->kind != BK_TEXT || part != HIT_TEXT) return;
 	bool ae = false;
 	Pos p = box_hit (b, px, py, &ae);
@@ -1292,6 +1315,7 @@ static long page_key (long, long hid, long ch, long mods)
 	if (!g_page || g_page->readOnly) return -1;
 	bool shift = (mods & UI_MOD_SHIFT) != 0, ctrl = (mods & UI_MOD_CTRL) != 0, alt = (mods & UI_MOD_ALT) != 0;
 	if (g_obj && g_obj->kind == BK_SHEET && g_sheetKey && g_sheetKey (g_obj, hid, ch, mods)) { ui_view_dirty (g_pview); return 0; }
+	if (g_obj && g_obj->kind == BK_DIAGRAM && g_diagKey && g_diagKey (g_obj, hid, ch, mods)) { ui_view_dirty (g_pview); return 0; }
 	if (g_obj)					// an image, a file chosen: deleted, moved by the arrows, opened
 	{
 		int step = shift ? 10 : 1;
@@ -1299,7 +1323,7 @@ static long page_key (long, long hid, long ch, long mods)
 		{
 		case KEY_DELETE: case KEY_BACKSPACE: obj_delete (); return 0;
 		case KEY_ESC: g_obj = 0; break;
-		case KEY_ENTER: if (g_obj->kind != BK_SHEET && g_obj->kind != BK_OTHER) ui_assoc_open ((long) media_path (g_obj).c_str ()); break;
+		case KEY_ENTER: if (g_obj->kind == BK_DIAGRAM) { if (g_diagMouse) g_diagMouse (g_obj, 1, 0, 0, 2, 0); break; } if (g_obj->kind != BK_SHEET && g_obj->kind != BK_OTHER) ui_assoc_open ((long) media_path (g_obj).c_str ()); break;
 		case KEY_LEFT: case KEY_RIGHT: case KEY_UP: case KEY_DOWN: if (g_column || g_obj->kind == BK_OTHER) break;	// (pocket: moved on the PC)
 			if (hid == KEY_LEFT) { g_obj->x = wmax (8, g_obj->x - step); page_touch (); break; }
 			if (hid == KEY_RIGHT) { g_obj->x += step; page_touch (); break; }

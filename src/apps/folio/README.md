@@ -15,6 +15,7 @@ texte riche est le moteur de Letters, repris tel quel.
 | `secure.h` | les passages protégés : Argon2id et AES-256-GCM (OpenSSL), dialogues, affichage d'une minute, menu d'un passage |
 | `sheetobj.h` | les morceaux de Sheet : un classeur dans le carnet, calculé par le moteur de Sheet, dessiné, modifié sur place |
 | `export.h` | l'export PDF et l'impression : une page dessinée dans l'écrivain PDF de Letters (`pdfwrite.h`) ou dans `PrintWriter` |
+| `diagobj.h` | l'objet Diagramme : un diagramme de l'app Diagram (`src/lib/diagram`) rangé dans `embed/<id>.diagram.svg`, dessiné dans la page, modifié sur place, ouvert dans Diagram |
 | `templates.h` | les modèles de page : ceux de Folio (en catégories), ceux de l'utilisateur, le modèle par défaut d'une section |
 | `main.cpp` | la fenêtre (disposition B) : ruban, volet des carnets, liste des pages, barre d'état, menus, recherche, enregistrement |
 
@@ -111,6 +112,15 @@ traduire. `HOME:/documents/folio/.open` garde les carnets ouverts d'une fois sur
   (`BK_OTHER`, son XML dans `Box::raw`, lu par `Xml::raw` d'après `dk_xml_pos`) et réécrit à l'identique ; s'il a une
   place (`x`, `y`, `w`, `h`), il est montré comme « objet d'une version plus récente », se choisit et se supprime, ne se
   déplace pas. Avant, folio 1.0.0 et 1.0.1 le perdaient au premier enregistrement de la page.
+
+* **L'objet Diagramme** (30/11, DESIGN-DIAGRAMMES.md §14.9) : Insertion › Diagramme (ou le bouton ◇) pose un diagramme
+  vide, aussitôt modifié sur place ; `<Embedded kind="diagram" w h src="embed/<id>.diagram.svg">`. Au repos, il se
+  dessine dans sa boîte (son contenu, à l'échelle), se déplace et se redimensionne comme une image ; double-clic ou
+  Entrée : l'éditeur du moteur (`dg::Editor`) reçoit la souris et les touches, dans son cadre (« Diagramme · en
+  modification ») ; son menu (clic droit) ajoute des formes, relie, range en organigramme ou en logigramme, ouvre dans
+  Diagram (`diagram --embed <fichier>` : Folio relit le fichier quand sa date change), copie (`x-diagram`) ; Échap ou un
+  clic ailleurs rend la main à la page, et la boîte suit son contenu. Coller un `x-diagram` (des formes copiées dans
+  Diagram) en fait un objet. Export PDF : vectoriel, le texte gardé. Pas encore : son texte dans la recherche.
 
 ## Les morceaux de Sheet (tableaux calculés)
 

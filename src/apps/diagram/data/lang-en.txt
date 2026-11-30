@@ -46,3 +46,4 @@ Annuler (Ctrl+Z) = Undo (Ctrl+Z)
 Rétablir (Ctrl+Y) = Redo (Ctrl+Y)
 OK = OK
 Annuler = Cancel
+Diagramme de Folio = Folio's diagram

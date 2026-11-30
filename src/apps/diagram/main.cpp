@@ -51,7 +51,8 @@ static std::string base_name (const std::string &p)
 	else if (b.size () > 4 && b.compare (b.size () - 4, 4, ".svg") == 0) b.resize (b.size () - 4);
 	return b;
 }
-static std::string doc_name () { return g_path.empty () ? std::string (TR ("Sans titre")) : base_name (g_path); }
+static bool g_embed;					// (--embed: a Folio page's diagram; its file is not the last one opened)
+static std::string doc_name () { return g_embed ? std::string (TR ("Diagramme de Folio")) : g_path.empty () ? std::string (TR ("Sans titre")) : base_name (g_path); }
 
 // ---- widgets -----------------------------------------------------------------------------------------------------------
 static long g_view, g_lib, g_pagesBar, g_tools[4], g_tabs, g_title, g_saved, g_bLib, g_bUndo, g_bRedo;
@@ -110,7 +111,7 @@ static void save ()
 		}
 	}
 	if (!g_ed.editId.empty ()) dg::text_apply (g_ed);			// (the text being typed: written as it is)
-	if (write_all (g_path, dg::svg_write (g_doc))) { g_dirty = false; g_savedAt = (unsigned) time (0); write_all (docs_dir () + "/.last", g_path); }
+	if (write_all (g_path, dg::svg_write (g_doc))) { g_dirty = false; g_savedAt = (unsigned) time (0); if (!g_embed) write_all (docs_dir () + "/.last", g_path); }
 	refresh_title ();
 }
 static bool load (const std::string &path)
@@ -126,7 +127,7 @@ static bool load (const std::string &path)
 	dg::ed_init (g_ed, &g_doc);
 	g_path = path; g_dirty = false; g_undoN = 0;
 	make_dirs (docs_dir ());
-	write_all (docs_dir () + "/.last", g_path);				// (reopened at the next start)
+	if (!g_embed) write_all (docs_dir () + "/.last", g_path);		// (reopened at the next start)
 	return true;
 }
 static void new_doc ()
@@ -805,7 +806,7 @@ static void command (long id)
 		refresh_title ();
 		break;
 	}
-	case M_RENAME: rename_doc (); break;
+	case M_RENAME: if (!g_embed) rename_doc (); break;
 	case M_EXPPDF: cmd_export (0); break;
 	case M_EXPSVG: cmd_export (1); break;
 	case M_PRINT: cmd_print (); break;
@@ -960,7 +961,9 @@ int main (int argc, char **argv)
 	ui_min_size (640, 420);
 	ui_on_resize ((long) on_resize, 0);
 	new_doc ();
-	if (argc > 1 && argv[1][0]) { if (!load (argv[1])) ui_message ((long) "Diagram", (long) TR ("Ce fichier n'est pas un diagramme."), UM_OK); }
+	bool embed = argc > 2 && !strcmp (argv[1], "--embed");		// (a diagram of a Folio page: its file only; not the last one)
+	if (embed) { g_embed = true; if (!load (argv[2])) ui_message ((long) "Diagram", (long) TR ("Ce fichier n'est pas un diagramme."), UM_OK); }
+	else if (argc > 1 && argv[1][0]) { if (!load (argv[1])) ui_message ((long) "Diagram", (long) TR ("Ce fichier n'est pas un diagramme."), UM_OK); }
 	else															// (the last one, as it was left)
 	{
 		int n = 0;

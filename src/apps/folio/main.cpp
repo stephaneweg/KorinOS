@@ -14,6 +14,7 @@
 #include <vector>
 #include "secure.h"
 #include "sheetobj.h"
+#include "diagobj.h"
 #include "export.h"
 #include "templates.h"
 
@@ -38,7 +39,7 @@ static int g_tab;
 static long b_undo, b_redo, b_paste, b_cut, b_copy, g_style, b_bold, b_italic, b_under, b_strike, g_color, g_hilite, b_clearf,
             b_bullets, b_numbers, b_outdent, b_indent, b_todo, b_important, b_question, g_tagMenu, b_secure, b_tagsum;
 // Insertion's
-static long b_newPage, b_subPage, b_tpl, b_textTable, b_date, b_time, b_dateTime, b_link, b_image, b_file, b_table;
+static long b_newPage, b_subPage, b_tpl, b_textTable, b_diagram, b_date, b_time, b_dateTime, b_link, b_image, b_file, b_table;
 // Affichage's
 static long b_navToggle;
 
@@ -819,6 +820,18 @@ static void paste (bool plain)
 	if (!g_page) return;
 	if (!plain)
 	{
+		{
+			static const char XD[] = "x-diagram\0";			// (shapes copied in Diagram, a diagram copied in Folio: a diagram)
+			long rk = 0, dn = uikit_call3 ((long (*) ()) ui_clip_take, (long) XD, 0, 0, 0, &rk, 0);
+			if (dn > 0)
+			{
+				std::string d ((size_t) dn, '\0');
+				long got = uikit_call3 ((long (*) ()) ui_clip_take, (long) XD, (long) &d[0], dn, 0, &rk, 0);
+				if (got > 0) { d.resize ((size_t) got); int x, y; insert_point (&x, &y); act_leave (); diag_add (&d, x, y); }
+				wake ();
+				return;
+			}
+		}
 		static const char XS[] = "x-sheet\0";				// (a block copied in Sheet: a table that computes)
 		long rank = 0, xn = uikit_call3 ((long (*) ()) ui_clip_take, (long) XS, 0, 0, 0, &rank, 0);
 		if (xn > 0)
@@ -874,6 +887,7 @@ static void copy_object (bool cut)
 	if (!g_obj || (g_obj->kind == BK_OTHER && !cut)) return;
 	if (g_obj->kind == BK_OTHER) { obj_delete (); return; }			// (cut: deleted, nothing to copy)
 	if (g_obj->kind == BK_SHEET) { sheet_copy (g_obj); if (cut) obj_delete (); return; }
+	if (g_obj->kind == BK_DIAGRAM) { diag_copy (g_obj); if (cut) { diag_stop (g_obj); obj_delete (); } return; }
 	std::string path = media_path (g_obj);
 	if (g_obj->kind == BK_IMAGE && (image_load (g_obj), g_obj->px))
 	{
@@ -1444,7 +1458,7 @@ enum {
 	M_TAG0 = 70, M_TAG1, /* … M_TAG9 = 79 */
 	M_PAGEDOWNLVL = 90, M_PAGEUPLVL, M_PAGEUP, M_PAGEDOWN, M_DATE, M_TIME, M_DATETIME, M_LINK, M_IMAGE, M_FILE, M_TABLE = 60,
 	M_NAV = 100, M_ABOUT, M_TAGSUM = 69, M_PAGECOLOR = 110, M_TEMPLATES = 117, M_SAVETPL = 119, M_RULES = 120,
-	M_TEXTTABLE = 130, M_TBLOP = 131 /* … M_TBLOP + TO_SELECT */
+	M_TEXTTABLE = 130, M_TBLOP = 131 /* … M_TBLOP + TO_SELECT */, M_DIAGRAM = 150
 };
 static const char MENUS[] =
 	"M*\n" "I101\t\xC3\x80 propos de Folio\n"
@@ -1454,7 +1468,7 @@ static const char MENUS[] =
 	"-\n" "I12\tExporter en PDF\xE2\x80\xA6\tCtrl+Maj+E\n" "I13\tImprimer\xE2\x80\xA6\tCtrl+P\n"
 	"MÉdition\n" "I20\tAnnuler\tCtrl+Z\n" "I21\tRétablir\tCtrl+Y\n" "-\n" "I22\tCouper\tCtrl+X\n" "I23\tCopier\tCtrl+C\n" "I24\tColler\tCtrl+V\n"
 	"I25\tColler sans mise en forme\tCtrl+Maj+V\n" "-\n" "I26\tTout choisir\tCtrl+A\n" "I27\tRechercher partout\tCtrl+E\n" "-\n" "I28\tS\xC3\xA9" "curiser la s\xC3\xA9lection\xE2\x80\xA6\tCtrl+Maj+L\n"
-	"MInsertion\n" "I117\tMod\xC3\xA8les de page\xE2\x80\xA6\n" "-\n" "I130\tTableau\xE2\x80\xA6\tCtrl+Alt+T\n" "STableau\n" "I131\tIns\xC3\xA9rer une ligne au-dessus\n" "I132\tIns\xC3\xA9rer une ligne au-dessous\n" "I133\tIns\xC3\xA9rer une colonne \xC3\xA0 gauche\n" "I134\tIns\xC3\xA9rer une colonne \xC3\xA0 droite\n" "-\n" "I135\tSupprimer les lignes\n" "I136\tSupprimer les colonnes\n" "I137\tSupprimer le tableau\n" "-\n" "I138\tFusionner les cellules\n" "I139\tScinder la cellule\n" "I140\tLargeurs de colonnes \xC3\xA9gales\n" "-\n" "I141\tToutes les bordures\n" "I143\tLignes seulement\n" "I142\tSans bordure\n" "-\n" "I144\tOmbrer les cellules\n" "I145\tRetirer l'ombrage\n" "-\n" "I146\tChoisir le tableau\n" "E\n" "I60\tTableau calcul\xC3\xA9\n" "I98\tImage\xE2\x80\xA6\n" "I99\tFichier joint\xE2\x80\xA6\n" "-\n" "I94\tDate\tAlt+Maj+D\n" "I95\tHeure\tAlt+Maj+T\n" "I96\tDate et heure\tAlt+Maj+F\n" "-\n" "I97\tLien\xE2\x80\xA6\tCtrl+K\n"
+	"MInsertion\n" "I117\tMod\xC3\xA8les de page\xE2\x80\xA6\n" "-\n" "I130\tTableau\xE2\x80\xA6\tCtrl+Alt+T\n" "STableau\n" "I131\tIns\xC3\xA9rer une ligne au-dessus\n" "I132\tIns\xC3\xA9rer une ligne au-dessous\n" "I133\tIns\xC3\xA9rer une colonne \xC3\xA0 gauche\n" "I134\tIns\xC3\xA9rer une colonne \xC3\xA0 droite\n" "-\n" "I135\tSupprimer les lignes\n" "I136\tSupprimer les colonnes\n" "I137\tSupprimer le tableau\n" "-\n" "I138\tFusionner les cellules\n" "I139\tScinder la cellule\n" "I140\tLargeurs de colonnes \xC3\xA9gales\n" "-\n" "I141\tToutes les bordures\n" "I143\tLignes seulement\n" "I142\tSans bordure\n" "-\n" "I144\tOmbrer les cellules\n" "I145\tRetirer l'ombrage\n" "-\n" "I146\tChoisir le tableau\n" "E\n" "I60\tTableau calcul\xC3\xA9\n" "I150\tDiagramme\n" "I98\tImage\xE2\x80\xA6\n" "I99\tFichier joint\xE2\x80\xA6\n" "-\n" "I94\tDate\tAlt+Maj+D\n" "I95\tHeure\tAlt+Maj+T\n" "I96\tDate et heure\tAlt+Maj+F\n" "-\n" "I97\tLien\xE2\x80\xA6\tCtrl+K\n"
 	"MFormat\n" "I40\tGras\tCtrl+B\n" "I41\tItalique\tCtrl+I\n" "I42\tSoulign\xC3\xA9\tCtrl+U\n" "I43\tBarr\xC3\xA9\n" "-\n"
 	"I44\tNormal\tCtrl+Maj+N\n" "I45\tTitre 1\tCtrl+Alt+1\n" "I46\tTitre 2\tCtrl+Alt+2\n" "I47\tTitre 3\tCtrl+Alt+3\n" "I48\tCitation\n" "I49\tCode\n" "-\n"
 	"I50\tListe \xC3\xA0 puces\tCtrl+.\n" "I51\tListe num\xC3\xA9rot\xC3\xA9" "e\tCtrl+/\n" "I52\tAugmenter le retrait\n" "I53\tDiminuer le retrait\n" "-\n"
@@ -1481,6 +1495,7 @@ static void command (long id)
 	if (id == 118) { versions_menu (); return; }
 	if (id == M_TEMPLATES) { cmd_templates (); return; }
 	if (id == M_TEXTTABLE) { table_dialog (); return; }
+	if (id == M_DIAGRAM) { if (g_page && !g_page->readOnly && g_mode == VM_PAGE) { int x, y; insert_point (&x, &y); act_leave (); if (Box *b = diag_add (0, x, y)) diag_start (b); } return; }
 	if (id >= M_TBLOP && id <= (long) M_TBLOP + (long) TO_SELECT) { cmd_table ((int) (id - M_TBLOP)); return; }
 	if (id == M_SAVETPL) { save_as_template (); return; }
 	if (id == M_EXPORT) { cmd_export (); return; }
@@ -1631,6 +1646,7 @@ static void build_tools ()
 	b_tpl = tool (1, "\xE2\x96\xA5", "Mod\xC3\xA8les", "Mod\xC3\xA8les de page\xE2\x80\xA6", 0);
 	b_textTable = tool (1, "\xE2\x96\xA4", "Tableau", "Tableau dans le texte (Ctrl+Alt+T)", UTB_SEP);
 	b_table = tool (1, "\xE2\x96\xA6", "Tableau calcul\xC3\xA9", "Tableau calcul\xC3\xA9 (les formules de Sheet)", 0);
+	b_diagram = tool (1, "\xE2\x97\x87", "Diagramme", "Un diagramme dans la page (formes, liens ; double-clic pour le modifier)", 0);
 	b_image = tool (1, "\xE2\x96\xA8", "Image", "Image\xE2\x80\xA6", UTB_SEP);
 	b_file = tool (1, "\xE2\x8E\x98", "Fichier joint", "Fichier joint\xE2\x80\xA6", 0);
 	b_link = tool (1, "\xF0\x9F\x94\x97", "Lien", "Lien (Ctrl+K)", UTB_SEP);
@@ -1853,6 +1869,7 @@ static void on_widget (long w, long code)
 		else if (w == b_table) command (M_TABLE);
 		else if (w == b_tpl) command (M_TEMPLATES);
 		else if (w == b_textTable) command (M_TEXTTABLE);
+		else if (w == b_diagram) command (M_DIAGRAM);
 		else if (w == b_image) command (M_IMAGE); else if (w == b_file) command (M_FILE);
 		else if (w == b_link) command (M_LINK); else if (w == b_date) command (M_DATE); else if (w == b_time) command (M_TIME); else if (w == b_dateTime) command (M_DATETIME);
 		else if (w == b_navToggle) toggle_nav ();
@@ -1889,7 +1906,10 @@ int main (int argc, char **argv)
 	L.zoom = 100;
 	g_onChange = on_edit;
 	g_appField = app_field;			// (secured passages: secure.h)
-	g_extFree = sheet_obj_free;		// (pieces of Sheet: sheetobj.h)
+	g_extFree = [] (Box *b) { if (b->kind == BK_DIAGRAM) diag_obj_free (b); else sheet_obj_free (b); };	// (pieces of Sheet: sheetobj.h; diagrams: diagobj.h)
+	dga::s_jet = s_jet;				// (the diagrams' canvas: the same theme)
+	g_diagDraw = diag_draw; g_diagMouse = diag_mouse; g_diagKey = diag_key; g_diagMenu = diag_menu; g_diagStop = diag_stop;
+	g_diagEditing = [] (Box *b) { return b->ext && ((DiagObj *) b->ext)->editing; };
 	g_sheetLayout = sheet_layout; g_sheetDraw = sheet_draw; g_sheetMouse = sheet_mouse; g_sheetKey = sheet_key; g_sheetMenu = sheet_menu;
 	g_sheetOnLabel = [] (Box *b, int x) { int bx = open_btn_x (b); return x >= bx && x < bx + open_btn_w (); };
 	ss::g_now = sheet_clock;
@@ -1960,6 +1980,7 @@ int main (int argc, char **argv)
 		bool shownBefore = !g_revealed.empty ();
 		secure_tick ();
 		sheet_tick ();
+		diag_tick ();
 		if (shownBefore != !g_revealed.empty ()) status_dirty ();			// (shown, or just masked again)
 		else if (shownBefore) { static unsigned last; if (ticks () - last >= 100) { last = ticks (); status_dirty (); } }
 		ui_view_flush ();
