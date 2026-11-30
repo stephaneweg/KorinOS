@@ -6,8 +6,10 @@
 #
 #   (sans option)  llama-server : l'API compatible OpenAI sur http://127.0.0.1:8080/v1 (Vibe, OpenJarvis...)
 #   --chat         llama-cli : le chat au terminal, a la place du serveur
-#   --moe          un modele MoE plus gros que la VRAM (gpt-oss-20b, Gemma 4 26B-A4B...) : les experts en RAM
-#                  (--cpu-moe), le reste sur le GPU
+#                  Sur la NVIDIA, llama.cpp (--fit) partage lui-meme le modele entre la VRAM et la RAM : autant de
+#                  couches que la VRAM en tient, et pour un MoE les experts qui ne tiennent pas restent en RAM ;
+#                  un modele dense plus gros que la VRAM (Devstral) garde ses dernieres couches en RAM
+#   --moe          force TOUS les experts d'un MoE en RAM (--cpu-moe) et le reste sur le GPU ; d'habitude inutile
 #   --start        demarre la NVIDIA (sudo nvgpu start) si son service ne tourne pas
 #   --cpu          le processeur seul, sans GPU
 #   --port N       le port du serveur (8080) ; --threads N : les threads (8)
@@ -16,13 +18,14 @@
 #   le reste       passe tel quel a llama-server ou llama-cli (apres « -- », ou toute option inconnue)
 #
 # Exemples :
-#   llama-run ~/modeles/gpt-oss-20b-mxfp4.gguf --moe --start
+#   llama-run ~/modeles/gpt-oss-20b-mxfp4.gguf --start
+#   llama-run ~/modeles/devstral-small-2-Q4_K_M.gguf
 #   llama-run ~/modeles/gemma-4-E4B-it-Q4_K_M.gguf --chat
 #   llama-run ~/modeles/modele.gguf -- --temp 0.2
 set -u
 
 usage () {
-	sed -n '2,24p' "$0" | sed 's/^#//; s/^ //'	# (le sed de Korin n'a pas de \{n,m\})
+	sed -n '2,27p' "$0" | sed 's/^#//; s/^ //'	# (le sed de Korin n'a pas de \{n,m\})
 	exit "${1:-0}"
 }
 
@@ -69,12 +72,18 @@ ARGS=(-m "$MODEL" -t "$THREADS")
 if [ "$GPU" = 1 ]; then
 	# la NVIDIA seule (l'Intel n'aiderait pas, et llama.cpp partagerait le modele entre les deux)
 	export KORIN_VK_GPU=nvidia
-	ARGS+=(-ngl 99)
-	# MoE : les experts en RAM ; --no-host : les poids en RAM dans la memoire ordinaire (la memoire « epinglee »
-	# de Vulkan, vue du GPU, est limitee sous Korin)
-	[ "$MOE" = 1 ] && ARGS+=(--cpu-moe --no-host)
-	if [ "$MOE" = 1 ]; then echo "llama-run : $MODEL sur la NVIDIA, les experts en RAM"
-	else echo "llama-run : $MODEL sur la NVIDIA"; fi
+	# --no-host : les poids gardes en RAM dans la memoire ordinaire (la memoire « epinglee » de Vulkan, vue du
+	# GPU, est faite de tampons partages, limites dans le noyau)
+	ARGS+=(--no-host)
+	if [ "$MOE" = 1 ]; then
+		ARGS+=(-ngl 99 --cpu-moe)
+		echo "llama-run : $MODEL sur la NVIDIA, tous les experts en RAM"
+	else
+		# pas de -ngl : --fit (llama.cpp) mesure la VRAM et y met ce qui tient, le reste en RAM ; sa marge par
+		# defaut (1 Go) est trop grande pour 4 Go : 256 Mo
+		ARGS+=(-fitt 256)
+		echo "llama-run : $MODEL sur la NVIDIA (llama.cpp partage entre la VRAM et la RAM)"
+	fi
 else
 	ARGS+=(--device none)
 	echo "llama-run : $MODEL sur le processeur ($THREADS threads)"

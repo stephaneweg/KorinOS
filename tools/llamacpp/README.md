@@ -61,7 +61,10 @@ llama-run ~/modeles/modele.gguf -- --n-cpu-moe 20 --temp 0.2   # après « -- »
 ```
 
 Sur la NVIDIA : `KORIN_VK_GPU=nvidia` (l'Intel n'est pas chargée : llama.cpp partagerait sinon le modèle entre les
-deux GPU), `-ngl 99` ; `--moe` ajoute `--cpu-moe --no-host` (les experts en RAM ordinaire : la mémoire « épinglée »
+deux GPU), `--no-host`, et **pas de `-ngl`** : `--fit` de llama.cpp (marge `-fitt 256`) met dans la VRAM ce qui tient
+et le reste en RAM, couches entières pour un modèle dense (Devstral), experts couche par couche pour un MoE (depuis
+llamacpp 1.0.3 ; avant, `-ngl 99` faisait échouer Devstral : ErrorOutOfDeviceMemory) ; `--moe` force tous les
+experts en RAM (`-ngl 99 --cpu-moe`) (les experts en RAM ordinaire : la mémoire « épinglée »
 de Vulkan est faite de tampons partagés, limités dans le noyau, `BUF_MAX`). Options : `--port` (8080), `--ctx`
 (défaut : le contexte du modèle, réduit par llama.cpp si la mémoire manque ; Vibe envoie plus de 16 000 mots dès le premier message), `--threads` (8), `--start`, `--chat`, `--cpu`.
 
