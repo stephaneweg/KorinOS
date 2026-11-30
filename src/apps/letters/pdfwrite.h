@@ -260,14 +260,23 @@ public:
 	}
 	// a path: n points, each with its verb (0 move to, 1 line to, 2 a Bezier curve's three points, 3 close);
 	// filled (strokeW 0: the non-zero rule) or stroked with a line strokeW wide (square ends, mitred corners)
-	void path (const float *xy, const unsigned char *verb, int n, unsigned rgb, float strokeW)
+	void path (const float *xy, const unsigned char *verb, int n, unsigned rgb, float strokeW) { path_ex (xy, verb, n, rgb, strokeW, 0, 0, false); }
+	// ... and its dashes (ndash lengths, points: on, off...; 0: a full line), its round ends and corners (a diagram's
+	// links). Virtual: a PrintWriter (pdfprint.h) sends the path to the printer.
+	virtual void path_ex (const float *xy, const unsigned char *verb, int n, unsigned rgb, float strokeW, const float *dash, int ndash, bool round)
 	{
 		if (n < 2) return;
 		text_end ();
 		if (strokeW > 0)
 		{
 			if (m_curStroke != rgb) { put_rgb (m_c, rgb, "RG"); m_curStroke = rgb; }
-			put_num (m_c, strokeW); put_s (m_c, " w 2 J\n");
+			put_num (m_c, strokeW); put_s (m_c, round ? " w 1 J 1 j\n" : " w 2 J 0 j\n");
+			if (ndash > 0 && dash)
+			{
+				put_s (m_c, "[");
+				for (int k = 0; k < ndash && k < 8; k++) { if (k) m_c.put (' '); put_num (m_c, dash[k]); }
+				put_s (m_c, "] 0 d\n");
+			}
 		}
 		else fill (rgb);
 		for (int i = 0; i < n; i++)
@@ -281,6 +290,7 @@ public:
 			put_num (m_c, xy[i * 2]); m_c.put (' '); put_num (m_c, m_ph - xy[i * 2 + 1]); put_s (m_c, verb[i] == 0 ? " m\n" : " l\n");
 		}
 		put_s (m_c, strokeW > 0 ? "S\n" : "f\n");
+		if (strokeW > 0 && ndash > 0 && dash) put_s (m_c, "[] 0 d\n");
 	}
 	void link_uri (float x, float y, float w, float h, const char *uri) { add_link (x, y, w, h, uri, -1, 0); }
 	void link_page (float x, float y, float w, float h, int page, float ty) { add_link (x, y, w, h, 0, page, ty); }
