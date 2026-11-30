@@ -1,11 +1,11 @@
 # index des paquets de Korin OS pour PC -- tools/pkg/mkrepo.py (docs/PAQUETS.md)
 [repo]
 name = korin-packages
-date = 2026-11-30 16:33
+date = 2026-11-30 16:52
 abi = 633
 packages = 117
 board = pc
-serial = 106
+serial = 107
 
 [avdemo]
 title = Avalonia
@@ -2541,18 +2541,18 @@ content = 90b7c23cdf53f30de8a168e1f3b865bc47f259e73c013c9fb8e462aceec9d6a8
 
 [llamacpp]
 title = llama.cpp
-version = 1.0.1
+version = 1.0.2
 category = Développement
 author = Korin OS
 summary = Les modèles de langage GGUF en local, sur le processeur et sur le GPU par Vulkan (VkKit : la NVIDIA par NVK, l'Intel par anv) : llama-run (le lanceur : llama-run MODELE.gguf), llama-server (API compatible OpenAI, pour OpenJarvis, Vibe...), llama-cli (le chat au terminal), llama-bench (les mesures), test-backend-ops (le GPU comparé au processeur)
-size = 61448875
-installed = 184091793
-sha256 = be4f7b0e5db744c1b6c7091b1608badc575a9c7fa1dd1d713ae14b66c70004e9
-file = pkgs/llamacpp-1.0.1.opk
+size = 61448973
+installed = 184092059
+sha256 = 621b0333bb5dcd985c0e7cfa4e5000bbbc87c69fbdf1582d59e3c198b9b5fd92
+file = pkgs/llamacpp-1.0.2.opk
 needs = pc >= 2026.11.148, abi >= 629
 required = 0
 restart = 0
-content = 90a6fb1aea25566a7bfc895cf4b9a156ec391b960e53094a6e88ea891273f3b7
+content = aa72f92e60634a65477759d96d02266b6ceec9e9c19bf347bf0054f573bed06e
 
 [blender]
 title = Blender
