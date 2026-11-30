@@ -55,7 +55,7 @@ Les glyphes sont dessinés pour l'étude ; les vrais viendront de `tools/icons`.
 | Fenêtre | Ruban, volet de navigation à gauche, objets en onglets | LO Base : une fenêtre par objet ; Airtable : une seule grille | **Comme Access** : volet de navigation (272 px), objets en onglets, ruban léger | La disposition qu'on connaît ; une fenêtre par objet perd l'utilisateur |
 | Feuille de données | Grille modifiable, filtres par colonne | Airtable : la référence (types riches, vues) | **Grille modifiable**, filtre par colonne, totaux, ligne `*` | La porte d'entrée |
 | Types | Une vingtaine, dont Monétaire, NuméroAuto, Pièce jointe | Airtable : beaucoup, très visuels | **Douze types** montrés (technique §4.3), traduits en SQLite `STRICT` et contraintes | Ceux qui servent ; Monétaire exact en centimes |
-| Relations | Fenêtre Relations, intégrité référentielle | LO Base : de même ; LightSwitch : la table et ses relations directes dans le même concepteur, relation dite en phrases | **Comme LightSwitch** (écran c), et un schéma d'ensemble en lecture (écran d, à confirmer) | Décision du 30/11 : tout ce qui concerne une table au même endroit |
+| Relations | Fenêtre Relations, intégrité référentielle | LO Base : de même ; LightSwitch : la table et ses relations directes dans le même concepteur, relation dite en phrases | **Comme LightSwitch** (écran c), et un schéma d'ensemble en lecture (écran d, gardé le 01/12) | Décision du 30/11 : tout ce qui concerne une table au même endroit |
 | Requêtes | Grille QBE, SQL, analyse croisée, requêtes action | LO Base : grille plus pauvre | **Grille QBE** avec jointures tirées, **SQL**, résultats ; paramètres, totaux, analyse croisée, actions | La force d'Access, gardée telle quelle |
 | Vues | Pas de vue SQL à part (les requêtes en tiennent lieu) | LO Base : vues SQL | **Les deux** : requête (objet de Base) et vue SQL (objet de la base) | Demandé : une vue sert aux autres outils |
 | Formulaires | Concepteur riche, VBA, macros | LO Base : formulaires Writer, macros Basic ; FileMaker : excellent | **Concepteur** à sections, sous-formulaires, listes de choix, **actions** (pas de code d'abord) | 90 % des formulaires d'Access n'ont pas de code |
@@ -162,7 +162,7 @@ Aucune capture n'est gardée dans le dépôt.
 Toutes les tables et leurs relations sur un bureau quadrillé, **en lecture** : un double-clic ouvre une table dans son
 concepteur (écran c), « Disposer » range les tables (la mise en couches de Diagram, `src/lib/diagram`, si elle est
 prête), « Imprimer le schéma ». On n'y crée plus les relations : c'est le travail de l'écran c. LightSwitch n'avait
-pas cette vue ; Access n'avait qu'elle. Garder ou retirer : question 12.
+pas cette vue ; Access n'avait qu'elle. Gardé, en lecture seule (réponse du 01/12).
 
 ### e. La requête
 
@@ -183,7 +183,7 @@ grille, en trois sections : **Filtre** (une ligne par condition : Où / Et / Ou,
 « valeur », « paramètre » ou « autre champ », la valeur), **Tri**, **Paramètres** (nom, type, facultatif : vide = pas
 de filtre). C'est plus simple que la grille pour le cas le plus courant, mais LightSwitch ne savait pas **joindre**,
 **regrouper** ni **totaliser** : le bouton « Passer à la grille » garde ce qui est écrit et ouvre la grille d'Access.
-Proposition : les deux, la variante simple par défaut pour une requête d'une table (question 13).
+Retenu le 01/12 : les deux (question 13).
 
 ### f. Le concepteur de formulaire
 
@@ -199,7 +199,10 @@ Maj pour plusieurs, flèches pour pousser d'un pixel, Ctrl+flèches d'une case ;
 l'ordre de tabulation se règle dans un dialogue (liste à réordonner, « automatique » de gauche à droite et de haut en
 bas).
 
-*État 2, la variante de LightSwitch* : le formulaire n'est plus dessiné à positions libres mais décrit par un **arbre**
+*État 1 (écarté le 01/12, question 14 : pas de position libre)* : l'ancienne proposition, gardée dans les maquettes
+pour mémoire.
+
+*État 2, retenu* : le formulaire n'est plus dessiné à positions libres mais décrit par un **arbre**
 (le « screen content tree » de LightSwitch). À gauche, les **données du formulaire** (la table et ses champs, les
 tables liées, les paramètres) ; au centre, l'arbre : des groupes en **Lignes** ou en **Colonnes**, et dans chaque groupe
 des contrôles, chacun avec une pastille qui dit son genre (Zone de texte, Liste déroulante, Case, Grille, Bouton) et
@@ -210,8 +213,8 @@ départ (« Liste et détails », « Fiche », « Grille modifiable », comme le
 Pourquoi c'est important ici : **un arbre se met en page seul**. Le même formulaire s'adapte à une fenêtre étroite, au
 web et à un téléphone sans règle spéciale (technique §6.1) ; il ne déborde pas quand une étiquette est plus longue en
 anglais. Ce qu'on perd : le placement au pixel près (un logo à un endroit précis, un formulaire qui imite un papier).
-Proposition : **l'arbre pour les formulaires**, les **positions libres pour les états** (une page imprimée se dessine
-au millimètre). Question 14.
+**Retenu le 01/12** : l'arbre pour les formulaires (piles et grilles, sans position libre) ; les positions en points
+pour les états (une page imprimée se dessine au millimètre).
 
 ### g. Le formulaire en service
 
@@ -426,26 +429,25 @@ webd 1.1 (technique §7, §8).
 
 ## 12 bis. Réponses de l'utilisateur (30/11)
 
-**Pas encore de validation des maquettes** : l'utilisateur a demandé de reprendre l'ergonomie de **Visual Studio
-LightSwitch** pour le concepteur (« c'était plus pratique d'éditer la table et ses relations en un seul endroit ») ;
-les écrans c à f ont été refaits ou complétés le même jour (§4) et attendent son avis.
+**Maquettes LightSwitch validées le 01/12** (« maquettes LS ok ») : l'utilisateur avait demandé le 30/11 de reprendre
+l'ergonomie de **Visual Studio LightSwitch** pour le concepteur (« c'était plus pratique d'éditer la table et ses
+relations en un seul endroit ») ; les écrans c à f refaits le même jour (§4) sont retenus. L'état 1 de f (positions
+libres) est **écarté** (question 14).
 
-1. **Nom : Base** (pas Records, la recommandation) : `base.app`, dossier `documents/base`. L'extension **`.base.db`**
-   est dérivée du nom par l'étude (double extension, comme `.diagram.svg`), pas choisie par l'utilisateur : à
-   confirmer. Dans le texte, « Base » en gras ou « l'app Base » désigne l'app, « une base » un fichier.
+1. **Nom : Base** (pas Records, la recommandation) : `base.app`, dossier `documents/base`. Extension **`.base.db`**
+   (proposée par l'étude, double extension comme `.diagram.svg` ; « comme tu veux », 01/12). Dans le texte, « Base » en gras ou « l'app Base » désigne l'app, « une base » un fichier.
 2. **Format : SQLite.** Question de l'utilisateur : *comment stocker les formulaires et les états ?* Réponse : **dans
    le même fichier SQLite**, une ligne par objet dans la table `korin_objects` (genre, nom, définition en JSON ; technique
    §4.2). Le fichier reste ouvrable par tout outil SQLite, qui voit les tables de l'utilisateur et, à part, les tables
    `korin_`.
 3. **Emplacement : `HOME:/documents/base` et `PUBLIC:/documents/base`.**
 4. **Modèles : oui** (Base vide, Contacts et Ventes d'abord, les autres ensuite).
-5. **Copie automatique : oui.** *Lecture de l'étude* : la réponse était notée « D8 : oui » à la place de D5, avant
-   un second D8.
+5. **Copie automatique : oui** (confirmé le 01/12 : le premier « D8 : oui » répondait à D5).
 6. **Code : le BASIC des formulaires plus tard** (actions d'abord ; le BASIC est prévu, plus conditionnel).
 7. **Formulaires selon le thème, états blancs : oui, pour l'instant.**
 8. **Exposer : une option au moment de cocher** « Exposer » (« partager ») : qui peut voir et ce qu'il peut faire
-   sont demandés à ce moment, **sans choix par défaut** déjà fait. *Lecture de l'étude* de « option quand on cochera
-   partager ».
+   sont demandés à ce moment. **Par défaut : le compte actuel** (celui qui publie) seulement ; on élargit ensuite
+   (tout compte, des groupes, des comptes, tout visiteur). Précisé le 01/12.
 9. **Connexion : la page de webd.**
 10. **Le PC d'abord** : le Pi et le mode poche plus tard (écran l gardé pour mémoire).
 11. **Cardfile reste** la base simple d'une table.
@@ -460,6 +462,16 @@ les écrans c à f ont été refaits ou complétés le même jour (§4) et atten
     état 2) ? *Recommandation : l'arbre*, parce qu'il se met en page seul sur le web et dans une fenêtre étroite ; les
     états restent à positions libres.
 
+**Réponses du 01/12 :**
+
+12. **Le schéma d'ensemble est gardé, en lecture seule** (écran d).
+13. **Les deux** : la grille d'Access et la **variante simple** de LightSwitch (filtre, tri, paramètres).
+14. **Des mises en page simples, pas de position libre** : les formulaires se composent de conteneurs, comme une
+    **pile** (`StackPanel` : lignes ou colonnes) et une **grille** (`GridView` : une table d'enregistrements, ou des
+    cellules en lignes et colonnes), à la LightSwitch. *Lecture de l'étude* : la réponse vise les **formulaires** ;
+    les **états** gardent leurs bandes et leurs contrôles placés en points, faits pour l'imprimante (à corriger si
+    l'utilisateur veut aussi des états sans position libre).
+
 ## 13. Étapes proposées
 
 Les étapes de la technique ([etude/BASE-DE-DONNEES.md](etude/BASE-DE-DONNEES.md), §12), vues du côté de
@@ -470,7 +482,7 @@ l'interface :
 | 0, 1 | Rien encore : verrous, DBKit, `sqlite3` en ligne de commande | M |
 | 2 | **Base, les tables** : écrans a, b, c (table et relations, à la LightSwitch), d si gardé, m ; la grille d'UIKit (manque 1), la feuille de propriétés (manque 2), le ruban de contexte (manque 3) | L |
 | 3 | **Requêtes et vues** : écran e (grille, SQL, et la variante simple si oui) ; l'éditeur SQL coloré (manque 5) | L |
-| 4 | **Formulaires** : écrans f, g ; selon la question 14, l'arbre de lignes et colonnes et son aperçu, ou les poignées et l'aimantation (manque 4) | L |
+| 4 | **Formulaires** : écrans f, g ; l'arbre de piles et de grilles et son aperçu (question 14) | L |
 | 5, 6 | **Le web** : écrans j, k ; webd 1.1, `baseweb` | M |
 | 7 | **États** : écrans h, i ; et l'état sur le web (écran k, état 3) | L |
 | 8 | Le BASIC des formulaires (décidé pour plus tard), tables liées ; puis le Pi et le mode poche (écran l) | L |

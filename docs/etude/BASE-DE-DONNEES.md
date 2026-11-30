@@ -144,7 +144,7 @@ CREATE TABLE korin_objects (id INTEGER PRIMARY KEY, kind TEXT NOT NULL,         
 CREATE TABLE korin_fields  (tbl TEXT, col TEXT, kind TEXT, props TEXT,            -- types riches (§4.3), JSON
                             PRIMARY KEY (tbl, col)) STRICT;
 CREATE TABLE korin_web     (object_id INTEGER PRIMARY KEY REFERENCES korin_objects ON DELETE CASCADE,
-                            exposed INTEGER NOT NULL DEFAULT 0, audience TEXT NOT NULL DEFAULT 'accounts',
+                            exposed INTEGER NOT NULL DEFAULT 0, audience TEXT NOT NULL DEFAULT 'users',
                             principals TEXT, mode TEXT NOT NULL DEFAULT 'read') STRICT;  -- §10
 ```
 
@@ -271,18 +271,22 @@ calcul des expressions (§6.4), la **mise en page des états** (§6.3), et deux 
   avec un navigateur sans script ; un petit script ajouté améliore (listes de choix qui cherchent, navigation sans
   recharger).
 
-Une seule mise en page, en **points** (1/72 de pouce) comme Access (en twips) : l'écran la montre à 96 ppp fois
-l'échelle d'UIKit, le PDF en points, le web en `px` CSS (96 ppp). Les formulaires d'Access sont à positions
-absolues ; on garde ça (c'est ce que l'utilisateur dessine), plus des **ancrages** (gauche, droite, les deux) pour
-qu'un champ s'étire avec la fenêtre, et en HTML une **mise en page fluide** sous 600 px de large (les contrôles
-passent l'un sous l'autre, dans l'ordre de tabulation) pour un téléphone.
+**Les formulaires n'ont pas de position libre** (décision du 01/12, question 14 du design) : un formulaire est un
+**arbre de conteneurs**, à la LightSwitch, chaque feuille un contrôle lié à une donnée :
 
-**Variante proposée le 30/11, à la LightSwitch** (étude de design, écran f, état 2 ; question 14 du design) : un
-formulaire décrit par un **arbre** de groupes en lignes ou en colonnes, chaque feuille un contrôle lié à une donnée.
-Le moteur calcule la mise en page (comme une boîte flexible : largeur de la fenêtre, étiquettes mesurées), et le rendu
-HTML devient un arbre de `<div>` en `flex` ou `grid` : il s'adapte seul à toute largeur, sans la règle des 600 px ni
-les ancrages. Si l'utilisateur la retient, le JSON d'un formulaire passe de « contrôles à positions » à « arbre », et
-seuls les **états** gardent les positions en points.
+* **pile** (`stack`, le `StackPanel` de WPF) : ses enfants l'un sous l'autre (lignes) ou côte à côte (colonnes) ;
+* **grille** (`grid`) : des cellules en lignes et colonnes, ou la grille d'enregistrements (`GridView` : un
+  sous-formulaire en feuille de données) ;
+* plus tard, si le besoin vient : onglets, groupe repliable.
+
+Le moteur calcule la mise en page (étiquettes mesurées, largeur disponible, comme une boîte flexible). Sur le bureau,
+les contrôles d'UIKit sont placés par ce calcul ; en HTML, l'arbre devient des `<div>` en `flex` et `grid` : le même
+formulaire s'adapte seul à toute largeur (fenêtre étroite, téléphone), sans ancrages ni règle spéciale. Le JSON d'un
+formulaire est donc l'arbre (`{"stack":"rows","items":[…]}`), pas des coordonnées.
+
+**Les états**, eux, gardent une mise en page en **points** (1/72 de pouce, comme les twips d'Access) dans leurs bandes :
+une page imprimée se dessine au millimètre. L'écran les montre à 96 ppp fois l'échelle d'UIKit, le PDF en points, le web
+en `px` CSS.
 
 ### 6.2 Les formulaires
 
@@ -537,7 +541,7 @@ design) qui écrit `korin_web` :
 | Réglage | Valeurs |
 |---|---|
 | **Exposer** | oui, non (non par défaut) |
-| **Qui** (`audience`) | **tout visiteur** (`anonymous`, avertissement), **tout compte Korin** de cette machine (`accounts`), **des groupes**, **des comptes** (`principals` : liste) ; **demandé au moment de cocher « Exposer »**, sans choix fait d'avance (réponse du 30/11) |
+| **Qui** (`audience`) | **tout visiteur** (`anonymous`, avertissement), **tout compte Korin** de cette machine (`accounts`), **des groupes**, **des comptes** (`principals` : liste) ; **demandé au moment de cocher « Exposer »**, avec par défaut **le compte actuel** seulement (`audience = 'users'`, `principals` = le publieur ; réponses du 30/11 et du 01/12) |
 | **Mode** (formulaires) | lecture, ajout seulement (un formulaire de contact, d'inscription), modification, modification et suppression |
 | Export | le PDF de l'état (oui par défaut), le CSV (non par défaut) |
 
@@ -620,7 +624,7 @@ L'étude de design a les questions d'interface ; celles-ci décident l'architect
 1. **DBKit** (pas SqlKit) : `src/kits/dbkit`, préfixe `db_`.
 2. **Les verrous dans vfs** (a), en étape 0.
 3. **Oui** : Base demande au premier objet enregistré dans un `.db` venu d'ailleurs.
-4. **Tables `STRICT` : oui.** *Lecture de l'étude* : la réponse était notée « T5 : ok » deux fois, sans T4.
+4. **Tables `STRICT` : oui** (confirmé le 01/12).
 5. **Expressions calculées par SQLite : oui.**
 6. **Le BASIC des formulaires plus tard** (actions d'abord).
 7. **Le contrat des exécutables : oui** (FastCGI pour le natif puis PHP, mandataire pour .NET).
