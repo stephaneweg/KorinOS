@@ -1,11 +1,11 @@
 # index des paquets de Korin OS pour PC -- tools/pkg/mkrepo.py (docs/PAQUETS.md)
 [repo]
 name = korin-packages
-date = 2026-11-30 02:31
+date = 2026-11-30 03:03
 abi = 633
 packages = 117
 board = pc
-serial = 93
+serial = 94
 
 [avdemo]
 title = Avalonia
@@ -2992,15 +2992,15 @@ content = 9f213124ba93b58df911792b76e57c5eaacb513058a2985029ec1ce7427e8448
 
 [n3dsemu]
 title = Nintendo 3DS
-version = 1.0.4
+version = 1.0.5
 category = Émulateurs
 author = Korin OS
 summary = 
-size = 503283
-installed = 1223197
-sha256 = 4286d55d2733109823838980f252d80391f4b05de6da3872bd81e9fc8c30181b
-file = pkgs/n3dsemu-1.0.4.opk
+size = 505307
+installed = 1227293
+sha256 = b10836335c9d9dddf32a41d8e0f4af4d5480207742188bba95d140330d8ca232
+file = pkgs/n3dsemu-1.0.5.opk
 needs = abi >= 633
 required = 0
 restart = 0
-content = 7a9b5bef2c820c1c6140bf9483b8afa6ee9d6e9326171f956a1a6a55b000c24e
+content = b289a612a4309110f8276267a3f2830b1532829cba03f0cfbcaef815beb9cc1f
