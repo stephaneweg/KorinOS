@@ -1,0 +1,582 @@
+# Étude technique : la base de données (comme Access) et les modules de webd
+
+Étude du 30/11/2026, pour la ligne **Base de données** de [BUREAUTIQUE.md](../BUREAUTIQUE.md) (« À venir », demandée le
+19/11) et pour la demande du 30/11 : **exposer un formulaire ou un état** sur le serveur web de Korin
+([WEB.md](../WEB.md)), à `site/Forms/<nom>` et `site/Reports/<nom>`, seulement ceux qui sont cochés « Exposer »,
+avec **l'authentification de Korin** pour savoir qui peut les voir. C'est aussi le moment de donner à webd ses
+**exécutables** (natif d'abord, C# et PHP plus tard) : le module de la base de données est le premier.
+
+L'étude de design, avec les écrans, est [../DESIGN-BASE-DE-DONNEES.md](../DESIGN-BASE-DE-DONNEES.md). Le nom de l'app
+y est une question (§12) ; ce document l'appelle **Records**, la recommandation (`records.app`). **Rien n'est
+validé** : les deux études attendent les réponses de l'utilisateur.
+
+## 1. Ce qu'il faut construire, en une image
+
+```
+                         ┌──────────────── fichier compta.records.db (SQLite) ────────────────┐
+                         │ tables, vues, index, déclencheurs de l'utilisateur                 │
+                         │ korin_objects : requêtes, formulaires, états, mises en page (JSON) │
+                         │ korin_fields  : types riches (monétaire, liste de choix, format)   │
+                         │ korin_web     : « Exposer », qui peut voir, lecture ou écriture    │
+                         └───────────────┬─────────────────────────────────┬──────────────────┘
+                                         │ SqlKit (sql_*)                  │ SqlKit (sql_*)
+          ┌──────────────────────────────┴───────┐        ┌────────────────┴───────────────────────┐
+          │ records.app (C++, UIKit)             │        │ recordsweb (C++, programme FastCGI)    │
+          │ concepteurs, feuille de données      │        │ lancé par webd, avec l'uid du compte   │
+          │ libdbforms : rendu UIKit, PDF, impr. │        │ libdbforms : rendu HTML, PDF           │
+          └──────────────────────────────────────┘        └────────────────┬───────────────────────┘
+                                                                           │ FastCGI (socketpair)
+                                     ┌─────────────────────────────────────┴───────────────────────┐
+              navigateur ── https ── │ webd : sites, TLS, sessions (connexion Korin par authd),    │
+                                     │ gestionnaires par préfixe : fastcgi, proxy (Kestrel), php   │
+                                     └─────────────────────────────────────────────────────────────┘
+```
+
+Six pièces, chacune réutilisable ailleurs :
+
+1. **SqlKit** : le kit des bases (SQLite d'abord), déjà au plan ([FEUILLE-DE-ROUTE.md](../FEUILLE-DE-ROUTE.md), 8 bis).
+2. **Les verrous de fichiers** dans vfs : sans eux, l'app et le serveur abîment la base (§3). C'est le préalable.
+3. **Le format** : un fichier SQLite ordinaire, plus quelques tables `korin_*` (§4).
+4. **`src/lib/dbforms`** : modèle et moteur des requêtes, formulaires et états, avec deux rendus, UIKit et HTML (§5, §6).
+5. **Les gestionnaires de webd** : POST, cookies, sessions, connexion par authd, et un contrat d'exécutables (§7, §8).
+6. **`recordsweb`** : le premier exécutable, qui sert `/Forms/…` et `/Reports/…` (§9).
+
+## 2. SqlKit
+
+### 2.1 Ce qui est déjà décidé
+
+FEUILLE-DE-ROUTE 8 bis (29/10, mis à jour le 19/11) : un kit à part, **en C**, API commune à la JDBC / ODBC (préparer,
+lier, parcourir des lignes typées, transactions), **un pilote par base** chargé selon le fournisseur ; **SQLite seul
+d'abord**, puis SQL Server (TDS), MySQL / MariaDB, PostgreSQL ; connexions **nommées** (applet de Réglages, identifiants
+dans le coffre, [KEYVAULT.md](../KEYVAULT.md)) ou **directes** ; TLS par OpenSSL. Le nom (SqlKit ou DBKit) reste à
+confirmer (question 1 de §13).
+
+### 2.2 SQLite dans le kit
+
+* **La source** : `src/extra/sqlite-3.50.4`, déjà compilée pour Python (`tools/python/build.sh`). Le kit la prend telle
+  quelle, avec les options de Python plus : `SQLITE_ENABLE_FTS5`, `SQLITE_ENABLE_MATH_FUNCTIONS`,
+  `SQLITE_THREADSAFE=1` (le module web sert plusieurs requêtes), `SQLITE_DEFAULT_FOREIGN_KEYS=1` (les clés étrangères
+  sont **coupées** par défaut dans SQLite ; on les veut toujours, comme Access), `SQLITE_DQS=0` (les guillemets doubles
+  sont des noms, jamais des chaînes), `SQLITE_ENABLE_COLUMN_METADATA` (d'où vient une colonne de requête : pour savoir si
+  une feuille de données peut être modifiée), `SQLITE_OMIT_LOAD_EXTENSION`. JSON est dans le cœur depuis 3.38.
+* **Où** : le pilote SQLite est un module privé du kit (`sql_sqlite.so`, chargé par `dlopen` au premier
+  `sql_open`), comme prévu en 8 bis ; un programme qui ne parle qu'à PostgreSQL ne charge pas 1,5 Mo de SQLite.
+* **Python** garde sa copie statique pour l'instant ; quand le kit existera, son module `_sqlite3` pourra passer par
+  lui (pas nécessaire).
+
+### 2.3 L'API (première version)
+
+Une table `src/kits/sqlkit/sqlkit.abi`, qu'on ne fait qu'allonger (règle des kits). En C, préfixe `sql_` :
+
+| Groupe | Fonctions |
+|---|---|
+| Connexion | `sql_open(chemin, drapeaux)`, `sql_open_named(nom)`, `sql_connect(url, drapeaux)`, `sql_close`, `sql_driver(c)` (« sqlite »…), `sql_error(c)` (message), `sql_errcode(c)` |
+| Exécuter | `sql_exec(c, sql)`, `sql_prepare(c, sql)` -> instruction, `sql_bind_null/int/real/text/blob(st, rang, …)`, `sql_bind_name(st, ":nom")`, `sql_step(st)` (ligne, fin, erreur), `sql_reset`, `sql_finalize`, `sql_changes(c)`, `sql_last_id(c)` |
+| Colonnes | `sql_cols(st)`, `sql_col_name`, `sql_col_type` (null, entier, réel, texte, blob), `sql_col_int/real/text/blob/bytes`, `sql_col_origin(st, i, &table, &colonne)` (pour une feuille de données modifiable), `sql_col_decltype` |
+| Transactions | `sql_begin(c, mode)` (différée, immédiate), `sql_commit`, `sql_rollback`, `sql_savepoint(c, nom)`, `sql_release` |
+| Schéma | `sql_tables(c)`, `sql_columns(c, table)`, `sql_indexes`, `sql_foreign_keys`, `sql_views`, `sql_triggers` : des curseurs comme une requête, mêmes colonnes pour tous les pilotes (à la `INFORMATION_SCHEMA`) |
+| Divers | `sql_interrupt(c)` (arrêter une requête longue, bouton « Arrêter »), `sql_busy_timeout(c, ms)`, `sql_backup(src, dst)` (copie à chaud : « Enregistrer une copie… »), `sql_quote_ident`, `sql_quote_text` |
+
+Le texte est en UTF-8, les entiers en 64 bits. Le C++ de l'app et du module l'enveloppe dans une petite classe RAII
+(dans `src/lib/dbforms`), pas dans le kit.
+
+### 2.4 Ce qui ne vient pas tout de suite
+
+Les autres pilotes, les connexions nommées et leur applet, les **tables liées** (une table d'une autre base, comme
+Access) : étape 7 de §12. L'API ne change pas pour eux ; seules les différences de SQL (guillemets, `LIMIT` /
+`TOP`, types) passent par une petite table de dialecte que le kit donne (`sql_dialect(c)`).
+
+## 3. Le préalable : les verrous de fichiers
+
+### 3.1 Le problème
+
+`fcntl(F_SETLK, F_SETLKW, F_GETLK)`, `flock` et `lockf` ne font rien dans libposix (`src/lib/posix/fd.c` : « no lock
+manager: nothing ever conflicts ») ; [POSIX.md](../POSIX.md) le dit (« pas de verrous »), et `tools/python/build.sh`
+note que SQLite n'est donc sûr que **dans un seul process**. Or ici, **deux process au moins** ouvrent la même base :
+l'app sur le bureau et `recordsweb` (plusieurs fois s'il y a plusieurs travailleurs), et un formulaire web **écrit**.
+Sans verrous, deux écritures en même temps abîment le fichier, et un lecteur peut lire une page à moitié écrite.
+
+### 3.2 Trois solutions
+
+| | Comment | Pour | Contre |
+|---|---|---|---|
+| **(a) Les verrous POSIX dans vfs** | une table des verrous d'octets dans vfs (par fichier ouvert : volume + chemin canonique, par pid) ; nouvelle opération `V_LOCK` ; libposix branche `F_SETLK`, `F_SETLKW`, `F_GETLK` (et `flock` dessus) ; vfs lâche les verrous d'un process à la fermeture et à sa mort (`pids.c` sait déjà quand un process meurt) | SQLite tel quel (son VFS unix ne demande que ça) ; sert à **tous** les ports (git, Python, CPython `sqlite3`, Mesa, Dovecot un jour…) ; suit « POSIX par nécessité » : c'est un port qui le demande | à écrire dans vfs, Pi et PC ; `F_SETLKW` demande une attente dans vfs (réponse différée, comme authd) ; les sémantiques POSIX (fermer *n'importe quel* descripteur du fichier lâche tous les verrous du process) à reproduire, car SQLite les contourne en les connaissant |
+| (b) Un service qui possède chaque base | `sqld` ouvre les fichiers publiés ; app et module lui parlent par IPC | pas de verrou à écrire | toute requête traverse l'IPC (lent pour une feuille de données de 100 000 lignes) ; SqlKit devient client-serveur pour SQLite ; un process de plus |
+| (c) webd seul ouvre une base publiée | l'app passe par HTTP quand la base est publiée | rien à écrire dans vfs | l'app dépend du serveur ; inutilisable hors ligne ou serveur arrêté |
+
+**Recommandation : (a).** C'est l'étape 0 (§12). La place est dans la partie C de vfs (`vfs.c`, `pids.c`), avec la
+liste des verrous par fichier ; une opération `V_LOCK` (type, début, longueur, attente) et `V_GETLK`. Le banc d'essai
+est le programme de test de SQLite pour les verrous (`sqlite3` en ligne de commande dans deux terminaux, `BEGIN
+EXCLUSIVE`), puis un test dans `posixtest` (deux process, conflit, attente, mort du détenteur).
+
+### 3.3 Le journal de SQLite
+
+**Journal de retour (`journal_mode=DELETE`), pas WAL**, tant que `mmap` d'un **fichier** en `MAP_SHARED` n'est pas
+prouvé cohérent entre process (le fichier `-shm` de WAL est partagé ainsi ; libposix ne partage aujourd'hui que la
+mémoire `memfd` / `shm_open`). WAL serait mieux (lecteurs qui n'attendent pas l'écrivain) : à reprendre si un jour
+vfs sait partager les pages d'un fichier (piste notée, pas demandée). `sql_open` le fixe et `busy_timeout` à 5 s.
+
+Sur FAT32 et exFAT (le Pi, `/media/sd1`), le fichier n'a pas de propriétaire : la publication dit sous quel compte
+le module tourne (§8.3).
+
+## 4. Le fichier
+
+### 4.1 Un fichier SQLite ordinaire
+
+Une base de Records **est** un fichier SQLite : `sqlite3`, DB Browser, Python, n'importe quel outil l'ouvrent et voient
+les tables et les vues de l'utilisateur. Ce que SQLite ne sait pas garder (requêtes avec leur mise en page,
+formulaires, états, types riches, publication) va dans quelques tables à nous, préfixées **`korin_`** et cachées par
+l'app (`sqlite_` est réservé par SQLite). Comme Access, qui garde ses objets dans `MSysObjects`. Une base ouverte par un
+autre outil reste juste ; si cet outil efface une colonne, le formulaire qui s'en servait le dit à l'ouverture
+(« le champ Remise n'existe plus »), il ne casse pas.
+
+Extension proposée : **`.records.db`** (double extension, comme `.diagram.svg` : l'association de fichiers la
+reconnaît, et l'extension réelle reste `.db`). « Ouvrir avec Records » marche sur tout `.db`, `.sqlite`, `.sqlite3` :
+les tables `korin_` y sont créées au premier objet enregistré (question 3 de §13).
+
+### 4.2 Les tables `korin_`
+
+```sql
+CREATE TABLE korin_meta    (key TEXT PRIMARY KEY, value TEXT) STRICT;             -- format = 1, app, créée le…
+CREATE TABLE korin_objects (id INTEGER PRIMARY KEY, kind TEXT NOT NULL,           -- query, form, report, macro
+                            name TEXT NOT NULL, def TEXT NOT NULL,                -- JSON (§4.4)
+                            created TEXT, modified TEXT, UNIQUE (kind, name)) STRICT;
+CREATE TABLE korin_fields  (tbl TEXT, col TEXT, kind TEXT, props TEXT,            -- types riches (§4.3), JSON
+                            PRIMARY KEY (tbl, col)) STRICT;
+CREATE TABLE korin_web     (object_id INTEGER PRIMARY KEY REFERENCES korin_objects ON DELETE CASCADE,
+                            exposed INTEGER NOT NULL DEFAULT 0, audience TEXT NOT NULL DEFAULT 'accounts',
+                            principals TEXT, mode TEXT NOT NULL DEFAULT 'read') STRICT;  -- §10
+```
+
+`def` est du **JSON**, parce que SQLite le lit lui-même (`json_extract` : « quels formulaires utilisent la table
+Clients ? » est une requête), et parce que le module web le lit avec le même code. Les noms d'objets suivent les
+règles d'Access (lettres, chiffres, espaces, accents) ; l'URL les encode (§9.1).
+
+### 4.3 Les types du concepteur de table
+
+L'app crée des tables **`STRICT`** (SQLite 3.37 et plus) : un texte dans une colonne entière est refusé, comme dans
+Access. Une base venue d'ailleurs, sans `STRICT`, s'ouvre et se modifie quand même. Les types d'Access, traduits :
+
+| Type montré | Colonne SQLite | Contrainte ajoutée | `korin_fields` |
+|---|---|---|---|
+| NuméroAuto | `INTEGER PRIMARY KEY` | (alias du rowid) | |
+| Texte court | `TEXT` | `CHECK (length(c) <= n)` | taille |
+| Texte long | `TEXT` | | texte riche ou non |
+| Nombre entier | `INTEGER` | | format |
+| Nombre décimal | `REAL` | | décimales, format |
+| **Monétaire** | `INTEGER` (centimes, ou 10⁻ᵈ) | | devise, décimales : jamais de flottant pour l'argent |
+| Date, Date et heure, Heure | `TEXT` ISO 8601 | `CHECK (c IS date(c))` (ou `datetime`, `time`) | format d'affichage |
+| Oui/Non | `INTEGER` | `CHECK (c IN (0, 1))` | case, bascule, « Oui/Non » |
+| Liste de choix | `INTEGER` ou `TEXT` + `REFERENCES t(clé)` | clé étrangère | colonne affichée, tri |
+| Liste de valeurs | `TEXT` | `CHECK (c IN ('a', 'b'))` | |
+| Lien hypertexte | `TEXT` | | ouvre Jet |
+| Pièce jointe, Image | `BLOB` | | type MIME, nom du fichier |
+| Calculé | colonne générée `AS (expr) STORED` | | |
+
+Les règles de validation (« > 0 », « Est Pas Null ») deviennent des `CHECK` ; le texte du message de validation
+d'Access va dans `korin_fields` (SQLite ne garde pas de message : l'app traduit l'erreur `CHECK constraint failed:
+<nom>` par ce texte, d'où des contraintes **nommées** `CONSTRAINT ck_<colonne>`).
+
+### 4.4 Modifier une table
+
+`ALTER TABLE` de SQLite sait ajouter, renommer et supprimer une colonne, et renommer une table. Changer un **type**,
+une contrainte, une clé étrangère, ou l'ordre des colonnes demande **la reconstruction en douze étapes** (doc de
+SQLite, « Making Other Kinds Of Table Schema Changes ») : `foreign_keys=OFF`, transaction, `CREATE TABLE nouvelle`,
+`INSERT … SELECT` (avec `CAST`), `DROP`, `RENAME`, recréer index, déclencheurs et vues, `foreign_key_check`, valider,
+`foreign_keys=ON`. Le concepteur de table enregistre donc par un **plan de modification** (diff entre l'ancien et le
+nouveau schéma) que `src/lib/dbforms` exécute et que l'app montre avant de l'appliquer quand des données seraient
+perdues (« 3 valeurs de Prix ne sont pas des nombres : elles deviendront vides »). Les vues et les définitions de
+`korin_objects` qui nomment une colonne renommée sont mises à jour en même temps (pour les vues, SQLite le fait depuis
+3.26 avec `legacy_alter_table=OFF`).
+
+## 5. Requêtes et vues
+
+L'utilisateur demande les deux. Ce n'est pas la même chose :
+
+* **Une vue** est un objet SQL (`CREATE VIEW`) : n'importe quel outil la voit, une autre vue ou une requête peut s'en
+  servir. Pas de paramètres, pas d'ordre garanti, pas d'action.
+* **Une requête** est un objet de Records (`korin_objects`, `kind = query`) : son SQL, **la mise en page du
+  concepteur** (tables posées, jointures dessinées), ses **paramètres** (`:Date début`, demandés à l'exécution ou
+  donnés par un formulaire), et son genre : sélection, **analyse croisée**, et requêtes **action** (mise à jour,
+  ajout, suppression, création de table), comme Access.
+
+Une requête de sélection sans paramètre peut **aussi** être enregistrée comme vue (case « Enregistrer aussi comme vue
+SQL » : elle devient visible des autres outils). Une vue créée ailleurs s'ouvre dans le concepteur si elle se lit
+(§5.2), sinon en SQL.
+
+### 5.1 Du concepteur au SQL
+
+Le concepteur (tables, jointures tirées à la souris, grille de critères à la QBE) produit un arbre (`struct Query` :
+sources, jointures, champs, critères par ligne « Ou », tri, regroupement, totaux) qui s'écrit en SQL. Les critères
+s'écrivent à la manière d'Access (`> 100`, `Entre 1 Et 10`, `Comme "Dup*"`, `Est Null`, `[Date début]`) et se
+traduisent (`BETWEEN`, `LIKE 'Dup%'`, paramètre `:"Date début"`). Les mots sont **en français et en anglais** (`Et`
+et `And`), selon la langue de l'interface.
+
+* **Analyse croisée** : SQLite n'a pas de `PIVOT`. Deux passes : chercher les valeurs d'en-tête de colonne
+  (`SELECT DISTINCT`), puis écrire une colonne par valeur (`sum(CASE WHEN … THEN … END)`). Le SQL produit est
+  montré tel quel en mode SQL.
+* **Paramètres** : liaisons nommées de SqlKit ; leur type est déclaré dans la requête (dialogue « Paramètres », comme
+  Access), pour que « 01/12/2026 » devienne `2026-12-01`.
+
+### 5.2 Du SQL au concepteur
+
+SQLite n'expose pas son arbre d'analyse. Il faut un **petit analyseur** pour le sous-ensemble que le concepteur sait
+montrer (un `SELECT` avec jointures internes et externes gauches, `WHERE`, `GROUP BY`, `HAVING`, `ORDER BY`, sans
+sous-requête dans `FROM`) ; au-delà, la requête reste **en mode SQL** (comme une requête « SQL direct » d'Access), le
+bouton Création est grisé avec la raison. L'analyseur valide d'abord par `sql_prepare` (SQLite dit si le SQL est
+juste), puis lit les jetons. Effort réel : c'est la partie la plus délicate du concepteur (étape 3).
+
+### 5.3 Les résultats
+
+Une grille virtuelle (`ui_list_virtual` étendu, §11 de l'étude de design) qui lit par pages : `LIMIT 200 OFFSET` est
+trop lent sur une grande table ; on parcourt par **clé** (`WHERE rowid > :dernier ORDER BY rowid LIMIT 200`) quand la
+source est une table, et on garde l'instruction ouverte pour une requête. Le nombre total (`count(*)`) se calcule à
+part, sans bloquer l'affichage. **Modifiable** si chaque colonne vient d'une seule table qui a une clé
+(`sql_col_origin`) : alors une cellule modifiée devient `UPDATE t SET c = ? WHERE clé = ?`.
+
+## 6. Formulaires et états : `src/lib/dbforms`
+
+### 6.1 Un moteur, deux rendus
+
+Comme `src/lib/diagram` pour Diagram et Folio : une bibliothèque C++ compilée dans l'app **et** dans `recordsweb`.
+Elle contient le modèle (formulaire, état, contrôles, sections, propriétés), la lecture et l'écriture du JSON, le
+calcul des expressions (§6.4), la **mise en page des états** (§6.3), et deux rendus :
+
+* **UIKit** : un formulaire est une `ui_view` qui porte de vrais widgets (champs, listes déroulantes, cases) placés
+  par le moteur ; un état est dessiné page par page dans une `ui_view` (aperçu) et vers PrinterKit (`pdfprint.h`) ou
+  le PDF (`pdfwrite.h` de Letters, à déplacer dans une bibliothèque commune, comme l'étude de Diagram le demande déjà).
+* **HTML** : le même modèle écrit du HTML et du CSS (§9.2). Pas de JavaScript obligatoire : un formulaire marche
+  avec un navigateur sans script ; un petit script ajouté améliore (listes de choix qui cherchent, navigation sans
+  recharger).
+
+Une seule mise en page, en **points** (1/72 de pouce) comme Access (en twips) : l'écran la montre à 96 ppp fois
+l'échelle d'UIKit, le PDF en points, le web en `px` CSS (96 ppp). Les formulaires d'Access sont à positions
+absolues ; on garde ça (c'est ce que l'utilisateur dessine), plus des **ancrages** (gauche, droite, les deux) pour
+qu'un champ s'étire avec la fenêtre, et en HTML une **mise en page fluide** sous 600 px de large (les contrôles
+passent l'un sous l'autre, dans l'ordre de tabulation) pour un téléphone.
+
+### 6.2 Les formulaires
+
+* **Source** : une table, une requête, ou du SQL ; filtre et tri ; « autoriser ajout, modification, suppression ».
+* **Sections** : en-tête, détail, pied ; **affichages** : formulaire simple, formulaires continus, feuille de
+  données, et **formulaire double** (feuille en haut, fiche en bas : le plus utile au quotidien).
+* **Contrôles** : étiquette, zone de texte (liée, calculée, ou libre), zone de liste déroulante et liste (avec leur
+  source : table, requête, valeurs ; colonne liée, colonnes montrées), case à cocher, groupe d'options, bouton
+  (action, §6.5), **sous-formulaire** (lié par champs père / fils), image, onglets, trait, rectangle, saut de page.
+* **Propriétés** : celles qui servent, pas les 300 d'Access : nom, source du contrôle, format, valeur par défaut,
+  règle et message de validation, visible, activé, verrouillé, ordre de tabulation, style (police, taille, gras,
+  couleur parmi les couleurs du document), info-bulle, ancrage. Couleurs : jetons d'UIKit par défaut (le formulaire suit
+  le thème), couleurs du document en option, comme Diagram.
+* **Enregistrement** : un enregistrement modifié s'écrit quand on le quitte (comme Access), dans une transaction ;
+  une erreur de contrainte revient avec le message de validation du champ (§4.3). Le web écrit de la même façon.
+
+### 6.3 Les états
+
+Bandes d'Access : en-tête et pied d'**état**, de **page**, de **groupe** (jusqu'à 10 niveaux, chacun avec son tri,
+son intervalle : par lettre, par mois…), **détail**. Propriétés de bande : peut grandir, peut rétrécir, garder
+ensemble, saut de page avant / après, répéter l'en-tête de groupe. Contrôles : ceux des formulaires sans les saisies,
+plus le **cumul** (sur le groupe, sur tout), le numéro de page (`Page 3 sur 12`), et le sous-état.
+
+La mise en page est faite **en deux passes** (comme Access, qui fait deux passes quand on demande `[Pages]`) : la
+première mesure (hauteurs des bandes qui grandissent, texte coupé par les polices DejaVu) et compte les pages, la
+seconde dessine. Les cumuls se calculent pendant la première. Le texte se mesure avec les mêmes métriques (FreeType)
+pour l'écran, le PDF et l'impression ; le HTML laisse le navigateur couper, mais garde les sauts de page en CSS
+(`break-before`) et donne le PDF exact en téléchargement (§9.2).
+
+### 6.4 Les expressions
+
+Access écrit `=[Prix]*[Quantité]`, `=Somme([Montant])`, `=VraiFaux([Payé];"Oui";"Non")`, `=Format([Date];"mmmm
+aaaa")`. Pour ne pas écrire un interpréteur de plus, une expression est **traduite en SQL** et **calculée par
+SQLite** : `[Prix]` devient un paramètre lié, `VraiFaux` devient `iif` (SQLite 3.32+), `Format` devient une fonction
+SQL que SqlKit ajoute (`korin_format`, comme `NzF`, `JourSem`, `DateAjout`…), les agrégats d'un état deviennent les
+cumuls du moteur. Avantage : le même calcul, au même résultat, sur le bureau, à l'impression et sur le web. Une
+expression qui ne se traduit pas est signalée dans le concepteur (souligné rouge, message), pas au moment de
+l'afficher.
+
+### 6.5 Les actions (et le code)
+
+Access a les **macros** (actions à la suite) et **VBA**. Première version : des **actions déclaratives** sur les
+boutons et quelques événements (ouvrir un formulaire ou un état, avec un filtre ; aller à un enregistrement ; nouveau,
+enregistrer, supprimer ; exécuter une requête action ; imprimer ; exporter ; fermer ; message) : un tableau dans le
+JSON, joué par le moteur, et **le même sur le web** pour celles qui ont un sens (pas « imprimer »).
+
+Du **code** derrière les formulaires viendrait ensuite. Korin a déjà une VM BASIC (`src/lib/basic`, QBasic et
+QBStudio) : un **BASIC des formulaires**, cousin de VBA (`Me![Total] = …`, `DoCmd.OpenForm`), serait l'équivalent
+naturel ; mais sur le web, le code tournerait dans `recordsweb` côté serveur. Question 6 de §13 ; pas dans les
+premières étapes.
+
+## 7. webd : ce qui manque pour servir des formulaires
+
+webd 1.0 ([WEB.md](../WEB.md)) sert des **fichiers** : `GET`, `HEAD`, `OPTIONS`, les autres méthodes rendent 405
+(`src/sys/webd/server.c`), pas de corps de requête, pas de chaîne de requête utilisée, pas de cookies. Il faut :
+
+| Manque | Ce qu'on ajoute |
+|---|---|
+| Corps des requêtes | `POST` (et `PUT`, `DELETE`, `PATCH` passés aux gestionnaires) ; `Content-Length` et `Transfer-Encoding: chunked` ; taille maximale par site (`max_body`, 8 Mo par défaut, 413 au-delà) ; `Expect: 100-continue` |
+| Chaîne de requête | séparée du chemin, passée aux gestionnaires (`QUERY_STRING`) ; les fichiers statiques l'ignorent comme avant |
+| Cookies, sessions | §8 (dans webd lui-même, pour tous les gestionnaires) |
+| Gestionnaires | une table par site : préfixe de chemin -> gestionnaire (§7.1) |
+| Réponses en flux | un gestionnaire envoie l'en-tête puis le corps par morceaux (`chunked` en HTTP/1.1) : un état de 300 pages ne tient pas en mémoire |
+| Délais | délai par gestionnaire (60 s par défaut ; 504 au-delà), la connexion du navigateur fermée arrête la requête |
+
+### 7.1 Les gestionnaires, déclarés par site
+
+Dans `/etc/web/sites.ini`, une ligne par gestionnaire, **préfixe** puis **genre** puis **cible** :
+
+```ini
+[site compta]
+root    = /home/anne/sites/compta
+bind    = https://*:443
+handler = /           fastcgi  /apps/records.app/web/recordsweb  db=/home/anne/documents/compta.records.db  user=anne
+handler = /api        proxy    http://127.0.0.1:5080             ; plus tard : une app ASP.NET Core (Kestrel)
+handler = *.php       php      /devtools/php/bin/php-cgi         ; plus tard
+```
+
+* **Choix du gestionnaire** : le préfixe le plus long qui correspond ; un motif d'extension (`*.php`) passe avant un
+  préfixe ; sinon, les fichiers du site comme aujourd'hui. Un gestionnaire sur `/` laisse quand même passer les
+  fichiers qui existent sous `root` (une feuille de style, un logo), sauf `pass_files = 0`.
+* **Plusieurs bases sur un site** : un préfixe par base (`handler = /compta fastcgi … db=…compta…`, `handler =
+  /stock fastcgi … db=…stock…`) ; les adresses deviennent `site/compta/Forms/Clients`. Une seule base : préfixe `/`,
+  et `site/Forms/Clients` comme demandé.
+* **Les chemins** sont absolus : webd tourne en uid 0, pour qui `HOME:` est le dossier du compte de la session
+  (`src/svc/vfs/homes.c`), pas celui de l'auteur de la base. L'app écrit donc `/home/<nom>/…`, jamais `HOME:`.
+
+### 7.2 Trois genres d'exécutables, un contrat
+
+L'utilisateur veut « les exécutables : C#, PHP plus tard, natif ». Le contrat proposé est **FastCGI** pour le natif et
+PHP, et le **mandataire HTTP** pour .NET :
+
+| Genre | Pour | Comment |
+|---|---|---|
+| **`fastcgi`** | **natif** (C, C++ : `recordsweb`), et tout programme qui parle FastCGI | webd lance le programme et lui parle FastCGI sur un `socketpair` (stdin du fils, comme la norme le prévoit : `FCGI_LISTENSOCK_FILENO = 0`) ; un petit nombre de travailleurs gardés en vie (1 à 4, réglable), relancés s'ils meurent |
+| **`php`** (plus tard) | PHP | un `fastcgi` avec `php-cgi` et ses réglages (`SCRIPT_FILENAME` d'après `root`) : `php-cgi` parle FastCGI de lui-même |
+| **`proxy`** (plus tard) | .NET (ASP.NET Core, Kestrel), et tout serveur HTTP local | webd relaie la requête en HTTP/1.1 vers `127.0.0.1:port` et ajoute `X-Forwarded-For`, `X-Forwarded-Proto`, et l'utilisateur connecté (§8.2) ; ASP.NET Core le lit par `UseForwardedHeaders` et un petit gestionnaire d'authentification fourni avec le paquet .NET de Korin |
+
+**Pourquoi FastCGI et pas un module `.so` chargé dans webd** (comme les volets de Réglages) :
+
+* **Isolation** : un module qui plante tue webd, tous les sites avec ; un travailleur qui plante est relancé. Le
+  projet ne se défend pas contre un attaquant, mais il veut résister aux bugs (décision du 29/10).
+* **Les droits** : le travailleur tourne **avec l'uid du compte qui a publié** (§8.3), pas en uid 0 : les règles
+  d'accès de vfs s'appliquent à ce qu'il lit et écrit. Un module dans webd aurait les droits de root.
+* **Un seul contrat pour les trois langages** : PHP le parle déjà, et un programme C# peut le parler aussi s'il ne veut
+  pas Kestrel. Le « natif » n'est pas un cas à part.
+* **Ce qu'il faut est là** : `socketpair (AF_UNIX, SOCK_STREAM)` et `posix_spawn` sont dans libposix et vérifiés
+  (`posixtest`, ipc) ; pas besoin de socket `AF_UNIX` nommé (absent) ni de port TCP local (netd lie tout le réseau).
+* Le coût : une copie des octets par socket, et un process par travailleur gardé en vie (pas un par requête, comme
+  CGI). Sur le Pi, mesurer (étape 5) ; on vise moins de 2 ms ajoutées par requête.
+
+**Une bibliothèque pour écrire un exécutable natif** : `src/lib/fcgi` (C, quelques centaines de lignes : lire les
+enregistrements, les paramètres, le corps, écrire la réponse en flux), livrée avec le GCC de l'OS pour que n'importe
+quel programme C puisse devenir une page de site. `recordsweb` en est le premier client.
+
+### 7.3 Les paramètres passés
+
+Les paramètres CGI habituels (`REQUEST_METHOD`, `SCRIPT_NAME` = le préfixe, `PATH_INFO` = la suite,
+`QUERY_STRING`, `CONTENT_TYPE`, `CONTENT_LENGTH`, `HTTP_*`, `REMOTE_ADDR`, `SERVER_NAME`, `SERVER_PORT`, `HTTPS`),
+plus ceux de Korin :
+
+* `REMOTE_USER` : le nom du compte connecté (absent : visiteur anonyme) ;
+* `KORIN_UID`, `KORIN_GROUPS` (« admin,compta ») ;
+* `KORIN_CSRF` : le jeton anti-falsification de la session (§8.2) ;
+* `KORIN_LOGIN_URL` (`/_korin/login`) et `KORIN_HANDLER_ARGS` (`db=… user=…`, le reste de la ligne `handler`).
+
+## 8. La connexion : l'authentification de Korin dans webd
+
+La connexion est faite **par webd**, pas par le module : PHP et C# en auront besoin aussi, et le mot de passe ne
+doit passer que par un seul programme.
+
+### 8.1 Le chemin
+
+1. Une page protégée sans session : `recordsweb` répond **401** avec un en-tête `X-Korin-Login: required` ; webd
+   transforme la réponse en **redirection** vers `/_korin/login?next=/Forms/Clients` (pour un navigateur) ou garde le
+   401 (pour un client `Accept: application/json`).
+2. `/_korin/login` est servi par webd : une page de connexion simple, aux couleurs de Korin, dans la langue du
+   navigateur (`Accept-Language`), sans script. Son modèle est un fichier (`/etc/web/login.html`) que l'utilisateur
+   peut changer.
+3. `POST /_korin/login` (nom, mot de passe, jeton anti-falsification de la page) : webd demande à **authd**.
+4. Accepté : webd crée une **session** (256 bits tirés de `getrandom`), la garde **en mémoire** (nom, uid, groupes,
+   heure de création, dernière activité, jeton CSRF), et pose le cookie `korin_session` (`HttpOnly`, `Secure` en
+   https, `SameSite=Lax`, `Path=/`), puis redirige vers `next` (un chemin du même site seulement).
+5. `/_korin/logout` (POST) efface la session ; `/_korin/whoami` rend le compte en JSON (pour les pages).
+
+Sessions : 30 minutes sans activité, 12 heures au plus, perdues au redémarrage de webd (on se reconnecte ; pas de
+fichier de sessions à protéger). Une session vaut pour **un site** (le cookie est posé sur son hôte) ; deux sites sur
+le même hôte et des ports différents la partagent : c'est voulu.
+
+### 8.2 Ce qu'il faut à authd
+
+`AUTH_VERIFY` existe et vérifie un nom et un mot de passe pour l'uid 0 (l'écran de connexion, telnetd, ftpd), **mais**
+il ouvre aussi le **coffre** du compte (`KV_UNLOCK`, `src/svc/authd/authd.c`) : une connexion web n'a pas à ouvrir le
+coffre de l'utilisateur sur la machine. Et son compteur d'échecs est **par compte et par appelant** : tous les
+navigateurs, vus par authd, sont un seul appelant (webd), et cinq essais faux d'un inconnu bloqueraient le compte pour
+tout le web. Proposition : une opération **`AUTH_WEB`** (uid 0 seulement) :
+
+* données : nom, 0, mot de passe, 0, adresse du client (texte) ;
+* rend 0 et `a` = uid, `b` = 1 s'il peut s'élever, et les groupes du compte (lus dans `users.ini`) ;
+* **n'ouvre pas** le coffre ;
+* compteur d'échecs **par compte et par adresse du client** (l'adresse est dite par webd, qui la connaît) ;
+* journalisé comme les autres (« connexion web, accordée, 192.168.1.20 »).
+
+Les groupes servent à l'autorisation (§10) ; `users.ini` les a déjà (`groups = admin`).
+
+### 8.3 Avec quel compte le travailleur tourne
+
+La ligne `handler` dit `user=<nom>` : le compte qui a publié la base. webd lance le travailleur puis le fait passer
+à cet uid. Aujourd'hui **`SYS_SETUID` n'est permis qu'à authd et à login** (MULTI-UTILISATEUR §2) ; il faut l'ouvrir à
+webd (comme init2 lance les services), ou que webd demande le lancement à authd. Proposition : un drapeau de
+`posix_spawn` propre à Korin (`POSIX_SPAWN_KORIN_UID`), permis à un process en uid 0 seulement ; webd est en uid 0. Le
+travailleur ne peut donc lire que ce que ce compte peut lire (règles de vfs, `access = enforce` depuis le 28/11).
+
+Un visiteur connecté sous un **autre** compte ne change pas l'uid du travailleur : c'est le publieur qui décide qui
+voit quoi (§10), comme le propriétaire d'une base Access partagée.
+
+### 8.4 http ou https
+
+Le mot de passe ne passe **jamais en clair sur le réseau** : sur une liaison `http` qui n'est pas `localhost`, la page
+de connexion ne s'affiche pas et dit « Connexion possible seulement en https » avec le lien https du site s'il en a
+un. Le projet ne se défend pas contre un attaquant, mais un mot de passe de session Korin lisible par tout le Wi-Fi est
+une autre affaire (question 8 de §13). Le visiteur **anonyme** (objet ouvert à tous) marche en http.
+
+### 8.5 Contre les formulaires piégés
+
+Toute requête qui modifie (`POST`, `PUT`, `DELETE`) d'une page servie avec session porte le jeton `KORIN_CSRF` (champ
+caché que `recordsweb` met dans chaque formulaire) ; webd vérifie le jeton **avant** de passer la requête au
+gestionnaire (403 sinon), et vérifie aussi `Origin` quand il est présent. Les gestionnaires n'ont rien à faire de plus.
+
+## 9. `recordsweb` : le module de la base de données
+
+### 9.1 Les adresses
+
+| Adresse | Réponse |
+|---|---|
+| `/Forms/` et `/Reports/` | la liste des objets **exposés** que ce visiteur peut voir (§10) ; vide : 404 |
+| `/Forms/<nom>` | le formulaire, au premier enregistrement ; `?id=42` un enregistrement, `?new` un nouveau, `?filter=…` un filtre d'Access (`[Ville]='Liège'`), `?page=3` en continu |
+| `POST /Forms/<nom>` | enregistrer (ajout, modification), supprimer (`action=delete`) ; renvoie le formulaire, avec l'erreur de validation s'il y en a une |
+| `/Forms/<nom>/lookup/<contrôle>?q=Dup` | les choix d'une liste déroulante (JSON), pour le script de recherche |
+| `/Reports/<nom>` | l'état en HTML ; paramètres de la requête source dans la chaîne (`?Date+début=2026-01-01`), sinon un petit formulaire les demande |
+| `/Reports/<nom>.pdf` | le même état en PDF, mis en page par le moteur (§6.3) |
+| `/Reports/<nom>.csv` | ses lignes de détail (si permis : option de l'objet) |
+
+`<nom>` est le nom de l'objet, encodé (`/Forms/Fiche%20client`). Les majuscules comptent comme dans Access (pas du
+tout : `fiche client` trouve `Fiche client`). **Seuls les objets cochés « Exposer »** répondent ; les autres, et ceux
+que le visiteur ne peut pas voir, rendent **404** (pas 403 : on ne dit pas qu'ils existent), sauf si le visiteur n'est
+pas connecté et qu'une connexion suffirait (redirection vers la connexion, §8.1).
+
+### 9.2 Le rendu web
+
+* **HTML écrit par le serveur**, une feuille de style commune (`/_korin/records.css`, servie par le module) aux
+  couleurs de Korin (Givre ou Onyx Noir selon `prefers-color-scheme`), un script facultatif (`records.js` : liste qui
+  cherche, raccourcis, avertissement « modifications non enregistrées »).
+* **Formulaire** : un `<form method="post">` par enregistrement, les contrôles à leurs positions (grille CSS d'après
+  la mise en page en points), barre de navigation d'enregistrements (premier, précédent, n° / total, suivant,
+  dernier, nouveau) ; sous-formulaires en tableau ; formulaires continus en tableau paginé.
+* **État** : du HTML qui suit les bandes, `@media print` avec les sauts de page, et un bouton « PDF » vers
+  `<nom>.pdf` pour la mise en page exacte.
+* **Lecture seule** (`mode = read`) : mêmes formulaires, champs non modifiables, pas de boutons d'écriture ; le
+  module refuse aussi les `POST` (on ne compte pas sur le HTML).
+
+### 9.3 Concurrence et cache
+
+Chaque travailleur ouvre la base une fois (une connexion SqlKit par thread s'il en a plusieurs) et relit `korin_objects`
+quand `PRAGMA data_version` change (l'app a modifié un formulaire). Les écritures web prennent une transaction
+`IMMEDIATE` ; si l'app tient la base (concepteur de table en cours), le travailleur attend 5 s puis rend 503 « base
+occupée, réessayez ». L'app, de son côté, recharge un formulaire ouvert quand `data_version` change (modifications
+faites depuis le web).
+
+## 10. Exposer, et qui peut voir
+
+Dans l'app, chaque formulaire et chaque état a un panneau **« Publier sur le web »** (écran **k** de l'étude de
+design) qui écrit `korin_web` :
+
+| Réglage | Valeurs |
+|---|---|
+| **Exposer** | oui, non (non par défaut) |
+| **Qui** (`audience`) | **tout visiteur** (`anonymous`, avertissement), **tout compte Korin** de cette machine (`accounts`, par défaut), **des groupes**, **des comptes** (`principals` : liste) |
+| **Mode** (formulaires) | lecture, ajout seulement (un formulaire de contact, d'inscription), modification, modification et suppression |
+| Export | le PDF de l'état (oui par défaut), le CSV (non par défaut) |
+
+Et une fois par base, **« Publier cette base… »** : choisir le site (ou en créer un), le préfixe, le compte du
+travailleur (le sien) ; l'app écrit la ligne `handler` par `webd site handler add` **avec élévation** (`ui_elevate` :
+`/etc/web` est au système), puis montre les adresses (« https://korin.local/Forms/Clients ») avec un bouton « Ouvrir
+dans Jet ». Cocher ou décocher « Exposer » ensuite ne demande **rien** : c'est dans le fichier de la base.
+
+Contrôles faits par `recordsweb` à chaque requête : l'objet existe, est exposé, le visiteur est dans l'audience, le
+mode permet la méthode. Les objets **sous** un formulaire exposé (sous-formulaire, liste de choix, requête source)
+sont lus avec lui, sans être exposés eux-mêmes. Un bouton d'action qui ouvre un **autre** formulaire ne marche sur le
+web que si celui-là est exposé aussi (le concepteur le signale).
+
+## 11. Construire et livrer
+
+* **SqlKit** : `src/kits/sqlkit` (C, `kit.conf`, `sqlkit.abi`), pilote `sql_sqlite.so` ; construit comme les kits en C
+  (`tools/gcc/kits.sh`, dans WSL), Pi et PC ; en-têtes et `libsqlkit.a` dans le GCC de l'OS.
+* **`src/lib/dbforms`**, **`src/lib/fcgi`** : bibliothèques, compilées dans leurs clients.
+* **Records** : `src/apps/records` (C++, UIKit), comme Letters et Sheet (`tools/office/build.sh`, `pibuild app`).
+* **`recordsweb`** : dans le même dossier (`src/apps/records/web`), installé dans `/apps/records.app/web/`, par le même
+  paquet **records** (qui demande `webd` seulement pour publier : `needs` optionnel, la publication est grisée sans
+  webd).
+* **webd 1.1** : POST, sessions, `/_korin/*`, gestionnaires `fastcgi` ; paquet `webd` (version augmentée) ; volet de
+  Réglages : une section **Gestionnaires** par site (liste, ajouter, retirer, état des travailleurs, journal).
+* **authd** : `AUTH_WEB` ; paquet `pc` (et Pi). **vfs** et **libposix** : les verrous ; noyau du PC pour le drapeau de
+  `posix_spawn`.
+* Versions des paquets augmentées à chaque changement (`tools/pkg/versions.ini`, `mkrepo.py --bump`).
+
+## 12. Étapes proposées
+
+| Étape | Contenu | Effort |
+|---|---|---|
+| 0 | **Verrous** dans vfs et libposix (`V_LOCK`, `F_SETLK`, `F_SETLKW`, `F_GETLK`, `flock`), essais `posixtest` et deux `sqlite3` ; `pdfwrite.h` en bibliothèque commune | M |
+| 1 | **SqlKit** avec le pilote SQLite ; `sqlite3` en ligne de commande dans `/devtools` (pour les essais et les utilisateurs) ; banc d'essai (schéma, types, 100 000 lignes, temps sur le Pi) | M |
+| 2 | **Records, les tables** : accueil, volet de navigation, concepteur de table (types, clés, index, validation, plan de modification), feuille de données (grille virtuelle modifiable, tri, filtre), relations, import et export CSV et XLSX | L |
+| 3 | **Requêtes et vues** : concepteur (tables, jointures tirées, grille), SQL, paramètres, totaux, analyse croisée, requêtes action, vues ; l'analyseur du SQL vers le concepteur | L |
+| 4 | **Formulaires** (`src/lib/dbforms`, rendu UIKit) : concepteur, propriétés, sous-formulaires, listes de choix, actions ; formulaire double ; assistant « Formulaire rapide » | L |
+| 5 | **webd 1.1** : POST, chaîne de requête, réponses en flux, sessions, `/_korin/login` avec `AUTH_WEB`, CSRF, gestionnaire `fastcgi` (travailleurs, uid du publieur), `src/lib/fcgi`, volet Gestionnaires ; un exemple natif (`hello.fcgi`) ; mesure sur le Pi | M |
+| 6 | **`recordsweb`** et la publication : rendu HTML des formulaires, `korin_web`, panneau Publier, `webd site handler`, listes `/Forms/` et `/Reports/` | M |
+| 7 | **États** : concepteur à bandes, mise en page en deux passes, aperçu, impression, PDF ; le rendu web des états (HTML, PDF, CSV) | L |
+| 8 | Après : gestionnaires `php` et `proxy` (.NET), tables liées et autres pilotes de SqlKit (SQL Server, MySQL, PostgreSQL), mode poche, BASIC des formulaires (si oui à la question 6), WAL (si vfs partage les pages d'un fichier) | L |
+
+S : moins d'un jour, M : quelques jours, L : une à deux semaines. Les étapes 5 et 6 peuvent passer avant 7 : un
+formulaire exposé est utile avant les états.
+
+## 13. Questions à l'utilisateur (technique)
+
+L'étude de design a les questions d'interface ; celles-ci décident l'architecture.
+
+1. **Le nom du kit** : **SqlKit** (décidé le 29/10) ou DBKit ? *Recommandation : SqlKit*, déjà dans la feuille de
+   route et les notes.
+2. **Les verrous** (§3) : (a) dans vfs, (b) un service qui possède les bases, (c) webd seul ? *Recommandation : (a)*,
+   en étape 0, utile à tous les ports.
+3. **Le fichier** (§4.1) : `.records.db`, ouvrable par tout outil SQLite, avec les tables `korin_` ? Et « Ouvrir avec
+   Records » sur tout `.db` ajoute-t-il ses tables sans demander ? *Recommandation : oui, et il demande seulement au
+   premier enregistrement d'un objet (« Records va ajouter 4 tables korin_ à ce fichier »).*
+4. **Tables `STRICT`** pour les tables créées par Records (§4.3) ? *Recommandation : oui.*
+5. **Les expressions calculées par SQLite** (§6.4), avec les noms de fonctions d'Access en français et en anglais ?
+   *Recommandation : oui.*
+6. **Du code derrière les formulaires** (§6.5) : des actions seulement, ou plus tard un BASIC des formulaires sur la VM
+   de `src/lib/basic` ? *Recommandation : des actions d'abord ; le BASIC seulement si les actions ne suffisent pas.*
+7. **Le contrat des exécutables** (§7.2) : FastCGI pour le natif et PHP, mandataire HTTP pour .NET, plutôt qu'un module
+   `.so` dans webd ? *Recommandation : oui* (isolation, uid du publieur, un contrat pour tous).
+8. **La connexion en http** (§8.4) : refusée hors `localhost` ? *Recommandation : oui* ; https auto-signé existe déjà
+   dans webd.
+9. **`AUTH_WEB`** dans authd (§8.2), qui n'ouvre pas le coffre et compte les échecs par adresse ? *Recommandation :
+   oui.*
+10. **Le compte du travailleur** (§8.3) : celui du publieur, par un drapeau de `posix_spawn` permis à l'uid 0 ?
+    *Recommandation : oui.*
+11. **Adresses** (§7.1, §9.1) : `site/Forms/<nom>` pour une base seule sur le site, `site/<préfixe>/Forms/<nom>` pour
+    plusieurs ; objets non visibles en 404 ? *Recommandation : oui aux deux.*
+12. **Import d'Access** (`.mdb`, `.accdb`) : utile (des bases à reprendre) ? Les tables et données peuvent se lire
+    (mdbtools, LGPL), pas les formulaires ni les états. *Recommandation : seulement si l'utilisateur a des bases Access
+    à reprendre ; pas dans les étapes.*
+
+## 14. Les risques
+
+* **Les verrous** sont un changement de vfs, qui sert tout le système : à faire avec soin (attente sans bloquer vfs,
+  verrous lâchés à la mort du process), et à essayer sur le Pi et le PC.
+* **L'analyseur SQL vers concepteur** (§5.2) peut grossir : on borne ce qu'il lit, et le mode SQL reste toujours
+  possible.
+* **La mise en page des états** (§6.3) est un vrai moteur de mise en page ; on vise la fidélité entre l'aperçu, le PDF
+  et l'impression, pas avec Access.
+* **Les performances sur le Pi** : feuille de données de 100 000 lignes, état de 50 pages ; mesurer dès l'étape 1.
+* **webd s'ouvre au code** : une erreur dans le contrôle des droits de `recordsweb` publie une base. Les contrôles sont
+  dans un seul endroit (une fonction `can_see(objet, visiteur, méthode)`), avec ses essais (tableau des cas : anonyme,
+  compte, groupe, mode, objet non exposé, sous-formulaire).
+* **Le mot de passe** passe par webd : jamais écrit au journal, effacé de la mémoire après `AUTH_WEB`.
