@@ -165,6 +165,17 @@ bornée par la RAM et le processeur ; le GPU accélère surtout la lecture du te
 E4B, presque tout est sur le GPU : la génération profite de sa mémoire (3 à 4 fois plus rapide que la RAM). Chiffres
 à mesurer sur le ZBook.
 
+**Modèles à mesurer à l'étape 6** (`llama-bench`, processeur seul puis NVIDIA ; décidé le 30/11) : un petit modèle
+(~3 B, tout en VRAM), Gemma 4 E4B (presque tout en VRAM), Gemma 4 26B-A4B (`--cpu-moe`), et **Devstral** (Mistral,
+code ; l'utilisateur le télécharge sur sa VM) : **Devstral Small 2** (24 B, dense, ~14 Go en Q4_K_M) : seul un quart
+des couches tient en VRAM : gain faible en génération (×1,2 à ×1,4 attendu), net en lecture du prompt ; cache KV à
+borner (`-c`) : sa fenêtre est très longue et le cache prend vite de la VRAM ou de la RAM.
+**Premier essai décidé (30/11) : gpt-oss-20b** (MoE, ~3,6 B actifs, MXFP4 ~12–13 Go ; bon avec les outils), par
+`llama-server --jinja` (API compatible OpenAI, `--cpu-moe` : les experts en RAM), et **Vibe** branché dessus (son
+fournisseur « Autre (compatible OpenAI) », point d'accès `http://127.0.0.1:8080/v1`) : l'utilisateur s'en sert, par
+exemple pour faire écrire un Tetris en C/UIKit avec les compétences de `/res/agents/skills`. Puis les autres modèles
+(Ministral 3 8B, Gemma 4, Granite 4.0, Devstral Small 2).
+
 ## 8. « Colibri » : la partie la plus utile sur le GPU
 
 Idée de l'utilisateur : placer en mémoire du GPU ce qui sert le plus, le reste en RAM (puis sur le NVMe pour les
@@ -530,6 +541,13 @@ prennent un `VkPhysicalDevice` (le pilote de ce GPU), `vkCreateDevice` vers le b
 du pilote (les fonctions d'appareil restent directes) ; les surfaces (`VkSurfaceKHR`) enveloppées par le chargeur,
 une par ICD. llama.cpp choisira alors par `GGML_VK_VISIBLE_DEVICES`. En attendant, une application liée en statique
 (comme vktest) a NVK seul.
+
+**Étape 5 RÉUSSIE sur le ZBook (30/11, nvktest 1.0.0)** : `sudo nvgpu start`, puis `nvktest` : **RÉUSSI**. NVK (Mesa
+26.2) sur le vrai TU117 par le service : 4 contextes (deux files de copie et un canal de copie sur CE2, le canal GR avec
+copie, 3D et calcul), tampons, sémaphores entre files, attente avant le signal, et **le shader de calcul compilé par NAK
+exécuté par le GPU et vérifié** (v[i] = 3i + 7, 262 144 mots en 2,8 ms ; compilation 238 ms) ; Vulkan 1.4.354, 177 extensions, 3900 Mo de VRAM et 24 Go de mémoire du PC annoncés, appareil créé en 69 ms, sémaphore entre files en 0,05 ms ; aucune faute ni perte au service, client rendu proprement. Vulkan
+tourne sur la NVIDIA de Korin. Suite : VkKit à deux GPU (un second kit pour NVK et un vrai chargeur), puis llama.cpp
+avec `GGML_VULKAN` (étape 6).
 
 Les étapes 0 à 3 décident de tout : si GSP démarre et qu'une copie passe, le reste est du travail connu (le même
 chemin que pour l'Intel, plus NVK).

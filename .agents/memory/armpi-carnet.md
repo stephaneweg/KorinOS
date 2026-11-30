@@ -82,3 +82,11 @@ Schema), `.diagram.svg` (SVG qui garde le diagramme), `x-diagram`, enregistremen
 selon les recommandations (§12 bis), moteur C++ commun dans `src/lib/diagram`. Étape 0 : folio 1.0.2 garde les objets
 inconnus (`BK_OTHER`, `Box::raw`, `Xml::raw` par `dk_xml_pos`). À faire ensuite à l'étape 0 : chemins dans
 `letters/pdfwrite.h` (+ relais dans `pdfprint.h`), puis le moteur (étape 1).
+**Diagrammes codés (30/11, sur la branche)** : moteur `src/lib/diagram` (dg ; banc `tools/diagram/bench.cpp` + `shoot.js`,
+sur l'hôte), app `src/apps/diagram` (Diagram : bibliothèque, planche, propriétés, pages, PDF/SVG, `.last`, `--embed`),
+objet `BK_DIAGRAM` de Folio (`diagobj.h`, crochets `g_diag*` de page.h, `embed/<id>.diagram.svg`). Essais : Diagram
+sous QEMU par scratchpad/tools/diag_run.py (remplace folio par diagram dans etc/session de l'image d'essai : remettre
+folio pour folio_run.py) ; un nom de fichier accentué dans l'image d'essai la casse (le disque ne démarre plus).
+**Publié le 30/11** : main 7724bc7 (fusion de la branche : moteur, app Diagram, objet de Folio), puis **diagram 1.0.0 PC**
+(`pub.py diagram --new --tree build/pc/apps/sdroot --api`, abi 633) et **folio 1.0.3 PC**. Pas sur le Pi. Pas encore
+vérifiés à l'écran : Onyx Noir et le mode poche de Diagram.

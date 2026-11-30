@@ -319,6 +319,16 @@ static void ex_sheet (Ex &e, Box *b)
 	if (!ex_on (e, (float) b->y)) ex_rect (e, (float) b->x, e.top, right - b->x, 1, 0xC9D0DA);	// (continued: its top edge)
 }
 
+// A diagram (diagobj.h): the engine draws it on the PDF, at its scale, in Givre's colours (its text stays text).
+static void ex_diagram (Ex &e, Box *b)
+{
+	if (!ex_on (e, (float) b->y)) return;
+	DiagObj *o = diag_obj (b);
+	float s = diag_scale (b, o), k = s * e.k;
+	dga::PdfCanvas cv (e.w, k, (b->x - o->frame.x * s - e.ox) * e.k + EX_MARGIN * 0.75f, (b->y - o->frame.y * s - e.top) * e.k + EX_MARGIN * 0.75f);
+	dg::draw_page (cv, o->doc.pages[0], 0xFFFFFF);
+}
+
 // The measures of g_page on paper: its width scaled to the sheet's, its count of sheets. (Laid out as at rest: no object
 // chosen, so a table shows no headings and no spare row.)
 static void ex_measure (Ex &e, const ExOpts &o)
@@ -434,6 +444,7 @@ static int ex_page (pdfw::Writer &w, const ExOpts &o, int level, const std::stri
 			if (b->kind == BK_TEXT) ex_box (e, b);
 			else if (b->kind == BK_IMAGE) ex_image (e, b);
 			else if (b->kind == BK_FILE) ex_file (e, b);
+			else if (b->kind == BK_DIAGRAM) ex_diagram (e, b);
 			else if (b->kind == BK_OTHER && ex_on (e, (float) b->y)) { ex_frame (e, (float) b->x, (float) b->y, (float) b->w, (float) b->h, 0xB8BFC9); ex_text (e, b->name, UFN_BOLD, 13, b->x + 10.0f, b->y + 22.0f, 0x4C5563); }
 			else if (b->kind == BK_SHEET) ex_sheet (e, b);
 		}

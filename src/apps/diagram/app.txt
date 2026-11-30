@@ -1,0 +1,9 @@
+# Manifeste de Diagram, l'app de diagrammes de la bureautique (docs/DESIGN-DIAGRAMMES.md)
+name     = Diagram
+category = Bureautique
+description = Diagram dessine des diagrammes : organigrammes, logigrammes, schémas ; des formes avec du texte, des liens et des flèches qui suivent les formes et les contournent, la mise en page automatique ; tout s'enregistre seul, en .diagram.svg.
+keywords = diagramme organigramme logigramme schéma flux visio drawio forme lien flèche connecteur processus diagram
+help = Choisissez une forme à gauche, puis cliquez ou tracez un cadre sur la planche ; tapez son texte aussitôt.
+help = Approchez une forme : ses points d'accroche paraissent ; tirez de l'un d'eux jusqu'à une autre forme pour les relier.
+help = Double-clic sur une forme ou un lien : son texte. Suppr efface, Ctrl+Z annule, Ctrl+D duplique.
+help = Disposition > Organigramme ou Logigramme range les formes reliées ; Fichier > Exporter en PDF ou en SVG.

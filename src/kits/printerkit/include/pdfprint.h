@@ -35,6 +35,25 @@ public:
 	{
 		print_image_jpeg (job, (long) jpg, len, (long) pw | (long) ph << 32, print_mpt (x), print_mpt (y), print_mpt (w), print_mpt (h));
 	}
+	// a path (pdfwrite.h's path_ex): to the printer's (no dashes there: a full line)
+	void path_ex (const float *xy, const unsigned char *verb, int n, unsigned rgb, float strokeW, const float *dash, int ndash, bool round) override
+	{
+		(void) dash; (void) ndash; (void) round;
+		if (n < 2) return;
+		for (int i = 0; i < n; i++)
+		{
+			if (verb[i] == 3) { print_path_close (job); continue; }
+			if (verb[i] == 2 && i + 2 < n)
+			{
+				print_path_curve (job, print_mpt (xy[i * 2]), print_mpt (xy[i * 2 + 1]), print_mpt (xy[i * 2 + 2]), print_mpt (xy[i * 2 + 3]), print_mpt (xy[i * 2 + 4]), print_mpt (xy[i * 2 + 5]));
+				i += 2;
+				continue;
+			}
+			if (verb[i] == 0) print_path_move (job, print_mpt (xy[i * 2]), print_mpt (xy[i * 2 + 1]));
+			else print_path_line (job, print_mpt (xy[i * 2]), print_mpt (xy[i * 2 + 1]));
+		}
+		if (strokeW > 0) print_path_stroke (job, print_mpt (strokeW), rgb); else print_path_fill (job, rgb);
+	}
 	void end_page () override {}
 	bool page_wanted () const override { return wanted; }
 };
