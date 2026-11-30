@@ -165,6 +165,11 @@ bornée par la RAM et le processeur ; le GPU accélère surtout la lecture du te
 E4B, presque tout est sur le GPU : la génération profite de sa mémoire (3 à 4 fois plus rapide que la RAM). Chiffres
 à mesurer sur le ZBook.
 
+**Modèles à mesurer à l'étape 6** (`llama-bench`, processeur seul puis NVIDIA ; décidé le 30/11) : un petit modèle
+(~3 B, tout en VRAM), Gemma 4 E4B (presque tout en VRAM), Gemma 4 26B-A4B (`--cpu-moe`), et **Devstral** (Mistral,
+code ; l'utilisateur le télécharge sur sa VM) : s'il s'agit de Devstral Small (24 B, dense, ~14 Go en Q4_K_M), seul un
+quart des couches tient en VRAM : gain faible en génération (×1,2 à ×1,4 attendu), net en lecture du prompt.
+
 ## 8. « Colibri » : la partie la plus utile sur le GPU
 
 Idée de l'utilisateur : placer en mémoire du GPU ce qui sert le plus, le reste en RAM (puis sur le NVMe pour les
