@@ -269,6 +269,7 @@ static void box_layout (Box *b)
 	if (b->kind == BK_IMAGE) return;			// (its size is its own)
 	if (b->kind == BK_SHEET) { if (g_sheetLayout) g_sheetLayout (b); return; }
 	if (b->kind == BK_FILE) { b->w = 132; b->h = 112; return; }
+	if (b->kind == BK_OTHER) return;			// (its size: as written)
 	box_place (b);
 	Doc *d = box_doc (b);
 	layout_use (d);
@@ -705,10 +706,24 @@ static void draw_table (Box *b, const Table *t)
 	}
 }
 
+// An object of a later version of Folio (a diagram…): its place, what it is, kept as it is.
+static void draw_other (Box *b)
+{
+	int x = s_ox + b->x, y = s_oy + b->y, w = b->w, h = b->h;
+	if (w <= 0 || y > g_vh || y + h < 0) return;
+	ui_fill (x, y, w, h, jet (J_CREUX));
+	ui_frame (x, y, w, h, b == g_obj ? jet (J_ACCENT) : jet (J_LIGNE_FORTE));
+	std::string what = b->name.empty () ? std::string (TR ("Objet")) : b->name;
+	ui_text_fit ((long) what.c_str (), x + 10, y + 22, jet (J_TEXTE1), 13, (long) ui.font_b, w - 20);
+	ui_text_wrap ((long) TR ("Cet objet vient d'une version plus r\xC3\xA9" "cente de Folio : il est gard\xC3\xA9 tel quel. Mettez Folio \xC3\xA0 jour pour le voir."),
+	              x + 10, y + 44, w - 20, jet (J_TEXTE2), (long) ui.font, 12, 0);
+}
+
 static void draw_box (Box *b)
 {
 	if (b->kind == BK_IMAGE) { draw_image (b); return; }
 	if (b->kind == BK_FILE) { draw_file (b); return; }
+	if (b->kind == BK_OTHER) { draw_other (b); return; }
 	if (b->kind == BK_SHEET) { if (g_sheetDraw) g_sheetDraw (b, s_ox + b->x, s_oy + b->y); return; }
 	Doc *d = box_doc (b);
 	layout_use (d);
@@ -1013,8 +1028,8 @@ static long page_mouse (long, long kind, long mx, long my, long info)
 			act_leave ();
 			g_obj = b;
 			m_bx = b->x; m_by = b->y; m_bw = b->w; m_bh = b->h;
-			m_mode = g_column ? MM_NONE : part == HIT_OBJ ? MM_OBJMOVE : MM_OBJSIZE;
-			if (clicks == 2 && part == HIT_OBJ && b->kind != BK_SHEET) { m_mode = MM_NONE; ui_assoc_open ((long) media_path (b).c_str ()); }	// (opened by its app)
+			m_mode = g_column || b->kind == BK_OTHER ? MM_NONE : part == HIT_OBJ ? MM_OBJMOVE : MM_OBJSIZE;	// (an unknown object: where it is)
+			if (clicks == 2 && part == HIT_OBJ && b->kind != BK_SHEET && b->kind != BK_OTHER) { m_mode = MM_NONE; ui_assoc_open ((long) media_path (b).c_str ()); }	// (opened by its app)
 			ui_view_dirty (g_pview);
 			return 0;
 		}
@@ -1284,8 +1299,8 @@ static long page_key (long, long hid, long ch, long mods)
 		{
 		case KEY_DELETE: case KEY_BACKSPACE: obj_delete (); return 0;
 		case KEY_ESC: g_obj = 0; break;
-		case KEY_ENTER: if (g_obj->kind != BK_SHEET) ui_assoc_open ((long) media_path (g_obj).c_str ()); break;
-		case KEY_LEFT: case KEY_RIGHT: case KEY_UP: case KEY_DOWN: if (g_column) break;	// (pocket: moved on the PC)
+		case KEY_ENTER: if (g_obj->kind != BK_SHEET && g_obj->kind != BK_OTHER) ui_assoc_open ((long) media_path (g_obj).c_str ()); break;
+		case KEY_LEFT: case KEY_RIGHT: case KEY_UP: case KEY_DOWN: if (g_column || g_obj->kind == BK_OTHER) break;	// (pocket: moved on the PC)
 			if (hid == KEY_LEFT) { g_obj->x = wmax (8, g_obj->x - step); page_touch (); break; }
 			if (hid == KEY_RIGHT) { g_obj->x += step; page_touch (); break; }
 			if (hid == KEY_UP) { g_obj->y = wmax (title_bottom () + 12, g_obj->y - step); page_touch (); break; }

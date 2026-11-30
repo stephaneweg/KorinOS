@@ -76,3 +76,9 @@ tiroir, « … », colonne avec places gardées dans `Box::hx…`). Pièges : le
 UN_CONTEXT, tantôt à la fonction de souris (bouton 2) : les deux appellent `page_context` ; `ui_popup_local` d'un long
 menu se remonte seul. **Essai à 800 × 600 sous QEMU PC** : `-vga none -device VGA,xres=800,yres=600,edid=on` et un
 fichier de variables UEFI neuf (scratchpad/tools/pocket_run.py).
+**Diagrammes (30/11)** : étude `docs/DESIGN-DIAGRAMMES.md` et maquettes `docs/maquettes/diagrammes/maquettes.html`
+(designer, 15 écrans, 46 états) **validées**. Réponses : nom **Diagram** (pas Schema : les maquettes disent encore
+Schema), `.diagram.svg` (SVG qui garde le diagramme), `x-diagram`, enregistrement automatique, Visio plus tard ; le reste
+selon les recommandations (§12 bis), moteur C++ commun dans `src/lib/diagram`. Étape 0 : folio 1.0.2 garde les objets
+inconnus (`BK_OTHER`, `Box::raw`, `Xml::raw` par `dk_xml_pos`). À faire ensuite à l'étape 0 : chemins dans
+`letters/pdfwrite.h` (+ relais dans `pdfprint.h`), puis le moteur (étape 1).

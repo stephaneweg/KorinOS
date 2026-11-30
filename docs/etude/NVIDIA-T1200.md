@@ -411,6 +411,15 @@ du GPU), `gr.h` (le contexte doré), `test.h` (l'essai), `nvgpu_proto.h` (le pro
   WPR2 levé). Envoyer `/home/public/nvgpu-service.log` et `/home/public/nvgpu-test.log`. En cas d'échec au doré :
   le journal dit l'étape ; `-v` donne tous les RPC.
 
+**Étape 4 RÉUSSIE sur le ZBook (30/11, pc 2026.11.146)** : `sudo nvgpu start` -> PRÊT (GSP-RM, **contexte doré accepté
+par RM** : 9 tampons, globaux gardés, 11,8 Mo de VRAM ; zéro de la VRAM par le moteur de copie ; tas de VRAM de 3900
+Mo) ; `nvgpu test` depuis un compte ordinaire : **RÉUSSI, 32 vérifications** : contexte COPY (canal 1, CE2) : VRAM neuve
+à zéro, A -> B -> C identique, 12,2 / 12,7 Go/s ; contexte comme NVK sur le canal GR (canal 2 : copie, 2D, 3D, M2MF,
+calcul) : le lot s'exécute, sémaphores de `TURING_COMPUTE_A` et `TURING_A` écrits, 64 octets par
+`KEPLER_INLINE_TO_MEMORY_B`, 4 Ko copiés par la copie du canal GR ; barrière 64 bits de l'hôte lue sans appel ; refus
+attendus (poignées, adresses, STOP d'un compte) ; tout rendu. `sudo nvgpu stop` : « ARRÊTÉ proprement : 7 lots en 23 s,
+0 contexte perdu », WPR2 levé. Suite : étape 5, `nvkmd_korin` sur le service (NVK et NAK sur le vrai GPU, vktest).
+
 Les étapes 0 à 3 décident de tout : si GSP démarre et qu'une copie passe, le reste est du travail connu (le même
 chemin que pour l'Intel, plus NVK).
 

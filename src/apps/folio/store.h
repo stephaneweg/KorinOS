@@ -117,7 +117,17 @@ static void xattr_color (std::string &o, const char *name, unsigned c) { char t[
 struct Xml
 {
 	long r;
-	Xml (const char *b, int n) : r (dk_xml_open ((long) b, n)) {}
+	const char *base;			// (its buffer: an element kept as it is, raw())
+	Xml (const char *b, int n) : r (dk_xml_open ((long) b, n)), base (b) {}
+	// The element whose START was just read, as written (its END passed): an object this version does not know.
+	std::string raw ()
+	{
+		long end = dk_xml_pos (r), start = end;
+		while (start > 0 && base[start - 1] != '<') start--;
+		if (start > 0) start--;
+		if (!empty ()) { skip (); end = dk_xml_pos (r); }
+		return std::string (base + start, (size_t) (end - start));
+	}
 	~Xml () { if (r > 0) dk_xml_close (r); }
 	int next () { return (int) dk_xml_next (r); }
 	bool is (const char *n) { return dk_xml_is (r, (long) n) != 0; }
@@ -308,7 +318,8 @@ static void notebook_unlock (Notebook &nb)
 }
 
 // ---- a page: its note containers (Letters' documents) -------------------------------------------------------------
-enum { BK_TEXT, BK_IMAGE, BK_FILE, BK_SHEET };	// a box's kind: note container (or the title), image, attached file, a piece of Sheet
+enum { BK_TEXT, BK_IMAGE, BK_FILE, BK_SHEET, BK_OTHER };	// a box's kind: note container (or the title), image, attached file, a piece of Sheet,
+						// an object of a later version of Folio (a diagram…: kept as written, raw)
 struct Box
 {
 	int kind;			// BK_*
@@ -327,6 +338,7 @@ struct Box
 	bool pxTried;			// (read once: 0 pixels after it, a file it cannot read)
 	void *ext;			// a piece of Sheet: its workbook (sheetobj.h), 0 until read
 	long long extMtime;		// ... its file's date when read (changed by Sheet: read again)
+	std::string raw;		// BK_OTHER: its element, written back as it was read
 	// the pocket layout (page.h, g_column): the box shown in one column, its own place kept here and written
 	bool inCol;
 	int hx, hy, hw, hh;
@@ -553,6 +565,7 @@ static std::string page_xml (const Page &pg)
 	for (const Box *b : pg.boxes)
 	{
 		const Doc &d = b->doc;
+		if (b->kind == BK_OTHER) { o += " "; o += b->raw; o += "\n"; continue; }	// (as it was read)
 		if (b->kind == BK_SHEET)
 		{
 			o += " <Embedded kind=\"sheet\""; xattr (o, "id", b->id); xattr (o, "x", box_x (b)); xattr (o, "y", box_y (b));
@@ -822,7 +835,14 @@ static Page *page_parse (Notebook *nb, int sec, const char *pid, const char *buf
 				o->x = wclamp (x.num ("x", 40), 0, 20000); o->y = wclamp (x.num ("y", 120), 0, 200000);
 				o->w = 200; o->h = 60;
 				o->src = x.str ("src"); o->name = x.str ("name");
-				if (x.str ("kind") != "sheet" || o->src.compare (0, 6, "embed/") != 0 || o->src.find ("..") != std::string::npos) { box_free (o); if (!x.empty ()) x.skip (); continue; }
+				if (x.str ("kind") != "sheet" || o->src.compare (0, 6, "embed/") != 0 || o->src.find ("..") != std::string::npos)
+				{									// (an object of a later Folio: kept as it is, never lost)
+					o->kind = BK_OTHER; o->name = x.str ("kind");
+					o->w = wclamp (x.num ("w", 240), 40, 8000); o->h = wclamp (x.num ("h", 120), 30, 8000);
+					o->raw = x.raw ();
+					pg->boxes.push_back (o);
+					continue;
+				}
 				pg->boxes.push_back (o);
 				if (!x.empty ()) x.skip ();
 			}
@@ -838,6 +858,17 @@ static Page *page_parse (Notebook *nb, int sec, const char *pid, const char *buf
 				if (o->src.compare (0, 6, "media/") != 0 || o->src.find ("..") != std::string::npos) { box_free (o); x.skip (); continue; }
 				pg->boxes.push_back (o);
 				if (!x.empty ()) x.skip ();
+			}
+			else if (!cur)							// (anything else of a later Folio, on the page: kept as written)
+			{
+				char nm[64]; long k = dk_xml_name (x.r, (long) nm, sizeof nm - 1); nm[k > 0 && k < (long) sizeof nm ? k : 0] = 0;
+				Box *o = box_new (false);
+				o->kind = BK_OTHER; o->name = nm;
+				bool placed = !x.str ("x").empty ();
+				o->x = wclamp (x.num ("x", 40), 0, 20000); o->y = wclamp (x.num ("y", 120), 0, 200000);
+				o->w = placed ? wclamp (x.num ("w", 240), 40, 8000) : 0; o->h = placed ? wclamp (x.num ("h", 120), 30, 8000) : 0;	// (no place: not shown)
+				o->raw = x.raw ();
+				pg->boxes.push_back (o);
 			}
 			else x.skip ();
 		}
