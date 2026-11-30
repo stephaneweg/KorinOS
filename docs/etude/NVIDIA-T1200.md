@@ -170,6 +170,11 @@ E4B, presque tout est sur le GPU : la génération profite de sa mémoire (3 à 
 code ; l'utilisateur le télécharge sur sa VM) : **Devstral Small 2** (24 B, dense, ~14 Go en Q4_K_M) : seul un quart
 des couches tient en VRAM : gain faible en génération (×1,2 à ×1,4 attendu), net en lecture du prompt ; cache KV à
 borner (`-c`) : sa fenêtre est très longue et le cache prend vite de la VRAM ou de la RAM.
+**Premier essai décidé (30/11) : gpt-oss-20b** (MoE, ~3,6 B actifs, MXFP4 ~12–13 Go ; bon avec les outils), par
+`llama-server --jinja` (API compatible OpenAI, `--cpu-moe` : les experts en RAM), et **Vibe** branché dessus (son
+fournisseur « Autre (compatible OpenAI) », point d'accès `http://127.0.0.1:8080/v1`) : l'utilisateur s'en sert, par
+exemple pour faire écrire un Tetris en C/UIKit avec les compétences de `/res/agents/skills`. Puis les autres modèles
+(Ministral 3 8B, Gemma 4, Granite 4.0, Devstral Small 2).
 
 ## 8. « Colibri » : la partie la plus utile sur le GPU
 
