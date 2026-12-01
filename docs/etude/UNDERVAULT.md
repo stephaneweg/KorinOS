@@ -185,3 +185,124 @@ manette. Clavier en plus : **L** le journal ; **1-3** les choix d'un dialogue.
 - **Les textes** : beaucoup de français à traduire (`lang/en.txt`) ; les dialogues restent courts.
 - **L'essai dans Korin** : le QEMU de WSL n'a pas démarré Korin PC le 01/12 (journal du noyau vide) ; à reprendre
   avec un QEMU Windows ou sur le Pi.
+
+# Partie 2 : un jeu de plusieurs dizaines d'heures
+
+Demande de l'utilisateur (01/12) : « agrandis le scénario, on doit y passer des heures et des heures ». La
+version 1.1 se finit en une ou deux heures : 9 lieux, 8 quêtes, une progression qui s'arrête au niveau 5 ou 6.
+Trois leviers, qui se multiplient :
+
+1. **Plus d'histoire** : trois actes au lieu d'un, 14 lieux de plus, deux villes, une vingtaine de quêtes
+   secondaires, trois boss d'acte et un boss final.
+2. **Une progression qui dure** : l'équipement trouvé et acheté (arme, armure, talisman pour chacun des quatre
+   héros, de cinq qualités), des compétences qui s'ouvrent avec les niveaux, des ennemis plus forts à chaque
+   acte.
+3. **Du jeu sans fin** : **l'Abîme**, un souterrain fait par le programme, un étage après l'autre, de plus en plus
+   dur, avec ses trésors ; on y revient entre deux quêtes, et après la fin.
+
+## 8. L'histoire en trois actes
+
+**Acte I, la Braise de Valcendre** (fait) : le bourg, la forêt, la grotte, Hautebraise, Undervault, Vorgath.
+Ce qui change : Vorgath vaincu, la Braise s'éteint, mais Maud reconnaît dans les cendres le sceau du **Roi
+Cendré, Aschar** : Vorgath n'était que son gardien. Il y a trois Braises ; Aschar veut les réunir pour rallumer
+le Grand Feu qui brûla le monde au temps des nains. L'épilogue de Maud ouvre l'acte II (plus la fin du jeu).
+
+**Acte II, les Terres du Nord** :
+- **Le col des Corbeaux** (dehors, montagne, brigands et loups ; l'ermite Gorm), qu'Aldo ouvre au nord de
+  Hautebraise.
+- **Fort-Gaël**, la ville libre (dehors, seconde ville, plus grande que Valcendre) : la capitaine Rhéa (le
+  conseil, la quête principale), frère Anselme (le temple : soins, relève les héros tombés), Mira l'armurière
+  (armes et armures), Zéphyr (talismans et potions), Ollo (la taverne : chambre, rumeurs), Bastien (la guilde :
+  les primes, et l'entrée de l'Abîme).
+- **Les égouts de Fort-Gaël** (souterrain, quête secondaire : l'anneau de Rhéa, la reine des rats).
+- **Le marais des Brumes** (dehors, eau et passerelles, noyés et feux follets ; Loïc le pêcheur).
+- **La tour d'Ysmé** (deux étages) : Ysmé la Noyée garde la deuxième Braise. Boss.
+- **Les mines de Kharn** (deux niveaux de mine) puis **la Forge profonde** (la ville des nains : le roi Barik,
+  Dagna la forgeronne naine, qui reforge les armes). La troisième Braise, dit Barik, est déjà aux mains d'Aschar :
+  il faut la reprendre dans les Monts Ardents.
+
+**Acte III, la Couronne de Cendre** :
+- **Les Monts Ardents** (dehors, ciel rouge, lave : salamandres, chevaliers cendrés).
+- **Le monastère des Veilleurs** (intérieur, ville refuge : l'abbesse Sévérine, une boutique, un lit).
+- **La citadelle Cendrée** (deux niveaux) puis **le Trône de Cendre** : Aschar, le Roi Cendré. Boss final.
+- Épilogue : retour à Valcendre ; les crédits ; l'Abîme reste ouvert.
+
+## 9. Les lieux (14 de plus, 23 en tout)
+
+| # | Lieu | Nature | Ennemis | Habitants |
+|---|---|---|---|---|
+| 9 | Le col des Corbeaux | dehors, montagne | brigands, loups | Gorm l'ermite |
+| 10 | Fort-Gaël | dehors, ville | — | Rhéa, Anselme, Mira, Zéphyr, Ollo, Bastien, gens |
+| 11 | Les égouts de Fort-Gaël | souterrain | rats, gelées, la reine des rats | — |
+| 12 | Le marais des Brumes | dehors, marais | noyés, feux follets, araignées | Loïc le pêcheur |
+| 13-14 | La tour d'Ysmé, 2 étages | intérieur | noyés, spectres, Ysmé | — |
+| 15-16 | Les mines de Kharn, 2 niveaux | grotte | golems, chauves-souris, araignées géantes | — |
+| 17 | La Forge profonde | grotte, ville naine | — | Barik, Dagna, un mineur |
+| 18 | Les Monts Ardents | dehors, lave | salamandres, chevaliers cendrés | — |
+| 19 | Le monastère des Veilleurs | intérieur, refuge | — | Sévérine, un moine marchand |
+| 20-21 | La citadelle Cendrée, 2 niveaux | intérieur | chevaliers cendrés, spectres, golems | — |
+| 22 | Le Trône de Cendre | intérieur | Aschar | — |
+| 23 | L'Abîme (étages faits par le programme) | souterrain | tous, selon la profondeur | — |
+
+## 10. L'équipement
+
+- Chaque héros a trois emplacements : **arme**, **armure**, **talisman**. Une pièce a un nom, un emplacement, les
+  héros qui peuvent la porter, et des bonus : attaque (dégâts ou soins), défense, vie, mana, vitesse.
+- **Cinq qualités** : commune, solide, fine, rare, légendaire (couleur du nom). Les pièces sont tirées d'une table
+  (une soixantaine), selon la profondeur ou l'acte : on en trouve dans les coffres, sur les monstres (plus souvent
+  sur les forts), dans les boutiques (une offre par ville), et les boss laissent une pièce rare ou légendaire.
+- **La défense** retire des dégâts reçus (au moins 1 passe toujours).
+- **Le sac** : 24 pièces. **L'écran du sac** (touche **I**, ou un clic sur le sac) : la liste, ce que porte chaque
+  héros, la comparaison avec la pièce portée ; Entrée équipe (sur le héros qui peut la porter), V vend (chez un
+  marchand), J jette. Le sac et les pièces portées sont sauvegardés.
+- Les armes uniques des souterrains (Épée de l'aube…) restent ce qu'elles sont.
+
+## 11. Les compétences
+
+Chaque héros a trois compétences, ouvertes aux niveaux 1, 4 et 8 (un message les annonce). La touche du héros
+(1 à 4, le clic sur sa fiche) lance la compétence choisie ; **Maj + la touche** (ou le clic droit, ou L2/R2 à la
+manette) passe à la suivante. Le bouton de la fiche montre l'emblème de celle qui est choisie.
+
+| Héros | Niveau 1 | Niveau 4 | Niveau 8 |
+|---|---|---|---|
+| Brenna | Frappe | Coup puissant (double, plus lent) | Cri de guerre (+30 % de dégâts du groupe, 15 s) |
+| Corvin | Dagues | Lame empoisonnée (poison : dégâts dans le temps) | Couteaux lancés (à distance, en ligne droite) |
+| Ilse | Soin | Prière (soigne tout le groupe) | Bouclier sacré (dégâts reçus divisés par deux, 15 s) |
+| Orsolo | Boule de feu | Trait de givre (ralentit) | Pluie de feu (tous les ennemis visibles à 4 cases) |
+
+La progression va jusqu'au niveau 30 (la courbe s'allonge : 20 × n² points d'expérience).
+
+## 12. L'Abîme
+
+- On y entre par la guilde de Fort-Gaël (Bastien) ; on peut aussi y reprendre au dernier palier atteint (tous
+  les 5 étages).
+- Chaque étage est **fait par le programme** à partir de son numéro et d'une graine de la partie : des salles
+  reliées par des couloirs, des portes, parfois une grille et son levier, des coffres, l'escalier qui descend et
+  celui qui remonte, les ennemis choisis selon la profondeur, de plus en plus forts (vie et dégâts × (1 + 0,12 ×
+  étage)). Tous les 5 étages, un gardien (un golem, Vorgath affaibli, un chevalier cendré) garde un coffre
+  légendaire. Le décor suit la profondeur (pierre grise, ossuaire, mousse, basalte).
+- Un étage n'est pas gardé : le quitter, c'est le refaire autrement. La profondeur atteinte est gardée et le
+  journal l'affiche.
+
+## 13. Les quêtes (une trentaine)
+
+Principales : les 8 de l'acte I, puis la route du nord, le conseil de Fort-Gaël, Ysmé la Noyée, les mines de
+Kharn, la Forge profonde, les Monts Ardents, le monastère, la citadelle, Aschar.
+Secondaires (exemples) : les primes de la guilde (5 brigands, 6 noyés, 4 chevaliers cendrés, 3 gardiens de
+l'Abîme), l'anneau de Rhéa dans les égouts, le filet de Loïc, les herbes de l'ermite, le fils du mineur perdu dans
+les mines, la relique du monastère, les gemmes de Zéphyr, le premier étage 10 et 20 de l'Abîme.
+Le moteur des dialogues gagne une condition : **avoir vaincu n monstres d'une espèce** (les espèces des primes
+ne vivent que dans un lieu, le compte est simple et juste).
+
+## 14. Les nouveaux ennemis
+
+Brigand, noyé, feu follet (lumineux, vole), reine des rats, salamandre, chevalier cendré, Ysmé (boss), Aschar
+(boss final). Chaque espèce a un niveau : ses forces suivent l'acte.
+
+## 15. Les étapes de la partie 2
+
+6. L'équipement : table des pièces, sac, écran du sac, défense, butin, boutiques par ville, sauvegarde.
+7. Les compétences : trois par héros, choix et effets (poison, ralenti, bouclier, cri, pluie de feu).
+8. L'Abîme : le générateur d'étages, la difficulté, les gardiens, les paliers.
+9. Les actes II et III : 14 lieux, leurs habitants, leurs quêtes, les nouveaux ennemis, les trois boss.
+10. L'équilibre, l'aide, l'anglais ; `check` (tous les lieux, des étages de l'Abîme) et `story` (les trois actes).
