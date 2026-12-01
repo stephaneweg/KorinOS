@@ -35,6 +35,11 @@ struct Grid
 	std::string status, error;		// (the status bar's text; an error shown in red)
 	unsigned skipEnterAt = 0;		// (the Entrée that wrote a cell: not a new edit; ui_ticks)
 	void (*on_changed) () = 0;		// (a record written: the window refreshes its counts)
+	// a form's subform (form.h): only the child's records of the parent shown (fixedWhere, which the column filters
+	// leave), a new record given the parent's key (fixedCol = fixedVal) ; a split form's list: read, with rowid (listOnly)
+	std::string fixedWhere, fixedCol, fixedVal;
+	bool listOnly = false;
+	bool locked () const { return readonly || listOnly; }
 
 	// a query's results (query.h): its SQL as the source, its parameters' values (bound to ?1… each time)
 	std::string source;
@@ -104,6 +109,7 @@ struct Grid
 	std::string where () const
 	{
 		std::string w;
+		if (!fixedWhere.empty ()) w = " WHERE (" + fixedWhere + ")";
 		for (const GCol &c : cols) if (!c.filter.empty ()) w += (w.empty () ? " WHERE (" : " AND (") + c.filter + ")";
 		return w;
 	}
@@ -220,7 +226,7 @@ struct Grid
 		}
 		ui_fill (0, 0, G_RH, h, jet (J_FACE));
 		ui_fill (G_RH - 1, 0, 1, h, jet (J_LIGNE));
-		long long last = readonly ? n : n + 1;
+		long long last = locked () ? n : n + 1;
 		for (int i = 0; i < rows && top + i < last; i++)
 		{
 			long long r = top + i;
@@ -268,7 +274,7 @@ struct Grid
 	// ---- moving, changing ---------------------------------------------------------------------------------------
 	void go (long long r, int c)
 	{
-		long long last = readonly ? wmax (0LL, n - 1) : n;
+		long long last = locked () ? wmax (0LL, n - 1) : n;
 		cur = wmax (0LL, wmin (r, last));
 		ccol = wmax (0, wmin (c, (int) cols.size () - 1));
 		if (cols.empty ()) { ui_view_dirty (view); return; }
@@ -283,7 +289,7 @@ struct Grid
 	}
 	bool can_edit () const
 	{
-		if (readonly || cols.empty ()) return false;
+		if (locked () || cols.empty ()) return false;
 		int k = cols[ccol].kind;
 		return k != bm::K_AUTO && k != bm::K_BLOB;
 	}
@@ -332,7 +338,8 @@ struct Grid
 	{
 		std::string sql, err;
 		bool isNew = cur == n;
-		if (isNew) sql = "INSERT INTO " + bm::qi (table) + " (" + bm::qi (cols[ccol].name) + ") VALUES (?1)";
+		if (isNew && !fixedCol.empty ()) sql = "INSERT INTO " + bm::qi (table) + " (" + bm::qi (cols[ccol].name) + ", " + bm::qi (fixedCol) + ") VALUES (?1, " + bm::qt (fixedVal) + ")";
+		else if (isNew) sql = "INSERT INTO " + bm::qi (table) + " (" + bm::qi (cols[ccol].name) + ") VALUES (?1)";
 		else
 		{
 			fetch (cur);
@@ -372,13 +379,14 @@ struct Grid
 	}
 	void toggle ()
 	{
+		if (!can_edit ()) return;
 		const std::string *v = cell (cur, ccol);
 		write (v && *v == "1" ? "0" : "1");
 		ui_view_dirty (view);
 	}
 	bool delete_record ()
 	{
-		if (readonly || cur >= n) return false;
+		if (locked () || cur >= n) return false;
 		fetch (cur);
 		std::string sql = "DELETE FROM " + bm::qi (table) + " WHERE rowid = " + std::to_string (ids[(size_t) (cur - cacheAt)]);
 		if (!g_db.exec (sql))
@@ -420,7 +428,7 @@ struct Grid
 	long wheel (long notches)
 	{
 		long long nt = top - notches * 3;
-		top = wmax (0LL, wmin (nt, (readonly ? n : n + 1) - 1));
+		top = wmax (0LL, wmin (nt, (locked () ? n : n + 1) - 1));
 		if (cur < top) cur = top;
 		if (cur >= top + visible ()) cur = top + visible () - 1;
 		ui_view_dirty (view);

@@ -63,6 +63,12 @@ vérifiés, totaux, mise à jour/suppression, « Enregistrer comme vue ». Reste
 `[ ] { } @ # \ |` tapés par AltGr (`alt_r-…`, ajouté à qemu_pc.py) ; le disque d'essai garde l'état d'un passage à
 l'autre (refaire l'image) ; heredoc du Bash abîme `\xC3` (écrire les scripts par Write).
 
-**How to apply:** prochaine étape : 4 (formulaires : pile et grille, pas de position libre) ; ui_grid dans
+**01/12 : étape 4, première partie** : src/lib/dbforms/dbforms.h (arbre rows/cols/field/label/button/subform, JSON,
+mise en page pure ; -I dans apps.sh), form.h (en service), fdesigner.h (concepteur en arbre + aperçu à l'échelle).
+Pièges : une ui_view redessinée seule (ui_view_flush) couvre les widgets posés dessus -> FormRun::repaint redessine
+la page puis ui_w_draw de chaque widget visible ; ui_w_destroy existe ; grilles des sous-formulaires trouvées par leur
+vue (callbacks communs) ; Grid : fixedWhere/fixedCol/listOnly. Reste : calculés, source requête, tabulation.
+
+**How to apply:** prochaine étape : finir 4 (calculés, requête source) puis 5 (webd 1.1) ou 7 (états) ; ui_grid dans
 UIKit reste à faire (manque 1 du design). Réponses dans §12 bis (design) et §13 bis (technique). Voir [[armpi-idee-web]] (webd),
 [[armpi-a-faire]] (plan bureautique), [[armpi-pas-de-securite-attaquant]].

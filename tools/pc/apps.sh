@@ -304,7 +304,7 @@ build_one () { # nom
 	taskd)	build_tasks_applet; return ;;
 	base)	# (la base de données : DBKit, bibliothèque statique avec SQLite, tools/dbkit/build.sh ; docs/etude/BASE-DE-DONNEES.md §2)
 		[ -f "$ROOT/build/pc/dbkit/lib/libdbkit.a" ] || { note "base : pas construite (DBKit absent : sh tools/dbkit/build.sh)"; return 0; }
-		FLAGS="$FLAGS -I$ROOT/src/lib/dbkit"
+		FLAGS="$FLAGS -I$ROOT/src/lib/dbkit -I$ROOT/src/lib/dbforms"
 		EXTRA="$ROOT/build/pc/dbkit/lib/libdbkit.a" ;;
 	control)	# (hôte de dlopen : les volets installés par des paquets, sys/applets/*.so, prennent son cadre et ses relais)
 		LINKX=-rdynamic ;;
