@@ -638,6 +638,9 @@ jusqu'à 255 caractères dans le système de fichiers, mais un chemin passe par 
   deux `open` du même fichier dans un process ne se gênent pas). Limites : 128 fichiers verrouillés et 1024 plages
   en même temps (`ENOLCK` au-delà), 64 attentes ; deux chemins vers le même fichier (un chemin virtuel) sont deux
   fichiers ; un vfs d'avant `V_LOCK` (`E_INVAL`) : tout est accordé, comme avant. Essai : `posixtest lock`.
+  **La taille d'un fichier ouvert** (`fstat`, `lseek` depuis la fin) est la plus grande de celle du descripteur
+  d'AppKit et de celle de vfs, toujours (avant le 01/12 : seulement si le même process avait le fichier ouvert deux
+  fois) : un process voit le fichier grandir quand un autre y écrit (SQLite à plusieurs process, DBKit).
 * **`flockfile`, `ftrylockfile`, `funlockfile`** (`stdiolock.c`, 10/11/2026, pour git) : le verrou
   récursif que newlib garde dans chaque `FILE` (rien pour un `FILE` de `sprintf`) ; `getgrnam`,
   `getgrnam_r` (seul « `root` », gid 0) et `initgroups` (sans effet), comme `getgrgid`.

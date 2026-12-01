@@ -180,7 +180,7 @@ int __posix_fstat (struct __posix_ofd *d, struct stat *st)
 		__armpi_fsys (SYS_SEEK, d->h, pos, SEEK_SET);
 		long long info[3];
 		int known = d->path && !d->unlinked && path_info (d->path, info) == 0;
-		if (known && __posix_path_shared (d) && info[0] > size)
+		if (known && info[0] > size)	/* (ecrit par un autre descripteur, de ce process ou d'un autre) */
 			size = (long) info[0];
 		__posix_ofd_unlock (d);
 		fill (st, d->path, size < 0 ? 0 : size, 0, known && (info[1] & ARMPI_ATTR_EXEC) != 0);

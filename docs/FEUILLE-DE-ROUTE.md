@@ -526,6 +526,9 @@ Découpage décidé le 29/10/2026 : trois kits, chacun chargé seulement par qui
       (déjà porté). Le nom reste à confirmer : SqlKit (décidé le 29/10) ou DBKit.
       **Études du 30/11** : docs/etude/BASE-DE-DONNEES.md (API, verrous de vfs, format, webd) et
       docs/DESIGN-BASE-DE-DONNEES.md (l'app **Base**, maquettes). **Nom décidé le 30/11 : DBKit** (préfixe `db_`).
+      **01/12** : étape 0 (verrous de vfs) et étape 1 faites : DBKit est d'abord une **bibliothèque statique**
+      (`src/lib/dbkit`, `libdbkit.a` sur libposix, pilote SQLite dedans ; `tools/dbkit/build.sh`), pas un kit
+      partagé : les kits sont sans libc (raisons : étude §2.2) ; un kit partagé reste possible sans changer l'API.
 
 ## Chantier perf (remplace le chantier IPC, 30/10/2026)
 

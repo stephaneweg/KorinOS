@@ -34,15 +34,15 @@
 
 /* ---- fichiers d'AppKit ---- */
 /* la taille d'un fichier ouvert : celle que voit son descripteur d'AppKit (ses propres
- * ecritures) ou celle de vfs (les ecritures d'autres descripteurs), la plus grande */
+ * ecritures) ou celle de vfs (les ecritures d'autres descripteurs, de ce process ou d'un autre :
+ * deux process qui ecrivent la meme base SQLite, 01/12/2026), la plus grande */
 static long file_size (struct __posix_ofd *d)
 {
 	long pos = __armpi_fsys (SYS_SEEK, d->h, 0, SEEK_CUR);
 	long size = __armpi_fsys (SYS_SEEK, d->h, 0, SEEK_END);
 	__armpi_fsys (SYS_SEEK, d->h, pos, SEEK_SET);
 	long long info[2];
-	if (d->path && !d->unlinked && __posix_path_shared (d) &&
-	    __armpi_fsys (SYS_STAT, (long) d->path, (long) info, 0) == 0 && info[0] > size)
+	if (d->path && !d->unlinked && __armpi_fsys (SYS_STAT, (long) d->path, (long) info, 0) == 0 && info[0] > size)
 		size = (long) info[0];
 	return size;
 }

@@ -1,6 +1,6 @@
 ---
 name: armpi-base-de-donnees
-description: "App Base (comme Access, SQLite, DBKit, concepteur à la LightSwitch) + exposer formulaires/états sur webd avec la connexion Korin : études et maquettes validées le 01/12, étape 0 (verrous de vfs) faite le 01/12"
+description: "App Base (comme Access, SQLite, DBKit, concepteur à la LightSwitch) + exposer formulaires/états sur webd avec la connexion Korin : études et maquettes validées le 01/12, étapes 0 (verrous) et 1 (DBKit) faites le 01/12"
 metadata:
   type: project
 ---
@@ -36,5 +36,13 @@ réduit (sans vkkit/glkit/mediakit/soundfonts/fonts : partition de 65 Mo), `EFI/
 sans shell), programme à essayer en ligne de `etc/services.txt` (sortie au journal), `qemu_nvme.py --boot-disk --log`.
 Piège : un script Python qui écrit en mode texte sous Windows passe le fichier en CRLF : `newline=''`.
 
-**How to apply:** prochaine étape : 1 (DBKit + sqlite3 en ligne de commande), quand l'utilisateur lance le code. Réponses dans §12 bis (design) et §13 bis (technique). Voir [[armpi-idee-web]] (webd),
+**01/12 : étape 1 faite (DBKit)** : bibliothèque **statique** `src/lib/dbkit` (libdbkit.a sur libposix, SQLite
+dedans, pas de kit .so : les kits sont sans libc ; réversible, API `db_*` seule visible), `tools/dbkit/build.sh` ->
+build/pc/dbkit (sqlite3, dbtest). Correction de libposix trouvée par l'essai : taille d'un fichier ouvert = max(AppKit,
+vfs) toujours (avant : seulement si deux descripteurs dans le même process) ; sans elle, SQLITE_CORRUPT à plusieurs
+process. Écritures concurrentes : `db_begin(DB_IMMEDIATE)` et réessayer sur DB_BUSY (SQLite sans file équitable).
+Vérifié sous QEMU PC : dbtest 17/17 (/tmp 4x300, FAT32 3x150), sqlite3, posixtest 129/0. Limite : ino_t 16 bits.
+
+**How to apply:** prochaine étape : 2 (l'app Base, les tables : accueil, concepteur LightSwitch, feuille de données,
+import CSV), avec la grille d'UIKit (manque 1 du design), quand l'utilisateur lance le code. Réponses dans §12 bis (design) et §13 bis (technique). Voir [[armpi-idee-web]] (webd),
 [[armpi-a-faire]] (plan bureautique), [[armpi-pas-de-securite-attaquant]].

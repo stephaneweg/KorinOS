@@ -59,14 +59,22 @@ confirmer (question 1 de §13).
   sont **coupées** par défaut dans SQLite ; on les veut toujours, comme Access), `SQLITE_DQS=0` (les guillemets doubles
   sont des noms, jamais des chaînes), `SQLITE_ENABLE_COLUMN_METADATA` (d'où vient une colonne de requête : pour savoir si
   une feuille de données peut être modifiée), `SQLITE_OMIT_LOAD_EXTENSION`. JSON est dans le cœur depuis 3.38.
-* **Où** : le pilote SQLite est un module privé du kit (`db_sqlite.so`, chargé par `dlopen` au premier
-  `db_open`), comme prévu en 8 bis ; un programme qui ne parle qu'à PostgreSQL ne charge pas 1,5 Mo de SQLite.
+* **Où** (changé le 01/12, étape 1) : **une bibliothèque statique, `libdbkit.a`**, liée aux programmes POSIX
+  (libposix), et pas un kit partagé (`.so`) avec un module privé comme prévu en 8 bis. Raison : les kits sont sans
+  libc ; un kit partagé demanderait à SQLite son propre système de fichiers (AppKit), des messages `V_LOCK` directs
+  (qui passeraient à côté de la règle de POSIX à la fermeture, tenue par libposix), un tas à lui (AppKit n'a pas de
+  `free`), des verrous sur futex et un chargeur, comme GlKit. Sur libposix, le système de fichiers d'Unix de SQLite
+  marche tel quel avec les verrous de l'étape 0. Coût : environ 1,5 Mo par programme (Base, baseweb, sqlite3).
+  **Réversible** : les programmes n'incluent que `dbkit.h` (`db_*`), jamais `sqlite3.h` (sauf l'interpréteur
+  `sqlite3`) ; pas de table `.abi` tant qu'il n'y a pas de kit partagé (ce serait une promesse d'ABI).
+* **Réglages de plus** (étape 1) : `SQLITE_OMIT_WAL` et `SQLITE_MAX_MMAP_SIZE=0` : WAL et les fichiers projetés
+  sont absents de la bibliothèque, pas seulement évités par `db_open` (§3.3).
 * **Python** garde sa copie statique pour l'instant ; quand le kit existera, son module `_sqlite3` pourra passer par
   lui (pas nécessaire).
 
 ### 2.3 L'API (première version)
 
-Une table `src/kits/dbkit/dbkit.abi`, qu'on ne fait qu'allonger (règle des kits). En C, préfixe `db_` :
+En C, préfixe `db_`, dans `src/lib/dbkit/dbkit.h` (fait le 01/12 pour SQLite ; les connexions nommées, `db_connect` et `db_dialect` viendront avec les autres pilotes). Une table `.abi`, qu'on ne ferait qu'allonger, seulement le jour d'un kit partagé (§2.2) :
 
 | Groupe | Fonctions |
 |---|---|
@@ -85,6 +93,28 @@ Le texte est en UTF-8, les entiers en 64 bits. Le C++ de l'app et du module l'en
 Les autres pilotes, les connexions nommées et leur applet, les **tables liées** (une table d'une autre base, comme
 Access) : étape 7 de §12. L'API ne change pas pour eux ; seules les différences de SQL (guillemets, `LIMIT` /
 `TOP`, types) passent par une petite table de dialecte que le kit donne (`db_dialect(c)`).
+
+### 2.5 Fait (01/12/2026)
+
+* `src/lib/dbkit/dbkit.h` (l'API `db_*` du §2.3, en C), `dbkit.c` (le pilote SQLite), `test/dbtest.c` ;
+  `tools/dbkit/build.sh` (WSL, PC par défaut) : `build/pc/dbkit/lib/libdbkit.a` (aussi dans le sysroot de libposix :
+  `-ldbkit`), `bin/sqlite3` (le `shell.c` de SQLite, sans readline ni `system`), `bin/dbtest`. Rien n'est publié.
+* **Une correction de libposix** que l'essai a trouvée : la taille d'un fichier ouvert (`fstat`, `lseek` depuis la
+  fin) était celle du descripteur d'AppKit, qui ne voit pas les écritures d'**un autre process** ; libposix ne
+  demandait la vraie taille à vfs que si le même process avait deux descripteurs sur le fichier. Deux process qui
+  écrivaient la même base y voyaient une base « abîmée » (`SQLITE_CORRUPT`). Désormais la plus grande des deux
+  tailles est toujours prise (`file.c`, `stat.c`).
+* **Une règle pour les écritures** : `db_begin(c, DB_IMMEDIATE)` (dbkit.h). Sans elle, SQLite peut rendre `DB_BUSY`
+  sans attendre (pour ne pas bloquer deux écrivains l'un par l'autre). Et même avec elle, SQLite n'a pas de file
+  d'attente équitable : sous forte charge, un écrivain peut dépasser son délai pendant que les autres reprennent la
+  base ; l'app réessaie (l'essai l'a vu une fois sur 1 200 transactions, sous QEMU).
+* **Vérifié sous QEMU PC** (NVMe d'essai, programmes lancés par init2) : `dbtest` 17/17 sur `/tmp` (en mémoire,
+  4 process × 300 transactions et un lecteur) et sur le volume système (FAT32, 3 × 150) : `integrity_check` = ok,
+  chaque ligne là une fois ; l'API (tables `STRICT`, clé étrangère et `CHECK` appliquées, noms de contrainte dans le
+  message, origine des colonnes, transactions et points de reprise, schéma, copie à chaud, lecture seule, pas de
+  WAL) ; `sqlite3 base "…; SELECT x*2, sqlite_version()"` rend `42|3.50.4`. posixtest `file io lock fork proc`
+  après la correction de la taille : 129 réussis, 0 échec. **Pas essayé** : le Pi ; un vfs sans `V_LOCK` (l'essai
+  a seulement montré qu'il voit une incohérence entre process : celle de la taille) ; 100 000 lignes.
 
 ## 3. Le préalable : les verrous de fichiers
 
@@ -574,8 +604,8 @@ web que si celui-là est exposé aussi (le concepteur le signale).
 
 ## 11. Construire et livrer
 
-* **DBKit** : `src/kits/dbkit` (C, `kit.conf`, `dbkit.abi`), pilote `db_sqlite.so` ; construit comme les kits en C
-  (`tools/gcc/kits.sh`, dans WSL), Pi et PC ; en-têtes et `libdbkit.a` dans le GCC de l'OS.
+* **DBKit** : `src/lib/dbkit` (C), bibliothèque statique `libdbkit.a` avec SQLite dedans (§2.2), `tools/dbkit/build.sh`
+  (dans WSL ; PC d'abord) ; `dbkit.h` et `libdbkit.a` dans le sysroot de libposix, puis dans le GCC de l'OS.
 * **`src/lib/dbforms`**, **`src/lib/fcgi`** : bibliothèques, compilées dans leurs clients.
 * **Base** : `src/apps/base` (C++, UIKit), comme Letters et Sheet (`tools/office/build.sh`, `pibuild app`).
 * **`baseweb`** : dans le même dossier (`src/apps/base/web`), installé dans `/apps/base.app/web/`, par le même
@@ -592,7 +622,7 @@ web que si celui-là est exposé aussi (le concepteur le signale).
 | Étape | Contenu | Effort |
 |---|---|---|
 | 0 | **Verrous** dans vfs et libposix (`V_LOCK`, `F_SETLK`, `F_SETLKW`, `F_GETLK`, `flock`), essais `posixtest` et deux `sqlite3` ; `pdfwrite.h` en bibliothèque commune. **Verrous faits le 01/12** (§3.4) ; reste l'essai à deux `sqlite3` (avec l'étape 1) et `pdfwrite.h` | M |
-| 1 | **DBKit** avec le pilote SQLite ; `sqlite3` en ligne de commande dans `/devtools` (pour les essais et les utilisateurs) ; banc d'essai (schéma, types, 100 000 lignes, temps sur le PC) | M |
+| 1 | **DBKit** avec le pilote SQLite ; `sqlite3` en ligne de commande dans `/devtools` (pour les essais et les utilisateurs) ; banc d'essai (schéma, types, 100 000 lignes, temps sur le PC). **Fait le 01/12** (§2.5), sauf le banc de 100 000 lignes et la place dans `/devtools` | M |
 | 2 | **Base, les tables** : accueil, volet de navigation, concepteur de table (types, clés, index, validation, plan de modification), feuille de données (grille virtuelle modifiable, tri, filtre), relations, import et export CSV et XLSX | L |
 | 3 | **Requêtes et vues** : concepteur (tables, jointures tirées, grille), SQL, paramètres, totaux, analyse croisée, requêtes action, vues ; l'analyseur du SQL vers le concepteur | L |
 | 4 | **Formulaires** (`src/lib/dbforms`, rendu UIKit) : concepteur, propriétés, sous-formulaires, listes de choix, actions ; formulaire double ; assistant « Formulaire rapide » | L |
@@ -638,7 +668,7 @@ L'étude de design a les questions d'interface ; celles-ci décident l'architect
 
 ## 13 bis. Réponses de l'utilisateur (30/11)
 
-1. **DBKit** (pas SqlKit) : `src/kits/dbkit`, préfixe `db_`.
+1. **DBKit** (pas SqlKit), préfixe `db_` (une bibliothèque statique d'abord, `src/lib/dbkit` : §2.2).
 2. **Les verrous dans vfs** (a), en étape 0.
 3. **Oui** : Base demande au premier objet enregistré dans un `.db` venu d'ailleurs.
 4. **Tables `STRICT` : oui** (confirmé le 01/12).
@@ -671,4 +701,8 @@ Et, pour l'app : nom **Base** (`base.app`, `documents/base`), **le PC d'abord** 
   compte, groupe, mode, objet non exposé, sous-formulaire).
 * **PHP et FastCGI** : `php-cgi` veut un socket d'écoute en fd 0 (§7.2) ; sans `listen` / `accept` sur `AF_UNIX` dans
   libposix (ou un port local, ou une retouche de PHP), le gestionnaire `php` ne marchera pas tel quel.
+* **`ino_t` sur 16 bits** (newlib) : SQLite range l'état des verrous d'un fichier par `st_dev` et `st_ino`, que
+  libposix tire d'un hachage du chemin. Deux bases ouvertes dans un même process (ATTACH, ou Base qui en ouvre deux)
+  se confondent une fois sur 65 536 et partagent ce suivi. À régler dans libposix (un `ino_t` sur 64 bits) ou dans
+  SQLite (l'identifiant du fichier) avant d'ouvrir plusieurs bases à la fois.
 * **Le mot de passe** passe par webd : jamais écrit au journal, effacé de la mémoire après `AUTH_WEB`.
