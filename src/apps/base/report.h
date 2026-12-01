@@ -130,7 +130,8 @@ static void report_pdf (pdfw::Writer &w, const bf::Report &r, const std::vector<
 					size_t at = i;
 					unsigned cp = r_next_cp (o.s, i);
 					float dx = at ? (float) ui_text_prefix ((long) o.s.c_str (), (long) at, R_REF_PX, uf) * sc : 0;
-					if (cp != ' ' && cp != 0xA0) w.glyph (fid[face], o.size, o.x + dx, o.base, rttf_gid (s_rttf[face].cmap, cp), cp, o.rgb, o.bold, o.italic);
+					// (the face is already the bold or the oblique one: no made bold nor slant on it)
+					if (cp != ' ' && cp != 0xA0) w.glyph (fid[face], o.size, o.x + dx, o.base, rttf_gid (s_rttf[face].cmap, cp), cp, o.rgb, false, false);
 				}
 			}
 		w.end_page ();
@@ -267,6 +268,29 @@ struct RPreview
 		return true;
 	}
 	std::string expr_problem () const { return run ? run->problem : std::string (); }
+	// the base closes (or another opens): the prepared statements go first, nothing of this base kept
+	void reset ()
+	{
+		run.reset ();
+		pages.clear (); orig.clear (); problem.clear (); cur = 0; scroll = 0;
+		if (view) ui_view_dirty (view);
+	}
+	// laid out again from the base (F5 ; the report opened again: its data may have changed)
+	void refresh ()
+	{
+		std::vector<std::string> keep = run ? run->pvals : std::vector<std::string> ();
+		int at = cur;
+		rep = bf::Report (); rep.name = orig;
+		if (!bf::from_json (g_db.object_def ("report", orig), rep)) return;
+		rep.name = orig;
+		problem.clear (); pages.clear ();
+		run.reset (new ReportRun (g_db));
+		run->meas = r_measure;
+		run->pvals = keep;
+		if (!run->load (rep)) problem = run->problem;
+		else pages = bf::layout_report (rep, *run);
+		go (at);
+	}
 
 	void place (int x, int y, int w, int h)
 	{
@@ -355,6 +379,7 @@ struct RPreview
 		case 0x4B: case KEY_LEFT: go (cur - 1); return 0;
 		case KEY_HOME: go (0); return 0;
 		case 0x4D: go ((int) pages.size () - 1); return 0;
+		case 0x3E: refresh (); return 0;			// (F5 : les données relues)
 		case KEY_DOWN: return wheel (-1);
 		case KEY_UP: return wheel (1);
 		}

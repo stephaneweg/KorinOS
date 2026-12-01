@@ -25,15 +25,26 @@ struct FSource
 static FSource data_source (bm::Db &db, const std::string &source, bool sourceQuery)
 {
 	FSource s;
-	if (!sourceQuery)
-	{
-		if (!db.read_table (source, s.t)) s.problem = std::string (TR ("La table ")) + source + TR (" n'existe pas (ou plus).");
-		return s;
-	}
-	s.query = true;
 	bq::Query q;
 	q.name = source;
-	if (!bq::from_json (db.object_def ("query", source), q)) { s.problem = std::string (TR ("La requ\xC3\xAAte ")) + source + TR (" n'existe pas (ou plus)."); return s; }
+	if (!sourceQuery)
+	{
+		if (db.read_table (source, s.t)) return s;
+		// a view: read as a query of it (read only ; its columns' kinds by their origin)
+		bool view = false;
+		db_stmt *v;
+		if (db_prepare (db.c, "SELECT 1 FROM sqlite_schema WHERE type = 'view' AND name = ?1", &v) == DB_OK)
+		{
+			db_bind_text (v, 1, source.c_str (), -1);
+			view = db_step (v) == DB_ROW;
+			db_finalize (v);
+		}
+		if (!view) { s.problem = std::string (TR ("La table ")) + source + TR (" n'existe pas (ou plus)."); return s; }
+		q.mode = bq::M_SQL;
+		q.sql = "SELECT * FROM " + bm::qi (source);
+	}
+	else if (!bq::from_json (db.object_def ("query", source), q)) { s.problem = std::string (TR ("La requ\xC3\xAAte ")) + source + TR (" n'existe pas (ou plus)."); return s; }
+	s.query = true;
 	if (q.kind != bq::Q_SELECT) { s.problem = TR ("Un formulaire ou un \xC3\xA9tat montre une requ\xC3\xAAte de s\xC3\xA9lection, pas une requ\xC3\xAAte qui modifie ou supprime."); return s; }
 	s.b = bq::build (db, q);
 	if (!s.b.error.empty ()) { s.problem = std::string (TR ("La requ\xC3\xAAte ne s'ex\xC3\xA9" "cute pas : ")) + s.b.error; return s; }

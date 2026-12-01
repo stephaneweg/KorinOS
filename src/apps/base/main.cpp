@@ -119,7 +119,12 @@ static void add_recent (const std::string &p)
 }
 
 // ---- opening a base ----------------------------------------------------------------------------------------------------
-static void close_objects () { g_grid.cancel (); g_objs.clear (); g_cur = -1; g_grid.table.clear (); g_grid.cols.clear (); }
+// (the base closes, or another opens: nothing of it kept ; the report's prepared statements before db_close frees them)
+static void close_objects ()
+{
+	g_grid.cancel (); g_objs.clear (); g_cur = -1; g_grid.table.clear (); g_grid.cols.clear ();
+	g_rp.reset (); g_rd.orig.clear (); g_fr.orig.clear (); g_fd.orig.clear (); g_qd.orig.clear ();
+}
 static bool open_base (const std::string &path, bool create)
 {
 	close_objects ();
@@ -534,6 +539,7 @@ static long tabs_mouse (long, long kind, long mx, long, long)
 			if ((int) i == g_cur && g_objs[i].type == O_QUERY) g_qd.dirty = false;
 			if ((int) i == g_cur && g_objs[i].design) { if (g_objs[i].type == O_FORM) g_fd.dirty = false; else if (g_objs[i].type == O_REPORT) g_rd.dirty = false; else g_des.dirty = false; }
 			g_grid.cancel ();
+			if (g_objs[i].type == O_REPORT && !g_objs[i].design && g_objs[i].name == g_rp.orig) g_rp.orig.clear ();	// (opened again: its data read again)
 			g_objs.erase (g_objs.begin () + (long) i);
 			if (g_cur >= (int) g_objs.size ()) g_cur = (int) g_objs.size () - 1;
 		}
@@ -605,7 +611,7 @@ static void open_object (int type, const std::string &name, bool design)
 	if (same && g_objs[g_cur].design != design && !leave_ok ()) return;	// (a form in use to its design: its record written first)
 	if (!g_grid.commit ()) return;
 	if (type == O_FORM && !design && g_fr.orig == name && g_fr.paramsMissing) g_fr.orig.clear ();	// (its parameters asked again)
-	if (type == O_REPORT && !design && g_rp.orig == name && g_rp.paramsMissing) g_rp.orig.clear ();
+	if (type == O_REPORT && !design && g_rp.orig == name && (g_rp.paramsMissing || !same)) g_rp.orig.clear ();	// (from elsewhere: laid out again)
 	int at = -1;
 	for (size_t i = 0; i < g_objs.size (); i++) if (g_objs[i].type == type && g_objs[i].name == name) at = (int) i;
 	if (at < 0) { g_objs.push_back ({ type, name, design }); at = (int) g_objs.size () - 1; }
@@ -1633,6 +1639,7 @@ int main (int argc, char **argv)
 	}
 	g_grid.commit ();
 	if (is_form ()) g_fr.save ();
+	g_rp.reset ();
 	g_db.close ();
 	return 0;
 }

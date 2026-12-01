@@ -38,8 +38,10 @@ traducteur (`ExprEnv::aggregate`) laisse l'app calculer l'expression d'un enregi
 
 Création > État (un nom, une table ou une requête, Liste ou Vide) ouvre le concepteur ; État rapide fait l'état en
 liste tout de suite (ses champs en colonnes, paysage au-delà de 7, un total sous chaque montant, le nombre
-d'enregistrements, « Page n sur N »). L'aperçu montre la page sur papier blanc quel que soit le thème ; Exporter en
-PDF ; Imprimer. Le modèle Ventes a la requête Lignes vendues et l'état Ventes par client (regroupé par client, trié
+d'enregistrements, « Page n sur N »). La source : une table, une vue (lue comme une requête) ou une requête de
+sélection. L'aperçu montre la page sur papier blanc quel que soit le thème ; un état rouvert (ou F5) relit ses
+données ; Exporter en PDF ; Imprimer. Fermer la base efface ce que l'aperçu en gardait (ses instructions préparées
+d'abord). Le modèle Ventes a la requête Lignes vendues et l'état Ventes par client (regroupé par client, trié
 par date, montant par ligne, total par client, total général).
 
 Vérifié : sur l'hôte, le moteur avec des données factices (page vide, 100 enregistrements en 15 groupes sur 4 pages
@@ -49,12 +51,14 @@ doublons masqués puis remis à zéro, JSON relu à l'identique) et avec SQLite 
 `#Erreur`, 123 enregistrements sur 4 pages) ; sous QEMU PC : Ventes par client dans l'aperçu (regroupé, euros,
 totaux, « Page 1 sur 1 »), Exporter en PDF (le fichier sorti de l'image : PDF 1.7, une page, deux polices
 incorporées), le concepteur (bandes, un contrôle tiré : sa bande s'allonge, enregistré, l'aperçu le suit), État rapide
-sur Produits, le zoom Largeur.
+sur Produits, le zoom Largeur, l'état rouvert après une quantité changée dans la feuille (total général 385,50 €
+puis 652,50 €) ; une vue comme source (sur l'hôte).
 
 Pas essayé : l'impression (pas d'imprimante sous QEMU), le rendu du PDF à l'œil (sa structure seulement), un état de
 plusieurs pages dans l'app (sur l'hôte seulement), les dialogues Regrouper/trier, Page et les propriétés sous QEMU, le
 Pi. Pas fait : les intervalles de groupe (par lettre, par mois), les sous-états, l'image, les couleurs par contrôle
-dans le concepteur, `Format(…;"Monétaire")` avec l'espace des milliers (un `Somme` seul l'a). Le rendu web des états
+dans le concepteur, `Format(…;"Monétaire")` avec l'espace des milliers (un `Somme` seul l'a), le texte d'un lien
+(un état montre son numéro, la feuille de données son nom). Le rendu web des états
 (HTML, PDF, CSV) va avec `baseweb` (étape 6) : les pages (`bf::RPage`) sont prêtes pour lui, avec une mesure des textes
 tirée des largeurs de la police (sans UIKit), dont dépendra la pagination du PDF du web.
 

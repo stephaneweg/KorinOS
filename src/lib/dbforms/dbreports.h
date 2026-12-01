@@ -432,6 +432,13 @@ static std::vector<RPage> layout_report (const Report &r, RData &d)
 	RLayout b (r, d);
 	b.pages = n;
 	b.run ();
+	if ((int) b.out.size () != n)		// (a text that grows with [Pages]: once more, with the count of the second)
+	{
+		RLayout c (r, d);
+		c.pages = (int) b.out.size ();
+		c.run ();
+		return c.out;
+	}
 	return b.out;
 }
 
