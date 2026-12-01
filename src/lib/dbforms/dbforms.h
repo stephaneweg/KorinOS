@@ -480,6 +480,11 @@ struct ExprEnv
 	std::string (*from) (const std::string &table, ExprOut &o, void *ctx) = 0;
 	// a column of those rows: -1 none, 0 a value, 1 money
 	int (*column) (const std::string &table, const std::string &f, void *ctx) = 0;
+	// (a report, dbreports.h) an aggregate over the records of a group, or of the whole report: func 0 Somme, 1
+	// Moyenne, 2 Compte, 3 Min, 4 Max ; inner: the expression of one record (its SQL, its fields: ?1...) -> what stands
+	// for its result in the outer expression (o.param of a name the app knows), "" : refused here. Without it, an
+	// aggregate is a sub-select (forms: from).
+	std::string (*aggregate) (int func, const ExprOut &inner, ExprOut &o, void *ctx) = 0;
 	void *ctx = 0;
 };
 
@@ -812,6 +817,24 @@ struct ETrans
 					if (ag >= 0)
 					{
 						if (agg) { err = t.s + " : un calcul sur des lignes dans un autre"; return ""; }
+						if (env->aggregate)	// (a report: the inner expression per record, the app sums it)
+						{
+							ExprOut sub;
+							sub.first = 1;
+							ExprOut *keep = o;
+							o = &sub;
+							std::string inner = (ag == 2 && m == i + 3 && tk[i + 2].t == ETok::OP && tk[i + 2].s == "*") ? std::string ("1") : emit (i + 2, m);
+							o = keep;
+							if (!err.empty ()) return "";
+							if (inner.empty ()) { err = t.s + " : que compter ?"; return ""; }
+							sub.sql = inner;
+							if (sub.money) o->money = true;
+							std::string p = env->aggregate (ag, sub, *o, env->ctx);
+							if (p.empty ()) { err = t.s + " : pas de calcul sur des lignes ici"; return ""; }
+							r += p;
+							i = m;
+							break;
+						}
 						std::string inner;
 						if (ag == 2 && m == i + 3 && tk[i + 2].t == ETok::OP && tk[i + 2].s == "*") { inner = "*"; aggSet = false; aggTable.clear (); }
 						else

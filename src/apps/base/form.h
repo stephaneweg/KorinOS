@@ -20,7 +20,7 @@
 #include <memory>
 #include <dbforms.h>
 #include "grid.h"
-#include "query.h"
+#include "source.h"
 
 namespace bu {
 
@@ -93,39 +93,8 @@ static bf::Form quick_form (const std::string &name, const bm::Table &t, const s
 }
 
 // ---- a form's source: a table, or a select query (its SQL, its parameters, its columns as fields) ----------------------
-struct FSource
-{
-	bm::Table t;			// the fields (a query's: its columns, their kinds when they come from a field)
-	bool query = false;
-	bq::Built b;			// a query's SQL, parameters, columns
-	std::string problem;
-	std::string from () const { return query ? "(" + b.sql + ")" : bm::qi (t.name); }
-};
-static FSource form_source (const bf::Form &f)
-{
-	FSource s;
-	if (!f.sourceQuery)
-	{
-		if (!g_db.read_table (f.source, s.t)) s.problem = std::string (TR ("La table ")) + f.source + TR (" n'existe pas (ou plus).");
-		return s;
-	}
-	s.query = true;
-	bq::Query q;
-	q.name = f.source;
-	if (!bq::from_json (g_db.object_def ("query", f.source), q)) { s.problem = std::string (TR ("La requ\xC3\xAAte ")) + f.source + TR (" n'existe pas (ou plus)."); return s; }
-	if (q.kind != bq::Q_SELECT) { s.problem = TR ("Un formulaire montre une requ\xC3\xAAte de s\xC3\xA9lection, pas une requ\xC3\xAAte qui modifie ou supprime."); return s; }
-	s.b = bq::build (g_db, q);
-	if (!s.b.error.empty ()) { s.problem = std::string (TR ("La requ\xC3\xAAte ne s'ex\xC3\xA9" "cute pas : ")) + s.b.error; return s; }
-	s.t.name = f.source;
-	for (size_t i = 0; i < s.b.names.size (); i++)
-	{
-		bm::Field x; x.name = s.b.names[i];
-		x.kind = i < s.b.kinds.size () && s.b.kinds[i] >= 0 ? s.b.kinds[i] : bm::K_TEXT;
-		if (x.kind == bm::K_AUTO || x.kind == bm::K_LINK) x.kind = bm::K_INT;	// (no list of a query's link: its number)
-		s.t.fields.push_back (x);
-	}
-	return s;
-}
+// (the source's records: source.h)
+static FSource form_source (const bf::Form &f) { return data_source (g_db, f.source, f.sourceQuery); }
 
 // ---- calculated controls: what their expressions name (src/lib/dbforms translates, SQLite calculates) ------------------
 struct CalcEnv
@@ -176,14 +145,6 @@ static bf::ExprOut calc_translate (const std::string &expr, const bm::Table &t, 
 		else db_finalize (s);
 	}
 	return o;
-}
-static std::string money_text (double euros)
-{
-	long long v = (long long) (euros * 100 + (euros < 0 ? -0.5 : 0.5)), a = v < 0 ? -v : v;
-	std::string i = std::to_string (a / 100), g;
-	for (size_t k = 0; k < i.size (); k++) { if (k && (i.size () - k) % 3 == 0) g += "\xC2\xA0"; g += i[k]; }
-	char b[64]; snprintf (b, sizeof b, "%s%s,%02lld \xE2\x82\xAC", v < 0 ? "-" : "", g.c_str (), a % 100);
-	return b;
 }
 
 // ---- the form in use ---------------------------------------------------------------------------------------------------
