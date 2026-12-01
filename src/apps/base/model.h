@@ -64,6 +64,8 @@ struct Field
 	std::string caption;
 	std::string fkTable;		// K_LINK: the table it points to (its key)
 	int onDelete = 0;		// K_LINK: ON_DELETE[]
+	std::vector<std::pair<std::string, std::string>> choices;	// a text's choice list: (the value kept, the text shown)
+	int index = 0;			// 0 none, 1 indexed, 2 indexed without duplicates (an index « ix_<table>_<field> »)
 };
 
 struct Table
@@ -145,6 +147,12 @@ struct Db
 				if (eq == std::string::npos) continue;
 				std::string k2 = line.substr (0, eq), v = line.substr (eq + 1);
 				if (k2 == "msg") f.msg = v; else if (k2 == "caption") f.caption = v;
+				else if (k2 == "choice")				// « choice=valeur<TAB>texte » : the text shown for a value
+				{
+					size_t tb = v.find ('\t');
+					std::string val = v.substr (0, tb), lab = tb == std::string::npos ? val : v.substr (tb + 1);
+					for (auto &ch : f.choices) if (ch.first == val) ch.second = lab;
+				}
 			}
 		}
 		db_finalize (s);
@@ -199,20 +207,76 @@ struct Db
 			p += tag.size ();
 			int depth = 1; size_t e = p;
 			while (e < sql.size () && depth) { if (sql[e] == '(') depth++; else if (sql[e] == ')') depth--; if (depth) e++; }
-			std::string ck = sql.substr (p, e - p);
-			// the length check of a short text: its size; the date check of a date: the kind
-			std::string lenTag = "length(" + qi (f.name) + ") <= ";
-			if (ck.compare (0, lenTag.size (), lenTag) == 0) { f.size = atoi (ck.c_str () + lenTag.size ()); size_t a = ck.find (" AND ("); ck = a == std::string::npos ? "" : ck.substr (a + 6, ck.size () - a - 7); }
-			std::string boolTag = qi (f.name) + " IN (0, 1)";
-			if (ck.compare (0, boolTag.size (), boolTag) == 0) { f.kind = K_BOOL; size_t a = ck.find (" AND ("); ck = a == std::string::npos ? "" : ck.substr (a + 6, ck.size () - a - 7); }
-			std::string dateTag = qi (f.name) + " IS date(" + qi (f.name) + ")";
-			std::string dtTag = qi (f.name) + " IS datetime(" + qi (f.name) + ")";
-			if (ck.compare (0, dateTag.size (), dateTag) == 0) { f.kind = K_DATE; size_t a = ck.find (" AND ("); ck = a == std::string::npos ? "" : ck.substr (a + 6, ck.size () - a - 7); }
-			else if (ck.compare (0, dtTag.size (), dtTag) == 0) { f.kind = K_DATETIME; size_t a = ck.find (" AND ("); ck = a == std::string::npos ? "" : ck.substr (a + 6, ck.size () - a - 7); }
-			f.check = ck;
+			// the parts Base wrote, « (a) AND (b) … » (column_sql): the length of a short text, yes/no, the date,
+			// the choice list are its own; what is left is the field's « Valide si »
+			std::vector<std::string> rest;
+			for (std::string part : check_parts (sql.substr (p, e - p)))
+			{
+				std::string lenTag = "length(" + qi (f.name) + ") <= ", inTag = qi (f.name) + " IN (";
+				if (part.compare (0, lenTag.size (), lenTag) == 0) f.size = atoi (part.c_str () + lenTag.size ());
+				else if (part == qi (f.name) + " IN (0, 1)") f.kind = K_BOOL;
+				else if (part == qi (f.name) + " IS date(" + qi (f.name) + ")") f.kind = K_DATE;
+				else if (part == qi (f.name) + " IS datetime(" + qi (f.name) + ")") f.kind = K_DATETIME;
+				else if (part.compare (0, inTag.size (), inTag) == 0 && part.back () == ')' && part[inTag.size ()] == '\'')
+				{
+					for (size_t a = inTag.size (); a < part.size ();)		// 'a', 'b''c' …
+					{
+						if (part[a] != '\'') { a++; continue; }
+						std::string v; a++;
+						while (a < part.size ()) { if (part[a] == '\'') { if (a + 1 < part.size () && part[a + 1] == '\'') { v += '\''; a += 2; continue; } break; } v += part[a++]; }
+						a++;
+						f.choices.push_back ({ v, v });
+					}
+				}
+				else rest.push_back (part);
+			}
+			for (size_t k = 0; k < rest.size (); k++) f.check += (k ? " AND " : "") + rest[k];
 		}
 		for (Field &f : t.fields) meta_of (name, f.orig, f);
+		// the indexes of one column: « Indexé » (1), without duplicates (2); those made by a UNIQUE clause are not ours
+		db_stmt *s2;
+		if (db_indexes (c, name.c_str (), &s2) == DB_OK)
+		{
+			while (db_step (s2) == DB_ROW)
+			{
+				std::string ix = str_of (s2, 0), cols = str_of (s2, 2);
+				if (ix.compare (0, 16, "sqlite_autoindex") == 0 || cols.find (',') != std::string::npos) continue;
+				for (Field &f : t.fields) if (f.name == cols) f.index = db_col_int (s2, 1) ? 2 : 1;
+			}
+			db_finalize (s2);
+		}
 		return true;
+	}
+	// « (a) AND (b) AND (c) » -> a, b, c (the top level's AND only); a check written elsewhere: one part
+	static std::vector<std::string> check_parts (const std::string &ck)
+	{
+		std::vector<std::string> v;
+		int depth = 0; size_t start = 0;
+		bool q = false;
+		for (size_t i = 0; i <= ck.size (); i++)
+		{
+			if (i < ck.size ())
+			{
+				char ch = ck[i];
+				if (ch == '\'') q = !q;
+				if (q) continue;
+				if (ch == '(') depth++; else if (ch == ')') depth--;
+				if (!(depth == 0 && ck.compare (i, 5, " AND ") == 0)) continue;
+			}
+			std::string part = ck.substr (start, i - start);
+			while (!part.empty () && part[0] == ' ') part.erase (0, 1);
+			// « (x) »: its outer parentheses off, if they wrap all of it
+			if (part.size () >= 2 && part[0] == '(' && part.back () == ')')
+			{
+				int d = 0; bool all = true;
+				for (size_t k = 0; k + 1 < part.size (); k++) { if (part[k] == '(') d++; else if (part[k] == ')') d--; if (d == 0) { all = false; break; } }
+				if (all) part = part.substr (1, part.size () - 2);
+			}
+			if (!part.empty ()) v.push_back (part);
+			start = i + 5;
+			i += 4;
+		}
+		return v;
 	}
 	// the relations of a table: the tables it points to, those that point to it
 	std::vector<Rel> relations (const std::string &name)
@@ -264,12 +328,18 @@ static std::string column_sql (const Table &t, const Field &f)
 	if (f.kind == K_AUTO) return s + " PRIMARY KEY";
 	if (f.required) s += " NOT NULL";
 	if (!f.dflt.empty ()) s += " DEFAULT " + f.dflt;
-	std::string ck;
-	auto add = [&ck] (const std::string &x) { ck = ck.empty () ? x : ck + " AND (" + x + ")"; };
+	std::string ck;				// (each part in parentheses: read_table finds them again, check_parts)
+	auto add = [&ck] (const std::string &x) { ck += (ck.empty () ? "(" : " AND (") + x + ")"; };
 	if (f.kind == K_TEXT && f.size > 0) add ("length(" + qi (f.name) + ") <= " + std::to_string (f.size));
 	if (f.kind == K_BOOL) add (qi (f.name) + " IN (0, 1)");
 	if (f.kind == K_DATE) add (qi (f.name) + " IS date(" + qi (f.name) + ")");
 	if (f.kind == K_DATETIME) add (qi (f.name) + " IS datetime(" + qi (f.name) + ")");
+	if ((f.kind == K_TEXT || f.kind == K_MEMO) && !f.choices.empty ())
+	{
+		std::string in;
+		for (size_t i = 0; i < f.choices.size (); i++) in += (i ? ", " : "") + qt (f.choices[i].first);
+		add (qi (f.name) + " IN (" + in + ")");
+	}
 	if (!f.check.empty ()) add (f.check);
 	if (!ck.empty ()) s += " CONSTRAINT " + qi ("ck_" + f.name) + " CHECK (" + ck + ")";
 	if (f.kind == K_LINK && !f.fkTable.empty ()) s += " REFERENCES " + qi (f.fkTable) + " ON DELETE " + ON_DELETE[f.onDelete];
@@ -287,6 +357,7 @@ static std::string props_of (const Field &f)
 	std::string p;
 	if (!f.msg.empty ()) p += "msg=" + f.msg + "\n";
 	if (!f.caption.empty ()) p += "caption=" + f.caption + "\n";
+	for (auto &ch : f.choices) if (ch.second != ch.first) p += "choice=" + ch.first + "\t" + ch.second + "\n";
 	return p;
 }
 
@@ -304,9 +375,7 @@ static Plan plan_of (Db &db, const Table &now)
 	for (size_t i = 0; same && i < was.fields.size (); i++)
 	{
 		const Field &a = was.fields[i], &b = now.fields[i];
-		same = b.orig == a.name && b.name == a.name && b.kind == a.kind && b.required == a.required && b.size == a.size && b.dflt == a.dflt
-		    && b.check == a.check && b.fkTable == a.fkTable && b.onDelete == a.onDelete;
-		if (!same && b.orig == a.name && b.name == a.name && column_sql (now, b) == column_sql (was, a)) same = true;	// (only the message or the caption)
+		same = b.orig == a.name && b.name == a.name && column_sql (now, b) == column_sql (was, a);	// (a message, a caption, an index: no rebuild)
 	}
 	for (size_t i = was.fields.size (); same && i < now.fields.size (); i++)
 	{
@@ -334,6 +403,24 @@ static Plan plan_of (Db &db, const Table &now)
 	if (!cols.empty ()) p.sql += "INSERT INTO " + qi (tmp) + " (" + cols + ") SELECT " + from + " FROM " + qi (now.orig) + ";";
 	p.sql += "DROP TABLE " + qi (now.orig) + ";ALTER TABLE " + qi (tmp) + " RENAME TO " + qi (now.name) + ";";
 	return p;
+}
+// The fields' indexes as the designer wants them (Indexé : non, oui, sans doublons): Base's own, « ix_<table>_<field> »,
+// made or dropped; an index of one column made elsewhere counts as there. -> "" or the reason (a duplicate value).
+static std::string sync_indexes (Db &db, const Table &t)
+{
+	Table now;
+	if (!db.read_table (t.name, now)) return "";
+	for (const Field &f : t.fields)
+	{
+		int have = 0;
+		for (const Field &g : now.fields) if (g.name == f.name) have = g.index;
+		if (have == f.index) continue;
+		std::string ix = qi ("ix_" + t.name + "_" + f.name);
+		db.exec ("DROP INDEX IF EXISTS " + ix);
+		if (f.index && !db.exec (std::string ("CREATE ") + (f.index == 2 ? "UNIQUE " : "") + "INDEX " + ix + " ON " + qi (t.name) + " (" + qi (f.name) + ")"))
+			return f.index == 2 ? "Le champ " + f.name + " a des valeurs en double : il ne peut pas \xC3\xAAtre sans doublons." : db.error;
+	}
+	return "";
 }
 // -> "" when done, else the reason (nothing changed then)
 static std::string apply (Db &db, const Table &t)
@@ -374,6 +461,7 @@ static std::string apply (Db &db, const Table &t)
 	if (err.empty ()) { if (!db.exec ("COMMIT")) err = db.error; }
 	else db.exec ("ROLLBACK");
 	if (p.rebuild) db.exec ("PRAGMA foreign_keys = ON");
+	if (err.empty ()) err = sync_indexes (db, t);
 	return err;
 }
 static std::string drop_table (Db &db, const std::string &name)

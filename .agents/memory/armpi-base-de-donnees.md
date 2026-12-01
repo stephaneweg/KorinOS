@@ -51,5 +51,11 @@ passe pas à la ligne ; DejaVu n'a pas 🔑 ni ⛓ ; TR("Table") rend « Tableau
 panneau avant de déplacer des widgets. Essai : arbre réduit avec /apps/base.app et etc/startup.txt, tablette USB,
 `qemu_nvme.py --step abs:/btn:` (écran 1280x800 : x*25.6, y*40.96).
 
-**How to apply:** suite de l'étape 2 : listes de choix, index, filtre, ui_grid dans UIKit ; puis l'étape 3 (requêtes). Réponses dans §12 bis (design) et §13 bis (technique). Voir [[armpi-idee-web]] (webd),
+**01/12 : étape 2 finie** : listes de choix (contrainte IN + textes dans korin_fields), index par champ (ix_<table>_<champ>),
+filtre par colonne, import XLSX (ArchiveKit + DocumentKit) ; contraintes en morceaux « (a) AND (b) » (check_parts).
+Essai du modèle sur l'hôte : DBKit + sqlite3.c compilés pour Linux, test C++ avec ASan (scratchpad, rapide). Thème
+sombre sous QEMU : `theme = Onyx Noir` dans /etc/theme.txt. Le dialogue de fichiers d'UIKit se pilote par clics.
+
+**How to apply:** prochaine étape : 3 (requêtes : grille d'Access et variante simple, SQL, paramètres) ; ui_grid dans
+UIKit reste à faire (manque 1 du design). Réponses dans §12 bis (design) et §13 bis (technique). Voir [[armpi-idee-web]] (webd),
 [[armpi-a-faire]] (plan bureautique), [[armpi-pas-de-securite-attaquant]].

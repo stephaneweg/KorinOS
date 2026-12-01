@@ -480,7 +480,7 @@ l'interface :
 | Étape | Ce qu'on voit | Effort |
 |---|---|---|
 | 0, 1 | Rien encore : verrous, DBKit, `sqlite3` en ligne de commande | M |
-| 2 | **Base, les tables** (première version le 01/12, `src/apps/base`) : écrans a, b, c (table et relations, à la LightSwitch), d si gardé, m ; la grille d'UIKit (manque 1), la feuille de propriétés (manque 2), le ruban de contexte (manque 3) | L |
+| 2 | **Base, les tables** (faite le 01/12, `src/apps/base` ; la grille d'UIKit reste à faire) : écrans a, b, c (table et relations, à la LightSwitch), d si gardé, m ; la grille d'UIKit (manque 1), la feuille de propriétés (manque 2), le ruban de contexte (manque 3) | L |
 | 3 | **Requêtes et vues** : écran e (grille, SQL, et la variante simple si oui) ; l'éditeur SQL coloré (manque 5) | L |
 | 4 | **Formulaires** : écrans f, g ; l'arbre de piles et de grilles et son aperçu (question 14) | L |
 | 5, 6 | **Le web** : écrans j, k ; webd 1.1, `baseweb` | M |

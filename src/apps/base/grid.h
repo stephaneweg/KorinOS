@@ -14,7 +14,7 @@ namespace bu {
 
 static const int G_HEAD = 32, G_ROW = 30, G_RH = 30, G_PAGE = 200;
 
-struct GCol { std::string name; int kind; bool required; int w; };
+struct GCol { std::string name; int kind; bool required; int w; std::vector<std::pair<std::string, std::string>> choices; std::string filter; };
 
 struct Grid
 {
@@ -30,7 +30,8 @@ struct Grid
 	int sortCol = -1; bool desc = false;
 	long long cacheAt = -1;
 	std::vector<long long> ids;
-	std::vector<std::vector<std::string>> vals;
+	std::vector<std::vector<std::string>> vals, raws;	// (shown; and as the base keeps it: the filters' values)
+	std::vector<std::vector<bool>> nulls;
 	std::string status, error;		// (the status bar's text; an error shown in red)
 	unsigned skipEnterAt = 0;		// (the Entrée that wrote a cell: not a new edit; ui_ticks)
 	void (*on_changed) () = 0;		// (a record written: the window refreshes its counts)
@@ -42,7 +43,7 @@ struct Grid
 		table = name; readonly = isView; cols.clear (); top = cur = 0; ccol = 0; hscroll = 0; sortCol = -1; desc = false; error.clear ();
 		bm::Table t;
 		if (!isView && g_db.read_table (name, t))
-			for (const bm::Field &f : t.fields) cols.push_back ({ f.name, f.kind, f.required, width_of (f.kind, f.name) });
+			for (const bm::Field &f : t.fields) cols.push_back ({ f.name, f.kind, f.required, width_of (f.kind, f.name), f.choices, "" });
 		else
 		{
 			db_stmt *s;
@@ -62,11 +63,67 @@ struct Grid
 	}
 	void reload ()
 	{
-		n = table.empty () ? 0 : g_db.count (table);
+		n = 0;
+		if (!table.empty ())
+		{
+			db_stmt *s;
+			if (db_prepare (g_db.c, ("SELECT count(*) FROM " + bm::qi (table) + where ()).c_str (), &s) == DB_OK) { if (db_step (s) == DB_ROW) n = db_col_int (s, 0); db_finalize (s); }
+		}
 		if (n < 0) n = 0;
 		cacheAt = -1;
 		if (cur > n) cur = n;
 		ui_view_dirty (view);
+	}
+	bool filtered () const { for (const GCol &c : cols) if (!c.filter.empty ()) return true; return false; }
+	std::string where () const
+	{
+		std::string w;
+		for (const GCol &c : cols) if (!c.filter.empty ()) w += (w.empty () ? " WHERE (" : " AND (") + c.filter + ")";
+		return w;
+	}
+	// The column's menu (screen b, state 3): sort, a filter on the current cell's value, « contient… », empty or not.
+	void column_menu (int c, int wx, int wy)
+	{
+		const std::string *shown = cur < n ? cell (cur, c) : 0;
+		bool have = shown && cur < n && cur - cacheAt >= 0 && cur - cacheAt < (long long) raws.size ();
+		std::string raw = have ? raws[(size_t) (cur - cacheAt)][(size_t) c] : "";
+		bool isNull = have && nulls[(size_t) (cur - cacheAt)][(size_t) c];
+		std::string v = have ? *shown : "";
+		if (v.size () > 30) v = v.substr (0, 30) + "\xE2\x80\xA6";
+		std::string items;
+		auto add = [&items] (const std::string &s) { items += s; items += '\0'; };
+		add (TR ("Trier de A \xC3\xA0 Z")); add (TR ("Trier de Z \xC3\xA0 A")); add ("-");
+		add (have ? std::string (TR ("\xC3\x89gal \xC3\xA0 \xC2\xAB ")) + v + " \xC2\xBB" : std::string (TR ("\xC3\x89gal \xC3\xA0 la valeur choisie")));
+		add (have ? std::string (TR ("Diff\xC3\xA9rent de \xC2\xAB ")) + v + " \xC2\xBB" : std::string (TR ("Diff\xC3\xA9rent de la valeur choisie")));
+		add (TR ("Contient\xE2\x80\xA6")); add (TR ("Vide")); add (TR ("Pas vide")); add ("-");
+		add (TR ("Effacer le filtre de cette colonne")); add (TR ("Effacer tous les filtres"));
+		items += '\0';
+		long k = ui_popup_local (wx, wy, (long) items.data (), 280);
+		std::string col = bm::qi (cols[c].name);
+		switch (k)
+		{
+		case 0: sort (c, false); return;
+		case 1: sort (c, true); return;
+		case 3: if (have) cols[c].filter = isNull ? col + " IS NULL" : col + " = " + bm::qt (raw); break;
+		case 4: if (have) cols[c].filter = isNull ? col + " IS NOT NULL" : "(" + col + " IS NULL OR " + col + " <> " + bm::qt (raw) + ")"; break;
+		case 5:
+		{
+			char b[200] = "";
+			if (ui_ask ((long) TR ("Filtrer"), (long) (std::string (TR ("Montrer les lignes o\xC3\xB9 ")) + cols[c].name + TR (" contient :")).c_str (), (long) b, sizeof b) != 1 || !b[0]) return;
+			std::string like;
+			for (const char *p = b; *p; p++) { if (*p == '%' || *p == '_' || *p == '\\') like += '\\'; like += *p; }
+			cols[c].filter = col + " LIKE " + bm::qt ("%" + like + "%") + " ESCAPE '\\'";
+			break;
+		}
+		case 6: cols[c].filter = "(" + col + " IS NULL OR " + col + " = '')"; break;
+		case 7: cols[c].filter = "(" + col + " IS NOT NULL AND " + col + " <> '')"; break;
+		case 9: cols[c].filter.clear (); break;
+		case 10: for (GCol &g : cols) g.filter.clear (); break;
+		default: return;
+		}
+		cur = 0; top = 0;
+		reload ();
+		if (on_changed) on_changed ();
 	}
 	std::string order () const
 	{
@@ -80,15 +137,24 @@ struct Grid
 		ids.clear (); vals.clear (); cacheAt = at;
 		std::string sql = "SELECT " + std::string (readonly ? "NULL" : "rowid");
 		for (const GCol &c : cols) sql += ", " + bm::qi (c.name);
-		sql += " FROM " + bm::qi (table) + order () + " LIMIT " + std::to_string (G_PAGE) + " OFFSET " + std::to_string (at);
+		sql += " FROM " + bm::qi (table) + where () + order () + " LIMIT " + std::to_string (G_PAGE) + " OFFSET " + std::to_string (at);
+		raws.clear (); nulls.clear ();
 		db_stmt *s;
 		if (db_prepare (g_db.c, sql.c_str (), &s) != DB_OK) { error = db_error (g_db.c); return; }
 		while (db_step (s) == DB_ROW)
 		{
 			ids.push_back (db_col_int (s, 0));
 			std::vector<std::string> r;
-			for (size_t i = 0; i < cols.size (); i++) r.push_back (bm::show (cols[i].kind, s, (int) i + 1));
-			vals.push_back (r);
+			std::vector<std::string> raw; std::vector<bool> nul;
+			for (size_t i = 0; i < cols.size (); i++)
+			{
+				std::string v = bm::show (cols[i].kind, s, (int) i + 1);
+				for (auto &ch : cols[i].choices) if (ch.first == v) { v = ch.second; break; }	// (a choice: its text)
+				r.push_back (v);
+				raw.push_back (bm::str_of (s, (int) i + 1));
+				nul.push_back (db_col_type (s, (int) i + 1) == DB_NULL);
+			}
+			vals.push_back (r); raws.push_back (raw); nulls.push_back (nul);
 		}
 		db_finalize (s);
 	}
@@ -120,7 +186,9 @@ struct Grid
 			ui_clip (wmax (x, G_RH), 0, cols[c].w, h);
 			std::string t = cols[c].name;
 			text (t, x + 8, 21, jet (J_TEXTE1), 13, true, cols[c].w - 24);
-			if (c == sortCol) text (desc ? "\xE2\x96\xBC" : "\xE2\x96\xB2", x + cols[c].w - 18, 21, jet (J_TEXTE3), 11);
+			if (c == sortCol) text (desc ? "\xE2\x96\xBC" : "\xE2\x96\xB2", x + cols[c].w - 34, 21, jet (J_TEXTE3), 11);
+			// the column's menu (sort, filter): ▾ at its right, the funnel when it is filtered
+			text (cols[c].filter.empty () ? "\xE2\x96\xBE" : "\xE2\x96\xBC", x + cols[c].w - 18, 21, cols[c].filter.empty () ? jet (J_TEXTE3) : accent_text (), 12, !cols[c].filter.empty ());
 			ui_clip (0, 0, 0, 0);
 			ui_fill (x + cols[c].w - 1, 0, 1, h, jet (J_LIGNE));
 		}
@@ -197,6 +265,19 @@ struct Grid
 	{
 		if (!can_edit ()) return;
 		if (cols[ccol].kind == bm::K_BOOL && !initial) { toggle (); return; }
+		if (!cols[ccol].choices.empty ())				// a choice list: a menu of its texts
+		{
+			int x, y, w, h; cell_rect (x, y, w, h);
+			std::string items;
+			for (auto &ch : cols[ccol].choices) { items += ch.second; items += '\0'; }
+			if (!cols[ccol].required) { items += TR ("(vide)"); items += '\0'; }
+			items += '\0';
+			long k = ui_popup_local (x, y + h, (long) items.data (), wmax (w, 200));
+			if (k >= 0 && k < (long) cols[ccol].choices.size ()) write (cols[ccol].choices[(size_t) k].first);
+			else if (k == (long) cols[ccol].choices.size ()) write ("");
+			ui_view_dirty (view);
+			return;
+		}
 		int x, y, w, h; cell_rect (x, y, w, h);
 		const std::string *v = cell (cur, ccol);
 		std::string t = initial ? *initial : v ? *v : "";
@@ -296,7 +377,10 @@ struct Grid
 		for (int i = 0; i < (int) cols.size (); i++) { int x = col_x (i); if (mx >= wmax (x, G_RH) && mx < x + cols[i].w) c = i; }
 		if (my < G_HEAD)
 		{
-			if (c >= 0 && (buttons & 1)) sort (c, c == sortCol ? !desc : false);
+			if (c < 0) return 0;
+			// the right button, or ▾ at the column's right: its menu ; a click elsewhere: sort
+			if ((buttons & 2) || mx >= col_x (c) + cols[c].w - 24) column_menu (c, vx + (int) mx, vy + G_HEAD);
+			else if (buttons & 1) sort (c, c == sortCol ? !desc : false);
 			return 0;
 		}
 		long long r = top + (my - G_HEAD) / G_ROW;
@@ -360,6 +444,7 @@ struct Grid
 		if (cols.empty ()) return "";
 		if (cur >= n) snprintf (b, sizeof b, TR ("Nouvel enregistrement (%lld enregistrements)"), n);
 		else snprintf (b, sizeof b, TR ("Enregistrement %lld sur %lld"), cur + 1, n);
+		if (filtered ()) return std::string (b) + " \xC2\xB7 " + TR ("filtr\xC3\xA9");
 		return b;
 	}
 };

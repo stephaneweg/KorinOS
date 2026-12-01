@@ -16,6 +16,8 @@
 #include <vector>
 #include "grid.h"
 #include "designer.h"
+#include <archivekit_abi.h>
+#include <documentkit_abi.h>
 
 using namespace bu;
 
@@ -518,27 +520,149 @@ static int guess_kind (const std::vector<std::vector<std::string>> &rows, size_t
 	if (!any) return bm::K_TEXT;
 	return in ? bm::K_INT : re ? bm::K_REAL : da ? bm::K_DATE : bm::K_TEXT;
 }
-static void import_csv ()
+// ---- XLSX: the first sheet's cells as text (ArchiveKit: the ZIP; DocumentKit: the XML) ----------------------------------
+static std::string zip_text (long ar, const std::string &name)
+{
+	long i = ar_find (ar, (long) name.c_str ());
+	if (i < 0) return "";
+	long t = ar_load (ar, i);
+	if (t <= 0) return "";
+	std::string s ((const char *) ar_data (t), (size_t) ar_bytes (t));
+	ar_free (t);
+	return s;
+}
+static std::string xml_attr (long X, const char *name)
+{
+	char b[512];
+	long n = dk_xml_attr (X, (long) name, (long) b, sizeof b);
+	return n < 0 ? std::string () : std::string (b, (size_t) wmin (n, (long) sizeof b - 1));
+}
+static std::string xml_text (long X)
+{
+	long n = dk_xml_text (X, 0, 0);
+	if (n <= 0) return "";
+	std::string s ((size_t) n + 1, '\0');
+	dk_xml_text (X, (long) &s[0], n + 1);
+	s.resize ((size_t) n);
+	return s;
+}
+static bool xlsx_rows (const char *path, std::vector<std::vector<std::string>> &rows, std::string &sheetName)
+{
+	long ar = ar_open ((long) path);
+	if (ar <= 0) return false;
+	// the shared strings (a rich text's runs joined; its phonetic runs left out)
+	std::vector<std::string> shared;
+	{
+		std::string d = zip_text (ar, "xl/sharedStrings.xml");
+		long X = d.empty () ? 0 : dk_xml_open ((long) d.data (), (long) d.size ());
+		std::string cur; bool inT = false, inSi = false; int skip = 0;
+		while (X && dk_xml_next (X) != DKX_EOF)
+		{
+			long ev = dk_xml_event (X);
+			if (ev == DKX_START) { if (dk_xml_is (X, (long) "si")) { inSi = true; cur.clear (); } else if (dk_xml_is (X, (long) "rPh")) skip++; else if (dk_xml_is (X, (long) "t") && !dk_xml_empty (X)) inT = true; }
+			else if (ev == DKX_END) { if (dk_xml_is (X, (long) "si")) { shared.push_back (cur); inSi = false; } else if (dk_xml_is (X, (long) "rPh")) skip--; else if (dk_xml_is (X, (long) "t")) inT = false; }
+			else if (ev == DKX_TEXT && inT && inSi && !skip) cur += xml_text (X);
+		}
+		if (X) dk_xml_close (X);
+	}
+	// the first sheet: workbook.xml's first <sheet>, through its relation
+	std::string sheetPath = "xl/worksheets/sheet1.xml";
+	{
+		std::string wb = zip_text (ar, "xl/workbook.xml"), rid;
+		long X = wb.empty () ? 0 : dk_xml_open ((long) wb.data (), (long) wb.size ());
+		while (X && dk_xml_next (X) != DKX_EOF)
+			if (dk_xml_event (X) == DKX_START && dk_xml_is (X, (long) "sheet")) { sheetName = xml_attr (X, "name"); rid = xml_attr (X, "r:id"); break; }
+		if (X) dk_xml_close (X);
+		std::string rels = zip_text (ar, "xl/_rels/workbook.xml.rels");
+		X = rels.empty () || rid.empty () ? 0 : dk_xml_open ((long) rels.data (), (long) rels.size ());
+		while (X && dk_xml_next (X) != DKX_EOF)
+			if (dk_xml_event (X) == DKX_START && dk_xml_is (X, (long) "Relationship") && xml_attr (X, "Id") == rid)
+			{
+				std::string tg = xml_attr (X, "Target");
+				sheetPath = tg.compare (0, 1, "/") == 0 ? tg.substr (1) : "xl/" + tg;
+				break;
+			}
+		if (X) dk_xml_close (X);
+	}
+	std::string d = zip_text (ar, sheetPath);
+	ar_close (ar);
+	if (d.empty ()) return false;
+	long X = dk_xml_open ((long) d.data (), (long) d.size ());
+	std::string ref, type, val; bool inV = false, inC = false, inIs = false;
+	while (dk_xml_next (X) != DKX_EOF)
+	{
+		long ev = dk_xml_event (X);
+		if (ev == DKX_START)
+		{
+			if (dk_xml_is (X, (long) "c")) { ref = xml_attr (X, "r"); type = xml_attr (X, "t"); val.clear (); inC = true; if (dk_xml_empty (X)) inC = false; }
+			else if (inC && dk_xml_is (X, (long) "v")) inV = true;
+			else if (inC && dk_xml_is (X, (long) "is")) inIs = true;
+			else if (inIs && dk_xml_is (X, (long) "t")) inV = true;
+		}
+		else if (ev == DKX_TEXT && inV) val += xml_text (X);
+		else if (ev == DKX_END)
+		{
+			if (dk_xml_is (X, (long) "v") || (inIs && dk_xml_is (X, (long) "t"))) inV = false;
+			else if (dk_xml_is (X, (long) "is")) inIs = false;
+			else if (dk_xml_is (X, (long) "c") && inC)
+			{
+				inC = false;
+				size_t col = 0, k = 0;
+				while (k < ref.size () && ref[k] >= 'A' && ref[k] <= 'Z') col = col * 26 + (size_t) (ref[k++] - 'A' + 1);
+				size_t row = (size_t) atoi (ref.c_str () + k);
+				if (!col || !row || row > 1000000 || col > 16384) continue;
+				std::string v = val;
+				if (type == "s") { size_t si = (size_t) atol (val.c_str ()); v = si < shared.size () ? shared[si] : ""; }
+				else if (type == "b") v = val == "1" ? "1" : "0";
+				else if (type == "e") v = "";
+				else if (type.empty () || type == "n") { for (char &ch : v) if (ch == '.') ch = ','; }	// (a number: the decimal comma, as the CSV's)
+				if (rows.size () < row) rows.resize (row);
+				if (rows[row - 1].size () < col) rows[row - 1].resize (col);
+				rows[row - 1][col - 1] = v;
+			}
+		}
+	}
+	dk_xml_close (X);
+	while (!rows.empty () && rows.back ().empty ()) rows.pop_back ();
+	return !rows.empty ();
+}
+
+static void import_file ()
 {
 	if (!g_db.c) return;
 	char b[512] = "";
-	ui_file_filter ((long) "*.csv;*.txt");
+	ui_file_filter ((long) "*.csv;*.txt;*.xlsx");
 	long r = ui_file_open ((long) "HOME:/", (long) b, sizeof b);
 	ui_file_filter (0);
 	if (r != 1 || !b[0]) return;
-	std::string data = read_text (b);
-	if (data.empty ()) { say ("Base", TR ("Ce fichier est vide ou ne se lit pas.")); return; }
-	size_t nl = data.find ('\n'); std::string first = data.substr (0, nl);
-	int sc = 0, cm = 0, tb = 0; for (char c : first) { sc += c == ';'; cm += c == ','; tb += c == '\t'; }
-	char sep = tb > sc && tb > cm ? '\t' : sc >= cm ? ';' : ',';
-	std::vector<std::vector<std::string>> rows = csv_parse (data, sep);
+	std::string path = b, sheet;
+	std::vector<std::vector<std::string>> rows;
+	bool xlsx = path.size () > 5 && !strcasecmp (path.c_str () + path.size () - 5, ".xlsx");
+	char sep = ';';
+	if (xlsx)
+	{
+		if (!xlsx_rows (b, rows, sheet)) { say ("Base", TR ("Ce classeur ne se lit pas (ou sa premi\xC3\xA8re feuille est vide).")); return; }
+	}
+	else
+	{
+		std::string data = read_text (b);
+		if (data.empty ()) { say ("Base", TR ("Ce fichier est vide ou ne se lit pas.")); return; }
+		size_t nl = data.find ('\n'); std::string first = data.substr (0, nl);
+		int sc = 0, cm = 0, tb = 0; for (char c : first) { sc += c == ';'; cm += c == ','; tb += c == '\t'; }
+		sep = tb > sc && tb > cm ? '\t' : sc >= cm ? ';' : ',';
+		rows = csv_parse (data, sep);
+	}
 	if (rows.empty ()) return;
 	std::string name = base_name (b);
 	size_t dot = name.find_last_of ('.'); if (dot != std::string::npos) name.resize (dot);
 	// the dialog: the table's name, the first line
-	long d = ui_dialog_begin (560, 300, (long) TR ("Importer un fichier CSV"));
-	dlg_title (TR ("Importer un fichier CSV"));
-	char info[200]; snprintf (info, sizeof info, TR ("%d lignes, %d colonnes, s\xC3\xA9parateur \xC2\xAB %s \xC2\xBB"), (int) rows.size (), (int) rows[0].size (), sep == '\t' ? "tab" : sep == ';' ? ";" : ",");
+	const char *dtitle = xlsx ? TR ("Importer un classeur Excel") : TR ("Importer un fichier CSV");
+	long d = ui_dialog_begin (560, 300, (long) dtitle);
+	dlg_title (dtitle);
+	size_t widest = 0; for (auto &rw : rows) widest = wmax (widest, rw.size ());
+	char info[200];
+	if (xlsx) snprintf (info, sizeof info, TR ("Feuille \xC2\xAB %s \xC2\xBB : %d lignes, %d colonnes"), sheet.c_str (), (int) rows.size (), (int) widest);
+	else snprintf (info, sizeof info, TR ("%d lignes, %d colonnes, s\xC3\xA9parateur \xC2\xAB %s \xC2\xBB"), (int) rows.size (), (int) widest, sep == '\t' ? "tab" : sep == ';' ? ";" : ",");
 	ui_label (20, 52, 520, 20, (long) info, ULB_DIM);
 	ui_label (20, 84, 520, 20, (long) TR ("Nouvelle table"), ULB_DIM);
 	long tn = ui_textbox (20, 106, 520, 32, 0);
@@ -629,7 +753,7 @@ enum { M_NEW = 1, M_OPEN, M_CLOSE, M_IMPORT, M_EXPORT,
        M_NAV = 30, M_ABOUT = 99 };
 static const char MENUS[] =
 	"M*\n" "I99\t\xC3\x80 propos de Base\n"
-	"MFichier\n" "I1\tNouvelle base\xE2\x80\xA6\tCtrl+N\n" "I2\tOuvrir\xE2\x80\xA6\tCtrl+O\n" "I3\tFermer la base\n" "-\n" "I4\tImporter un CSV\xE2\x80\xA6\n" "I5\tExporter en CSV\xE2\x80\xA6\n"
+	"MFichier\n" "I1\tNouvelle base\xE2\x80\xA6\tCtrl+N\n" "I2\tOuvrir\xE2\x80\xA6\tCtrl+O\n" "I3\tFermer la base\n" "-\n" "I4\tImporter (CSV, Excel)\xE2\x80\xA6\n" "I5\tExporter en CSV\xE2\x80\xA6\n"
 	"MDonn\xC3\xA9" "es\n" "I10\tFeuille de donn\xC3\xA9" "es\n" "I11\tCr\xC3\xA9" "ation\n" "-\n" "I12\tNouvel enregistrement\n" "I13\tSupprimer l'enregistrement\n" "-\n"
 	"I14\tTrier par ordre croissant\n" "I15\tTrier par ordre d\xC3\xA9" "croissant\n" "I16\tSans tri\n"
 	"MCr\xC3\xA9" "ation\n" "I20\tNouvelle table\xE2\x80\xA6\n" "I21\tAjouter un champ\xE2\x80\xA6\n" "I22\tRetirer le champ\n" "I23\tNouvelle relation\xE2\x80\xA6\n" "-\n" "I24\tEnregistrer la table\tCtrl+S\n" "-\n" "I25\tSch\xC3\xA9ma de la base\n"
@@ -661,8 +785,8 @@ static void build_tools ()
 	b_rel = tool (1, "\xE2\x87\x84", "Relation\xE2\x80\xA6", "Nouvelle relation", 0);
 	b_savet = tool (1, "\xE2\x9C\x93", "Enregistrer la table", "Ctrl+S", UTB_SEP);
 	b_schema = tool (1, "\xE2\x8A\x9E", "Sch\xC3\xA9ma", "Le sch\xC3\xA9ma de la base", UTB_SEP);
-	b_import = tool (2, "\xE2\xA4\x93", "Importer un CSV", 0, 0);
-	b_export = tool (2, "\xE2\xA4\x92", "Exporter en CSV", 0, 0);
+	b_import = tool (2, "\xE2\x86\x93", "Importer (CSV, Excel)", 0, 0);
+	b_export = tool (2, "\xE2\x86\x91", "Exporter en CSV", 0, 0);
 }
 static void place_row (int tab, int y, int h, int w)
 {
@@ -754,7 +878,7 @@ static void command (long id)
 	case M_CLOSE:
 		if (isDesign && g_des.dirty && ui_message ((long) "Base", (long) TR ("Fermer sans enregistrer les changements de la table ?"), UM_YESNO) != 1) return;
 		g_grid.commit (); close_objects (); g_db.close (); layout (); break;
-	case M_IMPORT: if (open) import_csv (); break;
+	case M_IMPORT: if (open) import_file (); break;
 	case M_EXPORT: if (open) export_csv (); break;
 	case M_SHEET: if (g_cur >= 0 && g_objs[g_cur].type != O_SCHEMA) open_object (g_objs[g_cur].type, g_objs[g_cur].name, false); break;
 	case M_DESIGN: if (g_cur >= 0 && g_objs[g_cur].type == O_TABLE) open_object (O_TABLE, g_objs[g_cur].name, true); break;
@@ -838,7 +962,7 @@ static void build_window ()
 
 int main (int argc, char **argv)
 {
-	if (!uikit_open (&ui)) return 1;
+	if (!uikit_open (&ui) || !archivekit_kit_open () || !documentkit_kit_open ()) return 1;
 	char dict[96];
 	snprintf (dict, sizeof dict, "/apps/%s.app/lang-%s.txt", APP, (const char *) ui_lang ());
 	ui_tr_load ((long) dict);

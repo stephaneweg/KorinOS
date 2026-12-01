@@ -27,7 +27,7 @@ struct Designer
 	int cx = 0, cy = 0, cw = 0;			// the card
 	std::vector<Box> boxes;
 	// the properties (created once by build, laid out by place)
-	long p_title = 0, p_name, p_kind, p_req, p_size, p_dflt, p_check, p_msg, p_caption, p_fk, p_ondel, p_lab[10], b_save, b_add, b_rel, b_del;
+	long p_title = 0, p_name, p_kind, p_req, p_size, p_dflt, p_check, p_msg, p_caption, p_fk, p_ondel, p_index, b_choices, p_lab[11], b_save, b_add, b_rel, b_del;
 	int px = 0, py = 0, pw = 0, ph = 0;
 	bool shown = false, filling = false;
 	std::vector<std::string> tables;		// (the other tables: the link's choices)
@@ -37,8 +37,10 @@ struct Designer
 	void build ()
 	{
 		p_title = ui_label (0, 0, 10, 24, (long) "", ULB_TITLE);
-		static const char *L[10] = { "Nom", "Type", "", "Taille (caract\xC3\xA8res)", "Valeur par d\xC3\xA9" "faut", "Valide si", "Message", "L\xC3\xA9gende", "Table li\xC3\xA9" "e", "\xC3\x80 la suppression" };
-		for (int i = 0; i < 10; i++) p_lab[i] = ui_label (0, 0, 10, 20, (long) TR (L[i]), ULB_DIM);
+		static const char *L[11] = { "Nom", "Type", "", "Taille (caract\xC3\xA8res)", "Valeur par d\xC3\xA9" "faut", "Valide si", "Message", "L\xC3\xA9gende", "Table li\xC3\xA9" "e", "\xC3\x80 la suppression", "Index\xC3\xA9" };
+		for (int i = 0; i < 11; i++) p_lab[i] = ui_label (0, 0, 10, 20, (long) TR (L[i]), ULB_DIM);
+		p_index = ui_dropdown (0, 0, 10, 30, (long) TR ("Non|Oui|Oui, sans doublons"));
+		b_choices = ui_pushbutton (0, 0, 10, 30, (long) TR ("Liste de choix\xE2\x80\xA6"), 0);
 		p_name = ui_textbox (0, 0, 10, 30, 0);
 		std::string kinds;
 		for (int i = 0; i < bm::NKINDS; i++) kinds += (i ? "|" : "") + std::string (TR (bm::KINDS[i].label));
@@ -58,7 +60,7 @@ struct Designer
 	void show (bool on)
 	{
 		shown = on;
-		long all[] = { p_title, p_name, p_kind, p_req, p_size, p_dflt, p_check, p_msg, p_caption, p_fk, p_ondel, b_save };
+		long all[] = { p_title, p_name, p_kind, p_req, p_size, p_dflt, p_check, p_msg, p_caption, p_fk, p_ondel, p_index, b_choices, b_save };
 		for (long w : all) ui_w_show (w, on);
 		for (long w : p_lab) ui_w_show (w, on);
 		if (on) fill ();
@@ -78,6 +80,17 @@ struct Designer
 		bool text = sel >= 0 && sel < (int) t.fields.size () && t.fields[sel].kind == bm::K_TEXT;
 		ui_w_show (p_size, shown && text); ui_w_show (p_lab[3], shown && text);
 		if (text) row (3, p_size, 30);
+		ui_w_show (b_choices, shown && text);
+		if (text)
+		{
+			std::string lab = std::string (TR ("Liste de choix\xE2\x80\xA6"));
+			if (!t.fields[sel].choices.empty ()) lab += " (" + std::to_string (t.fields[sel].choices.size ()) + ")";
+			ui_w_set_text (b_choices, (long) lab.c_str ());
+			ui_w_move (b_choices, lx, yy, fw, 30); yy += 40;
+		}
+		bool canIndex = sel >= 0 && sel < (int) t.fields.size () && t.fields[sel].kind != bm::K_AUTO && t.fields[sel].kind != bm::K_BLOB;
+		ui_w_show (p_index, shown && canIndex); ui_w_show (p_lab[10], shown && canIndex);
+		if (canIndex) row (10, p_index, 30);
 		ui_w_show (p_fk, shown && link); ui_w_show (p_lab[8], shown && link);
 		ui_w_show (p_ondel, shown && link); ui_w_show (p_lab[9], shown && link);
 		if (link) { row (8, p_fk, 30); row (9, p_ondel, 30); }
@@ -142,14 +155,15 @@ struct Designer
 		ui_w_set_text (p_caption, (long) f.caption.c_str ());
 		for (size_t i = 0; i < tables.size (); i++) if (tables[i] == f.fkTable) ui_w_set_value (p_fk, (long) i);
 		ui_w_set_value (p_ondel, f.onDelete);
-		long all[] = { p_name, p_kind, p_req, p_size, p_dflt, p_check, p_msg, p_caption, p_fk, p_ondel };
+		ui_w_set_value (p_index, f.index);
+		long all[] = { p_name, p_kind, p_req, p_size, p_dflt, p_check, p_msg, p_caption, p_fk, p_ondel, p_index };
 		for (long w : all) ui_w_enable (w, ok && !(f.kind == bm::K_AUTO && w != p_name && w != p_caption));
 		filling = false;
 	}
 	// a property widget changed -> true if it was one of ours
 	bool changed (long w)
 	{
-		long all[] = { p_name, p_kind, p_req, p_size, p_dflt, p_check, p_msg, p_caption, p_fk, p_ondel };
+		long all[] = { p_name, p_kind, p_req, p_size, p_dflt, p_check, p_msg, p_caption, p_fk, p_ondel, p_index, b_choices };
 		bool ours = false;
 		for (long x : all) if (x == w) ours = true;
 		if (!ours || filling || sel < 0 || sel >= (int) t.fields.size ()) return ours;
@@ -171,6 +185,8 @@ struct Designer
 		else if (w == p_caption) f.caption = (const char *) ui_w_get_text (p_caption);
 		else if (w == p_fk) { long i = ui_w_get_value (p_fk); if (i >= 0 && i < (long) tables.size ()) f.fkTable = tables[(size_t) i]; }
 		else if (w == p_ondel) f.onDelete = (int) ui_w_get_value (p_ondel);
+		else if (w == p_index) f.index = (int) ui_w_get_value (p_index);
+		else if (w == b_choices) { choices_dialog (f); place (px, py, pw, ph); }
 		dirty = true;
 		ui_view_dirty (view);
 		return true;
@@ -192,6 +208,40 @@ struct Designer
 			return bm::qi (field) + " BETWEEN" + r;
 		}
 		return s;
+	}
+	// A text's choice list (screen c, state 3): one value per line, « valeur gardée = texte affiché » or just the text.
+	void choices_dialog (bm::Field &f)
+	{
+		long d = ui_dialog_begin (520, 470, (long) TR ("Liste de choix"));
+		std::string title = std::string (TR ("Liste de choix : ")) + f.name;
+		dlg_title (title.c_str ());
+		ui_label (20, 50, 480, 40, (long) TR ("Une valeur par ligne. \xC2\xAB valeur = texte affich\xC3\xA9 \xC2\xBB garde la valeur et montre le texte. La base refuse toute autre valeur."), ULB_DIM);
+		long ta = ui_textarea (20, 96, 480, 290, 0);
+		std::string cur;
+		for (auto &c : f.choices) cur += c.first + (c.second != c.first ? " = " + c.second : "") + "\n";
+		ui_w_set_text (ta, (long) cur.c_str ());
+		long e = ui_dialog_button (d, 0, (long) TR ("OK"), 1, UB_DEFAULT, 500);
+		ui_dialog_button (d, 1, (long) TR ("Annuler"), 0, 0, e);
+		ui_dialog_cancel (d, 0);
+		memset (s_dlgFields, 0, sizeof s_dlgFields);
+		ui_w_focus (ta);
+		long r = ui_dialog_run (d, (long) dlg_fn, 0);
+		std::string txt = (const char *) ui_w_get_text (ta);
+		ui_dialog_end (d);
+		if (r != 1) return;
+		auto trim = [] (std::string s) { while (!s.empty () && (s[0] == ' ' || s[0] == '\t')) s.erase (0, 1); while (!s.empty () && (s.back () == ' ' || s.back () == '\r' || s.back () == '\t')) s.pop_back (); return s; };
+		f.choices.clear ();
+		for (size_t a = 0; a <= txt.size ();)
+		{
+			size_t e2 = txt.find ('\n', a); if (e2 == std::string::npos) e2 = txt.size ();
+			std::string line = trim (txt.substr (a, e2 - a)); a = e2 + 1;
+			if (line.empty ()) continue;
+			size_t eq = line.find (" = ");
+			std::string v = trim (eq == std::string::npos ? line : line.substr (0, eq)), l = eq == std::string::npos ? v : trim (line.substr (eq + 3));
+			f.choices.push_back ({ v, l });
+		}
+		dirty = true;
+		ui_view_dirty (view);
 	}
 	void add_field (const std::string &name)
 	{
@@ -403,6 +453,8 @@ struct Designer
 			text (f.name, c1, y + 20, jet (J_TEXTE1), 14, false, c2 - c1 - 10);
 			std::string ty = f.kind == bm::K_LINK ? "\xE2\x86\x92 " + f.fkTable : std::string (TR (bm::KINDS[f.kind].label));
 			if (f.kind == bm::K_TEXT && f.size) ty += " (" + std::to_string (f.size) + ")";
+			if (!f.choices.empty ()) ty += std::string (" \xC2\xB7 ") + TR ("liste de choix");
+			if (f.index) ty += f.index == 2 ? std::string (" \xC2\xB7 ") + TR ("unique") : std::string (" \xC2\xB7 ") + TR ("index\xC3\xA9");
 			text (ty, c2, y + 20, f.kind == bm::K_LINK ? accent_text () : jet (J_TEXTE1), 14, false, c3 - c2 - 10);
 			if (f.kind != bm::K_AUTO)
 			{
