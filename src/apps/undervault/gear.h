@@ -164,13 +164,13 @@ static void gear_apply (int h, int d, int k)
 	c->def += k * g->def;
 	c->hpmax += k * g->hp;
 	c->mpmax += k * g->mp;
-	c->cdmax -= k * g->spd * 2;
+	c->cdmax -= k * g->spd;
 	if (c->hp > c->hpmax) c->hp = c->hpmax;
 	if (c->mp > c->mpmax) c->mp = c->mpmax;
 	if (k > 0 && c->hp > 0) c->hp += g->hp;
 	if (c->hp > c->hpmax) c->hp = c->hpmax;
 }
-static int cdmax_eff (const struct champ *c) { return c->cdmax < 12 ? 12 : c->cdmax; }
+static int cdmax_eff (const struct champ *c) { return c->cdmax < 26 ? 26 : c->cdmax; }	/* (pas plus de deux coups par seconde) */
 
 /* la piece du sac i sur le heros h (l'ancienne revient dans le sac) -> 1 si fait */
 static int gear_equip (int i, int h)

@@ -284,7 +284,7 @@ La progression va jusqu'au niveau 30 (la courbe s'allonge : 20 × n² points d'e
 - Un étage n'est pas gardé : le quitter, c'est le refaire autrement. La profondeur atteinte est gardée et le
   journal l'affiche.
 
-## 13. Les quêtes (une trentaine)
+## 13. Les quêtes (vingt-quatre au journal)
 
 Principales : les 8 de l'acte I, puis la route du nord, le conseil de Fort-Gaël, Ysmé la Noyée, les mines de
 Kharn, la Forge profonde, les Monts Ardents, le monastère, la citadelle, Aschar.

@@ -14,7 +14,7 @@ You see through their eyes: the party moves one square at a time and turns a qua
 The story goes on in three acts. Vorgath was only the keeper of **Aschar, the Ashen King**, who wants to unite three Embers:
 - **Act II, the Northern Lands**: Crowpass, **Fort-Gaël** (the free city: Captain Rhéa, the temple, two merchants, the tavern, the guild), its sewers, the Mist Marsh and the tower of Ysmé the Drowned, the Kharn mines and the dwarves' Deep Forge.
 - **Act III, the Ashen Crown**: the Burning Mountains and their lava, the Watchers' monastery, the Ashen Citadel and the Ashen Throne.
-- About twenty **side quests**: a hermit, a ring lost at the rat queen's, a net, a child lost in the mines, a stolen chalice, the guild's **bounties**.
+- About a dozen **side quests**: a hermit, a ring lost at the rat queen's, a net, a child lost in the mines, a stolen chalice, the guild's **bounties**.
 - **The Abyss**, beneath Fort-Gaël: a bottomless chasm made by the game on every descent, harder and harder, with a guardian and its treasure every five floors. Bastien, of the guild, lets you resume at the deepest landing reached. It stays open after the end.
 - The **journal** (L) keeps track of the quests in progress, and what is left to do for each.
 

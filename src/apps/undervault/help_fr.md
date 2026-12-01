@@ -14,7 +14,7 @@ Vous les voyez par leurs yeux : le groupe avance d'une case à la fois et tourne
 L'histoire continue en trois actes. Vorgath n'était que le gardien d'**Aschar, le Roi Cendré**, qui veut réunir trois Braises :
 - **Acte II, les Terres du Nord** : le col des Corbeaux, **Fort-Gaël** (la ville libre : la capitaine Rhéa, le temple, deux marchands, la taverne, la guilde), ses égouts, le marais des Brumes et la tour d'Ysmé la Noyée, les mines de Kharn et la Forge profonde des nains.
 - **Acte III, la Couronne de Cendre** : les Monts Ardents et leur lave, le monastère des Veilleurs, la citadelle Cendrée et le Trône de Cendre.
-- Une vingtaine de **quêtes secondaires** : un ermite, un anneau perdu chez la reine des rats, un filet, un enfant perdu dans les mines, un calice volé, les **primes** de la guilde.
+- Une douzaine de **quêtes secondaires** : un ermite, un anneau perdu chez la reine des rats, un filet, un enfant perdu dans les mines, un calice volé, les **primes** de la guilde.
 - **L'Abîme**, sous Fort-Gaël : un gouffre sans fond fait par le jeu à chaque descente, de plus en plus dur, avec un gardien et son trésor tous les cinq étages. Bastien, de la guilde, vous fait reprendre au dernier palier atteint. Il reste ouvert après la fin.
 - Le **journal** (L) tient les quêtes en cours, et ce qu'il reste à faire pour chacune.
 

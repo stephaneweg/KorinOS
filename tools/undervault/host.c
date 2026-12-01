@@ -9,6 +9,8 @@
  *                                    W attendre ; un nombre apres : autant de fois (« U3 L A ») ; chaque entree
  *                                    laisse passer 16 images (W : une)
  *   UV_AT=x,y,dir                    le groupe pose la ; UV_STATE=map|rest|dead|win|pause|journal : l'ecran a voir
+ *   host balance                     la courbe d'experience le long de l'histoire, et des duels (l'espece la plus forte de
+ *                                    chaque lieu, les boss) avec un groupe au niveau prevu et equipe en consequence
  *   UV_FLAGS=0110...                 les drapeaux de l'histoire (story.h) ; UV_TALK=1 : parler a qui est devant
  */
 #define UNDERVAULT_NO_MAIN
@@ -422,11 +424,167 @@ static int story (void)
 	return !story_fail;
 }
 
+/* ---- l'equilibre : la courbe d'experience le long de l'histoire, et des duels ---------------------------------- */
+static const int story_order[] = { A_VILLAGE, A_FOREST, A_CAVE, A_COURT, A_KEEP, A_UV1, A_UV2, A_UV3, A_UV4, A_COL, A_FORT,
+				   A_SEWERS, A_MARSH, A_TOWER1, A_TOWER2, A_MINES1, A_MINES2, A_FORGE, A_MONTS, A_MONASTERY,
+				   A_CIT1, A_CIT2, A_THRONE };
+#define NORDER	((int) (sizeof story_order / sizeof story_order[0]))
+
+static int lvl_of (long xp) { int l = 1; while (xp >= 20L * l * l) l++; return l; }
+
+/* le groupe au niveau l, equipe des meilleures pieces jusqu'au niveau gl */
+static void party_at (int l, int gl)
+{
+	party_new ();
+	g_xp = 0;
+	if (l > 1) gain_xp (20 * (l - 1) * (l - 1));
+	for (int h = 0; h < 4; h++)
+		for (int s = 0; s < SL_N; s++)
+		{
+			int best = -1;
+			for (int d = 0; d < NGEAR; d++)
+				if (gear[d].slot == s && (gear[d].who & (1 << h)) && gear[d].lvl <= gl && (best < 0 || gear[d].lvl > gear[best].lvl)) best = d;
+			if (best < 0) continue;
+			memset (g_bag, 0, sizeof g_bag);
+			g_bag[0] = best + 1;
+			gear_equip (0, h);
+		}
+	memset (g_bag, 0, sizeof g_bag);
+	for (int i = 0; i < 4; i++) { g_ch[i].hp = g_ch[i].hpmax; g_ch[i].mp = g_ch[i].mpmax; g_ab[i] = 0; }
+	g_weap = 0;
+	g_inv[IT_HEAL] = 3;					/* (ce qu'un groupe prudent emporte) */
+	g_inv[IT_MANA] = 2;
+}
+
+/* un duel : le monstre t devant le groupe, dans le lieu a -> secondes, part de vie perdue (%), 1 si le groupe tombe */
+static void duel (int a, int t, double *secs, int *lost, int *dead)
+{
+	g_area = -1;
+	g_fade = 0;
+	enter_area (a, a == A_VILLAGE ? 'v' : AREA (a)->exits[0].ch, 0, 0, 0);
+	g_banner = 0;
+	for (int i = 0; i < NMSG; i++) g_msgt[i] = 0;
+	/* une case libre avec une case libre devant (vers l'est) */
+	int px = -1, py = -1;
+	for (int y = 1; y < g_mh - 1 && px < 0; y++)
+		for (int x = 1; x < g_mw - 2; x++)
+			if (walkable (x, y) && walkable (x + 1, y) && !g_exit[y][x] && !g_exit[y][x + 1]) { px = x; py = y; break; }
+	g_px = px; g_py = py; g_dir = 1; g_ang = 0;
+	g_nmon = 1;
+	memset (g_mon, 0, sizeof g_mon);
+	struct mon *m = &g_mon[0];
+	m->t = t; m->x = m->fx = px + 1; m->y = m->fy = py; m->alive = 1; m->aggro = 1;
+	mon_power (m);
+	int hp0 = 0, hpm = 0;
+	for (int i = 0; i < 4; i++) { hp0 += g_ch[i].hp; hpm += g_ch[i].hpmax; }
+	int f = 0;
+	for (; f < 60 * 180 && m->alive && !m->dying && g_state == GS_PLAY; f++)
+	{
+		/* un joueur sense : bouclier et cri de guerre quand ils sont prets, priere quand le groupe souffre,
+		   soin pour le plus blesse, une potion sous le quart de la vie */
+		int tot = 0, totm = 0;
+		for (int i = 0; i < 4; i++) { tot += g_ch[i].hp; totm += g_ch[i].hpmax; }
+		int b = most_hurt ();
+		if (b >= 0 && g_ch[b].hp * 4 < g_ch[b].hpmax && g_inv[IT_HEAL] > 0) use_potion (IT_HEAL);
+		if (g_ch[3].mp < MANA_FIRE && g_inv[IT_MANA] > 0) use_potion (IT_MANA);
+		for (int i = 0; i < 4; i++)
+		{
+			if (!alive (i) || g_ch[i].cd) continue;
+			if (i == 0) g_ab[0] = g_plev >= 8 && !g_warcry ? 2 : 0;
+			if (i == 2)
+			{
+				if (g_plev >= 8 && !g_shield && g_ch[2].mp >= MANA_SHIELD) { g_ab[2] = 2; hero_action (2); }
+				else if (g_plev >= 4 && tot * 10 < totm * 6 && g_ch[2].mp >= MANA_PRAYER) { g_ab[2] = 1; hero_action (2); }
+				else if (b >= 0 && g_ch[b].hp * 2 < g_ch[b].hpmax) { g_ab[2] = 0; hero_action (2); }
+				continue;
+			}
+			hero_action (i);
+		}
+		step ();
+		D.on = 0;
+	}
+	int hp1 = 0;
+	for (int i = 0; i < 4; i++) hp1 += g_ch[i].hp;
+	*secs = f / 60.0;
+	*lost = hpm ? (hp0 - hp1) * 100 / hpm : 0;
+	*dead = g_state == GS_DEAD || (m->alive && !m->dying);
+	g_state = GS_PLAY;
+}
+
+static int balance (void)
+{
+	long xp = 0;
+	printf ("%-30s %5s %6s %6s   %s\n", "lieu", "niv.", "groupe", "ecart", "duels (le plus fort, les boss) : secondes, vie perdue");
+	for (int k = 0; k < NORDER; k++)
+	{
+		int a = story_order[k];
+		int arrive = lvl_of (xp);
+		g_area = -1;
+		load_area (a);
+		g_area = a;
+		/* les duels : l'espece la plus forte du lieu, et chaque boss */
+		int seen[MO_ALL] = { 0 }, strongest = -1, best = 0;
+		for (int i = 0; i < g_nmon; i++)
+		{
+			int t = g_mon[i].t, boss = t == MO_BOSS || t == MO_YSME || t == MO_ASCHAR || t == MO_RATQUEEN;
+			xp += mon_xp (&g_mon[i]);
+			int pw = mtypes[t].hp * g_mon[i].pw / 100 * (mtypes[t].dmin + mtypes[t].dmax);
+			if (!boss && pw > best) { best = pw; strongest = t; }
+			if (boss) seen[t] = 1;
+		}
+		/* (les monstres seulement : les quetes en donnent en plus, a des moments qu'on ne sait pas ici) */
+		char line[400];
+		int alv = area_level ();
+		int len = snprintf (line, sizeof line, "%-30.30s %5d %6d %+6d  ", AREA (a)->name, alv, arrive, arrive - alv);
+		for (int t = 0; t < MO_ALL; t++)
+		{
+			if (t != strongest && !seen[t]) continue;
+			double s; int lost, dead;
+			party_at (arrive, alv);
+			duel (a, t, &s, &lost, &dead);
+			len += snprintf (line + len, sizeof line - (size_t) len, " %s %.0fs %d%%%s;", mtypes[t].name, s, lost, dead ? " PERDU" : "");
+			if (seen[t] && arrive < alv)
+			{				/* (un boss : aussi avec un groupe du niveau du lieu, les quetes aidant) */
+				party_at (alv, alv);
+				duel (a, t, &s, &lost, &dead);
+				len += snprintf (line + len, sizeof line - (size_t) len, " (niv. %d : %.0fs %d%%%s);", alv, s, lost, dead ? " PERDU" : "");
+			}
+		}
+		printf ("%s\n", line);
+	}
+	/* l'Abime : un niveau de groupe plausible (le dernier de l'histoire) */
+	for (int fl = 5; fl <= 30; fl += 5)
+	{
+		g_abyss_floor = fl;
+		g_area = -1;
+		load_area (A_ABYSS);
+		g_area = A_ABYSS;
+		int lvl = lvl_of (xp) + fl / 5;
+		char line[300];
+		int len = snprintf (line, sizeof line, "L'Abime, etage %-15d %5d %6d %+6d  ", fl, area_level (), lvl, lvl - area_level ());
+		for (int i = 0; i < g_nmon; i++)
+		{
+			int t = g_mon[i].t;
+			if (!(t == MO_GOLEM || t == MO_BOSS || t == MO_RATQUEEN || t == MO_ASHKNIGHT || t == MO_YSME || t == MO_ASCHAR)) continue;
+			if (abs (g_mon[i].x - 0) < 0) continue;
+			double s; int lost, dead;
+			party_at (lvl, area_level ());
+			g_abyss_floor = fl;
+			duel (A_ABYSS, t, &s, &lost, &dead);
+			len += snprintf (line + len, sizeof line - (size_t) len, " %s %.0fs %d%%%s;", mtypes[t].name, s, lost, dead ? " PERDU" : "");
+			break;
+		}
+		printf ("%s\n", line);
+	}
+	return 0;
+}
+
 int main (int argc, char **argv)
 {
 	init_all ();
 	if (argc >= 2 && !strcmp (argv[1], "check")) return check_all () ? 0 : 1;
 	if (argc >= 2 && !strcmp (argv[1], "story")) return story () ? 0 : 1;
+	if (argc >= 2 && !strcmp (argv[1], "balance")) return balance ();
 	if (argc >= 4 && !strcmp (argv[1], "shot"))
 	{
 		int n = atoi (argv[2]);

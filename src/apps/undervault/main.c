@@ -160,7 +160,7 @@ static const struct mtype mtypes[MO_ALL] = {
 	{ "la salamandre", 70, 9, 15, 30, 70, 40, 0.62f, 0, 1, 14, 0 },
 	{ "le chevalier cendré", 110, 12, 20, 38, 70, 60, 1.00f, 0, 0, 0, 0 },
 	{ "Ysmé la Noyée", 600, 12, 20, 40, 70, 500, 1.00f, 0.04f, 1, 18, 1 },
-	{ "Aschar, le Roi Cendré", 1600, 20, 32, 40, 60, 2000, 1.15f, 0, 1, 26, 0 },
+	{ "Aschar, le Roi Cendré", 850, 11, 18, 40, 72, 2000, 1.15f, 0, 1, 15, 0 },
 };
 static int g_killc[MO_ALL];			/* les monstres vaincus, par espece (les primes) */
 struct mon { int t, x, y, fx, fy, mv, mvlen, hp, cd, think, flash, atk, dying, alive, aggro, pw, poison, slow, pdmg; };
@@ -391,6 +391,20 @@ static int area_npc (const struct area *A, char c)
 	return -1;
 }
 static int is_dungeon_wall (int t) { return t >= TX_WALL && t < TX_DOOR; }
+static int area_level (void);
+static int is_boss (int t) { return t == MO_BOSS || t == MO_YSME || t == MO_ASCHAR || t == MO_RATQUEEN; }
+
+/* les forces d'un monstre suivent le niveau du lieu : ses degats (pw, en %) et sa vie ; les boss ont de la reserve */
+static void mon_power (struct mon *m)
+{
+	int l = area_level () - 1;
+	m->pw = 100 + (is_boss (m->t) ? 10 : 16) * l;
+	m->hp = mtypes[m->t].hp * 2 * (100 + 30 * l) / 100;
+	if (is_boss (m->t)) m->hp = m->hp * 13 / 10;
+}
+/* l'experience d'un monstre vaincu : elle croit moins vite que ses forces */
+static int mon_xp (const struct mon *m) { return mtypes[m->t].xp * (100 + 8 * (area_level () - 1)) / 100; }
+
 static int area_level (void)
 {
 	if (g_area == A_ABYSS) return 2 + g_abyss_floor;
@@ -583,9 +597,7 @@ static void load_area (int n)
 	{
 		struct mon *m = &g_mon[i];
 		m->alive = 1;
-		int d = area_level () - mon_lvl[m->t];
-		m->pw = 100 + 14 * (d > 0 ? d : 0);
-		m->hp = mtypes[m->t].hp * m->pw / 100;
+		mon_power (m);
 		m->think = 30 + (int) rnd (60);
 	}
 	/* le plan des portes : le passage va entre les deux murs */
@@ -1004,8 +1016,8 @@ static void mon_hurt (int i, int dmg)
 		g_kills++;
 		g_killc[m->t]++;
 		sfx_die ();
-		gain_xp (mtypes[m->t].xp * m->pw / 100);
-		int boss = m->t == MO_BOSS || m->t == MO_YSME || m->t == MO_ASCHAR || m->t == MO_RATQUEEN;
+		gain_xp (mon_xp (m));
+		int boss = is_boss (m->t);
 		if (boss && g_area != A_ABYSS) boss_dead (m->t);
 		if (boss) drop_item (m->x, m->y, IT_GEAR, gear_roll (area_level () + 6));
 		else if (rnd (100) < 35) drop_item (m->x, m->y, IT_GOLD, (4 + (int) rnd ((unsigned long) mtypes[m->t].xp / 2 + 4)) * m->pw / 100);
@@ -2400,7 +2412,7 @@ static void draw_cards (void)
 		ga_panel (bx, by, 31, 52, 6, ready ? 0x00403A30 : 0x00242020, 0x00201C18, 250, ready ? ga_mix (acc, 0x00806A50, 128) : 0x00403830);
 		ga_ablit (bx + 3, by + 13, g_abemb[i][g_ab[i]]);
 		gf_dst = gf_frame;
-		if (c->cd > 0 && c->cdmax > 0) blend_rect (bx + 1, by + 1, 29, 50L * c->cd / c->cdmax, 0, 150);
+		if (c->cd > 0) { long h = 50L * c->cd / (c->cd > cdmax_eff (c) ? c->cd : cdmax_eff (c)); blend_rect (bx + 1, by + 1, 29, h, 0, 150); }
 		if (!alive (i)) blend_rect (bx + 1, by + 1, 29, 50, 0, 170);
 		ga_num ((unsigned long) (i + 1), bx + 27, by + 37, g_digs, 2);
 		if (c->popt > 0)
@@ -2929,7 +2941,7 @@ static void key_down (uint32_t code, unsigned ch)
 		return;
 	}
 	if (code == K_SPACE || code == K_ENTER || ch == 'e') { act (); return; }
-	int shift = gf_held[0xE1] || gf_held[0xE5];
+	int shift = (GF_EV (EV_MODS) & UI_MOD_SHIFT) || gf_held[0xE1] || gf_held[0xE5];
 	if (code >= 0x1E && code <= 0x21) { if (shift) ability_cycle ((int) code - 0x1E); else hero_action ((int) code - 0x1E); return; }	/* 1..4 (par la place : AZERTY aussi) */
 	if (code >= 0x59 && code <= 0x5C) { if (shift) ability_cycle ((int) code - 0x59); else hero_action ((int) code - 0x59); return; }	/* le pave numerique */
 	if (ch == 'h') use_potion (IT_HEAL);
