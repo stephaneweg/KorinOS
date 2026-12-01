@@ -13,5 +13,5 @@ Demandé le 01/12 (« un jeu pseudo 3D de dungeon crawling, comme Dungeon Master
 * **Pas essayé dans Korin** : tools/undervault/pctest.py (QEMU q35) ; ce PC n'a pas de QEMU Windows, celui de WSL n'a pas démarré Korin (journal du noyau vide).
 * Pièges : PAD_X/PAD_Y sont des boutons de gamepad.h (ne pas les prendre pour des constantes de mise en page) ; a b x y sont pris par gamepause comme boutons ; les apostrophes cassent les heredoc du Bash de l'outil (passer par un fichier).
 * **Partie 2 (01/12, « on doit y passer des heures »)** : étude docs/etude/UNDERVAULT.md §8-15 ; gear.h (54 pièces, sac, écran I), compétences (Maj + chiffre), actes II-III (lieux 9-22 de world.h), l'Abîme (lieu 23, abyss_gen dans main.c : graine de la partie + étage). `AREA (n)` remplace areas[n] (l'Abîme n'est pas dans la table). Nouveaux ennemis : lettres ! ? V J s W I A.
-* **Pas équilibré en jouant** : forces des monstres = base × (1 + 0,14 × (niveau du lieu − niveau de l'espèce)), réglages à reprendre après une vraie partie.
+* **Équilibre mesuré, pas joué** : `run.sh balance` (courbe d'expérience + duels) ; forces des monstres selon le niveau du lieu (mon_power : vie +30 %/niv., dégâts +16 %, boss +10 % et ×1,3 de vie). Vorgath ~20 s, Ysmé ~50 s, Aschar ~70 s. À revoir après une vraie partie.
 * L'utilisateur ne veut pas d'essai sur le Pi pour l'instant (01/12).
