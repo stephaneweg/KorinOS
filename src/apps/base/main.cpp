@@ -528,6 +528,7 @@ static void open_object (int type, const std::string &name, bool design)
 {
 	bool same = g_cur >= 0 && g_objs[g_cur].type == type && g_objs[g_cur].name == name;
 	if (!same && !leave_ok ()) return;
+	if (same && g_objs[g_cur].design != design && !leave_ok ()) return;	// (a form in use to its design: its record written first)
 	if (!g_grid.commit ()) return;
 	int at = -1;
 	for (size_t i = 0; i < g_objs.size (); i++) if (g_objs[i].type == type && g_objs[i].name == name) at = (int) i;
@@ -1397,6 +1398,7 @@ int main (int argc, char **argv)
 				else if (!taken) { long id = ui_menu_key (0); if (id >= 0) command (id); }
 			}
 		}
+		if (is_form () && g_fr.needRepaint) g_fr.repaint ();		// (the page and its widgets: before the views alone)
 		ui_view_flush ();
 	}
 	g_grid.commit ();

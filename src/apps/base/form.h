@@ -97,6 +97,7 @@ struct FCtl
 	std::vector<std::string> ids;	// a list: the values kept, in the list's order
 	bool ok = true;			// (the field is in the table)
 	bool vis = false;		// (placed in sight)
+	std::string loaded;		// (its value as shown: only a changed field is written)
 };
 struct FSub { bf::Path path; const bf::Node *n = 0; std::unique_ptr<Grid> g; };
 
@@ -116,6 +117,7 @@ struct FormRun
 	long long n = 0, cur = 0, rowid = -1;	// records, the one shown (cur == n: a new one), its rowid
 	std::map<std::string, std::string> raw;	// the record's values, as the base keeps them
 	bool dirty = false, filling = false, shown = false;
+	bool needRepaint = false;	// (the page to draw again with its widgets: the window does it before its views)
 	std::string error, problem;	// a refused value (the red band) ; why the form cannot show (no table...)
 	void (*on_action) (const bf::Action &a) = 0;	// (open a form, run a query, close: the window does them)
 	void (*on_state) () = 0;	// (the status bar, the tabs)
@@ -214,7 +216,8 @@ struct FormRun
 				if (ctl == bf::C_LIST && f && (f->kind == bm::K_LINK || !f->choices.empty ()))
 				{
 					std::string items;
-					if (!f->required) { items = "\xE2\x80\x94"; c.ids.push_back (""); }
+					// (first: none — or, for a required field, « (choisir) »: left so, the base refuses it, nothing is picked for the user)
+					items = f->required ? TR ("(choisir)") : "\xE2\x80\x94"; c.ids.push_back ("");
 					auto add = [&] (const std::string &id, std::string label) {
 						for (char &ch : label) if (ch == '|') ch = '/';
 						if (!items.empty () || !c.ids.empty ()) items += "|";
@@ -325,6 +328,7 @@ struct FormRun
 			else if (c.n->control == bf::C_CHECK && c.ok) ui_w_set_value (c.w, r == "1");
 			else ui_w_set_text (c.w, (long) v.c_str ());
 			ui_w_enable (c.w, !locked_field (c));
+			c.loaded = value_of (c);
 		}
 		filling = false;
 		dirty = false;
@@ -344,6 +348,7 @@ struct FormRun
 		if (list && list->cur != cur && list->sortCol < 0 && !list->filtered ()) { list->cur = cur; list->cacheAt = -1; ui_view_dirty (list->view); }
 		pos_text ();
 		if (view) ui_view_dirty (view);
+		needRepaint = true;
 	}
 	void pos_text ()
 	{
@@ -364,10 +369,10 @@ struct FormRun
 		for (FSub &s : subs) if (!s.g->commit ()) { error = s.g->error; ui_view_dirty (view); return false; }
 		if (list && !list->commit ()) { error = list->error; ui_view_dirty (view); return false; }
 		if (!dirty) return true;
-		std::vector<const FCtl *> w;
-		for (const FCtl &c : ctls) if (c.n->kind == bf::N_FIELD && !locked_field (c)) w.push_back (&c);
-		if (w.empty ()) { dirty = false; return true; }
 		bool isNew = cur >= n;
+		std::vector<const FCtl *> w;		// (a new record: every field ; otherwise those changed)
+		for (const FCtl &c : ctls) if (c.n->kind == bf::N_FIELD && !locked_field (c) && (isNew || value_of (c) != c.loaded)) w.push_back (&c);
+		if (w.empty ()) { dirty = false; return true; }
 		std::string sql;
 		if (isNew)
 		{
@@ -411,6 +416,7 @@ struct FormRun
 			db_rollback (g_db.c);
 			error = err;
 			ui_view_dirty (view);
+			needRepaint = true;
 			if (on_state) on_state ();
 			return false;
 		}
@@ -600,6 +606,7 @@ struct FormRun
 	// after the widgets only in a whole window's drawing).
 	void repaint ()
 	{
+		needRepaint = false;
 		if (!shown || !view) return;
 		layout_widgets ();		// (the red band moves them down, or up again)
 		ui_view_dirty (view);

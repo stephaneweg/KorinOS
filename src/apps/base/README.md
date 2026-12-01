@@ -41,7 +41,10 @@ Vérifié : `dbforms.h` sur l'hôte (JSON relu à l'identique, échappements, mi
 QEMU PC : Fiche client (deux colonnes, case, commandes du client), navigation, modification écrite puis relue, Nom
 vidé refusé (bandeau, champs décalés dessous), Échap, concepteur (arbre, aperçu réduit et Téléphone, bouton ajouté,
 enregistré, en service), Formulaire rapide sur Produits, Liste et détails sur Commandes (la liste fait suivre la fiche,
-le client en liste déroulante, ses lignes en sous-formulaire).
+le client en liste déroulante, ses lignes en sous-formulaire), Ctrl+S, passage en création et retour sans perdre la
+saisie, une commande ajoutée par la ligne `*` du sous-formulaire (rattachée au client, relue après navigation).
+Seuls les champs changés sont écrits (une valeur montrée qui ne revient pas exactement, une date-heure et ses
+secondes, n'est pas réécrite) ; une liste obligatoire commence par « (choisir) ».
 
 Reste de l'étape 4 : contrôles calculés (`=[Prix]*[Quantité]`, §6.4 de l'étude), formulaire sur une requête (en
 lecture), ordre de tabulation, plusieurs actions par bouton dans le concepteur, le texte des liens dans les grilles
