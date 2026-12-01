@@ -31,7 +31,7 @@ ALL="letters sheet slides folio diagram base cardfile media circuits basic qbasi
 courier calendar notes paint pdf photos printd archiver iconedit disks pinball critters arabesque pocketqi help imageview
 screenshot budget ndsemu nesemu gbemu gbaemu snesemu n64emu gcemu n3dsemu terminal files welcome editor viewer calculator uidemo builder mediaplayer mixer music piano
 recorder targets bubbles arkanoid pkgman pkg pkgd webd smbd smbfs oauthd keyvault gdrivefs taskd webstudio koton llm vibe claude mai forge
-2048 clock control fmtracker freecell gamelib invaders mandelbrot pipes same snake solitaire taskman vmmanager tetris installer weather asteroids parkingjam jamendo spotify netflix disneyplus tf1plus primevideo terracube relics win16 morpho drums imgmount"
+2048 clock control fmtracker freecell gamelib invaders mandelbrot pipes same snake solitaire taskman vmmanager tetris installer weather asteroids parkingjam jamendo spotify netflix disneyplus tf1plus primevideo terracube relics undervault win16 morpho drums imgmount"
 [ $# -gt 0 ] || set -- $ALL
 mkdir -p "$OUT" "$GCC/include/kits" "$GCC/lib"
 : > "$OUT/status.new"

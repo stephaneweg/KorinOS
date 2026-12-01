@@ -1405,6 +1405,24 @@ def relics(ic):
         ic.fill(ic.circ(42, 24, 2.2), 0xFFFFFF, .8)
 
 
+@icon('undervault', 0x6A5444, 0x2A1E16)
+def undervault(ic):
+    # le couloir d'Undervault en perspective : deux murs de pierre, une porte qui luit au fond, une torche
+    ic.fill(ic.poly([(16, 16), (38, 34), (62, 34), (84, 16)]), Grad(0x3A322C, 0x5A4E44, 90))
+    ic.fill(ic.poly([(16, 84), (38, 66), (62, 66), (84, 84)]), Grad(0x6A5E52, 0x3E342C, 90))
+    ic.raised(ic.poly([(16, 16), (38, 34), (38, 66), (16, 84)]), Grad(0xA89C8C, 0x6E6458, 0), sh=False)
+    ic.raised(ic.poly([(84, 16), (62, 34), (62, 66), (84, 84)]), Grad(0x6E6458, 0x948878, 0), sh=False)
+    ic.fill(ic.rr(38, 34, 24, 32, 1), 0x1C1612)
+    ic.fill(ic.rr(43, 40, 14, 26, 1), Rad(0xFFE6A0, 0xD8742A, .5, .7, .8))
+    if not ic.small:
+        for y in (42, 54):                      # les joints des pierres
+            ic.fill(ic.line([(17, y + 6), (37, y - 2)], 1.4), 0x4A4038, .7)
+            ic.fill(ic.line([(83, y + 6), (63, y - 2)], 1.4), 0x4A4038, .7)
+    ic.fill(ic.line([(26, 52), (26, 64)], 3.4), 0x6A4424)
+    ic.fill(ic.circ(26, 46, 9), Rad(0xFFD070, 0xFF8A20, .5, .5, .6), .35)
+    ic.raised(add(ic.circ(26, 48, 4.4), ic.poly([(21.8, 47), (26, 36), (30.2, 47)])), Rad(0xFFF2B0, 0xF06A10, .5, .7, .8), sh=False)
+
+
 @icon('morpho', 0x8E6CF0, 0x4A2FA8)
 def morpho(ic):
     # la créature de Morpho : une boule ronde aux grands yeux, deux petites cornes, sortie de sa coquille

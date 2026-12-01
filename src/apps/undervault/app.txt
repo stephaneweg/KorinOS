@@ -1,0 +1,8 @@
+# Manifeste d'Undervault, jeu d'exploration de souterrains en vue subjective
+name     = Undervault
+category = Jeux
+description = Undervault : un groupe de quatre héros (guerrière, voleur, prêtresse, mage) descend quatre niveaux de souterrains en vue subjective, case par case et en temps réel, dans l'esprit des « dungeon crawlers » de la fin des années 80 : portes, clés, leviers, dalles, murs secrets, monstres, sorts, jusqu'à Vorgath, le gardien de la Braise.
+keywords = jeu aventure donjon souterrain exploration jeu de rôle dungeon crawler vue subjective 3D monstres sorts clés labyrinthe
+help = Plein écran. Haut et Bas (ou Z / W et S) avancent et reculent d'une case, Gauche et Droite tournent d'un quart de tour, Q et D font un pas de côté. Espace, E ou A : agir sur ce qui est devant (porte, levier, fontaine, mur fendu) ou ramasser ce qui est aux pieds du groupe.
+help = 1 à 4 (ou un clic sur la fiche du héros) : l'action de chaque héros ; Brenna et Corvin frappent le monstre devant le groupe, Ilse soigne le plus blessé, Orsolo lance une boule de feu. H et J : potions de soin et de mana. M ou Tab : la carte. R : se reposer quand aucun ennemi n'est proche.
+help = P ou Échap : la pause. Manette : la croix avance et tourne, L et R pas de côté, A agir, B frapper, X soigner, Y boule de feu, Select la carte. Sauvegarde au début de chaque niveau : HOME:/undervault/save.txt.
