@@ -1,0 +1,886 @@
+//
+// main.cpp -- Base, the database of the office suite (docs/DESIGN-BASE-DE-DONNEES.md ; technical study
+// docs/etude/BASE-DE-DONNEES.md): a base is an SQLite file (.base.db) in HOME:/documents/base, opened by DBKit.
+// Step 2 (01/12): the tables. The start (a blank base, the Contacts and Ventes models, the recent ones), the
+// navigation pane (tables and views), the objects' tabs, the datasheet (grid.h), the table designer in the manner of
+// LightSwitch (designer.h), the base's schema (read only), CSV import and export. Queries, forms, reports and the web
+// come in the next steps.
+//
+#include <fcntl.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <time.h>
+#include <unistd.h>
+#include <string>
+#include <vector>
+#include "grid.h"
+#include "designer.h"
+
+using namespace bu;
+
+static const char *APP = "base";
+static const int RIB1 = 40, NAV_W = 272, PROP_W = 340, TABS_H = 34, STATUS_H = 28, CAP_W = 112;
+static int RIB2 = 44;
+
+static std::string home_dir () { const char *h = getenv ("HOME"); return std::string (h && *h ? h : "/home"); }
+static std::string docs_dir () { return home_dir () + "/documents/base"; }
+static void make_dirs (const std::string &p) { for (size_t i = 1; i <= p.size (); i++) if (i == p.size () || p[i] == '/') mkdir (p.substr (0, i).c_str (), 0755); }
+static bool file_exists (const std::string &p) { struct stat st; return stat (p.c_str (), &st) == 0; }
+static std::string read_text (const std::string &p)
+{
+	std::string s;
+	FILE *f = fopen (p.c_str (), "rb");
+	if (!f) return s;
+	char b[4096]; size_t k;
+	while ((k = fread (b, 1, sizeof b, f)) > 0) s.append (b, k);
+	fclose (f);
+	return s;
+}
+static void write_text (const std::string &p, const std::string &s) { FILE *f = fopen (p.c_str (), "wb"); if (f) { fwrite (s.data (), 1, s.size (), f); fclose (f); } }
+static std::string base_name (const std::string &p)
+{
+	size_t s = p.find_last_of ('/');
+	std::string b = s == std::string::npos ? p : p.substr (s + 1);
+	static const char *EXT[] = { ".base.db", ".sqlite3", ".sqlite", ".db" };
+	for (const char *e : EXT) { size_t n = strlen (e); if (b.size () > n && b.compare (b.size () - n, n, e) == 0) { b.resize (b.size () - n); break; } }
+	return b;
+}
+
+// ---- the objects open in tabs -----------------------------------------------------------------------------------------
+enum { O_TABLE, O_VIEW, O_SCHEMA };
+struct Obj { int type; std::string name; bool design; };
+static std::vector<Obj> g_objs;
+static int g_cur = -1;
+static Grid g_grid;
+static Designer g_des;
+
+// ---- widgets ----------------------------------------------------------------------------------------------------------
+static long g_nav, g_tabs, g_status, g_home, g_schema, g_title, g_saved, g_bNav, g_rib, g_tools[3];
+static bool g_navShown = true;
+static int g_tab;			// the ribbon's tab
+static std::vector<std::pair<std::string, std::string>> g_list;	// (the pane's objects)
+static int g_navSel = -1;
+static void layout ();
+static void refresh ();
+
+// ---- recent bases -----------------------------------------------------------------------------------------------------
+static std::vector<std::string> recents ()
+{
+	std::vector<std::string> v;
+	std::string s = read_text (docs_dir () + "/.recent");
+	for (size_t a = 0; a < s.size ();) { size_t e = s.find ('\n', a); if (e == std::string::npos) e = s.size (); std::string l = s.substr (a, e - a); if (!l.empty () && file_exists (l)) v.push_back (l); a = e + 1; }
+	return v;
+}
+static void add_recent (const std::string &p)
+{
+	std::vector<std::string> v = recents ();
+	std::string s = p + "\n";
+	int n = 1;
+	for (const std::string &x : v) if (x != p && n++ < 10) s += x + "\n";
+	make_dirs (docs_dir ());
+	write_text (docs_dir () + "/.recent", s);
+}
+
+// ---- opening a base ----------------------------------------------------------------------------------------------------
+static void close_objects () { g_grid.cancel (); g_objs.clear (); g_cur = -1; g_grid.table.clear (); g_grid.cols.clear (); }
+static bool open_base (const std::string &path, bool create)
+{
+	close_objects ();
+	if (!g_db.open (path, create)) { say ("Base", std::string (TR ("Cette base ne s'ouvre pas : ")) + g_db.error); return false; }
+	// a file made elsewhere: Base asks before adding its own tables (study, question 3) — they come at the first save
+	add_recent (path);
+	g_list = g_db.objects ();
+	g_navSel = -1;
+	return true;
+}
+
+// ---- the models of the start (Contacts, Ventes) -------------------------------------------------------------------------
+static bm::Field F (const char *n, int k, bool req = false, const char *fk = 0, int od = 0)
+{
+	bm::Field f; f.name = n; f.kind = k; f.required = req;
+	if (fk) f.fkTable = fk;
+	f.onDelete = od;
+	return f;
+}
+static bool make_model (int which)
+{
+	std::vector<bm::Table> ts;
+	auto T = [&ts] (const char *n, std::vector<bm::Field> fs) { bm::Table t; t.name = n; t.fields = fs; ts.push_back (t); };
+	const char *seed = "";
+	if (which == 1)
+	{
+		T ("Contacts", { F ("N\xC2\xB0", bm::K_AUTO), F ("Nom", bm::K_TEXT, true), F ("Pr\xC3\xA9nom", bm::K_TEXT), F ("Soci\xC3\xA9t\xC3\xA9", bm::K_TEXT), F ("Courriel", bm::K_TEXT),
+			F ("T\xC3\xA9l\xC3\xA9phone", bm::K_TEXT), F ("Ville", bm::K_TEXT), F ("Notes", bm::K_MEMO) });
+		T ("Suivi", { F ("N\xC2\xB0", bm::K_AUTO), F ("Contact", bm::K_LINK, true, "Contacts", 1), F ("Date", bm::K_DATE, true), F ("Objet", bm::K_TEXT) });
+		seed = "INSERT INTO \"Contacts\" (\"Nom\", \"Pr\xC3\xA9nom\", \"Soci\xC3\xA9t\xC3\xA9\", \"Ville\") VALUES ('Dubois', 'Anne', 'Atelier Dubois', 'Li\xC3\xA8ge'), ('Lambert', 'Marc', NULL, 'Namur');";
+	}
+	else if (which == 2)
+	{
+		T ("Clients", { F ("N\xC2\xB0", bm::K_AUTO), F ("Nom", bm::K_TEXT, true), F ("Soci\xC3\xA9t\xC3\xA9", bm::K_TEXT), F ("Ville", bm::K_TEXT), F ("Courriel", bm::K_TEXT), F ("Actif", bm::K_BOOL) });
+		T ("Produits", { F ("N\xC2\xB0", bm::K_AUTO), F ("Nom", bm::K_TEXT, true), F ("Prix", bm::K_MONEY, true), F ("Stock", bm::K_INT) });
+		T ("Commandes", { F ("N\xC2\xB0", bm::K_AUTO), F ("Client", bm::K_LINK, true, "Clients", 0), F ("Date", bm::K_DATE, true), F ("Pay\xC3\xA9" "e", bm::K_BOOL) });
+		T ("Lignes de commande", { F ("N\xC2\xB0", bm::K_AUTO), F ("Commande", bm::K_LINK, true, "Commandes", 1), F ("Produit", bm::K_LINK, true, "Produits", 0), F ("Quantit\xC3\xA9", bm::K_INT, true) });
+		ts[1].fields[2].check = "\"Prix\" >= 0"; ts[1].fields[2].msg = "Le prix ne peut pas \xC3\xAAtre n\xC3\xA9gatif.";
+		seed = "INSERT INTO \"Clients\" (\"Nom\", \"Soci\xC3\xA9t\xC3\xA9\", \"Ville\", \"Actif\") VALUES ('Dubois', 'Atelier Dubois', 'Li\xC3\xA8ge', 1), ('Martin', 'Caf\xC3\xA9 du Pont', 'Li\xC3\xA8ge', 1), ('Lambert', NULL, 'Namur', 0);"
+		       "INSERT INTO \"Produits\" (\"Nom\", \"Prix\", \"Stock\") VALUES ('Lampe Orbe', 8900, 12), ('Suspension Lin', 14500, 4), ('Applique Arc', 6250, 20);"
+		       "INSERT INTO \"Commandes\" (\"Client\", \"Date\", \"Pay\xC3\xA9" "e\") VALUES (1, '2026-11-14', 1), (2, '2026-11-28', 0);"
+		       "INSERT INTO \"Lignes de commande\" (\"Commande\", \"Produit\", \"Quantit\xC3\xA9\") VALUES (1, 1, 2), (1, 3, 1), (2, 2, 1);";
+	}
+	for (bm::Table &t : ts) { std::string e = bm::apply (g_db, t); if (!e.empty ()) { say ("Base", e); return false; } }
+	if (*seed) g_db.exec (seed);
+	g_list = g_db.objects ();
+	return true;
+}
+static void new_base (int model)
+{
+	static const char *NAMES[3] = { "Ma base", "Contacts", "Ventes" };
+	char b[160]; snprintf (b, sizeof b, "%s", TR (NAMES[model]));
+	if (ui_ask ((long) TR ("Nouvelle base"), (long) TR ("Nom de la base :"), (long) b, sizeof b) != 1 || !b[0]) return;
+	make_dirs (docs_dir ());
+	std::string p = docs_dir () + "/" + b + ".base.db";
+	if (file_exists (p)) { say ("Base", TR ("Une base de ce nom existe d\xC3\xA9j\xC3\xA0.")); return; }
+	if (!open_base (p, true)) return;
+	g_db.ensure_meta ();
+	if (model) make_model (model);
+	refresh ();
+}
+static void open_dialog ()
+{
+	char b[512] = "";
+	make_dirs (docs_dir ());
+	ui_file_filter ((long) "*.db;*.sqlite;*.sqlite3");
+	long r = ui_file_open ((long) "HOME:/documents/base", (long) b, sizeof b);
+	ui_file_filter (0);
+	if (r == 1 && b[0] && open_base (b, false)) refresh ();
+}
+
+// ---- the start ---------------------------------------------------------------------------------------------------------
+struct Hit { int x, y, w, h, what; std::string path; };
+static std::vector<Hit> g_homeHits;
+static void home_paint (long, long w, long h)
+{
+	g_homeHits.clear ();
+	ui_fill (0, 0, w, h, jet (J_FACE));
+	int lw = 300;
+	ui_fill (0, 0, lw, h, jet (J_CREUX));
+	ui_fill (lw - 1, 0, 1, h, jet (J_LIGNE));
+	text ("Base", 24, 46, jet (J_TEXTE1), 22, true);
+	auto button = [&] (int y, const char *t, bool pri, int what)
+	{
+		ui_rbox (24, y, lw - 48, 38, 8, pri ? jet (J_ACCENT) : jet (J_LIGNE_FORTE), pri ? jet (J_ACCENT) : jet (J_LIGNE_FORTE));
+		if (!pri) ui_rbox (25, y + 1, lw - 50, 36, 7, jet (J_ELEVE), jet (J_ELEVE));
+		std::string s = TR (t);
+		text (s, 24 + (lw - 48 - text_w (s)) / 2, y + 25, pri ? 0xFFFFFF : jet (J_TEXTE1));
+		g_homeHits.push_back ({ 24, y, lw - 48, 38, what, "" });
+	};
+	button (80, "+  Base vide", true, 0);
+	button (128, "Ouvrir\xE2\x80\xA6", false, 10);
+	text (TR ("EMPLACEMENT"), 24, 200, jet (J_TEXTE2), 11, true);
+	text ("HOME:/documents/base", 24, 224, jet (J_TEXTE1), 13);
+	int x0 = lw + 40;
+	text (TR ("Commencer une base"), x0, 52, jet (J_TEXTE1), 20, true);
+	text (TR ("Un mod\xC3\xA8le donne les tables et leurs relations ; tout se change ensuite."), x0, 78, jet (J_TEXTE2), 13);
+	static const char *M[3][2] = { { "Base vide", "Commencer par une table" }, { "Contacts", "Personnes, soci\xC3\xA9t\xC3\xA9s, suivi" }, { "Ventes", "Clients, produits, commandes" } };
+	for (int i = 0; i < 3; i++)
+	{
+		int x = x0 + i * 236, y = 100;
+		ui_rbox (x - 1, y - 1, 222, 142, 10, jet (J_LIGNE), jet (J_LIGNE));
+		ui_rbox (x, y, 220, 140, 9, jet (J_SURFACE), jet (J_SURFACE));
+		ui_fill (x, y + 8, 220, 82, jet (J_CREUX));
+		text (i == 0 ? "+" : "\xE2\x96\xA6", x + 98, y + 60, i == 0 ? jet (J_TEXTE3) : accent_text (), 26);
+		text (TR (M[i][0]), x + 12, y + 110, jet (J_TEXTE1), 14, true);
+		text (TR (M[i][1]), x + 12, y + 129, jet (J_TEXTE2), 12, false, 200);
+		g_homeHits.push_back ({ x, y, 220, 140, i, "" });
+	}
+	text (TR ("R\xC3\xA9" "cents"), x0, 290, jet (J_TEXTE1), 16, true);
+	std::vector<std::string> rc = recents ();
+	if (rc.empty ()) text (TR ("Aucune base ouverte pour l'instant."), x0, 320, jet (J_TEXTE3), 13);
+	for (size_t i = 0; i < rc.size (); i++)
+	{
+		int y = 304 + (int) i * 50, ww = wmin ((int) w - x0 - 40, 700);
+		ui_fill (x0, y, ww, 49, jet (J_SURFACE));
+		ui_fill (x0, y + 49, ww, 1, jet (J_LIGNE));
+		text ("\xE2\x9B\x81", x0 + 14, y + 31, accent_text (), 18);
+		text (base_name (rc[i]), x0 + 46, y + 22, jet (J_TEXTE1), 14, true, ww - 60);
+		text (rc[i], x0 + 46, y + 40, jet (J_TEXTE2), 12, false, ww - 60);
+		g_homeHits.push_back ({ x0, y, ww, 49, 20, rc[i] });
+	}
+}
+static long home_mouse (long, long kind, long mx, long my, long)
+{
+	if (kind != 1) return 0;
+	for (const Hit &h : g_homeHits)
+		if (mx >= h.x && mx < h.x + h.w && my >= h.y && my < h.y + h.h)
+		{
+			if (h.what <= 2) new_base (h.what);
+			else if (h.what == 10) open_dialog ();
+			else if (h.what == 20 && open_base (h.path, false)) refresh ();
+			return 0;
+		}
+	return 0;
+}
+
+// ---- the navigation pane -----------------------------------------------------------------------------------------------
+struct NavRow { int type; std::string name; };	// type: -1 a heading, O_TABLE, O_VIEW
+static int g_navH;				// (the pane's height: its foot opens the schema)
+static std::vector<NavRow> g_navRows;
+static void nav_rows ()
+{
+	g_navRows.clear ();
+	int nt = 0, nv = 0;
+	for (auto &o : g_list) (o.second == "view" ? nv : nt)++;
+	g_navRows.push_back ({ -1, std::string (TR ("TABLES")) + "  " + std::to_string (nt) });
+	for (auto &o : g_list) if (o.second != "view") g_navRows.push_back ({ O_TABLE, o.first });
+	g_navRows.push_back ({ -1, std::string (TR ("VUES")) + "  " + std::to_string (nv) });
+	for (auto &o : g_list) if (o.second == "view") g_navRows.push_back ({ O_VIEW, o.first });
+	g_navRows.push_back ({ -1, TR ("REQU\xC3\x8ATES, FORMULAIRES, \xC3\x89TATS") });
+	g_navRows.push_back ({ -2, TR ("aux \xC3\xA9tapes suivantes") });
+}
+static void nav_paint (long, long w, long h)
+{
+	ui_fill (0, 0, w, h, jet (J_CREUX));
+	ui_fill (w - 1, 0, 1, h, jet (J_LIGNE));
+	g_navH = (int) h;
+	nav_rows ();
+	int y = 10;
+	std::string curName = g_cur >= 0 ? g_objs[g_cur].name : "";
+	for (size_t i = 0; i < g_navRows.size (); i++)
+	{
+		const NavRow &r = g_navRows[i];
+		if (r.type == -1) { y += 6; text (r.name, 14, y + 18, jet (J_TEXTE2), 11, true); y += 28; continue; }
+		if (r.type == -2) { text (r.name, 20, y + 16, jet (J_TEXTE3), 12); y += 26; continue; }
+		bool on = r.name == curName && g_cur >= 0 && g_objs[g_cur].type == r.type;
+		if (on) ui_rbox (6, y, w - 13, 30, 7, jet (J_ACCENT_CLAIR), jet (J_ACCENT_CLAIR));
+		text (r.type == O_VIEW ? "\xE2\x97\x89" : "\xE2\x96\xA6", 20, y + 20, r.type == O_VIEW ? jet (J_SUCCES) : accent_text (), 14);
+		text (r.name, 44, y + 20, on ? accent_text () : jet (J_TEXTE1), 14, false, w - 56);
+		y += 30;
+	}
+	ui_fill (0, h - 40, w, 1, jet (J_LIGNE));
+	text (TR ("\xE2\x8A\x9E  Sch\xC3\xA9ma de la base"), 14, h - 14, accent_text (), 13);
+}
+static void open_object (int type, const std::string &name, bool design);
+static long nav_mouse (long, long kind, long mx, long my, long info)
+{
+	(void) mx;
+	if (kind != 1) return 0;
+	if (my >= g_navH - 40) { open_object (O_SCHEMA, "", false); return 0; }	// (le pied : le schéma de la base)
+	int clicks = (int) (info & 255), buttons = (int) (info >> 8 & 255);
+	int y = 10;
+	for (const NavRow &r : g_navRows)
+	{
+		int rh = r.type == -1 ? 34 : r.type == -2 ? 26 : 30;
+		if (r.type == -1) y += 6;
+		if (my >= y && my < y + rh && r.type >= 0)
+		{
+			if (buttons & 2)
+			{
+				std::string items = std::string (TR ("Ouvrir")) + '\0' + TR ("Cr\xC3\xA9" "ation") + '\0' + "-" + '\0' + TR ("Supprimer la table") + '\0';
+				items += '\0';
+				long k = ui_popup_local (mx, my + RIB1 + RIB2 + 1, (long) items.data (), 240);
+				if (k == 0) open_object (r.type, r.name, false);
+				else if (k == 1 && r.type == O_TABLE) open_object (r.type, r.name, true);
+				else if (k == 3 && r.type == O_TABLE)
+				{
+					std::string q = std::string (TR ("Supprimer la table ")) + r.name + TR (" et toutes ses donn\xC3\xA9" "es ? Cela ne peut pas \xC3\xAAtre annul\xC3\xA9.");
+					if (ui_message ((long) "Base", (long) q.c_str (), UM_YESNO) == 1)
+					{
+						for (size_t i = 0; i < g_objs.size (); i++) if (g_objs[i].name == r.name) { g_objs.erase (g_objs.begin () + (long) i); break; }
+						g_cur = g_objs.empty () ? -1 : 0;
+						std::string e = bm::drop_table (g_db, r.name);
+						if (!e.empty ()) say ("Base", e);
+						g_list = g_db.objects ();
+						refresh ();
+					}
+				}
+				return 0;
+			}
+			open_object (r.type, r.name, false);
+			(void) clicks;
+			return 0;
+		}
+		y += r.type == -1 ? 28 : rh;
+	}
+	return 0;
+}
+
+// ---- the schema (read only) -----------------------------------------------------------------------------------------------
+struct SBox { int x, y, w, h; std::string name; std::vector<std::string> fields; };
+static std::vector<SBox> g_sboxes;
+static void schema_paint (long, long w, long h)
+{
+	ui_fill (0, 0, w, h, desk ());
+	for (int x = 0; x < w; x += 24) ui_fill (x, 0, 1, h, ui_mix (desk (), jet (J_LIGNE), 80));
+	for (int y = 0; y < h; y += 24) ui_fill (0, y, w, 1, ui_mix (desk (), jet (J_LIGNE), 80));
+	g_sboxes.clear ();
+	int cols = wmax (1, (int) (w - 40) / 260), i = 0, rowTop = 30, rowH = 0;
+	for (auto &o : g_list)
+	{
+		if (o.second != "table") continue;
+		bm::Table t;
+		g_db.read_table (o.first, t);
+		SBox b; b.name = o.first; b.w = 210;
+		for (const bm::Field &f : t.fields) b.fields.push_back (f.name);
+		b.h = 30 + (int) wmin ((size_t) 9, b.fields.size ()) * 22 + 8;
+		if (i % cols == 0 && i) { rowTop += rowH + 50; rowH = 0; }
+		b.x = 30 + (i % cols) * 260; b.y = rowTop;
+		rowH = wmax (rowH, b.h);
+		g_sboxes.push_back (b);
+		i++;
+	}
+	// the links: from a link field to its table's top
+	for (const SBox &b : g_sboxes)
+		for (const bm::Rel &r : g_db.relations (b.name))
+		{
+			if (!r.parent) continue;
+			for (const SBox &p : g_sboxes) if (p.name == r.table)
+			{
+				int fi = 0; for (size_t k = 0; k < b.fields.size (); k++) if (b.fields[k] == r.field) fi = (int) k;
+				int y1 = b.y + 30 + wmin (fi, 8) * 22 + 11, x1 = b.x + b.w, x2 = p.x + 20, y2 = p.y;
+				if (p.x + p.w < b.x) { x1 = b.x; }
+				unsigned c = jet (J_TEXTE2);
+				int mx = x1 < x2 ? x1 + 16 : x1 - 16;
+				ui_fill (wmin (x1, mx), y1, abs (mx - x1) + 1, 2, c);
+				int ty = y2 - 14;
+				ui_fill (mx, wmin (y1, ty), 2, abs (ty - y1) + 1, c);
+				ui_fill (wmin (mx, x2), ty, abs (x2 - mx) + 2, 2, c);
+				ui_fill (x2, ty, 2, y2 - ty, c);
+				text ("\xE2\x88\x9E", x1 + (x1 < x2 ? 2 : -14), y1 - 3, jet (J_TEXTE1), 12, true);
+				text ("1", x2 + 5, y2 - 3, jet (J_TEXTE1), 12, true);
+			}
+		}
+	for (const SBox &b : g_sboxes)
+	{
+		ui_rbox (b.x - 1, b.y - 1, b.w + 2, b.h + 2, 8, jet (J_LIGNE_FORTE), jet (J_LIGNE_FORTE));
+		ui_rbox (b.x, b.y, b.w, b.h, 7, jet (J_SURFACE), jet (J_SURFACE));
+		ui_fill (b.x, b.y + 4, b.w, 26, jet (J_FACE));
+		text (b.name, b.x + 10, b.y + 22, jet (J_TEXTE1), 13, true, b.w - 20);
+		for (size_t k = 0; k < b.fields.size () && k < 9; k++)
+			text (k == 8 && b.fields.size () > 9 ? std::string ("\xE2\x80\xA6") : b.fields[k], b.x + 12, b.y + 48 + (int) k * 22, jet (J_TEXTE1), 13, false, b.w - 24);
+	}
+	text (TR ("Le sch\xC3\xA9ma de la base, en lecture : un double-clic sur une table l'ouvre dans son concepteur."), 30, h - 14, jet (J_TEXTE2), 12);
+}
+static long schema_mouse (long, long kind, long mx, long my, long info)
+{
+	if (kind != 1 || (info & 255) < 2) return 0;
+	for (const SBox &b : g_sboxes) if (mx >= b.x && mx < b.x + b.w && my >= b.y && my < b.y + b.h) { open_object (O_TABLE, b.name, true); return 0; }
+	return 0;
+}
+
+// ---- the objects' tabs, the status bar ------------------------------------------------------------------------------------
+struct TabHit { int x, w, xclose; };
+static std::vector<TabHit> g_tabHits;
+static void tabs_paint (long, long w, long h)
+{
+	ui_fill (0, 0, w, h, jet (J_FACE));
+	ui_fill (0, h - 1, w, 1, jet (J_LIGNE));
+	g_tabHits.clear ();
+	int x = 8;
+	for (size_t i = 0; i < g_objs.size (); i++)
+	{
+		const Obj &o = g_objs[i];
+		std::string t = o.type == O_SCHEMA ? std::string (TR ("Sch\xC3\xA9ma")) : o.name + (o.design ? std::string (" (") + TR ("cr\xC3\xA9" "ation") + ")" : "");
+		int tw = wmin (240, text_w (t, 13) + 56);
+		bool on = (int) i == g_cur;
+		if (on) { ui_rbox (x, 4, tw, h - 3, 7, jet (J_LIGNE), jet (J_LIGNE)); ui_rbox (x + 1, 5, tw - 2, h - 3, 6, jet (J_SURFACE), jet (J_SURFACE)); }
+		text (o.type == O_VIEW ? "\xE2\x97\x89" : o.type == O_SCHEMA ? "\xE2\x8A\x9E" : "\xE2\x96\xA6", x + 10, 23, o.type == O_VIEW ? jet (J_SUCCES) : accent_text (), 13);
+		text (t, x + 30, 23, on ? jet (J_TEXTE1) : jet (J_TEXTE2), 13, false, tw - 52);
+		text ("\xC3\x97", x + tw - 18, 23, jet (J_TEXTE3), 13);
+		g_tabHits.push_back ({ x, tw, x + tw - 22 });
+		x += tw + 2;
+	}
+}
+static void show_current ();
+static long tabs_mouse (long, long kind, long mx, long, long)
+{
+	if (kind != 1) return 0;
+	for (size_t i = 0; i < g_tabHits.size (); i++)
+	{
+		const TabHit &t = g_tabHits[i];
+		if (mx < t.x || mx >= t.x + t.w) continue;
+		if (mx >= t.xclose)
+		{
+			if (g_objs[i].design && (int) i == g_cur && g_des.dirty && ui_message ((long) "Base", (long) TR ("Fermer sans enregistrer les changements de la table ?"), UM_YESNO) != 1) return 0;
+			g_grid.cancel ();
+			g_objs.erase (g_objs.begin () + (long) i);
+			if (g_cur >= (int) g_objs.size ()) g_cur = (int) g_objs.size () - 1;
+		}
+		else
+		{
+			if ((int) i != g_cur && g_cur >= 0 && g_objs[g_cur].design && g_des.dirty && ui_message ((long) "Base", (long) TR ("Quitter la cr\xC3\xA9" "ation sans enregistrer les changements ?"), UM_YESNO) != 1) return 0;
+			g_cur = (int) i;
+		}
+		show_current ();
+		return 0;
+	}
+	return 0;
+}
+static void status_paint (long, long w, long h)
+{
+	ui_fill (0, 0, w, h, jet (J_FACE));
+	ui_fill (0, 0, w, 1, jet (J_LIGNE));
+	std::string left, right;
+	if (g_cur >= 0 && !g_objs[g_cur].design && g_objs[g_cur].type != O_SCHEMA)
+	{
+		left = g_grid.record_text ();
+		right = std::string (g_objs[g_cur].type == O_VIEW ? TR ("Vue en lecture seule : ") : TR ("Table : ")) + g_grid.table;
+	}
+	else if (g_cur >= 0 && g_objs[g_cur].design)
+	{
+		left = std::string (TR ("Table ")) + g_des.t.name + " \xC2\xB7 " + std::to_string (g_des.t.fields.size ()) + TR (" champs") + (g_des.dirty ? std::string (" \xC2\xB7 ") + TR ("modifi\xC3\xA9" "e, pas enregistr\xC3\xA9" "e") : "");
+		right = TR ("<Ajouter un champ> : un champ \xC2\xB7 Suppr : le retirer \xC2\xB7 Ctrl+S : enregistrer");
+	}
+	text (left, 12, 19, jet (J_TEXTE2), 12, false, (int) w / 2);
+	if (!g_grid.error.empty () && g_cur >= 0 && !g_objs[g_cur].design) text (g_grid.error, 12 + text_w (left, 12) + 20, 19, jet (J_DANGER), 12, true, (int) w / 2);
+	text (right, (int) w - 12 - text_w (right, 12), 19, jet (J_TEXTE2), 12);
+}
+
+// ---- showing an object -----------------------------------------------------------------------------------------------------
+static void open_object (int type, const std::string &name, bool design)
+{
+	if (g_cur >= 0 && g_objs[g_cur].design && g_des.dirty && !(design && g_objs[g_cur].name == name)
+	    && ui_message ((long) "Base", (long) TR ("Quitter la cr\xC3\xA9" "ation sans enregistrer les changements ?"), UM_YESNO) != 1) return;
+	if (!g_grid.commit ()) return;
+	int at = -1;
+	for (size_t i = 0; i < g_objs.size (); i++) if (g_objs[i].type == type && g_objs[i].name == name) at = (int) i;
+	if (at < 0) { g_objs.push_back ({ type, name, design }); at = (int) g_objs.size () - 1; }
+	g_objs[at].design = design && type == O_TABLE;
+	g_cur = at;
+	show_current ();
+}
+static void show_current ()
+{
+	g_grid.cancel ();
+	if (g_cur >= 0)
+	{
+		Obj &o = g_objs[g_cur];
+		if (o.type == O_SCHEMA) {}
+		else if (o.design) { if (g_des.t.orig != o.name || g_des.t.name != o.name) g_des.open (o.name); }
+		else g_grid.open (o.name, o.type == O_VIEW);
+	}
+	layout ();
+}
+static void on_grid_changed () { ui_view_dirty (g_status); }
+static void on_des_open (const std::string &t) { open_object (O_TABLE, t, true); }
+static void on_des_saved (const std::string &t)
+{
+	g_list = g_db.objects ();
+	for (Obj &o : g_objs) if (o.design && o.name != g_des.t.name && o.name == g_des.t.orig) o.name = t;
+	if (g_cur >= 0 && g_objs[g_cur].design) g_objs[g_cur].name = g_des.t.name;
+	refresh ();
+}
+static void new_table ()
+{
+	if (!g_db.c) return;
+	char b[128];
+	snprintf (b, sizeof b, "%s", TR ("Nouvelle table"));
+	if (ui_ask ((long) TR ("Nouvelle table"), (long) TR ("Nom de la table :"), (long) b, sizeof b) != 1 || !b[0]) return;
+	for (auto &o : g_list) if (!strcasecmp (o.first.c_str (), b)) { say ("Base", TR ("Une table ou une vue porte d\xC3\xA9j\xC3\xA0 ce nom.")); return; }
+	g_objs.push_back ({ O_TABLE, b, true });
+	g_cur = (int) g_objs.size () - 1;
+	g_des.open_new (b);
+	layout ();
+}
+
+// ---- CSV ---------------------------------------------------------------------------------------------------------------------
+static std::vector<std::vector<std::string>> csv_parse (const std::string &s, char sep)
+{
+	std::vector<std::vector<std::string>> rows;
+	std::vector<std::string> row; std::string f;
+	bool q = false;
+	size_t i = 0;
+	if (s.size () >= 3 && (unsigned char) s[0] == 0xEF && (unsigned char) s[1] == 0xBB && (unsigned char) s[2] == 0xBF) i = 3;
+	for (; i < s.size (); i++)
+	{
+		char c = s[i];
+		if (q) { if (c == '"') { if (i + 1 < s.size () && s[i + 1] == '"') { f += '"'; i++; } else q = false; } else f += c; continue; }
+		if (c == '"') q = true;
+		else if (c == sep) { row.push_back (f); f.clear (); }
+		else if (c == '\n' || c == '\r') { if (c == '\r' && i + 1 < s.size () && s[i + 1] == '\n') i++; row.push_back (f); f.clear (); if (!(row.size () == 1 && row[0].empty ())) rows.push_back (row); row.clear (); }
+		else f += c;
+	}
+	if (!f.empty () || !row.empty ()) { row.push_back (f); rows.push_back (row); }
+	return rows;
+}
+static int guess_kind (const std::vector<std::vector<std::string>> &rows, size_t col, size_t from)
+{
+	bool in = true, re = true, da = true, any = false;
+	for (size_t r = from; r < rows.size (); r++)
+	{
+		if (col >= rows[r].size () || rows[r][col].empty ()) continue;
+		any = true;
+		const std::string &v = rows[r][col];
+		char *e; strtoll (v.c_str (), &e, 10); if (*e) in = false;
+		std::string w = v; for (char &c : w) if (c == ',') c = '.';
+		strtod (w.c_str (), &e); if (*e) re = false;
+		int d, m, y; char tail; if (sscanf (v.c_str (), "%d/%d/%d%c", &d, &m, &y, &tail) != 3) da = false;
+	}
+	if (!any) return bm::K_TEXT;
+	return in ? bm::K_INT : re ? bm::K_REAL : da ? bm::K_DATE : bm::K_TEXT;
+}
+static void import_csv ()
+{
+	if (!g_db.c) return;
+	char b[512] = "";
+	ui_file_filter ((long) "*.csv;*.txt");
+	long r = ui_file_open ((long) "HOME:/", (long) b, sizeof b);
+	ui_file_filter (0);
+	if (r != 1 || !b[0]) return;
+	std::string data = read_text (b);
+	if (data.empty ()) { say ("Base", TR ("Ce fichier est vide ou ne se lit pas.")); return; }
+	size_t nl = data.find ('\n'); std::string first = data.substr (0, nl);
+	int sc = 0, cm = 0, tb = 0; for (char c : first) { sc += c == ';'; cm += c == ','; tb += c == '\t'; }
+	char sep = tb > sc && tb > cm ? '\t' : sc >= cm ? ';' : ',';
+	std::vector<std::vector<std::string>> rows = csv_parse (data, sep);
+	if (rows.empty ()) return;
+	std::string name = base_name (b);
+	size_t dot = name.find_last_of ('.'); if (dot != std::string::npos) name.resize (dot);
+	// the dialog: the table's name, the first line
+	long d = ui_dialog_begin (560, 300, (long) TR ("Importer un fichier CSV"));
+	dlg_title (TR ("Importer un fichier CSV"));
+	char info[200]; snprintf (info, sizeof info, TR ("%d lignes, %d colonnes, s\xC3\xA9parateur \xC2\xAB %s \xC2\xBB"), (int) rows.size (), (int) rows[0].size (), sep == '\t' ? "tab" : sep == ';' ? ";" : ",");
+	ui_label (20, 52, 520, 20, (long) info, ULB_DIM);
+	ui_label (20, 84, 520, 20, (long) TR ("Nouvelle table"), ULB_DIM);
+	long tn = ui_textbox (20, 106, 520, 32, 0);
+	ui_w_set_text (tn, (long) name.c_str ());
+	long hd = ui_checkbox (20, 152, 520, 24, (long) TR ("Premi\xC3\xA8re ligne : noms des colonnes"), 1);
+	ui_w_set_value (hd, 1);
+	ui_label (20, 186, 520, 40, (long) TR ("Les types sont devin\xC3\xA9s colonne par colonne (nombre, date jj/mm/aaaa, texte) ; ils se changent ensuite dans le concepteur."), ULB_DIM);
+	long e = ui_dialog_button (d, 0, (long) TR ("Importer"), 1, UB_DEFAULT, 540);
+	ui_dialog_button (d, 1, (long) TR ("Annuler"), 0, 0, e);
+	ui_dialog_cancel (d, 0);
+	memset (s_dlgFields, 0, sizeof s_dlgFields); s_dlgFields[0] = tn;
+	long ok = ui_dialog_run (d, (long) dlg_fn, 0);
+	std::string tname = (const char *) ui_w_get_text (tn);
+	bool header = ui_w_get_value (hd) != 0;
+	ui_dialog_end (d);
+	if (ok != 1 || tname.empty ()) return;
+	for (auto &o : g_list) if (!strcasecmp (o.first.c_str (), tname.c_str ())) { say ("Base", TR ("Une table ou une vue porte d\xC3\xA9j\xC3\xA0 ce nom.")); return; }
+	size_t ncol = 0; for (auto &rw : rows) ncol = wmax (ncol, rw.size ());
+	bm::Table t; t.name = tname;
+	t.fields.push_back (F ("N\xC2\xB0", bm::K_AUTO));
+	for (size_t c = 0; c < ncol; c++)
+	{
+		std::string n = header && c < rows[0].size () && !rows[0][c].empty () ? rows[0][c] : std::string (TR ("Colonne ")) + std::to_string (c + 1);
+		for (const bm::Field &f : t.fields) if (!strcasecmp (f.name.c_str (), n.c_str ())) n += " " + std::to_string (c + 1);
+		t.fields.push_back (F (n.c_str (), guess_kind (rows, c, header ? 1 : 0)));
+	}
+	std::string err = bm::apply (g_db, t);
+	if (!err.empty ()) { say ("Base", err); return; }
+	std::string sql = "INSERT INTO " + bm::qi (tname) + " (";
+	for (size_t c = 1; c < t.fields.size (); c++) sql += (c > 1 ? ", " : "") + bm::qi (t.fields[c].name);
+	sql += ") VALUES (";
+	for (size_t c = 1; c < t.fields.size (); c++) sql += (c > 1 ? ", ?" : "?") + std::to_string (c);
+	sql += ")";
+	db_stmt *s;
+	int bad = 0, good = 0;
+	std::string firstErr;
+	db_begin (g_db.c, DB_IMMEDIATE);
+	if (db_prepare (g_db.c, sql.c_str (), &s) == DB_OK)
+	{
+		for (size_t r2 = header ? 1 : 0; r2 < rows.size (); r2++)
+		{
+			bool okRow = true; std::string why;
+			for (size_t c = 0; c < ncol; c++)
+				if (!bm::bind_typed (s, (int) c + 1, t.fields[c + 1].kind, c < rows[r2].size () ? rows[r2][c] : "", why)) okRow = false;
+			if (okRow && db_step (s) == DB_DONE) good++;
+			else { bad++; if (firstErr.empty ()) firstErr = why.empty () ? db_error (g_db.c) : why; }
+			db_reset (s); db_clear (s);
+		}
+		db_finalize (s);
+	}
+	db_commit (g_db.c);
+	g_list = g_db.objects ();
+	char m[400];
+	if (bad) snprintf (m, sizeof m, TR ("%d lignes import\xC3\xA9" "es dans %s, %d refus\xC3\xA9" "es (premi\xC3\xA8re raison : %s)."), good, tname.c_str (), bad, firstErr.c_str ());
+	else snprintf (m, sizeof m, TR ("%d lignes import\xC3\xA9" "es dans %s."), good, tname.c_str ());
+	say (TR ("Importer un fichier CSV"), m);
+	open_object (O_TABLE, tname, false);
+	refresh ();
+}
+static void export_csv ()
+{
+	if (g_cur < 0 || g_objs[g_cur].type == O_SCHEMA) { say ("Base", TR ("Ouvrez d'abord une table ou une vue.")); return; }
+	std::string name = g_objs[g_cur].name;
+	char b[512] = "";
+	if (ui_file_save ((long) "HOME:/documents", (long) (name + ".csv").c_str (), (long) b, sizeof b) != 1 || !b[0]) return;
+	db_stmt *s;
+	if (db_prepare (g_db.c, ("SELECT * FROM " + bm::qi (name)).c_str (), &s) != DB_OK) { say ("Base", db_error (g_db.c)); return; }
+	auto q = [] (const std::string &v) { if (v.find_first_of (";\"\n\r") == std::string::npos) return v; std::string o = "\""; for (char c : v) { if (c == '"') o += '"'; o += c; } return o + "\""; };
+	std::string out;
+	for (int i = 0; i < db_cols (s); i++) out += (i ? ";" : "") + q (db_col_name (s, i));
+	out += "\r\n";
+	int n = 0;
+	while (db_step (s) == DB_ROW)
+	{
+		for (int i = 0; i < db_cols (s); i++) { const char *t = db_col_text (s, i); out += (i ? ";" : "") + q (t ? t : ""); }
+		out += "\r\n"; n++;
+	}
+	db_finalize (s);
+	write_text (b, out);
+	char m[200]; snprintf (m, sizeof m, TR ("%d lignes export\xC3\xA9" "es."), n);
+	say (TR ("Exporter en CSV"), m);
+}
+
+// ---- the menus and the ribbon --------------------------------------------------------------------------------------------
+enum { M_NEW = 1, M_OPEN, M_CLOSE, M_IMPORT, M_EXPORT,
+       M_SHEET = 10, M_DESIGN, M_NEWREC, M_DELREC, M_SORTUP, M_SORTDOWN, M_NOSORT,
+       M_NEWTABLE = 20, M_ADDFIELD, M_DELFIELD, M_RELATION, M_SAVETABLE, M_SCHEMA,
+       M_NAV = 30, M_ABOUT = 99 };
+static const char MENUS[] =
+	"M*\n" "I99\t\xC3\x80 propos de Base\n"
+	"MFichier\n" "I1\tNouvelle base\xE2\x80\xA6\tCtrl+N\n" "I2\tOuvrir\xE2\x80\xA6\tCtrl+O\n" "I3\tFermer la base\n" "-\n" "I4\tImporter un CSV\xE2\x80\xA6\n" "I5\tExporter en CSV\xE2\x80\xA6\n"
+	"MDonn\xC3\xA9" "es\n" "I10\tFeuille de donn\xC3\xA9" "es\n" "I11\tCr\xC3\xA9" "ation\n" "-\n" "I12\tNouvel enregistrement\n" "I13\tSupprimer l'enregistrement\n" "-\n"
+	"I14\tTrier par ordre croissant\n" "I15\tTrier par ordre d\xC3\xA9" "croissant\n" "I16\tSans tri\n"
+	"MCr\xC3\xA9" "ation\n" "I20\tNouvelle table\xE2\x80\xA6\n" "I21\tAjouter un champ\xE2\x80\xA6\n" "I22\tRetirer le champ\n" "I23\tNouvelle relation\xE2\x80\xA6\n" "-\n" "I24\tEnregistrer la table\tCtrl+S\n" "-\n" "I25\tSch\xC3\xA9ma de la base\n"
+	"MAffichage\n" "I30\tVolet de navigation\tF11\n";
+
+struct Tool { long w; int width, gap; };
+static std::vector<Tool> g_row[3];
+static long tool (int tab, const char *glyph, const char *label, const char *tip, int fl)
+{
+	long b = ui_toolbar_add (g_tools[tab], (long) glyph, (long) TR (label), fl & ~UTB_SEP);
+	if (tip) ui_w_tip (b, (long) TR (tip));
+	g_row[tab].push_back ({ b, 40 + (int) ui_text_width ((long) TR (label), 13, (long) ui.font), fl & UTB_SEP ? 14 : 2 });
+	return b;
+}
+static long b_sheet, b_design, b_newrec, b_delrec, b_up, b_down, b_newtab, b_addf, b_delf, b_rel, b_savet, b_schema, b_import, b_export;
+static void build_tools ()
+{
+	RIB2 = (int) ui_metric (UMT_CTL) + 12;
+	for (int i = 0; i < 3; i++) g_tools[i] = ui_toolbar (0, RIB1, 100, RIB2);
+	b_sheet = tool (0, "\xE2\x96\xA6", "Feuille de donn\xC3\xA9" "es", 0, UTB_TOGGLE);
+	b_design = tool (0, "\xE2\x9A\x99", "Cr\xC3\xA9" "ation", 0, UTB_TOGGLE);
+	b_newrec = tool (0, "+", "Nouveau", "Nouvel enregistrement", UTB_SEP);
+	b_delrec = tool (0, "\xC3\x97", "Supprimer", "Supprimer l'enregistrement", 0);
+	b_up = tool (0, "\xE2\x96\xB2", "Croissant", "Trier par ordre croissant", UTB_SEP);
+	b_down = tool (0, "\xE2\x96\xBC", "D\xC3\xA9" "croissant", "Trier par ordre d\xC3\xA9" "croissant", 0);
+	b_newtab = tool (1, "\xE2\x96\xA6", "Nouvelle table", 0, 0);
+	b_addf = tool (1, "+", "Champ", "Ajouter un champ \xC3\xA0 la table", UTB_SEP);
+	b_delf = tool (1, "\xE2\x88\x92", "Retirer le champ", 0, 0);
+	b_rel = tool (1, "\xE2\x87\x84", "Relation\xE2\x80\xA6", "Nouvelle relation", 0);
+	b_savet = tool (1, "\xE2\x9C\x93", "Enregistrer la table", "Ctrl+S", UTB_SEP);
+	b_schema = tool (1, "\xE2\x8A\x9E", "Sch\xC3\xA9ma", "Le sch\xC3\xA9ma de la base", UTB_SEP);
+	b_import = tool (2, "\xE2\xA4\x93", "Importer un CSV", 0, 0);
+	b_export = tool (2, "\xE2\xA4\x92", "Exporter en CSV", 0, 0);
+}
+static void place_row (int tab, int y, int h, int w)
+{
+	int x = 8;
+	for (Tool &t : g_row[tab]) { bool fits = x + t.gap + t.width <= w - 8; ui_w_show (t.w, fits); if (fits) { ui_w_move (t.w, x + t.gap, y, t.width, h); x += t.gap + t.width; } }
+}
+
+static void refresh ()
+{
+	g_list = g_db.c ? g_db.objects () : std::vector<std::pair<std::string, std::string>> ();
+	layout ();
+}
+static void layout ()
+{
+	int w = (int) ui.w, h = (int) ui.h;
+	ui_fill (0, 0, w, h, jet (J_FACE));
+	ui_fill (0, 0, w, RIB1, ui_mix (jet (J_FACE), jet (J_LIGNE), 90));
+	bool open = g_db.c != 0;
+	std::string t = open ? base_name (g_db.path) : std::string ("Base");
+	ui_w_set_text (g_title, (long) t.c_str ());
+	ui_w_move (g_bNav, 8, 4, 32, 32);
+	ui_w_move (g_title, 48, 8, 220, 24);
+	ui_w_move (g_rib, 276, 4, wmin (480, w - 276 - CAP_W - 20), 32);
+	ui_w_show (g_rib, open); ui_w_show (g_bNav, open);
+	ui_fill (0, RIB1, w, 1, jet (J_LIGNE));
+	for (int i = 0; i < 3; i++)
+	{
+		ui_w_move (g_tools[i], 0, RIB1 + 1, w, RIB2);
+		bool on = open && i == g_tab;
+		ui_w_show (g_tools[i], on);
+		if (on) place_row (i, RIB1 + 7, RIB2 - 12, w); else for (Tool &x : g_row[i]) ui_w_show (x.w, false);
+	}
+	bool isDesign = open && g_cur >= 0 && g_objs[g_cur].design;
+	bool isSchema = open && g_cur >= 0 && g_objs[g_cur].type == O_SCHEMA;
+	bool isSheet = open && g_cur >= 0 && !isDesign && !isSchema;
+	ui_w_set_value (b_sheet, isSheet); ui_w_set_value (b_design, isDesign);
+	int top = open ? RIB1 + 1 + RIB2 : RIB1 + 1;
+	ui_w_show (g_home, !open);
+	if (!open)
+	{
+		ui_w_move (g_home, 0, top, w, h - top);
+		long hide[] = { g_nav, g_tabs, g_status, g_grid.view, g_des.view, g_schema };
+		for (long x : hide) ui_w_show (x, 0);
+		g_des.show (false);
+		ui_view_dirty (g_home);
+	}
+	else
+	{
+		int x = 0;
+		ui_w_show (g_nav, g_navShown);
+		if (g_navShown) { ui_w_move (g_nav, 0, top, NAV_W, h - top); x = NAV_W; }
+		ui_w_move (g_tabs, x, top, w - x, TABS_H);
+		ui_w_show (g_tabs, 1);
+		int ct = top + TABS_H, ch = h - ct - STATUS_H, cw = w - x;
+		ui_w_move (g_status, x, h - STATUS_H, cw, STATUS_H);
+		ui_w_show (g_status, 1);
+		ui_w_show (g_grid.view, isSheet || (g_cur < 0));
+		ui_w_show (g_des.view, isDesign);
+		ui_w_show (g_schema, isSchema);
+		if (isDesign)
+		{
+			ui_w_move (g_des.view, x, ct, cw - PROP_W, ch);
+			g_des.vx = x; g_des.vy = ct;
+			ui_fill (x + cw - PROP_W, ct, PROP_W, ch, jet (J_FACE));
+			ui_fill (x + cw - PROP_W, ct, 1, ch, jet (J_LIGNE));
+			g_des.show (true);
+			g_des.place (x + cw - PROP_W, ct, PROP_W, ch);
+		}
+		else g_des.show (false);
+		ui_w_move (g_grid.view, x, ct, cw, ch); g_grid.vx = x; g_grid.vy = ct;
+		ui_w_move (g_schema, x, ct, cw, ch);
+		long dv[] = { g_nav, g_tabs, g_status, g_grid.view, g_des.view, g_schema };
+		for (long v : dv) ui_view_dirty (v);
+	}
+	ui_w_draw (0);
+	ui_view_flush ();
+	ui_update_all ();
+}
+static void on_resize (long, long) { layout (); }
+
+static void command (long id)
+{
+	bool open = g_db.c != 0;
+	bool isDesign = g_cur >= 0 && g_objs[g_cur].design, isSheet = g_cur >= 0 && !isDesign && g_objs[g_cur].type != O_SCHEMA;
+	switch (id)
+	{
+	case M_NEW: new_base (0); break;
+	case M_OPEN: open_dialog (); break;
+	case M_CLOSE:
+		if (isDesign && g_des.dirty && ui_message ((long) "Base", (long) TR ("Fermer sans enregistrer les changements de la table ?"), UM_YESNO) != 1) return;
+		g_grid.commit (); close_objects (); g_db.close (); layout (); break;
+	case M_IMPORT: if (open) import_csv (); break;
+	case M_EXPORT: if (open) export_csv (); break;
+	case M_SHEET: if (g_cur >= 0 && g_objs[g_cur].type != O_SCHEMA) open_object (g_objs[g_cur].type, g_objs[g_cur].name, false); break;
+	case M_DESIGN: if (g_cur >= 0 && g_objs[g_cur].type == O_TABLE) open_object (O_TABLE, g_objs[g_cur].name, true); break;
+	case M_NEWREC: if (isSheet && !g_grid.readonly) { g_grid.commit (); g_grid.go (g_grid.n, 1); } break;
+	case M_DELREC:
+		if (isSheet && g_grid.cur < g_grid.n && ui_message ((long) "Base", (long) TR ("Supprimer cet enregistrement ? Cela ne peut pas \xC3\xAAtre annul\xC3\xA9."), UM_YESNO) == 1)
+			if (!g_grid.delete_record ()) say ("Base", g_grid.error);
+		break;
+	case M_SORTUP: if (isSheet) g_grid.sort (g_grid.ccol, false); break;
+	case M_SORTDOWN: if (isSheet) g_grid.sort (g_grid.ccol, true); break;
+	case M_NOSORT: if (isSheet) g_grid.sort (-1, false); break;
+	case M_NEWTABLE: new_table (); break;
+	case M_ADDFIELD: if (isDesign) g_des.ask_field (); break;
+	case M_DELFIELD: if (isDesign) g_des.delete_field (); break;
+	case M_RELATION: if (isDesign) g_des.relation_dialog (); break;
+	case M_SAVETABLE: if (isDesign) g_des.save (); break;
+	case M_SCHEMA: if (open) open_object (O_SCHEMA, "", false); break;
+	case M_NAV: g_navShown = !g_navShown; layout (); break;
+	case M_ABOUT: say ("Base", TR ("Base, les bases de donn\xC3\xA9" "es de Korin OS : des fichiers SQLite, des tables et leurs relations, des vues ; requ\xC3\xAAtes, formulaires et \xC3\xA9tats viennent ensuite.")); break;
+	}
+	ui_view_dirty (g_status);
+	ui_view_dirty (g_tabs);
+	ui_view_dirty (g_nav);
+}
+static void on_widget (long w, long code)
+{
+	if (w == g_grid.edit && code == UN_ACTIVATE)
+	{
+		if (g_grid.commit ()) { g_grid.go (g_grid.cur + 1, g_grid.ccol); g_grid.skipEnterAt = ui_ticks (); }	// (la même Entrée ne rouvre pas la saisie)
+		ui_view_dirty (g_status);
+		return;
+	}
+	if (w == g_rib && code == UN_CHANGE) { g_tab = (int) ui_w_get_value (g_rib); layout (); return; }
+	if ((code == UN_CHANGE || code == UN_ACTIVATE) && g_des.changed (w)) { ui_view_dirty (g_status); return; }
+	if (code != UN_ACTIVATE) return;
+	if (w == g_bNav) command (M_NAV);
+	else if (w == b_sheet) command (M_SHEET);
+	else if (w == b_design) command (M_DESIGN);
+	else if (w == b_newrec) command (M_NEWREC);
+	else if (w == b_delrec) command (M_DELREC);
+	else if (w == b_up) command (M_SORTUP);
+	else if (w == b_down) command (M_SORTDOWN);
+	else if (w == b_newtab) command (M_NEWTABLE);
+	else if (w == b_addf) command (M_ADDFIELD);
+	else if (w == b_delf) command (M_DELFIELD);
+	else if (w == b_rel) command (M_RELATION);
+	else if (w == b_savet || w == g_des.b_save) command (M_SAVETABLE);
+	else if (w == b_schema) command (M_SCHEMA);
+	else if (w == b_import) command (M_IMPORT);
+	else if (w == b_export) command (M_EXPORT);
+}
+
+static void g_paint (long, long w, long h) { g_grid.paint (w, h); }
+static long g_mouse (long, long k, long x, long y, long i) { long r = g_grid.mouse (k, x, y, i); ui_view_dirty (g_status); return r; }
+static long g_key (long, long hid, long ch, long m) { long r = g_grid.key (hid, ch, m); ui_view_dirty (g_status); return r; }
+static long g_wheel (long, long n) { return g_grid.wheel (n); }
+static void d_paint (long, long w, long h) { g_des.paint (w, h); }
+static long d_mouse (long, long k, long x, long y, long i) { long r = g_des.mouse (k, x, y, i); ui_view_dirty (g_status); return r; }
+static long d_key (long, long hid, long ch, long m) { long r = g_des.key (hid, ch, m); ui_view_dirty (g_status); return r; }
+
+static void build_window ()
+{
+	ui_menu ((long) MENUS);
+	g_bNav = ui_pushbutton (0, 0, 32, 32, (long) "\xE2\x98\xB0", UB_GHOST); ui_w_tip (g_bNav, (long) TR ("Volet de navigation (F11)"));
+	g_title = ui_label (0, 0, 10, 24, (long) "Base", ULB_TITLE);
+	g_rib = ui_segmented (0, 0, 300, 32, (long) TR ("Accueil|Cr\xC3\xA9" "ation|Donn\xC3\xA9" "es externes"));
+	g_saved = 0;
+	build_tools ();
+	g_home = ui_view (0, 0, 10, 10, 0); ui_view_on (g_home, (long) home_paint, (long) home_mouse, 0, 0);
+	g_nav = ui_view (0, 0, 10, 10, 0); ui_view_on (g_nav, (long) nav_paint, (long) nav_mouse, 0, 0);
+	g_tabs = ui_view (0, 0, 10, 10, 0); ui_view_on (g_tabs, (long) tabs_paint, (long) tabs_mouse, 0, 0);
+	g_status = ui_view (0, 0, 10, 10, 0); ui_view_on (g_status, (long) status_paint, 0, 0, 0);
+	g_schema = ui_view (0, 0, 10, 10, 0); ui_view_on (g_schema, (long) schema_paint, (long) schema_mouse, 0, 0);
+	g_grid.view = ui_view (0, 0, 10, 10, UVW_FOCUS); ui_view_on (g_grid.view, (long) g_paint, (long) g_mouse, (long) g_key, (long) g_wheel);
+	g_grid.edit = ui_textbox (0, 0, 10, 28, 0); ui_w_show (g_grid.edit, 0);
+	g_grid.on_changed = on_grid_changed;
+	g_des.view = ui_view (0, 0, 10, 10, UVW_FOCUS); ui_view_on (g_des.view, (long) d_paint, (long) d_mouse, (long) d_key, 0);
+	g_des.build ();
+	g_des.on_open = on_des_open; g_des.on_saved = on_des_saved;
+}
+
+int main (int argc, char **argv)
+{
+	if (!uikit_open (&ui)) return 1;
+	char dict[96];
+	snprintf (dict, sizeof dict, "/apps/%s.app/lang-%s.txt", APP, (const char *) ui_lang ());
+	ui_tr_load ((long) dict);
+	s_jet = (const unsigned *) ui_tokens ();
+	long scr[4] = { 1024, 768, 0, 0 };
+	ui_screen ((long) scr);
+	int sw = (int) scr[0], sh = (int) (scr[1] - scr[2] - scr[3]);
+	int w = sw <= 1280 ? sw - 40 : wmin (sw - 120, 1600), h = sw <= 1280 ? sh - 40 : wmin (sh - 80, 1000);
+	if (ui_window_ex (-1, -1, w, h, (long) "Base", WF_RESIZABLE) <= 0) return 1;
+	if (sw <= 1280) ui_maximize ();
+	ui_min_size (760, 480);
+	ui_on_resize ((long) on_resize, 0);
+	build_window ();
+	if (argc > 1 && argv[1][0]) open_base (argv[1], false);
+	layout ();
+	for (;;)
+	{
+		long t = ui_event (50);
+		if (t == WEV_CLOSE)
+		{
+			if (g_cur >= 0 && g_objs[g_cur].design && g_des.dirty && ui_message ((long) "Base", (long) TR ("Quitter sans enregistrer les changements de la table ?"), UM_YESNO) != 1) continue;
+			break;
+		}
+		if (t == WEV_MENU) command (ui_ev_field (&ui, EV_CODE));
+		else if (t > 0)
+		{
+			long code = 0, taken = 0;
+			long wid = uikit_w_event (&code, &taken);
+			if (code) on_widget (wid, code);
+			if (t == WEV_KEY && ui_ev_field (&ui, EV_KIND))
+			{
+				int hid = ui_ev_field (&ui, EV_CODE), mods = ui_ev_field (&ui, EV_MODS);
+				if (g_grid.editing && hid == KEY_ESC) { g_grid.cancel (); ui_view_dirty (g_status); }
+				else if (g_grid.editing && hid == KEY_TAB) { if (g_grid.commit ()) g_grid.key (KEY_TAB, 0, mods); }
+				else if (hid == 0x44) command (M_NAV);						// (F11)
+				else if ((mods & UI_MOD_CTRL) && hid == 0x16 && g_cur >= 0 && g_objs[g_cur].design) command (M_SAVETABLE);	// (Ctrl+S)
+				else if (!taken) { long id = ui_menu_key (0); if (id >= 0) command (id); }
+			}
+		}
+		ui_view_flush ();
+	}
+	g_grid.commit ();
+	g_db.close ();
+	return 0;
+}

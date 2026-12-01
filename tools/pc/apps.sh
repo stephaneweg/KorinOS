@@ -27,7 +27,7 @@ KEEP_GOING=${KEEP_GOING:-0}
 [ -f "$POSIX/lib/posix.specs" ] || { echo "apps : d'abord ARCH=x86_64 sh tools/posix/build.sh" >&2; exit 1; }
 # (la liste de tools/office/build.sh, avec les apps passées de l'asm au C ; printd est un service de src/sys, vector
 # demande Skia : à part ; pkgman vient de tools/pkg/build.sh sur le Pi)
-ALL="letters sheet slides folio diagram cardfile media circuits basic qbasic qbstudio gpiolab turtle cosmozoom irc mail telegram
+ALL="letters sheet slides folio diagram base cardfile media circuits basic qbasic qbstudio gpiolab turtle cosmozoom irc mail telegram
 courier calendar notes paint pdf photos printd archiver iconedit disks pinball critters arabesque pocketqi help imageview
 screenshot budget ndsemu nesemu gbemu gbaemu snesemu n64emu gcemu n3dsemu terminal files welcome editor viewer calculator uidemo builder mediaplayer mixer music piano
 recorder targets bubbles arkanoid pkgman pkg pkgd webd smbd smbfs oauthd keyvault gdrivefs taskd webstudio koton llm vibe claude mai forge
@@ -302,6 +302,10 @@ build_one () { # nom
 	keyvault)	build_keyvault; return ;;
 	gdrivefs)	build_gdrive; return ;;
 	taskd)	build_tasks_applet; return ;;
+	base)	# (la base de données : DBKit, bibliothèque statique avec SQLite, tools/dbkit/build.sh ; docs/etude/BASE-DE-DONNEES.md §2)
+		[ -f "$ROOT/build/pc/dbkit/lib/libdbkit.a" ] || { note "base : pas construite (DBKit absent : sh tools/dbkit/build.sh)"; return 0; }
+		FLAGS="$FLAGS -I$ROOT/src/lib/dbkit"
+		EXTRA="$ROOT/build/pc/dbkit/lib/libdbkit.a" ;;
 	control)	# (hôte de dlopen : les volets installés par des paquets, sys/applets/*.so, prennent son cadre et ses relais)
 		LINKX=-rdynamic ;;
 	mail|telegram|courier|pocketqi|budget|pkg|pkgd|llm|jamendo|folio)	# (OpenSSL : tools/pc/thirdparty.sh openssl ; pkgman passe par pkg)

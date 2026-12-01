@@ -1,0 +1,9 @@
+# Manifeste de Base, la base de données de la bureautique (docs/DESIGN-BASE-DE-DONNEES.md)
+name     = Base
+category = Bureautique
+description = Base tient des bases de données dans des fichiers SQLite : des tables et leurs relations, une feuille de données pour les remplir, l'import et l'export CSV ; requêtes, formulaires et états viennent ensuite.
+keywords = base de données access sqlite table relation champ enregistrement feuille csv clients commandes inventaire database
+help = Base vide, ou un modèle (Contacts, Ventes) ; une base est un fichier .base.db de HOME:/documents/base.
+help = Création > Table : la table au centre, ses champs (nom, type, obligatoire), ses tables liées autour ; Relation… la relie à une autre.
+help = Feuille de données : tapez dans une cellule, Entrée écrit l'enregistrement ; la ligne * en ajoute un.
+help = Données externes : importer un CSV (une nouvelle table, types devinés), exporter une table en CSV.

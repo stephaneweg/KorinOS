@@ -1,0 +1,368 @@
+//
+// grid.h -- Base's datasheet (docs/DESIGN-BASE-DE-DONNEES.md, screen b): a table or a view in a grid drawn by hand in a
+// ui_view, read by pages from the base (a window of rows around what is shown: a table of any size), typed as the
+// designer says (money in euros, dates dd/mm/yyyy, yes/no as boxes). A cell is changed in a text field laid over it;
+// a record is written when the cell is left (UPDATE ... WHERE rowid), the last line « * » adds one. A view, or a
+// table without rowid, is read-only. (The grid becomes UIKit's ui_grid later: design §10, gap 1.)
+//
+#ifndef _base_grid_h
+#define _base_grid_h
+
+#include "ui.h"
+
+namespace bu {
+
+static const int G_HEAD = 32, G_ROW = 30, G_RH = 30, G_PAGE = 200;
+
+struct GCol { std::string name; int kind; bool required; int w; };
+
+struct Grid
+{
+	long view = 0, edit = 0;		// the view, the text field of the cell being changed
+	int vx = 0, vy = 0, vw = 0, vh = 0;	// the view in the window
+	std::string table;
+	bool readonly = false, editing = false;
+	std::vector<GCol> cols;
+	long long n = 0;			// records
+	long long top = 0;			// the first record shown
+	int hscroll = 0;
+	long long cur = 0; int ccol = 0;	// the current cell (cur == n: the new record)
+	int sortCol = -1; bool desc = false;
+	long long cacheAt = -1;
+	std::vector<long long> ids;
+	std::vector<std::vector<std::string>> vals;
+	std::string status, error;		// (the status bar's text; an error shown in red)
+	unsigned skipEnterAt = 0;		// (the Entrée that wrote a cell: not a new edit; ui_ticks)
+	void (*on_changed) () = 0;		// (a record written: the window refreshes its counts)
+
+	int visible () const { return wmax (1, (vh - G_HEAD) / G_ROW); }
+	void open (const std::string &name, bool isView)
+	{
+		cancel ();
+		table = name; readonly = isView; cols.clear (); top = cur = 0; ccol = 0; hscroll = 0; sortCol = -1; desc = false; error.clear ();
+		bm::Table t;
+		if (!isView && g_db.read_table (name, t))
+			for (const bm::Field &f : t.fields) cols.push_back ({ f.name, f.kind, f.required, width_of (f.kind, f.name) });
+		else
+		{
+			db_stmt *s;
+			if (db_prepare (g_db.c, ("SELECT * FROM " + bm::qi (name) + " LIMIT 0").c_str (), &s) == DB_OK)
+			{
+				for (int i = 0; i < db_cols (s); i++) { const char *d = db_col_decltype (s, i); int k = bm::kind_of_decl (d ? d : "", false); cols.push_back ({ db_col_name (s, i), k, false, width_of (k, db_col_name (s, i)) }); }
+				db_finalize (s);
+			}
+		}
+		reload ();
+	}
+	static int width_of (int kind, const std::string &name)
+	{
+		int w = kind == bm::K_AUTO || kind == bm::K_INT || kind == bm::K_LINK ? 90 : kind == bm::K_BOOL ? 70 : kind == bm::K_DATE ? 116 : kind == bm::K_DATETIME ? 150
+		      : kind == bm::K_MONEY || kind == bm::K_REAL ? 120 : kind == bm::K_MEMO ? 280 : 170;
+		return wmax (w, text_w (name, 13, true) + 30);
+	}
+	void reload ()
+	{
+		n = table.empty () ? 0 : g_db.count (table);
+		if (n < 0) n = 0;
+		cacheAt = -1;
+		if (cur > n) cur = n;
+		ui_view_dirty (view);
+	}
+	std::string order () const
+	{
+		if (sortCol < 0 || sortCol >= (int) cols.size ()) return readonly ? "" : " ORDER BY rowid";
+		return " ORDER BY " + bm::qi (cols[sortCol].name) + (desc ? " DESC" : "") + (readonly ? "" : ", rowid");
+	}
+	void fetch (long long first)
+	{
+		long long at = wmax (0LL, first - 50);
+		if (cacheAt >= 0 && first >= cacheAt && first + visible () <= cacheAt + (long long) vals.size ()) return;
+		ids.clear (); vals.clear (); cacheAt = at;
+		std::string sql = "SELECT " + std::string (readonly ? "NULL" : "rowid");
+		for (const GCol &c : cols) sql += ", " + bm::qi (c.name);
+		sql += " FROM " + bm::qi (table) + order () + " LIMIT " + std::to_string (G_PAGE) + " OFFSET " + std::to_string (at);
+		db_stmt *s;
+		if (db_prepare (g_db.c, sql.c_str (), &s) != DB_OK) { error = db_error (g_db.c); return; }
+		while (db_step (s) == DB_ROW)
+		{
+			ids.push_back (db_col_int (s, 0));
+			std::vector<std::string> r;
+			for (size_t i = 0; i < cols.size (); i++) r.push_back (bm::show (cols[i].kind, s, (int) i + 1));
+			vals.push_back (r);
+		}
+		db_finalize (s);
+	}
+	const std::string *cell (long long row, int col)
+	{
+		if (row >= n) return 0;
+		fetch (row);
+		long long k = row - cacheAt;
+		if (k < 0 || k >= (long long) vals.size ()) return 0;
+		return &vals[(size_t) k][(size_t) col];
+	}
+	int col_x (int c) const { int x = G_RH - hscroll; for (int i = 0; i < c; i++) x += cols[i].w; return x; }
+
+	void paint (long w, long h)
+	{
+		vw = (int) w; vh = (int) h;
+		ui_fill (0, 0, w, h, jet (J_SURFACE));
+		if (cols.empty ()) { text (TR ("Choisissez une table ou une vue dans le volet de gauche."), 24, 40, jet (J_TEXTE2)); return; }
+		int rows = visible ();
+		if (cur < top) top = cur;
+		if (cur >= top + rows) top = cur - rows + 1;
+		// the header
+		ui_fill (0, 0, w, G_HEAD, jet (J_FACE));
+		ui_fill (0, G_HEAD - 1, w, 1, jet (J_LIGNE_FORTE));
+		for (int c = 0; c < (int) cols.size (); c++)
+		{
+			int x = col_x (c);
+			if (x + cols[c].w < G_RH || x > w) continue;
+			ui_clip (wmax (x, G_RH), 0, cols[c].w, h);
+			std::string t = cols[c].name;
+			text (t, x + 8, 21, jet (J_TEXTE1), 13, true, cols[c].w - 24);
+			if (c == sortCol) text (desc ? "\xE2\x96\xBC" : "\xE2\x96\xB2", x + cols[c].w - 18, 21, jet (J_TEXTE3), 11);
+			ui_clip (0, 0, 0, 0);
+			ui_fill (x + cols[c].w - 1, 0, 1, h, jet (J_LIGNE));
+		}
+		ui_fill (0, 0, G_RH, h, jet (J_FACE));
+		ui_fill (G_RH - 1, 0, 1, h, jet (J_LIGNE));
+		long long last = readonly ? n : n + 1;
+		for (int i = 0; i < rows && top + i < last; i++)
+		{
+			long long r = top + i;
+			int y = G_HEAD + i * G_ROW;
+			bool isNew = r == n, sel = r == cur;
+			unsigned bg = sel ? jet (J_ACCENT_CLAIR) : (r & 1) ? row_alt () : jet (J_SURFACE);
+			ui_fill (G_RH, y, w - G_RH, G_ROW, bg);
+			ui_fill (G_RH, y + G_ROW - 1, w - G_RH, 1, jet (J_LIGNE));
+			text (isNew ? "*" : sel ? "\xE2\x96\xB8" : "", 10, y + 20, jet (J_TEXTE3), 13);
+			for (int c = 0; c < (int) cols.size (); c++)
+			{
+				int x = col_x (c);
+				if (x + cols[c].w < G_RH || x > w) continue;
+				ui_clip (wmax (x, G_RH), y, cols[c].w - 1, G_ROW);
+				if (isNew) { if (c == 0) text (TR ("(Nouveau)"), x + 8, y + 20, jet (J_TEXTE3), 13); }
+				else if (const std::string *v = cell (r, c))
+				{
+					int k = cols[c].kind;
+					if (k == bm::K_BOOL && !v->empty ())
+					{
+						int bx = x + cols[c].w / 2 - 9, by = y + 6;
+						bool on = *v == "1";
+						ui_rbox (bx, by, 18, 18, 4, on ? jet (J_ACCENT) : jet (J_LIGNE_FORTE), on ? jet (J_ACCENT) : jet (J_LIGNE_FORTE));
+						if (!on) ui_rbox (bx + 2, by + 2, 14, 14, 3, jet (J_SURFACE), jet (J_SURFACE));
+						else text ("\xE2\x9C\x93", bx + 3, by + 14, 0xFFFFFF, 13, true);
+					}
+					else
+					{
+						bool right = k == bm::K_INT || k == bm::K_REAL || k == bm::K_MONEY || k == bm::K_AUTO || k == bm::K_LINK;
+						int tw = right ? text_w (*v, 14) : 0;
+						text (*v, right ? x + cols[c].w - 10 - tw : x + 8, y + 20, jet (J_TEXTE1), 14, false, cols[c].w - 16);
+					}
+				}
+				ui_clip (0, 0, 0, 0);
+				ui_fill (x + cols[c].w - 1, y, 1, G_ROW, jet (J_LIGNE));
+				if (sel && c == ccol)
+				{
+					ui_frame (x, y, cols[c].w - 1, G_ROW - 1, jet (J_ACCENT));
+					ui_frame (x + 1, y + 1, cols[c].w - 3, G_ROW - 3, jet (J_ACCENT));
+				}
+			}
+		}
+	}
+
+	// ---- moving, changing ---------------------------------------------------------------------------------------
+	void go (long long r, int c)
+	{
+		long long last = readonly ? wmax (0LL, n - 1) : n;
+		cur = wmax (0LL, wmin (r, last));
+		ccol = wmax (0, wmin (c, (int) cols.size () - 1));
+		if (cols.empty ()) { ui_view_dirty (view); return; }
+		int x = col_x (ccol) + hscroll;					// (the column brought into view)
+		if (x - G_RH < hscroll) hscroll = wmax (0, x - G_RH);
+		if (x + cols[ccol].w > hscroll + vw) hscroll = wmax (0, x + cols[ccol].w - vw);
+		ui_view_dirty (view);
+	}
+	void cell_rect (int &x, int &y, int &w, int &h) const
+	{
+		x = vx + wmax (col_x (ccol), G_RH); y = vy + G_HEAD + (int) (cur - top) * G_ROW; w = cols[ccol].w - 1; h = G_ROW - 1;
+	}
+	bool can_edit () const
+	{
+		if (readonly || cols.empty ()) return false;
+		int k = cols[ccol].kind;
+		return k != bm::K_AUTO && k != bm::K_BLOB;
+	}
+	void begin_edit (const std::string *initial)
+	{
+		if (!can_edit ()) return;
+		if (cols[ccol].kind == bm::K_BOOL && !initial) { toggle (); return; }
+		int x, y, w, h; cell_rect (x, y, w, h);
+		const std::string *v = cell (cur, ccol);
+		std::string t = initial ? *initial : v ? *v : "";
+		if (cols[ccol].kind == bm::K_MONEY && !initial && v)	// (euros typed as a number: no thousands' spaces, no sign)
+		{
+			std::string o; for (size_t i = 0; i < t.size (); i++) { unsigned char c = (unsigned char) t[i]; if ((c >= '0' && c <= '9') || c == ',' || c == '-') o += (char) c; }
+			t = o;
+		}
+		ui_w_move (edit, x, y, w, h);
+		ui_w_set_text (edit, (long) t.c_str ());
+		ui_w_show (edit, 1);
+		ui_w_focus (edit);
+		ui_textbox_select (edit, initial ? (long) t.size () : 0, (long) t.size ());
+		editing = true;
+	}
+	void cancel ()
+	{
+		if (!editing) return;
+		editing = false;
+		ui_w_show (edit, 0);
+		ui_w_focus (view);
+		ui_view_dirty (view);
+	}
+	// writes the value v in the current cell (or a new record) -> true when written
+	bool write (const std::string &v)
+	{
+		std::string sql, err;
+		bool isNew = cur == n;
+		if (isNew) sql = "INSERT INTO " + bm::qi (table) + " (" + bm::qi (cols[ccol].name) + ") VALUES (?1)";
+		else
+		{
+			fetch (cur);
+			sql = "UPDATE " + bm::qi (table) + " SET " + bm::qi (cols[ccol].name) + " = ?1 WHERE rowid = ?2";
+		}
+		db_stmt *s;
+		if (db_prepare (g_db.c, sql.c_str (), &s) != DB_OK) { error = db_error (g_db.c); return false; }
+		if (!bm::bind_typed (s, 1, cols[ccol].kind, v, err)) { db_finalize (s); error = cols[ccol].name + " : " + TR (err.c_str ()); return false; }
+		if (!isNew) db_bind_int (s, 2, ids[(size_t) (cur - cacheAt)]);
+		int r = db_step (s);
+		db_finalize (s);
+		if (r != DB_DONE)
+		{
+			std::string e = db_error (g_db.c), m = g_db.message_for (e);
+			if ((r & 0xFF) == DB_CONSTRAINT && e.find ("NOT NULL") != std::string::npos) m = std::string (TR ("Ce champ est obligatoire : ")) + cols[ccol].name;
+			if ((r & 0xFF) == DB_CONSTRAINT && e.find ("FOREIGN KEY") != std::string::npos) m = TR ("Cette valeur ne correspond à aucun enregistrement de la table liée.");
+			error = m.empty () ? e : m;
+			return false;
+		}
+		error.clear ();
+		long long at = cur;
+		reload ();
+		if (isNew && sortCol < 0) cur = n - 1; else cur = at;
+		if (on_changed) on_changed ();
+		return true;
+	}
+	bool commit ()
+	{
+		if (!editing) return true;
+		std::string v = (const char *) ui_w_get_text (edit);
+		const std::string *old = cell (cur, ccol);
+		if (cur < n && old && v == *old) { cancel (); return true; }
+		if (cur == n && v.empty ()) { cancel (); return true; }
+		if (!write (v)) { ui_view_dirty (view); return false; }
+		cancel ();
+		return true;
+	}
+	void toggle ()
+	{
+		const std::string *v = cell (cur, ccol);
+		write (v && *v == "1" ? "0" : "1");
+		ui_view_dirty (view);
+	}
+	bool delete_record ()
+	{
+		if (readonly || cur >= n) return false;
+		fetch (cur);
+		std::string sql = "DELETE FROM " + bm::qi (table) + " WHERE rowid = " + std::to_string (ids[(size_t) (cur - cacheAt)]);
+		if (!g_db.exec (sql))
+		{
+			error = g_db.error.find ("FOREIGN KEY") != std::string::npos ? std::string (TR ("Des enregistrements d'une autre table pointent vers celui-ci : il ne peut pas être supprimé.")) : g_db.error;
+			return false;
+		}
+		error.clear ();
+		reload ();
+		if (on_changed) on_changed ();
+		return true;
+	}
+	void sort (int c, bool d) { sortCol = c; desc = d; cacheAt = -1; ui_view_dirty (view); }
+
+	long mouse (long kind, long mx, long my, long info)
+	{
+		int clicks = (int) (info & 255), buttons = (int) (info >> 8 & 255);
+		if (kind != 1 || cols.empty ()) return 0;
+		if (editing && !commit ()) return 0;
+		ui_w_focus (view);
+		int c = -1;
+		for (int i = 0; i < (int) cols.size (); i++) { int x = col_x (i); if (mx >= wmax (x, G_RH) && mx < x + cols[i].w) c = i; }
+		if (my < G_HEAD)
+		{
+			if (c >= 0 && (buttons & 1)) sort (c, c == sortCol ? !desc : false);
+			return 0;
+		}
+		long long r = top + (my - G_HEAD) / G_ROW;
+		if (c < 0) c = ccol;
+		bool same = r == cur && c == ccol;
+		go (r, c);
+		if (cols[ccol].kind == bm::K_BOOL && cur < n && (buttons & 1)) { toggle (); return 0; }
+		if ((clicks >= 2 || same) && (buttons & 1)) begin_edit (0);
+		return 0;
+	}
+	long wheel (long notches)
+	{
+		long long nt = top - notches * 3;
+		top = wmax (0LL, wmin (nt, (readonly ? n : n + 1) - 1));
+		if (cur < top) cur = top;
+		if (cur >= top + visible ()) cur = top + visible () - 1;
+		ui_view_dirty (view);
+		return 0;
+	}
+	long key (long hid, long ch, long mods)
+	{
+		if (cols.empty ()) return -1;
+		bool shift = (mods & UI_MOD_SHIFT) != 0, ctrl = (mods & UI_MOD_CTRL) != 0;
+		switch (hid)
+		{
+		case KEY_UP: go (cur - 1, ccol); return 0;
+		case KEY_DOWN: go (cur + 1, ccol); return 0;
+		case KEY_LEFT: go (cur, ccol - 1); return 0;
+		case KEY_RIGHT: go (cur, ccol + 1); return 0;
+		case KEY_TAB:
+			if (shift) { if (ccol > 0) go (cur, ccol - 1); else go (cur - 1, (int) cols.size () - 1); }
+			else { if (ccol + 1 < (int) cols.size ()) go (cur, ccol + 1); else go (cur + 1, 0); }
+			return 0;
+		case KEY_PGDN: go (cur + visible (), ccol); return 0;
+		case 0x4B: go (cur - visible (), ccol); return 0;		// (Page précédente)
+		case KEY_HOME: go (ctrl ? 0 : cur, 0); return 0;
+		case 0x4D: go (ctrl ? n : cur, (int) cols.size () - 1); return 0;	// (Fin)
+		case KEY_ENTER: case 0x3B:					// (Entrée, F2)
+			if (hid == KEY_ENTER && skipEnterAt && ui_ticks () - skipEnterAt < 40) { skipEnterAt = 0; return 0; }	// (celle qui vient d'écrire)
+			begin_edit (0);
+			return 0;
+		case KEY_DELETE:
+			if (can_edit () && cur < n && !cols[ccol].required) { write (""); ui_view_dirty (view); }
+			return 0;
+		}
+		if (ch >= ' ' && !ctrl && can_edit ())
+		{
+			char b[8]; int k = 0; unsigned c = (unsigned) ch;
+			if (c < 0x80) b[k++] = (char) c; else if (c < 0x800) { b[k++] = (char) (0xC0 | c >> 6); b[k++] = (char) (0x80 | (c & 63)); }
+			else { b[k++] = (char) (0xE0 | c >> 12); b[k++] = (char) (0x80 | (c >> 6 & 63)); b[k++] = (char) (0x80 | (c & 63)); }
+			std::string s (b, (size_t) k);
+			if (cols[ccol].kind == bm::K_BOOL) { toggle (); return 0; }
+			begin_edit (&s);
+			return 0;
+		}
+		return -1;
+	}
+	std::string record_text () const
+	{
+		char b[96];
+		if (cols.empty ()) return "";
+		if (cur >= n) snprintf (b, sizeof b, TR ("Nouvel enregistrement (%lld enregistrements)"), n);
+		else snprintf (b, sizeof b, TR ("Enregistrement %lld sur %lld"), cur + 1, n);
+		return b;
+	}
+};
+
+} // namespace bu
+#endif

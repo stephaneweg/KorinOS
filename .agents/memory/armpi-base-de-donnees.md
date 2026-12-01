@@ -1,6 +1,6 @@
 ---
 name: armpi-base-de-donnees
-description: "App Base (comme Access, SQLite, DBKit, concepteur à la LightSwitch) + exposer formulaires/états sur webd avec la connexion Korin : études et maquettes validées le 01/12, étapes 0 (verrous) et 1 (DBKit) faites le 01/12"
+description: "App Base (comme Access, SQLite, DBKit, concepteur à la LightSwitch) + exposer formulaires/états sur webd avec la connexion Korin : études et maquettes validées le 01/12, étapes 0, 1 et première version de l'étape 2 (l'app) faites le 01/12"
 metadata:
   type: project
 ---
@@ -43,6 +43,13 @@ vfs) toujours (avant : seulement si deux descripteurs dans le même process) ; s
 process. Écritures concurrentes : `db_begin(DB_IMMEDIATE)` et réessayer sur DB_BUSY (SQLite sans file équitable).
 Vérifié sous QEMU PC : dbtest 17/17 (/tmp 4x300, FAT32 3x150), sqlite3, posixtest 129/0. Limite : ino_t 16 bits.
 
-**How to apply:** prochaine étape : 2 (l'app Base, les tables : accueil, concepteur LightSwitch, feuille de données,
-import CSV), avec la grille d'UIKit (manque 1 du design), quand l'utilisateur lance le code. Réponses dans §12 bis (design) et §13 bis (technique). Voir [[armpi-idee-web]] (webd),
+**01/12 : étape 2, première version de l'app** (`src/apps/base`, README) : accueil + modèles Contacts/Ventes, volet,
+onglets, feuille de données (grille dans l'app), concepteur LightSwitch, relation en phrases, schéma, CSV. Construite par
+`tools/pc/apps.sh base` (EXTRA libdbkit.a). Vérifiée sous QEMU PC (Givre) par clics ; pas essayé : CSV, Onyx Noir, Pi.
+Pièges : l'Entrée qui valide un dialogue ou une cellule arrive aussi à la vue (rouvrait la saisie) ; une ui_label ne
+passe pas à la ligne ; DejaVu n'a pas 🔑 ni ⛓ ; TR("Table") rend « Tableau » (dictionnaire commun) ; repeindre le
+panneau avant de déplacer des widgets. Essai : arbre réduit avec /apps/base.app et etc/startup.txt, tablette USB,
+`qemu_nvme.py --step abs:/btn:` (écran 1280x800 : x*25.6, y*40.96).
+
+**How to apply:** suite de l'étape 2 : listes de choix, index, filtre, ui_grid dans UIKit ; puis l'étape 3 (requêtes). Réponses dans §12 bis (design) et §13 bis (technique). Voir [[armpi-idee-web]] (webd),
 [[armpi-a-faire]] (plan bureautique), [[armpi-pas-de-securite-attaquant]].
