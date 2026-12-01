@@ -1,6 +1,16 @@
 # Undervault
 
-Quatre héros descendent dans les souterrains d'Undervault pour éteindre la Braise que garde Vorgath, le Seigneur des Cendres. Vous les voyez par leurs yeux : le groupe avance d'une case à la fois et tourne d'un quart de tour, en temps réel. Les monstres vous sentent, vous poursuivent et frappent ; à vous de bien placer le groupe, de doser les sorts et de trouver le chemin.
+Valcendre, un bourg au pied du château de Hautebraise, se meurt : la terre sèche, les bêtes deviennent folles, une lueur rouge monte des soupiraux du château. Sous lui, dans les souterrains d'Undervault, la **Braise**, un feu ancien que les nains avaient scellé, s'est rallumée ; Vorgath, le Seigneur des Cendres, s'en nourrit. Quatre héros arrivent au bourg pour l'éteindre.
+
+Vous les voyez par leurs yeux : le groupe avance d'une case à la fois et tourne d'un quart de tour, en temps réel. Du bourg à la forêt, de la grotte à la cour du château, puis sous terre : parlez aux habitants, remplissez les quêtes, trouvez le chemin et battez-vous.
+
+## L'aventure
+
+- **Valcendre**, le bourg : Maud l'Ancienne donne la première quête ; Pim le colporteur vend des potions (et achète les gemmes) ; Berthe l'aubergiste loue une chambre qui soigne tout le monde ; Hilde la forgeronne peut forger une arme bien meilleure, si on lui apporte de quoi ; le sergent Aldo garde le portail du nord.
+- **La forêt de Brumesaule**, à l'ouest : un chasseur perdu, des loups, des herbes qui soignent, un cercle de pierres.
+- **La grotte des Murmures**, à l'est, une fois le passage ouvert : des cristaux qui luisent, une clé, un métal rare.
+- **Hautebraise** : la cour, ses remparts et sa poterne, le donjon, puis les quatre niveaux d'Undervault.
+- Le **journal** (L) tient les quêtes en cours, et ce qu'il reste à faire pour chacune.
 
 ## Le groupe
 
@@ -8,17 +18,18 @@ Quatre héros descendent dans les souterrains d'Undervault pour éteindre la Bra
 - **Ilse**, la prêtresse, et **Orsolo**, le mage, sont derrière. Ilse soigne le héros le plus blessé, Orsolo lance une boule de feu droit devant ; chacun dépense du mana, qui revient peu à peu.
 - Un monstre en face touche le premier rang ; s'il attaque par derrière, c'est le second rang qui prend les coups, et par le côté, les héros de ce côté-là. Ne vous laissez pas encercler.
 - Chaque monstre vaincu rapporte de l'expérience : à chaque niveau gagné, tous les héros gagnent en vie, en force et en mana.
-- Un héros à terre se relève, affaibli, en arrivant au niveau suivant. Si les quatre tombent, le niveau recommence.
+- Un héros à terre se relève, affaibli, en changeant de lieu (ou en pleine forme, après une nuit à l'auberge).
 
 ## Au clavier
 
 - **Haut** / **Bas** (ou **Z** / **W** et **S**) : avancer, reculer d'une case.
 - **Gauche** / **Droite** : tourner d'un quart de tour.
 - **Q** / **D** : un pas de côté.
-- **Espace**, **E** ou **A** : agir. Ramasser ce qui est aux pieds du groupe, ou, devant lui : ouvrir ou fermer une porte, tirer un levier, boire à une fontaine, pousser un mur fendu.
+- **Espace**, **E** ou **A** : agir. Ramasser ce qui est aux pieds du groupe, ou, devant lui : parler à un habitant, ouvrir ou fermer une porte ou un coffre, tirer un levier, boire à une fontaine ou au puits, lire un panneau, pousser un mur fendu.
+- Dans un dialogue : **Espace** passe à la suite ; **1** à **4** choisissent (acheter, dormir, au revoir).
 - **1** à **4** : l'action de chaque héros (aussi **B** pour les deux de devant, **X** pour Ilse, **Y** pour Orsolo).
 - **H** : une potion de soin (le plus blessé en reçoit le plus). **J** : une potion de mana (Ilse et Orsolo).
-- **M** ou **Tab** : la carte de ce qui a été vu.
+- **M** ou **Tab** : la carte de ce qui a été vu. **L** : le journal des quêtes.
 - **R** : se reposer. Le groupe dort et reprend vite des forces, mais seulement si aucun ennemi ne rôde ; un bruit le réveille.
 - **P**, **Échap** ou le bouton **‖** de la vue : la pause (Reprendre, Recommencer le niveau, Quitter).
 
@@ -37,5 +48,7 @@ La croix avance, recule et tourne ; **L** et **R** font un pas de côté ; **A**
 - **Un mur fendu** sonne parfois creux : poussez-le.
 - **Les fontaines** rendent des forces et du mana.
 - **Les inscriptions** donnent des indices : lisez-les.
-- **L'escalier** mène au niveau suivant ; la partie est sauvegardée à chaque arrivée, et **Continuer**, à l'écran titre, reprend au début du dernier niveau atteint.
-- Chaque niveau cache une arme ou un objet qui rend un héros plus fort.
+- **Les passages** (les chemins au bord d'une carte, les portes du château, les escaliers, la trappe) mènent d'un lieu à l'autre, dans les deux sens. Certains restent fermés tant que l'histoire n'en est pas là : on vous dit pourquoi.
+- **L'or** se trouve dans les coffres et sur les monstres ; il paie les potions et l'auberge.
+- La partie est **sauvegardée** à chaque changement de lieu et à l'auberge ; **Continuer**, à l'écran titre, reprend là. Si le groupe périt, il reprend à la dernière sauvegarde.
+- Chaque niveau d'Undervault cache une arme qui rend un héros plus fort.

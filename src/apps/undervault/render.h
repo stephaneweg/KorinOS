@@ -21,6 +21,11 @@ struct dlight { float x, y, k; uint32_t col; };
 static struct dlight g_dl[8];
 static int g_ndl;
 static float g_flick = 1;			/* le vacillement de la torche du groupe */
+/* le lieu : sa nature (AK_*), la lumiere du jour, la brume, les textures par defaut */
+static int g_akind, g_awall, g_afloor, g_aceil;
+static float g_ambient, g_fogk;
+static uint32_t g_fogcol;
+static int g_wofs;				/* l'eau ondule */
 static int g_fframe;				/* l'image de flamme des torches */
 
 struct view { float x, y, dx, dy, px, py, proj, hor; int W, H, stride; uint32_t *dst; };
@@ -50,8 +55,17 @@ static inline float party_light (float d)
 /* point (x, y) du monde, distance -> les trois gains (8.8) d'un point de texture */
 static inline void light_at (float wx, float wy, float d, float side, int *lr, int *lg, int *lb)
 {
-	float p = party_light (d) * side, s = static_light (wx, wy) * side;
-	float r = 0.035f + p * 1.0f + s * 1.05f, g = 0.035f + p * 0.84f + s * 0.80f, b = 0.045f + p * 0.62f + s * 0.52f;
+	float s = static_light (wx, wy) * side, r, g, b;
+	if (g_akind == AK_OUT)
+	{						/* le jour : une lumiere egale, a peine chaude */
+		float p = g_ambient * side;
+		r = p + s * 0.6f; g = p * 0.97f + s * 0.45f; b = p * 0.92f + s * 0.3f;
+	}
+	else
+	{
+		float p = party_light (d) * side;
+		r = 0.035f + p * 1.0f + s * 1.05f; g = 0.035f + p * 0.84f + s * 0.80f; b = 0.045f + p * 0.62f + s * 0.52f;
+	}
 	for (int i = 0; i < g_ndl; i++)
 	{
 		float dx = wx - g_dl[i].x, dy = wy - g_dl[i].y, k = g_dl[i].k / (0.15f + dx * dx + dy * dy);
@@ -65,6 +79,14 @@ static inline void light_at (float wx, float wy, float d, float side, int *lr, i
 	*lb = (int) (fminf (b, 1.6f) * 256);
 }
 
+/* la brume du dehors, a la distance d : 0..256 */
+static inline uint32_t fog_k (float d)
+{
+	if (g_fogk <= 0) return 0;
+	float f = 1.0f - expf (-g_fogk * d);
+	return (uint32_t) (f * 256);
+}
+
 static inline uint32_t shade (uint32_t t, int lr, int lg, int lb)
 {
 	if ((t >> 24) == 0xFE)
@@ -74,7 +96,7 @@ static inline uint32_t shade (uint32_t t, int lr, int lg, int lb)
 }
 
 /* ---- la carte, vue du rendu ----------------------------------------------------------------------------------- */
-static inline int is_thin (int k) { return k == K_DOOR || k == K_LOCK1 || k == K_LOCK2 || k == K_LOCK3 || k == K_GATE; }
+static inline int is_thin (int k) { return k == K_DOOR || k == K_LOCK1 || k == K_LOCK2 || k == K_LOCK3 || k == K_LOCK4 || k == K_GATE; }
 static inline int is_solid_wall (int x, int y)
 {
 	if (x < 0 || y < 0 || x >= g_mw || y >= g_mh) return 1;
@@ -83,12 +105,12 @@ static inline int is_solid_wall (int x, int y)
 }
 static int door_tex (int k)
 {
-	return k == K_GATE ? TX_GATE : k == K_LOCK1 ? TX_DOOR1 : k == K_LOCK2 ? TX_DOOR2 : k == K_LOCK3 ? TX_DOOR3 : TX_DOOR;
+	return k == K_GATE ? TX_GATE : k == K_LOCK1 ? TX_DOOR1 : k == K_LOCK2 ? TX_DOOR2 : k == K_LOCK3 ? TX_DOOR3 : k == K_LOCK4 ? TX_DOOR4 : TX_DOOR;
 }
-static inline int wall_tex (int x, int y) { return TX_WALL + g_theme * 2 + g_wt[y][x]; }
+static inline int wall_tex (int x, int y) { return g_wt[y][x]; }
 
 /* ---- une colonne de mur ou de porte ------------------------------------------------------------------------- */
-struct hit { float t, u, open; int tex, deco, side, mx, my; float wx, wy; };
+struct hit { float t, u, open; int tex, deco, side, mx, my, thin; float wx, wy; };
 
 /* bas : la hauteur du bas de la tranche (0 : le sol ; une porte ouverte de o : o), opaque : la profondeur s'ecrit */
 static void draw_slice (int x, const struct hit *h, int thin)
@@ -102,11 +124,12 @@ static void draw_slice (int x, const struct hit *h, int thin)
 	if (y1 > V.H) y1 = V.H;
 	if (y0 >= y1) return;
 	int tu = clampi ((int) (h->u * TS), 0, TM);
-	const uint32_t *tex = g_tex[h->tex];
-	const uint32_t *dec = h->deco ? (h->deco == DC_TORCH ? g_deco[DC_TORCH] : g_deco[h->deco]) : 0;
+	const uint32_t *tex = tex_of (h->tex);
+	const uint32_t *dec = h->deco ? deco_of (h->deco) : 0;
 	const uint32_t *fl = h->deco == DC_TORCH ? g_flame[g_fframe] : 0;
 	int lr, lg, lb;
 	light_at (h->wx, h->wy, h->t, h->side ? 0.80f : 1.0f, &lr, &lg, &lb);
+	uint32_t fk = fog_k (h->t);
 	float step = (float) TS / lineH;
 	/* la texture : la rangee 0 en haut de la tranche ; une porte levee montre son bas : decalee de o */
 	float tv = ((float) y0 + 0.5f - top) * step + (thin ? h->open * TS : 0);
@@ -125,7 +148,7 @@ static void draw_slice (int x, const struct hit *h, int thin)
 			if (fl && fl[v * TS + tu]) t = fl[v * TS + tu];
 		}
 		if (!t) continue;					/* (entre les barreaux) */
-		*d = shade (t, lr, lg, lb);
+		*d = fk ? ga_mix (shade (t, lr, lg, lb), g_fogcol, fk) : shade (t, lr, lg, lb);
 		*z = h->t;
 	}
 }
@@ -147,6 +170,7 @@ static void cast_column (int x, float *zcol)
 	int side = 0, px = mx, py = my;
 	struct hit wall;
 	wall.t = 0;
+	int layers = 0;
 	for (int n = 0; n < 64; n++)
 	{
 		/* la case (mx, my), entree a tin : une porte mince ? */
@@ -170,6 +194,7 @@ static void cast_column (int x, float *zcol)
 					h->tex = door_tex (k);
 					h->deco = 0;
 					h->side = !horiz;
+					h->thin = 1;
 					h->mx = mx; h->my = my;
 					/* (la lumiere : du cote de la camera) */
 					h->wx -= rx * 0.02f; h->wy -= ry * 0.02f;
@@ -193,17 +218,26 @@ static void cast_column (int x, float *zcol)
 				wall.deco = g_dc[my][mx];
 				if (g_k[my][mx] == K_SECRET) wall.deco = DC_CRACK;
 			}
-			else { wall.tex = TX_WALL + g_theme * 2; wall.deco = 0; }
+			else { wall.tex = g_awall; wall.deco = 0; }
 			wall.side = side;
 			wall.open = 0;
+			wall.thin = 0;
 			wall.wx = (float) px + 0.5f + (wall.wx - (float) px - 0.5f) * 0.96f;	/* (la lumiere : la case d'ou l'on voit) */
 			wall.wy = (float) py + 0.5f + (wall.wy - (float) py - 0.5f) * 0.96f;
 			wall.mx = mx; wall.my = my;
+			if (g_holey[wall.tex] && layers < 3 && nh < MAXHIT && mx >= 0 && my >= 0 && mx < g_mw && my < g_mh)
+			{					/* un mur a trous (arbres, creneaux) : on voit derriere */
+				hits[nh++] = wall;
+				layers++;
+				g_seen[my][mx] = 1;
+				wall.t = 0;
+				continue;
+			}
 			break;
 		}
 		if (mx >= 0 && my >= 0 && mx < g_mw && my < g_mh) g_seen[my][mx] = 1;
 	}
-	if (nh && hits[nh - 1].open <= 0.001f && hits[nh - 1].tex != TX_GATE && (wall.t == 0 || hits[nh - 1].t < wall.t))
+	if (nh && hits[nh - 1].thin && hits[nh - 1].open <= 0.001f && hits[nh - 1].tex != TX_GATE && (wall.t == 0 || hits[nh - 1].t < wall.t))
 		wall.t = 0;						/* (une porte fermee cache le mur) */
 	if (wall.t > 0)
 	{
@@ -213,19 +247,35 @@ static void cast_column (int x, float *zcol)
 	for (int i = nh - 1; i >= 0; i--)				/* les portes, de la plus loin a la plus pres */
 	{
 		if (wall.t > 0 && hits[i].t > wall.t) continue;
-		draw_slice (x, &hits[i], 1);
+		draw_slice (x, &hits[i], hits[i].thin);
 		if (hits[i].mx >= 0) g_seen[hits[i].my][hits[i].mx] = 1;
 	}
 	*zcol = wall.t > 0 ? wall.t : 1e9f;
 }
 
-/* le sol et le plafond, rangee par rangee */
+/* le sol et le plafond (ou le ciel), rangee par rangee */
 static void cast_floor (void)
 {
 	float lx = V.dx - V.px, ly = V.dy - V.py, rx = V.dx + V.px, ry = V.dy + V.py;
 	int hmax = (int) (V.H - V.hor) + 1;
 	if ((int) V.hor + 1 > hmax) hmax = (int) V.hor + 1;
-	const uint32_t *ceil = g_tex[TX_CEIL + g_theme];
+	int out = g_akind == AK_OUT;
+	const uint32_t *ceil = tex_of (g_aceil);
+	/* le ciel : la colonne de la bande pour chaque colonne de l'ecran (l'angle du rayon) */
+	static int skycol[MAXVW];
+	if (out)
+	{
+		float a0 = atan2f (V.dy, V.dx);
+		for (int x = 0; x < V.W; x++)
+		{
+			float cam = 2.0f * ((float) x + 0.5f) / (float) V.W - 1.0f;
+			float a = a0 + atanf (cam * PLANE);
+			int c = (int) (a / 6.2831853f * SKY_W) % SKY_W;
+			skycol[x] = c < 0 ? c + SKY_W : c;
+		}
+	}
+	float cr = out ? 1.0f : 1.0f, cg = out ? 0.97f : 0.84f, cb = out ? 0.92f : 0.62f;
+	float base = out ? 0 : 0.035f, baseb = out ? 0 : 0.045f;
 	for (int p = 0; p <= hmax; p++)
 	{
 		int yf = (int) V.hor + p, yc = (int) V.hor - 1 - p;	/* (le centre de ces rangees : a p + 0.5 de l'horizon) */
@@ -234,30 +284,41 @@ static void cast_floor (void)
 		float fx = V.x + dist * lx, fy = V.y + dist * ly;
 		float stx = dist * (rx - lx) / (float) V.W, sty = dist * (ry - ly) / (float) V.W;
 		fx += stx * 0.5f; fy += sty * 0.5f;
-		float pl = party_light (dist);
+		float pl = out ? g_ambient : party_light (dist);
+		float sk = out ? 0.6f : 1.05f;
+		uint32_t fk = fog_k (dist);
 		uint32_t *df = yf < V.H ? V.dst + yf * V.stride : 0, *dc = yc >= 0 ? V.dst + yc * V.stride : 0;
 		float *zf = yf < V.H ? g_depth + yf * V.W : 0, *zc = yc >= 0 ? g_depth + yc * V.W : 0;
+		if (out && dc)
+		{					/* le ciel : la bande, sans lumiere ni brume */
+			int r = (int) (((float) p + 0.5f) / V.hor * (float) SKY_H);
+			if (r >= SKY_H) r = SKY_H - 1;
+			const uint32_t *row = g_sky[r];
+			for (int x = 0; x < V.W; x++) { dc[x] = row[skycol[x]] & 0xFFFFFF; zc[x] = 1e9f; }
+			dc = 0;
+		}
+		if (!df && !dc) continue;
 		/* la lumiere des torches : prise tous les 8 points, interpolee entre */
 		for (int x0 = 0; x0 < V.W; x0 += 8)
 		{
 			int n = V.W - x0 < 8 ? V.W - x0 : 8;
 			float ax = fx + stx * (float) x0, ay = fy + sty * (float) x0;
 			float bx = ax + stx * (float) n, by = ay + sty * (float) n;
-			float sa = static_light (ax, ay), sb = static_light (bx, by);
+			float sa = static_light (ax, ay) * sk, sb = static_light (bx, by) * sk;
 			float ra = 0, ga = 0, ba = 0, rb = 0, gb = 0, bb = 0;
 			for (int i = 0; i < g_ndl; i++)
 			{
 				uint32_t c = g_dl[i].col;
-				float cr = (float) ((c >> 16) & 255) / 255.0f, cg = (float) ((c >> 8) & 255) / 255.0f, cb = (float) (c & 255) / 255.0f;
+				float qr = (float) ((c >> 16) & 255) / 255.0f, qg = (float) ((c >> 8) & 255) / 255.0f, qb = (float) (c & 255) / 255.0f;
 				float d1 = (ax - g_dl[i].x) * (ax - g_dl[i].x) + (ay - g_dl[i].y) * (ay - g_dl[i].y);
 				float d2 = (bx - g_dl[i].x) * (bx - g_dl[i].x) + (by - g_dl[i].y) * (by - g_dl[i].y);
 				float k1 = g_dl[i].k / (0.15f + d1), k2 = g_dl[i].k / (0.15f + d2);
-				ra += k1 * cr; ga += k1 * cg; ba += k1 * cb;
-				rb += k2 * cr; gb += k2 * cg; bb += k2 * cb;
+				ra += k1 * qr; ga += k1 * qg; ba += k1 * qb;
+				rb += k2 * qr; gb += k2 * qg; bb += k2 * qb;
 			}
-			float r0 = fminf (0.035f + pl + sa * 1.05f + ra, 1.6f), r1 = fminf (0.035f + pl + sb * 1.05f + rb, 1.6f);
-			float g0 = fminf (0.035f + pl * 0.84f + sa * 0.8f + ga, 1.6f), g1 = fminf (0.035f + pl * 0.84f + sb * 0.8f + gb, 1.6f);
-			float b0 = fminf (0.045f + pl * 0.62f + sa * 0.52f + ba, 1.6f), b1 = fminf (0.045f + pl * 0.62f + sb * 0.52f + bb, 1.6f);
+			float r0 = fminf (base + pl * cr + sa + ra, 1.6f), r1 = fminf (base + pl * cr + sb + rb, 1.6f);
+			float g0 = fminf (base + pl * cg + sa * 0.76f + ga, 1.6f), g1 = fminf (base + pl * cg + sb * 0.76f + gb, 1.6f);
+			float b0 = fminf (baseb + pl * cb + sa * 0.5f + ba, 1.6f), b1 = fminf (baseb + pl * cb + sb * 0.5f + bb, 1.6f);
 			int lr = (int) (r0 * 256), lg = (int) (g0 * 256), lb = (int) (b0 * 256);
 			int dr = (int) ((r1 - r0) * 32), dg = (int) ((g1 - g0) * 32), db = (int) ((b1 - b0) * 32);
 			for (int i = 0; i < n; i++, ax += stx, ay += sty)
@@ -267,14 +328,11 @@ static void cast_floor (void)
 				int x = x0 + i;
 				if (df)
 				{
-					int ft = TX_FLOOR + g_theme;
-					if (cx >= 0 && cy >= 0 && cx < g_mw && cy < g_mh)
-					{
-						int k = g_k[cy][cx];
-						if (k == K_STAIRS) ft = TX_STAIRS;
-						else if (k == K_PLATE) ft = TX_PLATE;
-					}
-					df[x] = shade (g_tex[ft][ty * TS + tx], lr, lg, lb);
+					int ft = g_afloor;
+					if (cx >= 0 && cy >= 0 && cx < g_mw && cy < g_mh) ft = g_ft[cy][cx];
+					if (ft == TX_WATER) tx = (tx + g_wofs) & TM;
+					uint32_t c = shade (tex_of (ft)[ty * TS + tx], lr, lg, lb);
+					df[x] = fk ? ga_mix (c, g_fogcol, fk) : c;
 					zf[x] = 1e9f;
 				}
 				if (dc)
@@ -333,6 +391,7 @@ static void draw_bb (const struct bb *b)
 	light_at (b->x, b->y, ty, 1, &lr, &lg, &lb);
 	if (b->flags & SF_FLASH) { lr = lr * 2 + 300; lg = lg * 2 + 300; lb = lb * 2 + 300; }
 	if (b->flags & SF_RED) { lr = lr + 120; lg = (lg * 3) >> 2; lb = (lb * 3) >> 2; }
+	uint32_t fk = fog_k (ty);
 	int sw_i = (int) b->s[0], sh_i = (int) b->s[1];
 	const uint32_t *px = b->s + 2;
 	float us = (float) sw_i / sw, vs = (float) sh_i / sh;
@@ -354,7 +413,7 @@ static void draw_bb (const struct bb *b)
 			if (b->flags & SF_GLOW)
 				*d = gf_addsat (*d, t & 0xFFFFFF);
 			else
-				*d = shade (t, lr, lg, lb);
+				*d = fk ? ga_mix (shade (t, lr, lg, lb), g_fogcol, fk) : shade (t, lr, lg, lb);
 		}
 	}
 }

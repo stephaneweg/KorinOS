@@ -18,6 +18,7 @@ enum { TX_WALL = 0, TX_DOOR = 8, TX_DOOR1, TX_DOOR2, TX_DOOR3, TX_GATE, TX_FLOOR
        TX_STAIRS = TX_CEIL + 4, TX_PLATE, TX_N };
 enum { DC_NONE, DC_TORCH, DC_LEVER_UP, DC_LEVER_DN, DC_FOUNT, DC_RUNE, DC_CRACK, DC_N };
 #define NFLAME		4
+enum { WP_SWORD, WP_STAFF, WP_DAGGERS, WP_SCEPTER, WP_DAWN, WP_N };	/* les armes a trouver ; la Lame de l'aube : la forge */
 
 static uint32_t g_tex[TX_N][TS * TS];
 static uint32_t g_deco[DC_N][TS * TS];
@@ -768,6 +769,12 @@ static void gen_items (void)
 	sp_ellipse (22, 7, 5, 5, 0xF8E080, 1.4f);
 	sp_disc (22, 7, 2, 0xFFFFE0, 1);
 	sp_outline (0x201808);
+	g_wspr[WP_DAWN] = sp_begin (32, 32);
+	sp_capsule (8, 24, 27, 3, 2.2f, 0xF0F4FF, 1.8f);
+	for (int i = 0; i < 6; i++) sp_disc (12 + i * 3.0f, 20 - i * 3.4f, 0.8f, 0xFFE8A0, 1);
+	sp_capsule (4, 19, 13, 28, 1.7f, 0xE8C040, 1.2f);
+	sp_capsule (7, 25, 3, 29, 1.5f, 0x3A2A50, 0.3f);
+	sp_outline (0x101018);
 	g_ispr[IT_WEAPON] = g_wspr[WP_SWORD];
 }
 
