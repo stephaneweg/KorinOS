@@ -518,6 +518,7 @@ struct ETrans
 			for (char c : s) { if (c == '"' && !b) q = !q; else if (c == '[' && !q) b = true; else if (c == ']' && !q) b = false; else if (c == ';' && !q && !b) french = true; }
 		}
 		size_t i = 0, n = s.size ();
+		int depth = 0;
 		if (i < n && s[i] == '=') i++;
 		while (i < n)
 		{
@@ -563,7 +564,8 @@ struct ETrans
 			else if (isdigit (c) || (c == '.' && i + 1 < n && isdigit ((unsigned char) s[i + 1])))
 			{
 				t.t = ETok::NUM;
-				while (i < n && (isdigit ((unsigned char) s[i]) || ((s[i] == '.' || (french && s[i] == ',')) && i + 1 < n && isdigit ((unsigned char) s[i + 1]))))
+				// (« 1,21 »: a decimal in the French way, and outside any function's parentheses in both)
+				while (i < n && (isdigit ((unsigned char) s[i]) || ((s[i] == '.' || ((french || depth == 0) && s[i] == ',')) && i + 1 < n && isdigit ((unsigned char) s[i + 1]))))
 				{ t.s += s[i] == ',' ? '.' : s[i]; i++; }
 			}
 			else if (isalpha (c) || c == '_' || c >= 0x80)
@@ -571,8 +573,8 @@ struct ETrans
 				t.t = ETok::WORD;
 				while (i < n && (isalnum ((unsigned char) s[i]) || s[i] == '_' || (unsigned char) s[i] >= 0x80)) t.s += s[i++];
 			}
-			else if (c == '(') { t.t = ETok::LP; i++; }
-			else if (c == ')') { t.t = ETok::RP; i++; }
+			else if (c == '(') { t.t = ETok::LP; i++; depth++; }
+			else if (c == ')') { t.t = ETok::RP; i++; depth--; }
 			else if (c == ';' || (c == ',' && !french)) { t.t = ETok::SEP; i++; }
 			else if ((c == '<' || c == '>') && i + 1 < n && (s[i + 1] == '=' || (c == '<' && s[i + 1] == '>'))) { t.t = ETok::OP; t.s = s.substr (i, 2); i += 2; }
 			else if (strchr ("+-*/&=<>\\", (int) c)) { t.t = ETok::OP; t.s = std::string (1, (char) c); i++; }
@@ -717,8 +719,61 @@ struct ETrans
 		return -1;
 	}
 
-	// tokens [i, e) -> SQL
+	// a comparison or a logical word: where « & » stops (Access: arithmetic, then &, then comparisons, then Et Ou Pas)
+	static bool boundary (const ETok &t)
+	{
+		if (t.t == ETok::OP) return t.s == "=" || t.s == "<" || t.s == ">" || t.s == "<=" || t.s == ">=" || t.s == "<>";
+		if (t.t != ETok::WORD) return false;
+		std::string w = e_lower (t.s);
+		static const char *K[] = { "et", "and", "ou", "or", "pas", "not", "comme", "like", "entre", "between", "est", "is" };
+		for (const char *k : K) if (w == k) return true;
+		return false;
+	}
+	// tokens [i, e) -> SQL. SQLite's || binds tighter than * and +, Access's & looser: the pieces between two « & » (and
+	// between comparisons) are written in parentheses first.
 	std::string emit (size_t i, size_t e)
+	{
+		std::string r;
+		size_t s = i;
+		int d = 0;
+		for (size_t k = i; k <= e && err.empty (); k++)
+		{
+			if (k < e && tk[k].t == ETok::LP) { d++; continue; }
+			if (k < e && tk[k].t == ETok::RP) { d--; continue; }
+			if (k < e && (d != 0 || !boundary (tk[k]))) continue;
+			r += emit_amp (s, k);
+			if (k == e) break;
+			size_t to = k + 1;		// (Comme "D*" : its pattern with it)
+			std::string w = e_lower (tk[k].s);
+			if ((w == "comme" || w == "like") && to < e && tk[to].t == ETok::STR) to++;
+			r += emit_flat (k, to);
+			s = to; k = to - 1;
+		}
+		return err.empty () ? r : "";
+	}
+	std::string emit_amp (size_t i, size_t e)
+	{
+		std::vector<size_t> amps;
+		int d = 0;
+		for (size_t k = i; k < e; k++)
+		{
+			if (tk[k].t == ETok::LP) d++;
+			else if (tk[k].t == ETok::RP) d--;
+			else if (d == 0 && tk[k].t == ETok::OP && tk[k].s == "&") amps.push_back (k);
+		}
+		if (amps.empty ()) return emit_flat (i, e);
+		std::string r;
+		size_t s = i;
+		amps.push_back (e);
+		for (size_t a : amps)
+		{
+			if (a == s) { err = "un & sans valeur d'un c\xC3\xB4t\xC3\xA9"; return ""; }
+			r += (s == i ? "(" : " || (") + emit_flat (s, a) + ")";
+			s = a + 1;
+		}
+		return r;
+	}
+	std::string emit_flat (size_t i, size_t e)
 	{
 		std::string r;
 		for (; i < e && err.empty (); i++)

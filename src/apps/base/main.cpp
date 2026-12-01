@@ -550,6 +550,7 @@ static void open_object (int type, const std::string &name, bool design)
 	if (!same && !leave_ok ()) return;
 	if (same && g_objs[g_cur].design != design && !leave_ok ()) return;	// (a form in use to its design: its record written first)
 	if (!g_grid.commit ()) return;
+	if (type == O_FORM && !design && g_fr.orig == name && g_fr.paramsMissing) g_fr.orig.clear ();	// (its parameters asked again)
 	int at = -1;
 	for (size_t i = 0; i < g_objs.size (); i++) if (g_objs[i].type == type && g_objs[i].name == name) at = (int) i;
 	if (at < 0) { g_objs.push_back ({ type, name, design }); at = (int) g_objs.size () - 1; }

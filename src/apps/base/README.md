@@ -31,7 +31,7 @@ enregistrements du formulaire). `src/lib/dbforms/dbforms.h` (`translate`) tradui
 paramètre lié (la valeur montrée, tapée : le calcul suit la saisie), un montant est en euros, les fonctions d'Access
 en français et en anglais (`VraiFaux`/`IIf`, `Nz`, `Date`, `Maintenant`, `Année`, `Mois`, `Jour`, `JourSem`,
 `Gauche`, `Droite`, `ExtracChaîne`, `NbCar`, `Majuscule`, `Minuscule`, `SupprEspace`, `Arrondi`, `Ent`, `Abs`,
-`Format`, `DiffDate`, `Somme`, `Moyenne`, `Compte`, `Min`, `Max`), `Et Ou Pas Mod Comme Entre Est Null`, `&`, `#jj/mm/aaaa#`,
+`Format`, `DiffDate`, `Somme`, `Moyenne`, `Compte`, `Min`, `Max`), `Et Ou Pas Mod Comme Entre Est Null`, `&` (après le calcul, comme dans Access : `"Total : " & [Prix]*[Quantité]`), `#jj/mm/aaaa#`,
 la façon française (`;`, `1,5`) ou anglaise (`,`, `1.5`). Une expression qui ne se traduit pas, ou que SQLite refuse,
 est en rouge dans l'arbre avec son message ; en service, `#Erreur`. **Formulaire sur une requête** de sélection : en
 lecture, ses paramètres demandés à l'ouverture, ses enregistrements dans son ordre (Nouveau formulaire propose les
@@ -41,7 +41,7 @@ bouton** dans le concepteur. **Feuilles de données** : un lien montre le texte 
 et se choisit dans un menu (jusqu'à 40 ; au-delà, son texte ou son numéro tapé). Le modèle Ventes a maintenant le
 formulaire Commande (Articles, Le : calculés) et la requête Commandes à encaisser.
 
-Vérifié : les expressions sur l'hôte avec SQLite (`dbforms.h` et DBKit compilés pour Linux, ASan : 32 calculs et 11
+Vérifié : les expressions sur l'hôte avec SQLite (`dbforms.h` et DBKit compilés pour Linux, ASan : 39 calculs et 13
 refus) ; sous QEMU PC : Commande (Articles 3, « samedi 14 novembre 2026 »), le calcul refait pendant la saisie d'une
 date et après une quantité changée dans le sous-formulaire, la navigation ; un formulaire Liste et détails sur la
 requête (lecture seule) ; « + Calcul » refusé en rouge puis `=Mois([Date]) * 10` ; un bouton Suivant puis Montrer un

@@ -212,6 +212,7 @@ struct FormRun
 	FSource source;			// (a query: its SQL, its parameters' values asked at the opening)
 	std::vector<std::string> qvals;
 	bool (*ask_params) (const bq::Built &b, std::vector<std::string> &vals) = 0;
+	bool paramsMissing = false;	// (not given: the form opened again from the pane asks them again)
 	long view = 0;			// the form's page: labels and headings drawn, the widgets on it
 	int vx = 0, vy = 0, vw = 0, vh = 0;
 	int scroll = 0, contentH = 0;
@@ -300,8 +301,9 @@ struct FormRun
 		t = source.t;
 		qvals.clear ();
 		problem = source.problem;
+		paramsMissing = false;
 		if (problem.empty () && source.query && !source.b.params.empty () && (!ask_params || !ask_params (source.b, qvals)))
-			problem = TR ("Les param\xC3\xA8tres de la requ\xC3\xAAte n'ont pas \xC3\xA9t\xC3\xA9 donn\xC3\xA9s : rouvrez le formulaire pour les donner.");
+			paramsMissing = true, problem = TR ("Les param\xC3\xA8tres de la requ\xC3\xAAte n'ont pas \xC3\xA9t\xC3\xA9 donn\xC3\xA9s : rouvrez le formulaire pour les donner.");
 		if (!problem.empty ()) return false;
 		build_controls ();
 		if (form.view != bf::V_SINGLE)
@@ -342,7 +344,10 @@ struct FormRun
 				c.ok = f != 0;
 				c.kind = f ? f->kind : bm::K_TEXT;
 				int ctl = f ? nd.control : bf::C_TEXT;
-				if (ctl == bf::C_LIST && f && (f->kind == bm::K_LINK || !f->choices.empty ()))
+				// a list's entries: the choices, or the linked table's records (more than 2000: a text box, its number)
+				std::vector<std::pair<std::string, std::string>> li;
+				bool listed = ctl == bf::C_LIST && f && (!f->choices.empty () || link_items (*f, li, 2000));
+				if (listed)
 				{
 					std::string items;
 					// (first: none — or, for a required field, « (choisir) »: left so, the base refuses it, nothing is picked for the user)
@@ -352,13 +357,8 @@ struct FormRun
 						if (!items.empty () || !c.ids.empty ()) items += "|";
 						items += label.empty () ? id : label; c.ids.push_back (id);
 					};
-						if (!f->choices.empty ()) for (auto &ch : f->choices) add (ch.first, ch.second);
-					else
-					{
-						std::vector<std::pair<std::string, std::string>> li;
-						link_items (*f, li, 2000);
-						for (auto &l : li) add (l.first, l.second);
-					}
+					if (!f->choices.empty ()) for (auto &ch : f->choices) add (ch.first, ch.second);
+					else for (auto &l : li) add (l.first, l.second);
 					c.w = ui_dropdown (-2000, -2000, 200, 32, (long) items.c_str ());
 				}
 				else if (ctl == bf::C_LIST) c.w = ui_textbox (-2000, -2000, 200, 32, 0);
