@@ -14,15 +14,43 @@ DBKit (`src/lib/dbkit`, bibliothèque statique avec SQLite). C++ sur l'UIKit de 
 | `designer.h` | le concepteur de table à la LightSwitch (écran c) : la table au centre, ses tables liées autour, les propriétés à droite ; la relation dite en phrases |
 | `query.h` | le modèle des requêtes (étape 3) : grille, variante simple ou SQL ; sélection, mise à jour, suppression ; totaux ; critères d'Access (`Entre … Et …`, `Comme "D*"`, `Dans (…)`, `Est Null`, `Pas`, en français et en anglais) traduits en SQL ; paramètres `[Nom]` devenus `?N` avec leur genre ; JSON dans `korin_objects` |
 | `qdesigner.h` | le concepteur de requête : bandeau Création, SQL, Résultats ; tables posées et jointures tirées, grille d'Access (Champ, Table, Opération, Tri, Afficher, Critères, Ou, Mise à jour) ; la variante simple en puces ; le SQL en lecture ou modifiable |
-| `form.h` | le formulaire en service (écran g, étape 4) : l'arbre de `src/lib/dbforms` mis en page à la largeur de la fenêtre, de vrais widgets d'UIKit sur ses rectangles, les étiquettes dessinées dessous ; navigation, enregistrement en quittant l'enregistrement, bandeau rouge, sous-formulaires, formulaire double ; « Formulaire rapide » (`quick_form`) |
-| `fdesigner.h` | le concepteur de formulaire à la LightSwitch (écran f, état 2) : données à gauche, arbre au centre (pastilles Lignes, Colonnes, Zone de texte, Liste déroulante, Case, Grille, Bouton), aperçu à droite (à l'échelle, ou « Téléphone » à 400 px), propriétés par double-clic |
+| `form.h` | le formulaire en service (écran g, étape 4) : l'arbre de `src/lib/dbforms` mis en page à la largeur de la fenêtre, de vrais widgets d'UIKit sur ses rectangles (faits dans l'ordre de tabulation), les étiquettes dessinées dessous ; navigation, enregistrement en quittant l'enregistrement, bandeau rouge, sous-formulaires, formulaire double ; source table ou requête (`form_source`, en lecture) ; contrôles calculés (`calc_translate`, `recalc`) ; « Formulaire rapide » (`quick_form`) |
+| `fdesigner.h` | le concepteur de formulaire à la LightSwitch (écran f, état 2) : données à gauche, arbre au centre (pastilles Lignes, Colonnes, Zone de texte, Liste déroulante, Case, Grille, Bouton, Calcul), aperçu à droite (à l'échelle, ou « Téléphone » à 400 px), propriétés par double-clic (source ou expression, rang de tabulation, trois actions par bouton) |
 | `main.cpp` | la fenêtre : accueil et modèles (Base vide, Contacts, Ventes), volet de navigation (tables, vues, requêtes), onglets, schéma en lecture (écran d), import et export CSV et XLSX, exécution des requêtes (paramètres demandés, nombre de lignes annoncé), menus |
 
 ## Construire
 
 Dans WSL, depuis la racine du dépôt : `sh tools/dbkit/build.sh` (DBKit), puis `sh tools/pc/apps.sh base`.
 
-## État (01/12/2026, étape 4 commencée)
+## État (01/12/2026, étape 4 finie)
+
+Fin de l'étape 4. **Contrôles calculés** (§6.4 de l'étude) : « + Calcul » dans le concepteur, ou une source qui
+commence par `=` : `=[Prix]*[Quantité]`, `=VraiFaux([Payée];"Oui";"Non")`, `=Format([Date];"jjjj j mmmm aaaa")`,
+`=Somme([Lignes de commande].[Quantité])` (les lignes du sous-formulaire de cet enregistrement ; sans table : les
+enregistrements du formulaire). `src/lib/dbforms/dbforms.h` (`translate`) traduit en SQL : un champ devient un
+paramètre lié (la valeur montrée, tapée : le calcul suit la saisie), un montant est en euros, les fonctions d'Access
+en français et en anglais (`VraiFaux`/`IIf`, `Nz`, `Date`, `Maintenant`, `Année`, `Mois`, `Jour`, `JourSem`,
+`Gauche`, `Droite`, `ExtracChaîne`, `NbCar`, `Majuscule`, `Minuscule`, `SupprEspace`, `Arrondi`, `Ent`, `Abs`,
+`Format`, `DiffDate`, `Somme`, `Moyenne`, `Compte`, `Min`, `Max`), `Et Ou Pas Mod Comme Entre Est Null`, `&`, `#jj/mm/aaaa#`,
+la façon française (`;`, `1,5`) ou anglaise (`,`, `1.5`). Une expression qui ne se traduit pas, ou que SQLite refuse,
+est en rouge dans l'arbre avec son message ; en service, `#Erreur`. **Formulaire sur une requête** de sélection : en
+lecture, ses paramètres demandés à l'ouverture, ses enregistrements dans son ordre (Nouveau formulaire propose les
+tables puis « Requête : … »). **Ordre de tabulation** : l'ordre de l'arbre, ou un rang (propriété) ; les widgets
+sont faits dans cet ordre (UIKit suit leur ordre de création), Tab sort d'un texte long. **Trois actions par
+bouton** dans le concepteur. **Feuilles de données** : un lien montre le texte de l'enregistrement lié (jusqu'à 5000)
+et se choisit dans un menu (jusqu'à 40 ; au-delà, son texte ou son numéro tapé). Le modèle Ventes a maintenant le
+formulaire Commande (Articles, Le : calculés) et la requête Commandes à encaisser.
+
+Vérifié : les expressions sur l'hôte avec SQLite (`dbforms.h` et DBKit compilés pour Linux, ASan : 32 calculs et 11
+refus) ; sous QEMU PC : Commande (Articles 3, « samedi 14 novembre 2026 »), le calcul refait pendant la saisie d'une
+date et après une quantité changée dans le sous-formulaire, la navigation ; un formulaire Liste et détails sur la
+requête (lecture seule) ; « + Calcul » refusé en rouge puis `=Mois([Date]) * 10` ; un bouton Suivant puis Montrer un
+message ; un bouton Ouvrir un formulaire ; Tab de Date à Payée ; le modèle Grille modifiable et le menu d'un lien.
+Pas essayé : le défilement d'un long formulaire, une requête à paramètres comme source (le dialogue est celui des
+requêtes), le Pi. Reste hors de l'étape : Exécuter une requête action depuis un bouton (elle s'ouvre comme depuis le
+volet), le tri d'une feuille par le texte d'un lien (par son numéro).
+
+### Étape 4, première partie (même jour)
 
 Étape 4, **les formulaires** (première partie). Le modèle, son JSON (`korin_objects`, genre `form`) et la mise en
 page sont dans `src/lib/dbforms/dbforms.h`, sans UIKit : `baseweb` (étape 6) écrira le même arbre en HTML. Pas de

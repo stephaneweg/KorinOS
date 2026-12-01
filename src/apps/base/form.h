@@ -3,8 +3,10 @@
 // width of the window, real UIKit widgets on the layout's rectangles (text boxes, lists, boxes, buttons), the labels
 // and headings drawn in a view under them, the subforms as grids (grid.h) showing the child's records of the record
 // shown. A record is written when it is left (another record, another object, the tab closed), in one transaction;
-// a value refused by the base comes back in a red band with the field's message. The source is a table (a form on a
-// query comes later: read only). The records are in the table's order (rowid).
+// a value refused by the base comes back in a red band with the field's message. The source is a table (the records
+// in its order: rowid) or a select query (read only, its parameters asked when the form opens, its records in its
+// order). A calculated control (« =[Prix]*[Quantité] », src/lib/dbforms: translated to SQL) is calculated again as
+// the record's fields change ; the widgets are made in the tab order (UIKit's Tab follows their order of making).
 //
 // Three views (bf::View): one record at a time, a datasheet, or both (the list above, the record below: « Liste et
 // détails », the most useful every day).
@@ -18,6 +20,7 @@
 #include <memory>
 #include <dbforms.h>
 #include "grid.h"
+#include "query.h"
 
 namespace bu {
 
@@ -26,6 +29,8 @@ static const int F_STRIP = 46, F_PAD = 28, F_MAXW = 1100;
 // ---- the grids of the forms (subforms, a split form's list): their view's callbacks find them by the view ---------------
 static std::vector<Grid *> s_fgrids;
 static void (*s_fgridMoved) (Grid *g) = 0;		// (a grid's current record changed: the split form follows)
+static void (*s_fgridChanged) () = 0;			// (a record written in a grid: the calculated controls again)
+static void fg_changed () { if (s_fgridChanged) s_fgridChanged (); }
 static Grid *fgrid_of (long v) { for (Grid *g : s_fgrids) if (g->view == v) return g; return 0; }
 static void fg_paint (long v, long w, long h) { if (Grid *g = fgrid_of (v)) g->paint (w, h); }
 static long fg_mouse (long v, long k, long x, long y, long i)
@@ -87,6 +92,100 @@ static bf::Form quick_form (const std::string &name, const bm::Table &t, const s
 	return f;
 }
 
+// ---- a form's source: a table, or a select query (its SQL, its parameters, its columns as fields) ----------------------
+struct FSource
+{
+	bm::Table t;			// the fields (a query's: its columns, their kinds when they come from a field)
+	bool query = false;
+	bq::Built b;			// a query's SQL, parameters, columns
+	std::string problem;
+	std::string from () const { return query ? "(" + b.sql + ")" : bm::qi (t.name); }
+};
+static FSource form_source (const bf::Form &f)
+{
+	FSource s;
+	if (!f.sourceQuery)
+	{
+		if (!g_db.read_table (f.source, s.t)) s.problem = std::string (TR ("La table ")) + f.source + TR (" n'existe pas (ou plus).");
+		return s;
+	}
+	s.query = true;
+	bq::Query q;
+	q.name = f.source;
+	if (!bq::from_json (g_db.object_def ("query", f.source), q)) { s.problem = std::string (TR ("La requ\xC3\xAAte ")) + f.source + TR (" n'existe pas (ou plus)."); return s; }
+	if (q.kind != bq::Q_SELECT) { s.problem = TR ("Un formulaire montre une requ\xC3\xAAte de s\xC3\xA9lection, pas une requ\xC3\xAAte qui modifie ou supprime."); return s; }
+	s.b = bq::build (g_db, q);
+	if (!s.b.error.empty ()) { s.problem = std::string (TR ("La requ\xC3\xAAte ne s'ex\xC3\xA9" "cute pas : ")) + s.b.error; return s; }
+	s.t.name = f.source;
+	for (size_t i = 0; i < s.b.names.size (); i++)
+	{
+		bm::Field x; x.name = s.b.names[i];
+		x.kind = i < s.b.kinds.size () && s.b.kinds[i] >= 0 ? s.b.kinds[i] : bm::K_TEXT;
+		if (x.kind == bm::K_AUTO || x.kind == bm::K_LINK) x.kind = bm::K_INT;	// (no list of a query's link: its number)
+		s.t.fields.push_back (x);
+	}
+	return s;
+}
+
+// ---- calculated controls: what their expressions name (src/lib/dbforms translates, SQLite calculates) ------------------
+struct CalcEnv
+{
+	const bm::Table *t;		// the form's fields
+	const bf::Node *root;		// (its subforms: an aggregate on a subform's table takes the current record's children)
+	std::string from;		// the form's records (an aggregate without a table)
+	static int field (const std::string &f, void *c)
+	{
+		for (const bm::Field &x : ((CalcEnv *) c)->t->fields) if (x.name == f) return x.kind == bm::K_MONEY ? 1 : 0;
+		return -1;
+	}
+	static std::string rows (const std::string &table, bf::ExprOut &o, void *c)
+	{
+		CalcEnv *e = (CalcEnv *) c;
+		if (table.empty ()) return "FROM " + e->from;
+		std::string r;
+		bf::walk (*e->root, [&] (const bf::Node &n, const bf::Path &, int) {
+			if (r.empty () && n.kind == bf::N_SUBFORM && (n.table == table || n.caption == table))
+				r = "FROM " + bm::qi (n.table) + " WHERE " + bm::qi (n.link) + " = " + o.param (n.master);
+		});
+		if (r.empty ()) { bm::Table x; if (g_db.read_table (table, x)) r = "FROM " + bm::qi (x.name); }	// (a whole table)
+		return r;
+	}
+	static int column (const std::string &table, const std::string &f, void *c)
+	{
+		CalcEnv *e = (CalcEnv *) c;
+		std::string tn = table;
+		if (table.empty ()) return field (f, c);
+		bf::walk (*e->root, [&] (const bf::Node &n, const bf::Path &, int) { if (n.kind == bf::N_SUBFORM && n.caption == table) tn = n.table; });
+		bm::Table x;
+		if (!g_db.read_table (tn, x)) return -1;
+		for (const bm::Field &y : x.fields) if (y.name == f) return y.kind == bm::K_MONEY ? 1 : 0;
+		return -1;
+	}
+	bf::ExprEnv env () { bf::ExprEnv v; v.field = field; v.from = rows; v.column = column; v.ctx = this; return v; }
+};
+// an expression translated, then tried by SQLite (prepared, not run) -> its SQL, or why not (the designer shows it)
+static bf::ExprOut calc_translate (const std::string &expr, const bm::Table &t, const bf::Node &root, const std::string &from, int first)
+{
+	CalcEnv ce { &t, &root, from };
+	bf::ExprEnv env = ce.env ();
+	bf::ExprOut o = bf::translate (expr, env, first);
+	if (o.error.empty ())
+	{
+		db_stmt *s;
+		if (db_prepare (g_db.c, ("SELECT " + o.sql).c_str (), &s) != DB_OK) o.error = db_error (g_db.c);
+		else db_finalize (s);
+	}
+	return o;
+}
+static std::string money_text (double euros)
+{
+	long long v = (long long) (euros * 100 + (euros < 0 ? -0.5 : 0.5)), a = v < 0 ? -v : v;
+	std::string i = std::to_string (a / 100), g;
+	for (size_t k = 0; k < i.size (); k++) { if (k && (i.size () - k) % 3 == 0) g += "\xC2\xA0"; g += i[k]; }
+	char b[64]; snprintf (b, sizeof b, "%s%s,%02lld \xE2\x82\xAC", v < 0 ? "-" : "", g.c_str (), a % 100);
+	return b;
+}
+
 // ---- the form in use ---------------------------------------------------------------------------------------------------
 struct FCtl
 {
@@ -98,6 +197,10 @@ struct FCtl
 	bool ok = true;			// (the field is in the table)
 	bool vis = false;		// (placed in sight)
 	std::string loaded;		// (its value as shown: only a changed field is written)
+	bool calc = false;		// a calculated control: its SQL, the fields it names (?first…), shown in euros
+	std::string csql, cerr, cshown;
+	std::vector<std::string> cparams;
+	bool money = false;
 };
 struct FSub { bf::Path path; const bf::Node *n = 0; std::unique_ptr<Grid> g; };
 
@@ -106,6 +209,9 @@ struct FormRun
 	bf::Form form;
 	std::string orig;		// (the name it was opened by)
 	bm::Table t;
+	FSource source;			// (a query: its SQL, its parameters' values asked at the opening)
+	std::vector<std::string> qvals;
+	bool (*ask_params) (const bq::Built &b, std::vector<std::string> &vals) = 0;
 	long view = 0;			// the form's page: labels and headings drawn, the widgets on it
 	int vx = 0, vy = 0, vw = 0, vh = 0;
 	int scroll = 0, contentH = 0;
@@ -122,6 +228,10 @@ struct FormRun
 	void (*on_action) (const bf::Action &a) = 0;	// (open a form, run a query, close: the window does them)
 	void (*on_state) () = 0;	// (the status bar, the tabs)
 
+	// (a query: read only)
+	bool can_add () const { return form.allowAdd && !source.query; }
+	bool can_edit () const { return form.allowEdit && !source.query; }
+	bool can_delete () const { return form.allowDelete && !source.query; }
 	bf::Metrics metrics () const
 	{
 		bf::Metrics m;
@@ -166,6 +276,7 @@ struct FormRun
 		g->view = ui_view (-2000, -2000, 10, 10, UVW_FOCUS);
 		ui_w_show (g->view, 0);
 		ui_view_on (g->view, (long) fg_paint, (long) fg_mouse, (long) fg_key, (long) fg_wheel);
+		g->on_changed = fg_changed;
 		g->edit = ui_textbox (-2000, -2000, 10, 28, 0);
 		ui_w_show (g->edit, 0);
 		s_fgrids.push_back (g.get ());
@@ -185,16 +296,20 @@ struct FormRun
 	{
 		destroy ();
 		problem.clear (); error.clear ();
-		t = bm::Table ();
-		if (form.sourceQuery) problem = TR ("Un formulaire sur une requ\xC3\xAAte viendra plus tard ; choisissez une table comme source.");
-		else if (!g_db.read_table (form.source, t)) problem = std::string (TR ("La table ")) + form.source + TR (" n'existe pas (ou plus).");
+		source = form_source (form);
+		t = source.t;
+		qvals.clear ();
+		problem = source.problem;
+		if (problem.empty () && source.query && !source.b.params.empty () && (!ask_params || !ask_params (source.b, qvals)))
+			problem = TR ("Les param\xC3\xA8tres de la requ\xC3\xAAte n'ont pas \xC3\xA9t\xC3\xA9 donn\xC3\xA9s : rouvrez le formulaire pour les donner.");
 		if (!problem.empty ()) return false;
 		build_controls ();
 		if (form.view != bf::V_SINGLE)
 		{
 			list = make_grid ();
-			list->open (form.source, false);
-			list->listOnly = form.view == bf::V_SPLIT || !form.allowEdit;
+			if (source.query) list->open_sql (form.source, source.b.sql, source.b.names, source.b.kinds, qvals, source.b.pkinds);
+			else list->open (form.source, false);
+			list->listOnly = form.view == bf::V_SPLIT || !can_edit ();
 			if (!form.filter.empty ()) list->fixedWhere = form.filter;
 			list->reload ();
 		}
@@ -203,10 +318,24 @@ struct FormRun
 		return true;
 	}
 	const bm::Field *field (const std::string &name) const { for (const bm::Field &f : t.fields) if (f.name == name) return &f; return 0; }
+	// the controls, made in the tab order (ranked ones first, then the tree's order)
 	void build_controls ()
 	{
-		bf::walk (form.root, [&] (const bf::Node &nd, const bf::Path &p, int) {
-			if (nd.kind == bf::N_FIELD)
+		CalcEnv ce { &t, &form.root, src () };
+		for (const bf::Path &p : bf::tab_order (form.root))
+		{
+			const bf::Node &nd = *bf::at (form.root, p);
+			if (bf::is_calc (nd))
+			{
+				FCtl c; c.path = p; c.n = &nd; c.calc = true;
+				bf::ExprOut o = calc_translate (nd.field, t, form.root, src (), (int) qvals.size () + 1);
+				c.csql = o.sql; c.cparams = o.params; c.money = o.money; c.cerr = o.error;
+				c.w = ui_textbox (-2000, -2000, 200, 32, UTF_READONLY | (o.money ? UTF_RIGHT : 0));
+				ui_w_show (c.w, 0);
+				if (!c.cerr.empty ()) ui_w_tip (c.w, (long) c.cerr.c_str ());
+				ctls.push_back (std::move (c));
+			}
+			else if (nd.kind == bf::N_FIELD)
 			{
 				FCtl c; c.path = p; c.n = &nd;
 				const bm::Field *f = field (nd.field);
@@ -223,24 +352,18 @@ struct FormRun
 						if (!items.empty () || !c.ids.empty ()) items += "|";
 						items += label.empty () ? id : label; c.ids.push_back (id);
 					};
-					if (!f->choices.empty ()) for (auto &ch : f->choices) add (ch.first, ch.second);
+						if (!f->choices.empty ()) for (auto &ch : f->choices) add (ch.first, ch.second);
 					else
 					{
-						bm::Table pt;
-						if (g_db.read_table (f->fkTable, pt) && pt.key () >= 0)
-						{
-							std::string key = pt.fields[(size_t) pt.key ()].name, show = key;
-							for (const bm::Field &x : pt.fields) if (x.kind == bm::K_TEXT) { show = x.name; break; }
-							db_stmt *s;
-							std::string sql = "SELECT " + bm::qi (key) + ", " + bm::qi (show) + " FROM " + bm::qi (pt.name) + " ORDER BY 2 LIMIT 2000";
-							if (db_prepare (g_db.c, sql.c_str (), &s) == DB_OK) { while (db_step (s) == DB_ROW) add (bm::str_of (s, 0), bm::str_of (s, 1)); db_finalize (s); }
-						}
+						std::vector<std::pair<std::string, std::string>> li;
+						link_items (*f, li, 2000);
+						for (auto &l : li) add (l.first, l.second);
 					}
 					c.w = ui_dropdown (-2000, -2000, 200, 32, (long) items.c_str ());
 				}
 				else if (ctl == bf::C_LIST) c.w = ui_textbox (-2000, -2000, 200, 32, 0);
 				else if (ctl == bf::C_CHECK) c.w = ui_checkbox (-2000, -2000, 28, 28, (long) "", 0);
-				else if (ctl == bf::C_MEMO) c.w = ui_textarea (-2000, -2000, 200, 90, 0);
+				else if (ctl == bf::C_MEMO) c.w = ui_textarea (-2000, -2000, 200, 90, UTA_FORMTAB);	// (Tab: the next control)
 				else c.w = ui_textbox (-2000, -2000, 200, 32, 0);
 				ui_w_show (c.w, 0);
 				ctls.push_back (std::move (c));
@@ -269,36 +392,43 @@ struct FormRun
 				s.g->fixedCol = nd.link;
 				subs.push_back (std::move (s));
 			}
-		});
+		}
 	}
 	bool locked_field (const FCtl &c) const
 	{
-		return !form.allowEdit || c.n->locked || !c.ok || c.kind == bm::K_AUTO || c.kind == bm::K_BLOB || (cur == n && !form.allowAdd);
+		return c.calc || !can_edit () || c.n->locked || !c.ok || c.kind == bm::K_AUTO || c.kind == bm::K_BLOB || (cur == n && !can_add ());
 	}
 
 	// ---- the records ---------------------------------------------------------------------------------------------
-	std::string src () const { return bm::qi (form.source) + (form.filter.empty () ? std::string () : " WHERE (" + form.filter + ")"); }
+	std::string src () const { return source.from () + (form.filter.empty () ? std::string () : " WHERE (" + form.filter + ")"); }
+	// a statement on the source (a query's parameters bound: ?1…)
+	db_stmt *prep (const std::string &sql) const
+	{
+		db_stmt *s;
+		if (db_prepare (g_db.c, sql.c_str (), &s) != DB_OK) return 0;
+		for (size_t i = 0; i < qvals.size () && (int) i < db_bind_count (s); i++) { std::string e; bm::bind_typed (s, (int) i + 1, source.b.pkinds[i], qvals[i], e); }
+		return s;
+	}
 	void count ()
 	{
 		n = 0;
-		db_stmt *s;
-		if (db_prepare (g_db.c, ("SELECT count(*) FROM " + src ()).c_str (), &s) == DB_OK) { if (db_step (s) == DB_ROW) n = db_col_int (s, 0); db_finalize (s); }
+		if (db_stmt *s = prep ("SELECT count(*) FROM " + src ())) { if (db_step (s) == DB_ROW) n = db_col_int (s, 0); db_finalize (s); }
 	}
 	// shows the record at i (n: a new one), its values in the controls, the subforms on its children
 	void load (long long i)
 	{
-		cur = wmax (0LL, wmin (i, form.allowAdd ? n : wmax (0LL, n - 1)));
+		cur = wmax (0LL, wmin (i, can_add () ? n : wmax (0LL, n - 1)));
 		raw.clear (); rowid = -1;
 		std::map<std::string, std::string> shownV;
 		if (cur < n)
 		{
-			db_stmt *s;
-			std::string sql = "SELECT rowid, * FROM " + src () + " ORDER BY rowid LIMIT 1 OFFSET " + std::to_string (cur);
-			if (db_prepare (g_db.c, sql.c_str (), &s) == DB_OK)
+			// (a query: its own order, no rowid)
+			std::string sql = std::string (source.query ? "SELECT NULL, *" : "SELECT rowid, *") + " FROM " + src () + (source.query ? "" : " ORDER BY rowid") + " LIMIT 1 OFFSET " + std::to_string (cur);
+			if (db_stmt *s = prep (sql))
 			{
 				if (db_step (s) == DB_ROW)
 				{
-					rowid = db_col_int (s, 0);
+					rowid = source.query ? -1 : db_col_int (s, 0);
 					for (int k = 1; k < db_cols (s); k++)
 					{
 						std::string nm = db_col_name (s, k);
@@ -313,7 +443,7 @@ struct FormRun
 		filling = true;
 		for (FCtl &c : ctls)
 		{
-			if (c.n->kind != bf::N_FIELD) continue;
+			if (c.n->kind != bf::N_FIELD || c.calc) continue;
 			std::string r = raw[c.n->field], v = shownV[c.n->field];
 			if (cur == n)			// (a new record: the field's default, when it is a plain value)
 			{
@@ -332,6 +462,7 @@ struct FormRun
 		}
 		filling = false;
 		dirty = false;
+		recalc ();
 		for (FSub &s : subs)
 		{
 			Grid &g = *s.g;
@@ -349,6 +480,58 @@ struct FormRun
 		pos_text ();
 		if (view) ui_view_dirty (view);
 		needRepaint = true;
+	}
+	// The calculated controls again: their expressions on the values shown (a field being typed counts), by SQLite.
+	void recalc ()
+	{
+		for (FCtl &c : ctls)
+		{
+			if (!c.calc) continue;
+			std::string v = "#Erreur";
+			if (c.cerr.empty ())
+				if (db_stmt *s = prep ("SELECT " + c.csql))
+				{
+					int first = (int) qvals.size () + 1;
+					for (size_t i = 0; i < c.cparams.size (); i++)
+					{
+						int at = first + (int) i;
+						const std::string &f = c.cparams[i];
+						const FCtl *typed = 0;
+						for (const FCtl &o : ctls) if (!o.calc && o.n->kind == bf::N_FIELD && o.ok && o.n->field == f) typed = &o;
+						const bm::Field *fd = field (f);
+						std::string e;
+						if (typed) { if (!bm::bind_typed (s, at, typed->kind, value_of (*typed), e)) db_bind_null (s, at); }	// (the value typed)
+						else
+						{
+							std::string r = raw[f];		// (a field not on the form: the record's)
+							char *end;
+							if (r.empty ()) db_bind_null (s, at);
+							else if (fd && (fd->kind == bm::K_TEXT || fd->kind == bm::K_MEMO || fd->kind == bm::K_DATE || fd->kind == bm::K_DATETIME)) db_bind_text (s, at, r.c_str (), -1);
+							else { long long x = strtoll (r.c_str (), &end, 10); if (!*end) db_bind_int (s, at, x); else { double d = strtod (r.c_str (), &end); if (!*end) db_bind_real (s, at, d); else db_bind_text (s, at, r.c_str (), -1); } }
+						}
+					}
+					if (db_step (s) == DB_ROW)
+					{
+						int ty = db_col_type (s, 0);
+						if (ty == DB_NULL) v.clear ();
+						else if (ty == DB_INTEGER || ty == DB_FLOAT)
+						{
+							double d = db_col_real (s, 0);
+							if (c.money) v = money_text (d);
+							else if (ty == DB_INTEGER) v = std::to_string (db_col_int (s, 0));
+							else { char b[48]; snprintf (b, sizeof b, "%.10g", d); v = b; for (char &ch : v) if (ch == '.') ch = ','; }
+						}
+						else
+						{
+							v = bm::str_of (s, 0);
+							if (v.size () >= 10 && v[4] == '-' && v[7] == '-' && (v.size () == 10 || v[10] == ' '))	// (a date: as the form shows them)
+								v = v.substr (8, 2) + "/" + v.substr (5, 2) + "/" + v.substr (0, 4) + (v.size () > 10 ? " " + v.substr (11, 5) : "");
+						}
+					}
+					db_finalize (s);
+				}
+			if (v != c.cshown) { c.cshown = v; ui_w_set_text (c.w, (long) v.c_str ()); }
+		}
 	}
 	void pos_text ()
 	{
@@ -453,7 +636,7 @@ struct FormRun
 	}
 	void remove ()
 	{
-		if (!form.allowDelete || cur >= n) return;
+		if (!can_delete () || cur >= n) return;
 		if (ui_message ((long) "Base", (long) TR ("Supprimer cet enregistrement ? Cela ne peut pas \xC3\xAAtre annul\xC3\xA9."), UM_YESNO) != 1) return;
 		if (!g_db.exec ("DELETE FROM " + bm::qi (form.source) + " WHERE rowid = " + std::to_string (rowid)))
 		{
@@ -475,7 +658,7 @@ struct FormRun
 		{
 			switch (a.kind)
 			{
-			case bf::A_NEW: if (!form.allowAdd || !go (n)) return; break;
+			case bf::A_NEW: if (!can_add () || !go (n)) return; break;
 			case bf::A_SAVE: if (!save ()) return; break;
 			case bf::A_DELETE: remove (); break;
 			case bf::A_FIRST: if (!go (0)) return; break;
@@ -511,7 +694,7 @@ struct FormRun
 		bool single = form.view != bf::V_DATASHEET;
 		put (bFirst, 36, ok && single); put (bPrev, 36, ok && single); put (lPos, 110, ok && single); put (bNext, 36, ok && single); put (bLast, 36, ok && single);
 		bx += 14;
-		put (bNew, 110, ok && form.allowAdd); put (bSave, 120, ok && single); put (bDel, 110, ok && form.allowDelete);
+		put (bNew, 110, ok && can_add ()); put (bSave, 120, ok && single && !source.query); put (bDel, 110, ok && can_delete ());
 		vx = x; vy = y + F_STRIP; vw = w; vh = h - F_STRIP;
 		int lh = ok ? listH () : 0;
 		if (list)
@@ -647,7 +830,11 @@ struct FormRun
 			if (c.w == w)
 			{
 				if (c.n->kind == bf::N_BUTTON) { if (code == UN_ACTIVATE) run (*c.n); return true; }
-				if ((code == UN_CHANGE || code == UN_ACTIVATE) && !filling && !dirty) { dirty = true; if (on_state) on_state (); }
+				if ((code == UN_CHANGE || code == UN_ACTIVATE) && !filling)
+				{
+					if (!dirty) { dirty = true; if (on_state) on_state (); }
+					recalc ();		// (a field changed: what is calculated from it)
+				}
 				return true;
 			}
 		std::vector<Grid *> gs;
@@ -682,6 +869,11 @@ struct FormRun
 	void list_moved ()
 	{
 		if (!list || form.view != bf::V_SPLIT || list->cur >= list->n) return;
+		if (source.query)		// (no rowid: by its place, when the list is in the query's order)
+		{
+			if (list->sortCol < 0 && !list->filtered () && list->cur != cur) go (list->cur);
+			return;
+		}
 		// (by its rowid: the list may be sorted or filtered by its columns, the record below is in the table's order)
 		list->fetch (list->cur);
 		long long k = list->cur - list->cacheAt;
@@ -699,6 +891,7 @@ struct FormRun
 		if (form.view == bf::V_DATASHEET && list) return list->record_text ();
 		std::string s = cur >= n ? std::string (TR ("Nouvel enregistrement")) : std::string (TR ("Enregistrement ")) + std::to_string (cur + 1) + TR (" sur ") + std::to_string (n);
 		if (!error.empty ()) return s + " \xC2\xB7 " + TR ("valeur refus\xC3\xA9" "e, pas enregistr\xC3\xA9");
+		if (source.query) return s + " \xC2\xB7 " + TR ("requ\xC3\xAAte ") + form.source + TR (", en lecture seule");
 		return s + " \xC2\xB7 " + (dirty ? TR ("modifi\xC3\xA9, pas enregistr\xC3\xA9") : TR ("enregistr\xC3\xA9"));
 	}
 };

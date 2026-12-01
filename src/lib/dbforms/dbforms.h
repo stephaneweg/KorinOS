@@ -13,11 +13,13 @@
 #ifndef _dbforms_h
 #define _dbforms_h
 
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <string>
 #include <vector>
+#include <algorithm>
 
 namespace bf {
 
@@ -143,6 +145,7 @@ static std::string json_str (const std::string &s)
 // ---- the model ------------------------------------------------------------------------------------------------------
 enum NodeKind { N_ROWS, N_COLS, N_FIELD, N_LABEL, N_BUTTON, N_SUBFORM, NNODES };
 static const char *NODE_KEYS[NNODES] = { "rows", "cols", "field", "label", "button", "subform" };
+// A field whose name starts with « = » is calculated: an expression (§6.4, translate below), shown, never written.
 // the control of a field: a text box, a long text, a list (a link to a table, a choice list), a box (yes/no)
 enum Control { C_TEXT, C_MEMO, C_LIST, C_CHECK, NCONTROLS };
 static const char *CONTROL_KEYS[NCONTROLS] = { "text", "memo", "list", "check" };
@@ -164,6 +167,7 @@ struct Node
 	std::string field;		// N_FIELD
 	int control = C_TEXT;		// N_FIELD
 	bool locked = false;		// N_FIELD: shown, not changed
+	int tab = 0;			// N_FIELD, N_BUTTON, N_SUBFORM: its rank in the tab order (0: the tree's order, after those ranked)
 	std::vector<Action> actions;	// N_BUTTON
 	std::string table, link, master;	// N_SUBFORM: the child table, its field that points here, this form's field it points to
 	std::vector<std::string> fields;	// N_SUBFORM: the child's fields shown (empty: all but the link)
@@ -194,8 +198,10 @@ static void node_json (const Node &n, std::string &o)
 	case N_FIELD:
 		o += ",\"field\":" + json_str (n.field) + ",\"control\":" + json_str (CONTROL_KEYS[n.control]);
 		if (n.locked) o += ",\"locked\":true";
+		if (n.tab) o += ",\"tab\":" + std::to_string (n.tab);
 		break;
 	case N_BUTTON:
+		if (n.tab) o += ",\"tab\":" + std::to_string (n.tab);
 		o += ",\"actions\":[";
 		for (size_t i = 0; i < n.actions.size (); i++)
 		{
@@ -207,6 +213,7 @@ static void node_json (const Node &n, std::string &o)
 		break;
 	case N_SUBFORM:
 		o += ",\"table\":" + json_str (n.table) + ",\"link\":" + json_str (n.link) + ",\"master\":" + json_str (n.master) + ",\"rows\":" + std::to_string (n.rows);
+		if (n.tab) o += ",\"tab\":" + std::to_string (n.tab);
 		if (!n.fields.empty ()) { o += ",\"fields\":["; for (size_t i = 0; i < n.fields.size (); i++) o += (i ? "," : "") + json_str (n.fields[i]); o += "]"; }
 		break;
 	case N_ROWS: case N_COLS:
@@ -239,6 +246,7 @@ static bool node_of (const JV &v, Node &n, int depth = 0)
 	n.field = v.str ("field");
 	n.control = key_index (CONTROL_KEYS, NCONTROLS, v.str ("control", "text"), C_TEXT);
 	n.locked = v.flag ("locked");
+	n.tab = v.num ("tab");
 	n.table = v.str ("table"); n.link = v.str ("link"); n.master = v.str ("master");
 	n.rows = v.num ("rows", 6);
 	if (const JV *a = v.get ("actions"))
@@ -440,6 +448,425 @@ static int layout (const Node &root, int x, int y, int w, const Metrics &m, std:
 	out.clear ();
 	Path p;
 	return lay (root, p, x, y, w, m, out, -1, true);
+}
+
+// ---- expressions (study §6.4): written as in Access, translated to SQL, calculated by SQLite -------------------------
+// « =[Prix]*[Quantité] », « =VraiFaux([Payé];"Oui";"Non") », « =Somme([Lignes].[Montant]) », « =Format([Date];"mmmm
+// aaaa") » : a field of the record becomes a bound parameter (?N, its value as shown in the form, typed), a function
+// of Access (French or English names) its SQLite form, an aggregate a sub-select on the form's records or on a
+// subform's. The French way (« ; » between arguments, « 1,5 ») and the English one (« , », « 1.5 ») both read. The
+// same translation serves the app, the web (step 6) and the reports (step 7): the same result everywhere.
+struct ExprOut
+{
+	std::string sql;			// an SQL expression (SELECT <sql>)
+	std::vector<std::string> params;	// ?first, ?first+1… : the record's fields, in order
+	int first = 1;
+	bool money = false;			// (a money field in it: the result shown in euros)
+	std::string error;			// (why it does not translate: shown in the designer)
+	// ?N for the record's field f (the same N each time it comes back)
+	std::string param (const std::string &f)
+	{
+		for (size_t i = 0; i < params.size (); i++) if (params[i] == f) return "?" + std::to_string (first + (int) i);
+		params.push_back (f);
+		return "?" + std::to_string (first + (int) params.size () - 1);
+	}
+};
+struct ExprEnv
+{
+	// the kind of the record's field f: -1 none, 0 a value, 1 money (in cents: shown /100)
+	int (*field) (const std::string &f, void *ctx) = 0;
+	// an aggregate's rows: table "" (the form's records) or a subform's table, a table of the base -> "FROM … [WHERE …]"
+	// ("" : no such table) ; it may add the record's fields it needs (o.param)
+	std::string (*from) (const std::string &table, ExprOut &o, void *ctx) = 0;
+	// a column of those rows: -1 none, 0 a value, 1 money
+	int (*column) (const std::string &table, const std::string &f, void *ctx) = 0;
+	void *ctx = 0;
+};
+
+static bool is_calc (const Node &n) { return n.kind == N_FIELD && !n.field.empty () && n.field[0] == '='; }
+
+struct ETok { enum { NUM, STR, DATE, REF, WORD, OP, LP, RP, SEP, END } t = END; std::string s, table; };
+
+static std::string e_lower (const std::string &s)
+{
+	std::string o;
+	for (size_t i = 0; i < s.size (); i++)
+	{
+		unsigned char c = (unsigned char) s[i];
+		if (c == 0xC3 && i + 1 < s.size () && (unsigned char) s[i + 1] >= 0x80 && (unsigned char) s[i + 1] <= 0x9E && (unsigned char) s[i + 1] != 0x97)
+		{ o += (char) c; o += (char) (s[i + 1] + 0x20); i++; }	// (À…Þ -> à…þ)
+		else o += (char) tolower (c);
+	}
+	return o;
+}
+
+struct ETrans
+{
+	std::vector<ETok> tk;
+	const ExprEnv *env;
+	ExprOut *o;
+	bool french = false;
+	std::string err;
+	// an aggregate being written: its rows' table (-> its columns instead of the record's parameters)
+	bool agg = false; bool aggSet = false; std::string aggTable;
+
+	bool lex (const std::string &s)
+	{
+		// (the French way: a « ; » outside the texts and the names)
+		{
+			bool q = false, b = false;
+			for (char c : s) { if (c == '"' && !b) q = !q; else if (c == '[' && !q) b = true; else if (c == ']' && !q) b = false; else if (c == ';' && !q && !b) french = true; }
+		}
+		size_t i = 0, n = s.size ();
+		if (i < n && s[i] == '=') i++;
+		while (i < n)
+		{
+			unsigned char c = (unsigned char) s[i];
+			if (c == ' ' || c == '\t' || c == '\n' || c == '\r') { i++; continue; }
+			ETok t;
+			if (c == '[')
+			{
+				size_t e = s.find (']', i);
+				if (e == std::string::npos) { err = "un [ sans son ]"; return false; }
+				t.t = ETok::REF; t.s = s.substr (i + 1, e - i - 1); i = e + 1;
+				if (i + 1 < n && (s[i] == '.' || s[i] == '!') && s[i + 1] == '[')
+				{
+					size_t e2 = s.find (']', i + 1);
+					if (e2 == std::string::npos) { err = "un [ sans son ]"; return false; }
+					t.table = t.s; t.s = s.substr (i + 2, e2 - i - 2); i = e2 + 1;
+				}
+				if (t.s.empty ()) { err = "un nom vide entre [ ]"; return false; }
+			}
+			else if (c == '"' || c == '\'')
+			{
+				t.t = ETok::STR; i++;
+				for (;;)
+				{
+					if (i >= n) { err = "un texte sans son guillemet de fin"; return false; }
+					if ((unsigned char) s[i] == c) { if (i + 1 < n && (unsigned char) s[i + 1] == c) { t.s += (char) c; i += 2; continue; } i++; break; }
+					t.s += s[i++];
+				}
+			}
+			else if (c == '#')
+			{
+				size_t e = s.find ('#', i + 1);
+				if (e == std::string::npos) { err = "une date sans son # de fin"; return false; }
+				std::string d = s.substr (i + 1, e - i - 1);
+				int a = 0, b = 0, y = 0;
+				if (sscanf (d.c_str (), "%d-%d-%d", &y, &a, &b) == 3 && y > 31) {}
+				else if (sscanf (d.c_str (), "%d/%d/%d", &b, &a, &y) == 3) { if (y < 100) y += 2000; }
+				else { err = "une date #jj/mm/aaaa# est attendue"; return false; }
+				if (a < 1 || a > 12 || b < 1 || b > 31) { err = "une date #jj/mm/aaaa# est attendue"; return false; }
+				char buf[16]; snprintf (buf, sizeof buf, "%04d-%02d-%02d", y, a, b);
+				t.t = ETok::DATE; t.s = buf; i = e + 1;
+			}
+			else if (isdigit (c) || (c == '.' && i + 1 < n && isdigit ((unsigned char) s[i + 1])))
+			{
+				t.t = ETok::NUM;
+				while (i < n && (isdigit ((unsigned char) s[i]) || ((s[i] == '.' || (french && s[i] == ',')) && i + 1 < n && isdigit ((unsigned char) s[i + 1]))))
+				{ t.s += s[i] == ',' ? '.' : s[i]; i++; }
+			}
+			else if (isalpha (c) || c == '_' || c >= 0x80)
+			{
+				t.t = ETok::WORD;
+				while (i < n && (isalnum ((unsigned char) s[i]) || s[i] == '_' || (unsigned char) s[i] >= 0x80)) t.s += s[i++];
+			}
+			else if (c == '(') { t.t = ETok::LP; i++; }
+			else if (c == ')') { t.t = ETok::RP; i++; }
+			else if (c == ';' || (c == ',' && !french)) { t.t = ETok::SEP; i++; }
+			else if ((c == '<' || c == '>') && i + 1 < n && (s[i + 1] == '=' || (c == '<' && s[i + 1] == '>'))) { t.t = ETok::OP; t.s = s.substr (i, 2); i += 2; }
+			else if (strchr ("+-*/&=<>\\", (int) c)) { t.t = ETok::OP; t.s = std::string (1, (char) c); i++; }
+			else { err = std::string ("le signe « ") + (char) c + " » ne se comprend pas"; return false; }
+			tk.push_back (t);
+		}
+		if (tk.empty ()) { err = "l'expression est vide"; return false; }
+		return true;
+	}
+
+	struct Arg { std::string sql; bool isStr = false; std::string str; };
+
+	// the record's field (or, in an aggregate, a column of its rows)
+	std::string ref (const ETok &t)
+	{
+		if (agg)
+		{
+			if (!aggSet) { aggTable = t.table; aggSet = true; }
+			else if (t.table != aggTable) { err = "un calcul sur des lignes ne prend qu'une table"; return ""; }
+			int k = env->column ? env->column (t.table, t.s, env->ctx) : -1;
+			if (k < 0) { err = "[" + (t.table.empty () ? t.s : t.table + "].[" + t.s) + "] : ce champ n'existe pas"; return ""; }
+			std::string q = "\""; for (char ch : t.s) { if (ch == '"') q += '"'; q += ch; } q += "\"";
+			if (k == 1) { o->money = true; return "(" + q + " / 100.0)"; }
+			return q;
+		}
+		if (!t.table.empty ()) { err = "[" + t.table + "].[" + t.s + "] : les champs d'une autre table vont dans Somme, Moyenne, Compte, Min ou Max"; return ""; }
+		int k = env->field ? env->field (t.s, env->ctx) : -1;
+		if (k < 0) { err = "[" + t.s + "] : ce champ n'existe pas"; return ""; }
+		std::string p = o->param (t.s);
+		if (k == 1) { o->money = true; return "(" + p + " / 100.0)"; }
+		return p;
+	}
+
+	static std::string sqlstr (const std::string &s) { std::string r = "'"; for (char c : s) { if (c == '\'') r += '\''; r += c; } return r + "'"; }
+
+	// Format(x ; "motif") : the pattern read now, SQL that writes it
+	std::string format (const std::string &x, const std::string &pattern)
+	{
+		std::string pat0 = pattern, pat = e_lower (pat0);
+		auto num = [&] (int dec, const std::string &suffix, bool pct) {
+			std::string v = pct ? "(" + x + ") * 100.0" : x;
+			return "CASE WHEN (" + x + ") IS NULL THEN NULL ELSE replace(printf('%." + std::to_string (dec) + "f', " + v + "), '.', ',')" + (suffix.empty () ? std::string () : " || " + sqlstr (suffix)) + " END";
+		};
+		if (pat == "mon\xC3\xA9taire" || pat == "euro" || pat == "currency") return num (2, " \xE2\x82\xAC", false);
+		if (pat == "fixe" || pat == "fixed" || pat == "standard") return num (2, "", false);
+		if (pat == "pourcentage" || pat == "percent") return num (2, " %", true);
+		if (pat == "date, courte" || pat == "date courte" || pat == "short date") pat = pat0 = "jj/mm/aaaa";
+		if (pat == "date, compl\xC3\xA8te" || pat == "date compl\xC3\xA8te" || pat == "long date") pat = pat0 = "jjjj j mmmm aaaa";
+		if (pat.find_first_of ("0#") != std::string::npos)	// (a number: its decimals, what follows it)
+		{
+			size_t last = pat.find_last_of ("0#");
+			int dec = 0;
+			size_t dot = pat.find_last_of (".,", last);
+			if (dot != std::string::npos && dot < last && pat.find_first_of ("0#") < dot) dec = (int) (last - dot);
+			std::string suffix = pat0.substr (last + 1);
+			bool pct = suffix.find ('%') != std::string::npos;
+			return num (dec, suffix, pct);
+		}
+		static const char *MONTHS = "'janvier','f\xC3\xA9vrier','mars','avril','mai','juin','juillet','ao\xC3\xBBt','septembre','octobre','novembre','d\xC3\xA9" "cembre'";
+		static const char *MON3 = "'janv.','f\xC3\xA9vr.','mars','avr.','mai','juin','juil.','ao\xC3\xBBt','sept.','oct.','nov.','d\xC3\xA9" "c.'";
+		static const char *DAYS = "'dimanche','lundi','mardi','mercredi','jeudi','vendredi','samedi'";
+		static const char *DAY3 = "'dim.','lun.','mar.','mer.','jeu.','ven.','sam.'";
+		auto pick = [&] (const char *list, const std::string &idx) {
+			std::string r = "CASE " + idx;
+			const char *p = list; int k = 0;
+			while (*p) { const char *e = strchr (p + 1, '\''); r += " WHEN " + std::to_string (k++) + " THEN " + std::string (p, (size_t) (e - p + 1)); p = e + 1; if (*p == ',') p++; }
+			return r + " END";
+		};
+		std::string mon = "(CAST(strftime('%m'," + x + ") AS INTEGER) - 1)", wd = "CAST(strftime('%w'," + x + ") AS INTEGER)";
+		std::vector<std::string> parts;
+		std::string lit;
+		auto flush = [&] () { if (!lit.empty ()) { parts.push_back (sqlstr (lit)); lit.clear (); } };
+		auto run = [&] (size_t i, char c) { size_t k = i; while (k < pat.size () && pat[k] == c) k++; return k - i; };
+		for (size_t i = 0; i < pat.size ();)
+		{
+			char c = pat[i];
+			size_t k = run (i, c);
+			std::string p;
+			if (c == 'a' || c == 'y') p = k >= 3 ? "strftime('%Y'," + x + ")" : "substr(strftime('%Y'," + x + "),3)";
+			else if (c == 'm') p = k >= 4 ? pick (MONTHS, mon) : k == 3 ? pick (MON3, mon) : k == 2 ? "strftime('%m'," + x + ")" : "CAST(strftime('%m'," + x + ") AS INTEGER)";
+			else if (c == 'j' || c == 'd') p = k >= 4 ? pick (DAYS, wd) : k == 3 ? pick (DAY3, wd) : k == 2 ? "strftime('%d'," + x + ")" : "CAST(strftime('%d'," + x + ") AS INTEGER)";
+			else if (c == 'h') p = k >= 2 ? "strftime('%H'," + x + ")" : "CAST(strftime('%H'," + x + ") AS INTEGER)";
+			else if (c == 'n') p = "strftime('%M'," + x + ")";
+			else if (c == 's') p = "strftime('%S'," + x + ")";
+			else if (c == '\\' && i + 1 < pat.size ()) { lit += pat0[i + 1]; i += 2; continue; }
+			else { lit += pat0[i]; i++; continue; }
+			flush ();
+			parts.push_back (p);
+			i += k;
+		}
+		flush ();
+		if (parts.empty ()) return "''";
+		std::string r;
+		for (size_t i = 0; i < parts.size (); i++) r += (i ? " || " : "") + parts[i];
+		return "CASE WHEN (" + x + ") IS NULL THEN NULL ELSE " + r + " END";
+	}
+
+	std::string call (const std::string &name, std::vector<Arg> &a, size_t ai, size_t ae)
+	{
+		std::string f = e_lower (name);
+		size_t n = a.size ();
+		auto need = [&] (size_t lo, size_t hi) { if (n < lo || n > hi) { err = name + " : " + (lo == hi ? std::to_string (lo) : std::to_string (lo) + " \xC3\xA0 " + std::to_string (hi)) + " argument" + (hi > 1 ? "s" : "") + " attendu" + (hi > 1 ? "s" : ""); return false; } return true; };
+		auto A = [&] (size_t i) { return a[i].sql; };
+		(void) ai; (void) ae;
+		if (f == "vraifaux" || f == "iif") return need (3, 3) ? "iif(" + A (0) + ", " + A (1) + ", " + A (2) + ")" : "";
+		if (f == "nz") return need (1, 2) ? "ifnull(" + A (0) + ", " + (n > 1 ? A (1) : std::string ("0")) + ")" : "";
+		if (f == "date") return need (0, 0) ? "date('now')" : "";
+		if (f == "maintenant" || f == "now") return need (0, 0) ? "datetime('now')" : "";
+		if (f == "ann\xC3\xA9" "e" || f == "annee" || f == "year") return need (1, 1) ? "CAST(strftime('%Y'," + A (0) + ") AS INTEGER)" : "";
+		if (f == "mois" || f == "month") return need (1, 1) ? "CAST(strftime('%m'," + A (0) + ") AS INTEGER)" : "";
+		if (f == "jour" || f == "day") return need (1, 1) ? "CAST(strftime('%d'," + A (0) + ") AS INTEGER)" : "";
+		if (f == "joursem" || f == "weekday") return need (1, 1) ? "(CAST(strftime('%w'," + A (0) + ") AS INTEGER) + 1)" : "";
+		if (f == "gauche" || f == "left") return need (2, 2) ? "substr(" + A (0) + ", 1, " + A (1) + ")" : "";
+		if (f == "droite" || f == "right") return need (2, 2) ? "CASE WHEN (" + A (1) + ") <= 0 THEN '' ELSE substr(" + A (0) + ", -(" + A (1) + ")) END" : "";
+		if (f == "extraccha\xC3\xAE" "ne" || f == "extracchaine" || f == "mid") return need (2, 3) ? "substr(" + A (0) + ", " + A (1) + (n > 2 ? ", " + A (2) : std::string ()) + ")" : "";
+		if (f == "nbcar" || f == "len") return need (1, 1) ? "length(" + A (0) + ")" : "";
+		if (f == "majuscule" || f == "ucase") return need (1, 1) ? "upper(" + A (0) + ")" : "";
+		if (f == "minuscule" || f == "lcase") return need (1, 1) ? "lower(" + A (0) + ")" : "";
+		if (f == "supprespace" || f == "trim") return need (1, 1) ? "trim(" + A (0) + ")" : "";
+		if (f == "arrondi" || f == "round") return need (1, 2) ? "round(" + A (0) + (n > 1 ? ", " + A (1) : std::string ()) + ")" : "";
+		if (f == "ent" || f == "int") return need (1, 1) ? "(CAST(" + A (0) + " AS INTEGER) - ((" + A (0) + ") < CAST(" + A (0) + " AS INTEGER)))" : "";
+		if (f == "abs") return need (1, 1) ? "abs(" + A (0) + ")" : "";
+		if (f == "format") { if (!need (2, 2)) return ""; if (!a[1].isStr) { err = "Format : le motif est un texte entre guillemets"; return ""; } return format (A (0), a[1].str); }
+		if (f == "diffdate" || f == "datediff")
+		{
+			if (!need (3, 3)) return "";
+			if (!a[0].isStr) { err = name + " : l'unit\xC3\xA9 est un texte (\"j\", \"m\", \"aaaa\")"; return ""; }
+			std::string u = e_lower (a[0].str);
+			if (u == "j" || u == "d") return "CAST(julianday(" + A (2) + ") - julianday(" + A (1) + ") AS INTEGER)";
+			if (u == "m") return "((CAST(strftime('%Y'," + A (2) + ") AS INTEGER) - CAST(strftime('%Y'," + A (1) + ") AS INTEGER)) * 12 + CAST(strftime('%m'," + A (2) + ") AS INTEGER) - CAST(strftime('%m'," + A (1) + ") AS INTEGER))";
+			if (u == "aaaa" || u == "yyyy") return "(CAST(strftime('%Y'," + A (2) + ") AS INTEGER) - CAST(strftime('%Y'," + A (1) + ") AS INTEGER))";
+			err = name + " : unit\xC3\xA9 \"j\", \"m\" ou \"aaaa\""; return "";
+		}
+		err = name + " : cette fonction n'existe pas";
+		return "";
+	}
+	static int aggregate (const std::string &f)
+	{
+		static const char *A[] = { "somme", "sum", "moyenne", "avg", "compte", "count", "min", "max" };
+		static const int K[] = { 0, 0, 1, 1, 2, 2, 3, 4 };
+		for (int i = 0; i < 8; i++) if (f == A[i]) return K[i];
+		return -1;
+	}
+
+	// tokens [i, e) -> SQL
+	std::string emit (size_t i, size_t e)
+	{
+		std::string r;
+		for (; i < e && err.empty (); i++)
+		{
+			const ETok &t = tk[i];
+			switch (t.t)
+			{
+			case ETok::NUM: r += t.s; break;
+			case ETok::STR: r += sqlstr (t.s); break;
+			case ETok::DATE: r += sqlstr (t.s); break;
+			case ETok::REF: r += ref (t); break;
+			case ETok::OP:
+				if (t.s == "&") r += " || ";
+				else if (t.s == "/") r += " * 1.0 / ";	// (/ : a real division, as in Access ; \ : the integer one)
+				else if (t.s == "\\") r += " / ";
+				else r += " " + t.s + " ";
+				break;
+			case ETok::LP:
+			{
+				size_t m = close (i, e);
+				if (!err.empty ()) return "";
+				r += "(" + emit (i + 1, m) + ")";
+				i = m;
+				break;
+			}
+			case ETok::RP: err = "une ) de trop"; return "";
+			case ETok::SEP: err = "un « ; » hors d'une fonction"; return "";
+			case ETok::WORD:
+			{
+				std::string w = e_lower (t.s);
+				if (i + 1 < e && tk[i + 1].t == ETok::LP)
+				{
+					size_t m = close (i + 1, e);
+					if (!err.empty ()) return "";
+					int ag = aggregate (w);
+					if (ag >= 0)
+					{
+						if (agg) { err = t.s + " : un calcul sur des lignes dans un autre"; return ""; }
+						std::string inner;
+						if (ag == 2 && m == i + 3 && tk[i + 2].t == ETok::OP && tk[i + 2].s == "*") { inner = "*"; aggSet = false; aggTable.clear (); }
+						else
+						{
+							agg = true; aggSet = false; aggTable.clear ();
+							inner = emit (i + 2, m);
+							agg = false;
+							if (!err.empty ()) return "";
+							if (inner.empty ()) { err = t.s + " : que compter ?"; return ""; }
+						}
+						std::string from = env->from ? env->from (aggTable, *o, env->ctx) : "";
+						if (from.empty ()) { err = "[" + aggTable + "] : ni la table d'un sous-formulaire, ni une table de la base"; return ""; }
+						static const char *F[] = { "sum", "avg", "count", "min", "max" };
+						std::string sel = std::string (F[ag]) + "(" + inner + ")";
+						if (ag == 0) sel = "ifnull(" + sel + ", 0)";
+						r += "(SELECT " + sel + " " + from + ")";
+					}
+					else
+					{
+						std::vector<Arg> args;
+						size_t s = i + 2;
+						if (s < m)
+							for (size_t k = s, depth = 0; k <= m; k++)
+							{
+								if (k < m && tk[k].t == ETok::LP) depth++;
+								else if (k < m && tk[k].t == ETok::RP) depth--;
+								else if (k == m || (tk[k].t == ETok::SEP && depth == 0))
+								{
+									if (k == s) { err = t.s + " : un argument manque"; return ""; }
+									Arg a;
+									a.sql = emit (s, k);
+									if (!err.empty ()) return "";
+									if (k == s + 1 && tk[s].t == ETok::STR) { a.isStr = true; a.str = tk[s].s; }
+									args.push_back (a);
+									s = k + 1;
+								}
+							}
+						std::string c = call (t.s, args, i, m);
+						if (!err.empty ()) return "";
+						r += c;
+					}
+					i = m;
+					break;
+				}
+				if (w == "et" || w == "and") r += " AND ";
+				else if (w == "ou" || w == "or") r += " OR ";
+				else if (w == "pas" || w == "not") r += " NOT ";
+				else if (w == "mod") r += " % ";
+				else if (w == "est" || w == "is") r += " IS ";
+				else if (w == "null") r += "NULL";
+				else if (w == "vrai" || w == "true") r += "1";
+				else if (w == "faux" || w == "false") r += "0";
+				else if (w == "comme" || w == "like")
+				{
+					r += " LIKE ";
+					if (i + 1 < e && tk[i + 1].t == ETok::STR)		// (Access's * and ? -> % and _)
+					{
+						std::string p; for (char c : tk[i + 1].s) p += c == '*' ? '%' : c == '?' ? '_' : c;
+						r += sqlstr (p); i++;
+					}
+				}
+				else if (w == "entre" || w == "between") r += " BETWEEN ";
+				else { err = t.s + " : nom inconnu (un champ s'\xC3\xA9" "crit entre [ ])"; return ""; }
+				break;
+			}
+			default: break;
+			}
+		}
+		return r;
+	}
+	// the ) that closes the ( at i -> its index
+	size_t close (size_t i, size_t e)
+	{
+		int d = 0;
+		for (size_t k = i; k < e; k++)
+		{
+			if (tk[k].t == ETok::LP) d++;
+			else if (tk[k].t == ETok::RP && --d == 0) return k;
+		}
+		err = "une ( sans sa )";
+		return e;
+	}
+};
+
+// An expression (with or without its « = ») -> SQL ; first: the number of its first parameter (after the source's own)
+static ExprOut translate (const std::string &expr, const ExprEnv &env, int first = 1)
+{
+	ExprOut o;
+	o.first = first;
+	ETrans tr;
+	tr.env = &env; tr.o = &o;
+	if (tr.lex (expr)) o.sql = tr.emit (0, tr.tk.size ());
+	if (!tr.err.empty ()) { o.error = tr.err; o.sql.clear (); }
+	else if (o.sql.empty ()) o.error = "l'expression est vide";
+	return o;
+}
+
+// The tab order: the controls ranked (tab > 0) by their rank, then the others in the tree's order -> their paths.
+static std::vector<Path> tab_order (const Node &root)
+{
+	std::vector<std::pair<long, Path>> v;
+	long k = 0;
+	walk (root, [&] (const Node &n, const Path &p, int) {
+		if (n.kind == N_FIELD || n.kind == N_BUTTON || n.kind == N_SUBFORM) v.push_back ({ n.tab > 0 ? n.tab : 1000000 + k, p });
+		k++;
+	});
+	std::stable_sort (v.begin (), v.end (), [] (const std::pair<long, Path> &a, const std::pair<long, Path> &b) { return a.first < b.first; });
+	std::vector<Path> o;
+	for (auto &x : v) o.push_back (x.second);
+	return o;
 }
 
 } // namespace bf

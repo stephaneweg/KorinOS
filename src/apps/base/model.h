@@ -534,7 +534,8 @@ static std::string show (int kind, db_stmt *s, int col)
 		snprintf (b, sizeof b, "%s%s,%02lld \xE2\x82\xAC", v < 0 ? "-" : "", g.c_str (), a % 100);
 		return b;
 	}
-	if (kind == K_REAL && t != DB_TEXT) { char b[48]; snprintf (b, sizeof b, "%.10g", db_col_real (s, col)); std::string r = b; for (char &c : r) if (c == '.') c = ','; return r; }
+	// (a real: with its comma ; also one of a column of no known kind, a query's expression)
+	if ((kind == K_REAL && t != DB_TEXT) || (t == DB_FLOAT && kind != K_MONEY && kind != K_DATE && kind != K_DATETIME)) { char b[48]; snprintf (b, sizeof b, "%.10g", db_col_real (s, col)); std::string r = b; for (char &c : r) if (c == '.') c = ','; return r; }
 	if (kind == K_BOOL) return db_col_int (s, col) ? "1" : "0";
 	if ((kind == K_DATE || kind == K_DATETIME) && t == DB_TEXT)
 	{

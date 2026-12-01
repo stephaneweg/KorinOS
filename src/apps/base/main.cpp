@@ -166,6 +166,26 @@ static bool make_model (int which)
 		if (g_db.read_table (ts[0].name, t))
 			g_db.save_object ("form", TR (fname), bf::to_json (quick_form (TR (fname), t, g_db.relations (ts[0].name), which == 1 ? bf::V_SPLIT : bf::V_SINGLE)), "");
 	}
+	// Ventes: an order with what is calculated from it (§6.4), and a query of the orders not paid yet (a form can show it)
+	if (which == 2)
+	{
+		bm::Table t;
+		if (g_db.read_table ("Commandes", t))
+		{
+			bf::Form f = quick_form (TR ("Commande"), t, g_db.relations ("Commandes"), bf::V_SINGLE);
+			bf::Node g; g.kind = bf::N_COLS;
+			bf::Node a; a.kind = bf::N_FIELD; a.field = "=Somme([Lignes de commande].[Quantit\xC3\xA9])"; a.caption = TR ("Articles"); a.locked = true;
+			bf::Node d = a; d.field = "=Format([Date];\"jjjj j mmmm aaaa\")"; d.caption = TR ("Le");
+			g.items = { a, d };
+			f.root.items.insert (f.root.items.begin () + 1, g);
+			g_db.save_object ("form", TR ("Commande"), bf::to_json (f), "");
+		}
+		bq::Query q;
+		q.name = TR ("Commandes \xC3\xA0 encaisser"); q.mode = bq::M_SQL;
+		q.sql = "SELECT c.\"N\xC2\xB0\", k.\"Nom\" AS \"Client\", c.\"Date\", (SELECT sum(l.\"Quantit\xC3\xA9\" * p.\"Prix\") FROM \"Lignes de commande\" l JOIN \"Produits\" p ON p.\"N\xC2\xB0\" = l.\"Produit\""
+			" WHERE l.\"Commande\" = c.\"N\xC2\xB0\") / 100.0 AS \"Montant\" FROM \"Commandes\" c JOIN \"Clients\" k ON k.\"N\xC2\xB0\" = c.\"Client\" WHERE NOT c.\"Pay\xC3\xA9" "e\" ORDER BY c.\"Date\"";
+		g_db.save_object ("query", q.name, bq::to_json (q), "");
+	}
 	return true;
 }
 static void new_base (int model)
@@ -716,10 +736,23 @@ static std::string free_form_name (const std::string &base)
 static void new_form (bool quick)
 {
 	if (!g_db.c) return;
+	// the sources: the tables, then the select queries (a form on a query: read only)
 	std::vector<std::string> tables;
-	for (auto &o : g_list) if (o.second == "table") tables.push_back (o.first);
+	std::vector<bool> isQuery;
+	for (auto &o : g_list) if (o.second == "table") { tables.push_back (o.first); isQuery.push_back (false); }
 	if (tables.empty ()) { say ("Base", TR ("Il faut d'abord une table : un formulaire montre ses enregistrements.")); return; }
-	std::string chosen = g_cur >= 0 && g_objs[g_cur].type == O_TABLE ? g_objs[g_cur].name : g_cur >= 0 && g_objs[g_cur].type == O_FORM ? (is_form () ? g_fr.form.source : g_fd.f.source) : tables[0];
+	for (const std::string &q : g_db.named_objects ("query"))
+	{
+		bq::Query qq;
+		if (bq::from_json (g_db.object_def ("query", q), qq) && qq.kind == bq::Q_SELECT) { tables.push_back (q); isQuery.push_back (true); }
+	}
+	std::string chosen = g_cur >= 0 && (g_objs[g_cur].type == O_TABLE || g_objs[g_cur].type == O_QUERY) ? g_objs[g_cur].name : g_cur >= 0 && g_objs[g_cur].type == O_FORM ? (is_form () ? g_fr.form.source : g_fd.f.source) : tables[0];
+	bool chosenQ = g_cur >= 0 && (g_objs[g_cur].type == O_QUERY || (g_objs[g_cur].type == O_FORM && (is_form () ? g_fr.form.sourceQuery : g_fd.f.sourceQuery)));
+	{
+		bool found = false;
+		for (size_t i = 0; i < tables.size (); i++) if (tables[i] == chosen && isQuery[i] == chosenQ) found = true;
+		if (!found) { chosen = tables[0]; chosenQ = false; }
+	}
 	int view = bf::V_SINGLE;
 	std::string name;
 	if (quick) name = free_form_name (std::string (TR ("Fiche ")) + chosen);
@@ -732,9 +765,15 @@ static void new_form (bool quick)
 		long nb = ui_textbox (20, 78, 440, 32, 0);
 		ui_w_set_text (nb, (long) free_form_name (std::string (TR ("Fiche ")) + chosen).c_str ());
 		s_dlgFields[0] = nb;
-		ui_label (20, 122, 440, 20, (long) "Table", ULB_DIM);		// (TR ("Table") gives "Tableau")
+		ui_label (20, 122, 440, 20, (long) TR ("Table ou requ\xC3\xAAte"), ULB_DIM);
 		std::string items; int at = 0;
-		for (size_t i = 0; i < tables.size (); i++) { std::string t = tables[i]; for (char &c : t) if (c == '|') c = '/'; items += (i ? "|" : "") + t; if (tables[i] == chosen) at = (int) i; }
+		for (size_t i = 0; i < tables.size (); i++)
+		{
+			std::string t = isQuery[i] ? std::string (TR ("Requ\xC3\xAAte : ")) + tables[i] : tables[i];
+			for (char &c : t) if (c == '|') c = '/';
+			items += (i ? "|" : "") + t;
+			if (tables[i] == chosen && isQuery[i] == chosenQ) at = (int) i;
+		}
 		long tb = ui_dropdown (20, 144, 440, 32, (long) items.c_str ());
 		ui_w_set_value (tb, at);
 		ui_label (20, 188, 440, 20, (long) TR ("Mod\xC3\xA8le"), ULB_DIM);
@@ -748,14 +787,18 @@ static void new_form (bool quick)
 		long ti = ui_w_get_value (tb), mi = ui_w_get_value (mb);
 		ui_dialog_end (d);
 		if (r != 1 || name.empty ()) return;
+		std::string proposed = free_form_name (std::string (TR ("Fiche ")) + chosen);
+		if (ti >= 0 && ti < (long) tables.size ()) { chosen = tables[(size_t) ti]; chosenQ = isQuery[(size_t) ti]; }
+		if (name == proposed) name = free_form_name (std::string (TR ("Fiche ")) + chosen);	// (the name proposed: the source chosen)
 		if (form_name_taken (name)) { say ("Base", TR ("Un formulaire porte d\xC3\xA9j\xC3\xA0 ce nom.")); return; }
-		if (ti >= 0 && ti < (long) tables.size ()) chosen = tables[(size_t) ti];
 		view = mi == 1 ? bf::V_DATASHEET : mi == 2 ? bf::V_SPLIT : bf::V_SINGLE;
 	}
 	if (!leave_ok ()) return;
-	bm::Table t;
-	if (!g_db.read_table (chosen, t)) { say ("Base", std::string (TR ("La table ne se lit pas : ")) + chosen); return; }
-	bf::Form f = quick_form (name, t, g_db.relations (chosen), view);
+	bf::Form probe; probe.source = chosen; probe.sourceQuery = chosenQ;
+	FSource src = form_source (probe);
+	if (!src.problem.empty ()) { say ("Base", src.problem); return; }
+	bf::Form f = quick_form (name, src.t, chosenQ ? std::vector<bm::Rel> () : g_db.relations (chosen), view);
+	f.sourceQuery = chosenQ;
 	if (quick)
 	{
 		if (!g_db.save_object ("form", name, bf::to_json (f), "")) { say ("Base", g_db.error); return; }
@@ -1345,7 +1388,8 @@ static void build_window ()
 	g_qd.on_view = on_q_view; g_qd.on_run = run_query; g_qd.on_save = save_query; g_qd.on_as_view = query_as_view;
 	g_fr.view = ui_view (-2000, -2000, 10, 10, 0); ui_view_on (g_fr.view, (long) fr_paint, 0, 0, (long) fr_wheel); ui_w_show (g_fr.view, 0);
 	g_fr.build_strip ();
-	g_fr.on_action = on_form_action; g_fr.on_state = on_form_state;
+	g_fr.on_action = on_form_action; g_fr.on_state = on_form_state; g_fr.ask_params = ask_params;
+	s_fgridChanged = [] () { if (is_form ()) { g_fr.recalc (); g_fr.needRepaint = true; } };
 	s_fgridMoved = on_fgrid_moved;
 	g_fd.view = ui_view (-2000, -2000, 10, 10, UVW_FOCUS); ui_view_on (g_fd.view, (long) fd_paint, (long) fd_mouse, (long) fd_key, 0); ui_w_show (g_fd.view, 0);
 	g_fd.build ();

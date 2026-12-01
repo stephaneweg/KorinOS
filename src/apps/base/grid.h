@@ -8,13 +8,39 @@
 #ifndef _base_grid_h
 #define _base_grid_h
 
+#include <map>
 #include "ui.h"
 
 namespace bu {
 
 static const int G_HEAD = 32, G_ROW = 30, G_RH = 30, G_PAGE = 200;
 
-struct GCol { std::string name; int kind; bool required; int w; std::vector<std::pair<std::string, std::string>> choices; std::string filter; };
+// A link to a table: its records as (key, text: the first text field), in the order of their texts ; false when the
+// table has more than limit (shown then by their number).
+static bool link_items (const bm::Field &f, std::vector<std::pair<std::string, std::string>> &out, int limit)
+{
+	out.clear ();
+	bm::Table pt;
+	if (f.kind != bm::K_LINK || f.fkTable.empty () || !g_db.read_table (f.fkTable, pt) || pt.key () < 0) return false;
+	std::string key = pt.fields[(size_t) pt.key ()].name, show = key;
+	for (const bm::Field &x : pt.fields) if (x.kind == bm::K_TEXT) { show = x.name; break; }
+	db_stmt *s;
+	std::string sql = "SELECT " + bm::qi (key) + ", " + bm::qi (show) + " FROM " + bm::qi (pt.name) + " ORDER BY 2 LIMIT " + std::to_string (limit + 1);
+	if (db_prepare (g_db.c, sql.c_str (), &s) != DB_OK) return false;
+	while (db_step (s) == DB_ROW) out.push_back ({ bm::str_of (s, 0), bm::str_of (s, 1) });
+	db_finalize (s);
+	if ((int) out.size () > limit) { out.clear (); return false; }
+	return true;
+}
+
+struct GCol
+{
+	std::string name; int kind; bool required; int w; std::vector<std::pair<std::string, std::string>> choices; std::string filter;
+	// a link: its records' texts (key -> text ; the list in the texts' order), shown instead of the number
+	std::map<std::string, std::string> linkText;
+	std::vector<std::pair<std::string, std::string>> links;
+	std::string linkTable;
+};
 
 struct Grid
 {
@@ -75,7 +101,17 @@ struct Grid
 		table = name; readonly = isView; cols.clear (); top = cur = 0; ccol = 0; hscroll = 0; sortCol = -1; desc = false; error.clear ();
 		bm::Table t;
 		if (!isView && g_db.read_table (name, t))
-			for (const bm::Field &f : t.fields) cols.push_back ({ f.name, f.kind, f.required, width_of (f.kind, f.name), f.choices, "" });
+			for (const bm::Field &f : t.fields)
+			{
+				GCol c { f.name, f.kind, f.required, width_of (f.kind, f.name), f.choices, "" };
+				if (link_items (f, c.links, 5000))		// (a link: the name, not the number)
+				{
+					for (auto &l : c.links) c.linkText[l.first] = l.second.empty () ? l.first : l.second;
+					c.linkTable = f.fkTable;
+					c.w = wmax (c.w, 170);
+				}
+				cols.push_back (c);
+			}
 		else
 		{
 			db_stmt *s;
@@ -182,6 +218,7 @@ struct Grid
 			{
 				std::string v = bm::show (cols[i].kind, s, (int) i + 1);
 				for (auto &ch : cols[i].choices) if (ch.first == v) { v = ch.second; break; }	// (a choice: its text)
+				if (!cols[i].linkText.empty ()) { auto it = cols[i].linkText.find (v); if (it != cols[i].linkText.end ()) v = it->second; }
 				r.push_back (v);
 				raw.push_back (bm::str_of (s, (int) i + 1));
 				nul.push_back (db_col_type (s, (int) i + 1) == DB_NULL);
@@ -255,7 +292,7 @@ struct Grid
 					}
 					else
 					{
-						bool right = k == bm::K_INT || k == bm::K_REAL || k == bm::K_MONEY || k == bm::K_AUTO || k == bm::K_LINK;
+						bool right = k == bm::K_INT || k == bm::K_REAL || k == bm::K_MONEY || k == bm::K_AUTO || (k == bm::K_LINK && cols[c].linkText.empty ());
 						int tw = right ? text_w (*v, 14) : 0;
 						text (*v, right ? x + cols[c].w - 10 - tw : x + 8, y + 20, jet (J_TEXTE1), 14, false, cols[c].w - 16);
 					}
@@ -297,16 +334,18 @@ struct Grid
 	{
 		if (!can_edit ()) return;
 		if (cols[ccol].kind == bm::K_BOOL && !initial) { toggle (); return; }
-		if (!cols[ccol].choices.empty ())				// a choice list: a menu of its texts
+		// a choice list, a link to a small table: a menu of their texts
+		const std::vector<std::pair<std::string, std::string>> &menu = !cols[ccol].choices.empty () ? cols[ccol].choices : cols[ccol].links;
+		if (!cols[ccol].choices.empty () || (!cols[ccol].links.empty () && cols[ccol].links.size () <= 40 && !initial))
 		{
 			int x, y, w, h; cell_rect (x, y, w, h);
 			std::string items;
-			for (auto &ch : cols[ccol].choices) { items += ch.second; items += '\0'; }
+			for (auto &ch : menu) { items += ch.second.empty () ? ch.first : ch.second; items += '\0'; }
 			if (!cols[ccol].required) { items += TR ("(vide)"); items += '\0'; }
 			items += '\0';
 			long k = ui_popup_local (x, y + h, (long) items.data (), wmax (w, 200));
-			if (k >= 0 && k < (long) cols[ccol].choices.size ()) write (cols[ccol].choices[(size_t) k].first);
-			else if (k == (long) cols[ccol].choices.size ()) write ("");
+			if (k >= 0 && k < (long) menu.size ()) write (menu[(size_t) k].first, true);
+			else if (k == (long) menu.size ()) write ("", true);
 			ui_view_dirty (view);
 			return;
 		}
@@ -333,10 +372,19 @@ struct Grid
 		ui_w_focus (view);
 		ui_view_dirty (view);
 	}
-	// writes the value v in the current cell (or a new record) -> true when written
-	bool write (const std::string &v)
+	// writes the value v in the current cell (or a new record) -> true when written ; a link's text typed: its record's
+	// key (raw: v is the key already)
+	bool write (const std::string &v0, bool raw = false)
 	{
-		std::string sql, err;
+		std::string sql, err, v = v0;
+		if (!raw && !cols[ccol].linkText.empty () && !v.empty ())
+		{
+			std::string key;
+			for (auto &l : cols[ccol].links) if (!strcasecmp (l.second.c_str (), v.c_str ())) { key = l.first; break; }
+			if (key.empty () && v.find_first_not_of ("0123456789") == std::string::npos) key = v;	// (its number)
+			if (key.empty ()) { error = cols[ccol].name + " : " + TR ("aucun enregistrement de ") + cols[ccol].linkTable + TR (" ne s'appelle \xC2\xAB ") + v + " \xC2\xBB"; return false; }
+			v = key;
+		}
 		bool isNew = cur == n;
 		if (isNew && !fixedCol.empty ()) sql = "INSERT INTO " + bm::qi (table) + " (" + bm::qi (cols[ccol].name) + ", " + bm::qi (fixedCol) + ") VALUES (?1, " + bm::qt (fixedVal) + ")";
 		else if (isNew) sql = "INSERT INTO " + bm::qi (table) + " (" + bm::qi (cols[ccol].name) + ") VALUES (?1)";

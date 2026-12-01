@@ -4,7 +4,9 @@
 // rows or in columns, controls, each with a pill that says its kind and that a click changes), on the right a live
 // preview at the window's width or at a phone's (400 px). No free positions (decision of 01/12): the tree lays itself
 // out (src/lib/dbforms). A click on a datum adds its control after the chosen node (or in the chosen group); a double
-// click on a node opens its properties.
+// click on a node opens its properties (a field's source, « =… » for a calculated control, its rank in the tab order ;
+// a button's actions, up to three in a row). An expression that does not translate is shown in red with its reason
+// (study §6.4: in the designer, not when the form is in use).
 //
 #ifndef _base_fdesigner_h
 #define _base_fdesigner_h
@@ -25,7 +27,8 @@ struct FDesigner
 	bf::Path sel;				// the chosen node (empty: the root)
 	long view = 0;
 	int sx = 0, sy = 0, sw = 0;
-	long bSave = 0, bRun = 0, bGroup = 0, bButton = 0, bLabel = 0, bUp = 0, bDown = 0, bOut = 0, bIn = 0, bDel = 0, bView = 0, bPhone = 0;
+	long bSave = 0, bRun = 0, bGroup = 0, bButton = 0, bLabel = 0, bCalc = 0, bUp = 0, bDown = 0, bOut = 0, bIn = 0, bDel = 0, bView = 0, bPhone = 0;
+	FSource source;				// (the source's fields: a table's, a query's columns)
 	bool shown = false, filling = false;
 	struct Hit { int x, y, w, h, what; bf::Path p; std::string s; };
 	enum { H_FIELD, H_CHILD, H_NODE, H_PILL };
@@ -40,6 +43,7 @@ struct FDesigner
 		bGroup = ui_pushbutton (-2000, -2000, 100, 32, (long) TR ("+ Groupe"), 0); ui_w_tip (bGroup, (long) TR ("Un groupe : ses \xC3\xA9l\xC3\xA9ments en lignes ou en colonnes"));
 		bButton = ui_pushbutton (-2000, -2000, 100, 32, (long) TR ("+ Bouton"), 0);
 		bLabel = ui_pushbutton (-2000, -2000, 90, 32, (long) TR ("+ Texte"), 0);
+		bCalc = ui_pushbutton (-2000, -2000, 96, 32, (long) TR ("+ Calcul"), 0); ui_w_tip (bCalc, (long) TR ("Un contr\xC3\xB4le calcul\xC3\xA9 : =[Prix]*[Quantit\xC3\xA9]"));
 		bUp = ui_pushbutton (-2000, -2000, 36, 32, (long) "\xE2\x96\xB2", UB_GHOST); ui_w_tip (bUp, (long) TR ("Monter"));
 		bDown = ui_pushbutton (-2000, -2000, 36, 32, (long) "\xE2\x96\xBC", UB_GHOST); ui_w_tip (bDown, (long) TR ("Descendre"));
 		bOut = ui_pushbutton (-2000, -2000, 36, 32, (long) "\xE2\x87\xA4", UB_GHOST); ui_w_tip (bOut, (long) TR ("Sortir du groupe"));
@@ -51,9 +55,9 @@ struct FDesigner
 	}
 	long *widgets (int &k)
 	{
-		static long w[12];
-		long a[] = { bSave, bRun, bGroup, bButton, bLabel, bUp, bDown, bOut, bIn, bDel, bView, bPhone };
-		k = 12; memcpy (w, a, sizeof a);
+		static long w[13];
+		long a[] = { bSave, bRun, bGroup, bButton, bLabel, bCalc, bUp, bDown, bOut, bIn, bDel, bView, bPhone };
+		k = 13; memcpy (w, a, sizeof a);
 		return w;
 	}
 	void show (bool on)
@@ -72,7 +76,7 @@ struct FDesigner
 		int bx = x + 10, by = y + 7;
 		auto put = [&] (long wd, int wid, int gap) { bool on = bx + gap + wid <= x + w - 8; if (on) { bx += gap; ui_w_move (wd, bx, by, wid, 32); bx += wid; } ui_w_show (wd, on); };
 		put (bSave, 120, 0); put (bRun, 120, 6);
-		put (bGroup, 100, 18); put (bButton, 100, 6); put (bLabel, 90, 6);
+		put (bGroup, 100, 18); put (bButton, 100, 6); put (bLabel, 90, 6); put (bCalc, 96, 6);
 		put (bUp, 36, 14); put (bDown, 36, 2); put (bOut, 36, 2); put (bIn, 36, 2); put (bDel, 90, 6);
 		put (bView, 180, 18); put (bPhone, 110, 10);
 		filling = true; ui_w_set_value (bView, f.view); ui_w_set_value (bPhone, phone); filling = false;
@@ -84,8 +88,16 @@ struct FDesigner
 	// ---- opening ---------------------------------------------------------------------------------------------------
 	void load_source ()
 	{
-		t = bm::Table (); rels.clear ();
-		if (g_db.read_table (f.source, t)) rels = g_db.relations (f.source);
+		rels.clear ();
+		source = form_source (f);
+		t = source.t;
+		if (!f.sourceQuery && source.problem.empty ()) rels = g_db.relations (f.source);
+	}
+	// a calculated node: why its expression does not translate ("" : it does)
+	std::string calc_error (const bf::Node &n) const
+	{
+		if (!bf::is_calc (n)) return "";
+		return calc_translate (n.field, t, f.root, source.from (), (int) source.b.params.size () + 1).error;
 	}
 	void open (const std::string &name)
 	{
@@ -188,65 +200,116 @@ struct FDesigner
 		bf::Node *n = node (sel);
 		if (!n) return;
 		bool root = sel.empty ();
-		int h = 150 + (n->kind == bf::N_FIELD ? 50 : 0) + (n->kind == bf::N_BUTTON ? 130 : 0) + (n->kind == bf::N_SUBFORM ? 70 : 0) + (root ? 50 : 0);
-		long d = ui_dialog_begin (480, h, (long) TR ("Propri\xC3\xA9t\xC3\xA9s"));
-		dlg_title (TR (root ? "Le formulaire" : n->kind == bf::N_FIELD ? "Le champ" : n->kind == bf::N_BUTTON ? "Le bouton" : n->kind == bf::N_SUBFORM ? "Le sous-formulaire" : n->kind == bf::N_LABEL ? "Le texte" : "Le groupe"));
+		bool fld = n->kind == bf::N_FIELD, btn = n->kind == bf::N_BUTTON, sub = n->kind == bf::N_SUBFORM;
+		bool tabbed = fld || btn || sub;
+		int h = 150 + (fld ? 50 + 66 : 0) + (btn ? 3 * 58 + 30 : 0) + (sub ? 70 : 0) + (root ? 50 : 0) + (tabbed ? 66 : 0);
+		long d = ui_dialog_begin (520, h, (long) TR ("Propri\xC3\xA9t\xC3\xA9s"));
+		dlg_title (TR (root ? "Le formulaire" : bf::is_calc (*n) ? "Le contr\xC3\xB4le calcul\xC3\xA9" : fld ? "Le champ" : btn ? "Le bouton" : sub ? "Le sous-formulaire" : n->kind == bf::N_LABEL ? "Le texte" : "Le groupe"));
 		memset (s_dlgFields, 0, sizeof s_dlgFields);
-		int y = 56;
-		ui_label (20, y, 440, 20, (long) TR (n->kind == bf::N_FIELD ? "\xC3\x89tiquette (vide : le nom du champ)" : n->kind == bf::N_BUTTON ? "Texte du bouton" : n->kind == bf::N_LABEL ? "Texte" : "Titre (vide : aucun)"), ULB_DIM);
-		long cap = ui_textbox (20, y + 22, 440, 32, 0);
+		int y = 56, nf = 0;
+		ui_label (20, y, 480, 20, (long) TR (fld ? "\xC3\x89tiquette (vide : le nom du champ)" : btn ? "Texte du bouton" : n->kind == bf::N_LABEL ? "Texte" : "Titre (vide : aucun)"), ULB_DIM);
+		long cap = ui_textbox (20, y + 22, 480, 32, 0);
 		ui_w_set_text (cap, (long) n->caption.c_str ());
-		s_dlgFields[0] = cap;
+		s_dlgFields[nf++] = cap;
 		y += 66;
-		long lock = 0, act = 0, arg = 0, rows = 0, aAdd = 0, aEdit = 0, aDel = 0;
-		if (n->kind == bf::N_FIELD) { lock = ui_checkbox (20, y, 440, 28, (long) TR ("Verrouill\xC3\xA9 : montr\xC3\xA9, pas modifiable"), n->locked); y += 44; }
-		if (n->kind == bf::N_BUTTON)
+		long lock = 0, srcb = 0, rows = 0, aAdd = 0, aEdit = 0, aDel = 0, tab = 0;
+		long act[3] = { 0 }, arg[3] = { 0 };
+		if (fld)
 		{
-			ui_label (20, y, 440, 20, (long) TR ("Ce qu'il fait"), ULB_DIM);
-			act = ui_dropdown (20, y + 22, 440, 32, (long) TR ("Nouvel enregistrement|Enregistrer|Supprimer l'enregistrement|Premier|Pr\xC3\xA9" "c\xC3\xA9" "dent|Suivant|Dernier|Ouvrir un formulaire|Ex\xC3\xA9" "cuter une requ\xC3\xAAte|Montrer un message|Fermer le formulaire"));
-			ui_w_set_value (act, n->actions.empty () ? bf::A_SAVE : n->actions[0].kind);
-			ui_label (20, y + 64, 440, 20, (long) TR ("Formulaire, requ\xC3\xAAte ou message"), ULB_DIM);
-			arg = ui_textbox (20, y + 86, 440, 32, 0);
-			ui_w_set_text (arg, (long) (n->actions.empty () ? "" : n->actions[0].arg.c_str ()));
-			s_dlgFields[1] = arg;
-			y += 130;
+			ui_label (20, y, 480, 20, (long) TR ("Source : un champ, ou =une expression ([Prix]*[Quantit\xC3\xA9])"), ULB_DIM);
+			srcb = ui_textbox (20, y + 22, 480, 32, 0);
+			ui_w_set_text (srcb, (long) n->field.c_str ());
+			s_dlgFields[nf++] = srcb;
+			y += 66;
+			if (!bf::is_calc (*n)) lock = ui_checkbox (20, y, 480, 28, (long) TR ("Verrouill\xC3\xA9 : montr\xC3\xA9, pas modifiable"), n->locked);	// (a calculation: never written)
+			y += 44;
 		}
-		if (n->kind == bf::N_SUBFORM)
+		if (btn)
 		{
-			ui_label (20, y, 440, 20, (long) TR ("Lignes montr\xC3\xA9" "es"), ULB_DIM);
+			static const char *ACTS = "Nouvel enregistrement|Enregistrer|Supprimer l'enregistrement|Premier|Pr\xC3\xA9" "c\xC3\xA9" "dent|Suivant|Dernier|Ouvrir un formulaire|Ex\xC3\xA9" "cuter une requ\xC3\xAAte|Montrer un message|Fermer le formulaire";
+			ui_label (20, y, 230, 20, (long) TR ("Ce qu'il fait, dans l'ordre"), ULB_DIM);
+			ui_label (262, y, 238, 20, (long) TR ("Formulaire, requ\xC3\xAAte ou message"), ULB_DIM);
+			y += 22;
+			for (int i = 0; i < 3; i++)
+			{
+				// (the first: an action ; then « — » : nothing more)
+				std::string items = i ? std::string ("\xE2\x80\x94|") + TR (ACTS) : std::string (TR (ACTS));
+				act[i] = ui_dropdown (20, y, 230, 32, (long) items.c_str ());
+				bool have = i < (int) n->actions.size ();
+				ui_w_set_value (act[i], i ? (have ? n->actions[(size_t) i].kind + 1 : 0) : (have ? n->actions[0].kind : bf::A_SAVE));
+				arg[i] = ui_textbox (262, y, 238, 32, 0);
+				ui_w_set_text (arg[i], (long) (have ? n->actions[(size_t) i].arg.c_str () : ""));
+				s_dlgFields[nf++] = arg[i];
+				y += 44;
+			}
+			y += 14;
+		}
+		if (sub)
+		{
+			ui_label (20, y, 480, 20, (long) TR ("Lignes montr\xC3\xA9" "es"), ULB_DIM);
 			rows = ui_textbox (20, y + 22, 120, 32, 0);
 			ui_w_set_text (rows, (long) std::to_string (n->rows).c_str ());
-			s_dlgFields[1] = rows;
+			s_dlgFields[nf++] = rows;
 			y += 70;
+		}
+		if (tabbed)
+		{
+			ui_label (20, y, 480, 20, (long) TR ("Rang de tabulation (vide : l'ordre de l'arbre)"), ULB_DIM);
+			tab = ui_textbox (20, y + 22, 120, 32, 0);
+			ui_w_set_text (tab, (long) (n->tab > 0 ? std::to_string (n->tab).c_str () : ""));
+			s_dlgFields[nf++] = tab;
+			y += 66;
 		}
 		if (root)
 		{
-			aAdd = ui_checkbox (20, y, 140, 28, (long) TR ("Ajouter"), f.allowAdd);
-			aEdit = ui_checkbox (160, y, 140, 28, (long) TR ("Modifier"), f.allowEdit);
-			aDel = ui_checkbox (300, y, 140, 28, (long) TR ("Supprimer"), f.allowDelete);
+			aAdd = ui_checkbox (20, y, 150, 28, (long) TR ("Ajouter"), f.allowAdd);
+			aEdit = ui_checkbox (180, y, 150, 28, (long) TR ("Modifier"), f.allowEdit);
+			aDel = ui_checkbox (340, y, 150, 28, (long) TR ("Supprimer"), f.allowDelete);
 			y += 50;
 		}
-		long e = ui_dialog_button (d, 0, (long) TR ("OK"), 1, UB_DEFAULT, 460);
+		long e = ui_dialog_button (d, 0, (long) TR ("OK"), 1, UB_DEFAULT, 500);
 		ui_dialog_button (d, 1, (long) TR ("Annuler"), 0, 0, e);
 		ui_dialog_cancel (d, 0);
-		ui_w_focus (cap);
+		ui_w_focus (bf::is_calc (*n) && srcb ? srcb : cap);
 		long r = ui_dialog_run (d, (long) dlg_fn, 0);
 		if (r == 1)
 		{
 			n->caption = (const char *) ui_w_get_text (cap);
 			if (lock) n->locked = ui_w_get_value (lock) != 0;
-			if (act)
+			if (srcb)
 			{
-				bf::Action a; a.kind = (int) ui_w_get_value (act); a.arg = (const char *) ui_w_get_text (arg);
-				if (a.kind == bf::A_OPEN_FORM || a.kind == bf::A_RUN_QUERY || a.kind == bf::A_MESSAGE) {} else a.arg.clear ();
-				n->actions = { a };
+				std::string v = (const char *) ui_w_get_text (srcb);
+				size_t a = v.find_first_not_of (' '), b = v.find_last_not_of (' ');
+				v = a == std::string::npos ? "" : v.substr (a, b - a + 1);
+				if (!v.empty ()) n->field = v;
+			}
+			if (btn)
+			{
+				n->actions.clear ();
+				for (int i = 0; i < 3; i++)
+				{
+					long k = ui_w_get_value (act[i]) - (i ? 1 : 0);
+					if (k < 0) continue;
+					bf::Action a; a.kind = (int) k; a.arg = (const char *) ui_w_get_text (arg[i]);
+					if (a.kind != bf::A_OPEN_FORM && a.kind != bf::A_RUN_QUERY && a.kind != bf::A_MESSAGE) a.arg.clear ();
+					n->actions.push_back (a);
+				}
 			}
 			if (rows) n->rows = wmax (2, wmin (30, atoi ((const char *) ui_w_get_text (rows))));
+			if (tab) n->tab = wmax (0, atoi ((const char *) ui_w_get_text (tab)));
 			if (aAdd) { f.allowAdd = ui_w_get_value (aAdd) != 0; f.allowEdit = ui_w_get_value (aEdit) != 0; f.allowDelete = ui_w_get_value (aDel) != 0; }
 			changed ();
 		}
 		ui_dialog_end (d);
+		// (an expression that does not translate: said now, as in the study)
+		if (r == 1 && fld)
+		{
+			std::string er = calc_error (*n);
+			if (!er.empty ()) say (TR ("Expression"), std::string (TR ("Cette expression ne se calcule pas : ")) + er);
+			else if (!bf::is_calc (*n) && !field_known (n->field)) say (TR ("Source"), std::string (TR ("Ce champ n'est pas dans la source : ")) + n->field);
+		}
 	}
+	bool field_known (const std::string &nm) const { for (const bm::Field &x : t.fields) if (x.name == nm) return true; return false; }
 
 	// ---- drawing ---------------------------------------------------------------------------------------------------
 	static const char *pill_of (const bf::Node &n)
@@ -255,7 +318,7 @@ struct FDesigner
 		{
 		case bf::N_ROWS: return "Lignes";
 		case bf::N_COLS: return "Colonnes";
-		case bf::N_FIELD: return n.control == bf::C_MEMO ? "Texte long" : n.control == bf::C_LIST ? "Liste d\xC3\xA9roulante" : n.control == bf::C_CHECK ? "Case" : "Zone de texte";
+		case bf::N_FIELD: return bf::is_calc (n) ? "Calcul" : n.control == bf::C_MEMO ? "Texte long" : n.control == bf::C_LIST ? "Liste d\xC3\xA9roulante" : n.control == bf::C_CHECK ? "Case" : "Zone de texte";
 		case bf::N_BUTTON: return "Bouton";
 		case bf::N_SUBFORM: return "Grille";
 		default: return "Texte";
@@ -267,7 +330,7 @@ struct FDesigner
 		{
 		case bf::N_ROWS: return "\xE2\x98\xB0";
 		case bf::N_COLS: return "\xE2\x96\xA5";
-		case bf::N_FIELD: return n.control == bf::C_CHECK ? "\xE2\x98\x91" : n.control == bf::C_LIST ? "\xE2\x96\xBE" : "\xE2\x96\xAD";
+		case bf::N_FIELD: return bf::is_calc (n) ? "=" : n.control == bf::C_CHECK ? "\xE2\x98\x91" : n.control == bf::C_LIST ? "\xE2\x96\xBE" : "\xE2\x96\xAD";
 		case bf::N_BUTTON: return "\xE2\x96\xA2";
 		case bf::N_SUBFORM: return "\xE2\x96\xA6";
 		default: return "T";
@@ -293,7 +356,8 @@ struct FDesigner
 		ui_fill (FD_DATA - 1, 0, 1, h, jet (J_LIGNE));
 		text (TR ("Donn\xC3\xA9" "es du formulaire"), 14, 26, jet (J_TEXTE1), 13, true);
 		int y = 42;
-		text (std::string ("\xE2\x96\xA6  ") + f.source, 14, y + 18, accent_text (), 13, true, FD_DATA - 24);
+		text (std::string (f.sourceQuery ? "\xE2\x96\xA4  " : "\xE2\x96\xA6  ") + f.source, 14, y + 18, accent_text (), 13, true, FD_DATA - 24);
+		if (!source.problem.empty ()) { y += FD_ROW; text (source.problem, 14, y + 18, jet (J_DANGER), 11, false, FD_DATA - 24); }
 		y += FD_ROW;
 		for (const bm::Field &x : t.fields)
 		{
@@ -331,8 +395,9 @@ struct FDesigner
 			text (icon_of (n), x, y + 20, n.group () ? jet (J_TEXTE2) : accent_text (), 13);
 			std::string nm = name_of (n, p.empty ());
 			int nw = wmin (text_w (nm, 13, p.empty () || n.group ()), tw - (x - tx) - 160);
-			text (nm, x + 22, y + 20, on ? accent_text () : jet (J_TEXTE1), 13, p.empty () || n.group (), wmax (40, nw + 2));
-			std::string pl = std::string (TR (pill_of (n))) + (n.kind == bf::N_FIELD || n.group () ? "  \xE2\x96\xBE" : "");
+			bool bad = bf::is_calc (n) && !calc_error (n).empty ();
+			text (nm, x + 22, y + 20, bad ? jet (J_DANGER) : on ? accent_text () : jet (J_TEXTE1), 13, p.empty () || n.group (), wmax (40, nw + 2));
+			std::string pl = std::string (TR (pill_of (n))) + ((n.kind == bf::N_FIELD && !bf::is_calc (n)) || n.group () ? "  \xE2\x96\xBE" : "");
 			int px = x + 22 + wmax (40, nw + 2) + 10, pw = text_w (pl, 11) + 16;
 			if (px + pw < tx + tw - 6)
 			{
@@ -435,7 +500,7 @@ struct FDesigner
 				std::string items;
 				auto add = [&items] (const char *s) { items += TR (s); items += '\0'; };
 				if (n->group ()) { add ("Lignes (l'un sous l'autre)"); add ("Colonnes (c\xC3\xB4te \xC3\xA0 c\xC3\xB4te)"); }
-				else if (n->kind == bf::N_FIELD) { add ("Zone de texte"); add ("Texte long"); add ("Liste d\xC3\xA9roulante"); add ("Case"); }
+				else if (n->kind == bf::N_FIELD && !bf::is_calc (*n)) { add ("Zone de texte"); add ("Texte long"); add ("Liste d\xC3\xA9roulante"); add ("Case"); }
 				else { ui_view_dirty (view); return 0; }
 				items += '\0';
 				long k = ui_popup_local (sx + h.x, sy + F_STRIP + h.y + h.h, (long) items.data (), 240);
@@ -493,6 +558,12 @@ struct FDesigner
 			insert (b);
 		}
 		else if (w == bLabel) { bf::Node l; l.kind = bf::N_LABEL; l.caption = TR ("Un texte"); insert (l); }
+		else if (w == bCalc)		// (a calculated control: its expression asked at once)
+		{
+			bf::Node c; c.kind = bf::N_FIELD; c.field = "="; c.caption = TR ("Calcul"); c.locked = true;
+			insert (c);
+			properties ();
+		}
 		else if (w == bUp) move (-1);
 		else if (w == bDown) move (1);
 		else if (w == bOut) out ();

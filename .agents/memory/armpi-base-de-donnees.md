@@ -1,6 +1,6 @@
 ---
 name: armpi-base-de-donnees
-description: "App Base (comme Access, SQLite, DBKit, concepteur à la LightSwitch) + exposer formulaires/états sur webd avec la connexion Korin : études et maquettes validées le 01/12, étapes 0 à 3 faites le 01/12 (verrous, DBKit, tables, requêtes)"
+description: "App Base (comme Access, SQLite, DBKit, concepteur à la LightSwitch) + exposer formulaires/états sur webd avec la connexion Korin : études et maquettes validées le 01/12, étapes 0 à 4 faites le 01/12 (verrous, DBKit, tables, requêtes, formulaires)"
 metadata:
   type: project
 ---
@@ -67,8 +67,15 @@ l'autre (refaire l'image) ; heredoc du Bash abîme `\xC3` (écrire les scripts p
 mise en page pure ; -I dans apps.sh), form.h (en service), fdesigner.h (concepteur en arbre + aperçu à l'échelle).
 Pièges : une ui_view redessinée seule (ui_view_flush) couvre les widgets posés dessus -> FormRun::repaint redessine
 la page puis ui_w_draw de chaque widget visible ; ui_w_destroy existe ; grilles des sous-formulaires trouvées par leur
-vue (callbacks communs) ; Grid : fixedWhere/fixedCol/listOnly. Reste : calculés, source requête, tabulation.
+vue (callbacks communs) ; Grid : fixedWhere/fixedCol/listOnly.
 
-**How to apply:** prochaine étape : finir 4 (calculés, requête source) puis 5 (webd 1.1) ou 7 (états) ; ui_grid dans
+**01/12 : étape 4 finie** : expressions d'Access -> SQL dans dbforms.h (`translate`, essai hôte etest), contrôles
+calculés (champ « = », recalc à la saisie et quand une grille écrit : `s_fgridChanged`), formulaire sur requête
+(`form_source`, lecture seule, paramètres par `ask_params`), ordre de tabulation = ordre de création des widgets
+(`bf::tab_order`), 3 actions par bouton, texte des liens dans Grid (`link_items`). Pièges : la division `/` d'Access
+est réelle (`* 1.0 /`) ; ctrl-a ne sélectionne pas dans une zone de texte d'UIKit (essai : Fin + Retour arrière) ;
+le moniteur tape en AZERTY (`type:` traduit, `[ ]` par AltGr) ; les captures de qemu_nvme vont dans build/pc/.
+
+**How to apply:** prochaine étape : 5 (webd 1.1) ou 7 (états) ; ui_grid dans
 UIKit reste à faire (manque 1 du design). Réponses dans §12 bis (design) et §13 bis (technique). Voir [[armpi-idee-web]] (webd),
 [[armpi-a-faire]] (plan bureautique), [[armpi-pas-de-securite-attaquant]].
