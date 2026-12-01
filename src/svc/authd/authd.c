@@ -71,6 +71,13 @@
  *               d'échecs de AUTH_VERIFY, par compte et par appelant) */
 #define AUTH_SALT 12
 #define AUTH_PROOF 13
+/*
+ *   AUTH_WEB    (uid 0 : webd, la connexion d'un site ; étude BASE-DE-DONNEES §8.2) données : nom, 0, mot de passe, 0,
+ *               adresse du client (texte) -> 0 ; a = uid, b = 1 s'il peut s'élever, données : ses groupes (users.ini,
+ *               « admin,compta ») ; E_ACCES : faux, compte sans mot de passe, ou system. N'ouvre PAS le coffre (une
+ *               connexion web n'est pas une session sur la machine) ; les échecs comptés par compte et par adresse du
+ *               client (tous les navigateurs sont webd pour authd : un inconnu ne ferme pas le compte à tout le web) */
+#define AUTH_WEB 14
 #define GRACE_MS (5 * 60 * 1000)
 #define GRACES 32
 #define E_AGAIN -11
@@ -86,6 +93,7 @@
 
 static u8 msg[MSG_SIZE];
 static u8 msg2[MSG_SIZE]; /* la réponse différée de AUTH_ELEVATE */
+static u64 reponse_len;     /* des données dans la réponse (AUTH_WEB : les groupes) ; 0 : effacées */
 static long cur_req;      /* la requête en cours (traiter) */
 
 /* l'élévation qui attend sa carte (une seule à la fois) */
@@ -1041,6 +1049,44 @@ static long traiter(void)
 		journal("connexion", &t, pid, "mauvais mot de passe");
 		return E_ACCES;
 	}
+	case AUTH_WEB: {
+		if (uid != 0)
+			return E_PERM;
+		const char *who = data, *pw = data + str_len(data) + 1;
+		if ((const u8 *)pw >= msg + MSG_SIZE || !nom_ok(who))
+			return E_INVAL;
+		const char *addr = pw + str_len(pw) + 1;
+		if ((const u8 *)addr >= msg + MSG_SIZE)
+			addr = "";
+		/* l'origine des échecs : l'adresse du client (un hachage, hors des pids : bit 62) */
+		u64 h = 1469598103934665603ull;
+		for (const char *p = addr; *p && (const u8 *)p < msg + MSG_SIZE; p++)
+			h = (h ^ (u8)*p) * 1099511628211ull;
+		long src = (long)((h & 0x3FFFFFFFFFFFFFFFull) | (1ull << 62));
+		struct compte t;
+		memset(&t, 0, sizeof t);
+		t.uid = user_uid(who);
+		if (t.uid < 0 || !compte_de(t.uid, &t))
+			copie(t.name, sizeof t.name, who);
+		/* (jamais system ; jamais un compte sans mot de passe : « pas de mot de passe » vaut tout mot de passe) */
+		int pwset = empreinte_de(who) == 1 && empreinte[0];
+		memset(empreinte, 0, sizeof empreinte);
+		if (t.uid <= 0 || !pwset) {
+			journal("connexion web", &t, pid, t.uid == 0 ? "refusee (system)" : "refusee (pas de mot de passe)");
+			return E_ACCES;
+		}
+		if (!verifier_de(&t, pw, src)) {
+			journal("connexion web", &t, pid, bloque(t.uid, src) ? "refusee (trop d'echecs)" : "mauvais mot de passe");
+			return E_ACCES;
+		}
+		journal("connexion web", &t, pid, "accordee");
+		M64(msg, 8) = (u64)t.uid;
+		M64(msg, 16) = (u64)(peut_elever(&t) != 0);
+		memset(msg + MSG_DATA, 0, MSG_SIZE - MSG_DATA); /* (le mot de passe effacé d'abord) */
+		copie((char *)msg + MSG_DATA, sizeof t.groups, t.groups);
+		reponse_len = (u64)str_len(t.groups) + 1;
+		return 0;
+	}
 	case AUTH_SALT:
 	case AUTH_PROOF: {
 		if (uid != 0)
@@ -1170,9 +1216,12 @@ int main(int argc, char **argv)
 		long r = traiter();
 		if (r == DEFER)
 			continue; /* (la carte répondra ; un avis de fin n'a pas de réponse) */
-		memset(msg + MSG_DATA, 0, MSG_SIZE - MSG_DATA); /* (ni mot de passe ni empreinte dans la réponse) */
+		/* (ni mot de passe ni empreinte dans la réponse ; sauf les données d'une réponse, posées après l'effacement :
+		 * les groupes de AUTH_WEB) */
+		memset(msg + MSG_DATA + reponse_len, 0, MSG_SIZE - MSG_DATA - reponse_len);
 		M64(msg, 0) = (u64)r;
-		M32(msg, 40) = 0;
+		M32(msg, 40) = (u32)reponse_len;
+		reponse_len = 0;
 		korin_sys2(SYS_SVC_REPLY, req, msg);
 	}
 }

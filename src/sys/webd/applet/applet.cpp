@@ -8,6 +8,8 @@
  *     Retirer, Ouvrir (dans Jet) ;
  *   * Liaisons du site choisi (schéma, hôte, port) ; Ajouter, Retirer ; le certificat de la liaison https choisie :
  *     auto-signé, demande (CSR), certificat reçu du fournisseur ;
+ *   * Gestionnaires du site choisi (webd 1.1) : préfixe, programme FastCGI, compte, travailleurs ; Ajouter (la ligne
+ *     « /prefixe fastcgi /programme user=compte »), Retirer ;
  *   * la ligne d'état.
  * Les sites sont lus et écrits par conf.c (le même que webd) ; un service en marche relit tout de suite (SIGHUP). Les
  * certificats passent par « webd cert » (OpenSSL reste dans webd).
@@ -36,7 +38,7 @@ enum { WB_BTN = 28, WB_CT = 24, WB_TOPS = 16, WB_OUT = 4096 };
 
 static long tops[WB_TOPS];
 static int ntop;
-static long w_state, w_start, w_stop, w_boot, w_sites, w_binds, w_cert, w_status, w_toggle;
+static long w_state, w_start, w_stop, w_boot, w_sites, w_binds, w_cert, w_status, w_toggle, w_handlers;
 static struct conf *cf;
 static char out[WB_OUT];
 static int last_pid = -1;
@@ -299,6 +301,19 @@ static void show_cert (void)
 	ui_w_set_text (w_cert, (long) t);
 }
 
+static void fill_handlers (void)
+{
+	struct site *s = site_sel ();
+	ui_list_clear (w_handlers);
+	for (int j = 0; s && j < s->nhandlers; j++) {
+		const struct handler *h = &s->handlers[j];
+		char row[900];
+		snprintf (row, sizeof row, "%s%s\t%s\t%s\t%d", h->ext ? "*" : "", h->prefix, h->target,
+			h->user[0] ? h->user : TR ("(compte 1000)"), h->workers);
+		ui_list_add (w_handlers, (long) row, j);
+	}
+}
+
 static void fill_binds (void)
 {
 	struct site *s = site_sel ();
@@ -312,6 +327,7 @@ static void fill_binds (void)
 	if (!s || v < 0 || v >= s->nbinds)
 		v = 0;
 	ui_w_set_value (w_binds, v);
+	fill_handlers ();
 	show_cert ();
 	ui_w_set_text (w_toggle, (long) TR (s && !s->enabled ? "Activer" : "Désactiver"));
 }
@@ -544,6 +560,34 @@ static void on_bind_remove (long, long)
 	save (s->name, "Liaison retirée.");
 }
 
+static void on_handler_add (long, long)
+{
+	struct site *s = site_sel ();
+	if (!s || s->nhandlers >= MAX_HANDLERS)
+		return;
+	char line[700] = "/app fastcgi /devtools/bin/hello.fcgi";
+	if (!ui_ask ((long) TR ("Nouveau gestionnaire"),
+			(long) TR ("Préfixe, genre, programme, options (user=compte workers=2 timeout=60) :"), (long) line, sizeof line))
+		return;
+	if (handler_parse (line, &s->handlers[s->nhandlers]) < 0) {
+		status (TR ("Gestionnaire refusé : « /prefixe fastcgi /chemin/du/programme » (ou « *.ext »)."));
+		return;
+	}
+	s->nhandlers++;
+	save (s->name, "Gestionnaire ajouté.");
+}
+
+static void on_handler_remove (long, long)
+{
+	struct site *s = site_sel ();
+	unsigned long v = (unsigned long) ui_w_get_value (w_handlers);
+	if (!s || v >= (unsigned long) s->nhandlers)
+		return;
+	memmove (&s->handlers[v], &s->handlers[v + 1], (size_t) (s->nhandlers - (int) v - 1) * sizeof s->handlers[0]);
+	s->nhandlers--;
+	save (s->name, "Gestionnaire retiré.");
+}
+
 /* l'hôte de la liaison https choisie (ou de la première) -> 0 : aucune */
 static const char *cert_host (void)
 {
@@ -676,8 +720,9 @@ static void wb_open (void)
 	button (g, bx, by + 112, bw, "Ouvrir dans Jet", on_open);
 	y += gh + 6;
 
-	/* les liaisons et le certificat */
-	gh = ph - (y - AP_HEAD) - 28;
+	/* les liaisons et le certificat ; puis les gestionnaires */
+	long rest = ph - (y - AP_HEAD) - 28;
+	gh = rest * 55 / 100;
 	g = top (ui_groupbox (x, y, pw, gh, (long) TR ("Liaisons du site et certificat")));
 	long half = (pw - 30) / 2;
 	w_binds = in (g, ui_list (x + 10, y + WB_CT, half, gh - WB_CT - 46, 0));
@@ -693,10 +738,20 @@ static void wb_open (void)
 		(long) TR ("Une demande de certificat (CSR) à envoyer au fournisseur."));
 	ui_w_tip (button (g, cx + 2 * (cbw + 6), y + gh - 38, cbw, "Importer…", on_import),
 		(long) TR ("Le certificat reçu du fournisseur (et sa chaîne), pour la dernière demande."));
+	y += gh + 6;
+	gh = rest - gh - 6;
+	g = top (ui_groupbox (x, y, pw, gh, (long) TR ("Gestionnaires du site (programmes FastCGI)")));
+	w_handlers = in (g, ui_list (x + 10, y + WB_CT, pw - bw - 30, gh - WB_CT - 10, UL_HEADER | UL_NOSORT));
+	ui_list_column (w_handlers, (long) TR ("Préfixe"), 100, 0);
+	ui_list_column (w_handlers, (long) TR ("Programme"), pw - bw - 30 - 100 - 120 - 90, 0);
+	ui_list_column (w_handlers, (long) TR ("Compte"), 120, 0);
+	ui_list_column (w_handlers, (long) TR ("Travailleurs"), 90, 0);
+	button (g, x + pw - bw - 10, y + WB_CT, bw, "Ajouter…", on_handler_add);
+	button (g, x + pw - bw - 10, y + WB_CT + 34, bw, "Retirer", on_handler_remove);
 	y += gh + 4;
 
 	/* la ligne d'état */
-	w_status = top (ui_label (x, y + 2, pw, 20, (long) TR ("Gestionnaires : fichiers statiques (PHP et .NET viendront)."),
+	w_status = top (ui_label (x, y + 2, pw, 20, (long) TR ("Gestionnaires : FastCGI (natif, src/lib/fcgi) ; PHP et .NET viendront."),
 		ULB_DIM));
 
 	seen_mtime = conf_mtime ();

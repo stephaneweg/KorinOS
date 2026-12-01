@@ -1,7 +1,10 @@
 /*
- * server.c -- webd : les ports en écoute, une connexion par thread, HTTP/1.1 (GET, HEAD, OPTIONS) pour les fichiers
- * statiques : hôtes virtuels (Host), garder la connexion, ETag et Last-Modified (304), plages d'octets (206, vidéos),
- * page d'index, liste d'un dossier, 404.html du site. Instance de WebStudio (--dev) : pas de cache, un script de
+ * server.c -- webd : les ports en écoute, une connexion par thread, HTTP/1.1. Les fichiers statiques (GET, HEAD,
+ * OPTIONS) : hôtes virtuels (Host), garder la connexion, ETag et Last-Modified (304), plages d'octets (206, vidéos),
+ * page d'index, liste d'un dossier, 404.html du site. Depuis 1.1 (étude BASE-DE-DONNEES §7) : la chaîne de requête
+ * séparée du chemin, le corps lu (Content-Length ou chunked, max_body du site, 413, Expect: 100-continue), les
+ * gestionnaires du site (le préfixe le plus long, un motif d'extension avant : fcgic.c), /_korin/ (auth.c), le jeton
+ * CSRF vérifié avant un gestionnaire. Instance de WebStudio (--dev) : pas de cache, un script de
  * rechargement ajouté aux pages HTML et /__webstudio/reload (événements serveur).
  *
  * Le réseau de Korin (docs/POSIX.md, « Réseau ») : IPv4 ; netd ne lie que des ports (une liaison à 127.0.0.1 écoute
@@ -73,26 +76,9 @@ struct conn {
 	struct conf *conf;
 	char buf[HEAD_MAX + 1];
 	int len;
+	char addr[64];			/* l'adresse du client (getpeername ; « ? » : inconnue) */
 };
 
-struct req {
-	struct conn *c;
-	struct site *site;
-	char method[16];
-	char target[2048];
-	char path[2048];		/* décodé */
-	char host[256];
-	char range[128];
-	char inm[256];			/* If-None-Match */
-	char ims[64];			/* If-Modified-Since */
-	long long clen;
-	int chunked;
-	int keep;
-	int head;			/* HEAD : pas de corps */
-	int status;
-	long long sent;			/* octets du corps envoyés */
-	const char *note;
-};
 
 /* v contient-il mot (sans casse) ? */
 static int has_word (const char *v, const char *mot)
@@ -131,12 +117,16 @@ static int conn_write (struct conn *c, const void *b, size_t n)
 static const char *reason (int s)
 {
 	switch (s) {
+	case 100: return "Continue";
 	case 200: return "OK";
 	case 204: return "No Content";
 	case 206: return "Partial Content";
 	case 301: return "Moved Permanently";
+	case 302: return "Found";
+	case 303: return "See Other";
 	case 304: return "Not Modified";
 	case 400: return "Bad Request";
+	case 401: return "Unauthorized";
 	case 403: return "Forbidden";
 	case 404: return "Not Found";
 	case 405: return "Method Not Allowed";
@@ -145,16 +135,20 @@ static const char *reason (int s)
 	case 416: return "Range Not Satisfiable";
 	case 431: return "Request Header Fields Too Large";
 	case 500: return "Internal Server Error";
+	case 502: return "Bad Gateway";
+	case 504: return "Gateway Timeout";
 	case 503: return "Service Unavailable";
 	}
 	return "Unknown";
 }
 
 /* l'en-tête de la réponse ; clen < 0 : pas de Content-Length */
-static int send_head (struct req *rq, int status, const char *ctype, long long clen, const char *extra)
+int send_head (struct req *rq, int status, const char *ctype, long long clen, const char *extra)
 {
-	char h[3072], date[64];
+	char h[8192], date[64];
 	rq->status = status;
+	if (extra && strlen (extra) > 6000)		/* (les en-têtes d'un gestionnaire : bornés, la ligne vide toujours écrite) */
+		extra = NULL;
 	http_date (time (NULL), date, sizeof date);
 	int n = snprintf (h, sizeof h, "HTTP/1.1 %d %s\r\nServer: " WEBD_SERVER "\r\nDate: %s\r\n", status, reason (status),
 		date);
@@ -170,7 +164,7 @@ static int send_head (struct req *rq, int status, const char *ctype, long long c
 	return conn_write (rq->c, h, (size_t) n);
 }
 
-static int send_body (struct req *rq, const void *b, size_t n)
+int send_body (struct req *rq, const void *b, size_t n)
 {
 	if (rq->head)
 		return 0;
@@ -180,7 +174,7 @@ static int send_body (struct req *rq, const void *b, size_t n)
 
 static int serve_file (struct req *rq, const char *fs, int status);
 
-static int send_error (struct req *rq, int status, const char *detail)
+int send_error (struct req *rq, int status, const char *detail)
 {
 	/* la page 404.html du site, s'il en a une */
 	if (status == 404 && rq->site) {
@@ -436,6 +430,33 @@ static void header_copy (char *dst, size_t n, const char *v)
 	snprintf (dst, n, "%s", v);
 }
 
+const char *req_header (struct req *rq, const char *name)
+{
+	const char *p = rq->hbuf;
+	for (int i = 0; p && i < rq->nh; i++) {
+		const char *v = p + strlen (p) + 1;
+		if (!strcasecmp (p, name))
+			return v;
+		p = v + strlen (v) + 1;
+	}
+	return NULL;
+}
+
+int conn_is_https (struct req *rq)
+{
+	return rq->c->scheme == SCHEME_HTTPS;
+}
+
+int conn_port (struct req *rq)
+{
+	return rq->c->port;
+}
+
+int send_raw (struct req *rq, const void *b, size_t n)
+{
+	return conn_write (rq->c, b, n);
+}
+
 /* -> la taille de l'en-tête lu, 0 : la connexion est finie, -1 : trop long */
 static int read_head (struct conn *c)
 {
@@ -455,12 +476,145 @@ static int read_head (struct conn *c)
 	}
 }
 
+/* n octets du corps : d'abord ce qui reste après l'en-tête (c->buf), puis la connexion -> 0, -1 */
+static int body_take (struct conn *c, char *out, size_t n)
+{
+	while (n > 0) {
+		if (c->len > 0) {
+			size_t k = (size_t) c->len < n ? (size_t) c->len : n;
+			if (out) {
+				memcpy (out, c->buf, k);
+				out += k;
+			}
+			c->len -= (int) k;
+			memmove (c->buf, c->buf + k, (size_t) c->len);
+			n -= k;
+			continue;
+		}
+		int r = conn_read (c, c->buf, HEAD_MAX, PART_MS);
+		if (r <= 0)
+			return -1;
+		c->len = r;
+	}
+	return 0;
+}
+
+/* une ligne (taille d'un morceau, fin de morceau) -> sa longueur sans CRLF, -1 */
+static int body_line (struct conn *c, char *out, int n)
+{
+	for (;;) {
+		c->buf[c->len] = 0;
+		char *e = strstr (c->buf, "\r\n");
+		if (e) {
+			int k = (int) (e - c->buf);
+			if (k >= n)
+				return -1;
+			memcpy (out, c->buf, (size_t) k);
+			out[k] = 0;
+			c->len -= k + 2;
+			memmove (c->buf, c->buf + k + 2, (size_t) c->len);
+			return k;
+		}
+		if (c->len >= 256)
+			return -1;
+		int r = conn_read (c, c->buf + c->len, HEAD_MAX - c->len, PART_MS);
+		if (r <= 0)
+			return -1;
+		c->len += r;
+	}
+}
+
+/* Le corps : en mémoire (keep : le garder ; sinon jeté), au plus max octets. -> 0 ; 413 trop grand ; 400 mal formé ;
+ * -1 la connexion est perdue */
+static int read_body (struct req *rq, int keep, long long max)
+{
+	struct conn *c = rq->c;
+	size_t cap = 0;
+	if (!rq->chunked) {
+		if (rq->clen <= 0)
+			return 0;
+		if (rq->clen > max)
+			return 413;
+		if (keep) {
+			rq->body = malloc ((size_t) rq->clen + 1);
+			if (!rq->body)
+				return 413;
+		}
+		if (body_take (c, rq->body, (size_t) rq->clen) < 0)
+			return -1;
+		rq->blen = (size_t) rq->clen;
+		if (rq->body)
+			rq->body[rq->blen] = 0;
+		return 0;
+	}
+	for (;;) {
+		char line[300];
+		if (body_line (c, line, sizeof line) < 0)
+			return 400;
+		char *e;
+		long long n = strtoll (line, &e, 16);
+		if (e == line || n < 0)
+			return 400;
+		if (n == 0)
+			break;
+		if ((long long) rq->blen + n > max)
+			return 413;
+		if (keep && rq->blen + (size_t) n + 1 > cap) {
+			cap = (rq->blen + (size_t) n + 1) * 2;
+			char *nb = realloc (rq->body, cap);
+			if (!nb)
+				return 413;
+			rq->body = nb;
+		}
+		if (body_take (c, keep ? rq->body + rq->blen : NULL, (size_t) n) < 0)
+			return -1;
+		rq->blen += (size_t) n;
+		if (body_line (c, line, sizeof line) != 0)	/* (le CRLF après le morceau) */
+			return 400;
+	}
+	for (;;) {					/* (les en-têtes de fin, jetés) */
+		char line[300];
+		int k = body_line (c, line, sizeof line);
+		if (k < 0)
+			return 400;
+		if (k == 0)
+			break;
+	}
+	if (rq->body)
+		rq->body[rq->blen] = 0;
+	rq->clen = (long long) rq->blen;
+	return 0;
+}
+
+/* le gestionnaire d'un chemin : un motif d'extension d'abord, puis le plus long préfixe (sur une limite de segment) */
+static const struct handler *pick_handler (struct site *s, const char *path)
+{
+	const struct handler *best = NULL;
+	size_t bl = 0, pl = strlen (path);
+	for (int i = 0; i < s->nhandlers; i++) {
+		const struct handler *h = &s->handlers[i];
+		size_t n = strlen (h->prefix);
+		if (h->ext) {
+			if (pl >= n && !strcasecmp (path + pl - n, h->prefix))
+				return h;
+			continue;
+		}
+		int match = !strcmp (h->prefix, "/") || (!strncmp (path, h->prefix, n) && (path[n] == 0 || path[n] == '/'));
+		if (match && (!best || n > bl)) {
+			best = h;
+			bl = n;
+		}
+	}
+	return best;
+}
+
 /* -> 1 : garder la connexion */
 static int handle (struct conn *c)
 {
 	struct req rq;
 	memset (&rq, 0, sizeof rq);
 	rq.c = c;
+	snprintf (rq.addr, sizeof rq.addr, "%s", c->addr);
 	int hl = read_head (c);
 	if (hl == 0)
 		return 0;
@@ -469,23 +623,40 @@ static int handle (struct conn *c)
 		send_error (&rq, 431, "L'en-tête de la requête est trop long.");
 		return 0;
 	}
+	/* l'en-tête, copié (les noms et les valeurs gardés pour les gestionnaires : HTTP_*) */
+	rq.hbuf = malloc ((size_t) hl + 1);
+	if (!rq.hbuf) {
+		send_error (&rq, 503, "Mémoire insuffisante.");
+		return 0;
+	}
+	memcpy (rq.hbuf, c->buf, (size_t) hl);
+	rq.hbuf[hl] = 0;
+	c->len -= hl;
+	memmove (c->buf, c->buf + hl, (size_t) c->len);
 	/* la ligne de requête */
-	char *line = c->buf, *eol = strstr (line, "\r\n");
+	char *line = rq.hbuf, *eol = strstr (line, "\r\n");
 	*eol = 0;
 	char version[16] = "";
 	if (sscanf (line, "%15s %2047s %15s", rq.method, rq.target, version) != 3 || strncmp (version, "HTTP/1.", 7)) {
 		send_error (&rq, 400, "Requête mal formée.");
+		free (rq.hbuf);
 		return 0;
 	}
 	rq.keep = !strcmp (version, "HTTP/1.1");
-	/* les en-têtes */
-	for (char *h = eol + 2; h < c->buf + hl - 2;) {
+	rq.http10 = !rq.keep;
+	/* les en-têtes, réécrits dans hbuf en « nom\0valeur\0 » */
+	char *w = rq.hbuf;
+	for (char *h = eol + 2; *h && strncmp (h, "\r\n", 2);) {
 		char *he = strstr (h, "\r\n");
+		if (!he)
+			break;
 		*he = 0;
 		char *colon = strchr (h, ':');
 		if (colon) {
 			*colon = 0;
 			const char *v = colon + 1;
+			while (*v == ' ' || *v == '\t')
+				v++;
 			if (!strcasecmp (h, "Host"))
 				header_copy (rq.host, sizeof rq.host, v);
 			else if (!strcasecmp (h, "Connection")) {
@@ -503,6 +674,27 @@ static int handle (struct conn *c)
 				rq.clen = strtoll (v, NULL, 10);
 			else if (!strcasecmp (h, "Transfer-Encoding"))
 				rq.chunked = has_word (v, "chunked");
+			else if (!strcasecmp (h, "Cookie"))
+				header_copy (rq.cookie, sizeof rq.cookie, v);
+			else if (!strcasecmp (h, "Origin"))
+				header_copy (rq.origin, sizeof rq.origin, v);
+			else if (!strcasecmp (h, "Accept"))
+				header_copy (rq.accept, sizeof rq.accept, v);
+			else if (!strcasecmp (h, "Content-Type"))
+				header_copy (rq.ctype, sizeof rq.ctype, v);
+			else if (!strcasecmp (h, "Accept-Language"))
+				header_copy (rq.lang, sizeof rq.lang, v);
+			else if (!strcasecmp (h, "X-Korin-CSRF"))
+				header_copy (rq.csrf_hdr, sizeof rq.csrf_hdr, v);
+			else if (!strcasecmp (h, "Expect"))
+				rq.expect100 = has_word (v, "100-continue");
+			/* (gardé : nom\0valeur\0, par-dessus ce qui est déjà lu) */
+			size_t nl = strlen (h), vl = strlen (v);
+			memmove (w, h, nl + 1);
+			w += nl + 1;
+			memmove (w, v, vl + 1);
+			w += vl + 1;
+			rq.nh++;
 		}
 		h = he + 2;
 	}
@@ -518,38 +710,93 @@ static int handle (struct conn *c)
 	size_t hn = strlen (rq.host);
 	if (hn && rq.host[hn - 1] == '.')
 		rq.host[hn - 1] = 0;
-
-	/* ce qui suit l'en-tête : le corps (jeté), puis peut-être la requête suivante */
-	c->len -= hl;
-	memmove (c->buf, c->buf + hl, (size_t) c->len);
-	if (rq.chunked) {
+	if (rq.clen < 0) {
 		rq.keep = 0;
-		send_error (&rq, 411, "Corps de requête découpé : non pris en charge.");
+		send_error (&rq, 400, "Content-Length invalide.");
 		goto done;
-	}
-	if (rq.clen > 0) {
-		if (rq.clen > BODY_MAX)
-			rq.keep = 0;
-		long long left = rq.clen;
-		long long take = left < c->len ? left : c->len;
-		c->len -= (int) take;
-		memmove (c->buf, c->buf + take, (size_t) c->len);
-		left -= take;
-		char sink[4096];
-		while (rq.keep && left > 0) {
-			int r = conn_read (c, sink, left > (long long) sizeof sink ? (int) sizeof sink : (int) left, PART_MS);
-			if (r <= 0) {
-				rq.keep = 0;
-				break;
-			}
-			left -= r;
-		}
 	}
 
 	rq.site = pick_site (&rq);
 	rq.head = !strcmp (rq.method, "HEAD");
+	/* le chemin et la chaîne de requête */
+	{
+		char tpath[2048];
+		snprintf (tpath, sizeof tpath, "%s", rq.target);
+		char *q = strchr (tpath, '?');
+		if (q) {
+			*q = 0;
+			snprintf (rq.query, sizeof rq.query, "%s", q + 1);
+		}
+		if (url_decode_path (tpath, rq.path, sizeof rq.path) < 0)
+			rq.path[0] = 0;
+	}
+	const struct handler *hd = NULL;
+	int korin = rq.site && !strncmp (rq.path, KORIN_PATH, sizeof KORIN_PATH - 1);
+	if (rq.site && *rq.path && !korin) {
+		hd = pick_handler (rq.site, rq.path);
+		/* (pass_files : un fichier ordinaire qui existe sous root, en GET ou HEAD, reste un fichier) */
+		if (hd && hd->pass_files && (!strcmp (rq.method, "GET") || rq.head)) {
+			char fs[2600];
+			struct stat st;
+			snprintf (fs, sizeof fs, "%s%s", rq.site->root, rq.path);
+			if (stat (fs, &st) == 0 && S_ISREG (st.st_mode))
+				hd = NULL;
+		}
+	}
+	/* le corps : gardé pour un gestionnaire et /_korin, sinon jeté (au plus BODY_MAX) */
+	{
+		int keep = hd || korin;
+		long long max = keep ? rq.site->max_body : BODY_MAX;
+		if (keep && rq.expect100 && !rq.http10 && rq.clen <= max)
+			conn_write (c, "HTTP/1.1 100 Continue\r\n\r\n", 25);
+		if (!keep && !rq.chunked && rq.clen > BODY_MAX)
+			rq.keep = 0;
+		int r = read_body (&rq, keep, max);
+		if (r == 413) {
+			rq.keep = 0;
+			send_error (&rq, 413, "Le corps de la requête dépasse la taille permise (max_body).");
+			goto done;
+		}
+		if (r != 0) {
+			rq.keep = 0;
+			if (r > 0)
+				send_error (&rq, r, "Corps de requête mal formé.");
+			goto done;
+		}
+	}
 	if (!rq.site) {
 		send_error (&rq, 404, "Aucun site sur cette adresse.");
+		goto done;
+	}
+	if (!*rq.path) {
+		snprintf (rq.path, sizeof rq.path, "%.200s", rq.target);
+		send_error (&rq, 404, "Ce chemin n'est pas servi.");
+		goto done;
+	}
+	session_lookup (&rq);
+	if (korin) {
+		korin_serve (&rq);
+		goto done;
+	}
+	if (hd) {
+		/* une requête qui modifie, d'une session : le jeton et l'origine d'abord */
+		int modifies = strcmp (rq.method, "GET") && strcmp (rq.method, "HEAD") && strcmp (rq.method, "OPTIONS");
+		if (modifies && !csrf_ok (&rq)) {
+			rq.note = "jeton CSRF refusé";
+			send_error (&rq, 403, "Cette requête ne porte pas le jeton de la session (formulaire d'un autre site ?).");
+			goto done;
+		}
+		/* SCRIPT_NAME, PATH_INFO : le motif d'extension, le chemin entier ; « / », rien ; un préfixe, lui et la suite */
+		char script[2048] = "";
+		const char *pi = rq.path;
+		if (hd->ext) {
+			snprintf (script, sizeof script, "%s", rq.path);
+			pi = "";
+		} else if (strcmp (hd->prefix, "/")) {
+			snprintf (script, sizeof script, "%s", hd->prefix);
+			pi = rq.path + strlen (hd->prefix);
+		}
+		fcgi_serve (&rq, hd, script, pi);
 		goto done;
 	}
 	if (!strcmp (rq.method, "OPTIONS")) {
@@ -557,17 +804,11 @@ static int handle (struct conn *c)
 		goto done;
 	}
 	if (strcmp (rq.method, "GET") && !rq.head) {
-		send_error (&rq, 405, "Seuls GET et HEAD sont servis (fichiers statiques).");
+		send_error (&rq, 405, "Seuls GET et HEAD sont servis ici (fichiers statiques).");
 		goto done;
 	}
 	if (rq.site->dev && !strcmp (rq.target, "/__webstudio/reload")) {
-		snprintf (rq.path, sizeof rq.path, "%s", rq.target);
 		serve_events (&rq);
-		goto done;
-	}
-	if (url_decode_path (rq.target, rq.path, sizeof rq.path) < 0) {
-		snprintf (rq.path, sizeof rq.path, "%.200s", rq.target);
-		send_error (&rq, 404, "Ce chemin n'est pas servi.");
 		goto done;
 	}
 	char fs[2600];
@@ -581,8 +822,8 @@ static int handle (struct conn *c)
 	if (S_ISDIR (st.st_mode)) {
 		size_t pl = strlen (rq.path);
 		if (rq.path[pl - 1] != '/') {
-			char loc[2200];
-			snprintf (loc, sizeof loc, "Location: %s/\r\n", rq.path);
+			char loc[4200];
+			snprintf (loc, sizeof loc, "Location: %s/%s%s\r\n", rq.path, *rq.query ? "?" : "", rq.query);
 			send_head (&rq, 301, NULL, 0, loc);
 			goto done;
 		}
@@ -605,6 +846,8 @@ static int handle (struct conn *c)
 done:
 	log_request (rq.site ? rq.site->name : "-", rq.method, *rq.path ? rq.path : rq.target, rq.status, rq.sent,
 		now_ms () - t0, rq.note);
+	free (rq.body);
+	free (rq.hbuf);
 	return rq.keep;
 }
 
@@ -657,6 +900,15 @@ static void *accept_thread (void *arg)
 		}
 		c->fd = fd;
 		c->l = l;
+		{
+			struct sockaddr_in pa;
+			socklen_t pl = sizeof pa;
+			unsigned char *ip = (unsigned char *) &pa.sin_addr.s_addr;
+			if (getpeername (fd, (struct sockaddr *) &pa, &pl) == 0 && pa.sin_family == AF_INET && pa.sin_addr.s_addr)
+				snprintf (c->addr, sizeof c->addr, "%u.%u.%u.%u", ip[0], ip[1], ip[2], ip[3]);
+			else
+				strcpy (c->addr, "?");
+		}
 		c->port = l->port;
 		c->scheme = l->scheme;
 		c->ctx = l->ctx;

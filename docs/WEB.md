@@ -5,12 +5,19 @@ Le serveur web « maison » du plan du PC ([etude/PC-PILOTES.md](etude/PC-PILOTE
 OpenSSL), sources dans `src/sys/webd`, et son volet de Réglages, `/sys/applets/webd.so`, installés ensemble par le
 paquet **webd**. WebStudio s'en servira ([DESIGN-WEBSTUDIO.md](DESIGN-WEBSTUDIO.md), §5.4).
 
-Première version (14/11/2026) : fichiers statiques. PHP et .NET viendront par des gestionnaires (§7).
+Première version (14/11/2026) : fichiers statiques. **Version 1.1 (01/12/2026)** : les programmes des sites
+(gestionnaires FastCGI, §2 bis), la connexion de Korin (sessions, `/_korin/login`, jeton CSRF, §2 ter) : ce qu'il
+faut au module web de la base de données ([etude/BASE-DE-DONNEES.md](etude/BASE-DE-DONNEES.md) §7 et §8). PHP et
+.NET viendront par d'autres genres de gestionnaires (§7).
 
 ## 1. Ce qu'il sert
 
-* **HTTP/1.1** : `GET`, `HEAD`, `OPTIONS` (les autres : 405) ; la connexion est gardée (1 000 requêtes, 15 s
-  d'attente) ; un thread par connexion, 128 au plus.
+* **HTTP/1.1** : `GET`, `HEAD`, `OPTIONS` pour les fichiers (les autres : 405) ; `POST`, `PUT`, `DELETE`, `PATCH`…
+  passés aux gestionnaires ; la connexion est gardée (1 000 requêtes, 15 s d'attente) ; un thread par connexion,
+  128 au plus.
+* **Requêtes** (1.1) : la chaîne de requête séparée du chemin (les fichiers l'ignorent) ; le corps lu en entier,
+  `Content-Length` ou `Transfer-Encoding: chunked`, `max_body` du site au plus (8 Mo par défaut, 413 au-delà),
+  `Expect: 100-continue` ; le corps d'une requête sur un fichier est jeté.
 * **Hôtes virtuels** : chaque site a ses liaisons (schéma, nom d'hôte, port) ; une requête va au site dont l'hôte
   correspond à `Host`, sinon au site lié à `*` sur ce port, sinon au premier site du port.
 * **Fichiers** : type MIME par l'extension, `ETag` et `Last-Modified` (304), plages d'octets (206 : vidéos), page
@@ -38,6 +45,66 @@ enabled = 1
 Une liaison : `http://` ou `https://`, un nom d'hôte ou `*` (tout nom), le port (80 et 443 par défaut). Le fichier est
 réécrit par `webd site …` et par Réglages (les commentaires ne sont pas gardés, sauf l'en-tête). Les certificats sont
 dans `/etc/web/certs` : `<hôte>.crt` (le certificat, puis sa chaîne) et `<hôte>.key` ; `*` : `default.crt`.
+
+## 2 bis. Les gestionnaires (1.1)
+
+Un **gestionnaire** passe les requêtes d'un préfixe de chemin (ou d'une extension) à un **programme** que webd lance
+et garde en vie : FastCGI, le contrat des exécutables (étude BASE-DE-DONNEES §7.2).
+
+```ini
+[site compta]
+root     = /home/anne/sites/compta
+bind     = https://*:443
+max_body = 16M
+handler  = /hello  fastcgi  /devtools/bin/hello.fcgi  user=anne  workers=2  timeout=60
+handler  = *.fcgi  fastcgi  /home/anne/bin/pages.fcgi
+```
+
+* **Choix** : un motif d'extension (`*.ext`) d'abord, puis le plus long préfixe qui correspond à des segments entiers
+  (`/api` prend `/api` et `/api/x`, pas `/apiary`) ; sinon les fichiers du site. Avec `pass_files = 1` (le défaut),
+  un **fichier ordinaire** qui existe sous `root` reste servi tel quel en `GET` ou `HEAD` (une feuille de style sous
+  `/hello/`) ; un dossier ne compte pas : un gestionnaire sur `/` reçoit `/`.
+* **Les travailleurs** : `workers=` (1 à 8, 2 par défaut) process par gestionnaire, lancés à la première requête et
+  gardés ; une requête à la fois chacun ; une requête de plus attend qu'un se libère (503 au bout du délai). webd les
+  lance par `fork`, le bout d'un `socketpair` déjà connecté en fd 0 (la variante de Korin : la norme veut un socket
+  qui écoute, que libposix n'a pas en `AF_UNIX` ; `src/lib/fcgi` sait les deux), `setuid` au compte `user=` (sans
+  lui : le premier compte d'uid 1000 ou plus, jamais `system` sans le dire), `execve`. Un travailleur qui meurt est
+  relancé à la requête suivante (502 pour celle qu'il servait) ; un qui dépasse `timeout=` (60 s) est tué (504). Au
+  rechargement et à l'arrêt du service, ils s'arrêtent (ceux qui servent, à la fin de leur requête).
+* **Les paramètres** : ceux de CGI (`REQUEST_METHOD`, `REQUEST_URI`, `SCRIPT_NAME` = le préfixe, `PATH_INFO` = la
+  suite, `QUERY_STRING`, `CONTENT_TYPE`, `CONTENT_LENGTH`, `HTTP_*`, `REMOTE_ADDR`, `SERVER_NAME`, `SERVER_PORT`,
+  `HTTPS`, `DOCUMENT_ROOT`, `SCRIPT_FILENAME`), et ceux de Korin : `REMOTE_USER`, `KORIN_UID`, `KORIN_GROUPS`,
+  `KORIN_CSRF` (avec une session), `KORIN_LOGIN_URL`, `KORIN_SITE`, `KORIN_HANDLER_ARGS` (la suite de la ligne :
+  `db=… user=…`, aussi dans l'environnement du programme).
+* **La réponse** est relayée en flux : l'en-tête CGI du programme (`Status:`, `Location:` -> 302, ses en-têtes), puis
+  le corps par morceaux (`chunked` en HTTP/1.1, sauf si le programme donne `Content-Length`) : un état de 300 pages
+  ne tient pas en mémoire. Ce que le programme écrit sur `FCGI_STDERR` va au journal.
+* **Écrire un programme** : `src/lib/fcgi` (C), dans Korin sous `/devtools/fcgi` ([README](../src/lib/fcgi/README.md)) :
+  `gcc -I/devtools/fcgi page.c /devtools/fcgi/libfcgi.a -o page.fcgi` ; l'exemple `hello.fcgi`.
+
+## 2 ter. La connexion de Korin (1.1)
+
+webd fait la connexion pour tous les gestionnaires (étude BASE-DE-DONNEES §8) :
+
+* **`/_korin/login`** (sur tous les sites) : la page de connexion, aux couleurs de Korin, en français ou en anglais
+  (`Accept-Language`), sans script ; son modèle peut être remplacé par `/etc/web/login.html` (les champs `{{title}}`,
+  `{{site}}`, `{{warning}}`, `{{token}}`, `{{next}}`, `{{l_user}}`, `{{l_pass}}`, `{{l_go}}`, `{{error}}`, `{{lang}}`).
+  Le formulaire porte un jeton propre à la page (cookie `korin_login`, champ caché) : une connexion ne peut pas être
+  forcée depuis un autre site. Le mot de passe va à **authd** (`AUTH_WEB`) : le coffre du compte n'est pas ouvert, un
+  compte sans mot de passe et `system` sont refusés, les échecs sont comptés par compte et par adresse du client.
+  Accepté : une **session** (256 bits tirés au hasard, en mémoire, 30 minutes sans activité, 12 heures au plus,
+  perdues au redémarrage de webd), le cookie `korin_session` (`HttpOnly`, `SameSite=Lax`, `Secure` en https), puis 303
+  vers `next` (un chemin du site seulement : `//autre.site` donne `/`).
+* **En http** ailleurs que sur `localhost` ou `127.*`, la page avertit que le mot de passe passe en clair, avec le
+  lien https du site s'il en a un (réponse de l'utilisateur du 30/11 : la connexion marche aussi en http).
+* **Une page protégée** : le programme répond 401 avec `X-Korin-Login: required` (`fcgi_login`) ; webd redirige le
+  navigateur (303) vers `/_korin/login?next=…`, et garde le 401 pour un client qui demande du JSON.
+* **`POST /_korin/logout`** efface la session ; **`GET /_korin/whoami`** rend le compte en JSON
+  (`{"user":null}` sans session).
+* **Contre les formulaires piégés** : une requête qui modifie (tout sauf `GET`, `HEAD`, `OPTIONS`) d'une session
+  porte son jeton (champ `korin_csrf` d'un formulaire urlencodé ou multipart, ou en-tête `X-Korin-CSRF`), vérifié par
+  webd avant le gestionnaire, et son `Origin`, s'il est là, doit être l'hôte du site ; sinon 403. Les programmes n'ont
+  qu'à mettre le champ (`fcgi_csrf_field`).
 
 ## 3. Les commandes
 
@@ -111,15 +178,32 @@ dossiers, `Cache-Control: no-store`.
   `site add` relu par le service, `stop`, `--dev` ; Réglages découvre le volet (capture : Serveur web en bas de la
   liste, état du service, sites, liaisons, certificat), qui suit l'arrêt du service et un site ajouté dans le
   Terminal. **Pas essayé** : les clics du volet (dialogues Ajouter, Importer…), le ZBook, le Pi.
+* **1.1, sous Linux** (01/12 : webd et `hello.fcgi` compilés par le GCC de l'hôte, AddressSanitizer, authd
+  remplacé ; 38 requêtes `curl`) : fichier avec `?`, 405, préfixe sur un segment, `pass_files`, paramètres et
+  `QUERY_STRING`, 5 000 lignes en flux (`chunked`), POST urlencodé et découpé, 413 (`max_body`), 30 000 octets avec
+  `Expect`, 204, HEAD, 504 puis la requête suivante, deux requêtes sur une connexion, redirection vers la page de
+  connexion (et 401 en JSON), jeton de page faux, mauvais mot de passe, `next` hors du site, session, page protégée,
+  `whoami`, POST sans jeton (403), avec jeton (champ, en-tête, multipart), `Origin` d'un autre site (403),
+  `REMOTE_USER` et `KORIN_HANDLER_ARGS`, logout, travailleurs tués puis relancés ; aucune erreur d'AddressSanitizer.
+* **1.1, Korin PC sous QEMU** (01/12, image d'essai, usb-net, port 8080 redirigé, `curl` depuis l'hôte ; un mot de
+  passe d'essai pour `user`) : avant tout, un essai de `fork` + `setuid (1000)` + `execve` d'un process en uid 0 qui a
+  des threads (le socket garde son fd 0) ; puis webd lancé par init2, `hello.fcgi` lancé sous le compte `user`,
+  paramètres, 3 000 lignes en flux, POST, 504 et le travailleur relancé, redirection, connexion refusée puis accordée
+  par **authd** (`AUTH_WEB`, journal « connexion web »), page protégée (uid 1000, groupes admin), POST sans jeton
+  (403) et avec, `KORIN_UID`, logout : 16 sur 16. Mesure (100 requêtes chacune, `curl` lancé à chaque fois, sous
+  QEMU) : fichier 15,1 ms, FastCGI 14,6 ms par requête : le coût de FastCGI ne se voit pas à côté de celui de `curl`
+  et du réseau de QEMU. **Pas essayé** : le groupe Gestionnaires du volet (construit, pas ouvert), https avec
+  session (`Secure`), le modèle `/etc/web/login.html`, le Pi.
 * **Publié** le 14/11 : paquets PC `webd` 1.0.0 et `pc` 2026.11.2 (seul Réglages y change : il est relié en hôte de
   dlopen et pèse 1,2 Mo au lieu de 263 Ko, la libc qu'il exporte aux volets).
 
 ## 7. Plus tard
 
-* **Gestionnaires** PHP (FastCGI ou `php` en process) et .NET (ASP.NET Core, Kestrel derrière webd), par extension ou
-  par chemin, choisis dans la configuration du site. **Étude du 30/11** : [etude/BASE-DE-DONNEES.md](etude/BASE-DE-DONNEES.md)
-  §7 et §8 (POST, sessions, connexion Korin par authd, gestionnaires `fastcgi` pour le natif et PHP, `proxy` pour
-  .NET ; premier exécutable : le module web de la base de données).
+* **Gestionnaires** PHP (`php` : `php-cgi` veut un socket qui écoute, étude BASE-DE-DONNEES §7.2) et .NET (`proxy` :
+  ASP.NET Core, Kestrel derrière webd). Le genre `fastcgi` est fait (1.1, §2 bis) ; le premier exécutable réel sera
+  `baseweb`, le module web de la base de données (étape 6 de l'étude).
+* Le délai d'un gestionnaire quand le navigateur ferme la connexion (aujourd'hui : la requête va à son terme) ; le
+  multiplexage FastCGI ; des sessions qui survivent au redémarrage (non : décision de l'étude, §8.1).
 * **Let's Encrypt** (reporté par l'utilisateur le 14/11) (ACME, RFC 8555) : défi HTTP-01 servi par webd (`/.well-known/acme-challenge/`), renouvellement à
   30 jours de la fin, essais sur *staging* ; DNS-01 plus tard ([etude/PC-PILOTES.md](etude/PC-PILOTES.md)).
   Essais avec Pebble (le serveur ACME de test) en local, puis *staging* ; chez l'utilisateur : un domaine vers son IP

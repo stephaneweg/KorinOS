@@ -1,6 +1,6 @@
 ---
 name: armpi-base-de-donnees
-description: "App Base (comme Access, SQLite, DBKit, concepteur à la LightSwitch) + exposer formulaires/états sur webd avec la connexion Korin : études et maquettes validées le 01/12, étapes 0 à 4 faites le 01/12 (verrous, DBKit, tables, requêtes, formulaires)"
+description: "App Base (comme Access, SQLite, DBKit, concepteur à la LightSwitch) + exposer formulaires/états sur webd avec la connexion Korin : études et maquettes validées le 01/12, étapes 0 à 5 faites le 01/12 (verrous, DBKit, tables, requêtes, formulaires, webd 1.1)"
 metadata:
   type: project
 ---
@@ -76,6 +76,14 @@ calculés (champ « = », recalc à la saisie et quand une grille écrit : `s_fg
 est réelle (`* 1.0 /`) ; ctrl-a ne sélectionne pas dans une zone de texte d'UIKit (essai : Fin + Retour arrière) ;
 le moniteur tape en AZERTY (`type:` traduit, `[ ]` par AltGr) ; les captures de qemu_nvme vont dans build/pc/.
 
-**How to apply:** prochaine étape : 5 (webd 1.1) ou 7 (états) ; ui_grid dans
+**01/12 : étape 5 faite (webd 1.1)** : corps, ?, gestionnaires fastcgi (src/sys/webd/fcgic.c ; travailleurs par fork +
+setuid + execve, fd 0 = socketpair connecté : essai préalable sous QEMU réussi), sessions et /_korin/login (auth.c),
+AUTH_WEB 14 dans authd (pas de coffre, échecs par adresse ; la boucle d'authd efface les données de réponse : reponse_len
+pour garder les groupes), src/lib/fcgi + hello.fcgi. Pièges : un programme sur FAT32 ne se lance que d'un dossier de
+/etc/exec.txt (ou chmod +x) -> hello.fcgi dans /devtools/bin ; essai e2e : QEMU usb-net + hostfwd 18090->8080, curl de
+WSL, le journal n'est écrit qu'à la fin de qemu_nvme (attendre, ne pas tuer) ; KORIN_TEST=1 de tools/pc/build.sh
+met le moniteur dans build/pc/esp/korin/boot.cfg (refaire sans). L'utilisateur veut les états (étape 7) après.
+
+**How to apply:** prochaine étape : 6 (baseweb) ou 7 (états, demandés « après » le 01/12) ; ui_grid dans
 UIKit reste à faire (manque 1 du design). Réponses dans §12 bis (design) et §13 bis (technique). Voir [[armpi-idee-web]] (webd),
 [[armpi-a-faire]] (plan bureautique), [[armpi-pas-de-securite-attaquant]].

@@ -9,6 +9,8 @@
  *   index   = index.html index.htm
  *   listing = 0
  *   enabled = 1
+ *   max_body = 8M                         (le corps d'une requête au plus, 1.1)
+ *   handler = /hello fastcgi /devtools/bin/hello.fcgi user=user workers=2 timeout=60   (1.1 : un gestionnaire)
  *
  * Une liaison : schéma (http, https), hôte (« * » : tout nom), port (80 et 443 par défaut). Le certificat d'une liaison
  * https est celui de son hôte dans /etc/web/certs (tls.c). Réécrit par « webd site ... » et l'applet : les
@@ -31,6 +33,8 @@ static char *trim (char *s)
 	return s;
 }
 
+static int truthy (const char *v);
+
 static void site_defaults (struct site *s, const char *name)
 {
 	memset (s, 0, sizeof *s);
@@ -39,6 +43,63 @@ static void site_defaults (struct site *s, const char *name)
 	strcpy (s->index[1], "index.htm");
 	s->nindex = 2;
 	s->enabled = 1;
+	s->max_body = 8LL << 20;
+}
+
+/* « /prefixe fastcgi /programme cle=valeur... » -> 0, ou -1 */
+int handler_parse (const char *line, struct handler *h)
+{
+	memset (h, 0, sizeof *h);
+	h->workers = 2;
+	h->timeout = 60;
+	h->pass_files = 1;
+	char buf[1024], *save = NULL;
+	snprintf (buf, sizeof buf, "%s", line);
+	char *pre = strtok_r (buf, " \t", &save), *kind = strtok_r (NULL, " \t", &save), *tgt = strtok_r (NULL, " \t", &save);
+	if (!pre || !kind || !tgt)
+		return -1;
+	if (!strncmp (pre, "*.", 2) && pre[2]) {
+		h->ext = 1;
+		snprintf (h->prefix, sizeof h->prefix, "%s", pre + 1);
+	} else if (pre[0] == '/') {
+		snprintf (h->prefix, sizeof h->prefix, "%s", pre);
+		size_t n = strlen (h->prefix);
+		while (n > 1 && h->prefix[n - 1] == '/')
+			h->prefix[--n] = 0;
+	} else
+		return -1;
+	if (strcasecmp (kind, "fastcgi"))
+		return -1;			/* (php et proxy : plus tard) */
+	h->kind = H_FASTCGI;
+	if (tgt[0] != '/')
+		return -1;
+	snprintf (h->target, sizeof h->target, "%s", tgt);
+	size_t al = 0;
+	for (char *t = strtok_r (NULL, " \t", &save); t; t = strtok_r (NULL, " \t", &save)) {
+		if (!strncasecmp (t, "user=", 5))
+			snprintf (h->user, sizeof h->user, "%s", t + 5);
+		else if (!strncasecmp (t, "workers=", 8)) {
+			h->workers = atoi (t + 8);
+			if (h->workers < 1)
+				h->workers = 1;
+			if (h->workers > MAX_WORKERS)
+				h->workers = MAX_WORKERS;
+		} else if (!strncasecmp (t, "timeout=", 8)) {
+			h->timeout = atoi (t + 8);
+			if (h->timeout < 1)
+				h->timeout = 60;
+		} else if (!strncasecmp (t, "pass_files=", 11))
+			h->pass_files = truthy (t + 11);
+		int k = snprintf (h->args + al, sizeof h->args - al, "%s%s", al ? " " : "", t);
+		if (k > 0 && al + (size_t) k < sizeof h->args)
+			al += (size_t) k;
+	}
+	return 0;
+}
+
+void handler_format (const struct handler *h, char *out, size_t n)
+{
+	snprintf (out, n, "%s%s fastcgi %s%s%s", h->ext ? "*" : "", h->prefix, h->target, h->args[0] ? " " : "", h->args);
 }
 
 /* « http://(tout):80 » (« * » pour l'hôte), « https://exemple.be », « http://localhost:8081 » -> 0, ou -1 */
@@ -144,6 +205,23 @@ int conf_load (const char *file, struct conf *c, int quiet)
 			s->enabled = truthy (v);
 		else if (!strcasecmp (k, "dev"))
 			s->dev = truthy (v);
+		else if (!strcasecmp (k, "handler")) {
+			if (s->nhandlers < MAX_HANDLERS && handler_parse (v, &s->handlers[s->nhandlers]) == 0)
+				s->nhandlers++;
+			else if (!quiet)
+				fprintf (stderr, "webd: %s:%d : gestionnaire refusé « %s »\n", file, ln, v);
+		} else if (!strcasecmp (k, "max_body")) {
+			char *e;
+			long long m = strtoll (v, &e, 10);
+			if (*e == 'k' || *e == 'K')
+				m <<= 10;
+			else if (*e == 'm' || *e == 'M')
+				m <<= 20;
+			else if (*e == 'g' || *e == 'G')
+				m <<= 30;
+			if (m > 0)
+				s->max_body = m;
+		}
 	}
 	fclose (f);
 	return 0;
@@ -158,7 +236,8 @@ int conf_save (const char *file, const struct conf *c)
 	if (!f)
 		return -1;
 	fputs ("# Les sites du serveur web de Korin (docs/WEB.md). Réécrit par « webd site » et Réglages › Serveur web.\n"
-		"# bind = http://*:80 | https://nom.exemple:443 ; le certificat d'un hôte : /etc/web/certs/<hôte>.crt et .key\n",
+		"# bind = http://*:80 | https://nom.exemple:443 ; le certificat d'un hôte : /etc/web/certs/<hôte>.crt et .key\n"
+		"# handler = /prefixe fastcgi /programme [user=compte] [workers=2] [timeout=60] [pass_files=1] [cle=valeur...]\n",
 		f);
 	for (int i = 0; i < c->nsites; i++) {
 		const struct site *s = &c->sites[i];
@@ -174,6 +253,17 @@ int conf_save (const char *file, const struct conf *c)
 		fprintf (f, "\nlisting = %d\nenabled = %d\n", s->listing, s->enabled);
 		if (s->dev)
 			fputs ("dev = 1\n", f);
+		if (s->max_body != 8LL << 20) {
+			if (s->max_body % (1 << 20) == 0)
+				fprintf (f, "max_body = %lldM\n", s->max_body >> 20);
+			else
+				fprintf (f, "max_body = %lld\n", s->max_body);
+		}
+		for (int j = 0; j < s->nhandlers; j++) {
+			char h[900];
+			handler_format (&s->handlers[j], h, sizeof h);
+			fprintf (f, "handler = %s\n", h);
+		}
 	}
 	if (fclose (f) != 0)
 		return -1;

@@ -130,9 +130,11 @@ static int serve (void)
 			nap (200);
 		listeners_stop (ls, nls);
 		conf_unref (c);
+		fcgi_shutdown ();		/* (les travailleurs : relancés à la demande, avec la configuration relue) */
 		if (want_reload)
 			log_msg ("configuration relue");
 	}
+	fcgi_shutdown ();
 	log_msg ("arrêté");
 	free (ls);
 	unlink (PID_FILE);

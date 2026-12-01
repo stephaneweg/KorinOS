@@ -138,12 +138,22 @@ build_webd () {
 	O=$OUT/obj/webd
 	mkdir -p "$O" "$OUT/sdroot/sys/applets"
 	F="-specs=$SPECS -O2 -g0 -std=gnu11 -Wall -ffunction-sections -fdata-sections -I$TP/openssl/include"
-	for f in main conf server tls util; do
+	for f in main conf server tls util fcgic auth authcall; do
 		${TC}gcc $F -c "$S/$f.c" -o "$O/$f.o" || { note "webd : ECHEC de compilation ($f.c)"; return 1; }
 	done
-	${TC}gcc -specs="$SPECS" -Wl,--gc-sections "$O/main.o" "$O/conf.o" "$O/server.o" "$O/tls.o" "$O/util.o" \
-		-L"$TP/openssl/lib" -lssl -lcrypto -lm -o "$O/webd" || { note "webd : ECHEC de l'édition de liens"; return 1; }
+	${TC}gcc -specs="$SPECS" -Wl,--gc-sections "$O/main.o" "$O/conf.o" "$O/server.o" "$O/tls.o" "$O/util.o" "$O/fcgic.o" \
+		"$O/auth.o" "$O/authcall.o" -L"$TP/openssl/lib" -lssl -lcrypto -lm -o "$O/webd" || { note "webd : ECHEC de l'édition de liens"; return 1; }
 	${TC}strip -o "$OUT/sdroot/sys/webd" "$O/webd"
+	# les exécutables natifs des sites (src/lib/fcgi) : la bibliothèque et l'exemple dans /devtools/fcgi
+	# (gcc -I/devtools/fcgi page.c /devtools/fcgi/libfcgi.a -o page.fcgi), et pour les apps construites ici
+	L=$ROOT/src/lib/fcgi
+	mkdir -p "$OUT/sdroot/devtools/fcgi"
+	${TC}gcc $F -c "$L/fcgi.c" -o "$O/fcgi.o" && ${TC}ar rcs "$O/libfcgi.a" "$O/fcgi.o" &&
+	${TC}gcc $F -I"$L" "$L/hello.c" "$O/libfcgi.a" -o "$O/hello.fcgi" || { note "webd : ECHEC de libfcgi"; return 1; }
+	mkdir -p "$OUT/sdroot/devtools/bin"		# (un dossier exécutable : /etc/exec.txt)
+	${TC}strip -o "$OUT/sdroot/devtools/bin/hello.fcgi" "$O/hello.fcgi"
+	cp "$O/libfcgi.a" "$L/fcgi.h" "$L/hello.c" "$OUT/sdroot/devtools/fcgi/"
+	cp "$O/libfcgi.a" "$GCC/lib/" && cp "$L/fcgi.h" "$GCC/include/"
 	# (le même dans bin : lancé par bash ou par le volet, il écrit au Terminal ; un programme de /sys passe par
 	# init2 et n'écrit qu'au journal, comme intelgpu et iwl)
 	mkdir -p "$OUT/sdroot/bin"
