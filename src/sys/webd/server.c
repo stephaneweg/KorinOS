@@ -746,7 +746,7 @@ static int handle (struct conn *c)
 	/* le corps : gardé pour un gestionnaire et /_korin, sinon jeté (au plus BODY_MAX) */
 	{
 		int keep = hd || korin;
-		long long max = keep ? rq.site->max_body : BODY_MAX;
+		long long max = !keep ? BODY_MAX : rq.site->max_body > 0 ? rq.site->max_body : 8LL << 20;
 		if (keep && rq.expect100 && !rq.http10 && rq.clen <= max)
 			conn_write (c, "HTTP/1.1 100 Continue\r\n\r\n", 25);
 		if (!keep && !rq.chunked && rq.clen > BODY_MAX)

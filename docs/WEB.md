@@ -192,8 +192,9 @@ dossiers, `Cache-Control: no-store`.
   par **authd** (`AUTH_WEB`, journal « connexion web »), page protégée (uid 1000, groupes admin), POST sans jeton
   (403) et avec, `KORIN_UID`, logout : 16 sur 16. Mesure (100 requêtes chacune, `curl` lancé à chaque fois, sous
   QEMU) : fichier 15,1 ms, FastCGI 14,6 ms par requête : le coût de FastCGI ne se voit pas à côté de celui de `curl`
-  et du réseau de QEMU. **Pas essayé** : le groupe Gestionnaires du volet (construit, pas ouvert), https avec
-  session (`Secure`), le modèle `/etc/web/login.html`, le Pi.
+  et du réseau de QEMU. Le volet de Réglages (capture sous QEMU) montre les gestionnaires du site ; `webd site add` garde
+  les lignes `handler` et `max_body` (essai sur l'hôte). **Pas essayé** : les clics du groupe Gestionnaires (Ajouter,
+  Retirer), https avec session (`Secure`), le modèle `/etc/web/login.html`, le Pi.
 * **Publié** le 14/11 : paquets PC `webd` 1.0.0 et `pc` 2026.11.2 (seul Réglages y change : il est relié en hôte de
   dlopen et pèse 1,2 Mo au lieu de 263 Ko, la libc qu'il exporte aux volets).
 

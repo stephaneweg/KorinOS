@@ -253,7 +253,7 @@ int conf_save (const char *file, const struct conf *c)
 		fprintf (f, "\nlisting = %d\nenabled = %d\n", s->listing, s->enabled);
 		if (s->dev)
 			fputs ("dev = 1\n", f);
-		if (s->max_body != 8LL << 20) {
+		if (s->max_body > 0 && s->max_body != 8LL << 20) {	/* (0 : un site fait par « webd site add » : le défaut) */
 			if (s->max_body % (1 << 20) == 0)
 				fprintf (f, "max_body = %lldM\n", s->max_body >> 20);
 			else

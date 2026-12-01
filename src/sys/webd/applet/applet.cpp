@@ -704,7 +704,7 @@ static void wb_open (void)
 	y += 38;
 
 	/* les sites */
-	long gh = 180, bw = 128;
+	long gh = 156, bw = 128;	/* (resserré en 1.1 : les gestionnaires dessous) */
 	long g = top (ui_groupbox (x, y, pw, gh, (long) TR ("Sites")));
 	long lw = pw - bw - 30;
 	w_sites = in (g, ui_list (x + 10, y + WB_CT, lw, gh - WB_CT - 10, UL_HEADER | UL_NOSORT));
@@ -715,14 +715,14 @@ static void wb_open (void)
 	ui_w_on (w_sites, (long) on_site, 0);
 	long bx = x + pw - bw - 10, by = y + WB_CT;
 	button (g, bx, by, bw, "Ajouter…", on_add);
-	w_toggle = button (g, bx, by + 34, bw, "Désactiver", on_toggle);
-	button (g, bx, by + 68, bw, "Retirer", on_remove);
-	button (g, bx, by + 112, bw, "Ouvrir dans Jet", on_open);
+	w_toggle = button (g, bx, by + 32, bw, "Désactiver", on_toggle);
+	button (g, bx, by + 64, bw, "Retirer", on_remove);
+	button (g, bx, by + 98, bw, "Ouvrir dans Jet", on_open);
 	y += gh + 6;
 
 	/* les liaisons et le certificat ; puis les gestionnaires */
 	long rest = ph - (y - AP_HEAD) - 28;
-	gh = rest * 55 / 100;
+	gh = rest * 45 / 100;
 	g = top (ui_groupbox (x, y, pw, gh, (long) TR ("Liaisons du site et certificat")));
 	long half = (pw - 30) / 2;
 	w_binds = in (g, ui_list (x + 10, y + WB_CT, half, gh - WB_CT - 46, 0));
