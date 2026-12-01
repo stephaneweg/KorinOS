@@ -330,7 +330,7 @@ static void cast_floor (void)
 				{
 					int ft = g_afloor;
 					if (cx >= 0 && cy >= 0 && cx < g_mw && cy < g_mh) ft = g_ft[cy][cx];
-					if (ft == TX_WATER) tx = (tx + g_wofs) & TM;
+					if (ft == TX_WATER || ft == TX_LAVA) tx = (tx + g_wofs) & TM;
 					uint32_t c = shade (tex_of (ft)[ty * TS + tx], lr, lg, lb);
 					df[x] = fk ? ga_mix (c, g_fogcol, fk) : c;
 					zf[x] = 1e9f;

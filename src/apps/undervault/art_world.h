@@ -7,7 +7,7 @@
  */
 
 enum { TX_HOUSE = TX_N, TX_RAMPART, TX_TREES, TX_ROCK, TX_PALISADE, TX_DOOR4,
-       TX_GRASS, TX_DIRT, TX_COBBLE, TX_WATER, TX_PLANKS, TX_CAVEFLOOR, TX_CAVECEIL, TX_FOREST, TX_ALL };
+       TX_GRASS, TX_DIRT, TX_COBBLE, TX_WATER, TX_PLANKS, TX_CAVEFLOOR, TX_CAVECEIL, TX_FOREST, TX_LAVA, TX_ALL };
 static uint32_t g_tex2[TX_ALL - TX_N][TS * TS];
 static unsigned char g_holey[TX_ALL];		/* 1 : des points transparents (le rayon continue derriere) */
 
@@ -234,6 +234,15 @@ static void gen_world_textures (void)
 	gen_dirt (g_tex2[TX_DIRT - TX_N]);
 	gen_cobble (g_tex2[TX_COBBLE - TX_N]);
 	gen_water (g_tex2[TX_WATER - TX_N]);
+	{						/* la lave : lumineuse, des croutes sombres */
+		uint32_t *t = g_tex2[TX_LAVA - TX_N];
+		for (int y = 0; y < TS; y++)
+			for (int x = 0; x < TS; x++)
+			{
+				float n = tfbm ((float) x, (float) y, 470), w = sinf ((float) x * 0.196f + 2 * sinf ((float) y * 0.147f)) * 0.5f + 0.5f;
+				t[y * TS + x] = n > 0.62f ? cmul (0x3A1A10, 0.7f + n * 0.4f, PX_OPQ) : PX_LIT | (w > 0.7f ? 0xFFD060 : n > 0.45f ? 0xE85010 : 0xFF8020);
+			}
+	}
 	gen_planks (g_tex2[TX_PLANKS - TX_N]);
 	gen_rock (g_tex2[TX_CAVEFLOOR - TX_N], 0x5A5048, 510);
 	gen_rock (g_tex2[TX_CAVECEIL - TX_N], 0x3A342E, 520);
@@ -381,7 +390,9 @@ static void gen_scenery (void)
 
 /* ---- les habitants : un corps (64 x 64) et un portrait (40 x 40) ---------------------------------------------- */
 struct folk { const char *name; uint32_t skin, hair, cloth, cloth2; int hat, beard, long_hair; };
-enum { N_MAUD, N_PIM, N_BERTHE, N_HILDE, N_ALDO, N_TOBIN, N_EDRIC, N_WENNA, N_N };
+enum { N_MAUD, N_PIM, N_BERTHE, N_HILDE, N_ALDO, N_TOBIN, N_EDRIC, N_WENNA,
+       N_GORM, N_RHEA, N_ANSELME, N_MIRA, N_ZEPHYR, N_OLLO, N_BASTIEN, N_CITIZEN, N_LOIC, N_BARIK, N_DAGNA, N_HOB, N_PIP,
+       N_SEVERINE, N_TIBURCE, N_ODON, N_N };
 static const struct folk folks[N_N] = {
 	{ "Maud, l'Ancienne", 0xE0B8A0, 0xE8E8E8, 0x5A4A7A, 0x3A2E54, 0, 0, 1 },
 	{ "Pim le colporteur", 0xE8B090, 0x8A5A30, 0xB08030, 0x6A4A20, 1, 0, 0 },
@@ -391,6 +402,22 @@ static const struct folk folks[N_N] = {
 	{ "Tobin", 0xF0C8A8, 0xD8A040, 0x4A7AB0, 0x3A5A80, 0, 0, 0 },
 	{ "Edric le chasseur", 0xC8946E, 0x4A3020, 0x4A6A38, 0x6A4A30, 3, 1, 0 },
 	{ "Wenna la druidesse", 0xE8C8B0, 0x9AC080, 0xE0E8D0, 0x6A8A50, 0, 0, 1 },
+	{ "Gorm l'ermite", 0xC89070, 0xC8C8C8, 0x6A5A48, 0x4A3E30, 4, 1, 0 },
+	{ "La capitaine Rhéa", 0xE8B898, 0x2A1E18, 0x3A5A9A, 0xC8C8D0, 2, 0, 1 },
+	{ "Frère Anselme", 0xE8C0A0, 0x8A6A4A, 0xE8E0D0, 0xC8A040, 4, 0, 0 },
+	{ "Mira l'armurière", 0xD8A080, 0xA03020, 0x6A6E78, 0x3A3A40, 0, 0, 1 },
+	{ "Zéphyr le marchand", 0xC8946E, 0x1A1A2A, 0x2A7A8A, 0xE0C060, 1, 1, 0 },
+	{ "Ollo le tavernier", 0xF0C0A0, 0xA06A3A, 0xB04A30, 0xE8E0D0, 0, 1, 0 },
+	{ "Bastien de la guilde", 0xE0B090, 0x3A2A20, 0x5A3A6A, 0xC0A060, 3, 0, 0 },
+	{ "Une passante", 0xF0C8A8, 0x6A4028, 0x8A9A5A, 0xD8C8A0, 0, 0, 1 },
+	{ "Loïc le pêcheur", 0xC8946E, 0xB8B0A0, 0x3A5A6A, 0x8A7A5A, 1, 1, 0 },
+	{ "Barik, roi de Kharn", 0xD8A080, 0xC87030, 0x8A2A2A, 0xE0C040, 5, 1, 1 },
+	{ "Dagna la forgeronne", 0xD09070, 0x302420, 0x5A4A3E, 0x8A5A30, 0, 1, 1 },
+	{ "Hob le mineur", 0xC88A68, 0x6A4A30, 0x6A5A40, 0x4A3A2A, 2, 1, 0 },
+	{ "Pip", 0xE8B090, 0xC07A30, 0x6A7A9A, 0x4A5A7A, 0, 0, 0 },
+	{ "L'abbesse Sévérine", 0xF0D0B8, 0xE8E8E8, 0x2A2A3A, 0xE8E8F0, 4, 0, 0 },
+	{ "Frère Tiburce", 0xE8B898, 0x5A4030, 0x6A4A2A, 0x3A2A1A, 4, 0, 0 },
+	{ "Frère Odon", 0xD8A888, 0xA8A8A8, 0x6A4A2A, 0x3A2A1A, 4, 1, 0 },
 };
 static gf_sprite_t *g_nspr[N_N], *g_nface[N_N];
 
@@ -413,6 +440,8 @@ static void gen_folk_body (const struct folk *f, int kid)
 	if (f->hat == 1) { sp_ellipse (32, hy - 8 * k, 13 * k, 3 * k, 0x6A4A20, 0.3f); sp_ellipse (32, hy - 12 * k, 7 * k, 5 * k, 0x6A4A20, 0.3f); }
 	if (f->hat == 2) sp_ellipse (32, hy - 7 * k, 9.5f * k, 6 * k, 0x9AA0A8, 1.2f);
 	if (f->hat == 3) sp_tri (22, hy - 6 * k, 42, hy - 6 * k, 34, hy - 18 * k, 0x3A5A2A);
+	if (f->hat == 4) { sp_ellipse (32, hy - 2 * k, 11 * k, 12 * k, f->cloth, 0.3f); sp_ellipse (32, hy + 1 * k, 7 * k, 8 * k, f->skin, 0.4f); }
+	if (f->hat == 5) for (int i = 0; i < 4; i++) sp_tri (24 + i * 4.5f, hy - 7 * k, 28 + i * 4.5f, hy - 7 * k, 26 + i * 4.5f, hy - 15 * k, 0xF0C030);
 	sp_disc (29, hy, 1.1f * k, 0x1A1410, 0);
 	sp_disc (35, hy, 1.1f * k, 0x1A1410, 0);
 	sp_outline (0x141010);
@@ -428,6 +457,8 @@ static void gen_folk_face (const struct folk *f)
 	if (f->hat == 1) { sp_ellipse (20, 7, 17, 3, 0x6A4A20, 0.3f); sp_ellipse (20, 3, 10, 5, 0x6A4A20, 0.3f); }
 	if (f->hat == 2) sp_ellipse (20, 6, 12, 7, 0x9AA0A8, 1.2f);
 	if (f->hat == 3) sp_tri (8, 9, 32, 9, 24, -6, 0x3A5A2A);
+	if (f->hat == 4) { sp_ellipse (20, 18, 14, 16, f->cloth, 0.3f); sp_ellipse (20, 20, 9, 11, f->skin, 0.4f); }
+	if (f->hat == 5) for (int i = 0; i < 4; i++) sp_tri (11 + i * 5.0f, 8, 16 + i * 5.0f, 8, 13.5f + i * 5.0f, -1, 0xF0C030);
 	sp_disc (16, 19, 1.5f, 0x1A1410, 0);
 	sp_disc (24, 19, 1.5f, 0x1A1410, 0);
 	sp_capsule (17, 26, 23, 26, 0.6f, cmul (f->skin, 0.6f, 0) & 0xFFFFFF, 0);
@@ -439,7 +470,7 @@ static void gen_folks (void)
 	for (int i = 0; i < N_N; i++)
 	{
 		g_nspr[i] = sp_begin (64, 64);
-		gen_folk_body (&folks[i], i == N_TOBIN);
+		gen_folk_body (&folks[i], i == N_TOBIN || i == N_PIP || i == N_BARIK || i == N_DAGNA || i == N_HOB);
 		g_nface[i] = sp_begin (40, 40);
 		gen_folk_face (&folks[i]);
 	}
@@ -503,13 +534,150 @@ static void gen_bigspider (int f)
 	}
 }
 
-enum { MO_WOLF = MO_N, MO_BAT, MO_GUARD, MO_BIGSPIDER, MO_ALL };
+static void gen_brigand (int f)
+{
+	struct folk b = { 0, 0xC8946E, 0x2A1E18, 0x6A3A2A, 0x3A2A1A, 4, 1, 0 };
+	gen_folk_body (&b, 0);
+	if (!f) sp_capsule (47, 46, 54, 28, 2.4f, 0x5A3E28, 0.3f);
+	else { sp_capsule (47, 46, 50, 22, 1.6f, 0xC8D0DC, 1.2f); sp_capsule (43, 24, 56, 24, 1.2f, 0xC8A040, 0.6f); }
+	sp_capsule (24, 20, 40, 20, 2, 0x2A1A14, 0.2f);		/* le masque */
+	sp_disc (29, 19, 1.1f, 0xE8E0D0, 0);
+	sp_disc (35, 19, 1.1f, 0xE8E0D0, 0);
+	sp_outline (0x140C08);
+}
+
+static void gen_drowned (int f)
+{
+	uint32_t sk = 0x7A9A80, rag = 0x4A5A48;
+	sp_capsule (27, 48, 26, 62, 3, sk, 0.3f);
+	sp_capsule (37, 48, 38, 62, 3, sk, 0.3f);
+	sp_ellipse (32, 38, 12, 15, rag, 0.3f);
+	float ay = f ? 22 : 34;
+	sp_capsule (21, 28, 12, ay, 2.6f, sk, 0.3f);
+	sp_capsule (43, 28, 52, ay, 2.6f, sk, 0.3f);
+	sp_ellipse (32, 16, 8, 9, sk, 0.4f);
+	sp_capsule (25, 10, 22, 30, 1.2f, 0x2A4A2A, 0);			/* les algues */
+	sp_capsule (39, 10, 42, 32, 1.2f, 0x2A4A2A, 0);
+	sp_disc (29, 16, 1.6f, 0xD0FFD0, 1);
+	sp_disc (35, 16, 1.6f, 0xD0FFD0, 1);
+	sp_ellipse (32, 22, 3, f ? 2.4f : 1.2f, 0x101810, 0);
+	sp_outline (0x101A10);
+}
+
+static void gen_wisp (int f)
+{
+	for (int y = 0; y < 64; y++)
+		for (int x = 0; x < 64; x++)
+		{
+			float dx = (float) x - 32, dy = (float) y - 30 - (f ? 3 : 0), d = sqrtf (dx * dx + dy * dy * 1.2f) / 15.0f;
+			d += (rnd01 (x, y, 760 + f) - 0.5f) * 0.25f;
+			if (d < 1) sp_px[y * 64 + x] = PX_LIT | (d < 0.35f ? 0xF0FFFF : d < 0.65f ? 0x90F0E0 : 0x30A0A0);
+			float t = (float) (y - 40) / 22.0f;			/* la trainee */
+			if (t > 0 && t < 1 && fabsf (dx + sinf ((float) y * 0.3f) * 4) < 4 * (1 - t) && rnd01 (x, y, 770) > 0.4f) sp_px[y * 64 + x] = PX_LIT | 0x40B0B0;
+		}
+}
+
+static void gen_ratqueen (int f)
+{
+	gen_rat (f);
+	float hy = f ? 40 : 36;
+	for (int i = 0; i < 4; i++) sp_tri (23 + i * 5.0f, hy - 10, 27 + i * 5.0f, hy - 10, 25 + i * 5.0f, hy - 19, 0xF0C030);
+	sp_capsule (23, hy - 10, 42, hy - 10, 1.2f, 0xE0B020, 0.8f);
+	for (int i = 0; i < 64 * 64; i++)				/* (une robe plus sombre) */
+		if ((sp_px[i] >> 24) == 0xFF && ((sp_px[i] >> 16) & 255) == 0x7A) sp_px[i] = PX_OPQ | 0x4A3A30;
+}
+
+static void gen_salamander (int f)
+{
+	uint32_t sk = 0xD86A20;
+	sp_capsule (32, 60, 50, 50, 3, sk, 0.4f);				/* la queue */
+	sp_ellipse (32, 48, 15, 10, sk, 0.6f);
+	sp_capsule (20, 50, 14, 60, 2.6f, sk, 0.4f);
+	sp_capsule (44, 50, 50, 60, 2.6f, sk, 0.4f);
+	float hy = f ? 32 : 36;
+	sp_ellipse (32, hy, 11, 8, 0xE87A30, 0.7f);
+	sp_disc (27, hy - 2, 1.8f, 0xFFF080, 1);
+	sp_disc (37, hy - 2, 1.8f, 0xFFF080, 1);
+	if (f) sp_ellipse (32, hy + 5, 5, 3, 0xFFC040, 0), sp_disc (32, hy + 5, 2, 0xFFF0B0, 1);
+	for (int i = 0; i < 7; i++) sp_disc (22 + rnd01 (i, 0, 780) * 20, 42 + rnd01 (i, 1, 780) * 12, 1.4f, 0xFFD040, 1);
+	sp_outline (0x2A1004);
+}
+
+static void gen_ashknight (int f)
+{
+	uint32_t ar = 0x3A3438;
+	sp_capsule (27, 46, 25, 62, 4, ar, 1.0f);
+	sp_capsule (37, 46, 39, 62, 4, ar, 1.0f);
+	sp_ellipse (32, 34, 14, 15, ar, 1.2f);
+	sp_ellipse (18, 24, 7, 6, 0x4A4448, 1.2f);
+	sp_ellipse (46, 24, 7, 6, 0x4A4448, 1.2f);
+	sp_capsule (17, 28, 15, 44, 3.2f, ar, 1.0f);
+	if (!f) { sp_capsule (47, 28, 50, 44, 3.2f, ar, 1.0f); sp_capsule (50, 44, 52, 6, 2.2f, 0x5A5A60, 1.6f); }
+	else { sp_capsule (47, 28, 50, 12, 3.2f, ar, 1.0f); sp_capsule (50, 12, 18, 2, 2.2f, 0x5A5A60, 1.6f); }
+	sp_ellipse (32, 13, 8, 9, 0x2A2428, 1.2f);
+	sp_capsule (27, 13, 37, 13, 0.9f, 0xFF5020, 0);
+	for (int i = 0; i < 6; i++) sp_disc (24 + rnd01 (i, 0, 790) * 16, 26 + rnd01 (i, 1, 790) * 18, 0.9f, 0xE04010, 1);
+	sp_outline (0x0C0A0C);
+}
+
+static void gen_ysme (int f)
+{
+	uint32_t robe = 0x2A6A6A;
+	sp_ellipse (32, 46, 14, 18, robe, 0.4f);
+	sp_ellipse (32, 30, 10, 10, robe, 0.4f);
+	for (int i = 0; i < 5; i++) sp_ellipse (22 + i * 5.0f, 60, 3, 4, robe, 0.3f);
+	if (!f) { sp_capsule (22, 30, 14, 44, 2.4f, 0x8AB0A8, 0.3f); sp_capsule (42, 30, 50, 44, 2.4f, 0x8AB0A8, 0.3f); }
+	else
+	{
+		sp_capsule (22, 30, 10, 16, 2.4f, 0x8AB0A8, 0.3f);
+		sp_capsule (42, 30, 54, 16, 2.4f, 0x8AB0A8, 0.3f);
+		sp_disc (10, 14, 4, 0x90E8FF, 1);
+		sp_disc (54, 14, 4, 0x90E8FF, 1);
+	}
+	sp_ellipse (32, 18, 11, 14, 0x1A3A3A, 0.3f);			/* les cheveux */
+	sp_ellipse (32, 17, 7, 8, 0xB8D0C8, 0.4f);
+	sp_disc (29, 16, 1.5f, 0x40F0FF, 1);
+	sp_disc (35, 16, 1.5f, 0x40F0FF, 1);
+	sp_capsule (25, 8, 39, 8, 1, 0xC0E0E0, 1);
+	sp_outline (0x081414);
+	sp_dither (50, 58);
+}
+
+static void gen_aschar (int f)
+{
+	uint32_t robe = 0x2A1814, skin = 0x5A3A30;
+	sp_ellipse (32, 44, 17, 20, robe, 0.5f);
+	sp_ellipse (32, 28, 13, 10, 0x3A2018, 0.5f);
+	if (!f) { sp_capsule (19, 28, 10, 46, 3.4f, robe, 0.4f); sp_capsule (45, 28, 54, 46, 3.4f, robe, 0.4f); }
+	else
+	{
+		sp_capsule (19, 28, 8, 12, 3.4f, robe, 0.4f);
+		sp_capsule (45, 28, 56, 12, 3.4f, robe, 0.4f);
+		for (int y = 0; y < 14; y++)
+			for (int x = 0; x < 14; x++)
+			{
+				float d = sqrtf ((float) ((x - 7) * (x - 7) + (y - 7) * (y - 7)));
+				if (d < 6.5f) sp_px[(y + 1) * sp_w + x + 25] = PX_LIT | (d < 3 ? 0xFFF8D0 : d < 5 ? 0xFFA020 : 0xC03010);
+			}
+	}
+	sp_ellipse (32, 15, 8, 9, skin, 0.5f);
+	for (int i = 0; i < 5; i++)						/* la couronne de flammes */
+		sp_tri (22 + i * 5.0f, 8, 27 + i * 5.0f, 8, 24.5f + i * 5.0f, (float) (i & 1 ? -1 : 2), PX_LIT | (i & 1 ? 0xFFD040 : 0xFF6010));
+	sp_disc (28.5f, 15, 1.8f, 0xFFF080, 1);
+	sp_disc (35.5f, 15, 1.8f, 0xFFF080, 1);
+	for (int i = 0; i < 10; i++) sp_disc (20 + rnd01 (i, 0, 800) * 24, 30 + rnd01 (i, 1, 800) * 28, 0.9f, 0xFF5010, 1);
+	sp_outline (0x100604);
+}
+
+enum { MO_WOLF = MO_N, MO_BAT, MO_GUARD, MO_BIGSPIDER, MO_BRIGAND, MO_DROWNED, MO_WISP, MO_RATQUEEN, MO_SALAMANDER,
+       MO_ASHKNIGHT, MO_YSME, MO_ASCHAR, MO_ALL };
 static gf_sprite_t *g_mspr2[MO_ALL - MO_N][2];
 static inline const gf_sprite_t *mon_sprite (int t, int f) { return t < MO_N ? g_mspr[t][f] : g_mspr2[t - MO_N][f]; }
 
 static void gen_world_monsters (void)
 {
-	static void (*const gen[]) (int) = { gen_wolf, gen_bat, gen_guard, gen_bigspider };
+	static void (*const gen[]) (int) = { gen_wolf, gen_bat, gen_guard, gen_bigspider, gen_brigand, gen_drowned, gen_wisp, gen_ratqueen,
+					    gen_salamander, gen_ashknight, gen_ysme, gen_aschar };
 	for (int m = 0; m < MO_ALL - MO_N; m++)
 		for (int f = 0; f < 2; f++)
 		{
@@ -519,7 +687,7 @@ static void gen_world_monsters (void)
 }
 
 /* ---- les objets du monde : or, herbes, minerai, cle de la poterne, lettre --------------------------------- */
-enum { IT_GOLD = IT_N, IT_HERB, IT_ORE, IT_POSTERN, IT_LETTER, IT_GEAR, IT_ALL };
+enum { IT_GOLD = IT_N, IT_HERB, IT_ORE, IT_POSTERN, IT_LETTER, IT_GEAR, IT_RING, IT_NET, IT_RELIC, IT_ALL };
 static gf_sprite_t *g_ispr2[IT_ALL - IT_N];
 static inline const gf_sprite_t *item_sprite (int t) { return t < IT_N ? g_ispr[t] : g_ispr2[t - IT_N]; }
 
@@ -535,6 +703,22 @@ static void gen_world_items (void)
 	sp_outline (0x101218);
 	g_ispr2[IT_POSTERN - IT_N] = sp_begin (32, 32);
 	gen_key (0x4A4E5A);
+	g_ispr2[IT_RING - IT_N] = sp_begin (32, 32);
+	sp_ellipse (16, 19, 9, 9, 0xF0F0F8, 1.6f);
+	sp_hole (16, 19, 5.5f);
+	sp_disc (16, 9, 3.6f, 0xE03050, 1);
+	sp_outline (0x101018);
+	g_ispr2[IT_NET - IT_N] = sp_begin (32, 32);
+	for (int i = 0; i < 5; i++) { sp_capsule (4 + i * 6.0f, 6, 6 + i * 5.0f, 28, 0.6f, 0xC8B890, 0); sp_capsule (4, 6 + i * 5.5f, 28, 8 + i * 5.0f, 0.6f, 0xC8B890, 0); }
+	sp_disc (6, 26, 2, 0xD0D0E0, 0);
+	sp_disc (26, 26, 2, 0xD0D0E0, 0);
+	sp_outline (0x2A2010);
+	g_ispr2[IT_RELIC - IT_N] = sp_begin (32, 32);
+	sp_ellipse (16, 10, 8, 5, 0xE8C040, 1.5f);
+	sp_capsule (16, 12, 16, 24, 1.6f, 0xE8C040, 1.2f);
+	sp_ellipse (16, 27, 7, 2.5f, 0xE8C040, 1.2f);
+	sp_disc (16, 9, 2, 0xFFFFF0, 1);
+	sp_outline (0x2A1A04);
 	g_ispr2[IT_LETTER - IT_N] = sp_begin (32, 32);
 	for (int y = 8; y < 24; y++) for (int x = 4; x < 28; x++) sp_px[y * 32 + x] = cmul (0xE8DCC0, (x == 4 || y == 8) ? 1.1f : 0.95f, PX_OPQ);
 	for (int i = 0; i < 12; i++) { sp_px[(8 + i * 8 / 12) * 32 + 4 + i] = PX_OPQ | 0x9A8A6A; sp_px[(8 + i * 8 / 12) * 32 + 27 - i] = PX_OPQ | 0x9A8A6A; }

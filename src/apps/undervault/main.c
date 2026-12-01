@@ -53,6 +53,14 @@ static int g_mw, g_mh, g_theme;
 #include "story.h"
 #include "render.h"
 
+/* ---- l'Abime : un etage fait par le programme (docs/etude/UNDERVAULT.md §12) ----------------------------- */
+static struct area g_abyss;
+static char g_abrow[32][33];
+static char g_abname[64];
+static int g_abyss_floor = 1, g_abyss_max;
+static unsigned long g_abseed = 1;
+static inline const struct area *AREA (int n) { return n == A_ABYSS ? &g_abyss : &areas[n]; }
+
 /* ---- la mise en page ------------------------------------------------------------------------------------------ */
 #define VX		8			/* la vue */
 #define VY		8
@@ -128,24 +136,33 @@ static const char *const ab_name[4][3] = {
 static int g_warcry, g_shield;
 
 /* le niveau de chaque lieu (les monstres s'y renforcent, le butin suit) et de chaque espece */
-static const int area_lvl[] = { 1, 1, 2, 3, 3, 4, 5, 6, 7 };
-static const int mon_lvl[] = { 1, 1, 2, 2, 4, 5, 7, 1, 2, 3, 3 };
+static const int area_lvl[] = { 1, 1, 2, 3, 3, 4, 5, 6, 7, 8, 8, 9, 10, 11, 12, 13, 14, 14, 16, 16, 18, 19, 21 };
+static const int mon_lvl[] = { 1, 1, 2, 2, 4, 5, 7, 1, 2, 3, 3, 7, 9, 9, 9, 15, 17, 11, 21 };
 
 /* les monstres */
-struct mtype { const char *name; int hp, dmin, dmax, move, atk, xp; float size, z; int ranged, pdmg; };
+struct mtype { const char *name; int hp, dmin, dmax, move, atk, xp; float size, z; int ranged, pdmg, pkind; };
 static const struct mtype mtypes[MO_ALL] = {
-	{ "la gelée", 18, 2, 5, 54, 80, 6, 0.50f, 0, 0, 0 },
-	{ "le rat géant", 12, 2, 4, 28, 50, 4, 0.42f, 0, 0, 0 },
-	{ "le squelette", 34, 4, 8, 40, 72, 12, 0.92f, 0, 0, 0 },
-	{ "l'araignée", 26, 3, 7, 26, 56, 10, 0.62f, 0, 0, 0 },
-	{ "le spectre", 40, 4, 7, 42, 92, 18, 0.92f, 0.08f, 1, 8 },
-	{ "le golem", 110, 9, 15, 62, 96, 45, 1.02f, 0, 0, 0 },
-	{ "Vorgath", 340, 10, 18, 46, 72, 200, 1.10f, 0, 1, 14 },
-	{ "le loup", 22, 3, 7, 22, 50, 8, 0.56f, 0, 0, 0 },
-	{ "la chauve-souris", 10, 2, 4, 18, 40, 4, 0.34f, 0.42f, 0, 0 },
-	{ "le garde", 52, 5, 10, 40, 70, 20, 0.96f, 0, 0, 0 },
-	{ "l'araignée géante", 46, 5, 9, 26, 55, 18, 0.82f, 0, 0, 0 },
+	{ "la gelée", 18, 2, 5, 54, 80, 6, 0.50f, 0, 0, 0, 0 },
+	{ "le rat géant", 12, 2, 4, 28, 50, 4, 0.42f, 0, 0, 0, 0 },
+	{ "le squelette", 34, 4, 8, 40, 72, 12, 0.92f, 0, 0, 0, 0 },
+	{ "l'araignée", 26, 3, 7, 26, 56, 10, 0.62f, 0, 0, 0, 0 },
+	{ "le spectre", 40, 4, 7, 42, 92, 18, 0.92f, 0.08f, 1, 8, 1 },
+	{ "le golem", 110, 9, 15, 62, 96, 45, 1.02f, 0, 0, 0, 0 },
+	{ "Vorgath", 340, 10, 18, 46, 72, 200, 1.10f, 0, 1, 14, 0 },
+	{ "le loup", 22, 3, 7, 22, 50, 8, 0.56f, 0, 0, 0, 0 },
+	{ "la chauve-souris", 10, 2, 4, 18, 40, 4, 0.34f, 0.42f, 0, 0, 0 },
+	{ "le garde", 52, 5, 10, 40, 70, 20, 0.96f, 0, 0, 0, 0 },
+	{ "l'araignée géante", 46, 5, 9, 26, 55, 18, 0.82f, 0, 0, 0, 0 },
+	{ "le brigand", 40, 5, 10, 30, 60, 20, 0.92f, 0, 0, 0, 0 },
+	{ "le noyé", 55, 6, 11, 44, 75, 26, 0.92f, 0, 0, 0, 0 },
+	{ "le feu follet", 30, 4, 8, 24, 80, 24, 0.40f, 0.35f, 1, 10, 1 },
+	{ "la reine des rats", 160, 8, 14, 30, 55, 120, 0.70f, 0, 0, 0, 0 },
+	{ "la salamandre", 70, 9, 15, 30, 70, 40, 0.62f, 0, 1, 14, 0 },
+	{ "le chevalier cendré", 110, 12, 20, 38, 70, 60, 1.00f, 0, 0, 0, 0 },
+	{ "Ysmé la Noyée", 600, 12, 20, 40, 70, 500, 1.00f, 0.04f, 1, 18, 1 },
+	{ "Aschar, le Roi Cendré", 1600, 20, 32, 40, 60, 2000, 1.15f, 0, 1, 26, 0 },
 };
+static int g_killc[MO_ALL];			/* les monstres vaincus, par espece (les primes) */
 struct mon { int t, x, y, fx, fy, mv, mvlen, hp, cd, think, flash, atk, dying, alive, aggro, pw, poison, slow, pdmg; };
 #define MAXMON		48
 static struct mon g_mon[MAXMON];
@@ -374,7 +391,11 @@ static int area_npc (const struct area *A, char c)
 	return -1;
 }
 static int is_dungeon_wall (int t) { return t >= TX_WALL && t < TX_DOOR; }
-static int area_level (void) { return g_area >= 0 && g_area < (int) (sizeof area_lvl / sizeof area_lvl[0]) ? area_lvl[g_area] : 1; }
+static int area_level (void)
+{
+	if (g_area == A_ABYSS) return 2 + g_abyss_floor;
+	return g_area >= 0 && g_area < (int) (sizeof area_lvl / sizeof area_lvl[0]) ? area_lvl[g_area] : 1;
+}
 
 static void compute_light (void)
 {
@@ -440,9 +461,11 @@ static void compute_light (void)
 }
 
 /* le lieu n, tel qu'au premier jour */
+static void abyss_gen (int fl);
 static void load_area (int n)
 {
-	const struct area *A = &areas[n];
+	if (n == A_ABYSS) abyss_gen (g_abyss_floor);
+	const struct area *A = AREA (n);
 	memset (g_k, K_WALL, sizeof g_k);
 	memset (g_wt, 0, sizeof g_wt);
 	memset (g_ft, 0, sizeof g_ft);
@@ -512,7 +535,7 @@ static void load_area (int n)
 			case ',': ft = out ? A->floor : TX_GRASS; break;
 			case ':': ft = TX_DIRT; break;
 			case ';': ft = TX_COBBLE; break;
-			case '~': k = K_WATER; ft = TX_WATER; break;
+			case '~': k = K_WATER; ft = A->theme == 3 && out ? TX_LAVA : TX_WATER; break;
 			case '=': ft = TX_PLANKS; break;
 			case '_': k = K_PLATE; ft = TX_PLATE; g_trig[y][x] = (signed char) ntrig++; break;
 			case 'D': k = K_DOOR; break;
@@ -543,12 +566,14 @@ static void load_area (int n)
 				I->ox = (rnd01 (x, y, 5) - 0.5f) * 0.3f;
 				I->oy = (rnd01 (x, y, 6) - 0.5f) * 0.3f;
 			}
-			const char *mo = strchr ("abcdefzgilp", c);
+			static const char mchars[] = "abcdefzgilp!?VJsWIA";
+			const char *mo = strchr (mchars, c);
 			if (c && mo && g_nmon < MAXMON)
 			{
-				static const int map[] = { MO_SLIME, MO_RAT, MO_SKEL, MO_SPIDER, MO_SPECTRE, MO_GOLEM, MO_BOSS, MO_WOLF, MO_BAT, MO_GUARD, MO_BIGSPIDER };
+				static const int map[] = { MO_SLIME, MO_RAT, MO_SKEL, MO_SPIDER, MO_SPECTRE, MO_GOLEM, MO_BOSS, MO_WOLF, MO_BAT, MO_GUARD, MO_BIGSPIDER,
+							   MO_BRIGAND, MO_DROWNED, MO_WISP, MO_RATQUEEN, MO_SALAMANDER, MO_ASHKNIGHT, MO_YSME, MO_ASCHAR };
 				struct mon *m = &g_mon[g_nmon++];
-				m->t = map[mo - "abcdefzgilp"]; m->x = m->fx = x; m->y = m->fy = y;
+				m->t = map[mo - mchars]; m->x = m->fx = x; m->y = m->fy = y;
 			}
 			int np = area_npc (A, c);
 			if (np >= 0 && g_nnpc < MAXNPC) { g_npc[g_nnpc].x = x; g_npc[g_nnpc].y = y; g_npc[g_nnpc].def = np; g_nnpc++; }
@@ -573,10 +598,144 @@ static void load_area (int n)
 	g_vdirty = 1;
 }
 
+/* ---- l'Abime : un etage fait d'apres son numero et la graine de la partie (le meme a chaque visite) ---------- */
+#define AB_W		32
+#define AB_H		30
+static void ab_put (int x, int y, char c) { if (x > 0 && y > 0 && x < AB_W - 1 && y < AB_H - 1) g_abrow[y][x] = c; }
+static char ab_at (int x, int y) { return x >= 0 && y >= 0 && x < AB_W && y < AB_H ? g_abrow[y][x] : '#'; }
+
+/* une case du sol libre, loin (au moins d) de (fx, fy) -> 1 si trouvee */
+static int ab_free (int *px, int *py, int fx, int fy, int d)
+{
+	for (int t = 0; t < 400; t++)
+	{
+		int x = 1 + (int) gf_below (AB_W - 2), y = 1 + (int) gf_below (AB_H - 2);
+		if (g_abrow[y][x] != '.' || abs (x - fx) + abs (y - fy) < d) continue;
+		*px = x; *py = y;
+		return 1;
+	}
+	return 0;
+}
+
+/* une case au milieu d'une salle (ses quatre voisines ouvertes) : un coffre n'y bouche aucun passage */
+static int ab_room (int *px, int *py, int fx, int fy, int d)
+{
+	for (int t = 0; t < 600; t++)
+	{
+		int x, y;
+		if (!ab_free (&x, &y, fx, fy, d)) return 0;
+		int ok = 1;
+		for (int k = 0; k < 8 && ok; k++)
+		{
+			static const int ox[8] = { -1, 0, 1, -1, 1, -1, 0, 1 }, oy[8] = { -1, -1, -1, 0, 0, 1, 1, 1 };
+			char c = ab_at (x + ox[k], y + oy[k]);
+			if (c == '#' || c == 'T' || c == 'D' || c == 'B' || c == '<' || c == '>') ok = 0;
+		}
+		if (ok) { *px = x; *py = y; return 1; }
+	}
+	return 0;
+}
+
+static void abyss_gen (int fl)
+{
+	unsigned long save = gf_rng;
+	gf_rng = (g_abseed ^ ((unsigned long) fl * 0x9E3779B97F4A7C15ul)) | 1;
+	for (int i = 0; i < 8; i++) gf_rand ();
+	for (int y = 0; y < AB_H; y++) { memset (g_abrow[y], '#', AB_W); g_abrow[y][AB_W] = 0; }
+	/* les salles, sans chevauchement */
+	struct { int x, y, w, h; } r[14];
+	int nr = 0;
+	for (int t = 0; t < 300 && nr < 12; t++)
+	{
+		int w = 3 + (int) gf_below (6), h = 3 + (int) gf_below (4);
+		int x = 1 + (int) gf_below ((unsigned long) (AB_W - w - 2)), y = 1 + (int) gf_below ((unsigned long) (AB_H - h - 2));
+		int ok = 1;
+		for (int i = 0; i < nr && ok; i++)
+			if (x <= r[i].x + r[i].w + 1 && r[i].x <= x + w + 1 && y <= r[i].y + r[i].h + 1 && r[i].y <= y + h + 1) ok = 0;
+		if (!ok) continue;
+		r[nr].x = x; r[nr].y = y; r[nr].w = w; r[nr].h = h; nr++;
+		for (int j = y; j < y + h; j++) for (int i = x; i < x + w; i++) g_abrow[j][i] = '.';
+	}
+	/* les couloirs : chaque salle a la precedente, et quelques boucles */
+	for (int k = 1; k < nr + 3; k++)
+	{
+		int a = k < nr ? k - 1 : (int) gf_below ((unsigned long) nr), b = k < nr ? k : (int) gf_below ((unsigned long) nr);
+		int x0 = r[a].x + r[a].w / 2, y0 = r[a].y + r[a].h / 2, x1 = r[b].x + r[b].w / 2, y1 = r[b].y + r[b].h / 2;
+		int hf = (int) gf_below (2);
+		for (int pass = 0; pass < 2; pass++)
+		{
+			if ((pass == 0) == hf) { for (int x = x0; x != x1; x += x1 > x0 ? 1 : -1) if (g_abrow[y0][x] == '#') g_abrow[y0][x] = '.'; x0 = x1; }
+			else { for (int y = y0; y != y1; y += y1 > y0 ? 1 : -1) if (g_abrow[y][x0] == '#') g_abrow[y][x0] = '.'; y0 = y1; }
+		}
+	}
+	/* des portes la ou un couloir passe entre deux murs ; des torches */
+	for (int y = 1; y < AB_H - 1; y++)
+		for (int x = 1; x < AB_W - 1; x++)
+		{
+			if (g_abrow[y][x] == '.')
+			{
+				int h = ab_at (x - 1, y) == '#' && ab_at (x + 1, y) == '#' && ab_at (x, y - 1) == '.' && ab_at (x, y + 1) == '.';
+				int v = ab_at (x, y - 1) == '#' && ab_at (x, y + 1) == '#' && ab_at (x - 1, y) == '.' && ab_at (x + 1, y) == '.';
+				if ((h || v) && gf_below (100) < 14) g_abrow[y][x] = 'D';
+			}
+			else if (g_abrow[y][x] == '#' && gf_below (100) < 4
+				 && (ab_at (x - 1, y) == '.' || ab_at (x + 1, y) == '.' || ab_at (x, y - 1) == '.' || ab_at (x, y + 1) == '.'))
+				g_abrow[y][x] = 'T';
+		}
+	/* les escaliers : en haut dans la premiere salle, en bas dans la plus lointaine */
+	int ux = r[0].x + r[0].w / 2, uy = r[0].y + r[0].h / 2, dx = ux, dy = uy, far = -1;
+	for (int i = 1; i < nr; i++)
+	{
+		int cx = r[i].x + r[i].w / 2, cy = r[i].y + r[i].h / 2, d = abs (cx - ux) + abs (cy - uy);
+		if (d > far) { far = d; dx = cx; dy = cy; }
+	}
+	g_abrow[uy][ux] = '<';
+	g_abrow[dy][dx] = '>';
+	/* les ennemis, selon la profondeur */
+	static const char *const pools[] = { "abdi", "cdgei", "eflp!", "?Vsfl", "WsV?fp" };
+	const char *pool = pools[fl < 5 ? 0 : fl < 10 ? 1 : fl < 15 ? 2 : fl < 20 ? 3 : 4];
+	int nm = 6 + fl / 2;
+	if (nm > 18) nm = 18;
+	int x, y;
+	for (int i = 0; i < nm; i++)
+		if (ab_free (&x, &y, ux, uy, 5)) g_abrow[y][x] = pool[gf_below (strlen (pool))];
+	for (int i = 0; i < 3; i++) if (ab_free (&x, &y, ux, uy, 2)) g_abrow[y][x] = "hm$*"[gf_below (4)];
+	int nch = 1 + (int) gf_below (2);
+	for (int i = 0; i < nch; i++) if (ab_room (&x, &y, ux, uy, 3)) g_abrow[y][x] = 'B';
+	/* tous les cinq etages : un gardien pres de l'escalier, et son coffre */
+	int guard = fl % 5 == 0;
+	if (guard)
+	{
+		static const char gch[] = "fzJWIA";
+		for (int k = 0; k < 4; k++)
+			if (ab_at (dx + dir_dx[k], dy + dir_dy[k]) == '.') { g_abrow[dy + dir_dy[k]][dx + dir_dx[k]] = gch[(fl / 5 - 1) % 6]; break; }
+		if (ab_room (&x, &y, dx, dy, 0)) g_abrow[y][x] = 'B';
+	}
+	gf_rng = save;
+	/* le lieu */
+	int th = ((fl - 1) / 5) % 4;
+	snprintf (g_abname, sizeof g_abname, "%s", "L'Abîme");
+	memset (&g_abyss, 0, sizeof g_abyss);
+	g_abyss.name = g_abname;
+	g_abyss.kind = AK_IN;
+	g_abyss.theme = th;
+	g_abyss.weapon = -1;
+	g_abyss.wall = TX_WALL + th * 2;
+	g_abyss.floor = TX_FLOOR + th;
+	g_abyss.ceil = TX_CEIL + th;
+	g_abyss.exits[0].ch = '<'; g_abyss.exits[0].to = A_ABYSS; g_abyss.exits[0].to_ch = '>'; g_abyss.exits[0].need = -1;
+	g_abyss.exits[1].ch = '>'; g_abyss.exits[1].to = A_ABYSS; g_abyss.exits[1].to_ch = '<'; g_abyss.exits[1].need = -1;
+	for (int i = 0; i < 4; i++) { g_abyss.chests[i].item = IT_GEAR; g_abyss.chests[i].n = 1; g_abyss.chests[i].gold = 20 + fl * 12; }
+	if (guard) { g_abyss.chests[nch].n = 2; g_abyss.chests[nch].gold = 100 + fl * 40; }
+	for (int y2 = 0; y2 < AB_H; y2++) g_abyss.rows[y2] = g_abrow[y2];
+	g_abyss.rows[AB_H] = 0;
+	if (fl > g_abyss_max) g_abyss_max = fl;
+}
+
 /* l'etat du lieu courant, garde ; puis remis */
 static void area_store (void)
 {
-	if (g_area < 0) return;
+	if (g_area < 0 || g_area == A_ABYSS) return;	/* (un etage de l'Abime n'est pas garde) */
 	struct astate *S = &g_ast[g_area];
 	S->saved = 1;
 	memcpy (S->k, g_k, sizeof S->k);
@@ -592,14 +751,14 @@ static void area_store (void)
 static void area_apply (int n)
 {
 	struct astate *S = &g_ast[n];
-	if (!S->saved) return;
+	if (!S->saved || n == A_ABYSS) return;
 	memcpy (g_k, S->k, sizeof g_k);
 	memcpy (g_dc, S->dc, sizeof g_dc);
 	memcpy (g_seen, S->seen, sizeof g_seen);
 	memcpy (g_trig, S->trig, sizeof g_trig);
 	for (int y = 0; y < MH; y++) for (int x = 0; x < MW; x++) g_open[y][x] = g_otgt[y][x] = S->open[y][x] ? 1.0f : 0.0f;
 	for (int i = 0; i < g_nitem; i++) g_item[i].alive = S->item[i];
-	if (!areas[n].respawn)
+	if (!AREA (n)->respawn)
 		for (int i = 0; i < g_nmon; i++) g_mon[i].alive = S->mon[i];
 	for (int i = 0; i < g_nscn; i++) g_scn[i].t = S->scn[i];
 	compute_light ();
@@ -608,7 +767,7 @@ static void area_apply (int n)
 /* ---- la carte, vue du jeu ------------------------------------------------------------------------------------- */
 static int npc_visible (int i)
 {
-	const struct npcdef *d = &areas[g_area].npcs[g_npc[i].def];
+	const struct npcdef *d = &AREA (g_area)->npcs[g_npc[i].def];
 	return flag (d->show) && !(d->hide >= 0 && g_flag[d->hide]);
 }
 static int npc_at (int x, int y)
@@ -625,7 +784,7 @@ static int door_passable (int x, int y) { return g_open[y][x] >= 0.95f; }
 static int exit_open (int x, int y)
 {
 	if (!g_exit[y][x]) return 1;
-	return flag (areas[g_area].exits[g_exit[y][x] - 1].need);
+	return flag (AREA (g_area)->exits[g_exit[y][x] - 1].need);
 }
 /* la case (x, y) laisse-t-elle passer ? (le decor, les habitants, les passages fermes : non) */
 static int walkable (int x, int y)
@@ -714,7 +873,11 @@ static void party_new (void)
 	memset (g_bag, 0, sizeof g_bag);
 	memset (g_eq, 0, sizeof g_eq);
 	memset (g_ab, 0, sizeof g_ab);
+	memset (g_killc, 0, sizeof g_killc);
 	g_warcry = g_shield = 0;
+	g_abyss_floor = 1;
+	g_abyss_max = 0;
+	g_abseed = gf_rand () | 1;
 	static const char *const start[] = { "Épée courte", "Dague", "Masse légère", "Bâton de frêne", "Cotte de cuir", "Pourpoint", "Robe de lin", "Robe de lin" };
 	for (int k = 0; k < 8; k++)
 		for (int d = 0; d < NGEAR; d++)
@@ -812,7 +975,7 @@ static void party_hit_from (int x, int y, int dmg)
 }
 
 /* ---- les monstres --------------------------------------------------------------------------------------------- */
-static void boss_dead (void);
+static void boss_dead (int t);
 
 static void drop_item (int x, int y, int t, int arg)
 {
@@ -839,9 +1002,12 @@ static void mon_hurt (int i, int dmg)
 	{
 		m->dying = 40;
 		g_kills++;
+		g_killc[m->t]++;
 		sfx_die ();
 		gain_xp (mtypes[m->t].xp * m->pw / 100);
-		if (m->t == MO_BOSS) boss_dead ();
+		int boss = m->t == MO_BOSS || m->t == MO_YSME || m->t == MO_ASCHAR || m->t == MO_RATQUEEN;
+		if (boss && g_area != A_ABYSS) boss_dead (m->t);
+		if (boss) drop_item (m->x, m->y, IT_GEAR, gear_roll (area_level () + 6));
 		else if (rnd (100) < 35) drop_item (m->x, m->y, IT_GOLD, (4 + (int) rnd ((unsigned long) mtypes[m->t].xp / 2 + 4)) * m->pw / 100);
 		if (m->t == MO_BOSS || m->t == MO_GOLEM) drop_item (m->x, m->y, IT_GEAR, gear_roll (area_level () + 4));
 		else if (rnd (100) < 7 + mtypes[m->t].xp / 4) drop_item (m->x, m->y, IT_GEAR, gear_roll (area_level ()));
@@ -918,10 +1084,10 @@ static void mon_step (int i)
 	if (T->ranged && m->aggro && !m->cd && man >= 2 && man <= 6 && clear_line (m->x, m->y, g_px, g_py))
 	{
 		int dx = g_px > m->x ? 1 : g_px < m->x ? -1 : 0, dy = g_py > m->y ? 1 : g_py < m->y ? -1 : 0;
-		shoot ((float) m->x + 0.5f + (float) dx * 0.45f, (float) m->y + 0.5f + (float) dy * 0.45f, dx, dy, 1, (T->pdmg + (int) rnd (5)) * m->pw / 100, m->t == MO_BOSS ? 0 : 1);
+		shoot ((float) m->x + 0.5f + (float) dx * 0.45f, (float) m->y + 0.5f + (float) dy * 0.45f, dx, dy, 1, (T->pdmg + (int) rnd (5)) * m->pw / 100, T->pkind);
 		m->atk = 18;
 		m->cd = T->atk + T->atk / 2;
-		if (m->t == MO_BOSS) sfx_fire (); else gs_note (720, 160, AKW_SINE, 60);
+		if (T->pkind == 0) sfx_fire (); else gs_note (720, 160, AKW_SINE, 60);
 		return;
 	}
 	int nx = -1, ny = -1;
@@ -1012,7 +1178,7 @@ static void proj_step (void)
 #define DLG_LINES	4
 #define MAXSCREEN	16
 #define MAXCHOICE	10
-enum { CH_BUY, CH_SELL_GEMS, CH_SLEEP, CH_BYE, CH_GEAR, CH_SELL };
+enum { CH_BUY, CH_SELL_GEMS, CH_SLEEP, CH_BYE, CH_GEAR, CH_SELL, CH_ABYSS };
 struct dialog
 {
 	int on, who;				/* who : N_* ; -1 : un panneau, une inscription (pas de portrait) */
@@ -1092,9 +1258,24 @@ static void dlg_choices (void)
 		D.ch_kind[D.nch] = CH_SELL;
 		D.ch_text[D.nch++] = dyn_text (b, 14, 0, 0x00FFF0C8, 0x00E8D0A0);
 	}
+	if (D.act == ACT_ABYSS)
+	{						/* l'etage 1, puis chaque palier atteint (tous les 5 etages) */
+		for (int f = 1; f <= g_abyss_max && D.nch < MAXCHOICE - 1; f = f == 1 ? 5 : f + 5)
+		{
+			snprintf (b, sizeof b, gf_tr ("%d. Descendre à l'étage %d"), D.nch + 1, f);
+			D.ch_kind[D.nch] = CH_ABYSS; D.ch_arg[D.nch] = f;
+			D.ch_text[D.nch++] = dyn_text (b, 14, 0, 0x00FFF0C8, 0x00E8D0A0);
+		}
+		if (!D.nch)
+		{
+			snprintf (b, sizeof b, gf_tr ("%d. Descendre à l'étage %d"), 1, 1);
+			D.ch_kind[D.nch] = CH_ABYSS; D.ch_arg[D.nch] = 1;
+			D.ch_text[D.nch++] = dyn_text (b, 14, 0, 0x00FFF0C8, 0x00E8D0A0);
+		}
+	}
 	if (D.act == ACT_INN)
 	{
-		snprintf (b, sizeof b, gf_tr ("%d. Une nuit à l'auberge : %d or"), D.nch + 1, INN_PRICE);
+		snprintf (b, sizeof b, gf_tr ("%d. Une nuit, des soins : %d or"), D.nch + 1, inn_price (D.who));
 		D.ch_kind[D.nch] = CH_SLEEP;
 		D.ch_text[D.nch++] = dyn_text (b, 14, 0, 0x00FFF0C8, 0x00E8D0A0);
 	}
@@ -1113,13 +1294,21 @@ static void apply_say (const struct say *s)
 	if (s->gold) { g_gold += s->gold; sfx_coin (); }
 	if (s->xp) gain_xp (s->xp);
 	if (s->act == ACT_FORGE) take_weapon (WP_DAWN);
+	if (s->act == ACT_GIFT)
+	{
+		int d = gear_roll (area_level () + 3);
+		char b[160];
+		snprintf (b, sizeof b, gf_tr (bag_add (d) ? "Le groupe reçoit : %s (I : le sac)." : "Le sac est plein : %s reste au sol (I : le sac)."), gf_tr (gear[d].name));
+		say (b);
+		if (bag_count () == BAGN && !g_bag[BAGN - 1]) { }
+	}
 	if (s->act == ACT_BLESS)
 		for (int i = 2; i < 4; i++) { g_ch[i].mpmax += 10; g_ch[i].mp = g_ch[i].mpmax; }
 }
 
 static void talk (int n)
 {
-	int who = areas[g_area].npcs[g_npc[n].def].who;
+	int who = AREA (g_area)->npcs[g_npc[n].def].who;
 	for (int i = 0; i < NSAYS; i++)
 	{
 		const struct say *s = &says[i];
@@ -1127,6 +1316,8 @@ static void talk (int n)
 		if (s->need >= 0 && !g_flag[s->need]) continue;
 		if (s->nneed >= 0 && g_flag[s->nneed]) continue;
 		if (s->item >= 0 && g_inv[s->item] < s->n) continue;
+		if (s->kn && g_killc[s->kmon] < s->kn) continue;
+		if (s->depth && g_abyss_max < s->depth) continue;
 		dlg_open (who, folks[who].name);
 		dlg_text (s->text);
 		D.act = s->act;
@@ -1186,9 +1377,17 @@ static void dlg_choose (int c)
 		sfx_coin ();
 		dlg_choices ();
 		return;
+	case CH_ABYSS:
+		D.on = 0;
+		g_abyss_floor = D.ch_arg[c];
+		g_next_area = A_ABYSS;
+		g_next_ch = '<';
+		g_fade = 1;
+		sfx_stairs ();
+		return;
 	case CH_SLEEP:
-		if (g_gold < INN_PRICE) { say ("Pas assez d'or."); sfx_bump (); return; }
-		g_gold -= INN_PRICE;
+		if (g_gold < inn_price (D.who)) { say ("Pas assez d'or."); sfx_bump (); return; }
+		g_gold -= inn_price (D.who);
 		for (int i = 0; i < 4; i++) { g_ch[i].hp = g_ch[i].hpmax; g_ch[i].mp = g_ch[i].mpmax; }
 		say ("Une bonne nuit au Sanglier : le groupe repart frais et dispos. (Partie sauvegardée.)");
 		sfx_heal ();
@@ -1205,15 +1404,14 @@ static void dlg_next (void)
 {
 	if (D.menu) return;
 	if (D.screen + 1 < D.nscreen) { D.screen++; sfx_talk (); return; }
-	if (D.act == ACT_SHOP || D.act == ACT_INN) { dlg_choices (); return; }
+	if (D.act == ACT_SHOP || D.act == ACT_INN || D.act == ACT_ABYSS) { dlg_choices (); return; }
 	D.on = 0;
 	if (D.act == ACT_END)
-	{
+	{						/* (la partie reste : l'Abime est toujours ouvert) */
+		save_write ();
 		g_state = GS_WIN;
 		gp_bx = -1;
 		g_tick = 0;
-		unlink ("HOME:/undervault/save.txt");
-		g_has_save = 0;
 	}
 	g_vdirty = 1;
 }
@@ -1256,7 +1454,7 @@ static void try_step (int k)
 	if (nx < 0 || ny < 0 || nx >= g_mw || ny >= g_mh) return;
 	if (g_exit[ny][nx] && !exit_open (nx, ny))
 	{
-		const char *m = areas[g_area].exits[g_exit[ny][nx] - 1].msg;
+		const char *m = AREA (g_area)->exits[g_exit[ny][nx] - 1].msg;
 		if (m) say (m);
 		return;
 	}
@@ -1273,7 +1471,8 @@ static const char *item_name (int t, int arg)
 {
 	static const char *const n[IT_ALL] = { "une potion de soin", "une potion de mana", "une clé de fer", "une clé d'or",
 					       "une clé rouge", "une gemme", "une inscription", "une arme", "de l'or", "une herbe de lune",
-					       "du minerai d'étoile", "la clé de la poterne", "la lettre de Maud", "une pièce d'équipement" };
+					       "du minerai d'étoile", "la clé de la poterne", "la lettre de Maud", "une pièce d'équipement",
+					       "l'anneau de Rhéa", "le filet de Loïc", "le calice des Veilleurs" };
 	static const char *const w[WP_N] = { "l'Épée de l'aube", "le Bâton de braise", "les Dagues de vif-argent", "le Sceptre d'Ilse", "la Lame de l'aube" };
 	return t == IT_WEAPON ? w[arg] : n[t];
 }
@@ -1302,7 +1501,7 @@ static int pick_up (void)
 		n++;
 		if (I->t == IT_NOTE)
 		{
-			const char *t = areas[g_area].notes[I->arg];
+			const char *t = AREA (g_area)->notes[I->arg];
 			read_text (t ? t : "…");
 			continue;
 		}
@@ -1370,10 +1569,10 @@ static void act (void)
 		switch (S->t)
 		{
 		case SC_WELL: drink (); return;
-		case SC_SIGN: { const char *t = areas[g_area].signs[S->arg]; read_text (t ? t : "…"); return; }
+		case SC_SIGN: { const char *t = AREA (g_area)->signs[S->arg]; read_text (t ? t : "…"); return; }
 		case SC_CHEST:
 		{
-			const struct chestdef *C = &areas[g_area].chests[S->arg];
+			const struct chestdef *C = &AREA (g_area)->chests[S->arg];
 			S->t = SC_CHEST_OPEN;
 			gs_note (300, 120, AKW_SAW, 50);
 			if (C->gold) { g_gold += C->gold; sayf (gf_tr ("Le coffre contient %d pièces d'or."), C->gold); sfx_coin (); }
@@ -1651,6 +1850,8 @@ static void save_write (void)
 	b += snprintf (b, (size_t) (e - b), "\neq");
 	for (int h = 0; h < 4; h++) for (int k = 0; k < SL_N; k++) b += snprintf (b, (size_t) (e - b), " %d", g_eq[h][k]);
 	b += snprintf (b, (size_t) (e - b), "\nab %d %d %d %d", g_ab[0], g_ab[1], g_ab[2], g_ab[3]);
+	b += snprintf (b, (size_t) (e - b), "\nabyss %d %d %lu\nkills", g_abyss_floor, g_abyss_max, g_abseed);
+	for (int i = 0; i < MO_ALL; i++) b += snprintf (b, (size_t) (e - b), " %d", g_killc[i]);
 	for (int a = 0; a < NAREAS && b < e - 16384; a++)
 	{
 		const struct astate *S = &g_ast[a];
@@ -1755,6 +1956,11 @@ static int save_read (int only_peek)
 	l = strstr (p, "\nab ");
 	if (l) sscanf (l + 4, "%d %d %d %d", &g_ab[0], &g_ab[1], &g_ab[2], &g_ab[3]);
 	for (int h = 0; h < 4; h++) if (g_ab[h] < 0 || g_ab[h] > 2) g_ab[h] = 0;
+	l = strstr (p, "\nabyss ");
+	if (l) sscanf (l + 7, "%d %d %lu", &g_abyss_floor, &g_abyss_max, &g_abseed);
+	if (g_abyss_floor < 1) g_abyss_floor = 1;
+	l = strstr (p, "\nkills");
+	if (l) { char *q = l + 6; for (int i = 0; i < MO_ALL; i++) g_killc[i] = (int) strtol (q, &q, 10); }
 	for (l = strstr (p, "\nA "); l; l = strstr (l + 1, "\nA "))
 	{
 		int a = atoi (l + 3);
@@ -1804,7 +2010,7 @@ static void enter_area (int n, int ch, int x, int y, int dir)
 	{
 		for (int cy = 0; cy < g_mh; cy++)
 			for (int cx = 0; cx < g_mw; cx++)
-				if (g_exit[cy][cx] && areas[n].exits[g_exit[cy][cx] - 1].ch == ch)
+				if (g_exit[cy][cx] && AREA (n)->exits[g_exit[cy][cx] - 1].ch == ch)
 				{
 					x = cx; y = cy; dir = 0;
 					for (int k = 0; k < 4; k++)
@@ -1831,9 +2037,16 @@ static void enter_area (int n, int ch, int x, int y, int dir)
 
 static void use_exit (int x, int y)
 {
-	const struct exitdef *E = &areas[g_area].exits[g_exit[y][x] - 1];
+	const struct exitdef *E = &AREA (g_area)->exits[g_exit[y][x] - 1];
 	g_next_area = E->to;
 	g_next_ch = E->to_ch;
+	if (g_area == A_ABYSS)
+	{						/* l'etage suivant, le precedent, ou Fort-Gael */
+		if (E->ch == '>') { g_abyss_floor++; g_next_area = A_ABYSS; g_next_ch = '<'; }
+		else if (g_abyss_floor > 1) { g_abyss_floor--; g_next_area = A_ABYSS; g_next_ch = '>'; }
+		else { g_next_area = A_FORT; g_next_ch = '{'; }
+	}
+	else if (E->to == A_ABYSS) g_abyss_floor = 1;
 	g_fade = 1;
 	if (g_k[y][x] == K_STAIRS) sfx_stairs ();
 	else sfx_step ();
@@ -1874,8 +2087,22 @@ static void goto_title (void)
 	gf_still = 0;
 }
 
-static void boss_dead (void)
+static void boss_dead (int t)
 {
+	if (t == MO_RATQUEEN) { g_flag[F_RATQUEEN] = 1; say ("La reine des rats s'effondre dans un dernier couinement. Son nid doit cacher quelque chose."); return; }
+	if (t == MO_YSME)
+	{
+		g_flag[F_YSME] = 1;
+		say ("Ysmé se dissout en une eau noire. La deuxième Braise siffle… et s'éteint. Retournez voir Rhéa, à Fort-Gaël.");
+		return;
+	}
+	if (t == MO_ASCHAR)
+	{
+		g_flag[F_ASCHAR] = 1;
+		say ("Aschar hurle, et la Couronne de Cendre se brise. La dernière Braise s'éteint dans un souffle froid.");
+		g_fade = -150;				/* (le retour au bourg, apres un temps) */
+		return;
+	}
 	g_flag[F_BOSS] = 1;
 	say ("Vorgath s'effondre dans un torrent de cendres. La Braise vacille… et s'éteint.");
 	g_fade = -150;					/* (negatif : le retour au bourg, apres un temps) */
@@ -2082,7 +2309,7 @@ static void add_sprites (void)
 	for (int i = 0; i < g_nnpc; i++)
 		if (npc_visible (i))
 		{
-			int who = areas[g_area].npcs[g_npc[i].def].who;
+			int who = AREA (g_area)->npcs[g_npc[i].def].who;
 			bb_add ((float) g_npc[i].x + 0.5f, (float) g_npc[i].y + 0.5f, who == N_TOBIN ? 0.88f : 0.9f, 0, g_nspr[who], 0, 0);
 		}
 	for (int i = 0; i < g_nitem; i++)
@@ -2188,8 +2415,8 @@ static void draw_cards (void)
 static void draw_inventory (void)
 {
 	int extra[2] = { -1, -1 }, ne = 0;
-	static const int q[] = { IT_HERB, IT_ORE, IT_POSTERN, IT_LETTER, IT_GEM };
-	for (int i = 0; i < 5 && ne < 2; i++) if (g_inv[q[i]] > 0) extra[ne++] = q[i];
+	static const int q[] = { IT_HERB, IT_ORE, IT_POSTERN, IT_LETTER, IT_RING, IT_NET, IT_RELIC, IT_GEM };
+	for (int i = 0; i < 8 && ne < 2; i++) if (g_inv[q[i]] > 0) extra[ne++] = q[i];
 	for (int i = 0; i < 6; i++)
 	{
 		long x = SLOT_X + i * SLOT_S, y = BY;
@@ -2319,7 +2546,7 @@ static void draw_bigmap (void)
 }
 
 /* le journal : fait a son ouverture (une reserve de textes), dessine a chaque image */
-#define JMAX		32
+#define JMAX		64
 static gf_sprite_t *g_jl[JMAX];
 static int g_jdone[JMAX], g_jn;
 static void journal_make (void)
@@ -2342,6 +2569,12 @@ static void journal_make (void)
 	}
 	if (!g_jn) { g_jdone[0] = 2; g_jl[g_jn++] = dyn_text ("Aucune quête pour l'instant. Parlez aux gens du bourg.", 12, 0, 0x00D8CCB8, 0x00B8AC98); }
 	char b[120];
+	if (g_abyss_max)
+	{
+		snprintf (b, sizeof b, gf_tr ("L'Abîme : jusqu'à l'étage %d"), g_abyss_max);
+		g_jdone[g_jn] = 2;
+		g_jl[g_jn++] = dyn_text (b, 12, 0, 0x00C0A0FF, 0x009080D0);
+	}
 	snprintf (b, sizeof b, gf_tr ("Or : %d   Expérience : %d (niveau %d, prochain à %d)"), g_gold, g_xp, g_plev, xp_need (g_plev));
 	g_jdone[g_jn] = 2;
 	g_jl[g_jn++] = dyn_text (b, 12, 0, 0x00E8C060, 0x00C8A040);
@@ -2466,7 +2699,11 @@ static void draw_play (void)
 	if (g_banner > 0 && !g_map && !g_journal && g_area >= 0)
 	{
 		const gf_sprite_t *s = g_tnameb[g_area];
-		if (g_banner > 30 || (g_banner & 2)) ga_show (s, VX + VW / 2, VY + 24);
+		if (g_banner > 30 || (g_banner & 2))
+		{
+			ga_show (s, VX + VW / 2, VY + 24);
+			if (g_area == A_ABYSS) ga_num ((unsigned long) g_abyss_floor, VX + VW / 2, VY + 58, g_digb, 1 | 4);
+		}
 	}
 	if (g_hurt) draw_hurt ();
 	if (g_bagui) draw_bag ();
@@ -2848,8 +3085,8 @@ static void gen_texts (void)
 	ga_texts (s_tx, g_tx, TX_N_);
 	for (int i = 0; i < NAREAS; i++)
 	{
-		g_tname[i] = ga_text (areas[i].name, 14, (long) ui.font, 0x00E8D8B8, 0x00C0A880);
-		g_tnameb[i] = ga_text (areas[i].name, 26, (long) ui.font_b, 0x00FFF4D8, 0x00E8B870);
+		g_tname[i] = ga_text (AREA (i)->name, 14, (long) ui.font, 0x00E8D8B8, 0x00C0A880);
+		g_tnameb[i] = ga_text (AREA (i)->name, 26, (long) ui.font_b, 0x00FFF4D8, 0x00E8B870);
 	}
 	for (int i = 0; i < 4; i++)
 	{
@@ -2881,6 +3118,7 @@ static int init_all (void)
 	g_dynp = g_dyn;
 	gen_art ();
 	gen_world_art ();
+	g_abyss.name = "L'Abîme";
 	gp_init (game_pause, game_resume, game_new, VX + VW - 32, VY + 4, on_pad);
 	ui_canvas_begin (gf_cv);
 	gen_texts ();

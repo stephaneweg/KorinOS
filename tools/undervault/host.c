@@ -166,11 +166,13 @@ static int check_all (void)
 {
 	int ok = 1;
 	memset (g_flag, 1, sizeof g_flag);			/* (tous les passages ouverts) */
-	for (int n = 0; n < NAREAS; n++)
+	for (int n = 0; n < NAREAS + 29; n++)
 	{
 		g_area = -1;
-		load_area (n);
-		const struct area *A = &areas[n];
+		if (n >= A_ABYSS) g_abyss_floor = n - A_ABYSS + 1;	/* (l'Abime : les etages 1 a 30) */
+		load_area (n >= A_ABYSS ? A_ABYSS : n);
+		if (n >= A_ABYSS) g_area = A_ABYSS;
+		const struct area *A = AREA (n >= A_ABYSS ? A_ABYSS : n);
 		int bad = 0;
 		for (int y = 0; y < g_mh; y++)
 			if ((int) strlen (A->rows[y]) != g_mw) { printf ("  rangee %d : %d cases au lieu de %d\n", y, (int) strlen (A->rows[y]), g_mw); bad = 1; }
@@ -185,11 +187,12 @@ static int check_all (void)
 		for (int e = 0; e < 6 && A->exits[e].ch; e++)
 		{
 			const struct exitdef *E = &A->exits[e];
-			const struct area *B = &areas[E->to];
+			const struct area *B = AREA (E->to);
 			int found = 0;
 			for (int y = 0; B->rows[y]; y++) if (strchr (B->rows[y], E->to_ch)) found = 1;
 			int here = 0;
 			for (int y = 0; A->rows[y]; y++) if (strchr (A->rows[y], E->ch)) here = 1;
+			if (E->to == A_ABYSS) found = 1;		/* (l'Abime est fait a l'entree) */
 			if (!found || !here) { printf ("  passage '%c' -> %s '%c' : %s\n", E->ch, B->name, E->to_ch, here ? "absent de l'autre cote" : "absent ici"); bad = 1; }
 		}
 		/* tout est-il atteignable depuis le premier passage ? (portes et grilles ouvertes, murs secrets pousses) */
@@ -254,7 +257,7 @@ static void finish_dialog (void) { for (int i = 0; i < 40 && D.on; i++) { if (D.
 static int talk_to (int who)
 {
 	for (int i = 0; i < g_nnpc; i++)
-		if (npc_visible (i) && areas[g_area].npcs[g_npc[i].def].who == who && face (g_npc[i].x, g_npc[i].y)) { act (); finish_dialog (); return 1; }
+		if (npc_visible (i) && AREA (g_area)->npcs[g_npc[i].def].who == who && face (g_npc[i].x, g_npc[i].y)) { act (); finish_dialog (); return 1; }
 	return 0;
 }
 static int take_all (int t)
@@ -265,6 +268,17 @@ static int take_all (int t)
 	return n;
 }
 static void go (int area, int ch) { enter_area (area, ch, 0, 0, 0); }
+static int open_chest (void)
+{
+	for (int i = 0; i < g_nscn; i++) if (g_scn[i].t == SC_CHEST && face (g_scn[i].x, g_scn[i].y)) { act (); return 1; }
+	return 0;
+}
+static int kill_type (int t)
+{
+	for (int i = 0; i < g_nmon; i++) if (g_mon[i].alive && !g_mon[i].dying && g_mon[i].t == t) { mon_hurt (i, 999999); return 1; }
+	return 0;
+}
+static void settle (void) { for (int i = 0; i < 400 && (g_fade || D.on); i++) { if (D.on) finish_dialog (); step (); } }
 static int open_lock (int k)
 {
 	for (int y = 0; y < g_mh; y++) for (int x = 0; x < g_mw; x++) if (g_k[y][x] == k && face (x, y)) { act (); return g_k[y][x] == K_DOOR; }
@@ -306,8 +320,96 @@ static int story (void)
 	expect (g_flag[F_BOSS], "Vorgath vaincu");
 	for (int i = 0; i < 400 && g_area != A_VILLAGE; i++) step ();
 	expect (g_area == A_VILLAGE, "le retour au bourg");
+	expect (talk_to (N_MAUD) && g_flag[F_ACT2] && g_state == GS_PLAY, "Maud : la fin de l'acte I, Aschar nomme, l'acte II");
+	/* ---- acte II ---- */
+	expect (exit_open (3, 0), "le sentier du col s'ouvre");
+	go (A_COL, '(');
+	expect (talk_to (N_GORM) && g_flag[F_GORM_ASKED], "Gorm : les herbes de l'ermite");
+	{ int b = bag_count (); expect (take_all (IT_HERB) == 3 && talk_to (N_GORM) && g_flag[F_GORM_DONE] && bag_count () == b + 1, "Gorm : herbes rendues, une piece offerte"); }
+	g_killc[MO_BRIGAND] = 0;
+	for (int k = 0; k < 5; k++) kill_type (MO_BRIGAND);
+	expect (g_killc[MO_BRIGAND] == 5, "cinq brigands vaincus au col");
+	go (A_FORT, 'v');
+	expect (!exit_open (0, 6) && talk_to (N_RHEA) && g_flag[F_RHEA] && exit_open (0, 6), "Rhea : le marais, la porte de l'ouest s'ouvre");
+	expect (talk_to (N_RHEA) && g_flag[F_RING_ASKED], "Rhea : l'anneau de sa mere");
+	expect (talk_to (N_BASTIEN) && g_flag[F_GUILD], "Bastien : la guilde, la trappe de l'Abime");
+	expect (talk_to (N_BASTIEN) && g_flag[F_B1_ASKED], "Bastien : la prime des brigands");
+	{ int gold = g_gold; expect (talk_to (N_BASTIEN) && g_flag[F_B1_DONE] && g_gold == gold + 150, "Bastien : la prime payee (150 or)"); }
+	/* l'Abime : par le menu de Bastien */
+	for (int t = 0; t < 6 && !D.menu; t++)
+	{						/* (ses primes d'abord, puis le menu de l'Abime) */
+		for (int i = 0; i < g_nnpc; i++)
+			if (AREA (g_area)->npcs[g_npc[i].def].who == N_BASTIEN && face (g_npc[i].x, g_npc[i].y)) { act (); break; }
+		while (D.on && !D.menu) dlg_next ();
+	}
+	{
+		int m = D.nch && D.ch_kind[0] == CH_ABYSS;
+		dlg_choose (0);
+		for (int i = 0; i < 200 && g_area != A_ABYSS; i++) step ();
+		expect (m && g_area == A_ABYSS && g_abyss_floor == 1 && g_abyss_max >= 1, "Bastien : la descente dans l'Abime, etage 1");
+	}
+	{
+		int x = -1, y = -1;
+		for (int cy = 0; cy < g_mh; cy++) for (int cx = 0; cx < g_mw; cx++) if (g_k[cy][cx] == K_STAIRS && AREA (g_area)->exits[g_exit[cy][cx] - 1].ch == '>') { x = cx; y = cy; }
+		g_px = x; g_py = y; use_exit (x, y);
+		for (int i = 0; i < 200 && g_abyss_floor != 2; i++) step ();
+		settle ();
+		expect (g_area == A_ABYSS && g_abyss_floor == 2 && g_abyss_max == 2, "l'escalier : l'etage 2");
+		for (int cy = 0; cy < g_mh; cy++) for (int cx = 0; cx < g_mw; cx++) if (g_k[cy][cx] == K_STAIRS && AREA (g_area)->exits[g_exit[cy][cx] - 1].ch == '<') { x = cx; y = cy; }
+		g_px = x; g_py = y; use_exit (x, y); settle ();
+		expect (g_area == A_ABYSS && g_abyss_floor == 1, "remonter : l'etage 1");
+		for (int cy = 0; cy < g_mh; cy++) for (int cx = 0; cx < g_mw; cx++) if (g_k[cy][cx] == K_STAIRS && AREA (g_area)->exits[g_exit[cy][cx] - 1].ch == '<') { x = cx; y = cy; }
+		g_px = x; g_py = y; use_exit (x, y); settle ();
+		expect (g_area == A_FORT, "remonter de l'etage 1 : Fort-Gael");
+	}
+	g_abyss_max = 10;
+	{ int b = bag_count (); expect (talk_to (N_BASTIEN) && g_flag[F_D10] && bag_count () == b + 1, "Bastien : l'etage 10, une piece offerte"); }
+	go (A_SEWERS, '^');
+	expect (kill_type (MO_RATQUEEN) && g_flag[F_RATQUEEN] && open_chest () && g_inv[IT_RING] == 1, "les egouts : la reine des rats, l'anneau");
+	go (A_FORT, '}');
+	expect (talk_to (N_RHEA) && g_flag[F_RING_DONE] && !g_inv[IT_RING], "Rhea : l'anneau rendu");
+	go (A_MARSH, ')');
+	expect (talk_to (N_LOIC) && g_flag[F_NET_ASKED] && open_chest () && g_inv[IT_NET] == 1 && talk_to (N_LOIC) && g_flag[F_NET_DONE], "Loic : le filet retrouve");
+	go (A_TOWER1, 'v');
+	go (A_TOWER2, '<');
+	expect (kill_type (MO_YSME) && g_flag[F_YSME], "Ysme la Noyee vaincue");
+	go (A_FORT, 'v');
+	expect (!exit_open (29, 6) && talk_to (N_RHEA) && g_flag[F_KHARN_ASK] && exit_open (29, 6), "Rhea : la porte de l'est s'ouvre");
+	go (A_MINES1, '(');
+	expect (talk_to (N_HOB) && g_flag[F_SON_ASKED], "Hob : son fils perdu");
+	go (A_MINES2, '<');
+	expect (talk_to (N_PIP) && g_flag[F_SON_DONE], "Pip retrouve");
+	go (A_MINES1, '>');
+	expect (talk_to (N_HOB) && g_flag[F_SON_REWARD], "Hob : la recompense");
+	go (A_FORGE, '(');
+	expect (talk_to (N_PIP), "Pip est rentre a la Forge");
+	expect (talk_to (N_BARIK) && g_flag[F_ACT3], "Barik : la troisieme Braise, l'acte III");
+	/* ---- acte III ---- */
+	go (A_FORT, 'v');
+	expect (exit_open (14, 0), "la porte du nord s'ouvre");
+	go (A_MONTS, '(');
+	expect (!exit_open (24, 0), "la porte de la citadelle est scellee");
+	go (A_MONASTERY, '(');
+	expect (talk_to (N_SEVERINE) && g_flag[F_SEVERINE], "Severine : le sceau des Veilleurs");
+	expect (talk_to (N_SEVERINE) && g_flag[F_RELIC_ASKED], "Severine : le calice");
+	go (A_MONTS, ')');
+	expect (exit_open (24, 0), "le sceau ouvre la citadelle");
+	go (A_CIT1, 'v');
+	go (A_CIT2, '<');
+	expect (open_chest () && g_inv[IT_RELIC] == 1, "le calice dans les salles de cendre");
+	go (A_MONASTERY, '(');
+	expect (talk_to (N_SEVERINE) && g_flag[F_RELIC_DONE], "Severine : le calice rendu");
+	go (A_THRONE, '<');
+	expect (kill_type (MO_ASCHAR) && g_flag[F_ASCHAR], "Aschar vaincu");
+	for (int i = 0; i < 400 && g_area != A_VILLAGE; i++) step ();
+	expect (g_area == A_VILLAGE, "le retour au bourg");
 	talk_to (N_MAUD);
 	expect (g_state == GS_WIN && g_flag[F_END], "Maud : l'epilogue, la fin");
+	{
+		int done = 0;
+		for (int i = 0; i < NQUESTS; i++) if (g_flag[quests[i].done]) done++;
+		printf ("  quetes finies : %d sur %d\n", done, NQUESTS);
+	}
 	/* la sauvegarde : ecrite, relue */
 	party_new ();
 	g_flag[F_HEALED] = 1;
@@ -333,7 +435,7 @@ int main (int argc, char **argv)
 			party_new ();
 			const char *fl = getenv ("UV_FLAGS");
 			for (int i = 0; fl && fl[i] && i < NFLAGS; i++) g_flag[i] = fl[i] == '1';
-			int ch = n == A_VILLAGE ? 'v' : areas[n].exits[0].ch;
+			int ch = n == A_VILLAGE ? 'v' : n == A_ABYSS ? '<' : AREA (n)->exits[0].ch;
 			enter_area (n, ch, 0, 0, 0);
 			if (getenv ("UV_AT"))
 			{
@@ -362,7 +464,7 @@ int main (int argc, char **argv)
 		draw ();
 		gp_draw ();
 		write_ppm (argv[3]);
-		printf ("groupe : %s (%d,%d) regard %d, etat %d, or %d\n", g_area >= 0 ? areas[g_area].name : "-", g_px, g_py, g_dir, g_state, g_gold);
+		printf ("groupe : %s (%d,%d) regard %d, etat %d, or %d\n", g_area >= 0 ? AREA (g_area)->name : "-", g_px, g_py, g_dir, g_state, g_gold);
 		return 0;
 	}
 	fprintf (stderr, "host check | host shot n out.ppm [script]\n");

@@ -207,11 +207,11 @@ static void stat_text (char *b, size_t n, const struct gdef *g)
 {
 	int k = 0;
 	b[0] = 0;
-	if (g->atk) k += snprintf (b + k, n - (size_t) k, gf_tr (g->who == HI ? "soins +%d  " : "attaque +%d  "), g->atk);
-	if (g->def) k += snprintf (b + k, n - (size_t) k, gf_tr ("défense +%d  "), g->def);
-	if (g->hp) k += snprintf (b + k, n - (size_t) k, gf_tr ("vie +%d  "), g->hp);
-	if (g->mp) k += snprintf (b + k, n - (size_t) k, gf_tr ("mana +%d  "), g->mp);
-	if (g->spd) k += snprintf (b + k, n - (size_t) k, gf_tr ("vitesse %+d  "), g->spd);
+	if (g->atk) k += snprintf (b + k, n - (size_t) k, gf_tr (g->who == HI ? "soins +%d" : "attaque +%d"), g->atk), k += snprintf (b + k, n - (size_t) k, "  ");
+	if (g->def) k += snprintf (b + k, n - (size_t) k, gf_tr ("défense +%d"), g->def), k += snprintf (b + k, n - (size_t) k, "  ");
+	if (g->hp) k += snprintf (b + k, n - (size_t) k, gf_tr ("vie +%d"), g->hp), k += snprintf (b + k, n - (size_t) k, "  ");
+	if (g->mp) k += snprintf (b + k, n - (size_t) k, gf_tr ("mana +%d"), g->mp), k += snprintf (b + k, n - (size_t) k, "  ");
+	if (g->spd) k += snprintf (b + k, n - (size_t) k, gf_tr ("vitesse %+d"), g->spd), k += snprintf (b + k, n - (size_t) k, "  ");
 }
 
 static void bag_make (void)
