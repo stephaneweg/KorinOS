@@ -597,7 +597,7 @@ struct RDesigner
 	}
 	std::string status () const
 	{
-		return std::string (TR ("\xC3\x89tat ")) + r.name + " \xC2\xB7 " + TR ("source : ") + r.source + (dirty ? std::string (" \xC2\xB7 ") + TR ("modifi\xC3\xA9, pas enregistr\xC3\xA9") : "");
+		return r.name + " \xC2\xB7 " + TR ("source : ") + r.source + (dirty ? std::string (" \xC2\xB7 ") + TR ("modifi\xC3\xA9, pas enregistr\xC3\xA9") : "");
 	}
 };
 

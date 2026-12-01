@@ -634,6 +634,7 @@ lancés par `fork`, `setuid` au compte `user=`, `execve` : le drapeau de `posix_
 QEMU PC (16) ; mesure : pas de différence visible avec un fichier (15 ms par requête avec `curl`, sous QEMU) | M |
 | 6 | **`baseweb`** et la publication : rendu HTML des formulaires, `korin_web`, panneau Publier, `webd site handler`, listes `/Forms/` et `/Reports/` | M |
 | 7 | **États** : concepteur à bandes, mise en page en deux passes, aperçu, impression, PDF ; le rendu web des états (HTML, PDF, CSV) | L |
+|   | **Faite le 01/12** (avant l'étape 6, à la demande de l'utilisateur) : `src/lib/dbforms/dbreports.h` (modèle, JSON, mise en page en deux passes, sans UIKit ni DBKit), les agrégats par groupe (un crochet du traducteur), `reportrun.h`, l'aperçu, le PDF (l'écrivain de Letters, inclus par son chemin comme Diagram et Folio : `pdfwrite.h` n'est pas déplacé), l'impression, le concepteur à bandes, État rapide ; essayé sur l'hôte et sous QEMU PC (src/apps/base/README.md). **Le rendu web des états passe à l'étape 6** avec `baseweb` (les pages sont prêtes ; il lui faut une mesure des textes sans UIKit). Pas faits : intervalles de groupe, sous-états, images | |
 | 8 | Après : gestionnaires `php` et `proxy` (.NET), tables liées et autres pilotes de DBKit (SQL Server, MySQL, PostgreSQL), le Pi et son mode poche, le BASIC des formulaires (décidé pour plus tard), WAL (si vfs partage les pages d'un fichier) | L |
 
 S : moins d'un jour, M : quelques jours, L : une à deux semaines. Les étapes 5 et 6 peuvent passer avant 7 : un

@@ -16,13 +16,49 @@ DBKit (`src/lib/dbkit`, bibliothèque statique avec SQLite). C++ sur l'UIKit de 
 | `qdesigner.h` | le concepteur de requête : bandeau Création, SQL, Résultats ; tables posées et jointures tirées, grille d'Access (Champ, Table, Opération, Tri, Afficher, Critères, Ou, Mise à jour) ; la variante simple en puces ; le SQL en lecture ou modifiable |
 | `form.h` | le formulaire en service (écran g, étape 4) : l'arbre de `src/lib/dbforms` mis en page à la largeur de la fenêtre, de vrais widgets d'UIKit sur ses rectangles (faits dans l'ordre de tabulation), les étiquettes dessinées dessous ; navigation, enregistrement en quittant l'enregistrement, bandeau rouge, sous-formulaires, formulaire double ; source table ou requête (`form_source`, en lecture) ; contrôles calculés (`calc_translate`, `recalc`) ; « Formulaire rapide » (`quick_form`) |
 | `fdesigner.h` | le concepteur de formulaire à la LightSwitch (écran f, état 2) : données à gauche, arbre au centre (pastilles Lignes, Colonnes, Zone de texte, Liste déroulante, Case, Grille, Bouton, Calcul), aperçu à droite (à l'échelle, ou « Téléphone » à 400 px), propriétés par double-clic (source ou expression, rang de tabulation, trois actions par bouton) |
+| `source.h` | la source d'un formulaire ou d'un état (une table, une requête de sélection : son SQL, ses paramètres, ses colonnes et leur genre), sans UIKit ; une valeur montrée comme dans l'app (euros, dates) |
+| `reportrun.h` | les données d'un état pour sa mise en page (`src/lib/dbforms/dbreports.h`) : les enregistrements lus une fois, triés par les groupes puis les tris ; un champ comme la feuille le montre, une expression par SQLite (préparée une fois) ; `Somme`, `Moyenne`, `Compte`, `Min`, `Max` sur les enregistrements du groupe (ou de tout l'état) ; `[Page]`, `[Pages]` ; sans UIKit |
+| `report.h` | l'aperçu d'un état (écran i) : la page sur papier blanc, page par page, zoom ; Exporter en PDF (l'écrivain de Letters, DejaVu incorporée) et Imprimer (PrinterKit), la même mesure que la mise en page ; « État rapide » (`quick_report`) |
+| `rdesigner.h` | le concepteur d'état (écran h) : les bandes d'Access et leur barre, les contrôles en points (pas de 1 mm), un champ ajouté d'un clic (sa zone dans la bande, son étiquette dans l'en-tête de page), tirer, le coin, le pied d'une bande, propriétés, Regrouper/trier, Page |
 | `main.cpp` | la fenêtre : accueil et modèles (Base vide, Contacts, Ventes), volet de navigation (tables, vues, requêtes), onglets, schéma en lecture (écran d), import et export CSV et XLSX, exécution des requêtes (paramètres demandés, nombre de lignes annoncé), menus |
 
 ## Construire
 
 Dans WSL, depuis la racine du dépôt : `sh tools/dbkit/build.sh` (DBKit), puis `sh tools/pc/apps.sh base`.
 
-## État (01/12/2026, étape 4 finie)
+## État (01/12/2026, étape 7 faite : les états)
+
+Étape 7, **les états** (§6.3 de l'étude ; écrans h et i du design). Le modèle, son JSON (`korin_objects`, genre
+`report`) et la mise en page sont dans `src/lib/dbforms/dbreports.h`, sans UIKit ni DBKit : les bandes d'Access
+(en-tête et pied d'état, de page, de groupe, détail), des **positions en points** (décision du 01/12), deux passes
+(`[Pages]`), « peut grandir », masquer les doublons, l'en-tête de groupe jamais seul en bas d'une page, une bande trop
+haute placée quand même. Les agrégats d'un état (`=Somme([Quantité]*[Prix])`) portent sur les enregistrements du
+groupe, ou de tout l'état dans son en-tête et son pied, aucun dans les bandes de page (comme Access) : un crochet du
+traducteur (`ExprEnv::aggregate`) laisse l'app calculer l'expression d'un enregistrement et l'additionner.
+
+Création > État (un nom, une table ou une requête, Liste ou Vide) ouvre le concepteur ; État rapide fait l'état en
+liste tout de suite (ses champs en colonnes, paysage au-delà de 7, un total sous chaque montant, le nombre
+d'enregistrements, « Page n sur N »). L'aperçu montre la page sur papier blanc quel que soit le thème ; Exporter en
+PDF ; Imprimer. Le modèle Ventes a la requête Lignes vendues et l'état Ventes par client (regroupé par client, trié
+par date, montant par ligne, total par client, total général).
+
+Vérifié : sur l'hôte, le moteur avec des données factices (page vide, 100 enregistrements en 15 groupes sur 4 pages
+numérotées, pas d'en-tête de groupe seul, rien sous le pied de page, bande plus haute qu'une page, texte qui grandit,
+doublons masqués puis remis à zéro, JSON relu à l'identique) et avec SQLite (`reportrun.h` : requête SQL, genre
+« argent » gardé, montants, totaux par client et général, `Compte(*)`, `Moyenne`, filtre, expression refusée en
+`#Erreur`, 123 enregistrements sur 4 pages) ; sous QEMU PC : Ventes par client dans l'aperçu (regroupé, euros,
+totaux, « Page 1 sur 1 »), Exporter en PDF (le fichier sorti de l'image : PDF 1.7, une page, deux polices
+incorporées), le concepteur (bandes, un contrôle tiré : sa bande s'allonge, enregistré, l'aperçu le suit), État rapide
+sur Produits, le zoom Largeur.
+
+Pas essayé : l'impression (pas d'imprimante sous QEMU), le rendu du PDF à l'œil (sa structure seulement), un état de
+plusieurs pages dans l'app (sur l'hôte seulement), les dialogues Regrouper/trier, Page et les propriétés sous QEMU, le
+Pi. Pas fait : les intervalles de groupe (par lettre, par mois), les sous-états, l'image, les couleurs par contrôle
+dans le concepteur, `Format(…;"Monétaire")` avec l'espace des milliers (un `Somme` seul l'a). Le rendu web des états
+(HTML, PDF, CSV) va avec `baseweb` (étape 6) : les pages (`bf::RPage`) sont prêtes pour lui, avec une mesure des textes
+tirée des largeurs de la police (sans UIKit), dont dépendra la pagination du PDF du web.
+
+### Étape 4 finie (même jour)
 
 Fin de l'étape 4. **Contrôles calculés** (§6.4 de l'étude) : « + Calcul » dans le concepteur, ou une source qui
 commence par `=` : `=[Prix]*[Quantité]`, `=VraiFaux([Payée];"Oui";"Non")`, `=Format([Date];"jjjj j mmmm aaaa")`,

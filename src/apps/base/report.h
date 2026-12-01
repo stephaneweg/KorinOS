@@ -420,7 +420,7 @@ struct RPreview
 	std::string status () const
 	{
 		if (!problem.empty ()) return problem;
-		std::string s = std::string (TR ("\xC3\x89tat ")) + rep.name + " \xC2\xB7 " + std::to_string (pages.size ()) + TR (" page(s)") + " \xC2\xB7 " + std::to_string (run ? run->rows () : 0) + TR (" enregistrement(s)");
+		std::string s = rep.name + " \xC2\xB7 " + std::to_string (pages.size ()) + TR (" page(s)") + " \xC2\xB7 " + std::to_string (run ? run->rows () : 0) + TR (" enregistrement(s)");
 		std::string e = expr_problem ();
 		if (!e.empty ()) s += std::string (" \xC2\xB7 ") + TR ("expression refus\xC3\xA9" "e : ") + e;
 		return s;

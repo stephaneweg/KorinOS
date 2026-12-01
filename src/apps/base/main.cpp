@@ -1326,10 +1326,10 @@ static void build_tools ()
 	b_up = tool (0, "\xE2\x96\xB2", "Croissant", "Trier par ordre croissant", UTB_SEP);
 	b_down = tool (0, "\xE2\x96\xBC", "D\xC3\xA9" "croissant", "Trier par ordre d\xC3\xA9" "croissant", 0);
 	b_newtab = tool (1, "\xE2\x96\xA6", "Nouvelle table", 0, 0);
-	b_newq = tool (1, "\xE2\x89\xA1", "Nouvelle requ\xC3\xAAte", 0, 0);
-	b_newf = tool (1, "\xE2\x96\xA4", "Nouveau formulaire", 0, 0);
+	b_newq = tool (1, "\xE2\x89\xA1", "Requ\xC3\xAAte", "Nouvelle requ\xC3\xAAte", 0);	// (des libellés courts, comme le Créer d'Access : la rangée tient en 1280 px)
+	b_newf = tool (1, "\xE2\x96\xA4", "Formulaire", "Nouveau formulaire", 0);
 	b_quickf = tool (1, "\xE2\x9A\xA1", "Formulaire rapide", "Un formulaire en un clic depuis la table choisie", 0);
-	b_newr = tool (1, "\xE2\x96\xA3", "Nouvel \xC3\xA9tat", 0, UTB_SEP);
+	b_newr = tool (1, "\xE2\x96\xA3", "\xC3\x89tat", "Nouvel \xC3\xA9tat", UTB_SEP);
 	b_quickr = tool (1, "\xE2\x9A\xA1", "\xC3\x89tat rapide", "Un \xC3\xA9tat en liste en un clic depuis la table ou la requ\xC3\xAAte choisie", 0);
 	b_addf = tool (1, "+", "Champ", "Ajouter un champ \xC3\xA0 la table", UTB_SEP);
 	b_delf = tool (1, "\xE2\x88\x92", "Retirer le champ", 0, 0);

@@ -1,6 +1,6 @@
 ---
 name: armpi-base-de-donnees
-description: "App Base (comme Access, SQLite, DBKit, concepteur à la LightSwitch) + exposer formulaires/états sur webd avec la connexion Korin : études et maquettes validées le 01/12, étapes 0 à 5 faites le 01/12 (verrous, DBKit, tables, requêtes, formulaires, webd 1.1)"
+description: "App Base (comme Access, SQLite, DBKit, concepteur à la LightSwitch) + exposer formulaires/états sur webd avec la connexion Korin : études et maquettes validées le 01/12, étapes 0 à 5 et 7 faites le 01/12 (verrous, DBKit, tables, requêtes, formulaires, webd 1.1, états) ; reste 6 (baseweb)"
 metadata:
   type: project
 ---
@@ -84,6 +84,13 @@ pour garder les groupes), src/lib/fcgi + hello.fcgi. Pièges : un programme sur 
 WSL, le journal n'est écrit qu'à la fin de qemu_nvme (attendre, ne pas tuer) ; KORIN_TEST=1 de tools/pc/build.sh
 met le moniteur dans build/pc/esp/korin/boot.cfg (refaire sans). L'utilisateur veut les états (étape 7) après.
 
-**How to apply:** prochaine étape : 6 (baseweb) ou 7 (états, demandés « après » le 01/12) ; ui_grid dans
+**01/12 : étape 7 faite (états, avant la 6 à la demande de l'utilisateur)** : dbreports.h (modèle, JSON, mise en
+page en deux passes ; essai hôte rtest), crochet ExprEnv::aggregate (agrégats par groupe), reportrun.h (SQLite ; essai
+hôte rrtest), source.h (sorti de form.h, sans UIKit), report.h (aperçu, PDF par ../letters/pdfwrite.h, PrinterKit,
+quick_report), rdesigner.h (bandes, points, pas de 1 mm). Pièges : vérifier un PDF de Korin : mcopy depuis la
+partition FAT32 « KORIN OS » de l'image (pas la première FAT32 : l'ESP) ; pas de pdftoppm sur l'hôte. Le rendu web des
+états est reporté à l'étape 6 (baseweb).
+
+**How to apply:** prochaine étape : 6 (baseweb : formulaires et états sur webd, avec les pages de dbreports.h) ; ui_grid dans
 UIKit reste à faire (manque 1 du design). Réponses dans §12 bis (design) et §13 bis (technique). Voir [[armpi-idee-web]] (webd),
 [[armpi-a-faire]] (plan bureautique), [[armpi-pas-de-securite-attaquant]].
