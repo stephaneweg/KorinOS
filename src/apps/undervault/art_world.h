@@ -519,7 +519,7 @@ static void gen_world_monsters (void)
 }
 
 /* ---- les objets du monde : or, herbes, minerai, cle de la poterne, lettre --------------------------------- */
-enum { IT_GOLD = IT_N, IT_HERB, IT_ORE, IT_POSTERN, IT_LETTER, IT_ALL };
+enum { IT_GOLD = IT_N, IT_HERB, IT_ORE, IT_POSTERN, IT_LETTER, IT_GEAR, IT_ALL };
 static gf_sprite_t *g_ispr2[IT_ALL - IT_N];
 static inline const gf_sprite_t *item_sprite (int t) { return t < IT_N ? g_ispr[t] : g_ispr2[t - IT_N]; }
 
@@ -542,6 +542,39 @@ static void gen_world_items (void)
 	sp_outline (0x2A2010);
 }
 
+/* ---- les emblemes des competences : [heros][rang] (le rang 0 : l'embleme du metier, art.h) -------------- */
+static gf_sprite_t *g_abemb[4][3];
+static void gen_ability_art (void)
+{
+	for (int h = 0; h < 4; h++) g_abemb[h][0] = g_emb[h];
+	g_abemb[0][1] = sp_begin (26, 26);			/* coup puissant : l'epee et des eclats */
+	sp_capsule (5, 21, 21, 5, 2.4f, 0xF0F4FF, 1.6f);
+	for (int i = 0; i < 5; i++) sp_disc (18 + cosf ((float) i * 1.25f) * 6, 8 + sinf ((float) i * 1.25f) * 6, 1.3f, 0xFFD040, 1);
+	g_abemb[0][2] = sp_begin (26, 26);			/* cri de guerre : un cor */
+	sp_capsule (4, 18, 18, 8, 3, 0xD8B070, 0.8f);
+	sp_ellipse (20, 7, 4, 5, 0xE8C080, 0.8f);
+	for (int i = 0; i < 3; i++) sp_capsule (19 + i * 2.0f, 15 + i * 3.0f, 24, 13 + i * 4.0f, 0.6f, 0xFFE0A0, 0);
+	g_abemb[1][1] = sp_begin (26, 26);			/* lame empoisonnee */
+	sp_capsule (5, 21, 18, 8, 1.6f, 0xD8E0F0, 1.4f);
+	sp_ellipse (20, 18, 3.5f, 4.5f, 0x40E050, 1.2f);
+	sp_disc (20, 12, 1.6f, 0x40E050, 1);
+	g_abemb[1][2] = sp_begin (26, 26);			/* couteaux lances */
+	for (int i = 0; i < 3; i++) sp_capsule (4, 7 + i * 6.0f, 20, 7 + i * 6.0f, 1.2f, 0xD8E0F0, 1.4f);
+	g_abemb[2][1] = sp_begin (26, 26);			/* priere : un soleil sur tout le groupe */
+	sp_disc (13, 9, 6, 0xFFF0B0, 1);
+	for (int i = 0; i < 4; i++) sp_disc (4 + i * 6.0f, 21, 2.5f, 0x90FF90, 1);
+	g_abemb[2][2] = sp_begin (26, 26);			/* bouclier sacre */
+	sp_ellipse (13, 11, 9, 8, 0xC8D0E0, 1.4f);
+	sp_tri (4, 11, 22, 11, 13, 24, 0xC8D0E0);
+	sp_capsule (13, 6, 13, 19, 1.2f, 0xFFD040, 0.5f);
+	sp_capsule (8, 11, 18, 11, 1.2f, 0xFFD040, 0.5f);
+	g_abemb[3][1] = sp_begin (26, 26);			/* trait de givre : un flocon */
+	for (int i = 0; i < 3; i++) { float a = (float) i * 1.047f; sp_capsule (13 - cosf (a) * 10, 13 - sinf (a) * 10, 13 + cosf (a) * 10, 13 + sinf (a) * 10, 1.2f, 0xA0E8FF, 0.6f); }
+	sp_disc (13, 13, 2.5f, 0xE0F8FF, 1);
+	g_abemb[3][2] = sp_begin (26, 26);			/* pluie de feu */
+	for (int i = 0; i < 3; i++) { sp_disc (6 + i * 7.0f, 8 + (i & 1) * 9.0f, 3.5f, 0xFF9020, 1); sp_disc (6 + i * 7.0f, 8 + (i & 1) * 9.0f, 1.8f, 0xFFF0A0, 1); }
+}
+
 static void gen_world_art (void)
 {
 	gen_world_textures ();
@@ -549,4 +582,5 @@ static void gen_world_art (void)
 	gen_folks ();
 	gen_world_monsters ();
 	gen_world_items ();
+	gen_ability_art ();
 }

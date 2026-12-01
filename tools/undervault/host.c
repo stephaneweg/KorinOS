@@ -356,6 +356,7 @@ int main (int argc, char **argv)
 			else if (!strcmp (st, "dead")) { g_state = GS_DEAD; g_tick = 100; }
 			else if (!strcmp (st, "win")) { g_state = GS_WIN; g_tick = 100; g_time = 60 * 60 * 23; }
 			else if (!strcmp (st, "pause")) gp_open ();
+			else if (!strcmp (st, "bag")) { for (int i = 0; i < 9; i++) bag_add (gear_roll (1 + i * 3)); bag_open (0); g_bagsel = 2; bag_make (); }
 		}
 		g_vdirty = 1;
 		draw ();

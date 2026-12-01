@@ -65,3 +65,8 @@ struct ware { int item, price; };
 static const struct ware wares[] = { { IT_HEAL, 20 }, { IT_MANA, 25 } };
 #define GEM_PRICE	15
 #define INN_PRICE	10
+
+/* les marchands d'equipement : qui, le rang des niveaux de ses pieces, s'il vend des armes */
+struct shopdef { int who, lmin, lmax, weapons; };
+static const struct shopdef shops[] = { { N_PIM, 2, 5, 1 } };
+#define NSHOPS		((int) (sizeof shops / sizeof shops[0]))

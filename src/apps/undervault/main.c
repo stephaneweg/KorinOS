@@ -104,7 +104,7 @@ static int g_anim, g_alen;			/* images restantes, longueur */
 static int g_bump;				/* le groupe bute */
 static const int dir_dx[4] = { 0, 1, 0, -1 }, dir_dy[4] = { -1, 0, 1, 0 };
 
-struct champ { int hp, hpmax, mp, mpmax, cd, cdmax, dmin, dmax, flash, pop, popt, popc; };
+struct champ { int hp, hpmax, mp, mpmax, cd, cdmax, dmin, dmax, flash, pop, popt, popc, def; };
 static struct champ g_ch[4];
 static const char *const ch_name[4] = { "Brenna", "Corvin", "Ilse", "Orsolo" };
 static const char *const ch_role[4] = { "Guerrière", "Voleur", "Prêtresse", "Mage" };
@@ -114,6 +114,22 @@ static int g_weap;				/* les armes trouvees (bits WP_*) */
 
 #define MANA_HEAL	8
 #define MANA_FIRE	6
+#define MANA_PRAYER	16
+#define MANA_SHIELD	20
+#define MANA_FROST	7
+#define MANA_RAIN	18
+
+/* les competences : la choisie de chaque heros ; le niveau qui ouvre chacune ; les effets en cours (images) */
+static int g_ab[4];
+static const int ab_lv[3] = { 1, 4, 8 };
+static const char *const ab_name[4][3] = {
+	{ "Frappe", "Coup puissant", "Cri de guerre" }, { "Dagues", "Lame empoisonnée", "Couteaux lancés" },
+	{ "Soin", "Prière", "Bouclier sacré" }, { "Boule de feu", "Trait de givre", "Pluie de feu" } };
+static int g_warcry, g_shield;
+
+/* le niveau de chaque lieu (les monstres s'y renforcent, le butin suit) et de chaque espece */
+static const int area_lvl[] = { 1, 1, 2, 3, 3, 4, 5, 6, 7 };
+static const int mon_lvl[] = { 1, 1, 2, 2, 4, 5, 7, 1, 2, 3, 3 };
 
 /* les monstres */
 struct mtype { const char *name; int hp, dmin, dmax, move, atk, xp; float size, z; int ranged, pdmg; };
@@ -130,7 +146,7 @@ static const struct mtype mtypes[MO_ALL] = {
 	{ "le garde", 52, 5, 10, 40, 70, 20, 0.96f, 0, 0, 0 },
 	{ "l'araignée géante", 46, 5, 9, 26, 55, 18, 0.82f, 0, 0, 0 },
 };
-struct mon { int t, x, y, fx, fy, mv, mvlen, hp, cd, think, flash, atk, dying, alive, aggro; };
+struct mon { int t, x, y, fx, fy, mv, mvlen, hp, cd, think, flash, atk, dying, alive, aggro, pw, poison, slow, pdmg; };
 #define MAXMON		48
 static struct mon g_mon[MAXMON];
 static int g_nmon;
@@ -343,6 +359,9 @@ static void sayf (const char *fmt, ...)
 	say (b);
 }
 
+static void blend_rect (long x, long y, long w, long h, uint32_t c, uint32_t a);
+#include "gear.h"
+
 /* ---- le lieu --------------------------------------------------------------------------------------------------- */
 static int area_exit (const struct area *A, char c)
 {
@@ -355,6 +374,7 @@ static int area_npc (const struct area *A, char c)
 	return -1;
 }
 static int is_dungeon_wall (int t) { return t >= TX_WALL && t < TX_DOOR; }
+static int area_level (void) { return g_area >= 0 && g_area < (int) (sizeof area_lvl / sizeof area_lvl[0]) ? area_lvl[g_area] : 1; }
 
 static void compute_light (void)
 {
@@ -538,7 +558,9 @@ static void load_area (int n)
 	{
 		struct mon *m = &g_mon[i];
 		m->alive = 1;
-		m->hp = mtypes[m->t].hp;
+		int d = area_level () - mon_lvl[m->t];
+		m->pw = 100 + 14 * (d > 0 ? d : 0);
+		m->hp = mtypes[m->t].hp * m->pw / 100;
 		m->think = 30 + (int) rnd (60);
 	}
 	/* le plan des portes : le passage va entre les deux murs */
@@ -689,6 +711,15 @@ static void party_new (void)
 	g_time = 0;
 	g_gems_total = 0;
 	g_area = -1;
+	memset (g_bag, 0, sizeof g_bag);
+	memset (g_eq, 0, sizeof g_eq);
+	memset (g_ab, 0, sizeof g_ab);
+	g_warcry = g_shield = 0;
+	static const char *const start[] = { "Épée courte", "Dague", "Masse légère", "Bâton de frêne", "Cotte de cuir", "Pourpoint", "Robe de lin", "Robe de lin" };
+	for (int k = 0; k < 8; k++)
+		for (int d = 0; d < NGEAR; d++)
+			if (!strcmp (gear[d].name, start[k])) { g_bag[0] = d + 1; gear_equip (0, k < 4 ? k : k - 4); break; }
+	g_bag[0] = 0;
 }
 static int alive (int i) { return g_ch[i].hp > 0; }
 static int party_alive (void) { return alive (0) || alive (1) || alive (2) || alive (3); }
@@ -713,6 +744,14 @@ static void gain_xp (int n)
 			c->mp = c->mpmax;
 		}
 		sayf (gf_tr ("Le groupe passe au niveau %d : il se sent plus fort."), g_plev);
+		for (int h = 0; h < 4; h++)
+			for (int k = 1; k < 3; k++)
+				if (g_plev == ab_lv[k])
+				{
+					char b[160];
+					snprintf (b, sizeof b, gf_tr ("%s apprend : %s (Maj + %d pour la choisir)."), ch_name[h], gf_tr (ab_name[h][k]), h + 1);
+					say (b);
+				}
 		sfx_levelup ();
 	}
 }
@@ -728,6 +767,9 @@ static void hurt_champ (int i, int dmg)
 {
 	struct champ *c = &g_ch[i];
 	if (!alive (i)) return;
+	dmg = (dmg * 24 + 23) / (24 + (c->def > 0 ? c->def : 0));
+	if (g_shield > 0) dmg = (dmg + 1) / 2;
+	if (dmg < 1) dmg = 1;
 	c->hp -= dmg;
 	c->flash = 14;
 	pop (i, dmg, 0);
@@ -798,9 +840,11 @@ static void mon_hurt (int i, int dmg)
 		m->dying = 40;
 		g_kills++;
 		sfx_die ();
-		gain_xp (mtypes[m->t].xp);
+		gain_xp (mtypes[m->t].xp * m->pw / 100);
 		if (m->t == MO_BOSS) boss_dead ();
-		else if (rnd (100) < 35) drop_item (m->x, m->y, IT_GOLD, 4 + (int) rnd ((unsigned long) mtypes[m->t].xp / 2 + 4));
+		else if (rnd (100) < 35) drop_item (m->x, m->y, IT_GOLD, (4 + (int) rnd ((unsigned long) mtypes[m->t].xp / 2 + 4)) * m->pw / 100);
+		if (m->t == MO_BOSS || m->t == MO_GOLEM) drop_item (m->x, m->y, IT_GEAR, gear_roll (area_level () + 4));
+		else if (rnd (100) < 7 + mtypes[m->t].xp / 4) drop_item (m->x, m->y, IT_GEAR, gear_roll (area_level ()));
 	}
 	else sfx_hit ();
 }
@@ -843,6 +887,12 @@ static void mon_step (int i)
 	if (m->atk > 0) { m->atk--; g_vdirty = 1; }
 	if (m->t == MO_BAT) g_vdirty = 1;
 	if (m->cd > 0) m->cd--;
+	if (m->poison > 0)
+	{						/* le poison : un peu de vie toutes les demi-secondes */
+		m->poison--;
+		if (m->poison % 30 == 0) { m->hp -= m->pdmg; m->flash = 4; if (m->hp <= 0) { m->hp = 1; mon_hurt (i, 1); return; } }
+	}
+	if (m->slow > 0) { m->slow--; if (m->slow & 1) return; }	/* (ralenti : un pas sur deux) */
 	if (m->think > 0) { m->think--; return; }
 	m->think = 3 + (int) rnd (5);
 	if (m->mv > 0) return;
@@ -861,14 +911,14 @@ static void mon_step (int i)
 		{
 			m->atk = 16;
 			m->cd = T->atk + (int) rnd ((unsigned long) T->atk / 3);
-			party_hit_from (m->x, m->y, rrange (T->dmin, T->dmax));
+			party_hit_from (m->x, m->y, rrange (T->dmin, T->dmax) * m->pw / 100);
 		}
 		return;
 	}
 	if (T->ranged && m->aggro && !m->cd && man >= 2 && man <= 6 && clear_line (m->x, m->y, g_px, g_py))
 	{
 		int dx = g_px > m->x ? 1 : g_px < m->x ? -1 : 0, dy = g_py > m->y ? 1 : g_py < m->y ? -1 : 0;
-		shoot ((float) m->x + 0.5f + (float) dx * 0.45f, (float) m->y + 0.5f + (float) dy * 0.45f, dx, dy, 1, T->pdmg + (int) rnd (5), m->t == MO_BOSS ? 0 : 1);
+		shoot ((float) m->x + 0.5f + (float) dx * 0.45f, (float) m->y + 0.5f + (float) dy * 0.45f, dx, dy, 1, (T->pdmg + (int) rnd (5)) * m->pw / 100, m->t == MO_BOSS ? 0 : 1);
 		m->atk = 18;
 		m->cd = T->atk + T->atk / 2;
 		if (m->t == MO_BOSS) sfx_fire (); else gs_note (720, 160, AKW_SINE, 60);
@@ -915,9 +965,10 @@ static void proj_step (void)
 			else if (g_ndl < 8) { g_dl[g_ndl].x = p->x; g_dl[g_ndl].y = p->y; g_dl[g_ndl].k = 0.6f * (1 - (float) p->alive / 20.0f); g_dl[g_ndl].col = p->kind ? 0x60C0FF : 0xFF9030; g_ndl++; }
 			continue;
 		}
-		p->x += (float) p->dx * 0.13f;
-		p->y += (float) p->dy * 0.13f;
-		if (g_ndl < 8) { g_dl[g_ndl].x = p->x; g_dl[g_ndl].y = p->y; g_dl[g_ndl].k = 0.22f; g_dl[g_ndl].col = p->kind ? 0x60C0FF : 0xFF9030; g_ndl++; }
+		float sp = p->kind == 2 ? 0.2f : 0.13f;
+		p->x += (float) p->dx * sp;
+		p->y += (float) p->dy * sp;
+		if (g_ndl < 8 && p->kind < 2) { g_dl[g_ndl].x = p->x; g_dl[g_ndl].y = p->y; g_dl[g_ndl].k = 0.22f; g_dl[g_ndl].col = p->kind ? 0x60C0FF : 0xFF9030; g_ndl++; }
 		int cx = (int) floorf (p->x), cy = (int) floorf (p->y);
 		int hit = 0;
 		if (cx != p->cx || cy != p->cy)
@@ -939,7 +990,7 @@ static void proj_step (void)
 			if (!hit && center && p->owner == 0)
 			{
 				int m = mon_at (cx, cy);
-				if (m >= 0) { mon_hurt (m, p->dmg); hit = 1; }
+				if (m >= 0) { if (p->kind == 1) g_mon[m].slow = 360; mon_hurt (m, p->dmg); hit = 1; }
 			}
 			if (!hit && center && p->owner == 1 && cx == g_px && cy == g_py)
 			{
@@ -949,7 +1000,7 @@ static void proj_step (void)
 		}
 		if (hit)
 		{
-			p->alive = 2;
+			p->alive = p->kind == 2 ? 0 : 2;
 			p->x -= (float) p->dx * 0.2f;
 			p->y -= (float) p->dy * 0.2f;
 			sfx_boom ();
@@ -960,8 +1011,8 @@ static void proj_step (void)
 /* ---- les dialogues, la boutique, l'auberge -------------------------------------------------------------------- */
 #define DLG_LINES	4
 #define MAXSCREEN	16
-#define MAXCHOICE	4
-enum { CH_BUY, CH_SELL_GEMS, CH_SLEEP, CH_BYE };
+#define MAXCHOICE	10
+enum { CH_BUY, CH_SELL_GEMS, CH_SLEEP, CH_BYE, CH_GEAR, CH_SELL };
 struct dialog
 {
 	int on, who;				/* who : N_* ; -1 : un panneau, une inscription (pas de portrait) */
@@ -1027,8 +1078,18 @@ static void dlg_choices (void)
 			D.ch_kind[D.nch] = CH_BUY; D.ch_arg[D.nch] = i;
 			D.ch_text[D.nch++] = dyn_text (b, 14, 0, 0x00FFF0C8, 0x00E8D0A0);
 		}
-		snprintf (b, sizeof b, gf_tr ("%d. Vendre les gemmes (%d) : %d or pièce"), D.nch + 1, g_inv[IT_GEM], GEM_PRICE);
-		D.ch_kind[D.nch] = CH_SELL_GEMS;
+		/* les pieces de ce marchand : celles de son rang de niveaux, cinq au plus */
+		for (int k = 0; k < NSHOPS; k++)
+			if (shops[k].who == D.who)
+				for (int d = 0; d < NGEAR && D.nch < MAXCHOICE - 3; d++)
+					if (gear[d].lvl >= shops[k].lmin && gear[d].lvl <= shops[k].lmax && (gear[d].slot != SL_WEAPON || shops[k].weapons))
+					{
+						snprintf (b, sizeof b, gf_tr ("%d. %s : %d or"), D.nch + 1, gf_tr (gear[d].name), gear_price (d));
+						D.ch_kind[D.nch] = CH_GEAR; D.ch_arg[D.nch] = d;
+						D.ch_text[D.nch++] = dyn_text (b, 14, 0, tier_col[gear_tier (d)], ga_mix (tier_col[gear_tier (d)], 0, 50));
+					}
+		snprintf (b, sizeof b, gf_tr ("%d. Vendre (le sac, et %d gemmes : %d or pièce)"), D.nch + 1, g_inv[IT_GEM], GEM_PRICE);
+		D.ch_kind[D.nch] = CH_SELL;
 		D.ch_text[D.nch++] = dyn_text (b, 14, 0, 0x00FFF0C8, 0x00E8D0A0);
 	}
 	if (D.act == ACT_INN)
@@ -1093,6 +1154,30 @@ static void dlg_choose (int c)
 		dlg_choices ();
 		return;
 	}
+	case CH_GEAR:
+	{
+		int d = D.ch_arg[c];
+		char b[160];
+		if (g_gold < gear_price (d)) { say ("Pas assez d'or."); sfx_bump (); return; }
+		if (!bag_add (d)) { say ("Le sac est plein."); sfx_bump (); return; }
+		g_gold -= gear_price (d);
+		sfx_coin ();
+		snprintf (b, sizeof b, gf_tr ("Le groupe achète %s (I : le sac)."), gf_tr (gear[d].name));
+		say (b);
+		dlg_choices ();
+		return;
+	}
+	case CH_SELL:
+		if (g_inv[IT_GEM])
+		{
+			sayf (gf_tr ("Le marchand prend %d gemmes contre %d pièces d'or."), g_inv[IT_GEM], g_inv[IT_GEM] * GEM_PRICE);
+			g_gold += g_inv[IT_GEM] * GEM_PRICE;
+			g_inv[IT_GEM] = 0;
+			sfx_coin ();
+		}
+		D.on = 0;
+		bag_open (1);
+		return;
 	case CH_SELL_GEMS:
 		if (!g_inv[IT_GEM]) { say ("Le groupe n'a pas de gemme à vendre."); return; }
 		sayf (gf_tr ("Pim prend %d gemmes contre %d pièces d'or."), g_inv[IT_GEM], g_inv[IT_GEM] * GEM_PRICE);
@@ -1188,7 +1273,7 @@ static const char *item_name (int t, int arg)
 {
 	static const char *const n[IT_ALL] = { "une potion de soin", "une potion de mana", "une clé de fer", "une clé d'or",
 					       "une clé rouge", "une gemme", "une inscription", "une arme", "de l'or", "une herbe de lune",
-					       "du minerai d'étoile", "la clé de la poterne", "la lettre de Maud" };
+					       "du minerai d'étoile", "la clé de la poterne", "la lettre de Maud", "une pièce d'équipement" };
 	static const char *const w[WP_N] = { "l'Épée de l'aube", "le Bâton de braise", "les Dagues de vif-argent", "le Sceptre d'Ilse", "la Lame de l'aube" };
 	return t == IT_WEAPON ? w[arg] : n[t];
 }
@@ -1223,6 +1308,15 @@ static int pick_up (void)
 		}
 		if (I->t == IT_WEAPON) { take_weapon (I->arg); sfx_levelup (); continue; }
 		if (I->t == IT_GOLD) { g_gold += I->arg; sayf (gf_tr ("Le groupe ramasse %d pièces d'or."), I->arg); sfx_coin (); continue; }
+		if (I->t == IT_GEAR)
+		{
+			char b[160];
+			if (!bag_add (I->arg)) { I->alive = 1; n--; snprintf (b, sizeof b, gf_tr ("Le sac est plein : %s reste au sol (I : le sac)."), gf_tr (gear[I->arg].name)); say (b); continue; }
+			snprintf (b, sizeof b, gf_tr ("Le groupe trouve : %s (I : le sac)."), gf_tr (gear[I->arg].name));
+			say (b);
+			sfx_pick ();
+			continue;
+		}
 		if (I->t == IT_GEM) g_gems_total++;
 		g_inv[I->t]++;
 		char b[160];
@@ -1283,7 +1377,17 @@ static void act (void)
 			S->t = SC_CHEST_OPEN;
 			gs_note (300, 120, AKW_SAW, 50);
 			if (C->gold) { g_gold += C->gold; sayf (gf_tr ("Le coffre contient %d pièces d'or."), C->gold); sfx_coin (); }
-			if (C->n)
+			if (C->item == IT_GEAR)
+			{
+				for (int k = 0; k < C->n; k++)
+				{
+					int d = gear_roll (area_level () + 1 + k);
+					char b[160];
+					snprintf (b, sizeof b, gf_tr (bag_add (d) ? "Le groupe trouve : %s (I : le sac)." : "Le sac est plein : %s reste au sol (I : le sac)."), gf_tr (gear[d].name));
+					say (b);
+				}
+			}
+			else if (C->n)
 			{
 				g_inv[C->item] += C->n;
 				char b[160];
@@ -1360,48 +1464,125 @@ static void act (void)
 	if (k == K_GATE) { say ("Une grille de fer. Un mécanisme doit la lever."); return; }
 }
 
-/* l'action du heros i : frapper, soigner, lancer une boule de feu */
+/* le plus blesse des heros debout (-1 : personne) */
+static int most_hurt (void)
+{
+	int best = -1;
+	float bf = 1;
+	for (int j = 0; j < 4; j++)
+		if (alive (j) && (float) g_ch[j].hp / (float) g_ch[j].hpmax < bf) { bf = (float) g_ch[j].hp / (float) g_ch[j].hpmax; best = j; }
+	return best;
+}
+
+static int spend (int i, int mp)
+{
+	if (g_ch[i].mp >= mp) { g_ch[i].mp -= mp; return 1; }
+	sayf (gf_tr ("%s n'a plus assez de mana."), ch_name[i]);
+	g_ch[i].cd = 20;
+	return 0;
+}
+
+/* la competence choisie de i -> passer a la suivante qui est ouverte */
+static void ability_cycle (int i)
+{
+	int k = g_ab[i];
+	do k = (k + 1) % 3;
+	while (k && g_plev < ab_lv[k]);
+	if (k == g_ab[i]) return;
+	g_ab[i] = k;
+	sayf ("%s : %s", ch_name[i], gf_tr (ab_name[i][k]));
+	gs_note (500, 40, AKW_TRIANGLE, 50);
+}
+
+/* l'action du heros i : sa competence choisie */
 static void hero_action (int i)
 {
 	struct champ *c = &g_ch[i];
 	if (!alive (i) || c->cd > 0 || g_fade || D.on) return;
 	if (g_rest) g_rest = 0;
-	int fx = g_px + dir_dx[g_dir], fy = g_py + dir_dy[g_dir];
-	if (i <= 1)
-	{
+	int fx = g_px + dir_dx[g_dir], fy = g_py + dir_dy[g_dir], ab = g_ab[i];
+	int cd = cdmax_eff (c);
+	float sx = (float) g_px + 0.5f + (float) dir_dx[g_dir] * 0.3f, sy = (float) g_py + 0.5f + (float) dir_dy[g_dir] * 0.3f;
+	int boost = g_warcry > 0 ? 130 : 100;
+	if (i <= 1 && !(i == 1 && ab == 2) && !(i == 0 && ab == 2))
+	{						/* les coups au contact */
 		int m = mon_at (fx, fy);
-		c->cd = c->cdmax;
-		if (m < 0) { sfx_swing (); c->cd = c->cdmax / 2; return; }
-		int dmg = rrange (c->dmin, c->dmax);
+		c->cd = ab == 1 && i == 0 ? cd * 9 / 5 : cd;
+		if (m < 0) { sfx_swing (); c->cd = cd / 2; return; }
+		int dmg = rrange (c->dmin, c->dmax) * boost / 100;
 		if (rnd (10) == 0) dmg = dmg * 2;			/* un coup heureux */
+		if (i == 0 && ab == 1) dmg = dmg * 22 / 10;		/* coup puissant */
 		if (i == 0 && (g_weap & (1 << WP_DAWN)) && g_mon[m].t == MO_BOSS) dmg = dmg * 3 / 2;	/* la Lame de l'aube */
+		if (i == 1 && ab == 1) { g_mon[m].poison = 300; g_mon[m].pdmg = c->dmax / 2 + 1; }	/* la lame empoisonnee */
 		mon_hurt (m, dmg);
-		ga_burst (VX + VW / 2 + (i ? 30 : -30), VY + VH / 2 + 10, 0x00E83020, 14, 3, 26, 3, 1);
+		ga_burst (VX + VW / 2 + (i ? 30 : -30), VY + VH / 2 + 10, i == 1 && ab == 1 ? 0x0040E050 : 0x00E83020, 14, 3, 26, 3, 1);
 		c->pop = dmg; c->popt = -40;				/* (le chiffre dans la vue) */
+		return;
+	}
+	if (i == 0)
+	{						/* le cri de guerre */
+		g_warcry = 900;
+		c->cd = 1800;
+		say ("Brenna pousse un cri de guerre : le groupe frappe plus fort !");
+		gs_note (180, 300, AKW_SAW, 90);
+		gs_later (120, 240, 300, AKW_SAW, 80);
+		return;
+	}
+	if (i == 1)
+	{						/* les couteaux lances */
+		c->cd = cd * 3 / 2;
+		shoot (sx, sy, dir_dx[g_dir], dir_dy[g_dir], 0, rrange (c->dmin, c->dmax) * boost / 100, 2);
+		sfx_swing ();
 		return;
 	}
 	if (i == 2)
 	{
-		int best = -1;
-		float bf = 1;
-		for (int j = 0; j < 4; j++)
-			if (alive (j) && (float) g_ch[j].hp / (float) g_ch[j].hpmax < bf) { bf = (float) g_ch[j].hp / (float) g_ch[j].hpmax; best = j; }
+		if (ab == 2)
+		{					/* le bouclier sacre */
+			if (!spend (2, MANA_SHIELD)) return;
+			g_shield = 900;
+			c->cd = 1800;
+			say ("Un bouclier de lumière entoure le groupe.");
+			sfx_heal ();
+			return;
+		}
+		int best = most_hurt ();
 		if (best < 0) { say ("Personne n'a besoin de soins."); c->cd = 20; return; }
-		if (c->mp < MANA_HEAL) { sayf (gf_tr ("%s n'a plus assez de mana."), ch_name[2]); c->cd = 20; return; }
-		c->mp -= MANA_HEAL;
+		if (!spend (2, ab ? MANA_PRAYER : MANA_HEAL)) return;
 		int h = rrange (c->dmin, c->dmax);
-		g_ch[best].hp += h;
-		if (g_ch[best].hp > g_ch[best].hpmax) g_ch[best].hp = g_ch[best].hpmax;
-		pop (best, h, 1);
-		c->cd = c->cdmax;
+		for (int j = 0; j < 4; j++)
+		{
+			if (!alive (j) || (!ab && j != best)) continue;
+			int v = ab ? h * 6 / 10 : h;
+			g_ch[j].hp += v;
+			if (g_ch[j].hp > g_ch[j].hpmax) g_ch[j].hp = g_ch[j].hpmax;
+			pop (j, v, 1);
+		}
+		c->cd = ab ? cd * 3 / 2 : cd;
 		sfx_heal ();
 		return;
 	}
-	if (c->mp < MANA_FIRE) { sayf (gf_tr ("%s n'a plus assez de mana."), ch_name[3]); c->cd = 20; return; }
-	c->mp -= MANA_FIRE;
-	c->cd = c->cdmax;
-	shoot ((float) g_px + 0.5f + (float) dir_dx[g_dir] * 0.3f, (float) g_py + 0.5f + (float) dir_dy[g_dir] * 0.3f, dir_dx[g_dir], dir_dy[g_dir], 0, rrange (c->dmin, c->dmax), 0);
-	sfx_fire ();
+	if (ab == 2)
+	{						/* la pluie de feu : chaque ennemi en vue, a 4 cases */
+		if (!spend (3, MANA_RAIN)) return;
+		int n = 0;
+		for (int m = 0; m < g_nmon; m++)
+		{
+			struct mon *M = &g_mon[m];
+			if (!M->alive || M->dying || abs (M->x - g_px) + abs (M->y - g_py) > 4 || !los (g_px, g_py, M->x, M->y)) continue;
+			mon_hurt (m, rrange (c->dmin, c->dmax) * 8 / 10 * boost / 100);
+			n++;
+		}
+		c->cd = cd * 2;
+		ga_burst (VX + VW / 2, VY + 40, 0x00FF9020, 60, 5, 40, 3, 2);
+		sfx_boom ();
+		if (!n) say ("La pluie de feu ne trouve aucun ennemi.");
+		return;
+	}
+	if (!spend (3, ab ? MANA_FROST : MANA_FIRE)) return;
+	c->cd = cd;
+	shoot (sx, sy, dir_dx[g_dir], dir_dy[g_dir], 0, rrange (c->dmin, c->dmax) * (ab ? 7 : 10) / 10 * boost / 100, ab ? 1 : 0);
+	if (ab) gs_note (900, 160, AKW_SINE, 70); else sfx_fire ();
 }
 
 static void use_potion (int t)
@@ -1463,8 +1644,13 @@ static void save_write (void)
 	for (int i = 0; i < 4; i++)
 	{
 		const struct champ *c = &g_ch[i];
-		b += snprintf (b, (size_t) (e - b), "\nch %d %d %d %d %d %d %d", c->hp, c->hpmax, c->mp, c->mpmax, c->cdmax, c->dmin, c->dmax);
+		b += snprintf (b, (size_t) (e - b), "\nch %d %d %d %d %d %d %d %d", c->hp, c->hpmax, c->mp, c->mpmax, c->cdmax, c->dmin, c->dmax, c->def);
 	}
+	b += snprintf (b, (size_t) (e - b), "\nbag");
+	for (int i = 0; i < BAGN; i++) b += snprintf (b, (size_t) (e - b), " %d", g_bag[i]);
+	b += snprintf (b, (size_t) (e - b), "\neq");
+	for (int h = 0; h < 4; h++) for (int k = 0; k < SL_N; k++) b += snprintf (b, (size_t) (e - b), " %d", g_eq[h][k]);
+	b += snprintf (b, (size_t) (e - b), "\nab %d %d %d %d", g_ab[0], g_ab[1], g_ab[2], g_ab[3]);
 	for (int a = 0; a < NAREAS && b < e - 16384; a++)
 	{
 		const struct astate *S = &g_ast[a];
@@ -1533,6 +1719,7 @@ static int save_read (int only_peek)
 			sscanf (l + 4, "%d %d %d %d %d %d %d", &c->hp, &c->hpmax, &c->mp, &c->mpmax, &c->cdmax, &c->dmin, &c->dmax);
 		}
 		g_save_area = A_UV1 + lv;
+		memset (g_eq, 0, sizeof g_eq);
 		g_area = -100 - lv;				/* (enter_game le lit : l'escalier du haut de ce niveau) */
 		return ch == 4;
 	}
@@ -1552,8 +1739,22 @@ static int save_read (int only_peek)
 	for (l = strstr (p, "\nch "); l && ch < 4; l = strstr (l + 1, "\nch "))
 	{
 		struct champ *c = &g_ch[ch++];
-		sscanf (l + 4, "%d %d %d %d %d %d %d", &c->hp, &c->hpmax, &c->mp, &c->mpmax, &c->cdmax, &c->dmin, &c->dmax);
+		c->def = 0;
+		sscanf (l + 4, "%d %d %d %d %d %d %d %d", &c->hp, &c->hpmax, &c->mp, &c->mpmax, &c->cdmax, &c->dmin, &c->dmax, &c->def);
 	}
+	memset (g_bag, 0, sizeof g_bag);
+	l = strstr (p, "\nbag");
+	if (l) { char *q = l + 4; for (int i = 0; i < BAGN; i++) { int v = (int) strtol (q, &q, 10); g_bag[i] = v > 0 && v <= NGEAR ? v : 0; } }
+	memset (g_eq, 0, sizeof g_eq);			/* (les forces des pieces sont deja dans celles des heros) */
+	l = strstr (p, "\neq");
+	if (l)
+	{
+		char *q = l + 3;
+		for (int h = 0; h < 4; h++) for (int k = 0; k < SL_N; k++) { int v = (int) strtol (q, &q, 10); g_eq[h][k] = v > 0 && v <= NGEAR ? v : 0; }
+	}
+	l = strstr (p, "\nab ");
+	if (l) sscanf (l + 4, "%d %d %d %d", &g_ab[0], &g_ab[1], &g_ab[2], &g_ab[3]);
+	for (int h = 0; h < 4; h++) if (g_ab[h] < 0 || g_ab[h] > 2) g_ab[h] = 0;
 	for (l = strstr (p, "\nA "); l; l = strstr (l + 1, "\nA "))
 	{
 		int a = atoi (l + 3);
@@ -1779,7 +1980,7 @@ static void step (void)
 		g_fade = 1;
 		say ("Une lumière blanche emporte le groupe hors des souterrains… Valcendre ! Maud vous attend.");
 	}
-	if (D.on) return;				/* (un dialogue : le monde attend) */
+	if (D.on || g_bagui) return;			/* (un dialogue, le sac : le monde attend) */
 	g_time++;
 	compute_dist ();
 	/* le mouvement du groupe */
@@ -1799,6 +2000,8 @@ static void step (void)
 		if (m) do_moves (m);
 		if (!g_anim && (g_latch & IN_ACT)) { g_latch &= ~IN_ACT; act (); }
 	}
+	if (g_warcry > 0) g_warcry--;
+	if (g_shield > 0) g_shield--;
 	/* les heros */
 	for (int i = 0; i < 4; i++)
 	{
@@ -1886,7 +2089,7 @@ static void add_sprites (void)
 	{
 		const struct item *I = &g_item[i];
 		if (!I->alive) continue;
-		const gf_sprite_t *s = I->t == IT_WEAPON ? g_wspr[I->arg] : I->t == IT_GOLD ? g_sspr[SC_GOLD] : item_sprite (I->t);
+		const gf_sprite_t *s = I->t == IT_WEAPON ? g_wspr[I->arg] : I->t == IT_GOLD ? g_sspr[SC_GOLD] : I->t == IT_GEAR ? g_gicon[gear[I->arg].icon] : item_sprite (I->t);
 		bb_add ((float) I->x + 0.5f + I->ox, (float) I->y + 0.5f + I->oy, 0.2f, 0.0f, s, 0, 0);
 	}
 	for (int i = 0; i < g_nmon; i++)
@@ -1916,7 +2119,7 @@ static void add_sprites (void)
 		const struct proj *p = &g_proj[i];
 		if (!p->alive) continue;
 		float s = p->alive > 1 ? 0.2f + 0.012f * (float) p->alive : 0.16f;
-		bb_add (p->x, p->y, s, 0.5f - s / 2, g_pspr[p->kind], SF_GLOW, 1);
+		bb_add (p->x, p->y, s, 0.5f - s / 2, g_pspr[p->kind], p->kind == 2 ? 0 : SF_GLOW, 1);
 	}
 }
 
@@ -1968,7 +2171,7 @@ static void draw_cards (void)
 		long bx = x + 131, by = y + 7;
 		int ready = alive (i) && c->cd == 0;
 		ga_panel (bx, by, 31, 52, 6, ready ? 0x00403A30 : 0x00242020, 0x00201C18, 250, ready ? ga_mix (acc, 0x00806A50, 128) : 0x00403830);
-		ga_ablit (bx + 3, by + 13, g_emb[i]);
+		ga_ablit (bx + 3, by + 13, g_abemb[i][g_ab[i]]);
 		gf_dst = gf_frame;
 		if (c->cd > 0 && c->cdmax > 0) blend_rect (bx + 1, by + 1, 29, 50L * c->cd / c->cdmax, 0, 150);
 		if (!alive (i)) blend_rect (bx + 1, by + 1, 29, 50, 0, 170);
@@ -2163,7 +2366,7 @@ static void draw_journal (void)
 /* la boite de dialogue, en bas de la vue */
 static void draw_dialog (void)
 {
-	long h = D.menu ? 30 + D.nch * 20 : 110, x = VX + 8, y = VY + VH - h - 8, w = VW - 16;
+	long h = D.menu ? 30 + D.nch * 19 : 110, x = VX + 8, y = VY + VH - h - 8, w = VW - 16;
 	if (D.menu && D.nch <= 2) { h = 110; y = VY + VH - h - 8; }
 	ga_panel (x + 3, y + 5, (unsigned long) w, (unsigned long) h, 12, 0, 0, 120, 0);
 	ga_panel (x, y, (unsigned long) w, (unsigned long) h, 12, 0x00302820, 0x00181210, 246, 0x00A08050);
@@ -2178,7 +2381,7 @@ static void draw_dialog (void)
 	if (D.menu)
 	{
 		for (int i = 0; i < D.nch; i++)
-			if (D.ch_text[i]) ga_ablit (tx, ty + i * 20, D.ch_text[i]);
+			if (D.ch_text[i]) ga_ablit (tx, ty + i * 19, D.ch_text[i]);
 		return;
 	}
 	for (int i = 0; i < D.nl[D.screen]; i++)
@@ -2190,7 +2393,7 @@ static void draw_messages (void)
 {
 	long y = VY + VH - 26;
 	int shown = 0;
-	if (D.on) return;
+	if (D.on || g_bagui) return;
 	for (int k = 0; k < NMSG && shown < 4; k++)
 	{
 		int i = (g_msghead - 1 - k + 2 * NMSG) % NMSG;
@@ -2266,6 +2469,12 @@ static void draw_play (void)
 		if (g_banner > 30 || (g_banner & 2)) ga_show (s, VX + VW / 2, VY + 24);
 	}
 	if (g_hurt) draw_hurt ();
+	if (g_bagui) draw_bag ();
+	{						/* les effets en cours : en haut a gauche de la vue */
+		long ex = VX + 6;
+		if (g_warcry > 0 && (g_warcry > 120 || (g_tick & 8))) { ga_ablit (ex, VY + 6, g_abemb[0][2]); ex += 30; }
+		if (g_shield > 0 && (g_shield > 120 || (g_tick & 8))) ga_ablit (ex, VY + 6, g_abemb[2][2]);
+	}
 	draw_cards ();
 	draw_inventory ();
 	draw_pad ();
@@ -2449,10 +2658,21 @@ static void key_down (uint32_t code, unsigned ch)
 	}
 	if (g_state == GS_DEAD || g_state == GS_WIN) { if (code == K_ENTER || code == K_SPACE) any_key_screens (); return; }
 	if (g_state != GS_PLAY) return;
+	if (g_bagui)
+	{						/* le sac */
+		if (code == K_UP) bag_move (-1);
+		else if (code == K_DOWN) bag_move (1);
+		else if (code == K_ENTER || code == K_SPACE) bag_equip (-1);
+		else if (code >= 0x1E && code <= 0x21) bag_equip ((int) code - 0x1E);
+		else if (ch == 'v') bag_sell ();
+		else if (code == 0x4C) bag_drop ();
+		else if (ch == 'i' || code == K_TAB) g_bagui = 0;
+		return;
+	}
 	if (D.on)
 	{						/* un dialogue : la suite, un choix */
-		if (D.menu && code >= 0x1E && code <= 0x21) dlg_choose ((int) code - 0x1E);
-		else if (D.menu && code >= 0x59 && code <= 0x5C) dlg_choose ((int) code - 0x59);
+		if (D.menu && code >= 0x1E && code <= 0x26) dlg_choose ((int) code - 0x1E);
+		else if (D.menu && code >= 0x59 && code <= 0x61) dlg_choose ((int) code - 0x59);
 		else if (code == K_SPACE || code == K_ENTER || ch == 'e') dlg_next ();
 		return;
 	}
@@ -2472,12 +2692,14 @@ static void key_down (uint32_t code, unsigned ch)
 		return;
 	}
 	if (code == K_SPACE || code == K_ENTER || ch == 'e') { act (); return; }
-	if (code >= 0x1E && code <= 0x21) { hero_action ((int) code - 0x1E); return; }	/* 1..4 (par la place : AZERTY aussi) */
-	if (code >= 0x59 && code <= 0x5C) { hero_action ((int) code - 0x59); return; }	/* le pave numerique */
+	int shift = gf_held[0xE1] || gf_held[0xE5];
+	if (code >= 0x1E && code <= 0x21) { if (shift) ability_cycle ((int) code - 0x1E); else hero_action ((int) code - 0x1E); return; }	/* 1..4 (par la place : AZERTY aussi) */
+	if (code >= 0x59 && code <= 0x5C) { if (shift) ability_cycle ((int) code - 0x59); else hero_action ((int) code - 0x59); return; }	/* le pave numerique */
 	if (ch == 'h') use_potion (IT_HEAL);
 	else if (ch == 'j') use_potion (IT_MANA);
 	else if (ch == 'm' || code == K_TAB) { g_map ^= 1; g_journal = 0; }
 	else if (ch == 'l') toggle_journal ();
+	else if (ch == 'i') { g_map = g_journal = 0; bag_open (0); }
 	else if (ch == 'r') toggle_rest ();
 	else if (ch == 'p') gp_open ();
 }
@@ -2494,6 +2716,15 @@ static void on_pad (void)
 	}
 	if (g_state == GS_DEAD || g_state == GS_WIN) { if (n & (PAD_A | PAD_B)) any_key_screens (); return; }
 	if (g_state != GS_PLAY) return;
+	if (g_bagui)
+	{
+		if (n & PAD_UP) bag_move (-1);
+		if (n & PAD_DOWN) bag_move (1);
+		if (n & PAD_A) bag_equip (-1);
+		if (n & PAD_Y) bag_sell ();
+		if (n & PAD_B) g_bagui = 0;
+		return;
+	}
 	if (D.on)
 	{
 		if (D.menu)
@@ -2518,6 +2749,9 @@ static void on_pad (void)
 	if (n & PAD_X) hero_action (2);
 	if (n & PAD_Y) hero_action (3);
 	if (n & PAD_SELECT) { g_map ^= 1; g_journal = 0; }
+	if (n & PAD_L2) { ability_cycle (0); ability_cycle (1); }
+	if (n & PAD_R2) { ability_cycle (2); ability_cycle (3); }
+	if (n & PAD_R3) bag_open (0);
 }
 
 static int in_rect (long x, long y, long rx, long ry, long rw, long rh) { return x >= rx && y >= ry && x < rx + rw && y < ry + rh; }
@@ -2541,12 +2775,24 @@ static void click (long x, long y)
 	{
 		if (D.menu)
 		{
-			long h = 30 + D.nch * 20, by = VY + VH - h - 8;
+			long h = 30 + D.nch * 19, by = VY + VH - h - 8;
 			if (D.nch <= 2) by = VY + VH - 118;
 			long ty = by + (D.name ? 26 : 12);
-			for (int i = 0; i < D.nch; i++) if (in_rect (x, y, VX + 8, ty + i * 20 - 2, VW - 16, 20)) { dlg_choose (i); return; }
+			for (int i = 0; i < D.nch; i++) if (in_rect (x, y, VX + 8, ty + i * 19 - 2, VW - 16, 19)) { dlg_choose (i); return; }
 		}
 		else dlg_next ();
+		return;
+	}
+	if (g_bagui)
+	{
+		for (int r = 0; r < 12; r++)
+			if (in_rect (x, y, VX + 8, VY + 33 + r * 18, 232, 18))
+			{
+				if (g_bagtop + r == g_bagsel) bag_equip (-1);
+				else { g_bagsel = g_bagtop + r; bag_make (); }
+				return;
+			}
+		if (!in_rect (x, y, VX, VY, VW, VH)) g_bagui = 0;
 		return;
 	}
 	if (g_rest) { g_rest = 0; return; }
@@ -2555,7 +2801,8 @@ static void click (long x, long y)
 		if (in_rect (x, y, RX, 8 + i * CARD_S, RW, CARD_H)) { hero_action (i); return; }
 	if (in_rect (x, y, SLOT_X, BY, SLOT_S, SLOT_H)) { use_potion (IT_HEAL); return; }
 	if (in_rect (x, y, SLOT_X + SLOT_S, BY, SLOT_S, SLOT_H)) { use_potion (IT_MANA); return; }
-	if (in_rect (x, y, SLOT_X + 3 * SLOT_S, BY, 3 * SLOT_S, SLOT_H)) { toggle_journal (); return; }
+	if (in_rect (x, y, SLOT_X + 3 * SLOT_S, BY, SLOT_S, SLOT_H)) { bag_open (0); return; }
+	if (in_rect (x, y, SLOT_X + 4 * SLOT_S, BY, 2 * SLOT_S, SLOT_H)) { toggle_journal (); return; }
 	if (in_rect (x, y, MMX, MMY, MMW, MMH)) { g_map ^= 1; g_journal = 0; return; }
 	for (int r = 0; r < 2; r++)
 		for (int c = 0; c < 3; c++)
@@ -2584,7 +2831,13 @@ static void on_event (long t)
 	{
 		long mx, my;
 		gf_mouse (&mx, &my);
-		if (GF_EV (EV_KIND) != 1 || !(GF_EV (EV_CODE) & 1)) return;
+		if (GF_EV (EV_KIND) != 1) return;
+		if (GF_EV (EV_CODE) & 2)
+		{					/* le clic droit sur une fiche : la competence suivante */
+			for (int i = 0; i < 4; i++) if (g_state == GS_PLAY && in_rect (mx, my, RX, 8 + i * CARD_S, RW, CARD_H)) ability_cycle (i);
+			return;
+		}
+		if (!(GF_EV (EV_CODE) & 1)) return;
 		click (mx, my);
 	}
 }

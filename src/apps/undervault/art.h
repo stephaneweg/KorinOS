@@ -779,7 +779,7 @@ static void gen_items (void)
 }
 
 /* les projectiles : une boule de feu, un trait de givre */
-static gf_sprite_t *g_pspr[2];
+static gf_sprite_t *g_pspr[3];		/* la boule de feu, le trait de givre, le couteau */
 static void gen_projectiles (void)
 {
 	for (int k = 0; k < 2; k++)
@@ -828,6 +828,15 @@ static void gen_face (int who)
 	sp_disc (24, 19, 1.5f, 0x1A1410, 0);
 	sp_capsule (17, 26, 23, 26, 0.6f, cmul (skin[who], 0.6f, 0) & 0xFFFFFF, 0);
 	sp_outline (0x101010);
+}
+
+static void gen_knife (void)
+{
+	g_pspr[2] = sp_begin (32, 32);
+	sp_capsule (6, 16, 22, 16, 1.6f, 0xD8E0F0, 1.8f);
+	sp_tri (22, 13, 22, 19, 29, 16, 0xE8F0FF);
+	sp_capsule (3, 16, 7, 16, 2, 0x3A3A48, 0.3f);
+	sp_outline (0x101018);
 }
 
 static void gen_party_art (void)
@@ -882,5 +891,6 @@ static void gen_art (void)
 	gen_monsters ();
 	gen_items ();
 	gen_projectiles ();
+	gen_knife ();
 	gen_party_art ();
 }
