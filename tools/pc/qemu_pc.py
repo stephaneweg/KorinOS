@@ -82,7 +82,9 @@ VARS_TEMPLATE = os.environ.get("KORIN_OVMF_VARS") or VARS_TEMPLATE
 AZERTY = {"a": "q", "q": "a", "z": "w", "w": "z", "m": "semicolon", " ": "spc", "-": "6", '"': "3",
           ",": "m", ";": "comma", ":": "dot", "!": "slash", "_": "8", "'": "4", "(": "5", ")": "minus",
           "=": "equal", "*": "backslash", "/": "shift-dot", ".": "shift-comma", "+": "shift-equal",
-          "%": "shift-apostrophe", "<": "less", ">": "shift-less", "&": "1"}
+          "%": "shift-apostrophe", "<": "less", ">": "shift-less", "&": "1",
+          "[": "alt_r-5", "]": "alt_r-minus", "{": "alt_r-4", "}": "alt_r-equal", "@": "alt_r-0", "#": "alt_r-3",
+          "\\": "alt_r-8", "|": "alt_r-6"}
 for _d in "0123456789":
     AZERTY[_d] = "shift-" + _d
 

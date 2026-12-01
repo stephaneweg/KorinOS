@@ -1,6 +1,6 @@
 ---
 name: armpi-base-de-donnees
-description: "App Base (comme Access, SQLite, DBKit, concepteur à la LightSwitch) + exposer formulaires/états sur webd avec la connexion Korin : études et maquettes validées le 01/12, étapes 0, 1 et première version de l'étape 2 (l'app) faites le 01/12"
+description: "App Base (comme Access, SQLite, DBKit, concepteur à la LightSwitch) + exposer formulaires/états sur webd avec la connexion Korin : études et maquettes validées le 01/12, étapes 0 à 3 faites le 01/12 (verrous, DBKit, tables, requêtes)"
 metadata:
   type: project
 ---
@@ -56,6 +56,13 @@ filtre par colonne, import XLSX (ArchiveKit + DocumentKit) ; contraintes en morc
 Essai du modèle sur l'hôte : DBKit + sqlite3.c compilés pour Linux, test C++ avec ASan (scratchpad, rapide). Thème
 sombre sous QEMU : `theme = Onyx Noir` dans /etc/theme.txt. Le dialogue de fichiers d'UIKit se pilote par clics.
 
-**How to apply:** prochaine étape : 3 (requêtes : grille d'Access et variante simple, SQL, paramètres) ; ui_grid dans
+**01/12 : étape 3 faite** (query.h, qdesigner.h) : grille d'Access, variante simple, SQL à la main, paramètres
+vérifiés, totaux, mise à jour/suppression, « Enregistrer comme vue ». Reste : analyse croisée, SQL -> grille. Pièges :
+`ui_w_show(w,1)` redessine aussitôt là où est le widget (déplacer AVANT de montrer, sinon trace en (0,0)) ;
+`qemu_nvme.py --step type:` ajoute toujours Entrée (valide un dialogue : taper au clavier par `key:` avant) ;
+`[ ] { } @ # \ |` tapés par AltGr (`alt_r-…`, ajouté à qemu_pc.py) ; le disque d'essai garde l'état d'un passage à
+l'autre (refaire l'image) ; heredoc du Bash abîme `\xC3` (écrire les scripts par Write).
+
+**How to apply:** prochaine étape : 4 (formulaires : pile et grille, pas de position libre) ; ui_grid dans
 UIKit reste à faire (manque 1 du design). Réponses dans §12 bis (design) et §13 bis (technique). Voir [[armpi-idee-web]] (webd),
 [[armpi-a-faire]] (plan bureautique), [[armpi-pas-de-securite-attaquant]].

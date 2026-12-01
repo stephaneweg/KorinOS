@@ -36,10 +36,37 @@ struct Grid
 	unsigned skipEnterAt = 0;		// (the Entrée that wrote a cell: not a new edit; ui_ticks)
 	void (*on_changed) () = 0;		// (a record written: the window refreshes its counts)
 
+	// a query's results (query.h): its SQL as the source, its parameters' values (bound to ?1… each time)
+	std::string source;
+	std::vector<std::string> pvals;
+	std::vector<int> pkinds;
+	std::string from () const { return source.empty () ? bm::qi (table) : "(" + source + ")"; }
+	db_stmt *prep (const std::string &sql)
+	{
+		db_stmt *s;
+		if (db_prepare (g_db.c, sql.c_str (), &s) != DB_OK) { error = db_error (g_db.c); return 0; }
+		for (size_t i = 0; i < pvals.size () && (int) i < db_bind_count (s); i++) { std::string e; bm::bind_typed (s, (int) i + 1, pkinds[i], pvals[i], e); }
+		return s;
+	}
+	void open_sql (const std::string &name, const std::string &sql, const std::vector<std::string> &names, const std::vector<int> &kinds,
+		       const std::vector<std::string> &values, const std::vector<int> &vkinds)
+	{
+		cancel ();
+		table = name; source = sql; pvals = values; pkinds = vkinds; readonly = true;
+		cols.clear (); top = cur = 0; ccol = 0; hscroll = 0; sortCol = -1; desc = false; error.clear ();
+		for (size_t i = 0; i < names.size (); i++)
+		{
+			int k = i < kinds.size () && kinds[i] >= 0 ? kinds[i] : bm::K_TEXT;
+			if (k == bm::K_AUTO || k == bm::K_LINK) k = bm::K_INT;
+			cols.push_back ({ names[i], k, false, width_of (k, names[i]), {}, "" });
+		}
+		reload ();
+	}
 	int visible () const { return wmax (1, (vh - G_HEAD) / G_ROW); }
 	void open (const std::string &name, bool isView)
 	{
 		cancel ();
+		source.clear (); pvals.clear (); pkinds.clear ();
 		table = name; readonly = isView; cols.clear (); top = cur = 0; ccol = 0; hscroll = 0; sortCol = -1; desc = false; error.clear ();
 		bm::Table t;
 		if (!isView && g_db.read_table (name, t))
@@ -66,8 +93,7 @@ struct Grid
 		n = 0;
 		if (!table.empty ())
 		{
-			db_stmt *s;
-			if (db_prepare (g_db.c, ("SELECT count(*) FROM " + bm::qi (table) + where ()).c_str (), &s) == DB_OK) { if (db_step (s) == DB_ROW) n = db_col_int (s, 0); db_finalize (s); }
+			if (db_stmt *s = prep ("SELECT count(*) FROM " + from () + where ())) { if (db_step (s) == DB_ROW) n = db_col_int (s, 0); db_finalize (s); }
 		}
 		if (n < 0) n = 0;
 		cacheAt = -1;
@@ -137,10 +163,10 @@ struct Grid
 		ids.clear (); vals.clear (); cacheAt = at;
 		std::string sql = "SELECT " + std::string (readonly ? "NULL" : "rowid");
 		for (const GCol &c : cols) sql += ", " + bm::qi (c.name);
-		sql += " FROM " + bm::qi (table) + where () + order () + " LIMIT " + std::to_string (G_PAGE) + " OFFSET " + std::to_string (at);
+		sql += " FROM " + from () + where () + order () + " LIMIT " + std::to_string (G_PAGE) + " OFFSET " + std::to_string (at);
 		raws.clear (); nulls.clear ();
-		db_stmt *s;
-		if (db_prepare (g_db.c, sql.c_str (), &s) != DB_OK) { error = db_error (g_db.c); return; }
+		db_stmt *s = prep (sql);
+		if (!s) return;
 		while (db_step (s) == DB_ROW)
 		{
 			ids.push_back (db_col_int (s, 0));

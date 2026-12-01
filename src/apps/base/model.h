@@ -107,10 +107,59 @@ struct Db
 	}
 	bool ensure_meta ()
 	{
-		if (has_meta ()) return true;
-		return exec ("CREATE TABLE IF NOT EXISTS korin_meta (key TEXT PRIMARY KEY, value TEXT) STRICT;"
+		// (korin_objects: the queries, later the forms and reports, their definition in JSON: study §4.2)
+		static const char OBJ[] = "CREATE TABLE IF NOT EXISTS korin_objects (id INTEGER PRIMARY KEY, kind TEXT NOT NULL, name TEXT NOT NULL, "
+					  "def TEXT NOT NULL, created TEXT, modified TEXT, UNIQUE (kind, name)) STRICT;";
+		if (has_meta ()) return exec (OBJ);
+		return exec (std::string ("CREATE TABLE IF NOT EXISTS korin_meta (key TEXT PRIMARY KEY, value TEXT) STRICT;"
 			     "INSERT OR IGNORE INTO korin_meta VALUES ('format', '1'), ('app', 'Base');"
-			     "CREATE TABLE IF NOT EXISTS korin_fields (tbl TEXT, col TEXT, kind TEXT, props TEXT, PRIMARY KEY (tbl, col)) STRICT;");
+			     "CREATE TABLE IF NOT EXISTS korin_fields (tbl TEXT, col TEXT, kind TEXT, props TEXT, PRIMARY KEY (tbl, col)) STRICT;") + OBJ);
+	}
+	// Base's objects of a kind (« query »…), by name
+	std::vector<std::string> named_objects (const char *kind)
+	{
+		std::vector<std::string> v;
+		db_stmt *s;
+		if (db_prepare (c, "SELECT name FROM korin_objects WHERE kind = ?1 ORDER BY name", &s) != DB_OK) return v;
+		db_bind_text (s, 1, kind, -1);
+		while (db_step (s) == DB_ROW) v.push_back (str_of (s, 0));
+		db_finalize (s);
+		return v;
+	}
+	std::string object_def (const char *kind, const std::string &name)
+	{
+		std::string d;
+		db_stmt *s;
+		if (db_prepare (c, "SELECT def FROM korin_objects WHERE kind = ?1 AND name = ?2", &s) != DB_OK) return d;
+		db_bind_text (s, 1, kind, -1); db_bind_text (s, 2, name.c_str (), -1);
+		if (db_step (s) == DB_ROW) d = str_of (s, 0);
+		db_finalize (s);
+		return d;
+	}
+	bool save_object (const char *kind, const std::string &name, const std::string &def, const std::string &was)
+	{
+		if (!ensure_meta ()) return false;
+		db_stmt *s;
+		const char *sql = was.empty () || was == name
+			? "INSERT INTO korin_objects (kind, name, def, created, modified) VALUES (?1, ?2, ?3, datetime('now'), datetime('now')) "
+			  "ON CONFLICT (kind, name) DO UPDATE SET def = excluded.def, modified = excluded.modified"
+			: "UPDATE korin_objects SET name = ?2, def = ?3, modified = datetime('now') WHERE kind = ?1 AND name = ?4";
+		if (db_prepare (c, sql, &s) != DB_OK) { error = db_error (c); return false; }
+		db_bind_text (s, 1, kind, -1); db_bind_text (s, 2, name.c_str (), -1); db_bind_text (s, 3, def.c_str (), -1);
+		if (!(was.empty () || was == name)) db_bind_text (s, 4, was.c_str (), -1);
+		int r = db_step (s);
+		if (r != DB_DONE) error = db_error (c);
+		db_finalize (s);
+		return r == DB_DONE;
+	}
+	bool drop_object (const char *kind, const std::string &name)
+	{
+		db_stmt *s;
+		if (db_prepare (c, "DELETE FROM korin_objects WHERE kind = ?1 AND name = ?2", &s) != DB_OK) return false;
+		db_bind_text (s, 1, kind, -1); db_bind_text (s, 2, name.c_str (), -1);
+		int r = db_step (s);
+		db_finalize (s);
+		return r == DB_DONE;
 	}
 	std::vector<std::pair<std::string, std::string>> objects ()		// (name, "table" / "view")
 	{
@@ -531,6 +580,7 @@ static bool bind_typed (db_stmt *s, int i, int kind, const std::string &v, std::
 		if (sscanf (v.c_str (), "%d/%d/%d %d:%d%n", &d, &m, &y, &hh, &mm, &n) >= 3 || sscanf (v.c_str (), "%d-%d-%d", &y, &m, &d) == 3)
 		{
 			if (y < 100) y += 2000;
+			if (y > 9999 || m < 1 || m > 12 || d < 1 || d > 31 || hh > 23 || mm > 59) { err = "une date jj/mm/aaaa est attendue"; return false; }
 			char b[32];
 			if (kind == K_DATE) snprintf (b, sizeof b, "%04d-%02d-%02d", y, m, d);
 			else snprintf (b, sizeof b, "%04d-%02d-%02d %02d:%02d:00", y, m, d, hh, mm);
