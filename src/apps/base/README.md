@@ -22,7 +22,7 @@ DBKit (`src/lib/dbkit`, bibliothèque statique avec SQLite). C++ sur l'UIKit de 
 | `rdesigner.h` | le concepteur d'état (écran h) : les bandes d'Access et leur barre, les contrôles en points (pas de 1 mm), un champ ajouté d'un clic (sa zone dans la bande, son étiquette dans l'en-tête de page), tirer, le coin, le pied d'une bande, propriétés, Regrouper/trier, Page |
 | `web.h` | ce que la base montre sur le web (§10 de l'étude) : la table `korin_web` (exposé, qui : tout visiteur, tout compte, des comptes et des @groupes ; mode : lecture, ajout seulement, modification, suppression ; PDF, CSV) ; `can_see` et `mode_allows`, le contrôle d'accès en un seul endroit ; sans UIKit |
 | `publish.h` | Publier sur le web… (un formulaire ou un état : exposer, qui, ce qu'il peut faire) et Publier cette base… (un site de webd ou un nouveau, le préfixe, `webd site handler … baseweb db=… user=…` avec élévation) |
-| `web/baseweb.cpp` | **baseweb**, le module web (§9) : un exécutable FastCGI (src/lib/fcgi) que webd lance au compte du publieur, `/apps/base.app/web/baseweb` ; listes, formulaires (lire, ajouter, modifier, supprimer), états en HTML, PDF et CSV |
+| `web/baseweb.cpp` | **baseweb**, le module web (§9) : un exécutable FastCGI (src/lib/fcgi) que webd lance au compte du publieur, `/apps/base.app/web/baseweb` ; listes, formulaires (lire, ajouter, modifier, supprimer ; feuille en pages, double, sous-formulaires modifiables), `lookup` (JSON) et `base.js`, états en HTML, PDF et CSV |
 | `main.cpp` | la fenêtre : accueil et modèles (Base vide, Contacts, Ventes), volet de navigation (tables, vues, requêtes), onglets, schéma en lecture (écran d), import et export CSV et XLSX, exécution des requêtes (paramètres demandés, nombre de lignes annoncé), menus |
 
 ## Construire
@@ -45,12 +45,12 @@ enregistrement : navigation, champs selon leur genre, listes déroulantes des li
 calculs, sous-formulaires en tableau, bouton vers un autre formulaire exposé) ; `POST` (enregistrer, supprimer ;
 seuls les champs modifiables de l'arbre sont écrits, jamais un nom venu de la requête ; l'enregistrement par son rowid
 **dans le filtre** du formulaire ; une valeur refusée revient avec le message du champ et la saisie gardée ; 303
-ensuite) ; « ajouter seulement » ne montre aucun enregistrement (un formulaire de contact ; les listes déroulantes des liens restent lues) ; `/Reports/<nom>` en HTML (les pages
-du moteur en points, le texte ancré dans sa boîte), `.pdf` (la police DejaVu incluse), `.csv` (si permis). Ce qui
+ensuite) ; « ajouter seulement » ne montre aucun enregistrement (un formulaire de contact ; les listes déroulantes des liens
+restent lues) ; `/Reports/<nom>` en HTML (les pages du moteur en points, le texte ancré dans sa boîte), `.pdf` (la police DejaVu incluse), `.csv` (si permis). Ce qui
 n'est pas exposé, ou pas pour ce visiteur, rend **404** ; un visiteur non connecté qu'une connexion laisserait entrer
 va à la page de connexion de webd ; le jeton CSRF est vérifié par webd. Les textes sont mesurés sur DejaVu même
 (`src/lib/dbforms/ttfmetrics.h`), sans UIKit. Les pages suivent Givre ou Onyx Noir (`prefers-color-scheme`), passent
-en une colonne sous 600 px, et marchent sans JavaScript (sauf le bouton Imprimer).
+en une colonne sous 600 px, et marchent sans JavaScript (sauf le bouton Imprimer ; `base.js` ajoute ce qui aide).
 
 Vérifié : sur l'hôte (webd, authd remplacé, une base dont le nom a une espace, 45 requêtes, AddressSanitizer propre) :
 listes selon le visiteur, 404 (non exposé, inconnu), connexion demandée (303, 401 en JSON), nom sans casse, lecture
@@ -66,11 +66,31 @@ non exposé, connexion par authd, Contact, PDF avec ArchiveKit dans le travaille
 relit `korin_web` et l'adresse) et Publier cette base, et le refus d'élévation d'un compte sans mot de passe dit à
 l'écran.
 
+Suite (02/12, les « pas faits ») : une **feuille de données** (affichage Feuille) devient sur le web un tableau en
+pages de 50 (`?page=`), chaque ligne un lien vers son enregistrement (et « ☰ Liste » pour revenir) ; un formulaire
+**double** montre le tableau au-dessus de l'enregistrement, la ligne courante marquée. Un **sous-formulaire** se modifie
+sur le web quand le formulaire peut être modifié : chaque ligne a son propre `<form>` (après celui de l'enregistrement,
+ses contrôles liés par l'attribut `form=`), Enregistrer, Supprimer (si le mode le permet) et une ligne « + Ajouter » ;
+le serveur n'écrit qu'une ligne **de ce parent** (`WHERE rowid = ? AND lien = parent`), le lien posé par lui, seulement
+les colonnes du sous-formulaire. **`/Forms/<nom>/lookup/c<k>?q=…`** rend en JSON les 50 premiers choix d'une liste
+dont le texte contient la recherche (sans la casse, accents latins compris) ; **`base.js`** (servi par baseweb,
+facultatif) pose une zone « Chercher… » au-dessus d'une liste de plus de 30 enregistrements, avertit en quittant un
+enregistrement modifié non enregistré, Ctrl+S enregistre, Alt+Page préc./suiv. change d'enregistrement. Une valeur au-delà
+des 2000 premiers choix d'une liste reste choisie (l'enregistrer ne la vide plus). Les liens de navigation d'un
+formulaire sur une requête gardent ses paramètres (`?n=2&Ville=Liège`). Le **CSV** d'un état neutralise les formules
+(une cellule qui commence par `=`, `+`, `@`, une tabulation, ou `-` suivi d'autre chose qu'un nombre, reçoit une
+apostrophe devant). Le chemin de la base dans la ligne `handler` est absolu : un alias (`HOME:/…`) y est remplacé par
+le dossier (webd, en uid 0, n'a pas le `HOME:` du publieur). Vérifié sur l'hôte (87 requêtes, AddressSanitizer
+propre) : CSV, feuille en pages, double, paramètres gardés, `base.js`, `lookup` (connexion, non exposé, accent, casse,
+limite, contrôle inconnu, pas une liste, POST), sous-formulaire (enregistrer et relire, date gardée, ajouter, refus du
+champ obligatoire, ligne d'un autre parent : 404, sous-formulaire inconnu, parent nouveau, supprimer) ; dans un
+navigateur, la recherche d'une liste et l'enregistrement d'une ligne. Sous Base (QEMU), le dialogue « Publier sur le
+web » enregistre bien `korin_web` (relu dans le fichier sorti de l'image).
+
 Pas essayé : la publication jusqu'au bout depuis Base (la carte d'élévation et la connexion du bureau n'ont pas pu être
 pilotées par l'essai : la commande qu'elle lance est essayée à part), https, le Pi. Pas fait : `?filter=` (du SQL
-libre : refusé), la recherche d'une liste (`/lookup`), les formulaires continus, un sous-formulaire modifiable sur le
-web, `base.js`, l'app qui relit un formulaire quand le web a écrit, un autre compte que le publieur pour lire la base
-(`/etc/access.ini`), neutraliser les formules d'un CSV (une cellule qui commence par `=`, `+`, `-` ou `@`), garder les paramètres de la requête dans les liens de navigation (`?n=`). Le chemin de la base dans la ligne `handler` est absolu : un alias (`HOME:/…`) y est remplacé par le dossier (webd ne connaît pas le `HOME:` du publieur).
+libre : refusé), l'app qui relit un formulaire quand le web a écrit, un autre compte que le publieur pour lire la base
+(`/etc/access.ini`).
 
 ### Étape 7 (01/12/2026)
 
