@@ -102,3 +102,5 @@ fileTimes sans branche) : corrigé et commité (branche claude/jet-messenger). l
 (malloc_cache.c) et verrous à attente active, essayés sur le ZBook, **pas commités ni publiés** (docs/POSIX.md).
 Piège des essais : netd garde le port d'un serveur qui vient de finir ; les messages d'abort des process de Jet sont
 au journal du noyau, pas dans la sortie.
+
+02/12 (arrêt) : état et reste à faire dans docs/agents/JET-MESSENGER.md. self_path par /proc/self/exe : écrit, pas compilé.
