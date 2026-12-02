@@ -1,11 +1,11 @@
 # index des paquets de Korin OS pour PC -- tools/pkg/mkrepo.py (docs/PAQUETS.md)
 [repo]
 name = korin-packages
-date = 2026-12-02 10:21
+date = 2026-12-02 10:22
 abi = 633
 packages = 117
 board = pc
-serial = 111
+serial = 112
 
 [avdemo]
 title = Avalonia
@@ -545,18 +545,18 @@ content = f102ffb1f4bbb64e3108cead1d978739d45d76ceecc8bda8b0e05c0add9845bf
 
 [vibe]
 title = Mistral Vibe
-version = 1.0.11
+version = 1.0.12
 category = Développement
 author = Korin OS
 summary = L'agent de code de Mistral : l'app Vibe, le client terminal agent, vibe-acp, et ses compétences de Korin (apps en C, C#, FreeBASIC, diagnostic)
-size = 326712
+size = 327163
 installed = 648125
-sha256 = e645248c33c1118d983cc8485f43dad1d1e80c45d363656cefb0ea678d53feba
-file = https://github.com/stephaneweg/KorinOS/releases/download/packages/pc-vibe-1.0.11.opk
-needs = python, bash, git, rg, agent-skills, abi >= 626
+sha256 = 40cb16267ab86fd821a726f41c26a5a66f9bcbe430cb6949bafca3c9deb842fd
+file = https://github.com/stephaneweg/KorinOS/releases/download/packages/pc-vibe-1.0.12.opk
+needs = python, bash, git, rg, agent-skills, vibe-data-1, vibe-data-2, abi >= 626
 required = 0
 restart = 0
-content = 76249a35846ffbdbb3960da0ed1dd990006584b89bb50267cff254b1171232de
+content = ba3346105659aca7b95f3a9e0ca81a0147201956db32bdb1d648c280e017b095
 
 [bash]
 title = GNU bash
