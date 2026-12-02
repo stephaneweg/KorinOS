@@ -1103,6 +1103,9 @@ int engine_tab_new (const char *typed)
 	WKContextConfigurationSetNetworkProcessPath (cc, self);
 	WKRelease (self);
 	t->context = WKContextCreateWithConfiguration (cc);
+	// a web browser: the large caches (memory, back / forward, disk up to 1 GB) ; the default is that of a document
+	// viewer in an application (75 MB on disk)
+	WKContextSetCacheModel (t->context, kWKCacheModelPrimaryWebBrowser);
 	WKRelease (cc);
 
 	WKPageConfigurationRef pc = WKPageConfigurationCreate ();

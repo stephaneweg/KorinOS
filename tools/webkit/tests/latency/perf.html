@@ -1,0 +1,19 @@
+<!doctype html><meta charset="utf-8"><title>jetperf</title><body><div id="box" style="width:800px"></div><script src="/cached.js"></script><script>
+const out = s => fetch('/result', {method:'POST', body:s}).catch(()=>{});
+const med = async (n, f) => { const t = []; for (let i = 0; i < n; i++) { const a = performance.now(); await f(); t.push(performance.now() - a); await new Promise(r => setTimeout(r, 30)); } t.sort((x,y)=>x-y); return t[n>>1].toFixed(0) + ' ms'; };
+(async () => {
+  await out('coeurs annonces : ' + navigator.hardwareConcurrency);
+  let keep = [];
+  const tree = d => d ? {l: tree(d-1), r: tree(d-1), s: 'n' + d} : null;
+  await out('objets et ramasse-miettes : ' + await med(9, () => { keep = []; for (let i = 0; i < 120; i++) { const t = tree(11); if (i % 8 == 0) keep.push(t); } }));
+  const src = JSON.stringify(Array.from({length: 40000}, (_, i) => ({id: i, name: 'x' + i, tags: ['a','b'], v: Math.sin(i)})));
+  await out('JSON.parse et stringify : ' + await med(9, () => { JSON.stringify(JSON.parse(src)); }));
+  const box = document.getElementById('box');
+  await out('DOM : 6000 elements, style, mise en page : ' + await med(9, () => { let h = ''; for (let i = 0; i < 6000; i++) h += '<div class="c"><span>élément ' + i + '</span></div>'; box.innerHTML = h; box.offsetHeight; box.innerHTML = ''; }));
+  await out('chaînes et tableaux : ' + await med(9, () => { let a = []; for (let i = 0; i < 200000; i++) a.push('k' + (i * 7 % 1000)); a.sort(); a.join(',').split(','); }));
+  const code = 'onmessage=()=>{let k;for(let i=0;i<60;i++){k=[];for(let j=0;j<8000;j++)k.push({a:j,s:"v"+j})}postMessage(1)}';
+  const ws = Array.from({length: 4}, () => new Worker(URL.createObjectURL(new Blob([code]))));
+  await out('4 workers qui allouent : ' + await med(5, () => Promise.all(ws.map(w => new Promise(r => { w.onmessage = r; w.postMessage(0); })))));
+  await out('FIN');
+})();
+</script>

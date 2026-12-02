@@ -1,0 +1,54 @@
+Korin: free space of a volume by statvfs (std::filesystem::space is not implemented): the HTTP disk cache was
+given no capacity.
+
+--- a/Source/WTF/wtf/FileSystem.cpp
++++ b/Source/WTF/wtf/FileSystem.cpp
+@@ -45,6 +45,9 @@
+ #include <sys/mman.h>
+ #include <sys/param.h>
+ #include <sys/stat.h>
++#if OS(ONYX)
++#include <sys/statvfs.h>
++#endif
+ #include <unistd.h>
+ #endif
+ 
+@@ -575,20 +578,38 @@
+ #if !PLATFORM(PLAYSTATION)
+ std::optional<uint64_t> volumeFreeSpace(const String& path)
+ {
++#if OS(ONYX)
++    // Korin: std::filesystem::space of the toolchain's libstdc++ answers ENOSYS. WebKit then took a free space of
++    // zero: an HTTP disk cache of no capacity, nothing ever kept from one page load to the next.
++    struct statvfs info;
++    if (::statvfs(toStdFileSystemPath(path).c_str(), &info))
++        return std::nullopt;
++    return static_cast<uint64_t>(info.f_bavail) * info.f_frsize;
++#else
+     std::error_code ec;
+     auto spaceInfo = std::filesystem::space(toStdFileSystemPath(path), ec);
+     if (ec)
+         return std::nullopt;
+     return spaceInfo.available;
++#endif
+ }
+ 
+ std::optional<uint64_t> volumeCapacity(const String& path)
+ {
++#if OS(ONYX)
++    // Korin: std::filesystem::space of the toolchain's libstdc++ answers ENOSYS. WebKit then took a free space of
++    // zero: an HTTP disk cache of no capacity, nothing ever kept from one page load to the next.
++    struct statvfs info;
++    if (::statvfs(toStdFileSystemPath(path).c_str(), &info))
++        return std::nullopt;
++    return static_cast<uint64_t>(info.f_blocks) * info.f_frsize;
++#else
+     std::error_code ec;
+     auto spaceInfo = std::filesystem::space(toStdFileSystemPath(path), ec);
+     if (ec)
+         return std::nullopt;
+     return spaceInfo.capacity;
++#endif
+ }
+ #endif
+ 

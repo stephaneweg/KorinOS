@@ -86,3 +86,14 @@ Claude (claude.ai) dans Jet : le process de l'**interface** (pas le process web)
 une adresse nulle (« process 65 (jet) arrêté : exception 14 … à 571b01a9ab, cr2 0 ») ; les autres process de Jet
 finissent proprement. Adresse dans la zone des kits et bibliothèques (ASLR) : à reproduire sous QEMU (glisser-déposer
 de Fichiers vers une zone de saisie de fichiers d'une page) pour la rattacher à une fonction.
+
+**02/12/2026, Messenger lent** : WebSockets `wss` de Jet, les messages arrivés groupés restaient dans les tampons TLS
+jusqu'au paquet suivant ; envoi retardé de 20 ms. Patch 0021 (essayé sur le ZBook avec le SDK 1.4.8, pas publié) ;
+essai : tools/webkit/tests/latency/run.sh ; docs/WEBKIT.md « Messenger lent ».
+Même jour : Messenger restait en chargement (aussi avec 1.4.22) : dans un worker, `WebAssembly.instantiate` ne
+répondait jamais (boucle du fil jamais tournée : patch 0022, `OS(ONYX)` à côté de `OS(WINDOWS)`) ; après, le code PIN
+s'affiche. SDK 1.4.8 sur le ZBook : un essai à jour demande les surfaces (0017), les sources de Jet et skia-dev.
+Même jour, lenteur face à Linux : cache HTTP disque toujours vide (std::filesystem::space non implémenté ; patch 0023
++ modèle de cache navigateur) ; malloc très lent à plusieurs fils (verrou de libposix sans attente active ; réserve par
+fil prototypée dans tools/webkit/tests/latency/tcache.c) ; numberOfProcessorCores rend 1. docs/WEBKIT.md « Plus lent
+que sous Linux ».

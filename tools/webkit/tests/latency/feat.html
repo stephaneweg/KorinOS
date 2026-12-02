@@ -1,0 +1,36 @@
+<!doctype html><meta charset="utf-8"><title>jetfeat</title><body><pre id="l"></pre><script>
+const out = s => { document.getElementById('l').textContent += s + '\n'; return fetch('/result', {method:'POST', body:s}).catch(()=>{}); };
+const t = async (name, f, ms=5000) => { const a = performance.now(); try { const v = await Promise.race([f(), new Promise((_,r)=>setTimeout(()=>r(new Error('NE REPOND PAS ('+ms+' ms)')),ms))]); await out(`ok    ${name} : ${v} (${(performance.now()-a).toFixed(0)} ms)`); } catch(e) { await out(`ECHEC ${name} : ${e.name} ${e.message}`); } };
+const probeSrc = `async function probe(){const r={};for(const [k,v] of Object.entries({locks:!!navigator.locks,getDirectory:!!(navigator.storage&&navigator.storage.getDirectory),idb:typeof indexedDB!='undefined',wasm:typeof WebAssembly!='undefined',sab:typeof SharedArrayBuffer!='undefined',isolated:self.crossOriginIsolated,bc:typeof BroadcastChannel!='undefined',ws:typeof WebSocket!='undefined',subtle:!!(self.crypto&&crypto.subtle),sync:typeof FileSystemSyncAccessHandle!='undefined',worker:typeof Worker!='undefined'}))r[k]=v;return JSON.stringify(r)}
+async function run(c){if(c=='probe')return probe();
+if(c=='lock')return navigator.locks.request('x',()=> 'obtenu');
+if(c=='idb')return new Promise((ok,ko)=>{const o=indexedDB.open('jf',1);o.onupgradeneeded=()=>o.result.createObjectStore('s');o.onsuccess=()=>{const t=o.result.transaction('s','readwrite');t.objectStore('s').put(1,1);t.oncomplete=()=>{o.result.close();ok('écrit')};t.onerror=()=>ko(t.error)};o.onerror=()=>ko(o.error)});
+if(c=='opfs'){const d=await navigator.storage.getDirectory();const f=await d.getFileHandle('jf',{create:true});const h=await f.createSyncAccessHandle();h.write(new Uint8Array(4096),{at:0});h.flush();const n=h.getSize();h.close();return n}
+if(c=='wasm'){const m=await WebAssembly.instantiate(new Uint8Array([0,97,115,109,1,0,0,0]));return 'instancié'}
+if(c=='ws')return new Promise((ok,ko)=>{const w=new WebSocket('wss://127.0.0.1:18443/ws');w.onopen=()=>{ok('ouvert');w.close()};w.onerror=()=>ko(new Error('erreur'))});
+if(c=='fetch')return (await fetch('/ping')).text()}
+const handle=(port,d)=>run(d.c).then(v=>port.postMessage({i:d.i,v}),e=>port.postMessage({i:d.i,e:e.name+' '+e.message}));
+if(typeof SharedWorkerGlobalScope!='undefined')onconnect=e=>{const p=e.ports[0];p.onmessage=m=>handle(p,m.data)};
+else if(typeof ServiceWorkerGlobalScope!='undefined'){oninstall=()=>skipWaiting();onactivate=e=>e.waitUntil(clients.claim());onmessage=m=>handle(m.source,m.data)}
+else if(typeof DedicatedWorkerGlobalScope!='undefined')onmessage=m=>handle(self,m.data);`;
+const ask = (send, on) => { let i = 0; const w = new Map(); on(d => { const p = w.get(d.i); if (p) d.e ? p[1](new Error(d.e)) : p[0](d.v); }); return c => new Promise((ok,ko) => { w.set(++i,[ok,ko]); send({i,c}); }); };
+(async () => {
+  eval(probeSrc.split('const handle')[0].replace(/^/,'window.__s=1;') + 'window.run=run');
+  const cmds = ['probe','lock','idb','wasm','ws','fetch'];
+  for (const c of cmds) await t('page ' + c, () => window.run(c));
+  await t('page opfs getDirectory', async () => { await navigator.storage.getDirectory(); return 'ok'; });
+  await t('page storage.persist/estimate', async () => JSON.stringify(await navigator.storage.estimate()));
+  const kinds = {
+    'worker': () => { const w = new Worker('/probe.js'); w.onerror = e => out('ECHEC worker onerror ' + e.message); return ask(d => w.postMessage(d), f => w.onmessage = e => f(e.data)); },
+    'worker blob': () => { const w = new Worker(URL.createObjectURL(new Blob([probeSrc.replace(/'\/ping'/g, `'${location.origin}/ping'`)], {type:'text/javascript'}))); return ask(d => w.postMessage(d), f => w.onmessage = e => f(e.data)); },
+    'sharedworker': () => { const w = new SharedWorker('/probe.js'); w.onerror = e => out('ECHEC sharedworker onerror'); return ask(d => w.port.postMessage(d), f => w.port.onmessage = e => f(e.data)); },
+  };
+  for (const [k, make] of Object.entries(kinds)) { let a; await t(k + ' création', async () => { a = make(); return 'ok'; }); if (a) for (const c of [...cmds, 'opfs']) await t(k + ' ' + c, () => a(c)); }
+  await t('serviceWorker register + ready', async () => { await navigator.serviceWorker.register('/probe.js'); const r = await navigator.serviceWorker.ready; return r.active.state; }, 10000);
+  await t('serviceWorker message', () => { const a = ask(d => navigator.serviceWorker.ready.then(r => r.active.postMessage(d)), f => navigator.serviceWorker.onmessage = e => f(e.data)); return a('probe'); });
+  await t('serviceWorker unregister', async () => (await navigator.serviceWorker.getRegistrations()).map(r => r.unregister()).length);
+  await t('BroadcastChannel', () => new Promise(ok => { const a = new BroadcastChannel('j'), b = new BroadcastChannel('j'); b.onmessage = e => ok(e.data); a.postMessage('reçu'); }));
+  await t('page -> deux verrous partagés', () => navigator.locks.request('y', {mode:'shared'}, () => navigator.locks.request('y', {mode:'shared'}, () => 'ok')));
+  await out('FIN');
+})();
+</script>
