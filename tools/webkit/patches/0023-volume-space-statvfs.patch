@@ -52,3 +52,38 @@ given no capacity.
  }
  #endif
  
+
+Korin: no hard links: the network cache keeps every body in its record (a blob was never linked, and reading
+the record back aborted the network process).
+
+--- a/Source/WebKit/NetworkProcess/cache/NetworkCacheStorage.cpp
++++ b/Source/WebKit/NetworkProcess/cache/NetworkCacheStorage.cpp
+@@ -1025,7 +1025,14 @@
+ 
+ bool Storage::shouldStoreBodyAsBlob(const Data& bodyData)
+ {
++#if OS(ONYX)
++    // Korin has no hard links: a body kept aside as a blob was never linked to its record, and reading such a record
++    // back ended the network process (abort). Every body stays in its record.
++    UNUSED_PARAM(bodyData);
++    return false;
++#else
+     return bodyData.size() > maximumInlineBodySize();
++#endif
+ }
+ 
+ void Storage::dispatchWriteOperation(std::unique_ptr<WriteOperation> writeOperationPtr)
+--- a/Source/WebKit/NetworkProcess/cache/NetworkCacheFileSystem.cpp
++++ b/Source/WebKit/NetworkProcess/cache/NetworkCacheFileSystem.cpp
+@@ -83,6 +83,11 @@
+     auto createTime = FileSystem::fileCreationTime(path);
+     auto modifyTime = FileSystem::fileModificationTime(path);
+     return { valueOrDefault(createTime), valueOrDefault(modifyTime) };
++#else
++    // Korin: no branch at all here, so the function ran off its end (undefined behaviour) at every record read back.
++    // No birth time: the modification time stands for both.
++    auto modifyTime = valueOrDefault(FileSystem::fileModificationTime(path));
++    return { modifyTime, modifyTime };
+ #endif
+ }
+ 

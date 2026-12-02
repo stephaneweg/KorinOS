@@ -129,6 +129,12 @@ def serve(s, ctx):
                 out = b"/*" + b"x" * 300000 + b"*/"
                 c.send([("HTTP/1.1 200 OK\r\nContent-Type: text/javascript\r\nContent-Length: %d\r\nCache-Control: public, max-age=86400\r\nETag: \"v1\"\r\nDate: %s\r\n\r\n" % (len(out), time.strftime("%a, %d %b %Y %H:%M:%S GMT", time.gmtime()))).encode() + out])
                 continue
+            elif path.startswith("/big.js"):
+                print("DEMANDE big.js", flush=True)
+                n = 6000000
+                out = b"window.big='" + (b"0123456789abcdef" * (n // 16)) + b"';"
+                c.send([("HTTP/1.1 200 OK\r\nContent-Type: text/javascript\r\nContent-Length: %d\r\nCache-Control: public, max-age=86400\r\nETag: \"b1\"\r\nDate: %s\r\n\r\n" % (len(out), time.strftime("%a, %d %b %Y %H:%M:%S GMT", time.gmtime()))).encode() + out])
+                continue
             elif path.startswith("/feat"):
                 ctype = "text/html; charset=utf-8"; out = open(HERE + "/feat.html", "rb").read()
             elif path.startswith("/probe.js"):
@@ -143,7 +149,13 @@ def serve(s, ctx):
         s.close()
 
 def listen(port, ctx):
-    l = socket.socket(); l.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); l.bind(("127.0.0.1", port)); l.listen(16)
+    for attempt in range(60):  # (netd garde un moment le port d'un serveur qui vient de finir)
+        try:
+            l = socket.socket(); l.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); l.bind(("127.0.0.1", port)); l.listen(16)
+            break
+        except OSError:
+            l.close(); time.sleep(1)
+    print("ecoute", port, flush=True)
     while True:
         s, _ = l.accept()
         threading.Thread(target=serve, args=(s, ctx), daemon=True).start()

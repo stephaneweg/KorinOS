@@ -804,9 +804,22 @@ messagerie chiffrée restait en chargement, les aperçus des discussions gris, l
 **1. Aucun cache HTTP sur disque.** `std::filesystem::space` du libstdc++ de Korin répond « Function not implemented »
 (`statvfs`, lui, répond) : `FileSystem::volumeFreeSpace` de WTF ne rendait rien, la capacité du cache disque était
 nulle, et chaque page retéléchargeait tout. Patch **`0023-volume-space-statvfs.patch`** ; Jet demande en plus le
-modèle de cache d'un navigateur (`WKContextSetCacheModel (..., kWKCacheModelPrimaryWebBrowser)`). Vérifié : une
-ressource `max-age` n'est plus redemandée au lancement suivant (`perf.sh`). À corriger aussi dans la construction de
-libstdc++ (tout programme C++ de Korin).
+modèle de cache d'un navigateur (`WKContextSetCacheModel (..., kWKCacheModelPrimaryWebBrowser)`). À corriger aussi
+dans la construction de libstdc++ (tout programme C++ de Korin).
+
+**La première version du patch 0023 était dangereuse** : le cache activé, **le processus réseau mourait (`abort`) en
+relisant une entrée**, les chargements en cours échouaient (`internallyFailedLoadTimerFired` au journal du noyau),
+puis il était relancé. La vérification d'alors (« plus redemandé au serveur ») ne le voyait pas. Deux défauts d'un
+chemin qui n'avait jamais servi, corrigés dans le même patch :
+
+* les corps de plus de 16 Ko étaient rangés à part et reliés à leur entrée par un **lien physique**, que Korin n'a
+  pas (`link` : `EPERM`) : ils restent maintenant dans l'entrée ;
+* `NetworkCache::fileTimes` n'avait **aucune branche** pour ce port et sortait sans rien rendre (comportement
+  indéfini) à chaque relecture (`-Werror=return-type` à envisager dans la construction).
+
+Vérifié par `many.sh` (6 lancements sur le même profil : 2 demandes au serveur en tout, une ressource de 6 Mo
+intacte, tous les processus finis avec le code 0). Les entrées écrites par la première version sont à effacer
+(`~/jet/cache/network/Version 18/Records` et `Blobs`).
 
 **2. malloc avec plusieurs fils** (`mallocbench.c`, un malloc + free ; WebKit est construit avec `USE_SYSTEM_MALLOC`) :
 

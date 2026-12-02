@@ -1,7 +1,8 @@
-<!doctype html><meta charset="utf-8"><title>jetperf</title><body><div id="box" style="width:800px"></div><script src="/cached.js"></script><script>
+<!doctype html><meta charset="utf-8"><title>jetperf</title><body><div id="box" style="width:800px"></div><script src="/cached.js"></script><script src="/big.js"></script><script>
 const out = s => fetch('/result', {method:'POST', body:s}).catch(()=>{});
 const med = async (n, f) => { const t = []; for (let i = 0; i < n; i++) { const a = performance.now(); await f(); t.push(performance.now() - a); await new Promise(r => setTimeout(r, 30)); } t.sort((x,y)=>x-y); return t[n>>1].toFixed(0) + ' ms'; };
 (async () => {
+  await out('grosse ressource : ' + (window.big && window.big.length === 6000000 && /^(0123456789abcdef)+$/.test(window.big) ? 'intacte' : 'ABIMEE'));
   await out('coeurs annonces : ' + navigator.hardwareConcurrency);
   let keep = [];
   const tree = d => d ? {l: tree(d-1), r: tree(d-1), s: 'n' + d} : null;
