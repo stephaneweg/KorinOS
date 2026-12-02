@@ -117,6 +117,8 @@ webd fait la connexion pour tous les gestionnaires (étude BASE-DE-DONNEES §8) 
 | `webd site add NOM DOSSIER [LIAISON…]` | un site (sans liaison : `http://*:80`) |
 | `webd site remove NOM`, `enable NOM`, `disable NOM`, `listing NOM 0\|1` | |
 | `webd site bind NOM add\|remove LIAISON` | |
+| `webd site handler NOM add PREFIXE fastcgi PROGRAMME [cle=valeur…]` | un gestionnaire (le même préfixe : remplacé) ; Base l'écrit en publiant une base (élevée) |
+| `webd site handler NOM remove PREFIXE` | |
 | `webd cert list` | les certificats, leur émetteur, leur fin |
 | `webd cert self HÔTE [JOURS]` | un auto-signé (P-256, 825 jours) |
 | `webd cert csr HÔTE` | une demande `HÔTE.csr` et sa clé en attente `HÔTE.pending.key` |
@@ -201,8 +203,8 @@ dossiers, `Cache-Control: no-store`.
 ## 7. Plus tard
 
 * **Gestionnaires** PHP (`php` : `php-cgi` veut un socket qui écoute, étude BASE-DE-DONNEES §7.2) et .NET (`proxy` :
-  ASP.NET Core, Kestrel derrière webd). Le genre `fastcgi` est fait (1.1, §2 bis) ; le premier exécutable réel sera
-  `baseweb`, le module web de la base de données (étape 6 de l'étude).
+  ASP.NET Core, Kestrel derrière webd). Le genre `fastcgi` est fait (1.1, §2 bis) ; son premier exécutable réel est
+  `baseweb`, le module web de Base (`/apps/base.app/web/baseweb`, src/apps/base/README.md).
 * Le délai d'un gestionnaire quand le navigateur ferme la connexion (aujourd'hui : la requête va à son terme) ; le
   multiplexage FastCGI ; des sessions qui survivent au redémarrage (non : décision de l'étude, §8.1).
 * **Let's Encrypt** (reporté par l'utilisateur le 14/11) (ACME, RFC 8555) : défi HTTP-01 servi par webd (`/.well-known/acme-challenge/`), renouvellement à
