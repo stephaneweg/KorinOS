@@ -1,11 +1,11 @@
 # index des paquets de Korin OS pour PC -- tools/pkg/mkrepo.py (docs/PAQUETS.md)
 [repo]
 name = korin-packages
-date = 2026-12-02 10:18
+date = 2026-12-02 10:21
 abi = 633
 packages = 117
 board = pc
-serial = 110
+serial = 111
 
 [avdemo]
 title = Avalonia
@@ -529,19 +529,19 @@ content = 9765be955a78db33f1e6de83ce834156baaf839fc555d3b1b30da4c222910a06
 
 [vibe-data-2]
 title = Mistral Vibe (2/2)
-version = 1.0.1
+version = 1.0.2
 category = Développement
 author = Korin OS
 summary = Les données de Mistral Vibe, partie 2 sur 2
-size = 8393785
-installed = 22505746
-sha256 = ff1980bab480e51d74e4ea23d529fa55031eaca33966c4918c3ae4bd4398b576
-file = https://github.com/stephaneweg/KorinOS/releases/download/packages/pc-vibe-data-2-1.0.1.opk
+size = 8385377
+installed = 22486383
+sha256 = ffb908d7af83d2134e60498373faedb1356ba7729809327b1e11e4f63d3311d4
+file = https://github.com/stephaneweg/KorinOS/releases/download/packages/pc-vibe-data-2-1.0.2.opk
 needs = abi >= 626
 required = 0
 restart = 0
 part = vibe
-content = 4a62f5b65e76b629ed9b38197e4b13cefd661b379360c0c35ad7d50d0e65c422
+content = f102ffb1f4bbb64e3108cead1d978739d45d76ceecc8bda8b0e05c0add9845bf
 
 [vibe]
 title = Mistral Vibe
