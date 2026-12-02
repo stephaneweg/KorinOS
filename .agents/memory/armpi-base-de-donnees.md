@@ -1,6 +1,6 @@
 ---
 name: armpi-base-de-donnees
-description: "App Base (comme Access, SQLite, DBKit, concepteur à la LightSwitch) + exposer formulaires/états sur webd avec la connexion Korin : études et maquettes validées le 01/12, étapes 0 à 5 et 7 faites le 01/12 (verrous, DBKit, tables, requêtes, formulaires, webd 1.1, états) ; reste 6 (baseweb)"
+description: "App Base (comme Access, SQLite, DBKit, concepteur à la LightSwitch) + exposer formulaires/états sur webd avec la connexion Korin : études et maquettes validées le 01/12, étapes 0 à 7 faites (01-02/12) : verrous, DBKit, tables, requêtes, formulaires, webd 1.1, baseweb, états"
 metadata:
   type: project
 ---
@@ -91,6 +91,14 @@ quick_report), rdesigner.h (bandes, points, pas de 1 mm). Pièges : vérifier un
 partition FAT32 « KORIN OS » de l'image (pas la première FAT32 : l'ESP) ; pas de pdftoppm sur l'hôte. Le rendu web des
 états est reporté à l'étape 6 (baseweb).
 
-**How to apply:** prochaine étape : 6 (baseweb : formulaires et états sur webd, avec les pages de dbreports.h) ; ui_grid dans
+**02/12 : étape 6 faite (baseweb)** : web/baseweb.cpp (FastCGI), web.h (korin_web, can_see), publish.h (dialogues,
+webd site handler élevé), ttfmetrics.h (mesure sans UIKit), source.h a link_items et CalcEnv. Essais : hôte btest.sh
+(45, ASan) avec mkbase.cpp (base d'essai) et hostinc/archivekit_abi.h (zlib) ; QEMU e2e2.sh (12). Pièges : un compte sans
+mot de passe ne s'élève pas (authd, 25/11) ; avec un mot de passe, l'image démarre sur l'écran de connexion (les
+touches des étapes y partent) ; fcgi.c se compile en C (pas g++) ; un nom avec « : » n'est pas servi par webd ;
+db= d'une ligne handler encodé (%20).
+
+**How to apply:** les 8 étapes de l'étude sont faites ; la suite : ce que les README de Base et WEB.md listent en « pas
+fait » (lookup, formulaires continus, sous-formulaire modifiable sur le web, access.ini, le Pi) ; ui_grid dans
 UIKit reste à faire (manque 1 du design). Réponses dans §12 bis (design) et §13 bis (technique). Voir [[armpi-idee-web]] (webd),
 [[armpi-a-faire]] (plan bureautique), [[armpi-pas-de-securite-attaquant]].

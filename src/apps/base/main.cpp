@@ -20,6 +20,7 @@
 #include "qdesigner.h"
 #include "fdesigner.h"
 #include "rdesigner.h"
+#include "publish.h"
 #include <archivekit_abi.h>
 #include <documentkit_abi.h>
 
@@ -395,9 +396,11 @@ static long nav_mouse (long, long kind, long mx, long my, long info)
 				std::string items = std::string (TR ("Ouvrir")) + '\0' + TR ("Cr\xC3\xA9" "ation") + '\0' + "-" + '\0'
 					+ (r.type == O_QUERY ? TR ("Supprimer la requ\xC3\xAAte") : r.type == O_VIEW ? TR ("Supprimer la vue") : r.type == O_FORM ? TR ("Supprimer le formulaire")
 					   : r.type == O_REPORT ? TR ("Supprimer l'\xC3\xA9tat") : TR ("Supprimer la table")) + '\0';
+				if (r.type == O_FORM || r.type == O_REPORT) items += std::string ("-") + '\0' + TR ("Publier sur le web\xE2\x80\xA6") + '\0';
 				items += '\0';
 				long k = ui_popup_local (mx, my + RIB1 + RIB2 + 1, (long) items.data (), 240);
 				if (k == 0) open_object (r.type, r.name, false);
+				else if (k == 5 && (r.type == O_FORM || r.type == O_REPORT)) web_dialog (r.type == O_FORM ? "form" : "report", r.name);
 				else if (k == 1 && (r.type == O_TABLE || r.type == O_QUERY || r.type == O_FORM || r.type == O_REPORT)) open_object (r.type, r.name, true);
 				else if (k == 3 && (r.type == O_QUERY || r.type == O_VIEW || r.type == O_FORM || r.type == O_REPORT))
 				{
@@ -408,8 +411,8 @@ static long nav_mouse (long, long kind, long mx, long my, long info)
 						for (size_t i = 0; i < g_objs.size (); i++) if (g_objs[i].name == r.name && g_objs[i].type == r.type) { g_objs.erase (g_objs.begin () + (long) i); break; }
 						g_cur = g_objs.empty () ? -1 : 0;
 						if (r.type == O_QUERY) g_db.drop_object ("query", r.name);
-						else if (r.type == O_FORM) { g_db.drop_object ("form", r.name); if (g_fr.orig == r.name) { g_fr.destroy (); g_fr.orig.clear (); } }
-						else if (r.type == O_REPORT) { g_db.drop_object ("report", r.name); if (g_rp.orig == r.name) g_rp.orig.clear (); if (g_rd.orig == r.name) g_rd.orig.clear (); }
+						else if (r.type == O_FORM) { g_db.drop_object ("form", r.name); web_rename (g_db, "form", r.name, ""); if (g_fr.orig == r.name) { g_fr.destroy (); g_fr.orig.clear (); } }
+						else if (r.type == O_REPORT) { g_db.drop_object ("report", r.name); web_rename (g_db, "report", r.name, ""); if (g_rp.orig == r.name) g_rp.orig.clear (); if (g_rd.orig == r.name) g_rd.orig.clear (); }
 						else if (!g_db.exec ("DROP VIEW " + bm::qi (r.name))) say ("Base", g_db.error);
 						if (r.type == O_QUERY && g_qd.orig == r.name) g_qd.orig.clear ();
 						show_current ();
@@ -884,6 +887,7 @@ static void save_form ()
 		for (const std::string &o : g_db.named_objects ("form"))
 			if (!strcasecmp (o.c_str (), g_fd.f.name.c_str ())) { say ("Base", TR ("Un formulaire porte d\xC3\xA9j\xC3\xA0 ce nom.")); return; }
 	if (!g_db.save_object ("form", g_fd.f.name, bf::to_json (g_fd.f), g_fd.orig)) { say ("Base", g_db.error); return; }
+	if (!g_fd.orig.empty () && g_fd.orig != g_fd.f.name) web_rename (g_db, "form", g_fd.orig, g_fd.f.name);	// (what is exposed follows the name)
 	g_fd.orig = g_fd.f.name; g_fd.dirty = false;
 	if (g_fr.orig == g_fd.f.name) g_fr.orig.clear ();	// (the form in use: read again)
 	layout ();
@@ -984,6 +988,7 @@ static void save_report ()
 		for (const std::string &o : g_db.named_objects ("report"))
 			if (!strcasecmp (o.c_str (), g_rd.r.name.c_str ())) { say ("Base", TR ("Un \xC3\xA9tat porte d\xC3\xA9j\xC3\xA0 ce nom.")); return; }
 	if (!g_db.save_object ("report", g_rd.r.name, bf::to_json (g_rd.r), g_rd.orig)) { say ("Base", g_db.error); return; }
+	if (!g_rd.orig.empty () && g_rd.orig != g_rd.r.name) web_rename (g_db, "report", g_rd.orig, g_rd.r.name);
 	g_rd.orig = g_rd.r.name; g_rd.dirty = false;
 	if (g_rp.orig == g_rd.r.name) g_rp.orig.clear ();	// (the preview: laid out again)
 	layout ();
@@ -1298,14 +1303,14 @@ static void export_csv ()
 }
 
 // ---- the menus and the ribbon --------------------------------------------------------------------------------------------
-enum { M_NEW = 1, M_OPEN, M_CLOSE, M_IMPORT, M_EXPORT,
+enum { M_NEW = 1, M_OPEN, M_CLOSE, M_IMPORT, M_EXPORT, M_PUBLISH,
        M_SHEET = 10, M_DESIGN, M_NEWREC, M_DELREC, M_SORTUP, M_SORTDOWN, M_NOSORT,
        M_NEWTABLE = 20, M_ADDFIELD, M_DELFIELD, M_RELATION, M_SAVETABLE, M_SCHEMA, M_NEWQUERY, M_RUNQUERY, M_NEWFORM, M_QUICKFORM,
        M_NEWREPORT = 40, M_QUICKREPORT,
        M_NAV = 30, M_ABOUT = 99 };
 static const char MENUS[] =
 	"M*\n" "I99\t\xC3\x80 propos de Base\n"
-	"MFichier\n" "I1\tNouvelle base\xE2\x80\xA6\tCtrl+N\n" "I2\tOuvrir\xE2\x80\xA6\tCtrl+O\n" "I3\tFermer la base\n" "-\n" "I4\tImporter (CSV, Excel)\xE2\x80\xA6\n" "I5\tExporter en CSV\xE2\x80\xA6\n"
+	"MFichier\n" "I1\tNouvelle base\xE2\x80\xA6\tCtrl+N\n" "I2\tOuvrir\xE2\x80\xA6\tCtrl+O\n" "I3\tFermer la base\n" "-\n" "I4\tImporter (CSV, Excel)\xE2\x80\xA6\n" "I5\tExporter en CSV\xE2\x80\xA6\n" "-\n" "I6\tPublier cette base sur le web\xE2\x80\xA6\n"
 	"MDonn\xC3\xA9" "es\n" "I10\tFeuille de donn\xC3\xA9" "es\n" "I11\tCr\xC3\xA9" "ation\n" "-\n" "I12\tNouvel enregistrement\n" "I13\tSupprimer l'enregistrement\n" "-\n"
 	"I14\tTrier par ordre croissant\n" "I15\tTrier par ordre d\xC3\xA9" "croissant\n" "I16\tSans tri\n"
 	"MCr\xC3\xA9" "ation\n" "I20\tNouvelle table\xE2\x80\xA6\n" "I21\tAjouter un champ\xE2\x80\xA6\n" "I22\tRetirer le champ\n" "I23\tNouvelle relation\xE2\x80\xA6\n" "-\n" "I24\tEnregistrer\tCtrl+S\n" "-\n" "I26\tNouvelle requ\xC3\xAAte\xE2\x80\xA6\n" "I27\tEx\xC3\xA9" "cuter la requ\xC3\xAAte\tF5\n" "-\n" "I28\tNouveau formulaire\xE2\x80\xA6\n" "I29\tFormulaire rapide\n" "-\n" "I40\tNouvel \xC3\xA9tat\xE2\x80\xA6\n" "I41\t\xC3\x89tat rapide\n" "-\n" "I25\tSch\xC3\xA9ma de la base\n"
@@ -1320,7 +1325,7 @@ static long tool (int tab, const char *glyph, const char *label, const char *tip
 	g_row[tab].push_back ({ b, 40 + (int) ui_text_width ((long) TR (label), 13, (long) ui.font), fl & UTB_SEP ? 14 : 2 });
 	return b;
 }
-static long b_sheet, b_design, b_newrec, b_delrec, b_up, b_down, b_newtab, b_addf, b_delf, b_rel, b_savet, b_schema, b_import, b_export, b_newq, b_newf, b_quickf, b_newr, b_quickr;
+static long b_sheet, b_design, b_newrec, b_delrec, b_up, b_down, b_newtab, b_addf, b_delf, b_rel, b_savet, b_schema, b_import, b_export, b_newq, b_newf, b_quickf, b_newr, b_quickr, b_publish;
 static void build_tools ()
 {
 	RIB2 = (int) ui_metric (UMT_CTL) + 12;
@@ -1344,6 +1349,7 @@ static void build_tools ()
 	b_schema = tool (1, "\xE2\x8A\x9E", "Sch\xC3\xA9ma", "Le sch\xC3\xA9ma de la base", UTB_SEP);
 	b_import = tool (2, "\xE2\x86\x93", "Importer (CSV, Excel)", 0, 0);
 	b_export = tool (2, "\xE2\x86\x91", "Exporter en CSV", 0, 0);
+	b_publish = tool (2, "\xE2\x97\x8E", "Publier sur le web\xE2\x80\xA6", "Les formulaires et les \xC3\xA9tats expos\xC3\xA9s, sur le serveur web de Korin", UTB_SEP);
 }
 static void place_row (int tab, int y, int h, int w)
 {
@@ -1454,6 +1460,7 @@ static void command (long id)
 		g_grid.commit (); close_objects (); g_db.close (); layout (); break;
 	case M_IMPORT: if (open) import_file (); break;
 	case M_EXPORT: if (open) export_csv (); break;
+	case M_PUBLISH: if (open) publish_base (docs_dir ()); break;
 	case M_SHEET: if (g_cur >= 0 && g_objs[g_cur].type != O_SCHEMA) { if (is_fdesign ()) form_run (); else if (is_rdesign ()) report_run (); else open_object (g_objs[g_cur].type, g_objs[g_cur].name, false); } break;
 	case M_DESIGN:
 		if (g_cur >= 0 && (g_objs[g_cur].type == O_TABLE || g_objs[g_cur].type == O_FORM || g_objs[g_cur].type == O_REPORT)) open_object (g_objs[g_cur].type, g_objs[g_cur].name, true);
@@ -1508,6 +1515,7 @@ static void on_widget (long w, long code)
 	if (w == b_quickf) { command (M_QUICKFORM); return; }
 	if (w == b_newr) { command (M_NEWREPORT); return; }
 	if (w == b_quickr) { command (M_QUICKREPORT); return; }
+	if (w == b_publish) { command (M_PUBLISH); return; }
 	if (w == g_bNav) command (M_NAV);
 	else if (w == b_sheet) command (M_SHEET);
 	else if (w == b_design) command (M_DESIGN);

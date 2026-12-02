@@ -20,13 +20,59 @@ DBKit (`src/lib/dbkit`, bibliothèque statique avec SQLite). C++ sur l'UIKit de 
 | `reportrun.h` | les données d'un état pour sa mise en page (`src/lib/dbforms/dbreports.h`) : les enregistrements lus une fois, triés par les groupes puis les tris ; un champ comme la feuille le montre, une expression par SQLite (préparée une fois) ; `Somme`, `Moyenne`, `Compte`, `Min`, `Max` sur les enregistrements du groupe (ou de tout l'état) ; `[Page]`, `[Pages]` ; sans UIKit |
 | `report.h` | l'aperçu d'un état (écran i) : la page sur papier blanc, page par page, zoom ; Exporter en PDF (l'écrivain de Letters, DejaVu incorporée) et Imprimer (PrinterKit), la même mesure que la mise en page ; « État rapide » (`quick_report`) |
 | `rdesigner.h` | le concepteur d'état (écran h) : les bandes d'Access et leur barre, les contrôles en points (pas de 1 mm), un champ ajouté d'un clic (sa zone dans la bande, son étiquette dans l'en-tête de page), tirer, le coin, le pied d'une bande, propriétés, Regrouper/trier, Page |
+| `web.h` | ce que la base montre sur le web (§10 de l'étude) : la table `korin_web` (exposé, qui : tout visiteur, tout compte, des comptes et des @groupes ; mode : lecture, ajout seulement, modification, suppression ; PDF, CSV) ; `can_see` et `mode_allows`, le contrôle d'accès en un seul endroit ; sans UIKit |
+| `publish.h` | Publier sur le web… (un formulaire ou un état : exposer, qui, ce qu'il peut faire) et Publier cette base… (un site de webd ou un nouveau, le préfixe, `webd site handler … baseweb db=… user=…` avec élévation) |
+| `web/baseweb.cpp` | **baseweb**, le module web (§9) : un exécutable FastCGI (src/lib/fcgi) que webd lance au compte du publieur, `/apps/base.app/web/baseweb` ; listes, formulaires (lire, ajouter, modifier, supprimer), états en HTML, PDF et CSV |
 | `main.cpp` | la fenêtre : accueil et modèles (Base vide, Contacts, Ventes), volet de navigation (tables, vues, requêtes), onglets, schéma en lecture (écran d), import et export CSV et XLSX, exécution des requêtes (paramètres demandés, nombre de lignes annoncé), menus |
 
 ## Construire
 
 Dans WSL, depuis la racine du dépôt : `sh tools/dbkit/build.sh` (DBKit), puis `sh tools/pc/apps.sh base`.
 
-## État (01/12/2026, étape 7 faite : les états)
+## État (02/12/2026, étape 6 faite : Base sur le web)
+
+Étape 6, **baseweb** et la publication (§9 et §10 de l'étude ; écrans j et k du design). Clic droit sur un formulaire
+ou un état › **Publier sur le web…** : l'exposer, à qui (moi seulement par défaut, tout compte Korin, des comptes et
+des @groupes, tout visiteur avec un avertissement), ce qu'on peut y faire (lire, ajouter seulement, modifier,
+supprimer ; PDF et CSV pour un état) ; c'est écrit dans la base (`korin_web`), sans rien demander. **Fichier ›
+Publier cette base sur le web…** une fois : le site (ou un nouveau, `http://*:8080`), le préfixe (`/`), puis Base
+écrit la ligne `handler = / fastcgi /apps/base.app/web/baseweb db=… user=<le compte>` par `webd site handler`, avec
+élévation (`/etc/web` est au système ; un compte sans mot de passe ne s'élève pas) ; un préfixe déjà pris par une autre
+base est remplacé seulement si on le confirme.
+
+**baseweb** (`web/baseweb.cpp`) : `/`, `/Forms/`, `/Reports/` (ce que ce visiteur peut ouvrir) ; `/Forms/<nom>` (un
+enregistrement : navigation, champs selon leur genre, listes déroulantes des liens et des listes de choix, cases,
+calculs, sous-formulaires en tableau, bouton vers un autre formulaire exposé) ; `POST` (enregistrer, supprimer ;
+seuls les champs modifiables de l'arbre sont écrits, jamais un nom venu de la requête ; l'enregistrement par son rowid
+**dans le filtre** du formulaire ; une valeur refusée revient avec le message du champ et la saisie gardée ; 303
+ensuite) ; « ajouter seulement » ne lit rien d'autre (un formulaire de contact) ; `/Reports/<nom>` en HTML (les pages
+du moteur en points, le texte ancré dans sa boîte), `.pdf` (la police DejaVu incluse), `.csv` (si permis). Ce qui
+n'est pas exposé, ou pas pour ce visiteur, rend **404** ; un visiteur non connecté qu'une connexion laisserait entrer
+va à la page de connexion de webd ; le jeton CSRF est vérifié par webd. Les textes sont mesurés sur DejaVu même
+(`src/lib/dbforms/ttfmetrics.h`), sans UIKit. Les pages suivent Givre ou Onyx Noir (`prefers-color-scheme`), passent
+en une colonne sous 600 px, et marchent sans JavaScript (sauf le bouton Imprimer).
+
+Vérifié : sur l'hôte (webd, authd remplacé, une base dont le nom a une espace, 45 requêtes, AddressSanitizer propre) :
+listes selon le visiteur, 404 (non exposé, inconnu), connexion demandée (303, 401 en JSON), nom sans casse, lecture
+seule (POST refusé), ajout seulement (enregistré, rien d'autre lu, pas de modification), un compte, un @groupe,
+calcul, sous-formulaire avec le nom des liens, bouton vers un formulaire exposé, XSS échappé, enregistrer et relire,
+N° verrouillé jamais écrit, champ en trop ignoré, refus avec la saisie gardée, enregistrement hors du filtre (404, rien
+changé), suppression refusée en mode modification, supprimer, POST sans jeton (403), liste déroulante d'un lien,
+états HTML, PDF (une page, deux polices), CSV et CSV non permis ; les pages vues dans un navigateur (formulaire, état,
+téléphone en thème sombre) ; `webd site handler` (ajout, remplacement, retrait, refus). Sous QEMU PC : la base
+fabriquée sur l'hôte publiée par une ligne `handler`, baseweb lancé par webd au compte `user`, 12 requêtes (listes,
+non exposé, connexion par authd, Contact, PDF avec ArchiveKit dans le travailleur, CSV, fiche, enregistrer et relire,
+état) et l'enregistrement retrouvé dans le fichier sorti de l'image ; dans Base, les dialogues Publier sur le web (il
+relit `korin_web` et l'adresse) et Publier cette base, et le refus d'élévation d'un compte sans mot de passe dit à
+l'écran.
+
+Pas essayé : la publication jusqu'au bout depuis Base (la carte d'élévation et la connexion du bureau n'ont pas pu être
+pilotées par l'essai : la commande qu'elle lance est essayée à part), https, le Pi. Pas fait : `?filter=` (du SQL
+libre : refusé), la recherche d'une liste (`/lookup`), les formulaires continus, un sous-formulaire modifiable sur le
+web, `base.js`, l'app qui relit un formulaire quand le web a écrit, un autre compte que le publieur pour lire la base
+(`/etc/access.ini`).
+
+### Étape 7 (01/12/2026)
 
 Étape 7, **les états** (§6.3 de l'étude ; écrans h et i du design). Le modèle, son JSON (`korin_objects`, genre
 `report`) et la mise en page sont dans `src/lib/dbforms/dbreports.h`, sans UIKit ni DBKit : les bandes d'Access
