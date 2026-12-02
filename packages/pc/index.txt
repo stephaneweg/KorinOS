@@ -1,11 +1,11 @@
 # index des paquets de Korin OS pour PC -- tools/pkg/mkrepo.py (docs/PAQUETS.md)
 [repo]
 name = korin-packages
-date = 2026-12-01 16:16
+date = 2026-12-02 10:18
 abi = 633
 packages = 117
 board = pc
-serial = 109
+serial = 110
 
 [avdemo]
 title = Avalonia
@@ -2917,18 +2917,18 @@ content = 25859740006dda260d35b73399e1ed83c4f42c4414f6aa99a0e15d61d5bdada5
 
 [agent-skills]
 title = Compétences des agents
-version = 1.0.0
+version = 1.0.1
 category = Développement
 author = Korin OS
 summary = Ce que les agents de code (Mistral Vibe, MAI, claude-acp, le copilote de KorinStudio) savent de Korin : les compétences (système, langages, kits, apps, jeux) et leurs consignes
-size = 390269
-installed = 912598
-sha256 = 14d5d009b59a73b0376300d17e6667a7c7d952f8b9f998139c131e563ac514fc
-file = pkgs/agent-skills-1.0.0.opk
+size = 388746
+installed = 905611
+sha256 = 2571db7049c2c426b7eebbba8dbebdc52fd01616614eeaed9ddb5e83660e687d
+file = pkgs/agent-skills-1.0.1.opk
 needs = pc, abi >= 629
 required = 0
 restart = 0
-content = 63f1e0bba030ee5a6f999ffa381718a5fe391ddc090358fb878b465c625e21c5
+content = 49786fb8be64c43663e8c8f7a050423d41f4d6cc603cb5b82d21b3f212fe1485
 
 [qemu]
 title = QEMU
