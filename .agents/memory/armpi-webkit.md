@@ -97,3 +97,8 @@ Même jour, lenteur face à Linux : cache HTTP disque toujours vide (std::filesy
 + modèle de cache navigateur) ; malloc très lent à plusieurs fils (verrou de libposix sans attente active ; réserve par
 fil prototypée dans tools/webkit/tests/latency/tcache.c) ; numberOfProcessorCores rend 1. docs/WEBKIT.md « Plus lent
 que sous Linux ».
+02/12 (suite) : le premier 0023 faisait mourir le processus réseau à la relecture du cache (pas de lien physique ;
+fileTimes sans branche) : corrigé et commité (branche claude/jet-messenger). libposix : réserve par thread
+(malloc_cache.c) et verrous à attente active, essayés sur le ZBook, **pas commités ni publiés** (docs/POSIX.md).
+Piège des essais : netd garde le port d'un serveur qui vient de finir ; les messages d'abort des process de Jet sont
+au journal du noyau, pas dans la sortie.
