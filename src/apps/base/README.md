@@ -85,12 +85,16 @@ propre) : CSV, feuille en pages, double, paramètres gardés, `base.js`, `lookup
 limite, contrôle inconnu, pas une liste, POST), sous-formulaire (enregistrer et relire, date gardée, ajouter, refus du
 champ obligatoire, ligne d'un autre parent : 404, sous-formulaire inconnu, parent nouveau, supprimer) ; dans un
 navigateur, la recherche d'une liste et l'enregistrement d'une ligne. Sous Base (QEMU), le dialogue « Publier sur le
-web » enregistre bien `korin_web` (relu dans le fichier sorti de l'image).
+web » enregistre bien `korin_web` (relu dans le fichier sorti de l'image). **Base relit** un formulaire ouvert, ou la feuille de
+données d'une table, quand une autre connexion a écrit la base (`PRAGMA data_version`, regardé toutes les 2 s) : le même
+enregistrement (par son rowid) s'il existe encore, un nouvel enregistrement reste nouveau ; rien tant qu'une valeur est
+en cours de saisie. Vérifié sous QEMU PC : Base ouverte sur Contact, deux messages postés par le web, « Nouveau (0) »
+devient « Nouveau (1) » puis « Nouveau (2) » sans rien toucher (et, sur un enregistrement, « 1 sur 1 » puis « 1 sur 2 »).
 
 Pas essayé : la publication jusqu'au bout depuis Base (la carte d'élévation et la connexion du bureau n'ont pas pu être
 pilotées par l'essai : la commande qu'elle lance est essayée à part), https, le Pi. Pas fait : `?filter=` (du SQL
-libre : refusé), l'app qui relit un formulaire quand le web a écrit, un autre compte que le publieur pour lire la base
-(`/etc/access.ini`).
+libre : refusé), un autre compte que le publieur pour lire la base (`/etc/access.ini` : une règle de vfs, étude
+MULTI-UTILISATEUR §2.3).
 
 ### Étape 7 (01/12/2026)
 

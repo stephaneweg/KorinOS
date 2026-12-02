@@ -1596,6 +1596,29 @@ static void build_window ()
 	g_rd.on_save = save_report; g_rd.on_run = report_run;
 }
 
+// The base written by another connection (baseweb, a form on the web ; §9.3): every 2 s, PRAGMA data_version ; when it
+// changed, the form or the table's datasheet shown is read again (not while a value is being typed)
+static void outside_changes ()
+{
+	static long long version = -1, last = 0;
+	static const void *conn = 0;
+	if (!g_db.c) { version = -1; return; }
+	struct timespec ts;
+	clock_gettime (CLOCK_MONOTONIC, &ts);
+	long long ms = (long long) ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+	if (ms - last < 2000) return;
+	last = ms;
+	long long v = -1;
+	db_stmt *s;
+	if (db_prepare (g_db.c, "PRAGMA data_version", &s) == DB_OK) { if (db_step (s) == DB_ROW) v = db_col_int (s, 0); db_finalize (s); }
+	if (v < 0) return;
+	bool changed = version >= 0 && conn == (const void *) g_db.c && v != version;
+	version = v; conn = (const void *) g_db.c;
+	if (!changed) return;
+	if (is_form ()) { if (g_fr.outside_change ()) ui_view_dirty (g_status); }
+	else if (g_cur >= 0 && g_objs[g_cur].type == O_TABLE && !g_objs[g_cur].design && !g_grid.editing) { g_grid.reload (); ui_view_dirty (g_status); }
+}
+
 int main (int argc, char **argv)
 {
 	if (!uikit_open (&ui) || !archivekit_kit_open () || !documentkit_kit_open ()) return 1;
@@ -1642,6 +1665,7 @@ int main (int argc, char **argv)
 				else if (!taken) { long id = ui_menu_key (0); if (id >= 0) command (id); }
 			}
 		}
+		outside_changes ();
 		if (is_form () && g_fr.needRepaint) g_fr.repaint ();		// (the page and its widgets: before the views alone)
 		ui_view_flush ();
 	}

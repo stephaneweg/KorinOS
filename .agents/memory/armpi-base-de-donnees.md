@@ -98,7 +98,12 @@ mot de passe ne s'élève pas (authd, 25/11) ; avec un mot de passe, l'image dé
 touches des étapes y partent) ; fcgi.c se compile en C (pas g++) ; un nom avec « : » n'est pas servi par webd ;
 db= d'une ligne handler encodé (%20).
 
-**How to apply:** les 8 étapes de l'étude sont faites ; la suite : ce que les README de Base et WEB.md listent en « pas
-fait » (lookup, formulaires continus, sous-formulaire modifiable sur le web, access.ini, le Pi) ; ui_grid dans
+**02/12 après-midi, les « pas faits » du web** : sous-formulaires modifiables (une <form> par ligne, attribut form=),
+feuille en pages et double, /lookup + base.js, CSV sans formules, db= absolu (alias HOME:/ remplacé), l'app relit sur
+data_version. Essais : btest.sh (87) ; reload.sh (QEMU : les envois curl déclenchés par la ligne « capture » de
+qemu_nvme.py lu avec python3 -u : --wait est une attente AVANT les étapes, pas une durée totale).
+
+**How to apply:** les 8 étapes de l'étude sont faites ; reste access.ini (une règle de vfs, à demander avant : touche à la
+sécurité de tout l'OS), https et le Pi ; ui_grid dans
 UIKit reste à faire (manque 1 du design). Réponses dans §12 bis (design) et §13 bis (technique). Voir [[armpi-idee-web]] (webd),
 [[armpi-a-faire]] (plan bureautique), [[armpi-pas-de-securite-attaquant]].

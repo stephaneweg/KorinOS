@@ -801,6 +801,34 @@ struct FormRun
 		{ if (db_step (q) == DB_ROW) want = db_col_int (q, 0); db_finalize (q); }
 		if (want >= 0) go (want);
 	}
+	// The base was changed by another connection (baseweb, §9.3: PRAGMA data_version): the record shown, its subforms and
+	// the list read again, the same record (by its rowid) when it is still there ; nothing while something is typed
+	// (dirty, a grid's cell open, a value refused). -> true: read again
+	bool outside_change ()
+	{
+		if (!problem.empty () || dirty || !error.empty ()) return false;
+		if (list && list->editing) return false;
+		for (FSub &s : subs) if (s.g->editing) return false;
+		long long id = cur < n ? rowid : -1;
+		bool wasNew = cur >= n;
+		count ();
+		if (wasNew) cur = n;		// (a new record, nothing typed: it stays a new one)
+		if (id >= 0 && !source.query)
+		{
+			db_stmt *q;
+			if (db_prepare (g_db.c, ("SELECT (SELECT count(*) FROM " + src () + (form.filter.empty () ? " WHERE" : " AND") + " rowid < " + std::to_string (id) + "), EXISTS (SELECT 1 FROM "
+				+ src () + (form.filter.empty () ? " WHERE" : " AND") + " rowid = " + std::to_string (id) + ")").c_str (), &q) == DB_OK)
+			{
+				if (db_step (q) == DB_ROW && db_col_int (q, 1)) cur = db_col_int (q, 0);
+				db_finalize (q);
+			}
+		}
+		if (list) list->reload ();
+		load (cur);
+		needRepaint = true;
+		if (on_state) on_state ();
+		return true;
+	}
 	std::string status () const
 	{
 		if (!problem.empty ()) return problem;
