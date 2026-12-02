@@ -1,6 +1,6 @@
 ---
 name: korin-koton
-description: Écrire une chanson pour Koton, le studio de composition de Korin, en écrivant son fichier .kson (JSON) - le tempo, la tonalité, la piste d'accords (l'harmonie), les pistes d'instruments General MIDI et de batterie, les blocs (accords joués, riffs note à note, batterie par style, lignes mélodiques, anneaux euclidiens, générateurs) et les greffons (pluck, fm2, subsynth, delay, reverb...). À charger dès qu'on demande une chanson, un arrangement ou un morceau pour Koton, ou qu'on veut lire ou changer un .kson.
+description: Écrire ou changer une chanson pour Koton, le studio de composition de Korin (fichier .kson) : dès qu'on demande un morceau, un arrangement pour Koton ou un .kson.
 user-invocable: true
 ---
 

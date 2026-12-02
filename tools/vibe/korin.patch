@@ -187,10 +187,9 @@ index 467c368..3af3494 100644
              for tool in group.tools
              if tool.exposure in {"direct", "direct_and_programmatic"}
 diff --git a/vibe/app_server/_runtime.py b/vibe/app_server/_runtime.py
-index d6c9bdb..26d60d7 100644
 --- a/vibe/app_server/_runtime.py
 +++ b/vibe/app_server/_runtime.py
-@@ -195,6 +195,17 @@ def _command_tool_name(mode: _CommandEnvironmentMode) -> str:
+@@ -195,6 +195,38 @@
      return "bash" if mode == "unix" else mode
  
  
@@ -205,10 +204,39 @@ index d6c9bdb..26d60d7 100644
 +    return bool(getattr(_native, "CODE_MODE", True))
 +
 +
++def _korin_base_prompt() -> str | None:
++    """Korin's own base prompt: the files KORIN_VIBE_BASE_PROMPT names (':' between them), one after the other.
++
++    libacp sets it to /res/agents/vibe/base.md and /res/agents/vibe/AGENTS.md: a short
++    prompt in place of the SDK's product prompt, then what the agent must know of Korin
++    (decided on 2026-12-02: the agent reads the rest from its skills). A missing file is
++    skipped; an agent profile's own prompt still wins over this one.
++    """
++    parts = []
++    for path in os.environ.get("KORIN_VIBE_BASE_PROMPT", "").split(":"):
++        if not path:
++            continue
++        try:
++            text = Path(path).read_text(encoding="utf-8").strip()
++        except OSError:
++            continue
++        if text:
++            parts.append(text)
++    return "\n\n".join(parts) or None
++
++
  def _bash_timeout(
      tool_name: str, overrides: Mapping[str, object] | None
  ) -> RustBashTimeoutSettings:
-@@ -2027,7 +2038,8 @@ class HarnessProcess:
+@@ -369,6 +401,7 @@
+     # this text, keeping the docs above skills/plugins in the final prompt.
+     instructions = with_shell_guidance(
+         base
++        or _korin_base_prompt()
+         or with_surface_instructions(
+             build_vibe_code_system_instructions(variant=config.system_prompt_id),
+             variant=config.system_prompt_id,
+@@ -2027,7 +2060,8 @@
                          sandbox_workspace=sandbox_workspace,
                          sandbox_roots=sandbox_roots,
                          project_instructions=self._project_instructions,
@@ -218,7 +246,7 @@ index d6c9bdb..26d60d7 100644
                          command_environment=command_environment_mode,
                          local_desktop=entrypoint == "desktop" and sandbox is None,
                          worktree_rule=checkout_state
-@@ -2070,6 +2082,7 @@ class HarnessProcess:
+@@ -2070,6 +2104,7 @@
                              # when subagents or background processes are enabled.
                              model_wait=RustEnabledModelWait(),
                              programmatic=RustProgrammaticToolSettings(
@@ -226,7 +254,7 @@ index d6c9bdb..26d60d7 100644
                                  max_effects=128,
                                  max_operations=1024,
                                  max_elapsed_ms=60_000,
-@@ -2077,12 +2090,12 @@ class HarnessProcess:
+@@ -2077,12 +2112,12 @@
                              ),
                              subagents=(
                                  RustEnabledAgentTools(conversation_forking=False)

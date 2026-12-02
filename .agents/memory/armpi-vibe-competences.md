@@ -21,3 +21,20 @@ Publication partielle depuis les archives publiées (docs/PAQUETS.md), jamais de
 conseiller `/korin-app` en début de séance et une nouvelle séance après une mise à jour des compétences. Pas encore
 essayé sur le Pi : fin d'install de vibe par pkg, redémarrage sur 2026.11.30, reprise de séance de l'app corrigée.
 Voir [[armpi-python-vibe]], [[armpi-paquets]].
+
+**02/12/2026, prompt de Vibe allégé** (demande : « il n'a besoin que des infos nécessaires en plus du message ; le
+reste il peut le lire dans les skills ») ; mesuré sur un banc (Vibe 3.1.2 sans mode code, faux serveur qui capture la
+1re requête) : 52,4 Ko ≈ 14 500 tokens → 24,1 Ko ≈ 6 700. Ce qui change :
+- agent-skills : descriptions des compétences coupées à leur tête (tools/agents/home.py, 120 car. au plus ; le dépôt
+  garde les longues) ; tools/vibe/home/AGENTS.md réécrit (2 Ko, à jour : un seul arbre, pas « assembleur du Pi ») ;
+  nouveau tools/vibe/home/base.md → /res/agents/vibe/base.md.
+- vibe (korin.patch, `_korin_base_prompt`) : KORIN_VIBE_BASE_PROMPT (fichiers séparés par « : ») remplace le texte de
+  base anglais du SDK (~10,5 Ko) ; le cœur Rust ajoute quand même « Autonomy » et « Available Skills » (pas dans
+  base.md). system_prompt_id ne sert pas (4 variantes du SDK seulement) ; un profil d'agent le pourrait mais casse les
+  modes. libacp pose KORIN_VIBE_BASE_PROMPT=/res/agents/vibe/base.md:/res/agents/vibe/AGENTS.md (si base.md existe),
+  VIBE_DISABLED_TOOLS=["cron","unified_harness_scratchpad"] (les variables VIBE_* marchent, listes concaténées au
+  config.toml), ne copie plus AGENTS.md dans le compte et renomme une fois l'ancienne copie en AGENTS.md.old.
+  build-pc.sh retire les compétences intégrées import, worktree, create-plugin (disabled_skills/disabled_plugins
+  ne touchent pas le plugin intégré « vibe »).
+- descriptions des SKILL.md de Koton, Forge, TerraCube, Arabesque raccourcies (publiées avec la prochaine version
+  de chaque app).

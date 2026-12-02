@@ -94,7 +94,7 @@
 - [blkdev et modules](armpi-blkdev-modules.md) — modèle 2 choisi : serveur blkdev, une instance par périphérique, pilote en module (LIB_OPEN) ; quand tout sera stable
 - [Apps asm d'Onyx](armpi-apps-asm-onyx.md) — passage en C : les apps venues d'Onyx repartent de la version Onyx, kits Korin en direct, aucun pont ; liste du 12/11
 - [Vitesse du C, hybride](armpi-perf-c-hybride.md) — d'abord les réglages du compilateur ; sinon parties critiques en asm par cible ; démarrage rapide et réactivité avant tout
-- [Compétences de Vibe](armpi-vibe-competences.md) — AGENTS.md + 6 compétences (tools/vibe/home), paquets python/vibe publiés le 13/11, Vibe rate encore l'API sur le Pi
+- [Compétences de Vibe](armpi-vibe-competences.md) — AGENTS.md + 6 compétences (tools/vibe/home), paquets python/vibe publiés le 13/11, Vibe rate encore l'API sur le Pi ; 02/12 : prompt allégé (base.md, KORIN_VIBE_BASE_PROMPT, ≈ 6 700 tokens au lieu de 14 500)
 - [build-all](armpi-idee-build-all.md) — tools/python/build-all.sh écrit (13/11, main) mais pas essayé sur machine vierge ; reste à scripter la publication partielle
 - [Retrait de l'asm remplacé](armpi-retrait-asm-remplace.md) — 13/11 : retirer l'asm des kits, services, commandes et du noyau une fois le C validé ; Pi seul reste asm ; selfhost à vérifier
 - [Carte SD du PC](armpi-pc-carte-sd-insertion.md) — rtsx désactivé (DMA -123 sur le ZBook) ; à lancer seulement à la présence/insertion d'une carte, arrêter avec son fs au retrait

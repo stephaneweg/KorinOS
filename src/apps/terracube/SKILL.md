@@ -1,6 +1,6 @@
 ---
 name: korin-terracube
-description: Piloter TerraCube, le bac à sable de blocs en 3D de Korin (sur le PC), par son serveur MCP ou par un script Python - construire (maisons, pyramides, paysages), poser et faire marcher des circuits de cuivre (fil, leviers, torches-inverseurs, répéteurs, comparateurs, observateurs, pistons et pistons collants, colle, lampes, blocs musicaux, dynamite), faire couler l'eau et la lave, les créatures (poules, cochons, loups apprivoisés qui gardent ou suivent, rôdeurs et araignées la nuit), la santé et la faim, changer l'heure, la météo, le mode (créatif, survie), donner et fabriquer des objets, vérifier par capture. À utiliser dès qu'on parle de TerraCube, de construire dans le jeu, de blocs, de circuits, de « redstone », de portes logiques, d'horloge, de piston, de machine, d'animaux, de ferme, de loup ou de monstres dans le jeu.
+description: Piloter TerraCube, le bac à sable de blocs 3D de Korin, par MCP ou Python : construire, circuits (« redstone »), pistons, animaux, monstres, météo, mode du jeu.
 user-invocable: true
 ---
 

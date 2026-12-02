@@ -1,6 +1,6 @@
 ---
 name: korin-forge
-description: Modéliser une pièce en 3D dans Forge, la CAO de Korin (OpenCASCADE, esquisses PlaneGCS), en la pilotant par son serveur MCP - brancher Forge à Vibe ou à Claude, les outils forge_*, les repères, les numéros de faces et d'arêtes, les esquisses, les paramètres, vérifier par capture, exporter en STEP ou STL. À utiliser dès qu'on demande une pièce, un modèle 3D, une CAO, un boîtier, un support, une impression 3D ou un usinage.
+description: Modéliser une pièce 3D dans Forge, la CAO de Korin, par son serveur MCP : dès qu'on demande une pièce, un boîtier, un support, un modèle 3D, un STEP ou un STL.
 user-invocable: true
 ---
 

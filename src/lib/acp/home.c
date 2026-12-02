@@ -9,11 +9,15 @@
  * /res/agents/skills, les compétences communes, lues là par l'agent (VIBE_SKILL_PATHS plus bas pour Vibe ;
  * claude_acp/agent.py pour claude-acp et mai-acp) et plus recopiées dans le compte -- seul l'uid 0 écrit dans /res,
  * un programme du compte ne peut plus y glisser une consigne ; /res/agents/<agent>/AGENTS.md, copié dans le dossier
- * du compte s'il y manque (il est à l'utilisateur une fois posé). La compétence d'une app vient avec elle
- * (/apps/<app>.app/SKILL.md). Une fois par compte :
+ * du compte s'il y manque (il est à l'utilisateur une fois posé), sauf pour Vibe, qui lit /res/agents/vibe/base.md
+ * et /res/agents/vibe/AGENTS.md à chaque séance (KORIN_VIBE_BASE_PROMPT, korin.patch ; décision du 02/12/2026 : un
+ * prompt court, à jour avec le paquet ; le AGENTS.md du compte est à l'utilisateur, vide au départ). La compétence
+ * d'une app vient avec elle (/apps/<app>.app/SKILL.md). Une fois par compte :
  *   - les copies des compétences du système que libacp posait avant dans le compte sont retirées (sinon une copie
  *     ancienne, ou changée par un programme, passerait avant celle du système) ; les compétences de l'utilisateur,
  *     d'autres noms, restent ;
+ *   - (Vibe) la copie de AGENTS.md que libacp posait avant dans le compte devient AGENTS.md.old (sinon Vibe lirait
+ *     deux fois ce qu'il doit savoir de Korin, dont une fois une version ancienne) ;
  *   - ce qu'un compte avait laissé dans /.vibe (/.claude-acp, /.mai-acp) avant les comptes (.env et la clé,
  *     config.toml, séances, journaux, korin-app.txt...) y est déplacé, comme Jet le fait pour /home/jet.
  */
@@ -155,7 +159,12 @@ int acp_home (int profile, char *out, unsigned long cap)
 	   les dossiers de skill_paths, que cette variable lui donne en plus de son config.toml ; claude-acp et mai-acp
 	   lisent /apps eux-mêmes (claude_acp/agent.py, app_skills) */
 	if (profile == ACP_PROFILE_VIBE)
+	{
 		setenv ("VIBE_SKILL_PATHS", "[\"" ACP_SYS_ROOT "/res/agents/skills\", \"" ACP_SYS_ROOT "/apps\"]", 0);
+		/* ni cron (des tâches planifiées par le serveur de Vibe) ni le brouillon du harness (/tmp sert) : leurs
+		   schémas iraient dans chaque requête (prompt allégé, 02/12/2026) ; la liste s'ajoute à celle du config.toml */
+		setenv ("VIBE_DISABLED_TOOLS", "[\"cron\", \"unified_harness_scratchpad\"]", 0);
+	}
 	if (strcmp (out, sys) != 0 && is_dir (sys))
 	{
 		char mark[700];
@@ -174,7 +183,26 @@ int acp_home (int profile, char *out, unsigned long cap)
 	if (access (a, F_OK) != 0)	/* (un paquet d'avant agent-skills : AGENTS.md dans /.vibe...) */
 		snprintf (a, sizeof a, "%s/AGENTS.md", sys);
 	snprintf (b, sizeof b, "%s/AGENTS.md", out);
-	if (strcmp (a, b) != 0 && access (b, F_OK) != 0)
+	char base[400];
+	snprintf (base, sizeof base, "%s/base.md", res);
+	if (profile == ACP_PROFILE_VIBE && access (base, R_OK) == 0)
+	{
+		char list[800], mark3[700];
+		snprintf (list, sizeof list, "%s:%s/AGENTS.md", base, res);
+		setenv ("KORIN_VIBE_BASE_PROMPT", list, 0);
+		snprintf (mark3, sizeof mark3, "%s/.agents-md-in-res", out);
+		if (access (mark3, F_OK) != 0)	/* (une fois : la copie d'avant mise de côté) */
+		{
+			char old[720];
+			snprintf (old, sizeof old, "%s.old", b);
+			if (access (b, F_OK) == 0)
+				rename (b, old);
+			FILE *f = fopen (mark3, "w");
+			if (f)
+				fclose (f);
+		}
+	}
+	else if (strcmp (a, b) != 0 && access (b, F_OK) != 0)
 		copy_file (a, b);
 	char mark2[700], skills[400];
 	snprintf (mark2, sizeof mark2, "%s/.skills-in-res", out);

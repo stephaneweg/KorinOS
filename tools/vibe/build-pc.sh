@@ -59,6 +59,10 @@ echo "== Vibe dans site-packages (sans maturin)"
 site="$("$VENV/bin/python" -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')"
 cp -r "$SRC/vibe" "$site/vibe"
 rm -rf "$site/vibe/cli-rust"
+# Compétences de Vibe sans usage sous Korin (importer la config d'autres CLI, worktrees, faire un plugin) : leur
+# description irait dans le prompt à chaque message, et disabled_skills ne touche pas les compétences intégrées
+# (décision du 02/12/2026, prompt de Vibe allégé)
+rm -rf "$site/vibe/plugins/builtins/vibe/skills/"{import,worktree,create-plugin}
 cp -r "$SRC/harness/runtimes/python/python/mistralai_vibe_local_harness" "$site/"
 cp "$so" "$site/mistralai_vibe_local_harness/_native.abi3.so"
 cp -r "$HERE/watchfiles" "$site/watchfiles"

@@ -1,6 +1,6 @@
 ---
 name: korin-arabesque
-description: Composer un morceau pour Arabesque, la composition algorithmique par fractales de Korin, en écrivant son préréglage .arb - la graine, la gamme, l'image calculée, le tracé IFS, les dix parties (instrument General MIDI, tessiture, rythme, nuances), la grille d'accords, la forme (A B A*). À charger dès qu'on demande une musique, un morceau, une ambiance ou « dans le style de... » pour Arabesque, ou qu'on veut lire ou changer un .arb.
+description: Composer un morceau pour Arabesque, la musique par fractales de Korin (préréglage .arb) : dès qu'on demande une musique ou une ambiance pour Arabesque ou un .arb.
 user-invocable: true
 ---
 
