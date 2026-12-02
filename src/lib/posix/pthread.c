@@ -104,10 +104,16 @@ static void run_cleanups (struct __posix_thread *t)
 	}
 }
 
+/* la reserve de malloc_cache.c, s'il est dans le programme (reference faible : elle ne le tire pas, un programme qui
+ * apporte son malloc garde le sien) */
+extern void __posix_malloc_cache_exit (void) __attribute__ ((weak));
+
 __attribute__ ((noreturn)) static void thread_finish (struct __posix_thread *t, void *result)
 {
 	run_cleanups (t);
 	__posix_keys_run_destructors (t);
+	if (__posix_malloc_cache_exit)
+		__posix_malloc_cache_exit ();
 
 	t->result = result;
 	STORE (&t->state, POSIX_T_FINISHED);
