@@ -38,7 +38,10 @@ supprimer ; PDF et CSV pour un état) ; c'est écrit dans la base (`korin_web`),
 Publier cette base sur le web…** une fois : le site (ou un nouveau, `http://*:8080`), le préfixe (`/`), puis Base
 écrit la ligne `handler = / fastcgi /apps/base.app/web/baseweb db=… user=<le compte>` par `webd site handler`, avec
 élévation (`/etc/web` est au système ; un compte sans mot de passe ne s'élève pas) ; un préfixe déjà pris par une autre
-base est remplacé seulement si on le confirme.
+base est remplacé seulement si on le confirme. Le compte du travailleur est le sien par défaut ; un autre compte (base
+hors de `/home/public`) reçoit, après confirmation, une règle `grant = <compte> rw <base>` dans `/etc/access.ini` par
+`/sbin/access grant` (vfs lui ouvre ce fichier seul et ses fichiers de travail de SQLite) ; changer de compte retire
+la règle de l'ancien.
 
 **baseweb** (`web/baseweb.cpp`) : `/`, `/Forms/`, `/Reports/` (ce que ce visiteur peut ouvrir) ; `/Forms/<nom>` (un
 enregistrement : navigation, champs selon leur genre, listes déroulantes des liens et des listes de choix, cases,
@@ -93,8 +96,9 @@ devient « Nouveau (1) » puis « Nouveau (2) » sans rien toucher (et, sur un e
 
 Pas essayé : la publication jusqu'au bout depuis Base (la carte d'élévation et la connexion du bureau n'ont pas pu être
 pilotées par l'essai : la commande qu'elle lance est essayée à part), https, le Pi. Pas fait : `?filter=` (du SQL
-libre : refusé), un autre compte que le publieur pour lire la base (`/etc/access.ini` : une règle de vfs, étude
-MULTI-UTILISATEUR §2.3).
+libre : refusé). La règle `/etc/access.ini` est essayée sous QEMU PC (deux comptes, `access = enforce`) : sans elle
+le travailleur de bob ne s'ouvre pas (503) ; `/sbin/access grant`, puis bob lit et écrit la base (le journal de
+SQLite créé à côté), une autre base du même dossier reste fermée, les lignes fausses ou hostiles sont ignorées.
 
 ### Étape 7 (01/12/2026)
 

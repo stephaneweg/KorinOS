@@ -103,7 +103,8 @@ feuille en pages et double, /lookup + base.js, CSV sans formules, db= absolu (al
 data_version. Essais : btest.sh (87) ; reload.sh (QEMU : les envois curl déclenchés par la ligne « capture » de
 qemu_nvme.py lu avec python3 -u : --wait est une attente AVANT les étapes, pas une durée totale).
 
-**How to apply:** les 8 étapes de l'étude sont faites ; reste access.ini (une règle de vfs, à demander avant : touche à la
-sécurité de tout l'OS), https et le Pi ; ui_grid dans
+**How to apply:** les 8 étapes de l'étude sont faites, et `/etc/access.ini` (02/12, accepté par l'utilisateur : vfs
+`homes.c`/`access.c`, `/sbin/access`, un fichier et ses -journal/-wal/-shm, pas un dossier ; piège : `str_cat` de
+korinrt copie en d et rend la fin, comme stpcpy) ; restent https et le Pi ; ui_grid dans
 UIKit reste à faire (manque 1 du design). Réponses dans §12 bis (design) et §13 bis (technique). Voir [[armpi-idee-web]] (webd),
 [[armpi-a-faire]] (plan bureautique), [[armpi-pas-de-securite-attaquant]].

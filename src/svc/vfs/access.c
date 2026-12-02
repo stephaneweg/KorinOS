@@ -35,6 +35,8 @@ static const char *const marques[] = {"/tmp/session.ini", "/tmp/login.halt", "/t
 				       * Réglages élevé, osinstall : tous en uid 0) ; en mode journal, un compte se donnait
 				       * l'uid 0 dans users.ini, ou effaçait shadow.ini (plus de mot de passe nulle part) */
 				      "/etc/users.ini", "/etc/elevate.ini",
+				      /* les règles accordées (un fichier du dossier d'un compte, à un autre : homes.c) */
+				      "/etc/access.ini",
 				      /* ce qui décide de ce qui tourne en uid 0 ou avec les droits : le démarrage (init2,
 				       * pcid, hwmanager), les services, la session, l'accès à distance, les programmes du
 				       * système et les clés des paquets ; leurs écrivains sont pkg, osinstall et Réglages
@@ -215,7 +217,7 @@ static int permis(long uid, const char *p, int ecrire)
 	/* le dossier d'un autre compte d'abord : un compte dont le dossier est /home (images de
 	 * développement) ne passe pas par-dessus ceux des autres */
 	if (sous(p, "/home") && home_autre(p, uid))
-		return 0;
+		return acces_accorde(p, uid, ecrire); /* (sauf un fichier accordé par /etc/access.ini : homes.c) */
 	const char *mine = home_compte(uid); /* (un uid sans compte n'a pas de dossier à lui) */
 	if (mine && sous(p, mine))
 		return 1;

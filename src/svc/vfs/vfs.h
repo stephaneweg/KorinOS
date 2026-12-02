@@ -146,6 +146,7 @@ const char *home_compte(long uid);
 long acces_exec_bac(long pid, const char *interne); /* (access.c) V_EXEC d'un bac à sable */
 int nom_egal_n(const char *a, const char *b, u64 n);  /* homes.c : son dossier personnel (users.ini) */
 int home_autre(const char *p, long uid); /* dans le dossier d'un autre compte ? */
+int acces_accorde(const char *p, long uid, int ecrire); /* homes.c : un fichier accordé par /etc/access.ini ? */
 #define ACCESS_LOG 0                     /* « access = » de system.ini (étape 3 : log par défaut) */
 #define ACCESS_ENFORCE 1
 #define ACCESS_OFF 2

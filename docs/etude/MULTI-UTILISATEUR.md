@@ -146,6 +146,13 @@ FAT32 et exFAT ne gardent pas de propriétaire. Les règles dépendent donc **du
   `V_CREATE`, `V_UNLINK`, `V_RENAME` (source et destination), `V_MKDIR`, `V_RMDIR`, `V_CHMOD`, `V_UTIME`,
   `V_TRUNCATE` et `V_MOUNT`/`UNMOUNT` (uid 0, ou volume amovible de la session).
   - Une liste de préfixes, triée une fois au chargement, suffit : le coût est négligeable devant un accès FAT.
+- **Règles accordées** (`/etc/access.ini`, fait le 02/12 pour Base, BASE-DE-DONNEES.md §8.3) : un compte lit, ou lit
+  et écrit, **un fichier** du dossier d'un autre compte, avec ses fichiers de travail de SQLite (`-journal`, `-wal`,
+  `-shm`). Une règle par ligne, `grant = <compte> <r|rw> <fichier>` ; vfs les relit avec `users.ini` (au plus toutes
+  les 5 s, `homes.c`), et ignore en le notant au journal (une fois) un compte inconnu, un chemin hors d'un dossier
+  d'un autre compte, le dossier entier, son propre dossier, `/home/public`, `/home/system`, `.`, `..`, `~`, au-delà
+  de 32 règles. Le fichier est dans les « marques » (écrit par l'uid 0 seul, dans tous les modes) ; on l'écrit par
+  `sudo access grant|revoke|list` (`/sbin/access`, mêmes contrôles).
 - **`stat` et `readdir`** rendent un `st_uid` et un `st_mode` calculés par la même règle : `0755` pour `system`,
   `0700` pour un home. `ls -l`, git, Python et les ports voient alors des droits cohérents ;
   `access(W_OK)` répond juste.

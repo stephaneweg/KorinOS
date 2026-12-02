@@ -79,11 +79,163 @@ static long dec(const char *s)
 	return n;
 }
 
+/* ---- /etc/access.ini : des règles accordées (docs/etude/MULTI-UTILISATEUR.md §2.3 ; BASE-DE-DONNEES §8.3) ----
+ *
+ *   grant = <compte> <r|rw> <fichier>
+ *
+ * Un compte lit (r), ou lit et écrit (rw), UN fichier du dossier personnel d'un autre compte, et ses fichiers de travail
+ * de SQLite (<fichier>-journal, -wal, -shm) : la base qu'un module web (baseweb) ouvre au compte d'un autre que son
+ * publieur. Seul l'uid 0 écrit ce fichier (marques d'access.c) ; la commande /sbin/access l'écrit. Une règle n'élargit
+ * que le refus « dossier d'un autre compte » : jamais /etc, /sys, /var, /tmp/<uid>, ni le bac à sable. Une ligne qui ne
+ * se lit pas, ou dont le fichier n'est pas à l'intérieur du dossier d'un vrai compte, est ignorée (et notée) ; un fichier
+ * trop long : aucune règle. */
+#define GRANTS_MAX 32
+static void a_jour(void);
+#define GRANT_LEN 256
+static struct {
+	long uid;
+	int rw;
+	char path[GRANT_LEN];
+} grants[GRANTS_MAX];
+static int ngrants;
+static char gbuf[8192];
+static u64 grants_crc; /* (le contenu lu : une ligne ignorée n'est notée qu'une fois, pas toutes les 5 s) */
+
+/* le compte dont le dossier contient p, le plus long (sans recharger : appelé pendant charger) */
+static long proprio_de(const char *p, u64 *hn)
+{
+	long best = 0;
+	u64 bn = 0;
+	for (int i = 0; i < nhomes; i++) {
+		const char *h = homes[i].home;
+		u64 n = strlen(h);
+		if (homes[i].uid <= 0 || h[0] != '/' || n < 2 || n <= bn)
+			continue;
+		if (nom_egal_n(p, h, n) && (p[n] == 0 || p[n] == '/')) {
+			best = homes[i].uid;
+			bn = n;
+		}
+	}
+	if (hn)
+		*hn = bn;
+	return best;
+}
+
+/* un chemin de règle : absolu, sous /home, chaque composant non vide, ni « . » ni « .. », sans « ~ », « \ », « : », ni
+ * point ou espace final (ce que normaliser d'access.c enlèverait), sans « / » final -> 1 */
+static int chemin_sur(const char *p)
+{
+	if (!(nom_egal_n(p, "/home/", 6)) || strlen(p) >= GRANT_LEN)
+		return 0;
+	const char *c = p + 1;
+	while (*c) {
+		const char *s = c;
+		while (*c && *c != '/') {
+			if (*c == '~' || *c == '\\' || *c == ':' || (u8)*c < 0x20)
+				return 0;
+			c++;
+		}
+		u64 n = (u64)(c - s);
+		if (!n || (n == 1 && s[0] == '.') || (n == 2 && s[0] == '.' && s[1] == '.') || s[n - 1] == '.' || s[n - 1] == ' ')
+			return 0;
+		if (*c == '/')
+			c++;
+		else
+			break;
+	}
+	return p[strlen(p) - 1] != '/';
+}
+
+static void regle_ignoree(const char *l, const char *why, int noter)
+{
+	if (!noter)
+		return;
+	ak_puts("vfs : /etc/access.ini : regle ignoree (");
+	ak_puts(why);
+	ak_puts(") : ");
+	ak_puts(l);
+	ak_puts("\n");
+}
+
+static void charger_regles(struct volume *root)
+{
+	ngrants = 0;
+	long n = vol_lire(root, "etc/access.ini", gbuf, sizeof gbuf - 1);
+	if (n <= 0)
+		return;
+	u64 crc = 1469598103934665603ull;
+	for (long i = 0; i < n; i++)
+		crc = (crc ^ (u8)gbuf[i]) * 1099511628211ull;
+	int noter = crc != grants_crc;
+	grants_crc = crc;
+	if (n >= (long)sizeof gbuf - 1) {
+		if (noter)
+			ak_puts("vfs : /etc/access.ini trop long : aucune regle\n");
+		return;
+	}
+	gbuf[n] = 0;
+	char *p = gbuf, *l;
+	while ((l = ligne(&p))) {
+		if (!*l || *l == '#' || *l == ';' || *l == '[')
+			continue;
+		char *v, *k = cle(l, &v);
+		if (!k || strcmp(k, "grant")) {
+			regle_ignoree(l, "pas « grant = »", noter);
+			continue;
+		}
+		/* compte, mode, puis le chemin (le reste : il peut avoir des espaces) */
+		char *acc = v;
+		while (*v && !sp(*v))
+			v++;
+		if (!*v) {
+			regle_ignoree(acc, "incomplete", noter);
+			continue;
+		}
+		*v++ = 0;
+		while (sp(*v))
+			v++;
+		char *mode = v;
+		while (*v && !sp(*v))
+			v++;
+		if (!*v) {
+			regle_ignoree(acc, "incomplete", noter);
+			continue;
+		}
+		*v++ = 0;
+		while (sp(*v))
+			v++;
+		char *path = v;
+		long uid = -1;
+		for (int i = 0; i < nhomes; i++)
+			if (!strcmp(homes[i].name, acc))
+				uid = homes[i].uid;
+		int rw = !strcmp(mode, "rw") ? 1 : !strcmp(mode, "r") ? 0 : -1;
+		u64 hn = 0;
+		long owner = chemin_sur(path) ? proprio_de(path, &hn) : 0;
+		const char *why = uid <= 0 ? "compte inconnu" : rw < 0 ? "mode : r ou rw" : !chemin_sur(path) ? "chemin"
+				: owner <= 0 ? "pas dans le dossier d'un compte" : owner == uid ? "son propre dossier"
+				: strlen(path) <= hn ? "le dossier entier" : nom_egal_n(path, "/home/public", 12) || nom_egal_n(path, "/home/system", 12) ? "chemin" : 0;
+		if (why) {
+			regle_ignoree(path, why, noter);
+			continue;
+		}
+		if (ngrants >= GRANTS_MAX) {
+			regle_ignoree(path, "trop de regles", noter);
+			continue;
+		}
+		grants[ngrants].uid = uid;
+		grants[ngrants].rw = rw;
+		copie(grants[ngrants].path, GRANT_LEN, path);
+		ngrants++;
+	}
+}
+
 static void charger(void)
 {
 	struct volume *root = volume_de("root", 0);
 	nhomes = 0;
 	session_uid = -1;
+	ngrants = 0;
 	if (!root)
 		return;
 	long n = vol_lire(root, "etc/users.ini", hbuf, sizeof hbuf - 1);
@@ -134,6 +286,27 @@ static void charger(void)
 	for (int i = 0; i < nhomes && session_uid < 0; i++)
 		if (homes[i].uid >= 1000)
 			session_uid = homes[i].uid;
+	charger_regles(root); /* (après les comptes : leurs noms et leurs dossiers) */
+}
+
+/* une règle d'access.ini permet-elle à uid ce chemin externe (normalisé), dans le dossier d'un autre compte ? Le
+ * fichier lui-même, ou ses fichiers de travail de SQLite -> 1 */
+int acces_accorde(const char *p, long uid, int ecrire)
+{
+	a_jour();
+	static const char *const suf[] = {"", "-journal", "-wal", "-shm", 0};
+	u64 lp = strlen(p);
+	for (int i = 0; i < ngrants; i++) {
+		if (grants[i].uid != uid || (ecrire && !grants[i].rw))
+			continue;
+		u64 n = strlen(grants[i].path);
+		if (lp < n || !nom_egal_n(p, grants[i].path, n))
+			continue;
+		for (int k = 0; suf[k]; k++)
+			if (lp == n + strlen(suf[k]) && nom_egal_n(p + n, suf[k], strlen(suf[k]) + 1))
+				return 1;
+	}
+	return 0;
 }
 
 /* a et b égaux sur n octets, sans la casse ASCII (FAT32, exFAT) */

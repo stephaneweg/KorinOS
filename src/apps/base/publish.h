@@ -178,17 +178,38 @@ static void web_dialog (const char *kind, const std::string &name)
 }
 
 // ---- « Publier cette base… » ----------------------------------------------------------------------------------------------------
-static int run_webd (const std::vector<std::string> &args)
+static int run_prog (const char *path, const std::vector<std::string> &args)
 {
 	std::vector<char *> av;
-	av.push_back ((char *) "/bin/webd");
+	av.push_back ((char *) path);
 	for (const std::string &a : args) av.push_back ((char *) a.c_str ());
 	av.push_back (0);
 	pid_t pid;
-	if (posix_spawn (&pid, "/bin/webd", 0, 0, av.data (), environ) != 0) return -1;
+	if (posix_spawn (&pid, path, 0, 0, av.data (), environ) != 0) return -1;
 	int st = 0;
 	waitpid (pid, &st, 0);
 	return WIFEXITED (st) ? WEXITSTATUS (st) : -1;
+}
+static int run_webd (const std::vector<std::string> &args) { return run_prog ("/bin/webd", args); }
+// the account that read this base on the web (the handlers' « user= » for this db), "" : none
+static std::string published_user (const std::string &dbPath)
+{
+	std::string want = "db=" + pct (abs_path (dbPath));
+	for (const WSite &s : web_sites ())
+		for (const std::string &h : s.handlers)
+		{
+			if (h.find (BASEWEB) == std::string::npos || h.find (want + " ") == std::string::npos) continue;
+			size_t u = h.find (" user=");
+			if (u != std::string::npos) return h.substr (u + 6, h.find (' ', u + 6) - u - 6);
+		}
+	return "";
+}
+// an account's name as users.ini has them (useradd): a lowercase letter, then lowercase, digits, - and _
+static bool account_ok (const std::string &a)
+{
+	if (a.empty () || a.size () > 31 || !(a[0] >= 'a' && a[0] <= 'z')) return false;
+	for (char c : a) if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_')) return false;
+	return true;
 }
 static void publish_base (const std::string &docs)
 {
@@ -199,7 +220,8 @@ static void publish_base (const std::string &docs)
 	std::string items;
 	for (const WSite &s : sites) { std::string t = s.name + " (" + (s.binds.empty () ? std::string ("?") : s.binds[0]) + ")"; for (char &c : t) if (c == '|') c = '/'; items += t + "|"; }
 	items += TR ("Nouveau site \xC2\xAB base \xC2\xBB (http://*:8080)");
-	long d = ui_dialog_begin (540, 400, (long) TR ("Publier cette base"));
+	std::string was = published_user (g_db.path);		// (published already: by which account)
+	long d = ui_dialog_begin (540, 470, (long) TR ("Publier cette base"));
 	dlg_title (TR ("Publier cette base sur le web"), 500);
 	memset (s_dlgFields, 0, sizeof s_dlgFields);
 	ui_label (20, 56, 500, 20, (long) TR ("Site du serveur web"), ULB_DIM);
@@ -208,17 +230,36 @@ static void publish_base (const std::string &docs)
 	long pb = ui_textbox (20, 144, 500, 32, 0);
 	ui_w_set_text (pb, (long) "/");
 	s_dlgFields[0] = pb;
-	std::string acc = std::string (TR ("Le serveur lit la base avec votre compte (")) + me + TR (") : seuls les formulaires et les \xC3\xA9tats coch\xC3\xA9s \xC2\xAB Exposer \xC2\xBB r\xC3\xA9pondent, \xC3\xA0 ceux que vous avez choisis.");
-	ui_label (20, 190, 500, 60, (long) acc.c_str (), ULB_DIM | ULB_WRAP);
-	ui_label (20, 256, 500, 60, (long) TR ("Le mot de passe est demand\xC3\xA9 : la configuration du serveur appartient au syst\xC3\xA8me. Sur une liaison http, la connexion passe en clair (pr\xC3\xA9" "f\xC3\xA9rez https)."), ULB_DIM | ULB_WRAP);
+	ui_label (20, 188, 500, 20, (long) TR ("Compte qui lit la base sur le serveur"), ULB_DIM);
+	long ab = ui_textbox (20, 210, 500, 32, 0);
+	ui_w_set_text (ab, (long) (was.empty () ? me : was).c_str ());
+	s_dlgFields[1] = ab;
+	std::string acc = std::string (TR ("Votre compte (")) + me + TR (") par d\xC3\xA9" "faut ; un autre compte re\xC3\xA7oit le droit de lire et d'\xC3\xA9" "crire ce fichier-ci seulement (/etc/access.ini). "
+		"Seuls les formulaires et les \xC3\xA9tats coch\xC3\xA9s \xC2\xAB Exposer \xC2\xBB r\xC3\xA9pondent, \xC3\xA0 ceux que vous avez choisis.");
+	ui_label (20, 250, 500, 76, (long) acc.c_str (), ULB_DIM | ULB_WRAP);
+	ui_label (20, 330, 500, 60, (long) TR ("Le mot de passe est demand\xC3\xA9 : la configuration du serveur appartient au syst\xC3\xA8me. Sur une liaison http, la connexion passe en clair (pr\xC3\xA9" "f\xC3\xA9rez https)."), ULB_DIM | ULB_WRAP);
 	long e = ui_dialog_button (d, 0, (long) TR ("Publier"), 1, UB_DEFAULT, 520);
 	ui_dialog_button (d, 1, (long) TR ("Annuler"), 0, 0, e);
 	ui_dialog_cancel (d, 0);
 	long r = ui_dialog_run (d, (long) dlg_fn, 0);
 	long si = ui_w_get_value (sb);
 	std::string prefix = (const char *) ui_w_get_text (pb);
+	std::string user = (const char *) ui_w_get_text (ab);
 	ui_dialog_end (d);
 	if (r != 1) return;
+	while (!user.empty () && user.back () == ' ') user.pop_back ();
+	while (!user.empty () && user[0] == ' ') user.erase (0, 1);
+	if (user.empty ()) user = me;
+	if (!account_ok (user) || !getpwnam (user.c_str ())) { say (TR ("Publier cette base"), (std::string (TR ("Pas de compte \xC2\xAB ")) + user + TR (" \xC2\xBB sur cette machine.")).c_str ()); return; }
+	std::string dbAbs = abs_path (g_db.path);
+	// (another account: the rule of vfs, unless the base is in the public folder, open to every account)
+	bool grant = user != me && dbAbs.compare (0, 13, "/home/public/") != 0;
+	if (grant && access ("/sbin/access", F_OK) != 0) { say (TR ("Publier cette base"), TR ("Ce syst\xC3\xA8me ne sait pas encore accorder un fichier \xC3\xA0 un autre compte (/sbin/access) : publiez avec votre compte.")); return; }
+	if (grant)
+	{
+		std::string q = std::string (TR ("Le compte \xC2\xAB ")) + user + TR (" \xC2\xBB pourra lire et modifier ce fichier :\n") + dbAbs + TR ("\n\n(et lui seul de votre dossier). Continuer ?");
+		if (ui_message ((long) TR ("Publier cette base"), (long) q.c_str (), UM_YESNO) != 1) return;
+	}
 	while (prefix.size () > 1 && prefix.back () == '/') prefix.pop_back ();
 	if (prefix.empty () || prefix[0] != '/' || prefix.find_first_of (" \t%?#") != std::string::npos) { say (TR ("Publier cette base"), TR ("Le pr\xC3\xA9" "fixe commence par \xC2\xAB / \xC2\xBB, sans espace (/ ou /compta).")); return; }
 	bool fresh = si < 0 || si >= (long) sites.size ();
@@ -239,11 +280,15 @@ static void publish_base (const std::string &docs)
 		say (TR ("Publier cette base"), m);
 		return;
 	}
-	int bad = 0;
-	if (fresh) bad = run_webd ({ "site", "add", site, root, "http://*:8080" });
-	std::vector<std::string> h = { "site", "handler", site, "add", prefix, "fastcgi", BASEWEB, "db=" + pct (abs_path (g_db.path)), "user=" + me };
+	int bad = 0, badGrant = 0;
+	if (grant) badGrant = bad = run_prog ("/sbin/access", { "grant", user, "rw", dbAbs });
+	if (!bad && fresh) bad = run_webd ({ "site", "add", site, root, "http://*:8080" });
+	std::vector<std::string> h = { "site", "handler", site, "add", prefix, "fastcgi", BASEWEB, "db=" + pct (dbAbs), "user=" + user };
 	if (!bad) bad = run_webd (h);
+	// (the account that read it before, another than this one and than me: its rule withdrawn)
+	if (!bad && !was.empty () && was != user && was != me && access ("/sbin/access", F_OK) == 0) run_prog ("/sbin/access", { "revoke", was, dbAbs });
 	if (me_uid) setuid (me_uid);			// (back to the user's account at once)
+	if (badGrant) { say (TR ("Publier cette base"), TR ("Le droit sur ce fichier n'a pas pu \xC3\xAAtre accord\xC3\xA9 (access grant) : rien n'est publi\xC3\xA9.")); return; }
 	if (bad) { say (TR ("Publier cette base"), TR ("Le serveur web n'a pas accept\xC3\xA9 la publication (webd site handler).")); return; }
 	std::string url = published_url (g_db.path);
 	std::string m = std::string (TR ("La base est publi\xC3\xA9" "e : ")) + url + "/\n\n" +
