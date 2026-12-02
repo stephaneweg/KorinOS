@@ -25,6 +25,19 @@ static std::string me_name ()
 	struct passwd *pw = getpwuid (getuid ());
 	return pw && pw->pw_name ? pw->pw_name : "user";
 }
+// the base's path as webd's worker reads it: absolute (the dialogs give vfs's aliases, HOME:/… : webd is uid 0, for
+// whom HOME: is another folder ; study §7.1)
+static std::string abs_path (const std::string &p)
+{
+	auto starts = [&] (const char *a) { return !strncasecmp (p.c_str (), a, strlen (a)); };
+	const char *h = getenv ("HOME");
+	std::string home = h && *h == '/' ? h : "/home";
+	while (home.size () > 1 && home.back () == '/') home.pop_back ();
+	if (starts ("HOME:/")) return home + "/" + p.substr (6);
+	if (starts ("PUBLIC:/")) return "/home/public/" + p.substr (8);
+	if (starts ("APPS:/")) return "/apps/" + p.substr (6);
+	return p;
+}
 // a path in a handler's line: no space (the line is cut at the spaces) -> %20, % -> %25
 static std::string pct (const std::string &s)
 {
@@ -75,7 +88,7 @@ static std::vector<WSite> web_sites ()
 // where this base is published: the site's first address, the prefix ("" : not published)
 static std::string published_url (const std::string &dbPath)
 {
-	std::string want = "db=" + pct (dbPath);
+	std::string want = "db=" + pct (abs_path (dbPath));
 	for (const WSite &s : web_sites ())
 		for (const std::string &h : s.handlers)
 		{
@@ -133,7 +146,7 @@ static void web_dialog (const char *kind, const std::string &name)
 	if (form)
 	{
 		ui_label (20, y, 500, 20, (long) TR ("Ce qu'ils peuvent faire"), ULB_DIM);
-		mb = ui_dropdown (20, y + 22, 500, 32, (long) TR ("Lire|Ajouter seulement (un formulaire de contact : rien d'autre n'est lu)|Lire, ajouter et modifier|Lire, ajouter, modifier et supprimer"));
+		mb = ui_dropdown (20, y + 22, 500, 32, (long) TR ("Lire|Ajouter seulement (un formulaire de contact : aucun enregistrement n'est montré)|Lire, ajouter et modifier|Lire, ajouter, modifier et supprimer"));
 		ui_w_set_value (mb, w.mode);
 		y += 66;
 	}
@@ -212,7 +225,7 @@ static void publish_base (const std::string &docs)
 	std::string site = fresh ? std::string ("base") : sites[(size_t) si].name;
 	if (!fresh)			// (the prefix already serving another base: replaced only when asked)
 		for (const std::string &h : sites[(size_t) si].handlers)
-			if (h.substr (0, h.find (' ')) == prefix && h.find ("db=" + pct (g_db.path)) == std::string::npos &&
+			if (h.substr (0, h.find (' ')) == prefix && h.find ("db=" + pct (abs_path (g_db.path))) == std::string::npos &&
 			    ui_message ((long) TR ("Publier cette base"), (long) (std::string (TR ("Ce pr\xC3\xA9" "fixe sert d\xC3\xA9j\xC3\xA0 : ")) + h + TR ("\n\nLe remplacer par cette base ?")).c_str (), UM_YESNO) != 1)
 				return;
 	std::string root = docs + "/site";
@@ -228,7 +241,7 @@ static void publish_base (const std::string &docs)
 	}
 	int bad = 0;
 	if (fresh) bad = run_webd ({ "site", "add", site, root, "http://*:8080" });
-	std::vector<std::string> h = { "site", "handler", site, "add", prefix, "fastcgi", BASEWEB, "db=" + pct (g_db.path), "user=" + me };
+	std::vector<std::string> h = { "site", "handler", site, "add", prefix, "fastcgi", BASEWEB, "db=" + pct (abs_path (g_db.path)), "user=" + me };
 	if (!bad) bad = run_webd (h);
 	if (me_uid) setuid (me_uid);			// (back to the user's account at once)
 	if (bad) { say (TR ("Publier cette base"), TR ("Le serveur web n'a pas accept\xC3\xA9 la publication (webd site handler).")); return; }

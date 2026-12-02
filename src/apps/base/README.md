@@ -45,7 +45,7 @@ enregistrement : navigation, champs selon leur genre, listes déroulantes des li
 calculs, sous-formulaires en tableau, bouton vers un autre formulaire exposé) ; `POST` (enregistrer, supprimer ;
 seuls les champs modifiables de l'arbre sont écrits, jamais un nom venu de la requête ; l'enregistrement par son rowid
 **dans le filtre** du formulaire ; une valeur refusée revient avec le message du champ et la saisie gardée ; 303
-ensuite) ; « ajouter seulement » ne lit rien d'autre (un formulaire de contact) ; `/Reports/<nom>` en HTML (les pages
+ensuite) ; « ajouter seulement » ne montre aucun enregistrement (un formulaire de contact ; les listes déroulantes des liens restent lues) ; `/Reports/<nom>` en HTML (les pages
 du moteur en points, le texte ancré dans sa boîte), `.pdf` (la police DejaVu incluse), `.csv` (si permis). Ce qui
 n'est pas exposé, ou pas pour ce visiteur, rend **404** ; un visiteur non connecté qu'une connexion laisserait entrer
 va à la page de connexion de webd ; le jeton CSRF est vérifié par webd. Les textes sont mesurés sur DejaVu même
@@ -70,7 +70,7 @@ Pas essayé : la publication jusqu'au bout depuis Base (la carte d'élévation e
 pilotées par l'essai : la commande qu'elle lance est essayée à part), https, le Pi. Pas fait : `?filter=` (du SQL
 libre : refusé), la recherche d'une liste (`/lookup`), les formulaires continus, un sous-formulaire modifiable sur le
 web, `base.js`, l'app qui relit un formulaire quand le web a écrit, un autre compte que le publieur pour lire la base
-(`/etc/access.ini`).
+(`/etc/access.ini`), neutraliser les formules d'un CSV (une cellule qui commence par `=`, `+`, `-` ou `@`), garder les paramètres de la requête dans les liens de navigation (`?n=`). Le chemin de la base dans la ligne `handler` est absolu : un alias (`HOME:/…`) y est remplacé par le dossier (webd ne connaît pas le `HOME:` du publieur).
 
 ### Étape 7 (01/12/2026)
 
