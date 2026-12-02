@@ -38,3 +38,7 @@ reste il peut le lire dans les skills ») ; mesuré sur un banc (Vibe 3.1.2 sans
   ne touchent pas le plugin intégré « vibe »).
 - descriptions des SKILL.md de Koton, Forge, TerraCube, Arabesque raccourcies (publiées avec la prochaine version
   de chaque app).
+- **Publié le 02/12** (« publie ») depuis le cloud : agent-skills 1.0.1, vibe-data-2 1.0.2 (_runtime.py et son .pyc
+  checked-hash refait par un Python 3.14 de uv, 3 compétences retirées par --drop), vibe 1.0.12 (vibe.app et bin/agent avec
+  la libacp nouvelle ; --force comme en novembre) ; arbre = les archives publiées extraites + les changements.
+  À vérifier sur le ZBook : nouvelle séance de Vibe, ~/.local/vibe/AGENTS.md.old présent, réponses de gpt-oss.
