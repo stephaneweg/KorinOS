@@ -10,6 +10,7 @@
  *   webd check                   lit la configuration et dit ce qu'il servirait
  *   webd site list | add NOM DOSSIER [LIAISON...] | remove NOM | enable NOM | disable NOM
  *            | bind NOM add|remove LIAISON | listing NOM 0|1
+ *            | handler NOM add PREFIXE fastcgi PROGRAMME [cle=valeur...] | handler NOM remove PREFIXE
  *   webd cert list | self HÔTE [JOURS] | csr HÔTE | import HÔTE FICHIER | remove HÔTE
  */
 #include <errno.h>
@@ -77,6 +78,7 @@ static int usage (void)
 		"  webd stop | reload | status | check\n"
 		"  webd site list | add NOM DOSSIER [LIAISON...] | remove NOM | enable NOM | disable NOM\n"
 		"           | bind NOM add|remove LIAISON | listing NOM 0|1\n"
+		"           | handler NOM add PREFIXE fastcgi PROGRAMME [cle=valeur...] | handler NOM remove PREFIXE\n"
 		"  webd cert list | self HÔTE [JOURS] | csr HÔTE | import HÔTE FICHIER | remove HÔTE\n"
 		"  LIAISON : http://*:80, https://nom.exemple, http://localhost:8081\n", stdout);
 	return 2;
@@ -358,6 +360,35 @@ static int site_cmd (int argc, char **argv)
 			memmove (&s->binds[at], &s->binds[at + 1], (size_t) (s->nbinds - at - 1) * sizeof b);
 			s->nbinds--;
 		}
+	} else if (!strcmp (op, "handler") && argc > 3) {
+		/* webd site handler NOM add PREFIXE fastcgi PROGRAMME [cle=valeur...] (le même préfixe : remplacé) ;
+		 * webd site handler NOM remove PREFIXE */
+		int at = -1;
+		for (int j = 0; j < s->nhandlers; j++)
+			if (!strcmp (s->handlers[j].prefix, argv[3]) || (s->handlers[j].ext && argv[3][0] == '*' && !strcmp (s->handlers[j].prefix, argv[3] + 1)))
+				at = j;
+		if (!strcmp (argv[2], "add")) {
+			char line[1024] = "";
+			for (int i = 3; i < argc; i++)
+				snprintf (line + strlen (line), sizeof line - strlen (line), "%s%s", i > 3 ? " " : "", argv[i]);
+			struct handler h;
+			if (handler_parse (line, &h) < 0) {
+				fprintf (stderr, "webd: gestionnaire refusé : %s\n", line);
+				return 1;
+			}
+			if (at >= 0)
+				s->handlers[at] = h;
+			else if (s->nhandlers < MAX_HANDLERS)
+				s->handlers[s->nhandlers++] = h;
+			else {
+				fprintf (stderr, "webd: %d gestionnaires au plus par site\n", MAX_HANDLERS);
+				return 1;
+			}
+		} else if (!strcmp (argv[2], "remove") && at >= 0) {
+			memmove (&s->handlers[at], &s->handlers[at + 1], (size_t) (s->nhandlers - at - 1) * sizeof s->handlers[0]);
+			s->nhandlers--;
+		} else
+			return usage ();
 	} else
 		return usage ();
 	if (conf_save (CONF_FILE, c) < 0) {

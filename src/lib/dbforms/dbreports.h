@@ -178,6 +178,8 @@ struct ROp
 	bool bold = false, italic = false;
 	unsigned rgb = 0;
 	float lw = 0.75f;
+	int align = 0;				// a text: its control's alignment and box (bx, bw): the web anchors it there (a
+	float bx = 0, bw = 0;			// browser's font may be wider than the measure)
 };
 struct RPage { std::vector<ROp> ops; };
 // What the engine asks the app: the records (sorted already: by the groups' fields, then the sorts), a group's
@@ -281,6 +283,7 @@ struct RLayout
 				float tw = d.measure (lines[k], c.size, c.bold);
 				o.x = c.align == RA_RIGHT ? c.x + c.w - tw : c.align == RA_CENTER ? c.x + (c.w - tw) / 2 : c.x;
 				o.y = c.y + k * lh; o.w = tw; o.h = lh;
+				o.align = c.align; o.bx = c.x; o.bw = c.w;
 				// (one line in a taller box: in its middle)
 				o.base = o.y + (c.h > lh && lines.size () == 1 ? (c.h - lh) / 2 : 0) + c.size * R_ASCENT;
 				ops.push_back (o);
@@ -292,7 +295,7 @@ struct RLayout
 	}
 	void put (std::vector<ROp> &ops, float dy)
 	{
-		for (ROp &o : ops) { o.x += r.mLeft; o.y += dy; o.base += dy; out.back ().ops.push_back (o); }
+		for (ROp &o : ops) { o.x += r.mLeft; o.bx += r.mLeft; o.y += dy; o.base += dy; out.back ().ops.push_back (o); }
 	}
 	float body_top () const { return r.mTop; }
 	void page_foot ()

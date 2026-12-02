@@ -395,7 +395,7 @@ build_one () { # nom
 	cd "$S"
 	{
 		echo 'all:'
-		{ find . -name '*.c' -o -name '*.cpp' | sed 's#^\./##' | grep -v '^data/' | grep -v '^applet/' | grep -v '^mame/'
+		{ find . -name '*.c' -o -name '*.cpp' | sed 's#^\./##' | grep -v '^data/' | grep -v '^applet/' | grep -v '^mame/' | grep -v '^web/'
 		  case $app in vibe|claude|mai) ls "$ROOT"/src/lib/acp/*.c ;; forge|terracube) echo "$ROOT/src/lib/acp/json.c" ;; esac; } | while read -r f; do
 			# (une source hors du dossier de l'app : son .o sous son seul nom)
 			case $f in /*) o=$O/$(echo "$f" | sed 's#.*/##; s/\.[a-z]*$//').o ;; *) o=$O/$(echo "$f" | sed 's/\.[a-z]*$//').o ;; esac
@@ -445,6 +445,20 @@ build_one () { # nom
 		${TC}g++ -specs="$SPECS" -Wl,--gc-sections $(find "$O" -name '*.o' ! -name main.o) "$OUT/obj/run_n3ds.o" \
 			-L"$GCC/lib" $LIBS $EXTRA -lm -o "$OUT/run_n3ds.g"
 		${TC}strip -o "$OUT/run_n3ds" "$OUT/run_n3ds.g"
+	fi
+	if [ "$app" = base ]; then
+		# (baseweb, le module web de Base : src/apps/base/web, un exécutable FastCGI que webd lance ; /apps/base.app/web,
+		# un dossier d'exécutables de /etc/exec.txt ; docs/etude/BASE-DE-DONNEES.md §9)
+		BW=$OUT/obj/baseweb
+		mkdir -p "$BW" "$D/web"
+		if ${TC}gcc $FLAGS -c "$ROOT/src/lib/fcgi/fcgi.c" -o "$BW/fcgi.o" &&
+		   ${TC}g++ -std=gnu++20 -Wno-write-strings $FLAGS -I"$ROOT/src/lib/fcgi" -c "$S/web/baseweb.cpp" -o "$BW/baseweb.o" &&
+		   ${TC}g++ -specs="$SPECS" -Wl,--gc-sections "$BW/baseweb.o" "$BW/fcgi.o" -L"$GCC/lib" -larchivekit $EXTRA -lm -o "$BW/baseweb" > "$BW/link.log" 2>&1; then
+			${TC}strip -o "$D/web/baseweb" "$BW/baseweb"
+		else
+			note "base : ECHEC de baseweb ($(grep -m1 -E 'undefined|error' "$BW/link.log" 2>/dev/null | cut -c1-200))"
+			return 1
+		fi
 	fi
 	cp app.txt "$D/"
 	[ ! -f SKILL.md ] || cp SKILL.md "$D/"	# (la compétence des agents : clé skill de app.txt, docs/ABI.md)

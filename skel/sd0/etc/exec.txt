@@ -13,3 +13,4 @@
 /devtools/bin
 /apps/godot.app/templates
 /apps/qemu/bin
+/apps/base.app/web

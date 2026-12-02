@@ -96,55 +96,10 @@ static bf::Form quick_form (const std::string &name, const bm::Table &t, const s
 // (the source's records: source.h)
 static FSource form_source (const bf::Form &f) { return data_source (g_db, f.source, f.sourceQuery); }
 
-// ---- calculated controls: what their expressions name (src/lib/dbforms translates, SQLite calculates) ------------------
-struct CalcEnv
-{
-	const bm::Table *t;		// the form's fields
-	const bf::Node *root;		// (its subforms: an aggregate on a subform's table takes the current record's children)
-	std::string from;		// the form's records (an aggregate without a table)
-	static int field (const std::string &f, void *c)
-	{
-		for (const bm::Field &x : ((CalcEnv *) c)->t->fields) if (x.name == f) return x.kind == bm::K_MONEY ? 1 : 0;
-		return -1;
-	}
-	static std::string rows (const std::string &table, bf::ExprOut &o, void *c)
-	{
-		CalcEnv *e = (CalcEnv *) c;
-		if (table.empty ()) return "FROM " + e->from;
-		std::string r;
-		bf::walk (*e->root, [&] (const bf::Node &n, const bf::Path &, int) {
-			if (r.empty () && n.kind == bf::N_SUBFORM && (n.table == table || n.caption == table))
-				r = "FROM " + bm::qi (n.table) + " WHERE " + bm::qi (n.link) + " = " + o.param (n.master);
-		});
-		if (r.empty ()) { bm::Table x; if (g_db.read_table (table, x)) r = "FROM " + bm::qi (x.name); }	// (a whole table)
-		return r;
-	}
-	static int column (const std::string &table, const std::string &f, void *c)
-	{
-		CalcEnv *e = (CalcEnv *) c;
-		std::string tn = table;
-		if (table.empty ()) return field (f, c);
-		bf::walk (*e->root, [&] (const bf::Node &n, const bf::Path &, int) { if (n.kind == bf::N_SUBFORM && n.caption == table) tn = n.table; });
-		bm::Table x;
-		if (!g_db.read_table (tn, x)) return -1;
-		for (const bm::Field &y : x.fields) if (y.name == f) return y.kind == bm::K_MONEY ? 1 : 0;
-		return -1;
-	}
-	bf::ExprEnv env () { bf::ExprEnv v; v.field = field; v.from = rows; v.column = column; v.ctx = this; return v; }
-};
-// an expression translated, then tried by SQLite (prepared, not run) -> its SQL, or why not (the designer shows it)
+// (calculated controls: CalcEnv, calc_translate in source.h)
 static bf::ExprOut calc_translate (const std::string &expr, const bm::Table &t, const bf::Node &root, const std::string &from, int first)
 {
-	CalcEnv ce { &t, &root, from };
-	bf::ExprEnv env = ce.env ();
-	bf::ExprOut o = bf::translate (expr, env, first);
-	if (o.error.empty ())
-	{
-		db_stmt *s;
-		if (db_prepare (g_db.c, ("SELECT " + o.sql).c_str (), &s) != DB_OK) o.error = db_error (g_db.c);
-		else db_finalize (s);
-	}
-	return o;
+	return calc_translate (g_db, expr, t, root, from, first);
 }
 
 // ---- the form in use ---------------------------------------------------------------------------------------------------
@@ -284,7 +239,7 @@ struct FormRun
 	// the controls, made in the tab order (ranked ones first, then the tree's order)
 	void build_controls ()
 	{
-		CalcEnv ce { &t, &form.root, src () };
+		CalcEnv ce { &g_db, &t, &form.root, src () };
 		for (const bf::Path &p : bf::tab_order (form.root))
 		{
 			const bf::Node &nd = *bf::at (form.root, p);

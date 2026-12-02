@@ -10,28 +10,14 @@
 
 #include <map>
 #include "ui.h"
+#include "source.h"
 
 namespace bu {
 
 static const int G_HEAD = 32, G_ROW = 30, G_RH = 30, G_PAGE = 200;
 
-// A link to a table: its records as (key, text: the first text field), in the order of their texts ; false when the
-// table has more than limit (shown then by their number).
-static bool link_items (const bm::Field &f, std::vector<std::pair<std::string, std::string>> &out, int limit)
-{
-	out.clear ();
-	bm::Table pt;
-	if (f.kind != bm::K_LINK || f.fkTable.empty () || !g_db.read_table (f.fkTable, pt) || pt.key () < 0) return false;
-	std::string key = pt.fields[(size_t) pt.key ()].name, show = key;
-	for (const bm::Field &x : pt.fields) if (x.kind == bm::K_TEXT) { show = x.name; break; }
-	db_stmt *s;
-	std::string sql = "SELECT " + bm::qi (key) + ", " + bm::qi (show) + " FROM " + bm::qi (pt.name) + " ORDER BY 2 LIMIT " + std::to_string (limit + 1);
-	if (db_prepare (g_db.c, sql.c_str (), &s) != DB_OK) return false;
-	while (db_step (s) == DB_ROW) out.push_back ({ bm::str_of (s, 0), bm::str_of (s, 1) });
-	db_finalize (s);
-	if ((int) out.size () > limit) { out.clear (); return false; }
-	return true;
-}
+// (a link's records: link_items in source.h)
+static bool link_items (const bm::Field &f, std::vector<std::pair<std::string, std::string>> &out, int limit) { return link_items (g_db, f, out, limit); }
 
 struct GCol
 {
