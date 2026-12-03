@@ -1,11 +1,11 @@
 # index des paquets de Korin OS pour PC -- tools/pkg/mkrepo.py (docs/PAQUETS.md)
 [repo]
 name = korin-packages
-date = 2026-12-03 13:14
+date = 2026-12-03 13:15
 abi = 633
 packages = 117
 board = pc
-serial = 113
+serial = 114
 
 [avdemo]
 title = Avalonia
@@ -3064,3 +3064,18 @@ needs = abi >= 633
 required = 0
 restart = 0
 content = 69c213d70c26d37a7148b1a3b328147decdb4fa589e7e0cb163e009963071051
+
+[base]
+title = Base
+version = 1.0.0
+category = Bureautique
+author = Korin OS
+summary = Base de données à la Access sur SQLite : tables, requêtes, formulaires, états (PDF), et publication sur le web par webd (baseweb, FastCGI)
+size = 2273596
+installed = 4405009
+sha256 = 024cdbb6b18da5935c1ed9b686d9c3f6fa235bf846251e96297f8a5453e9681e
+file = pkgs/base-1.0.0.opk
+needs = pc >= 2026.11.150, abi >= 633
+required = 0
+restart = 0
+content = 5a9f5ca47eaa804456f70c44ce525cc0201e65b547a1455a94b9a16969152838
