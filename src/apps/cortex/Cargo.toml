@@ -1,0 +1,19 @@
+# Cortex, le second cerveau des agents (docs/etude/SECOND-CERVEAU.md, docs/DESIGN-CORTEX.md) : un espace de travail
+# Rust, pour Korin (x86_64-unknown-korin, tools/cortex/build.sh) et pour Windows. Les caisses sont dans crates/ ;
+# l'app viendra à la racine (étape 5).
+[workspace]
+resolver = "2"
+members = ["crates/cortex-core"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+rusqlite = { version = "0.43", features = ["bundled"] }
+
+[profile.release]
+opt-level = 2
+debug = false

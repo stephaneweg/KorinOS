@@ -211,8 +211,11 @@ CREATE TABLE note_tags     (note INTEGER, tag TEXT);          -- forme rangée (
 CREATE TABLE links         (src INTEGER, dst TEXT);           -- rétroliens, graphe, liens cassés
 CREATE TABLE sections      (note INTEGER, n INTEGER, heading TEXT, start INTEGER, len INTEGER);
 CREATE TABLE usage         (note INTEGER, session TEXT, agent TEXT, at TEXT);  -- « utilisée dans N séances »
-CREATE VIRTUAL TABLE fts USING fts5(title, tags, body, content='', tokenize='unicode61 remove_diacritics 2');
+CREATE VIRTUAL TABLE fts USING fts5(title, tags, body, tokenize='unicode61 remove_diacritics 2');
 ```
+
+- **Le texte dans l'index** : la table `fts` garde le texte (pas `content=''`), sans quoi `snippet()` ne peut pas
+  donner l'extrait autour des mots trouvés ; la ligne `fts` a le même `rowid` que la note.
 
 - **Classement** : BM25 de FTS5 avec poids titre 10, étiquettes 5, texte 1 ; puis bonus note d'une personne, note
   récente, note du projet de la séance ou de ses domaines ; malus `valid: false`.
@@ -449,15 +452,19 @@ Une crate `cortex-agents`, en Rust pur (donc portable), avec deux moteurs qui re
 
 | Crate | Contenu | Plateformes |
 |---|---|---|
-| `src/lib/cortex-core` | notes, dossiers, index, recherche, briefing, git, visibilité | toutes |
-| `src/lib/cortex-agents` | moteurs Claude Code et ACP | toutes |
-| `src/lib/cortex-ui` | l'interface egui : rail, espaces, éditeur, vues, graphe, fil, panneau de contexte, thème | toutes |
-| `src/sys/cortex` (binaire `cortex`) | la commande et `cortex mcp` | toutes |
-| `src/apps/cortex` | l'app : `main.rs` et l'hôte (Korin : egui-korin ; Windows : eframe) | Korin, Windows |
+Un seul espace de travail Cargo, `src/apps/cortex` (comme `claudecode`), construit par `tools/cortex/build.sh` :
+
+| Crate | Contenu | Plateformes |
+|---|---|---|
+| `crates/cortex-core` | notes, dossiers, index, recherche, briefing, git, visibilité | toutes |
+| `crates/cortex-agents` | moteurs Claude Code et ACP | toutes |
+| `crates/cortex-ui` | l'interface egui : rail, espaces, éditeur, vues, graphe, fil, panneau de contexte, thème | toutes |
+| `crates/cortex-cli` (binaire `cortex`) | la commande et `cortex mcp` | toutes |
+| `src/` (binaire de l'app) | `main.rs` et l'hôte (Korin : egui-korin ; Windows : eframe) | Korin, Windows |
 
 - **SQLite** : `rusqlite` avec `bundled` (le C de SQLite compilé avec la crate) : rien à installer sous Windows ; sous
-  Korin, compilé par la chaîne de Korin via `cc`, ou lié à la `libsqlite3.a` que les scripts font déjà depuis
-  `src/extra/sqlite-3.50.4`. À essayer à l'étape 0.
+  Korin, compilé par la chaîne de Korin (`CC_<cible>` : gcc avec `posix.specs`) avec la configuration de dbkit,
+  passée par `LIBSQLITE3_FLAGS` : ni WAL, ni mmap, ni extensions chargées. Essayé à l'étape 0 (§14.1).
 - **git** : la commande `git` (Korin : complète ; Windows : Git for Windows, facultatif).
 - **Markdown** : `pulldown-cmark`. **YAML de l'en-tête** : un lecteur limité à ce que l'en-tête emploie.
 

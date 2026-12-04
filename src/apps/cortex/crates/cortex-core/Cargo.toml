@@ -1,0 +1,10 @@
+[package]
+name = "cortex-core"
+description = "Le moteur de Cortex : notes, dossiers de mémoire, index, recherche, briefing (sans rien de propre à une plateforme)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+rusqlite.workspace = true
