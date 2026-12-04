@@ -8,7 +8,7 @@ projet**. Dans la même app : les séances avec Claude Code ou Vibe. « Une sort
 
 Ce qui est marqué **(décidé)** vient de l'utilisateur (discussion du 04/12) ; **(proposé)**, de cette étude, à
 confirmer. Le nom est **Cortex** **(décidé)** : `cortex.app`, commande `cortex`. Toutes les questions ont leur
-réponse (§15). L'étude de design, avec les maquettes, vient ensuite, comme pour Folio et Base.
+réponse (§15). L'étude de design, avec les maquettes, est [../DESIGN-CORTEX.md](../DESIGN-CORTEX.md).
 
 ## 0. En une page
 

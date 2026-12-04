@@ -1,6 +1,6 @@
 ---
 name: armpi-second-cerveau
-description: "04/12 : Cortex, second cerveau IA, mémoire des agents + séances Claude Code/Vibe, app neuve en Rust, portable Korin + Windows ; étude docs/etude/SECOND-CERVEAU.md, questions §15, maquettes à faire"
+description: "04/12 : Cortex, second cerveau IA, mémoire des agents + séances Claude Code/Vibe, app neuve en Rust, portable Korin + Windows ; étude docs/etude/SECOND-CERVEAU.md, questions §15, maquettes faites, à valider"
 metadata:
   type: project
 ---
@@ -30,5 +30,7 @@ agent). Toutes les questions de l'étude technique ont leur réponse (§15).
 
 **Why:** les agents perdent du temps et des tokens à refaire le contexte ; `.agents/memory` en est le prototype, mais
 son index n'est qu'une liste.
-**How to apply:** étude de design et maquettes à faire valider avant de coder. Correction faite en
+Étude de design : docs/DESIGN-CORTEX.md ; maquettes docs/maquettes/cortex/maquettes.html et https://claude.ai/artifact/SEFVaoshcCrZt6j2FA4zxG (04/12, 14 écrans + jetons, vérifiées par Playwright). Ajouté le 04/12 : **un dépôt git comme dossier de mémoire** (clone, synchro auto ou à la main, conflits dans À relire, sous-dossier d'un dépôt).
+
+**How to apply:** attendre la validation des maquettes et les 4 questions du §9 de DESIGN-CORTEX.md avant de coder. Correction faite en
 discussion : korin-mcp est en **stdio**, pas en HTTP ; claude-acp n'a que le transport HTTP pour MCP.

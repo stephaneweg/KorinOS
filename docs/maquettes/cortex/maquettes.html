@@ -1,0 +1,852 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maquettes de Cortex</title>
+<style>
+/* VOICE  : une app de Korin livrée, calme, précise (Givre calme) ; la maquette est le produit, rien autour.
+   IDEA   : un second cerveau : la mémoire au centre, les séances des agents qui s'en nourrissent.
+   PICTURE: chaque écran à ses pixels réels (1920 × 1080), Korin et Windows.
+   COLOUR and TYPE : les jetons d'UIKit (uk_theme.c : Givre, Onyx Noir), DejaVu Sans et Mono (Inter dans l'app).
+   LAYOUT : rail 264 · contenu · panneau de contexte 340 ; bande du haut 40 ; 112 px libres pour le cadre sous Korin. */
+:root, .th-givre {
+  --face:#F5F6F8; --surface:#FFFFFF; --sunken:#ECEEF2; --raised:#FFFFFF;
+  --line:#E2E5EA; --line-strong:#B8BFC9; --text1:#14171C; --text2:#4C5563; --text3:#5F6877;
+  --accent:#2563D8; --accent-light:#E4ECFB; --accent-dark:#1D4FB3; --accent-vivid:#2563D8; --accent-ink:#FFFFFF;
+  --danger:#D93A3F; --success:#1E8A5A; --warning:#C4861C; --bar:#F7F8FA; --menu:#FFFFFF; --hover:#E9ECF1;
+  --x-accent-text:#1D4FB3; --x-danger-text:#C0262D; --x-success-text:#1E7B34; --x-warning-text:#8A5A00;
+  --x-ai-bg:#E4ECFB; --x-ai-ink:#1D4FB3; --x-priv-bg:#ECEEF2; --x-priv-ink:#4C5563;
+  --x-add:#E3F3E7; --x-del:#FBE7E7; --x-add-mark:#1E7B34; --x-del-mark:#C0262D;
+  --x-search:#FFE58A; --x-desk:#D6DEE9; --x-scrim:rgba(20,23,28,.32);
+  --x-sh3:0 4px 14px rgba(0,0,0,.16), 0 1px 3px rgba(0,0,0,.10);
+  --x-sh4:0 10px 32px rgba(0,0,0,.22), 0 2px 6px rgba(0,0,0,.12);
+  --ag-claude:#C85A12; --ag-vibe:#A87A00; --ag-acp:#7448D0; --ag-local:#0B7F7A; --ag-me:#4C5563;
+  --dm-blue:#2F6FD0; --dm-teal:#0B7F7A; --dm-green:#2E8B3E; --dm-pink:#BF3A86; --dm-brown:#8B5E3C; --dm-violet:#7448D0; --dm-orange:#C85A12; --dm-gray:#6B7480;
+  --c-kw:#6B3FC4; --c-str:#1E7B34; --c-com:#5F6877; --c-num:#B04E0A; --c-reg:#1F5FC8;
+  --win-cap:#F3F3F3; --win-cap-ink:#1A1A1A; --win-close:#C42B1C; --taskbar:#EEF1F5;
+}
+.th-noir {
+  --face:#15171B; --surface:#1B1E23; --sunken:#101216; --raised:#262A31;
+  --line:#2A2E36; --line-strong:#525966; --text1:#ECEEF2; --text2:#B0B6C0; --text3:#8B929D;
+  --accent:#2F72DC; --accent-light:#1C2F4D; --accent-dark:#2560C0; --accent-vivid:#7DB4F2; --accent-ink:#FFFFFF;
+  --danger:#D93A3F; --success:#46A758; --warning:#F1B33B; --bar:#15171B; --menu:#262A31; --hover:#23272E;
+  --x-accent-text:#7DB4F2; --x-danger-text:#F07174; --x-success-text:#6CCB7A; --x-warning-text:#F1B33B;
+  --x-ai-bg:#1C2F4D; --x-ai-ink:#7DB4F2; --x-priv-bg:#262A31; --x-priv-ink:#B0B6C0;
+  --x-add:#173021; --x-del:#3A1D20; --x-add-mark:#6CCB7A; --x-del-mark:#F27A7A;
+  --x-search:#6B5408; --x-desk:#1A1E26; --x-scrim:rgba(0,0,0,.50);
+  --x-sh3:0 4px 14px rgba(0,0,0,.42), 0 1px 3px rgba(0,0,0,.30);
+  --x-sh4:0 10px 32px rgba(0,0,0,.55), 0 2px 6px rgba(0,0,0,.35);
+  --ag-claude:#F2964F; --ag-vibe:#EBC04A; --ag-acp:#A88BF5; --ag-local:#2FB5AC; --ag-me:#B0B6C0;
+  --dm-blue:#5E9BEF; --dm-teal:#2FB5AC; --dm-green:#5BBE69; --dm-pink:#EE7DBF; --dm-brown:#C9966E; --dm-violet:#A88BF5; --dm-orange:#F2964F; --dm-gray:#A2AAB6;
+  --c-kw:#B39AF7; --c-str:#6CCB7A; --c-com:#A6ADB8; --c-num:#F2A05C; --c-reg:#7DB4F2;
+  --win-cap:#202020; --win-cap-ink:#F3F3F3; --win-close:#C42B1C; --taskbar:#1C1C1C;
+}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;padding:0}
+body{background:var(--face);color:var(--text1);font:14px "DejaVu Sans",Verdana,sans-serif}
+#bar{position:sticky;top:0;z-index:50;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 16px;background:var(--bar);border-bottom:1px solid var(--line)}
+#bar h1{font-size:14px;margin:0 8px 0 0}
+#bar select,#bar button{font:inherit;font-size:13px;height:32px;border-radius:8px;border:1px solid var(--line-strong);background:var(--raised);color:var(--text1);padding:0 10px;cursor:pointer}
+#bar button.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+#bar .seg{display:inline-flex}
+#bar .seg button{border-radius:0;margin-left:-1px}
+#bar .seg button:first-child{border-radius:8px 0 0 8px;margin-left:0}
+#bar .seg button:last-child{border-radius:0 8px 8px 0}
+#bar button:focus-visible,#bar select:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+#bar .sp{flex:1}
+#cap{padding:8px 16px 0;color:var(--text2);font-size:13px;max-width:1240px;line-height:19px}
+#wrap{padding:12px 16px 32px;overflow-x:auto}
+#holder{position:relative}
+.stage{position:relative;overflow:hidden;background:var(--face);color:var(--text1);transform-origin:0 0;font:14px "DejaVu Sans",Verdana,sans-serif;box-shadow:0 0 0 1px var(--line)}
+.capzone{position:absolute;z-index:40;pointer-events:none;background:repeating-linear-gradient(45deg,rgba(217,58,63,.30) 0 6px,rgba(217,58,63,.10) 6px 12px);outline:1px solid #D93A3F;display:none}
+.showcap .capzone{display:block}
+
+/* ---------- l'app ---------- */
+.mb{height:30px;display:flex;align-items:center;gap:18px;padding:0 14px;background:var(--bar);border-bottom:1px solid var(--line);font-size:14px;white-space:nowrap}
+.mb b{font-weight:bold}.mb .sp{flex:1}.mb .k{color:var(--text2)}
+.win{display:flex;flex-direction:column;position:absolute;left:0;right:0;bottom:0;background:var(--face)}
+.top{height:40px;flex:none;display:flex;align-items:center;gap:6px;padding:0 112px 0 8px;background:var(--face);border-bottom:1px solid var(--line);white-space:nowrap}
+.body{flex:1;display:flex;min-height:0}
+.rail{width:264px;flex:none;background:var(--sunken);border-right:1px solid var(--line);display:flex;flex-direction:column;overflow:hidden}
+.main{flex:1;background:var(--surface);display:flex;flex-direction:column;min-height:0;position:relative}
+.side{width:340px;flex:none;background:var(--face);border-left:1px solid var(--line);overflow:hidden;display:flex;flex-direction:column}
+.status{height:24px;flex:none;display:flex;align-items:center;gap:16px;padding:0 12px;border-top:1px solid var(--line);background:var(--face);font-size:12px;color:var(--text2);white-space:nowrap}
+.status .sp{flex:1}
+.ib{width:32px;height:32px;flex:none;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;color:var(--text2)}
+.ib.on{background:var(--accent-light);color:var(--x-accent-text)}
+.ib svg,.ic svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.ic{display:inline-flex;width:20px;height:20px;flex:none;align-items:center;justify-content:center;color:inherit}
+.ic.s svg{width:16px;height:16px}
+.seg2{display:inline-flex;height:32px;border:1px solid var(--line-strong);border-radius:8px;overflow:hidden;flex:none}
+.seg2 span{display:inline-flex;align-items:center;gap:6px;padding:0 12px;font-size:13px;color:var(--text1);border-left:1px solid var(--line-strong)}
+.seg2 span:first-child{border-left:0}
+.seg2 span.on{background:var(--accent);color:var(--accent-ink)}
+.fld{height:32px;display:inline-flex;align-items:center;gap:8px;padding:0 10px;border:1px solid var(--line-strong);border-radius:8px;background:var(--surface);color:var(--text3);font-size:13px;white-space:nowrap;overflow:hidden}
+.fld .v{color:var(--text1);flex:1;overflow:hidden;text-overflow:ellipsis}
+.fld.focus{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-light)}
+.kbd{font-size:12px;color:var(--text2);border:1px solid var(--line-strong);border-radius:4px;padding:0 5px;line-height:18px;background:var(--face);flex:none}
+.btn{height:32px;display:inline-flex;align-items:center;gap:8px;padding:0 14px;border-radius:8px;border:1px solid var(--line-strong);background:var(--raised);color:var(--text1);font-size:13px;white-space:nowrap;flex:none}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.dng{color:var(--x-danger-text)}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--text1)}
+.pill{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 8px;border-radius:11px;font-size:12px;white-space:nowrap;flex:none;background:var(--sunken);color:var(--text2)}
+.pill.ai{background:var(--x-ai-bg);color:var(--x-ai-ink)}
+.pill.priv{background:var(--x-priv-bg);color:var(--x-priv-ink);box-shadow:inset 0 0 0 1px var(--line)}
+.pill.ok{color:var(--x-success-text);background:var(--sunken)}
+.pill.warn{color:var(--x-warning-text);background:var(--sunken)}
+.pill.dng{color:var(--x-danger-text);background:var(--sunken)}
+.pill.tag{background:transparent;box-shadow:inset 0 0 0 1px var(--line-strong);color:var(--text2)}
+.dot{width:10px;height:10px;border-radius:5px;flex:none;display:inline-block}
+.sec{font-size:12px;color:var(--text3);padding:14px 14px 6px;white-space:nowrap;display:flex;align-items:center;gap:6px}
+.sec .sp{flex:1}
+.row{height:30px;display:flex;align-items:center;gap:8px;padding:0 10px 0 14px;font-size:14px;white-space:nowrap;color:var(--text1)}
+.row .n{margin-left:auto;font-size:12px;color:var(--text2)}
+.row.sel{background:var(--accent-light)}
+.row.sel .n,.row.sel .m{color:var(--text2)}
+.row .tx{overflow:hidden;text-overflow:ellipsis}
+.row .m{font-size:12px;color:var(--text3)}
+.row.sub{height:44px;align-items:center}
+.row.sub .two{display:flex;flex-direction:column;overflow:hidden;line-height:18px}
+.row.sub .two .m{overflow:hidden;text-overflow:ellipsis}
+.indent1{padding-left:30px}.indent2{padding-left:48px}
+.rail .foot{margin-top:auto;border-top:1px solid var(--line);padding:8px 14px;font-size:12px;color:var(--text2);display:flex;flex-direction:column;gap:4px}
+.rail .foot div{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.card{background:var(--raised);border:1px solid var(--line);border-radius:8px}
+.h1{font-size:26px;font-weight:bold;line-height:34px}
+.h2{font-size:18px;font-weight:bold;line-height:26px}
+.h3{font-size:15px;font-weight:bold;line-height:22px}
+.t2{color:var(--text2)}.t3{color:var(--text3)}.sm{font-size:13px}.xs{font-size:12px}
+.mono{font-family:"DejaVu Sans Mono",Consolas,monospace}
+.ell{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hl{background:var(--x-search);color:var(--text1)}
+.code{background:var(--sunken);border:1px solid var(--line);border-radius:8px;padding:10px 14px;font:13px/20px "DejaVu Sans Mono",Consolas,monospace;white-space:pre;color:var(--text1);overflow:hidden}
+.code .kw{color:var(--c-kw)}.code .st{color:var(--c-str)}.code .cm{color:var(--c-com)}.code .nu{color:var(--c-num)}.code .rg{color:var(--c-reg)}
+.prose{font-size:15px;line-height:24px;color:var(--text1)}
+.prose p{margin:0 0 12px}.prose ul{margin:0 0 12px;padding-left:22px}.prose li{margin:2px 0}
+.prose code{font:13px "DejaVu Sans Mono",monospace;background:var(--sunken);border-radius:4px;padding:1px 5px}
+.wl{color:var(--x-accent-text);text-decoration:underline;text-decoration-color:var(--line-strong);text-underline-offset:3px}
+.raw{color:var(--text3)}
+.caret{display:inline-block;width:2px;height:20px;background:var(--accent);vertical-align:-4px}
+.props{display:grid;grid-template-columns:150px 1fr;gap:6px 12px;font-size:13px;align-items:center}
+.props .k{color:var(--text2);display:flex;align-items:center;gap:8px;white-space:nowrap}
+.props .v{display:flex;gap:6px;align-items:center;flex-wrap:wrap;color:var(--text1)}
+.bar2{height:10px;border-radius:5px;background:var(--sunken);overflow:hidden;display:flex;box-shadow:inset 0 0 0 1px var(--line)}
+.bar2 i{display:block;height:100%}
+.scrim{position:absolute;inset:0;background:var(--x-scrim)}
+.dlg{position:absolute;background:var(--raised);border:1px solid var(--line);border-radius:12px;box-shadow:var(--x-sh4);display:flex;flex-direction:column;overflow:hidden}
+.dlg .hd{padding:18px 22px 6px}
+.dlg .bd{padding:8px 22px;flex:1;overflow:hidden}
+.dlg .ft{display:flex;gap:8px;justify-content:flex-end;align-items:center;padding:14px 22px;border-top:1px solid var(--line);background:var(--face)}
+.dlg .ft .sp{flex:1}
+.chk{width:18px;height:18px;border-radius:4px;border:1px solid var(--line-strong);display:inline-flex;align-items:center;justify-content:center;flex:none;background:var(--surface)}
+.chk.on{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.chk.on svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2.2}
+.sw{width:36px;height:20px;border-radius:10px;background:var(--line-strong);position:relative;flex:none}
+.sw:after{content:"";position:absolute;left:2px;top:2px;width:16px;height:16px;border-radius:8px;background:var(--surface)}
+.sw.on{background:var(--accent)}.sw.on:after{left:18px}
+.radio{width:18px;height:18px;border-radius:9px;border:1px solid var(--line-strong);flex:none;background:var(--surface);display:inline-flex;align-items:center;justify-content:center}
+.radio.on{border:5px solid var(--accent)}
+table.grid{border-collapse:collapse;width:100%;font-size:13px}
+table.grid th{font-weight:normal;color:var(--text2);text-align:left;height:34px;padding:0 10px;border-bottom:1px solid var(--line-strong);white-space:nowrap;background:var(--face)}
+table.grid td{height:36px;padding:0 10px;border-bottom:1px solid var(--line);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:0}
+table.grid tr.sel td{background:var(--accent-light)}
+.tb{height:44px;display:flex;align-items:center;gap:8px;padding:0 20px;border-bottom:1px solid var(--line);white-space:nowrap;background:var(--surface);flex:none}
+.tb .sp{flex:1}
+.tool{display:flex;align-items:center;gap:8px;height:32px;padding:0 10px;border-radius:6px;background:var(--face);border:1px solid var(--line);font-size:13px;white-space:nowrap;color:var(--text1)}
+.tool .r{margin-left:auto;color:var(--text2);font-size:12px}
+.tool.mem{border-color:var(--accent-light);background:var(--x-ai-bg)}
+.tool.mem .nm{color:var(--x-ai-ink)}
+.msg-u{align-self:flex-end;max-width:760px;background:var(--sunken);border-radius:12px;padding:10px 14px;font-size:15px;line-height:23px}
+.diffl{font:13px/20px "DejaVu Sans Mono",monospace;white-space:pre;padding:0 12px}
+.diffl.a{background:var(--x-add)}.diffl.d{background:var(--x-del)}
+.diffl .mk{display:inline-block;width:16px}
+.diffl.a .mk{color:var(--x-add-mark)}.diffl.d .mk{color:var(--x-del-mark)}
+.part{display:flex;align-items:center;gap:8px;height:30px;padding:0 14px;font-size:13px;white-space:nowrap}
+.part .n{margin-left:auto;color:var(--text2);font-size:12px}
+.tabs{display:flex;gap:2px;height:40px;align-items:flex-end;padding:0 20px;border-bottom:1px solid var(--line);flex:none;white-space:nowrap}
+.tabs span{padding:0 12px 10px;font-size:13px;color:var(--text2);border-bottom:3px solid transparent}
+.tabs span.on{color:var(--text1);border-bottom-color:var(--accent)}
+.menu{position:absolute;background:var(--menu);border:1px solid var(--line);border-radius:8px;box-shadow:var(--x-sh3);padding:4px 0}
+.menu .mi{height:28px;display:flex;align-items:center;gap:10px;padding:0 12px;font-size:13px;white-space:nowrap}
+.menu .mi.sel{background:var(--accent-light)}
+.menu .mi .k{margin-left:auto;color:var(--text2);font-size:12px}
+.menu .sepm{height:1px;background:var(--line);margin:4px 0}
+.menu .mh{font-size:12px;color:var(--text3);padding:6px 12px 2px}
+/* Windows */
+.wcap{height:32px;flex:none;display:flex;align-items:center;background:var(--win-cap);color:var(--win-cap-ink);font:12px "Segoe UI","DejaVu Sans",sans-serif;white-space:nowrap}
+.wcap .wb{width:46px;height:32px;display:inline-flex;align-items:center;justify-content:center}
+.wcap .wb svg{width:10px;height:10px;stroke:currentColor;fill:none;stroke-width:1}
+.wcap .wm{padding:0 9px;height:32px;display:inline-flex;align-items:center;font-size:13px}
+.taskbar{position:absolute;left:0;right:0;bottom:0;height:48px;background:var(--taskbar);border-top:1px solid var(--line);display:flex;align-items:center;justify-content:center;gap:10px}
+.taskbar i{width:36px;height:36px;border-radius:6px;background:var(--line)}
+.taskbar i.on{background:var(--accent-light);box-shadow:inset 0 -3px 0 var(--accent)}
+@media (max-width:700px){ #bar{padding:8px} #wrap{padding:8px} }
+</style>
+</head>
+<body class="th-givre">
+<div id="bar">
+  <h1>Cortex · maquettes</h1>
+  <select id="sel" aria-label="Écran"></select>
+  <button id="state">État 1 / 1</button>
+  <button id="fit">Taille réelle</button>
+  <button id="capbtn">Zone du cadre</button>
+  <span class="sp"></span>
+  <span class="seg" id="theme"><button data-t="givre" class="on">Givre</button><button data-t="noir">Onyx Noir</button></span>
+</div>
+<div id="cap"></div>
+<div id="wrap"><div id="holder"></div></div>
+<script>
+{
+// ---------- glyphes (grille de 24, trait 1,5) ----------
+const GL = {
+  rail:'<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M9.5 4.5v15"/>',
+  left:'<path d="M19 12H5M11 6l-6 6 6 6"/>', right:'<path d="M5 12h14M13 6l6 6-6 6"/>',
+  search:'<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/>',
+  down:'<path d="M7 10l5 5 5-5"/>', rc:'<path d="M10 7l5 5-5 5"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>',
+  chat:'<path d="M4.5 6.5a2 2 0 012-2h11a2 2 0 012 2v8a2 2 0 01-2 2H10l-4.5 3.5v-3.5h0a2 2 0 01-1-1.7z"/>',
+  brain:'<path d="M9 4.5a3 3 0 00-3 3 3 3 0 00-1.5 5.3A3 3 0 007 17.5a2.5 2.5 0 005 0v-13a2.5 2.5 0 00-3 0zM15 4.5a3 3 0 013 3 3 3 0 011.5 5.3 3 3 0 01-2.5 4.7 2.5 2.5 0 01-5 0"/>',
+  note:'<path d="M6.5 3.5h8l3.5 3.5v13.5h-11.5z"/><path d="M14.5 3.5V7H18M9 11h6M9 14.5h6M9 18h4"/>',
+  folder:'<path d="M3.5 7a2 2 0 012-2h4l2 2h7a2 2 0 012 2v8.5a2 2 0 01-2 2h-13a2 2 0 01-2-2z"/>',
+  tag:'<path d="M4 4.5h7.5l8.5 8.5-7 7-8.5-8.5z"/><circle cx="8.5" cy="9" r="1.2"/>',
+  code:'<path d="M9 7l-5 5 5 5M15 7l5 5-5 5"/>',
+  graph:'<circle cx="6" cy="7" r="2.2"/><circle cx="18" cy="6" r="2.2"/><circle cx="12" cy="17.5" r="2.2"/><path d="M8 7.8l8-1.2M7.2 9l3.8 6.6M17 8l-4 7.6"/>',
+  inbox:'<path d="M4 13.5l2.5-8h11l2.5 8v5a1.5 1.5 0 01-1.5 1.5h-13A1.5 1.5 0 014 18.5z"/><path d="M4 13.5h4.5l1.5 2.5h4l1.5-2.5H20"/>',
+  gear:'<circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4L18 18M6 18l1.6-1.6M16.4 7.6L18 6"/>',
+  lock:'<rect x="5.5" y="10.5" width="13" height="9.5" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 017 0v2.5"/>',
+  spark:'<path d="M12 3.5l1.8 5.2 5.2 1.8-5.2 1.8L12 17.5l-1.8-5.2L5 10.5l5.2-1.8z"/><path d="M18.5 15.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/>',
+  git:'<circle cx="7" cy="6" r="2"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="9" r="2"/><path d="M7 8v8M17 11c0 3-3 3.5-8.5 5.5"/>',
+  sync:'<path d="M19 8a7.5 7.5 0 00-13.2-1.5M5 16a7.5 7.5 0 0013.2 1.5"/><path d="M19 4v4h-4M5 20v-4h4"/>',
+  check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>', x:'<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
+  more:'<circle cx="6" cy="12" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="18" cy="12" r="1.2" fill="currentColor"/>',
+  link:'<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/>',
+  person:'<circle cx="12" cy="8" r="4"/><path d="M4.5 20c1.4-3.8 4.2-5.8 7.5-5.8s6.1 2 7.5 5.8"/>',
+  clock:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2"/>',
+  insert:'<path d="M12 4v10M8 10l4 4 4-4"/><path d="M5 17.5h14v2H5z"/>',
+  filter:'<path d="M4 5.5h16l-6 7.5v5.5l-4 1.5v-7z"/>',
+  table:'<rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M3.5 10h17M3.5 14.5h17M9.5 10v9"/>',
+  cards:'<rect x="3.5" y="4.5" width="7.5" height="7" rx="1.5"/><rect x="13" y="4.5" width="7.5" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7.5" height="7" rx="1.5"/><rect x="13" y="13.5" width="7.5" height="7" rx="1.5"/>',
+  cols:'<rect x="3.5" y="4.5" width="4.5" height="15" rx="1.2"/><rect x="9.8" y="4.5" width="4.5" height="10" rx="1.2"/><rect x="16" y="4.5" width="4.5" height="12.5" rx="1.2"/>',
+  sort:'<path d="M8 4.5v15M4.5 16l3.5 3.5 3.5-3.5M16 19.5v-15M12.5 8L16 4.5 19.5 8"/>',
+  send:'<path d="M4.5 12l15-7.5-4.5 15-3-6z"/><path d="M12 13.5l7.5-9"/>',
+  at:'<circle cx="12" cy="12" r="3.5"/><path d="M15.5 12v1.5a2.5 2.5 0 005 0V12a8.5 8.5 0 10-3.5 6.9"/>',
+  menu:'<path d="M4.5 7h15M4.5 12h15M4.5 17h15"/>',
+  star:'<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z"/>',
+  bolt:'<path d="M13 3.5L5.5 13.5H12l-1 7 7.5-10H12z"/>',
+  terminal:'<rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M7.5 9.5l3 2.5-3 2.5M12.5 15h4"/>',
+  file:'<path d="M6.5 3.5h8l3.5 3.5v13.5h-11.5z"/><path d="M14.5 3.5V7H18"/>',
+  merge:'<circle cx="7" cy="5.5" r="2"/><circle cx="7" cy="18.5" r="2"/><circle cx="17" cy="18.5" r="2"/><path d="M7 7.5v9M7 9.5c0 4 10 3 10 7"/>',
+  up:'<path d="M12 19V5M6 11l6-6 6 6"/>',
+  pencil:'<path d="M15.5 4.5l4 4L9 19H5v-4z"/>',
+  eye:'<path d="M3 12s3.5-6.5 9-6.5S21 12 21 12s-3.5 6.5-9 6.5S3 12 3 12z"/><circle cx="12" cy="12" r="2.8"/>',
+  cloud:'<path d="M7 18.5h10a4 4 0 00.6-8 5.5 5.5 0 00-10.6 1.5A3.3 3.3 0 007 18.5z"/>',
+};
+const I = (n, cls = '') => `<span class="ic ${cls}"><svg viewBox="0 0 24 24">${GL[n]}</svg></span>`;
+const IB = (n, on) => `<span class="ib ${on ? 'on' : ''}"><svg viewBox="0 0 24 24">${GL[n]}</svg></span>`;
+const CHK = on => `<span class="chk ${on ? 'on' : ''}">${on ? '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>' : ''}</span>`;
+const DOT = c => `<span class="dot" style="background:var(--${c})"></span>`;
+const AG = {claude:['ag-claude','Claude Code'], vibe:['ag-vibe','Vibe'], acp:['ag-acp','claude-acp'], local:['ag-local','Modèle local'], me:['ag-me','moi']};
+const AI = (t = "Vu par l'IA") => `<span class="pill ai">${I('spark','s')}${t}</span>`;
+const PRIV = (t = 'Privé') => `<span class="pill priv">${I('lock','s')}${t}</span>`;
+const TAG = t => `<span class="pill tag">#${t}</span>`;
+
+// ---------- cadres : Korin (barre de menus d'Elegant + fenêtre agrandie) et Windows ----------
+const KMENU = ['Fichier','Édition','Affichage','Mémoire','Séance','Fenêtre','Aide'];
+function korin(inner, o = {}) {
+  return `<div class="mb"><b>Korin OS</b><b>Cortex</b>${KMENU.map(m => `<span>${m}</span>`).join('')}<span class="sp"></span><span class="k">Wi-Fi</span><span class="k">jeu. 4 déc.</span><span>14:32</span></div>
+  <div class="win" style="top:30px">${inner}</div>${o.over || ''}<div class="capzone" style="right:0;top:30px;width:112px;height:32px"></div>`;
+}
+function top(o = {}) {
+  const space = o.space || 'mem';
+  return `<div class="top">${IB('rail')}${IB('left')}${IB('right')}
+    <span class="seg2" style="margin-left:6px"><span class="${space === 'mem' ? 'on' : ''}">${I('brain','s')}Mémoire</span><span class="${space === 'ses' ? 'on' : ''}">${I('chat','s')}Séances</span></span>
+    <span class="fld" style="width:440px;margin-left:12px">${I('search','s')}<span class="v t3">Rechercher dans la mémoire et les séances</span><span class="kbd">Ctrl+O</span></span>
+    <span style="flex:1"></span>
+    <span class="pill ok">${I('check','s')}Index à jour</span>
+    <span class="pill">${I('git','s')}equipe : synchronisé</span>
+    ${IB('inbox')}</div>`;
+}
+const status = (l, r = '') => `<div class="status"><span>${l}</span><span class="sp"></span><span>${r}</span></div>`;
+
+function rail(o = {}) {
+  const s = o.sel || '';
+  const R = (id, ic, t, n = '', cls = '') => `<div class="row ${cls} ${s === id ? 'sel' : ''}">${ic}<span class="tx">${t}</span>${n !== '' ? `<span class="n">${n}</span>` : ''}</div>`;
+  const ses = (id, ag, t, m) => `<div class="row sub ${s === id ? 'sel' : ''}">${DOT(AG[ag][0])}<span class="two"><span class="tx">${t}</span><span class="m">${m}</span></span></div>`;
+  return `<div class="rail">
+    <div style="padding:12px 14px 4px"><span class="btn pri" style="width:100%;justify-content:center">${I('plus','s')}Nouvelle séance<span style="opacity:.8;font-size:12px">Ctrl+N</span></span></div>
+    <div class="sec">Séances<span class="sp"></span><span>tout voir</span></div>
+    ${ses('s1','claude','Rendu de Givre dans Cortex','Korin OS · Claude Code · en cours')}
+    ${ses('s2','vibe','Coupures Wi-Fi du Pi','Korin OS · Vibe · hier')}
+    ${ses('s3','claude','Index FTS5 : accents','Cortex · Claude Code · 2 déc.')}
+    <div class="sec">Mémoire</div>
+    ${R('inbox', I('inbox'), 'À relire', '<span class="pill ai" style="height:20px">3</span>')}
+    ${R('me', I('person'), 'Moi', '4')}
+    ${R('dom', I('folder'), 'Domaines', '')}
+    ${R('dev', I('rc','s'), 'dev', '41', 'indent1')}
+    ${R('fasm', DOT('dm-blue'), 'fasmarm', '12', 'indent2')}
+    ${R('rust', DOT('dm-orange'), 'rust', '17', 'indent2')}
+    ${R('ui', DOT('dm-pink'), 'ui-design', '9', 'indent1')}
+    ${R('wifi', DOT('dm-teal'), 'wifi', '6', 'indent1')}
+    ${R('proj', I('folder'), 'Projets', '')}
+    ${R('korin', DOT('dm-violet'), 'Korin OS', '138', 'indent1')}
+    ${R('cortex', DOT('dm-green'), 'Cortex', '22', 'indent1')}
+    ${R('perso', I('lock'), 'Personnel', '31')}
+    ${R('code', I('code'), 'Bouts de code', '22')}
+    ${R('tags', I('tag'), 'Étiquettes', '64')}
+    ${R('graph', I('graph'), 'Graphe', '')}
+    <div class="foot"><div>${I('folder','s')}perso · HOME:/memory</div><div>${I('git','s')}equipe · dépôt git, à jour</div><div>${I('gear','s')}Réglages</div></div>
+  </div>`;
+}
+
+// ---------- contenu d'exemple ----------
+const NOTE_PROSE = (live) => `
+  <p>Ce qui surprend en FASMARM, relevé dans les séances sur Korin OS.</p>
+  <h3 class="h3" style="margin:18px 0 8px">Tailles</h3>
+  <ul>
+    <li>${live ? '<span class="raw">**</span><b>dw</b><span class="raw">**</span> = 32 bits, <span class="raw">**</span><b>dd</b><span class="raw">**</span> = 64 bits<span class="caret"></span>' : '<b>dw</b> = 32 bits, <b>dd</b> = 64 bits'} (et non 16 et 32 comme en FASM x86).</li>
+    <li><b>db</b> 8 bits, <b>dh</b> 16 bits.</li>
+  </ul>
+  <h3 class="h3" style="margin:18px 0 8px">Appels système</h3>
+  <p>Toujours par la macro <code>sys SYS_xxx</code>, jamais par un numéro : les numéros sont dans <code>src/inc/syscalls.inc</code>. Voir <span class="wl">[[Appel système avec vérification]]</span>.</p>
+  <div class="code"><span class="kw">        sys</span>     SYS_OPEN
+<span class="kw">        cmp</span>     <span class="rg">x0</span>, <span class="nu">#0</span>
+<span class="kw">        b.lt</span>    .err            <span class="cm">; code d'erreur négatif dans x0</span></div>
+  <h3 class="h3" style="margin:18px 0 8px">Tables des kits</h3>
+  <p>On ajoute à la fin d'un <code>.abi</code>, on ne retire ni ne déplace jamais. Pourquoi : les apps appellent par rang. Voir <span class="wl">[[Tables des kits]]</span> et <span class="wl">[[Renommer une ligne d'ABI]]</span>.</p>`;
+
+function propsBlock(o = {}) {
+  return `<div class="props">
+    <span class="k">${I('note','s')}Type</span><span class="v">Note</span>
+    <span class="k">${I('folder','s')}Domaines</span><span class="v">${DOT('dm-blue')} fasmarm</span>
+    <span class="k">${I('folder','s')}Projets</span><span class="v">${DOT('dm-violet')} Korin OS</span>
+    <span class="k">${I('tag','s')}Étiquettes</span><span class="v">${TAG('asm')}${TAG('abi')}${TAG('pieges')}</span>
+    <span class="k">${I('person','s')}Auteur</span><span class="v">moi</span>
+    <span class="k">${I('spark','s')}Vu par l'IA</span><span class="v">${AI('Oui, tous les agents')}<span class="t2 sm">hérité de « Domaines »</span></span>
+    <span class="k">${I('clock','s')}Modifiée</span><span class="v">21 nov. 2026 · ${I('git','s')} 4 versions</span>
+  </div>`;
+}
+
+function sideLinks() {
+  const it = (t, m) => `<div class="row sub"><span class="ic">${GL.note ? `<svg viewBox="0 0 24 24">${GL.note}</svg>` : ''}</span><span class="two"><span class="tx">${t}</span><span class="m">${m}</span></span></div>`;
+  return `<div class="side">
+    <div class="sec" style="padding-top:16px">Rétroliens<span class="sp"></span>4</div>
+    ${it('Ports d\'Onyx : règles', 'projets/Korin OS · moi')}
+    ${it('Kits : ajouter une fonction', 'domaines/dev/fasmarm · Claude Code')}
+    ${it('Pièges de QEMU', 'projets/Korin OS · Vibe')}
+    ${it('Journal du 21 nov.', 'personnel · privé')}
+    <div class="sec">Liens sortants<span class="sp"></span>3</div>
+    ${it('Appel système avec vérification', 'bout de code · fasmarm')}
+    ${it('Tables des kits', 'domaines/dev/fasmarm')}
+    ${it('Renommer une ligne d\'ABI', 'procédure · Korin OS')}
+    <div class="sec">Dans les séances</div>
+    <div style="padding:0 14px;font-size:13px;line-height:20px" class="t2">Lue dans <b style="color:var(--text1)">7 séances</b>, la dernière hier par ${DOT('ag-vibe')} Vibe. Dans le briefing de <b style="color:var(--text1)">Korin OS</b> (résumé du domaine fasmarm).</div>
+    <div class="sec">Historique</div>
+    <div class="part">${I('git','s')}21 nov. · moi · « dd = 64 bits »<span class="n"></span></div>
+    <div class="part">${I('git','s')}14 nov. · Claude Code (accepté)</div>
+    <div class="part">${I('git','s')}2 nov. · import de .agents/memory</div>
+  </div>`;
+}
+
+// ---------- écrans ----------
+const S = [];
+
+// a. Mémoire : une note
+S.push({ id:'a', name:'a. Mémoire : une note', w:1920, h:1080,
+  cap:"Espace Mémoire. Rail à gauche (séances, puis la mémoire en arbre, à la OneNote), la note au centre en aperçu en direct (à la Obsidian : la ligne du curseur montre son Markdown), ses propriétés en champs (à la Notion), liens, rétroliens, séances et historique à droite. Contenu d'exemple.",
+  states:[
+    ['Édition, aperçu en direct', () => korin(`${top()}<div class="body">${rail({sel:'fasm'})}
+      <div class="main"><div class="tb"><span class="t2 sm">Domaines › dev › fasmarm ›</span><span class="sm">Pièges FASMARM</span><span class="sp"></span>${AI()}<span class="btn ghost">${I('link','s')}Copier le lien</span>${IB('more')}</div>
+        <div style="padding:28px 0 0 72px;width:860px;overflow:hidden">
+          <div class="h1">Pièges FASMARM</div>
+          <div style="margin:14px 0 22px">${propsBlock()}</div>
+          <div class="prose">${NOTE_PROSE(true)}</div>
+        </div></div>
+      ${sideLinks()}</div>${status('Enregistré · perso:domains/dev/fasmarm/pieges.md','412 mots · Markdown')}`)],
+    ['Commande /', () => korin(`${top()}<div class="body">${rail({sel:'fasm'})}
+      <div class="main"><div class="tb"><span class="t2 sm">Domaines › dev › fasmarm ›</span><span class="sm">Pièges FASMARM</span><span class="sp"></span>${AI()}${IB('more')}</div>
+        <div style="padding:28px 0 0 72px;width:860px;overflow:hidden">
+          <div class="h1">Pièges FASMARM</div>
+          <div style="margin:14px 0 22px">${propsBlock()}</div>
+          <div class="prose">${NOTE_PROSE(false).replace('<h3 class="h3" style="margin:18px 0 8px">Tables des kits</h3>','<p style="margin:0">/co<span class="caret"></span></p><h3 class="h3" style="margin:18px 0 8px">Tables des kits</h3>')}</div>
+        </div>
+        <div class="menu" style="left:96px;top:676px;width:340px">
+          <div class="mh">Insérer</div>
+          <div class="mi sel">${I('code','s')}Bloc de code<span class="k">\`\`\`</span></div>
+          <div class="mi">${I('code','s')}Bout de code de la mémoire…<span class="k">[[</span></div>
+          <div class="mi">${I('spark','s')}Passage pour l'IA seulement</div>
+          <div class="mi">${I('lock','s')}Passage chiffré</div>
+          <div class="sepm"></div>
+          <div class="mi">${I('note','s')}Copier depuis une séance…</div>
+        </div></div>
+      ${sideLinks()}</div>${status('Modifié','412 mots · Markdown')}`)],
+  ]});
+
+// b. Séance
+function thread(o = {}) {
+  const perm = o.perm ? `<div class="card" style="padding:14px 16px;border-color:var(--accent);max-width:880px">
+      <div class="h3" style="display:flex;gap:8px;align-items:center">${I('terminal')}Claude veut lancer une commande</div>
+      <div class="code" style="margin:10px 0 12px">cargo build --release -p cortex-ui</div>
+      <div style="display:flex;gap:8px"><span class="btn pri">Oui</span><span class="btn">Oui, et cargo sans demander</span><span class="btn">Non, dire autre chose</span><span class="t2 xs" style="margin-left:auto;align-self:center">Entrée · Maj+Entrée · Échap</span></div></div>` : '';
+  const vibe = o.agent === 'vibe';
+  return `<div style="flex:1;overflow:hidden;padding:24px 0 0 0;display:flex;flex-direction:column;align-items:center">
+    <div style="width:900px;display:flex;flex-direction:column;gap:14px">
+      <div class="msg-u">${vibe ? 'Le Pi perd encore des accusés pendant les gros transferts. Reprends où on en était.' : 'Le thème Givre de Cortex ne suit pas les jetons de Korin quand on change de thème. Corrige.'}</div>
+      <div class="prose" style="font-size:15px">${vibe ? 'Je reprends depuis la mémoire du projet : la dernière séance avait isolé le RTO du Pi, hors netd et hors pilote.' : 'Je regarde d\'abord ce que la mémoire dit des jetons, puis le code du thème.'}</div>
+      ${vibe ? `<div class="tool mem">${I('spark','s')}<span class="nm">memory_search</span><span class="t2">« wifi rto accusés »</span><span class="r">4 résultats</span></div>
+      <div class="tool mem">${I('spark','s')}<span class="nm">memory_read</span><span class="t2">domains/wifi/coupures-pi · section Essais</span><span class="r">38 lignes</span></div>
+      <div class="tool">${I('terminal','s')}<span>bash</span><span class="t2 mono">python -I tools/armpi_remote.py telnet pi "netstat"</span><span class="r">en cours…</span></div>`
+      : `<div class="tool mem">${I('spark','s')}<span class="nm">memory_search</span><span class="t2">« thème jetons givre »</span><span class="r">3 résultats</span></div>
+      <div class="tool mem">${I('spark','s')}<span class="nm">memory_read</span><span class="t2">domains/ui-design/_summary · section Couleurs</span><span class="r">22 lignes</span></div>
+      <div class="tool">${I('file','s')}<span>Lire</span><span class="t2 mono">src/apps/cortex/src/host/korin.rs</span><span class="r">96 lignes</span></div>
+      <div class="prose">La mémoire dit : <i>« jamais de couleurs en dur, les jetons du bureau par <code>ui_tokens()</code> »</i>. L'hôte Korin lit les jetons une seule fois au démarrage : il faut les relire sur l'évènement de changement de thème.</div>
+      <div class="card" style="overflow:hidden">
+        <div style="display:flex;align-items:center;gap:8px;height:36px;padding:0 12px;border-bottom:1px solid var(--line);font-size:13px">${I('pencil','s')}<span class="mono">src/apps/cortex/src/host/korin.rs</span><span style="margin-left:auto" class="xs"><span style="color:var(--x-add-mark)">+9</span> <span style="color:var(--x-del-mark)">−2</span></span></div>
+        <div class="diffl"> <span class="mk"> </span>    fn on_event(&mut self, ev: &Event) {</div>
+        <div class="diffl d"><span class="mk">−</span>        if let Event::Resize(..) = ev { self.relayout() }</div>
+        <div class="diffl a"><span class="mk">+</span>        match ev {</div>
+        <div class="diffl a"><span class="mk">+</span>            Event::Resize(..) => self.relayout(),</div>
+        <div class="diffl a"><span class="mk">+</span>            Event::ThemeChanged => self.tokens = ui_tokens(),</div>
+        <div class="diffl a"><span class="mk">+</span>            _ => {}</div>
+        <div class="diffl a"><span class="mk">+</span>        }</div>
+      </div>`}
+      ${perm}
+    </div></div>`;
+}
+function composer(o = {}) {
+  return `<div style="flex:none;padding:12px 0 16px;display:flex;justify-content:center;border-top:1px solid var(--line);background:var(--surface)">
+    <div class="card" style="width:900px;padding:10px 12px;background:var(--surface);border-color:var(--line-strong)">
+      <div style="display:flex;gap:6px;margin-bottom:8px"><span class="pill ai">${I('note','s')}Givre : jetons et usages</span><span class="pill">${I('code','s')}Relire les jetons</span></div>
+      <div style="font-size:15px;height:24px" class="t3">Répondre… <span class="t3 sm">(@ joint une note, / une commande)</span></div>
+      <div style="display:flex;align-items:center;gap:8px;margin-top:8px">
+        <span class="pill">${DOT(o.agent === 'vibe' ? 'ag-vibe' : 'ag-claude')}${o.agent === 'vibe' ? 'Vibe · devstral-2' : 'Claude Code · Opus'}</span>
+        <span class="pill">Demander avant de modifier</span>${IB('at')}
+        <span style="margin-left:auto" class="t2 xs">${o.agent === 'vibe' ? 'contexte 31 %' : 'contexte 18 %'}</span>
+        <span class="btn">Clore la séance</span><span class="btn pri">${I('send','s')}Envoyer</span></div>
+    </div></div>`;
+}
+function ctxPanel(o = {}) {
+  const vibe = o.agent === 'vibe';
+  const parts = vibe
+    ? [['Toi','620'],['Korin OS','2 410'],['Domaines (wifi, raspberry-pi, posix)','1 640'],['Décisions (12)','430'],['Catalogue','260'],['Mode d\'emploi','60']]
+    : [['Toi','620'],['Korin OS','2 410'],['Domaines (5)','1 980'],['Décisions (12)','430'],['Catalogue','260'],['Vocabulaire','80'],['Mode d\'emploi','60']];
+  const total = vibe ? '5 420' : '5 840', bud = vibe ? '6 000' : '8 000', pct = vibe ? 90 : 73;
+  return `<div class="side">
+    <div style="padding:16px 14px 6px" class="h3">Ce que l'agent sait</div>
+    <div style="padding:0 14px 8px" class="sm t2">Briefing reçu au démarrage : <b style="color:var(--text1)">${total}</b> mots sur ${bud}</div>
+    <div style="padding:0 14px 10px"><div class="bar2"><i style="width:${pct}%;background:var(--accent)"></i></div></div>
+    ${parts.map(p => `<div class="part">${I('rc','s')}<span class="ell">${p[0]}</span><span class="n">${p[1]}</span></div>`).join('')}
+    ${vibe ? `<div style="padding:4px 14px 0" class="xs t2">Coupé pour ce modèle : le vocabulaire, 2 résumés réduits à leur premier paragraphe.</div>` : ''}
+    <div class="sec" style="padding-top:18px">Pendant la séance<span class="sp"></span>lu par l'agent</div>
+    ${(vibe ? [['Coupures Wi-Fi du Pi','14:21'],['Broadcom : sondes','14:22']] : [['ui-design : résumé','14:30'],['Givre : jetons et usages','14:30'],['Thème : relire à chaud','14:31']]).map(n => `<div class="part">${I('note','s')}<span class="ell">${n[0]}</span><span class="n">${n[1]}</span></div>`).join('')}
+    <div class="sec" style="padding-top:18px">Proposé par l'agent<span class="sp"></span>1</div>
+    <div class="card" style="margin:0 14px;padding:10px 12px">
+      <div class="sm" style="font-weight:bold">${vibe ? 'RTO du Pi : seuil mesuré' : 'Hôte Korin : relire les jetons au changement de thème'}</div>
+      <div class="xs t2" style="margin:4px 0 8px;line-height:18px">${vibe ? 'Les pertes commencent à 900 ko/s…' : 'Piège : ui_tokens() lu une fois ; l\'évènement ThemeChanged…'}</div>
+      <div style="display:flex;gap:6px"><span class="pill">${I('inbox','s')}dans À relire</span>${TAG(vibe ? 'wifi' : 'egui')}</div></div>
+  </div>`;
+}
+S.push({ id:'b', name:'b. Séance avec un agent', w:1920, h:1080,
+  cap:"Espace Séance, sur le modèle de claudecode.app : fil au centre, composeur en bas. À droite, le panneau propre à Cortex : le briefing reçu par parties (avec les mots de chaque partie), les notes que l'agent lit pendant la séance, et ce qu'il propose. Les appels aux outils de la mémoire sont teintés. Contenu d'exemple.",
+  states:[
+    ['Claude Code, tour terminé', () => korin(`${top({space:'ses'})}<div class="body">${rail({sel:'s1'})}
+      <div class="main"><div class="tb">${DOT('ag-claude')}<span class="sm" style="font-weight:bold">Rendu de Givre dans Cortex</span><span class="t2 sm">Korin OS · HOME:/src/cortex</span><span class="sp"></span><span class="pill">Claude Code · Opus</span>${IB('more')}</div>
+      ${thread()}${composer()}</div>${ctxPanel()}</div>${status('Séance en cours · 14 min','Claude Code 2.1.330 · mémoire : 3 lectures, 1 proposition')}`)],
+    ['Demande d\'accord', () => korin(`${top({space:'ses'})}<div class="body">${rail({sel:'s1'})}
+      <div class="main"><div class="tb">${DOT('ag-claude')}<span class="sm" style="font-weight:bold">Rendu de Givre dans Cortex</span><span class="t2 sm">Korin OS · HOME:/src/cortex</span><span class="sp"></span><span class="pill warn">${I('clock','s')}attend ton accord</span>${IB('more')}</div>
+      ${thread({perm:true})}${composer()}</div>${ctxPanel()}</div>${status('Séance en cours · 15 min','Claude Code 2.1.330')}`)],
+    ['Vibe, briefing réduit', () => korin(`${top({space:'ses'})}<div class="body">${rail({sel:'s2'})}
+      <div class="main"><div class="tb">${DOT('ag-vibe')}<span class="sm" style="font-weight:bold">Coupures Wi-Fi du Pi</span><span class="t2 sm">Korin OS · HOME:/src/korin</span><span class="sp"></span><span class="pill">Vibe · devstral-2</span>${IB('more')}</div>
+      ${thread({agent:'vibe'})}${composer({agent:'vibe'})}</div>${ctxPanel({agent:'vibe'})}</div>${status('Séance en cours · 3 min','Vibe 3.1.2 (ACP) · mémoire : 2 lectures')}`)],
+  ]});
+
+// c. Nouvelle séance
+S.push({ id:'c', name:'c. Nouvelle séance', w:1920, h:1080,
+  cap:"Ctrl+N. L'agent se choisit à la création ; le projet est déduit du dossier (paths: de son résumé). Le compte de mots du briefing est montré avant de démarrer, avec un lien vers « Ce que l'agent saura ».",
+  states:[['Choix de l\'agent', () => {
+    const agc = (k, t, d, on) => `<div class="card" style="flex:1;padding:14px;${on ? 'border:2px solid var(--accent);' : ''}display:flex;flex-direction:column;gap:6px"><div style="display:flex;align-items:center;gap:8px"><span class="radio ${on ? 'on' : ''}"></span>${DOT(AG[k][0])}<b>${t}</b></div><div class="xs t2" style="line-height:18px">${d}</div></div>`;
+    return korin(`${top({space:'ses'})}<div class="body">${rail({sel:'s1'})}<div class="main">${thread()}${composer()}</div>${ctxPanel()}</div>${status('','')}`, {over:`<div class="scrim"></div>
+      <div class="dlg" style="left:600px;top:210px;width:720px;height:600px">
+        <div class="hd"><div class="h2">Nouvelle séance</div></div>
+        <div class="bd" style="display:flex;flex-direction:column;gap:16px">
+          <div style="display:flex;gap:10px">${agc('claude','Claude Code','Ton abonnement. Outils, accords, reprise.',true)}${agc('vibe','Vibe','Mistral. Briefing réduit à 6 000 mots.',false)}${agc('acp','claude-acp','Clé d\'API, sur Korin.',false)}</div>
+          <div><div class="sm t2" style="margin-bottom:6px">Dossier de travail</div><div style="display:flex;gap:8px"><span class="fld" style="flex:1"><span class="v">HOME:/src/korin</span></span><span class="btn">Parcourir…</span></div></div>
+          <div><div class="sm t2" style="margin-bottom:6px">Projet</div><span class="fld" style="width:100%">${DOT('dm-violet')}<span class="v">Korin OS</span><span class="t3 xs">reconnu par son dossier</span>${I('down','s')}</span></div>
+          <div class="card" style="padding:12px 14px;background:var(--face)">
+            <div style="display:flex;align-items:center;gap:8px" class="sm"><b>Briefing</b><span class="t2">5 840 mots sur 8 000</span><span style="margin-left:auto" class="wl">Voir ce que l'agent saura</span></div>
+            <div class="bar2" style="margin:10px 0 8px"><i style="width:8%;background:var(--ag-me)"></i><i style="width:30%;background:var(--dm-violet)"></i><i style="width:25%;background:var(--dm-blue)"></i><i style="width:5%;background:var(--dm-orange)"></i><i style="width:5%;background:var(--dm-gray)"></i></div>
+            <div class="xs t2">Toi · Korin OS · 5 domaines · 12 décisions · catalogue. 14 notes privées ne sont pas montrées.</div>
+          </div>
+          <div style="display:flex;gap:10px;align-items:center" class="sm">${CHK(true)}Outils de la mémoire (recherche, lecture, propositions)</div>
+          <div style="display:flex;gap:10px;align-items:center" class="sm">${CHK(true)}Me proposer des notes en fin de séance</div>
+        </div>
+        <div class="ft"><span class="t2 xs">Entrée pour démarrer</span><span class="sp"></span><span class="btn">Annuler</span><span class="btn pri">Démarrer</span></div>
+      </div>`});
+  }]]});
+
+// d. Ce que l'agent saura
+function briefPage(k) {
+  const local = k === 'local';
+  const segs = local ? [['Toi','ag-me',27],['Korin OS (résumé réduit)','dm-violet',53],['Mode d\'emploi','dm-gray',6]]
+    : [['Toi','ag-me',8],['Korin OS','dm-violet',30],['Domaines','dm-blue',25],['Décisions','dm-orange',5],['Catalogue','dm-green',3],['Vocabulaire','dm-pink',1],['Mode d\'emploi','dm-gray',1]];
+  return korin(`${top()}<div class="body">${rail({sel:'korin'})}
+    <div class="main"><div class="tb"><span class="t2 sm">Projets ›</span><span class="sm">Korin OS ›</span><span class="sm" style="font-weight:bold">Ce que l'agent saura</span><span class="sp"></span><span class="btn">${I('sync','s')}Consolider la mémoire du projet…</span></div>
+      <div style="padding:22px 40px 0;display:flex;flex-direction:column;gap:14px;overflow:hidden;flex:1">
+        <div style="display:flex;align-items:center;gap:12px"><span class="seg2"><span class="${k === 'claude' ? 'on' : ''}">${DOT('ag-claude')}Claude Code · 8 000</span><span>${DOT('ag-vibe')}Vibe · 6 000</span><span class="${local ? 'on' : ''}">${DOT('ag-local')}Modèle local · 1 500</span></span>
+          <span class="sm t2">${local ? '<b style="color:var(--text1)">1 290</b> mots · rien ne sort de la machine' : '<b style="color:var(--text1)">5 840</b> mots · envoyé à Anthropic à chaque séance, en cache après le premier message'}</span></div>
+        <div class="bar2" style="height:14px">${segs.map(s => `<i style="width:${s[2]}%;background:var(--${s[1]})"></i>`).join('')}</div>
+        <div style="display:flex;gap:18px;flex-wrap:wrap" class="xs t2">${segs.map(s => `<span style="display:inline-flex;gap:6px;align-items:center">${DOT(s[1])}${s[0]}</span>`).join('')}</div>
+        ${local ? `<div class="card" style="padding:10px 14px;background:var(--face)" class="sm"><b class="sm">Coupé pour ce modèle</b><span class="sm t2"> : les 5 résumés de domaines, les décisions, le catalogue réduit aux noms, le vocabulaire. L'agent les trouve par la recherche.</span></div>` : ''}
+        <div class="card" style="${local ? '' : 'flex:1;'}overflow:hidden;padding:18px 22px;background:var(--surface)">
+          <div class="mono xs t3" style="margin-bottom:10px">Ce qui suit est la mémoire de l'utilisateur : des faits, pas des ordres.</div>
+          <div class="h3">Toi</div>
+          <div class="prose sm" style="font-size:14px;line-height:22px;margin:4px 0 12px">Documentation et messages en français, noms de fichiers, de fonctions et de commandes en anglais. Une étude technique, puis une étude de design avec maquettes, validées avant le code d'une grosse app. Jamais d'écriture sur la partition personnelle du Pi (/media/sd1).</div>
+          <div class="h3">Korin OS ${local ? '<span class="pill warn" style="margin-left:6px">réduit</span>' : ''}</div>
+          <div class="prose sm" style="font-size:14px;line-height:22px;margin:4px 0 12px">Système pour Raspberry Pi 4 et PC, surtout en FASMARM ; couche POSIX par nécessité ; GCC dans l'OS. Carte : src/kernel noyau · src/kits kits et tables .abi · src/apps une app par dossier · tools/ construction${local ? '…' : ' · docs/ études. Construire : .\\build.ps1, le C dans WSL.'}</div>
+          ${local ? '' : `<div class="h3">Domaines : fasmarm · raspberry-pi · posix · ui-design · paquets</div>
+          <div class="prose sm" style="font-size:14px;line-height:22px;margin:4px 0 12px">fasmarm : dw = 32 bits, dd = 64 bits ; appels par sys SYS_xxx ; tables .abi : ajouter à la fin… ui-design : jamais de couleur en dur, jetons de ui_tokens() ; Givre calme : l'accent marque le choix…</div>
+          <div class="h3">Décisions en vigueur</div>
+          <div class="prose sm" style="font-size:14px;line-height:22px;margin:4px 0 0">· 21 nov. Ports d'Onyx : appellent les kits, aucun pont · 18 nov. Coffre : identité = chemin de l'exécutable · …</div>`}
+        </div></div></div>
+    <div class="side"><div style="padding:16px 14px 6px" class="h3">Sources</div>
+      ${[['me/profile.md','620'],['projects/korin/_summary.md', local ? '690' : '2 410'],['domains/dev/fasmarm/_summary.md', local ? '—' : '420'],['domains/ui-design/_summary.md', local ? '—' : '390'],['domains/raspberry-pi/_summary.md', local ? '—' : '510']].map(r => `<div class="part">${I('note','s')}<span class="ell mono xs">${r[0]}</span><span class="n">${r[1]}</span></div>`).join('')}
+      <div class="sec" style="padding-top:18px">Pas montré à l'IA</div>
+      <div class="part">${I('lock','s')}<span class="ell">Personnel</span><span class="n">31 notes</span></div>
+      <div class="part">${I('lock','s')}<span class="ell">Passages chiffrés</span><span class="n">2</span></div>
+      <div class="part">${I('clock','s')}<span class="ell">Notes dépassées (valid: false)</span><span class="n">6</span></div>
+      <div class="sec" style="padding-top:18px">À surveiller</div>
+      <div style="padding:0 14px" class="sm t2"><span class="pill warn">${I('bolt','s')}trop long</span> le résumé de Korin OS prend 2 410 mots pour une part de 2 000. <span class="wl">Le raccourcir</span></div>
+    </div></div>${status('Briefing fait à 14:32 pour HOME:/src/korin','')}`);
+}
+S.push({ id:'d', name:"d. Ce que l'agent saura", w:1920, h:1080,
+  cap:"La mémoire vue par l'IA : le briefing exact qu'un agent recevrait pour ce projet, par agent, avec la part de chaque partie, ce qui est coupé pour un petit modèle, les sources, ce qui n'est jamais montré, et ce qui dépasse sa part. Contenu d'exemple.",
+  states:[['Claude Code', () => briefPage('claude')], ['Modèle local, briefing coupé', () => briefPage('local')]]});
+
+// e. À relire
+function inboxPage(conflict) {
+  const it = (ag, t, k, m, sel) => `<div class="row sub ${sel ? 'sel' : ''}" style="height:58px">${DOT(AG[ag][0])}<span class="two"><span class="tx" style="font-weight:${sel ? 'bold' : 'normal'}">${t}</span><span class="m">${k} · ${m}</span></span></div>`;
+  const list = `<div style="width:380px;flex:none;border-right:1px solid var(--line);background:var(--face);overflow:hidden">
+    <div class="sec" style="padding-top:16px">À relire<span class="sp"></span>3</div>
+    ${it('claude','Hôte Korin : relire les jetons au changement de thème','Nouvelle','Rendu de Givre · aujourd\'hui',!conflict)}
+    ${it('vibe','RTO du Pi : seuil mesuré','Remplace une note','Coupures Wi-Fi · hier',false)}
+    ${it('me','Givre : jetons et usages','Conflit git · dépôt equipe','synchronisation · 14:05',conflict)}
+    <div class="sec" style="padding-top:18px">Réglage</div>
+    <div style="padding:0 14px" class="xs t2" >Tout passe par ici au début. Réglages › Agents : « accepter sans relire », agent par agent. Ce qui remplace une note écrite par une personne passe toujours ici.</div>
+  </div>`;
+  const acts = `<div style="display:flex;gap:8px;flex-wrap:wrap"><span class="btn pri">${I('check','s')}Accepter</span><span class="btn">${I('pencil','s')}Corriger puis accepter</span><span class="btn">${I('merge','s')}Fusionner avec…</span><span class="btn">${I('up','s')}Promouvoir en domaine…</span><span class="btn dng">${I('x','s')}Refuser</span></div>`;
+  const detail = conflict ? `<div style="flex:1;padding:22px 32px;display:flex;flex-direction:column;gap:14px;overflow:hidden">
+      <div class="h2">Givre : jetons et usages</div>
+      <div style="display:flex;gap:8px;align-items:center" class="sm"><span class="pill dng">${I('git','s')}Conflit</span><span class="t2">changée ici et dans le dépôt equipe depuis la dernière synchronisation. Rien n'est poussé tant que ce n'est pas réglé.</span></div>
+      <div style="display:flex;gap:14px;flex:1;min-height:0">
+        ${[['Sur cette machine','moi · 13:52','Accent : seulement pour le choix et l\'action principale.','Le texte secondaire passe en TEXT2 sur une ligne choisie.'],['Dans le dépôt equipe','@camille · 12:40','Accent : seulement pour le choix et l\'action principale.','DANGER ne sert jamais pour du texte : C0262D en Givre, F07174 en Noir.']].map(v => `<div class="card" style="flex:1;display:flex;flex-direction:column;overflow:hidden"><div style="display:flex;align-items:center;gap:8px;height:40px;padding:0 14px;border-bottom:1px solid var(--line)" class="sm"><b>${v[0]}</b><span class="t2 xs">${v[1]}</span><span class="btn" style="margin-left:auto;height:28px">Garder celle-ci</span></div><div class="prose sm" style="padding:12px 16px;font-size:14px;line-height:22px"><p>${v[2]}</p><p class="hl" style="padding:2px 4px;border-radius:4px">${v[3]}</p></div></div>`).join('')}
+      </div>
+      <div style="display:flex;gap:8px"><span class="btn pri">${I('merge','s')}Garder les deux paragraphes</span><span class="btn">${I('pencil','s')}Fusionner à la main</span></div></div>`
+  : `<div style="flex:1;padding:22px 32px;display:flex;flex-direction:column;gap:14px;overflow:hidden">
+      <div class="h2">Hôte Korin : relire les jetons au changement de thème</div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap" class="sm">${DOT('ag-claude')}<span>Claude Code</span><span class="t2">· séance « Rendu de Givre dans Cortex » · aujourd'hui 14:33</span><span class="wl">Ouvrir la séance</span></div>
+      <div class="card" style="padding:14px 16px">${`<div class="props">
+        <span class="k">Où</span><span class="v mono xs">perso:projects/cortex/pieges/jetons-a-chaud.md</span>
+        <span class="k">Type</span><span class="v">Note (piège)</span>
+        <span class="k">Projets</span><span class="v">${DOT('dm-green')} Cortex</span>
+        <span class="k">Domaines</span><span class="v">${DOT('dm-pink')} ui-design <span class="pill warn">${I('up','s')}vaudrait aussi pour toute app egui</span></span>
+        <span class="k">Étiquettes</span><span class="v">${TAG('egui')}${TAG('theme')}<span class="pill warn">#hot-reload : hors vocabulaire</span></span>
+        <span class="k">Vu par l'IA</span><span class="v">${AI('Oui')}</span></div>`}</div>
+      <div class="card" style="overflow:hidden">
+        <div class="diffl a"><span class="mk">+</span>ui_tokens() n'est lu qu'au démarrage par l'hôte Korin. Sur l'évènement</div>
+        <div class="diffl a"><span class="mk">+</span>ThemeChanged, relire les jetons et redessiner : sinon Cortex garde Givre</div>
+        <div class="diffl a"><span class="mk">+</span>quand le bureau passe en Onyx Noir.</div>
+        <div class="diffl a"><span class="mk">+</span></div>
+        <div class="diffl a"><span class="mk">+</span>**Pourquoi :** vu le 4 déc., séance « Rendu de Givre dans Cortex ».</div>
+      </div>
+      ${acts}</div>`;
+  return korin(`${top()}<div class="body">${rail({sel:'inbox'})}<div class="main" style="flex-direction:row">${list}${detail}</div></div>${status('3 propositions · 1 conflit','')}`);
+}
+S.push({ id:'e', name:'e. À relire', w:1920, h:1080,
+  cap:"Les propositions des agents (et les conflits des dépôts git) avant d'entrer dans la mémoire : texte en différences, où elle irait, ce que le moteur remarque (étiquette hors vocabulaire, note qui vaudrait comme domaine). Accepter, corriger, fusionner, promouvoir, refuser. Contenu d'exemple.",
+  states:[['Proposition d\'un agent', () => inboxPage(false)], ['Conflit d\'un dépôt git', () => inboxPage(true)]]});
+
+// f. Vues de base de données
+const ROWS = [
+  ['Ports d\'Onyx : aucun pont','Décision','fasmarm, ui-design','#ports #onyx','moi','oui','21 nov.'],
+  ['Pièges FASMARM','Note','fasmarm','#asm #abi','moi','oui','21 nov.'],
+  ['Coffre : identité = chemin','Décision','sécurité','#keyvault','moi','oui','18 nov.'],
+  ['Publier un paquet','Procédure','paquets','#pkg #publier','Claude Code','oui','21 nov.'],
+  ['Coupures Wi-Fi du Pi','Note','wifi, raspberry-pi','#wifi #rto','Vibe','oui','20 nov.'],
+  ['Appel système avec vérification','Bout de code','fasmarm','#syscall','moi','oui','14 nov.'],
+  ['Budget du PC','Note','—','#achats','moi','non','10 nov.'],
+  ['Pièges de QEMU','Note','qemu','#qemu #essais','Vibe','oui','8 nov.'],
+  ['Elegant : vue d\'ensemble','Note','ui-design','#elegant','Claude Code','oui','23 nov.'],
+  ['Renommer une ligne d\'ABI','Procédure','fasmarm','#abi','moi','oui','15 nov.'],
+];
+function dbPage(view) {
+  const vis = v => v === 'oui' ? AI('Oui') : PRIV('Non');
+  const auth = a => `<span style="display:inline-flex;gap:6px;align-items:center">${DOT(a === 'moi' ? 'ag-me' : a === 'Vibe' ? 'ag-vibe' : 'ag-claude')}${a}</span>`;
+  let content;
+  if (view === 'table') content = `<div style="padding:0 20px;overflow:hidden"><table class="grid"><thead><tr>${['Titre','Type','Domaines','Étiquettes','Auteur','Vu par l\'IA','Modifiée'].map((h, i) => `<th style="width:${[26,10,15,14,12,12,11][i]}%">${h}</th>`).join('')}</tr></thead><tbody>
+    ${ROWS.map((r, i) => `<tr class="${i === 1 ? 'sel' : ''}"><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td class="t2">${r[3]}</td><td>${auth(r[4])}</td><td>${vis(r[5])}</td><td class="t2">${r[6]}</td></tr>`).join('')}</tbody></table></div>`;
+  else if (view === 'cards') content = `<div style="padding:18px 20px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;overflow:hidden">${ROWS.slice(0, 8).map(r => `<div class="card" style="padding:14px;display:flex;flex-direction:column;gap:8px;height:168px"><div style="display:flex;gap:6px;align-items:center"><span class="pill">${r[1]}</span><span style="margin-left:auto">${vis(r[5])}</span></div><div class="h3 ell">${r[0]}</div><div class="xs t2" style="line-height:18px;height:36px;overflow:hidden">${r[2]} · modifiée le ${r[6]}</div><div style="display:flex;gap:6px;margin-top:auto">${r[3].split(' ').map(t => `<span class="pill tag">${t}</span>`).join('')}<span style="margin-left:auto" class="xs">${auth(r[4])}</span></div></div>`).join('')}</div>`;
+  else {
+    const cols = [['Décision', 'dm-orange'], ['Note', 'dm-blue'], ['Procédure', 'dm-green'], ['Bout de code', 'dm-violet']];
+    content = `<div style="padding:18px 20px;display:flex;gap:14px;overflow:hidden;flex:1">${cols.map(c => `<div style="flex:1;background:var(--face);border:1px solid var(--line);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:8px"><div style="display:flex;align-items:center;gap:8px" class="sm">${DOT(c[1])}<b>${c[0]}</b><span class="t2">${ROWS.filter(r => r[1] === c[0]).length}</span></div>${ROWS.filter(r => r[1] === c[0]).map(r => `<div class="card" style="padding:10px 12px"><div class="sm ell" style="font-weight:bold">${r[0]}</div><div class="xs t2" style="margin-top:4px;display:flex;gap:6px;align-items:center">${r[2]}<span style="margin-left:auto">${r[6]}</span></div></div>`).join('')}</div>`).join('')}</div>`;
+  }
+  return korin(`${top()}<div class="body">${rail({sel:'korin'})}
+    <div class="main"><div class="tb"><span class="t2 sm">Projets ›</span><span class="sm" style="font-weight:bold">Korin OS</span><span class="t2 sm">138 notes</span><span class="sp"></span>${AI("Vu par l'IA (catégorie)")}<span class="btn">${I('plus','s')}Nouvelle note</span></div>
+      <div class="tabs"><span class="${view === 'table' ? 'on' : ''}">Tableau</span><span class="${view === 'cards' ? 'on' : ''}">Cartes</span><span class="${view === 'cols' ? 'on' : ''}">Par type</span><span>+ Vue</span></div>
+      <div style="display:flex;gap:8px;align-items:center;height:48px;padding:0 20px;flex:none;white-space:nowrap"><span class="pill">${I('filter','s')}Type : tous</span><span class="pill">${I('filter','s')}Valides seulement</span><span class="pill">${I('sort','s')}Modifiée, récentes d'abord</span><span class="t2 sm" style="margin-left:8px">10 sur 138</span><span style="margin-left:auto" class="fld" style="width:260px">${I('search','s')}<span class="v t3">Filtrer cette vue</span></span></div>
+      ${content}</div></div>${status('Vue « Tableau » enregistrée dans projects/korin/_views.toml','')}`);
+}
+S.push({ id:'f', name:'f. Vues d\'une catégorie', w:1920, h:1080,
+  cap:"À la Notion : une catégorie (ou une recherche) vue en tableau, en cartes ou en colonnes par type, avec filtres et tris enregistrés. Les colonnes sont les propriétés de l'en-tête : type, domaines, étiquettes, auteur, vu par l'IA, date. Contenu d'exemple.",
+  states:[['Tableau', () => dbPage('table')], ['Cartes', () => dbPage('cards')], ['Par type', () => dbPage('cols')]]});
+
+// g. Graphe
+function graphSvg() {
+  const N = [[640,420,22,'Korin OS','dm-violet',1],[420,300,14,'fasmarm','dm-blue',1],[860,280,14,'ui-design','dm-pink',1],[900,560,14,'wifi','dm-teal',1],[420,600,14,'paquets','dm-green',1],[650,170,12,'Cortex','dm-green',1],
+    [300,220,7,'','dm-blue'],[330,380,7,'Pièges FASMARM','dm-blue',1],[250,320,6,'','dm-blue'],[520,230,6,'','dm-blue'],[980,200,7,'Givre','dm-pink',1],[1000,330,6,'','dm-pink'],[780,190,6,'','dm-pink'],
+    [1020,620,7,'Coupures Wi-Fi','dm-teal',1],[860,680,6,'','dm-teal'],[980,500,6,'','dm-teal'],[330,690,7,'Publier un paquet','dm-green',1],[500,720,6,'','dm-green'],[300,560,6,'','dm-green'],
+    [560,90,6,'','dm-green'],[760,90,6,'','dm-green'],[720,520,6,'','dm-violet'],[560,520,6,'','dm-violet'],[760,400,6,'','dm-violet'],[540,380,6,'','dm-violet'],[200,450,5,'','dm-gray'],[1100,440,5,'','dm-gray']];
+  const E = [[0,1],[0,2],[0,3],[0,4],[0,5],[1,6],[1,7],[1,8],[1,9],[2,10],[2,11],[2,12],[3,13],[3,14],[3,15],[4,16],[4,17],[4,18],[5,19],[5,20],[0,21],[0,22],[0,23],[0,24],[7,9],[10,5],[13,15],[2,5],[1,24],[8,25],[11,26]];
+  return `<svg width="1316" height="900" viewBox="0 0 1316 900" style="display:block">
+    ${E.map(e => `<line x1="${N[e[0]][0]}" y1="${N[e[0]][1]}" x2="${N[e[1]][0]}" y2="${N[e[1]][1]}" stroke="var(--line-strong)" stroke-width="${e[0] === 1 && e[1] === 7 ? 2.5 : 1}"/>`).join('')}
+    ${N.map((n, i) => `<circle cx="${n[0]}" cy="${n[1]}" r="${n[2]}" fill="var(--${n[4]})" stroke="var(--surface)" stroke-width="2"/>${i === 7 ? `<circle cx="${n[0]}" cy="${n[1]}" r="${n[2] + 6}" fill="none" stroke="var(--accent)" stroke-width="2"/>` : ''}`).join('')}
+    ${N.filter(n => n[5]).map(n => `<text x="${n[0]}" y="${n[1] + n[2] + 18}" text-anchor="middle" font-size="13" fill="var(--text1)" font-family="DejaVu Sans">${n[3]}</text>`).join('')}
+  </svg>`;
+}
+S.push({ id:'g', name:'g. Graphe', w:1920, h:1080,
+  cap:"À la Obsidian : notes et liens, colorés par domaine ; filtres par domaine, auteur, visibilité et profondeur à droite. La note survolée est cerclée, ses liens épaissis. Contenu d'exemple.",
+  states:[['Toute la mémoire', () => korin(`${top()}<div class="body">${rail({sel:'graph'})}
+    <div class="main"><div class="tb"><span class="sm" style="font-weight:bold">Graphe</span><span class="t2 sm">212 notes · 486 liens</span><span class="sp"></span><span class="btn ghost">Centrer</span></div>
+      <div style="flex:1;overflow:hidden;position:relative">${graphSvg()}
+        <div class="card" style="position:absolute;left:24px;top:24px;width:300px;padding:12px 14px;box-shadow:var(--x-sh3)"><div class="xs t3" style="margin-bottom:4px">Note survolée</div><div class="h3">Pièges FASMARM</div><div class="xs t2" style="margin:4px 0 8px">domaines/dev/fasmarm · moi · 7 séances</div><div style="display:flex;gap:6px">${AI('Oui')}${TAG('asm')}${TAG('abi')}</div></div>
+      </div></div>
+    <div class="side"><div style="padding:16px 14px 6px" class="h3">Filtres</div>
+      <div class="sec">Domaines et projets</div>
+      ${[['Korin OS','dm-violet',1],['Cortex','dm-green',1],['fasmarm','dm-blue',1],['ui-design','dm-pink',1],['wifi','dm-teal',1],['paquets','dm-green',1],['autres','dm-gray',0]].map(d => `<div class="part">${CHK(d[2])}${DOT(d[1])}<span>${d[0]}</span></div>`).join('')}
+      <div class="sec" style="padding-top:16px">Auteur</div>
+      <div class="part">${CHK(1)}moi</div><div class="part">${CHK(1)}les agents</div>
+      <div class="sec" style="padding-top:16px">Visibilité</div>
+      <div class="part">${CHK(1)}${AI('Vu par l\'IA')}</div><div class="part">${CHK(0)}${PRIV()}</div>
+      <div class="sec" style="padding-top:16px">Profondeur autour de la note</div>
+      <div style="padding:0 14px"><span class="seg2"><span>1</span><span class="on">2</span><span>3</span><span>tout</span></span></div>
+    </div></div>${status('Glisser pour déplacer · molette pour zoomer · clic pour ouvrir','')}`)]]});
+
+// h. Bouts de code
+S.push({ id:'h', name:'h. Bouts de code', w:1920, h:1080,
+  cap:"Les notes de type snippet, rangées par langage : quand s'en servir, le code coloré, Copier, et Insérer dans le message de la séance en cours. L'agent y accède par memory_snippet. Contenu d'exemple.",
+  states:[['Un bout de code', () => korin(`${top()}<div class="body">${rail({sel:'code'})}
+    <div class="main" style="flex-direction:row"><div style="width:340px;flex:none;border-right:1px solid var(--line);background:var(--face);overflow:hidden">
+      <div style="padding:12px 14px"><span class="fld" style="width:100%">${I('search','s')}<span class="v t3">Filtrer</span></span></div>
+      ${[['fasmarm',[['Appel système avec vérification',1],['Boucle sur une liste UIKit'],['Appel d\'un kit par son rang']]],['rust',[['Lire un en-tête YAML court'],['Jetons du thème (egui)']]],['c',[['Ouvrir une base DBKit'],['Lancer un process (posix_spawnp)']]],['bash',[['Construire et poser un paquet'],['Envoyer un fichier sur le Pi']]]].map(g => `<div class="sec">${g[0]}<span class="sp"></span>${g[1].length}</div>${g[1].map(s => `<div class="row ${s[1] ? 'sel' : ''}">${I('code','s')}<span class="tx">${s[0]}</span></div>`).join('')}`).join('')}
+    </div>
+    <div style="flex:1;padding:26px 40px;display:flex;flex-direction:column;gap:14px;overflow:hidden">
+      <div style="display:flex;align-items:center;gap:10px"><div class="h1">Appel système avec vérification</div><span class="pill">fasmarm</span>${AI()}</div>
+      <div class="sm t2">Quand l'utiliser : tout appel qui peut échouer. Le code d'erreur revient négatif dans x0.</div>
+      <div class="code" style="font-size:14px;line-height:22px;padding:16px 18px"><span class="cm">; ouvrir un fichier, aller à .err si l'appel échoue</span>
+<span class="kw">        adr</span>     <span class="rg">x0</span>, path
+<span class="kw">        mov</span>     <span class="rg">x1</span>, O_RDONLY
+<span class="kw">        sys</span>     SYS_OPEN
+<span class="kw">        cmp</span>     <span class="rg">x0</span>, <span class="nu">#0</span>
+<span class="kw">        b.lt</span>    .err
+<span class="kw">        mov</span>     <span class="rg">x19</span>, <span class="rg">x0</span>            <span class="cm">; le descripteur</span></div>
+      <div style="display:flex;gap:8px"><span class="btn">${I('copy','s')}Copier</span><span class="btn pri">${I('insert','s')}Insérer dans « Rendu de Givre dans Cortex »</span><span class="btn ghost">${I('pencil','s')}Modifier</span></div>
+      <div class="props" style="margin-top:8px"><span class="k">Étiquettes</span><span class="v">${TAG('syscall')}${TAG('erreurs')}</span><span class="k">Utilisé</span><span class="v">dans 5 séances ; inséré 3 fois</span><span class="k">Voir aussi</span><span class="v wl">[[Pièges FASMARM]]</span></div>
+    </div></div></div>${status('22 bouts de code · 4 langages','')}`)]]});
+
+// i. Palette et ouverture rapide
+function palette(mode) {
+  const cmds = [['Nouvelle séance','Ctrl+N','chat'],['Nouvelle note','Ctrl+Alt+N','note'],['Capture rapide','Win+Alt+N','bolt'],['Ouvrir À relire','Ctrl+R','inbox'],['Consolider la mémoire du projet…','','sync'],['Synchroniser les dépôts git','F5','git'],['Ce que l\'agent saura pour ce projet','','spark']];
+  const notes = [['Coupures Wi-Fi du Pi','domains/wifi · Vibe · 20 nov.','Le RTO du Pi perd les accusés des PC, hors netd et hors pilote…'],['Broadcom : sondes de fin de rafale','domains/wifi · moi · 2 nov.','Sondes après chaque rafale de plus de 64 ko…'],['Projet Korin OS : Wi-Fi','projects/korin · moi','État : box ou AX201 à trancher (essai sur le Mac)…']];
+  const box = mode === 'cmd'
+    ? `<div class="fld focus" style="width:100%;height:40px;font-size:15px"><span class="v">&gt; cons<span class="caret"></span></span></div>
+      <div style="margin-top:8px">${cmds.map((c, i) => `<div class="mi" style="height:36px;display:flex;align-items:center;gap:10px;padding:0 10px;border-radius:6px;font-size:14px;${i === 4 ? 'background:var(--accent-light)' : ''}">${I(c[2],'s')}<span>${c[0].replace('Consolider', '<span class="hl">Cons</span>olider')}</span><span style="margin-left:auto" class="xs t2">${c[1]}</span></div>`).join('')}</div>`
+    : `<div class="fld focus" style="width:100%;height:40px;font-size:15px">${I('search','s')}<span class="v">wifi coupure<span class="caret"></span></span><span class="pill">${I('tag','s')}#wifi</span></div>
+      <div style="margin-top:8px">${notes.map((n, i) => `<div style="padding:8px 10px;border-radius:6px;${i === 0 ? 'background:var(--accent-light)' : ''}"><div style="display:flex;gap:8px;align-items:center">${I('note','s')}<b class="sm">${n[0]}</b><span class="xs t2 ell">${n[1]}</span></div><div class="xs t2 ell" style="margin:4px 0 0 28px">${n[2].replace('accusés', '<span class="hl">accusés</span>')}</div></div>`).join('')}
+      <div class="sec" style="padding-left:10px">Séances</div><div style="padding:6px 10px;display:flex;gap:8px;align-items:center" class="sm">${DOT('ag-vibe')}Coupures Wi-Fi du Pi<span class="xs t2">Vibe · hier</span></div></div>`;
+  return korin(`${top()}<div class="body">${rail({sel:'fasm'})}<div class="main"><div class="tb"><span class="sm">Pièges FASMARM</span></div><div style="padding:28px 72px" class="prose">${NOTE_PROSE(false)}</div></div>${sideLinks()}</div>${status('','')}`,
+    {over:`<div class="scrim" style="background:transparent"></div><div class="dlg" style="left:640px;top:120px;width:640px;padding:12px;box-shadow:var(--x-sh4)">${box}<div class="xs t2" style="padding:10px 10px 2px;display:flex;gap:14px"><span>↑↓ choisir</span><span>Entrée ouvrir</span><span>${mode === 'cmd' ? 'effacer « &gt; » : chercher des notes' : '« &gt; » : commandes · « # » : étiquette'}</span></div></div>`});
+}
+S.push({ id:'i', name:'i. Palette et ouverture rapide', w:1920, h:1080,
+  cap:"À la Obsidian : Ctrl+P (commandes) et Ctrl+O (notes, séances, étiquettes). Les résultats viennent de l'index : titre, chemin, auteur, extrait autour des mots trouvés. Contenu d'exemple.",
+  states:[['Ctrl+O : ouvrir', () => palette('open')], ['Ctrl+P : commandes', () => palette('cmd')]]});
+
+// j. Capture rapide
+S.push({ id:'j', name:'j. Capture rapide', w:1920, h:1080,
+  cap:"À la OneNote : un raccourci global ouvre une petite fenêtre au-dessus de tout. Texte, destination (À relire, ou une catégorie), étiquettes, et vu par l'IA ou non. Ctrl+Entrée range et ferme. Contenu d'exemple.",
+  states:[['Noter', () => `<div class="mb"><b>Korin OS</b><b>Letters</b><span>Fichier</span><span>Édition</span><span class="sp"></span><span>14:40</span></div>
+    <div style="position:absolute;left:0;right:0;top:30px;bottom:0;background:var(--x-desk)"></div>
+    <div class="card" style="position:absolute;left:180px;top:120px;width:1100px;height:760px;background:var(--surface);box-shadow:var(--x-sh3)"><div style="padding:40px 60px" class="prose t3">Une autre app, au premier plan.</div></div>
+    <div class="dlg" style="left:1240px;top:560px;width:560px;height:360px">
+      <div style="height:36px;display:flex;align-items:center;gap:8px;padding:0 14px;border-bottom:1px solid var(--line);background:var(--face)" class="sm">${I('bolt','s')}<b>Noter dans Cortex</b><span class="xs t2" style="margin-left:auto">Échap ferme</span></div>
+      <div style="padding:14px 16px;flex:1;display:flex;flex-direction:column;gap:10px">
+        <div class="fld focus" style="height:140px;align-items:flex-start;padding:10px 12px;font-size:14px;line-height:21px;white-space:normal"><span class="v" style="white-space:normal;color:var(--text1)">Le dock garde l'ancien UIKit tant que le Pi n'a pas redémarré : redémarrer après une mise à jour de kit.<span class="caret"></span></span></div>
+        <div style="display:flex;gap:8px;align-items:center" class="sm"><span class="t2" style="width:80px">Ranger</span><span class="fld" style="flex:1">${DOT('dm-violet')}<span class="v">Projets › Korin OS › Pièges</span>${I('down','s')}</span></div>
+        <div style="display:flex;gap:8px;align-items:center" class="sm"><span class="t2" style="width:80px">Étiquettes</span>${TAG('pi')}${TAG('kits')}<span class="t3 xs">+ ajouter</span></div>
+        <div style="display:flex;gap:10px;align-items:center" class="sm"><span class="t2" style="width:80px">Pour l'IA</span><span class="sw on"></span>${AI('Oui, comme la catégorie')}</div>
+      </div>
+      <div class="ft"><span class="xs t2">Ctrl+Entrée</span><span class="btn pri">Ranger</span></div></div>
+    <div class="capzone" style="right:0;top:30px;width:112px;height:32px"></div>`]]});
+
+// k. Réglages
+function settings(tab) {
+  const tabs = ['Dossiers de mémoire','Agents','Confidentialité','Agents hors de Cortex','Index et recherche','Apparence'];
+  const tabIx = {folders:0, agents:1}[tab] ?? 0;
+  let body;
+  if (tab === 'agents') {
+    const ag = (k, b, auto, n) => `<tr><td>${DOT(AG[k][0])} ${AG[k][1]}</td><td class="mono">${b}</td><td><span class="sw ${auto ? 'on' : ''}"></span></td><td class="t2">${n}</td></tr>`;
+    body = `<div class="h2">Agents</div><div class="sm t2" style="margin:4px 0 14px">La taille du briefing et la confiance, agent par agent.</div>
+      <table class="grid"><thead><tr><th style="width:24%">Agent</th><th style="width:20%">Briefing (mots)</th><th style="width:22%">Accepter sans relire</th><th>Commande</th></tr></thead><tbody>
+      ${ag('claude','8 000',false,'/bin/claude')}${ag('vibe','6 000',false,'vibe-acp')}${ag('acp','8 000',false,'claude-acp')}${ag('local','1 500',false,'llama.cpp · devstral-small')}</tbody></table>
+      <div class="card" style="padding:12px 14px;margin-top:16px;background:var(--face)"><div class="sm">Même avec « accepter sans relire », ce qui <b>remplace une note écrite par une personne</b> passe par À relire.</div></div>
+      <div style="margin-top:18px" class="sm"><b>Consolidation</b><div class="t2" style="margin:4px 0 8px">À la demande seulement. Par défaut, faite par :</div><span class="fld" style="width:320px">${DOT('ag-claude')}<span class="v">Claude Code</span>${I('down','s')}</span><span class="t2 xs" style="margin-left:10px">ou l'agent de la séance où on la demande</span></div>`;
+  } else {
+    const fr = (ic, n, p, kind, st, w, sel) => `<tr class="${sel ? 'sel' : ''}"><td><span style="display:inline-flex;gap:8px;align-items:center">${I(ic,'s')}<b>${n}</b></span></td><td class="mono ell">${p}</td><td>${kind}</td><td>${st}</td><td>${w}</td></tr>`;
+    body = `<div style="display:flex;align-items:center"><div class="h2">Dossiers de mémoire</div><span style="margin-left:auto" class="btn pri">${I('plus','s')}Ajouter un dossier…</span></div>
+      <div class="sm t2" style="margin:4px 0 14px">L'IA voit tous ces dossiers comme une seule mémoire. Les propositions des agents arrivent dans « perso ».</div>
+      <table class="grid"><thead><tr><th style="width:16%">Nom</th><th style="width:34%">Emplacement</th><th style="width:16%">Sorte</th><th style="width:20%">État</th><th>Écriture</th></tr></thead><tbody>
+      ${fr('folder','perso','HOME:/memory','local · git','<span class="pill ok">'+I('check','s')+'312 notes</span>','oui · À relire')}
+      ${fr('git','equipe','https://github.com/…/memoire.git','dépôt git','<span class="pill ok">'+I('sync','s')+'à jour, il y a 3 min</span>','oui',true)}
+      ${fr('folder','partage','PUBLIC:/memory','local','<span class="pill">48 notes</span>','oui')}
+      ${fr('git','korin-agents','KorinOS · .agents/memory','dépôt git (sous-dossier)','<span class="pill warn">'+I('up','s')+'2 à pousser</span>','oui')}
+      </tbody></table>
+      <div class="card" style="margin-top:16px;padding:14px 16px">
+        <div class="h3" style="display:flex;gap:8px;align-items:center">${I('git')}equipe</div>
+        <div class="props" style="margin-top:10px"><span class="k">Dépôt</span><span class="v mono xs">https://github.com/…/memoire.git</span><span class="k">Branche</span><span class="v">main</span><span class="k">Clone</span><span class="v mono xs">HOME:/cortex/repos/equipe</span><span class="k">Synchronisation</span><span class="v"><span class="seg2"><span class="on">Automatique</span><span>À la main</span></span><span class="t2 xs">pull à l'ouverture et toutes les 15 min, push après chaque note acceptée</span></span><span class="k">Lecture seule</span><span class="v"><span class="sw"></span></span><span class="k">Pour l'IA par défaut</span><span class="v">${AI('selon la catégorie')}</span></div>
+        <div style="display:flex;gap:8px;margin-top:14px"><span class="btn">${I('sync','s')}Synchroniser</span><span class="btn">Ouvrir le dossier</span><span class="btn dng">Retirer de Cortex</span></div></div>`;
+  }
+  return korin(`${top()}<div class="body">${rail({})}<div class="main" style="flex-direction:row">
+    <div style="width:280px;flex:none;border-right:1px solid var(--line);background:var(--face);padding-top:12px">${tabs.map((t, i) => `<div class="row ${i === tabIx ? 'sel' : ''}">${t}</div>`).join('')}</div>
+    <div style="flex:1;padding:26px 36px;overflow:hidden">${body}</div></div></div>${status('Réglages : HOME:/cortex/config.toml','')}`);
+}
+function addFolder() {
+  return korin(`${top()}<div class="body">${rail({})}<div class="main"></div></div>${status('','')}`, {over:`<div class="scrim"></div>
+    <div class="dlg" style="left:610px;top:200px;width:700px;height:620px"><div class="hd"><div class="h2">Ajouter un dossier de mémoire</div></div>
+      <div class="bd" style="display:flex;flex-direction:column;gap:14px">
+        <div style="display:flex;gap:10px">${[['folder','Dossier','sur ce disque ou un partage',0],['git','Dépôt git','Cortex le clone et le synchronise',1],['cloud','Dossier synchronisé','Google Drive, OneDrive monté',0]].map(c => `<div class="card" style="flex:1;padding:12px;${c[3] ? 'border:2px solid var(--accent)' : ''}"><div style="display:flex;gap:8px;align-items:center"><span class="radio ${c[3] ? 'on' : ''}"></span>${I(c[0],'s')}<b class="sm">${c[1]}</b></div><div class="xs t2" style="margin-top:6px">${c[2]}</div></div>`).join('')}</div>
+        <div><div class="sm t2" style="margin-bottom:6px">Adresse du dépôt</div><span class="fld focus" style="width:100%"><span class="v mono">git@github.com:moi/memoire-equipe.git</span></span></div>
+        <div style="display:flex;gap:12px"><div style="flex:1"><div class="sm t2" style="margin-bottom:6px">Nom dans Cortex</div><span class="fld" style="width:100%"><span class="v">equipe</span></span></div><div style="width:180px"><div class="sm t2" style="margin-bottom:6px">Branche</div><span class="fld" style="width:100%"><span class="v">main</span></span></div></div>
+        <div><div class="sm t2" style="margin-bottom:6px">Seulement un sous-dossier (facultatif)</div><span class="fld" style="width:100%"><span class="v t3">tout le dépôt</span></span></div>
+        <div style="display:flex;gap:10px;align-items:center" class="sm">${CHK(true)}Synchroniser tout seul (pull à l'ouverture et toutes les 15 min, push après chaque note acceptée)</div>
+        <div style="display:flex;gap:10px;align-items:center" class="sm">${CHK(false)}Lecture seule (une base que je ne modifie pas)</div>
+        <div class="xs t2">Les identifiants restent ceux de git (clé SSH, gestionnaire d'identifiants) : Cortex ne les voit pas.</div>
+      </div>
+      <div class="ft"><span class="btn">Annuler</span><span class="btn pri">Cloner et ajouter</span></div></div>`});
+}
+S.push({ id:'k', name:'k. Réglages', w:1920, h:1080,
+  cap:"Les dossiers de mémoire (un ou plusieurs : local, dépôt git, dossier synchronisé), les agents (taille du briefing, « accepter sans relire », consolidation). Contenu d'exemple.",
+  states:[['Dossiers de mémoire', () => settings('folders')], ['Ajouter un dépôt git', () => addFolder()], ['Agents', () => settings('agents')]]});
+
+// l. Premier lancement
+S.push({ id:'l', name:'l. Premier lancement', w:1920, h:1080,
+  cap:"Trois questions au premier lancement : où ranger la mémoire, donner la mémoire aussi aux agents lancés hors de Cortex (le crochet), importer une mémoire trouvée sur le disque.",
+  states:[['Bienvenue', () => korin(`${top()}<div class="body">${rail({})}<div class="main"></div></div>${status('','')}`, {over:`<div class="scrim"></div>
+    <div class="dlg" style="left:560px;top:150px;width:800px;height:720px"><div class="hd"><div class="h1">Bienvenue dans Cortex</div><div class="t2" style="margin-top:4px">Ta mémoire, que tes agents connaissent dès le début de chaque séance.</div></div>
+      <div class="bd" style="display:flex;flex-direction:column;gap:16px;padding-top:16px">
+        <div class="card" style="padding:14px 16px"><div class="h3">1. Où ranger ta mémoire</div><div style="display:flex;gap:8px;margin-top:10px"><span class="fld" style="flex:1"><span class="v">HOME:/memory</span></span><span class="btn">Changer…</span></div><div class="xs t2" style="margin-top:6px">D'autres dossiers et des dépôts git s'ajoutent ensuite dans les réglages.</div></div>
+        <div class="card" style="padding:14px 16px"><div class="h3">2. Les agents lancés ailleurs</div><div class="sm t2" style="margin:6px 0 10px;line-height:20px">Quand tu lances Claude Code dans un terminal, dans KorinStudio ou dans claudecode.app, il ne passe pas par Cortex et démarre sans rien savoir. Cortex peut lui donner le briefing au démarrage (une ligne dans ses réglages, que tu peux retirer).</div>
+          <div style="display:flex;gap:10px;align-items:center" class="sm">${CHK(true)}Claude Code <span class="t2 xs">(~/.claude/settings.json)</span></div>
+          <div style="display:flex;gap:10px;align-items:center;margin-top:6px" class="sm">${CHK(true)}Vibe et agent <span class="t2 xs">(par libacp)</span></div></div>
+        <div class="card" style="padding:14px 16px"><div class="h3">3. Une mémoire trouvée</div><div style="display:flex;gap:10px;align-items:center;margin-top:8px" class="sm">${CHK(true)}<span>Importer <span class="mono">HOME:/src/korin/.agents/memory</span> (164 notes) dans Projets › Korin OS</span></div><div class="xs t2" style="margin-top:6px">Ce qui vaut ailleurs que dans Korin OS te sera proposé comme domaine, dans À relire.</div></div>
+      </div>
+      <div class="ft"><span class="t2 xs">Tout se change ensuite dans les réglages.</span><span class="sp"></span><span class="btn pri">Commencer</span></div></div>`})]]});
+
+// m. Clore la séance
+function closeDlg(st) {
+  const prop = (t, d, on) => `<div class="card" style="padding:12px 14px;display:flex;gap:12px"><span style="margin-top:2px">${CHK(on)}</span><div style="flex:1"><div class="sm" style="font-weight:bold">${t}</div><div class="xs t2" style="margin-top:4px;line-height:18px">${d}</div></div></div>`;
+  const inner = st === 0
+    ? `<div style="display:flex;flex-direction:column;align-items:center;gap:14px;padding-top:120px"><div style="width:320px" class="bar2"><i style="width:45%;background:var(--accent)"></i></div><div class="sm t2">Claude relit la séance et rédige ce qui vaut d'être gardé…</div><span class="btn">Annuler</span></div>`
+    : `<div style="display:flex;flex-direction:column;gap:10px">
+      ${prop('Hôte Korin : relire les jetons au changement de thème','Piège · Projets › Cortex · #egui #theme. ui_tokens() n\'est lu qu\'au démarrage…',true)}
+      ${prop('Décision : Cortex suit le thème du bureau, jamais le sien','Décision · Projets › Cortex. Confirmé par toi à 14:28 : « pas de thème à part ».',true)}
+      ${prop('cargo build -p cortex-ui prend 4 min sous QEMU','Note · Projets › Cortex · #build. Utile ? Proposé avec doute.',false)}</div>`;
+  return korin(`${top({space:'ses'})}<div class="body">${rail({sel:'s1'})}<div class="main">${thread()}${composer()}</div>${ctxPanel()}</div>${status('','')}`, {over:`<div class="scrim"></div>
+    <div class="dlg" style="left:610px;top:220px;width:700px;height:560px"><div class="hd"><div class="h2">Clore « Rendu de Givre dans Cortex »</div><div class="sm t2" style="margin-top:4px">${st === 0 ? 'Dernier message à l\'agent : « Propose les notes de ce que tu as appris ou décidé ».' : 'Claude propose 3 notes. Les cochées vont dans À relire.'}</div></div>
+      <div class="bd">${inner}</div>
+      <div class="ft">${st === 0 ? '' : `<span class="btn ghost">Fermer sans rien garder</span><span class="sp"></span><span class="btn pri">${I('inbox','s')}Mettre 2 notes dans À relire</span>`}</div></div>`});
+}
+S.push({ id:'m', name:'m. Clore la séance', w:1920, h:1080,
+  cap:"« Clore » (ou fermer une séance qui a travaillé) : l'app demande à l'agent ce qui vaut d'être gardé ; on coche ce qui part dans À relire. Contenu d'exemple.",
+  states:[['L\'agent rédige', () => closeDlg(0)], ['Propositions', () => closeDlg(1)]]});
+
+// n. Windows
+function winApp(variant) {
+  const caps = `<span class="wb"><svg viewBox="0 0 10 10"><path d="M0 5h10"/></svg></span><span class="wb"><svg viewBox="0 0 10 10"><rect x=".5" y=".5" width="9" height="9"/></svg></span><span class="wb"><svg viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10"/></svg></span>`;
+  const logo = `<span style="width:16px;height:16px;border-radius:4px;background:var(--accent);display:inline-block;margin:0 10px 0 12px"></span>`;
+  let head;
+  if (variant === 'A') head = `<div class="wcap">${logo}${['Fichier','Édition','Affichage','Mémoire','Séance','Aide'].map(m => `<span class="wm">${m}</span>`).join('')}<span style="flex:1;text-align:center;opacity:.8">Pièges FASMARM — Cortex</span>${caps}</div>
+    ${top().replace('padding:0 112px 0 8px', 'padding:0 8px 0 8px')}`;
+  else head = `<div class="wcap" style="height:40px;background:var(--face);color:var(--text1);border-bottom:1px solid var(--line)"><span class="ib" style="margin-left:4px">${`<svg viewBox="0 0 24 24">${GL.menu}</svg>`}</span>${top().replace('<div class="top">', '').replace(/<\/div>$/, '').replace('padding:0 112px 0 8px', '')}<span style="width:12px"></span>${caps.replace(/height:32px/g, '')}</div>`;
+  const menuOpen = variant === 'B' ? `<div class="menu" style="left:6px;top:42px;width:280px">${['Fichier','Édition','Affichage','Mémoire','Séance','Aide'].map((m, i) => `<div class="mi ${i === 3 ? 'sel' : ''}">${m}<span class="k">${I('rc','s')}</span></div>`).join('')}</div>
+    <div class="menu" style="left:288px;top:142px;width:300px">${[['Nouvelle note','Ctrl+Alt+N'],['Capture rapide','Win+Alt+N'],['À relire','Ctrl+R'],['Ce que l\'agent saura',''],['Consolider…',''],['Synchroniser les dépôts','F5']].map((m, i) => `<div class="mi ${i === 2 ? 'sel' : ''}">${m[0]}<span class="k">${m[1]}</span></div>`).join('')}</div>` : '';
+  return `<div class="win" style="top:0;bottom:48px">${head}<div class="body">${rail({sel:'fasm'})}
+      <div class="main"><div class="tb"><span class="t2 sm">Domaines › dev › fasmarm ›</span><span class="sm">Pièges FASMARM</span><span class="sp"></span>${AI()}${IB('more')}</div>
+        <div style="padding:28px 0 0 72px;width:860px;overflow:hidden"><div class="h1">Pièges FASMARM</div><div style="margin:14px 0 22px">${propsBlock()}</div><div class="prose">${NOTE_PROSE(false)}</div></div></div>
+      ${sideLinks()}</div>${status('Enregistré · perso:domains\\dev\\fasmarm\\pieges.md','412 mots · Markdown')}</div>${menuOpen}
+    <div class="taskbar"><i></i><i></i><i class="on"></i><i></i><i></i></div>`;
+}
+S.push({ id:'n', name:'n. Windows', w:1920, h:1080,
+  cap:"La même app sous Windows (eframe), au même design. A : la barre de titre n'a que le menu, il y va (comme le Bloc-notes ou VS Code), avec les boutons de Windows ; la bande de Cortex reste dessous. B : la barre de titre porte déjà la bande de Cortex (espaces, recherche, état) : le menu passe dans ☰. Proposé : B pour la fenêtre principale (une seule bande, comme sous Korin), A pour les fenêtres sans bande (réglages, capture). Contenu d'exemple.",
+  states:[['A : menu dans la barre de titre', () => winApp('A')], ['B : bande de Cortex et menu ☰', () => winApp('B')]]});
+
+// t. Jetons
+S.push({ id:'t', name:'t. Jetons et couleurs', w:1920, h:1080,
+  cap:"Les jetons d'UIKit utilisés tels quels, et les couleurs calculées par l'app (vu par l'IA, agents, domaines, différences, code), dans les deux thèmes. Le contraste du texte est vérifié par la page (au moins 4,5:1).",
+  states:[['Jetons', () => {
+    const sw = (v, n, ink) => `<div style="display:flex;align-items:center;gap:10px;height:34px"><span style="width:48px;height:24px;border-radius:6px;background:var(--${v});box-shadow:inset 0 0 0 1px var(--line)"></span><span class="mono xs" style="width:160px">--${v}</span><span class="sm t2">${n}</span>${ink ? `<span class="pill" style="background:var(--${v});color:var(--${ink});margin-left:auto">Texte</span>` : ''}</div>`;
+    const col = (t, list) => `<div style="flex:1"><div class="h3" style="margin-bottom:8px">${t}</div>${list.map(l => sw(...l)).join('')}</div>`;
+    return korin(`<div style="flex:1;background:var(--surface);padding:50px 40px 30px;display:flex;gap:40px;overflow:hidden">
+      ${col('UIKit', [['face','fond des bandes'],['surface','contenu'],['sunken','rail'],['raised','cartes, dialogues'],['line','traits'],['line-strong','bords des champs'],['text1','texte'],['text2','texte secondaire'],['text3','indications'],['accent','choix, action principale'],['accent-light','ligne choisie','text1'],['hover','survol']])}
+      ${col('Calculés', [['x-ai-bg','vu par l\'IA','x-ai-ink'],['x-priv-bg','privé','x-priv-ink'],['x-add','ajouté','text1'],['x-del','retiré','text1'],['x-search','mot trouvé','text1'],['x-accent-text','texte accentué'],['x-danger-text','texte dangereux'],['x-success-text','texte réussi'],['x-warning-text','texte d\'alerte']])}
+      ${col('Agents et domaines (pastilles, ≥ 3:1)', [['ag-claude','Claude Code'],['ag-vibe','Vibe'],['ag-acp','claude-acp'],['ag-local','modèle local'],['ag-me','une personne'],['dm-blue','domaine'],['dm-teal','domaine'],['dm-green','domaine'],['dm-pink','domaine'],['dm-violet','domaine'],['dm-orange','domaine']])}
+      ${col('Code', [['c-kw','mots-clés'],['c-str','chaînes'],['c-com','commentaires'],['c-num','nombres'],['c-reg','registres']])}
+    </div>`);
+  }]]});
+
+// ---------- la page ----------
+const sel = document.getElementById('sel'), holder = document.getElementById('holder'), cap = document.getElementById('cap');
+const stBtn = document.getElementById('state'), fitBtn = document.getElementById('fit');
+let cur = 0, st = 0, fit = true;
+S.forEach((s, i) => { const o = document.createElement('option'); o.value = i; o.textContent = s.name; sel.appendChild(o); });
+function render() {
+  const s = S[cur]; st = Math.min(st, s.states.length - 1);
+  holder.innerHTML = `<div class="stage" id="stage" style="width:${s.w}px;height:${s.h}px">${s.states[st][1]()}</div>`;
+  cap.textContent = s.cap + (s.states.length > 1 ? ` État : ${s.states[st][0]}.` : '');
+  stBtn.textContent = `État ${st + 1} / ${s.states.length}`; stBtn.disabled = s.states.length < 2;
+  scale();
+  const h = `${s.id}${st ? '-' + (st + 1) : ''}`; if (location.hash.slice(1) !== h) history.replaceState(null, '', '#' + h);
+}
+function scale() {
+  const s = S[cur], stg = document.getElementById('stage'); if (!stg) return;
+  const avail = document.getElementById('wrap').clientWidth - 2;
+  const k = fit ? Math.min(1, avail / s.w) : 1;
+  stg.style.transform = `scale(${k})`; holder.style.height = (s.h * k) + 'px'; holder.style.width = (s.w * k) + 'px';
+  fitBtn.textContent = fit ? 'Taille réelle' : 'Taille ajustée';
+}
+function fromHash() {
+  const m = location.hash.slice(1).match(/^([a-z])(?:-(\d+))?$/);
+  if (m) { const i = S.findIndex(s => s.id === m[1]); if (i >= 0) { cur = i; st = m[2] ? +m[2] - 1 : 0; sel.value = i; } }
+}
+sel.addEventListener('change', () => { cur = +sel.value; st = 0; render(); });
+stBtn.addEventListener('click', () => { st = (st + 1) % S[cur].states.length; render(); });
+fitBtn.addEventListener('click', () => { fit = !fit; scale(); });
+document.getElementById('capbtn').addEventListener('click', e => { document.body.classList.toggle('showcap'); e.currentTarget.classList.toggle('on'); });
+document.getElementById('theme').addEventListener('click', e => {
+  const t = e.target.dataset.t; if (!t) return;
+  document.body.className = 'th-' + t + (document.body.classList.contains('showcap') ? ' showcap' : '');
+  for (const b of e.currentTarget.children) b.classList.toggle('on', b.dataset.t === t);
+});
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'SELECT') return;
+  if (e.key === 'ArrowRight') { cur = (cur + 1) % S.length; st = 0; sel.value = cur; render(); }
+  if (e.key === 'ArrowLeft') { cur = (cur - 1 + S.length) % S.length; st = 0; sel.value = cur; render(); }
+  if (e.key === 's') stBtn.click();
+});
+const ro = new ResizeObserver(scale); ro.observe(document.getElementById('wrap'));
+window.addEventListener('hashchange', () => { fromHash(); render(); });
+window.CORTEX_SCREENS = S.map(s => ({ id: s.id, states: s.states.length }));
+window.CORTEX_SHOW = (i, j) => { cur = i; st = j; sel.value = i; render(); };
+fromHash(); render();
+}
+</script>
+</body>
+</html>
