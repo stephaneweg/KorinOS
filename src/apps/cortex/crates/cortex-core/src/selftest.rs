@@ -4,7 +4,8 @@
 
 use std::path::Path;
 
-use crate::index::{Index, NoteRow, MARK_CLOSE, MARK_OPEN};
+use crate::index::{Index, NoteRow, Query, MARK_CLOSE, MARK_OPEN};
+use crate::visibility::Viewer;
 
 /// Un contrôle : son nom et s'il passe, avec un détail quand il échoue.
 pub struct Check {
@@ -27,6 +28,7 @@ fn note(path: &str, title: &str, tags: &[&str], body: &str) -> NoteRow {
         body: body.into(),
         mtime: 0,
         size: body.len() as i64,
+        ..Default::default()
     }
 }
 
@@ -87,7 +89,7 @@ pub fn run(dir: &Path) -> Vec<Check> {
     };
     check("rouvrir : 4 notes", ix.count().map(|c| c == 4).unwrap_or(false), format!("{:?}", ix.count().ok()));
 
-    let titles = |q: &str| ix.search(q, 8).map(|h| h.into_iter().map(|h| h.title).collect::<Vec<_>>());
+    let titles = |q: &str| ix.search(&Query::new(q, Viewer::User)).map(|h| h.into_iter().map(|h| h.title).collect::<Vec<_>>());
 
     let r = titles("securite");
     check("sans accent : « securite » trouve « sécurité »",
@@ -111,7 +113,7 @@ pub fn run(dir: &Path) -> Vec<Check> {
     let r = titles("\"OR NEAR( * : ^");
     check("les opérateurs de FTS5 tapés sont des mots, pas une erreur", r.is_ok(), format!("{r:?}"));
 
-    let r = ix.search("accusés", 8);
+    let r = ix.search(&Query::new("accusés", Viewer::User));
     let want = format!("{MARK_OPEN}accusés{MARK_CLOSE}");
     check("l'extrait marque le mot trouvé",
           matches!(&r, Ok(h) if h.len() == 1 && h[0].excerpt.contains(&want)),
@@ -126,12 +128,12 @@ pub fn run(dir: &Path) -> Vec<Check> {
             n.body = "Les pertes commencent à 900 ko/s.".into();
             let ok = ix.upsert(&n).is_ok()
                 && ix.count().ok() == Some(4)
-                && ix.search("rafales", 8).map(|h| h.is_empty()).unwrap_or(false)
-                && ix.search("seuil", 8).map(|h| h.len() == 1).unwrap_or(false);
+                && ix.search(&Query::new("rafales", Viewer::User)).map(|h| h.is_empty()).unwrap_or(false)
+                && ix.search(&Query::new("seuil", Viewer::User)).map(|h| h.len() == 1).unwrap_or(false);
             check("remplacer une note (même chemin)", ok, String::new());
             let ok = ix.remove("perso", "domains/securite/coffre.md").unwrap_or(false)
                 && ix.count().ok() == Some(3)
-                && ix.search("coffre", 8).map(|h| h.is_empty()).unwrap_or(false);
+                && ix.search(&Query::new("coffre", Viewer::User)).map(|h| h.is_empty()).unwrap_or(false);
             check("retirer une note", ok, String::new());
         }
         Err(e) => check("rouvrir pour écrire", false, e.to_string()),

@@ -590,10 +590,34 @@ tapés, extrait, remplacer, retirer), construits par `tools/cortex/build.sh` :
 |---|---|---|
 | Linux (hôte) | `TEST=1` : `cargo test` | 12 contrôles, 0 échec |
 | Korin PC (`x86_64-unknown-korin`) | `ARCH=x86_64` : rusqlite 0.43 `bundled` (SQLite 3.54.1) par la chaîne de Korin, sans WAL, mmap ni extensions (vérifié dans les options compilées) ; 2,1 Mo | **QEMU q35 : 12 contrôles, 0 échec**, sur le disque (`HOME:/rust`) et dans `/tmp` |
-| Windows (`x86_64-pc-windows-gnu`) | `WIN=1` : mingw-w64 ; 3,4 Mo | construit ; **pas encore lancé** (Wine ne démarre pas dans le conteneur du cloud) : `cargo run --release --example fts5check` sur le PC Windows |
+| Windows (`x86_64-pc-windows-gnu`) | `WIN=1` : mingw-w64 ; 3,4 Mo | **sur le PC de l'utilisateur : 12 contrôles, 0 échec** (04/12 ; Wine ne démarre pas dans le conteneur du cloud) |
 
 Piège : sur le disque d'essai du PC, un exécutable de `HOME:/` est refusé (« sh: erreur 1 ») ; le mettre dans `/bin`
 de l'image.
+
+### 14.2 Étape 1 : fait (04/12)
+
+`cortex-core` complet pour le moteur, sans la commande (étape 2) :
+
+| Module | Contenu |
+|---|---|
+| `config` | `config.toml` (`[[folder]]` : `path`, `write`, `inbox`, `git`, `subdir`, `branch`, `sync`, `ai` ; `[review] auto_accept`), `Places` : les emplacements de Korin (`HOME:/` laissé à vfs), de Windows (`%APPDATA%`…) et de l'hôte |
+| `front`, `note` | l'en-tête YAML limité (ordre et clés inconnues gardés), titre, sections, liens `[[…]]` (`|texte`, `#section`, `![[…]]`), `#étiquettes` hors du code, blocs de code, noms de fichiers tirés des titres |
+| `tags`, `visibility`, `secrets` | synonymes de `tags.md` ; `ai:` (yes, no, local, liste d'agents) hérité de la catégorie (`_summary.md`, `_category.md`), du dossier, puis la règle par défaut ; les motifs de secrets d'une proposition |
+| `index` | schéma 2 : domaines et projets (de l'en-tête et du chemin), liens, sections, copies en conflit, usage ; recherche avec filtres (étiquettes, domaine, projet, genre, langue), filtre `ai:` dans la requête, bonus (personne, récente, contexte de la séance), sans texte : les plus récentes |
+| `lock`, `fsutil` | `.cortex.lock` (création exclusive, repris après 60 s) ; écriture par fichier temporaire et renommage |
+| `git` | clone (dépôt vide compris), commit par écriture, synchronisation (modifications à la main enregistrées, fetch, fusion, push), conflits laissés en cours avec les deux versions, résolution, historique |
+| `memory` | le moteur : dossiers (clone d'un dépôt déclaré, `subdir`), passage de l'index (date et taille ; synonymes changés : tout est relu), lecture par nom (`dossier:chemin`, chemin, nom seul comme Obsidian), liens et rétroliens, bouts de code, vocabulaire, écriture sous le verrou + commit, création, propositions (`inbox/`, invisibles des agents jusqu'à relecture ; accepter sans relire par agent, jamais sur la note d'une personne), « À relire » (propositions, copies en conflit, conflits git), accepter (corrigée, à sa place ou à la place de la note remplacée), refuser, synchroniser |
+
+| Essai | Résultat |
+|---|---|
+| Linux (hôte), `TEST=1` | 12 essais unitaires, 6 essais du moteur (dont git entre deux machines par un dépôt nu, et `subdir` d'un dépôt de projet), l'auto-essai de l'index ; clippy sans avertissement |
+| Korin PC, `ARCH=x86_64 CHECK=1` puis QEMU q35 | **12 + 6, 0 échec**, git 2.51 de Korin compris (138 s : git est lent sous émulation) |
+| Windows, `WIN=1 CHECK=1` | `cortex-etape1-windows.zip` (`essai.cmd`) envoyé à l'utilisateur |
+
+Laissé pour plus tard : les commits groupés par séance (étape 7, avec les séances), `cortex check` (étape 2), les
+passages chiffrés (§11), le marquage des fichiers « en ligne seulement » d'un Drive (aujourd'hui : un fichier
+illisible est sauté et relu au passage suivant).
 
 ## 15. Réponses de l'utilisateur (04/12)
 
