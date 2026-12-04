@@ -3,7 +3,7 @@
 Étude du 04/12/2026, pour **Cortex**, le second cerveau des agents : la mémoire personnelle de l'utilisateur et les
 séances avec Claude Code ou Vibe, dans une app en Rust (egui) pour Korin OS et pour Windows. La partie technique est
 [etude/SECOND-CERVEAU.md](etude/SECOND-CERVEAU.md) ; ce qui y est décidé n'est pas repris ici. **Rien n'est validé** :
-les maquettes attendent l'avis de l'utilisateur (§9).
+les quatre questions du §9 ont leur réponse (04/12) ; les maquettes attendent la validation de l'ensemble.
 
 **Maquettes** : https://claude.ai/artifact/SEFVaoshcCrZt6j2FA4zxG, et dans le dépôt
 [maquettes/cortex/maquettes.html](maquettes/cortex/maquettes.html) (un seul fichier, sans ressource externe). Quatorze
@@ -143,9 +143,32 @@ egui donne les contrôles de base ; Cortex construit, dans `cortex-ui` (portable
 - la **capture rapide** : une seconde fenêtre (Korin : `ui_window_ex` ; Windows : une fenêtre eframe de plus) et un
   raccourci global (Windows : `global-hotkey` ; Korin : à demander à Elegant).
 
+## 8 bis. Lire et écrire une note : un seul éditeur-lecteur Markdown
+
+Une note s'ouvre toujours dans **la même vue**, qui sert à lire et à écrire, comme Obsidian **(décidé)** :
+
+- **Aperçu en direct** (par défaut) : le Markdown est mis en forme pendant la frappe ; seule la ligne du curseur
+  montre ses marques (`**`, `#`, `[[`…). On lit et on écrit au même endroit.
+- **Lecture** (Ctrl+E) : tout est mis en forme, rien ne bouge sous la souris ; les liens et les cases se cliquent.
+  C'est le mode des notes ouvertes depuis une séance, un résultat de recherche ou « À relire ».
+- **Source** (Ctrl+Maj+E) : le Markdown brut, en chasse fixe, avec l'en-tête YAML en texte, pour qui le préfère ou
+  pour réparer un fichier.
+
+Ce que l'éditeur rend : CommonMark et les ajouts de GitHub (tableaux, cases à cocher, barré, adresses nues), les
+encadrés `> [!NOTE]`, `[[liens]]` et `![[note incorporée]]`, `#étiquettes`, les blocs de code colorés, les images et
+fichiers joints de `attachments/`, l'en-tête YAML montré en propriétés (on le modifie par les champs), les passages
+chiffrés (masqués, mot de passe pour les voir) et les passages réservés à l'IA ou à soi.
+
+Le fichier reste du Markdown ordinaire : Obsidian, KorinStudio, Visual Studio Code ou le Bloc-notes l'ouvrent et le
+modifient, et Cortex relit ce qu'ils ont écrit. Les agents écrivent aussi en Markdown (`memory_propose`) ; « À relire »
+montre leurs propositions rendues, avec les différences.
+
 ## 9. Questions à l'utilisateur
 
 1. **Cadre sous Windows** : B (bande de Cortex et ☰) pour la fenêtre principale, A pour les fenêtres sans bande ?
 2. **Un seul rail** pour les séances et la mémoire (proposé), ou un rail par espace ?
 3. **Aperçu en direct** à la Obsidian (proposé), ou édition et aperçu séparés (Ctrl+E bascule de toute façon) ?
 4. **Le panneau « Ce que l'agent sait »** ouvert par défaut dans les séances (proposé), ou replié ?
+
+**Réponses de l'utilisateur (04/12)** : 1. B pour la fenêtre principale, A pour les autres ; 2. **un seul rail** ;
+3. **comme Obsidian** (aperçu en direct) ; 4. **ouvert** par défaut.
