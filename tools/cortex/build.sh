@@ -7,9 +7,10 @@
 #     TEST=1 ...                                  d'abord cargo test sur la machine de construction
 #     WIN=1 bash tools/cortex/build.sh         -> build/windows/cortex/fts5check.exe (x86_64-pc-windows-gnu,
 #                                                 mingw-w64 ; seulement Windows, rien pour Korin)
-# Essai sous QEMU (PC) :
+# Essai sous QEMU (PC) : un exécutable de HOME:/ est refusé sur le disque d'essai (« sh: erreur 1 ») ; mettre
+# fts5check dans build/pc/sysroot/bin (sous le verrou build/pc.lock) le temps de faire l'image, puis l'enlever :
 #     python -I tools/rust/testimage.py --pc
-#     python -I tools/rust/testimage.py --pc-run "cd HOME:/rust && ./fts5check . && ./fts5check /tmp"
+#     python -I tools/rust/testimage.py --pc-run "cd HOME:/rust && fts5check ." "fts5check /tmp"
 # Les dossiers target sont hors du dépôt : ~/korin-craft/target-cortex* (KORIN_CRAFT).
 set -e
 cd "$(dirname "$0")/../.."

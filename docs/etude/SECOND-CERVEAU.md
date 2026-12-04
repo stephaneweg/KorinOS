@@ -580,6 +580,21 @@ mes règles pour un port d'Onyx ? » sans lire un fichier.
 | 9 | zip Windows, paquet Korin | installation propre des deux côtés |
 | 10 | recherche par le sens (si besoin) | — |
 
+### 14.1 Étape 0 : fait (04/12)
+
+`src/apps/cortex/crates/cortex-core` (l'index : notes, étiquettes, FTS5, BM25 10/5/1, extraits, requête sûre) et son
+auto-essai `fts5check` (12 contrôles : accents, titre avant texte, début de mot, tous les mots, étiquettes, opérateurs
+tapés, extrait, remplacer, retirer), construits par `tools/cortex/build.sh` :
+
+| Plateforme | Construction | Résultat |
+|---|---|---|
+| Linux (hôte) | `TEST=1` : `cargo test` | 12 contrôles, 0 échec |
+| Korin PC (`x86_64-unknown-korin`) | `ARCH=x86_64` : rusqlite 0.43 `bundled` (SQLite 3.54.1) par la chaîne de Korin, sans WAL, mmap ni extensions (vérifié dans les options compilées) ; 2,1 Mo | **QEMU q35 : 12 contrôles, 0 échec**, sur le disque (`HOME:/rust`) et dans `/tmp` |
+| Windows (`x86_64-pc-windows-gnu`) | `WIN=1` : mingw-w64 ; 3,4 Mo | construit ; **pas encore lancé** (Wine ne démarre pas dans le conteneur du cloud) : `cargo run --release --example fts5check` sur le PC Windows |
+
+Piège : sur le disque d'essai du PC, un exécutable de `HOME:/` est refusé (« sh: erreur 1 ») ; le mettre dans `/bin`
+de l'image.
+
 ## 15. Réponses de l'utilisateur (04/12)
 
 | Question | Réponse |

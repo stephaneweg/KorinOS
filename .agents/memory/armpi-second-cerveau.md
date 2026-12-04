@@ -1,6 +1,6 @@
 ---
 name: armpi-second-cerveau
-description: "04/12 : Cortex, second cerveau IA, mémoire des agents + séances Claude Code/Vibe, app neuve en Rust, portable Korin + Windows ; étude docs/etude/SECOND-CERVEAU.md, questions §15, maquettes faites, à valider"
+description: "04/12 : Cortex, second cerveau IA, mémoire des agents + séances Claude Code/Vibe, app neuve en Rust, portable Korin + Windows ; étude docs/etude/SECOND-CERVEAU.md, maquettes validées ; étape 0 (index SQLite FTS5) faite : hôte + QEMU PC OK, Windows construit pas lancé"
 metadata:
   type: project
 ---
@@ -34,5 +34,12 @@ son index n'est qu'une liste.
 
 Réponses du 04/12 au §9 du design : Windows B (fenêtre principale) et A (les autres), un seul rail, aperçu en direct comme Obsidian (plus Lecture Ctrl+E et Source), panneau « Ce que l'agent sait » ouvert par défaut.
 
-**How to apply:** attendre que l'utilisateur valide les maquettes dans leur ensemble avant de coder. Correction faite en
+**04/12 : maquettes validées, étape 0 faite** (§14.1 de l'étude) : espace Cargo `src/apps/cortex` (crates sous
+`crates/`, comme claudecode, qui reste intact), `crates/cortex-core` = l'index SQLite FTS5 (la table fts garde le texte
+pour snippet()), auto-essai `fts5check` 12/12 sur l'hôte et sous QEMU PC ; `tools/cortex/build.sh` (Korin : SQLite de
+rusqlite bundled par la chaîne de Korin, LIBSQLITE3_FLAGS = config de dbkit, sans WAL/mmap/extensions ; deux verrous
+Cargo.lock/Cargo.korin.lock ; TEST=1 ; WIN=1 mingw). Windows : construit, pas lancé (Wine KO dans le cloud) : à
+lancer sur son PC. Prochaine : étape 1 (cortex-core complet). Piège QEMU : exécutable dans HOME:/ refusé → /bin de l'image.
+
+**How to apply:** suivre les étapes du §14 ; faire valider avant de passer aux écrans (étape 5). Correction faite en
 discussion : korin-mcp est en **stdio**, pas en HTTP ; claude-acp n'a que le transport HTTP pour MCP.
