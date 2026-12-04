@@ -67,6 +67,32 @@ path = "PUBLIC:/memory"        # partagé entre les comptes de la machine
 write = true
 ```
 
+**Un dépôt git comme mémoire** **(décidé, 04/12)** : un dossier peut aussi être déclaré par l'adresse d'un dépôt
+git. Cortex le clone, puis le tient à jour lui-même :
+
+```toml
+[[folder]]
+name = "equipe"
+git = "https://github.com/<compte>/memoire.git"   # ou git@… ; dépôt privé : les identifiants de git
+path = "HOME:/cortex/repos/equipe"                # le clone (choisi par Cortex si absent)
+subdir = ""                                       # une partie du dépôt seulement : ".agents/memory"…
+branch = "main"
+write = true                                      # false : mémoire en lecture seule (base de l'équipe…)
+sync = "auto"                                     # auto : pull à l'ouverture et toutes les 15 min, push après
+                                                  # chaque écriture acceptée ; manual : bouton « Synchroniser »
+```
+
+- C'est la façon propre de **partager une mémoire** entre Korin et Windows, ou avec d'autres personnes : git garde
+  l'historique, fusionne ce qui ne se touche pas, et dit ce qui se contredit.
+- **Conflit** (la même note changée des deux côtés) : Cortex ne force jamais ; la note en conflit va dans « À relire »
+  avec les deux versions côte à côte, et l'utilisateur choisit ou fusionne. Rien n'est poussé tant qu'il reste un
+  conflit.
+- `subdir` permet de prendre **la mémoire d'un projet dans le dépôt du projet** : par exemple `.agents/memory` du
+  dépôt de Korin OS, que les agents du cloud lisent déjà.
+- Identifiants : ceux de git (gestionnaire d'identifiants de Git for Windows, clé SSH ; sous Korin, le coffre). Cortex
+  ne les voit pas.
+- Hors connexion : on travaille sur le clone ; la synchronisation reprend au retour du réseau.
+
 Une note se nomme `<dossier>:<chemin>` (`perso:projects/korin/_summary.md`) ; sans préfixe, le premier dossier où
 elle existe. Le briefing, la recherche et l'app voient **tous les dossiers ensemble**. Un dossier peut être un clone
 git d'un dépôt distant, un partage réseau, ou un dossier synchronisé (§10.5).
@@ -157,7 +183,8 @@ note d'une personne sans lui demander. `valid: false` sort une note du briefing 
 
 ### 2.5 git
 
-Dans un dossier qui est un dépôt git, chaque écriture par le moteur est un commit (« memory : <titre> (vibe) »),
+Dans un dossier qui est un dépôt git (déclaré par `git =`, ou un dossier local où l'app a fait `git init`), chaque
+écriture par le moteur est un commit (« memory : <titre> (vibe) »),
 groupé par séance ; on annule une écriture d'agent par l'historique de l'app. L'app propose `git init` pour un
 dossier qui n'en est pas un. Sans git (Windows sans Git installé), pas d'historique : l'app le dit.
 
@@ -485,9 +512,9 @@ Un trait `Host` dans `cortex-ui`, deux réalisations :
 ### 10.5 La même mémoire des deux côtés **(décidé : rien de particulier)**
 
 Les notes ont le même format : un dossier de mémoire peut servir sous Korin et sous Windows. Pour une mémoire
-partagée, l'utilisateur mettra un dossier sur un **Google Drive monté** et le déclarera comme dossier de mémoire
-(§2.1) : rien d'autre à construire. L'index est à chaque machine, il se refait tout seul. Trois précautions dans le
-moteur, parce qu'un dossier synchronisé n'est pas un disque local :
+partagée, deux façons, sans rien d'autre à construire : **un dépôt git** déclaré comme dossier de mémoire (§2.1 ;
+le plus sûr : historique et fusion), ou **un Google Drive monté** déclaré comme dossier ordinaire. L'index est à chaque machine, il se refait tout seul. Trois précautions dans le
+moteur pour le Drive, parce qu'un dossier synchronisé n'est pas un disque local :
 
 - le verrou `.cortex.lock` ne protège que la machine où il est pris ; deux machines qui écrivent la même note en même
   temps donnent une **copie en conflit** du service de synchronisation (« note (1).md ») : l'index les reconnaît et
@@ -535,7 +562,7 @@ mes règles pour un port d'Onyx ? » sans lire un fichier.
 | Étape | Contenu | Essai |
 |---|---|---|
 | 0 | SQLite (`rusqlite`) pour Korin et pour Windows | une recherche FTS5 sous QEMU PC et sous Windows |
-| 1 | `cortex-core` : notes, dossiers, en-tête, sections, liens, visibilité, index, recherche, verrou, git | `cargo test` |
+| 1 | `cortex-core` : notes, dossiers, en-tête, sections, liens, visibilité, index, recherche, verrou, git (commits, dépôts clonés, synchronisation, conflits) | `cargo test` |
 | 2 | `cortex` (commande), `cortex brief`, import de `.agents/memory` | briefing de Korin OS relu |
 | 3 | `cortex mcp` ; Claude Code (`--mcp-config`, crochet), Vibe (libacp) | Claude Code et Vibe sous QEMU : une recherche, une proposition |
 | 4 | claude-acp : stdio pour MCP, `CLAUDE_ACP_BRIEF` | `acptest.py` |
@@ -554,7 +581,7 @@ mes règles pour un port d'Onyx ? » sans lire un fichier.
 | Dossiers de mémoire | `HOME:/memory` par défaut, paramétrable, un ou plusieurs (§2.1) |
 | Écriture des agents | tout à relire au début, puis « accepter sans relire » par agent (§7.2) |
 | Notes personnelles | comprises, mais seulement celles qu'il marque pour l'IA (§2.3) |
-| Mémoire partagée | un dossier de plus (§2.1) : `PUBLIC:/`, ou un Google Drive monté (§10.5) |
+| Mémoire partagée | un dossier de plus (§2.1) : `PUBLIC:/`, un Google Drive monté, ou **un dépôt git** que Cortex clone et synchronise (§2.1, §10.5) |
 | Consolidation | à la demande, par Claude ou par l'agent à qui il la demande (§7.3) |
 | Crochet hors de l'app | demandé au premier lancement (§4.4) |
 | `claudecode.app` | intacte : pas de crate partagée (§9.2) |
