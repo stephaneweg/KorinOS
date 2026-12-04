@@ -1,4 +1,4 @@
-# Étude technique : le second cerveau des agents (nom de travail : Cortex)
+# Étude technique : Cortex, le second cerveau des agents
 
 Étude du 04/12/2026, à la demande de l'utilisateur : un logiciel qui soit **sa mémoire personnelle, structurée par
 thèmes, accessible par l'IA quand il s'en sert**, et qui fasse que **Claude (ou Vibe) connaisse, dès le démarrage
@@ -7,8 +7,8 @@ projet**. Dans la même app : les séances avec Claude Code ou Vibe. « Une sort
 **et en version Windows au même design**.
 
 Ce qui est marqué **(décidé)** vient de l'utilisateur (discussion du 04/12) ; **(proposé)**, de cette étude, à
-confirmer. Le nom est à choisir entre **Cerebro, Cortex et Synapse** (§15) : l'étude dit « Cortex » en attendant
-(`cortex.app`, commande `cortex`). L'étude de design, avec les maquettes, vient ensuite, comme pour Folio et Base.
+confirmer. Le nom est **Cortex** **(décidé)** : `cortex.app`, commande `cortex`. Toutes les questions ont leur
+réponse (§15). L'étude de design, avec les maquettes, vient ensuite, comme pour Folio et Base.
 
 ## 0. En une page
 
@@ -28,7 +28,7 @@ confirmer. Le nom est à choisir entre **Cerebro, Cortex et Synapse** (§15) : l
   **(décidé)**, sans toucher à `claudecode.app` **(décidé)** (§8, §9).
 - **Portable** : le même code et le même design sur Korin (egui-korin) et sur **Windows** (eframe) **(décidé)** (§10).
 - **Mémoire partagée entre agents** : ce que Claude apprend, Vibe le sait à la séance suivante, et l'inverse (§7).
-- **L'IA propose, l'utilisateur garde la main** : « À relire » (§7.2). **Consolidation à la demande**, par Claude ou
+- **L'IA propose, l'utilisateur garde la main** : « À relire » (§7.2) **(décidé)**. **Consolidation à la demande**, par Claude ou
   par l'agent à qui on la demande **(décidé)** (§7.3).
 
 ## 1. Ce qui existe déjà
@@ -256,8 +256,8 @@ l'agent ne passe pas par l'app, il faut donc qu'**il demande lui-même le briefi
 **crochet** (*hook*) : une ligne dans les réglages de Claude Code (`~/.claude/settings.json`) qui lui dit « au début
 de chaque séance, lance `cortex brief --hook` et ajoute ce qu'il affiche au contexte ». Sous Korin, libacp peut faire
 de même pour Vibe et `agent`. Sans crochet, ces séances-là n'ont que la commande et le serveur MCP, pas le briefing.
-Proposé : l'app le demande au premier lancement (« Donner la mémoire aussi aux agents lancés ailleurs ? ») et le
-réglage reste dans ses préférences ; décliner ne change rien d'autre (question 3 de §15).
+**(Décidé)** : l'app le demande au premier lancement (« Donner la mémoire aussi aux agents lancés ailleurs ? ») et
+le réglage reste dans ses préférences ; décliner ne change rien d'autre.
 
 ## 5. Les façades du moteur
 
@@ -318,12 +318,12 @@ ajouter une), ce qui ne va jamais dans la mémoire (secrets, données d'autrui, 
    L'app demande à l'agent : « Propose les notes de ce que tu as appris ou décidé dans cette séance ». Ses
    propositions vont dans `inbox/`, avec le lien vers la séance.
 
-### 7.2 « À relire » (proposé)
+### 7.2 « À relire » **(décidé)**
 
 Chaque proposition montre le texte, la note qu'elle remplace (en différences), l'agent et la séance. Actions :
 **Accepter**, **Corriger puis accepter**, **Refuser**, **Fusionner avec…**, **Promouvoir en domaine**.
 
-L'utilisateur n'a pas tranché (« je ne sais pas »). Proposé : **au début, tout passe par « À relire »** ; un réglage
+**Au début, tout passe par « À relire »** ; un réglage
 par agent, « accepter sans relire », se coche quand on lui fait confiance ; même coché, ce qui remplace la note d'une
 personne passe toujours par « À relire ». git garde de quoi revenir en arrière dans tous les cas.
 
@@ -462,8 +462,15 @@ Un trait `Host` dans `cortex-ui`, deux réalisations :
   du bureau (un autre thème de Korin est donc suivi), sous Windows de la palette embarquée.
 - **Mêmes polices**, embarquées dans l'app (sous licence libre, comme `claudecode.app` le fait déjà avec Figtree et
   JetBrains Mono).
-- **Même cadre** : sous Windows, une fenêtre sans cadre natif, avec la bande de titre de Korin dessinée par l'app,
-  ou le cadre de Windows (question 4 de §15).
+- **Le cadre sous Windows : le plus cohérent avec Windows** **(décidé)**. L'app dessine sa barre de titre (comme
+  l'Explorateur, le Bloc-notes ou Visual Studio Code), avec les boutons de Windows (réduire, agrandir avec les
+  dispositions d'ancrage au survol, fermer) et le glissement, le double-clic, Alt+Espace de Windows :
+  - **si la barre de titre n'a rien d'autre, le menu y va** (Fichier, Édition… à gauche, après l'icône) ;
+  - **si elle porte autre chose** (recherche, icônes de l'espace, boutons de séance), c'est la **bande de titre de
+    Korin avec ses icônes, et le menu en dessous**, ou dans un **menu hamburger** (☰) à gauche.
+
+  L'étude de design choisit, écran par écran, lequel des deux cas s'applique (§10.3 de l'étude de design).
+  Sous Korin, le cadre reste celui d'Elegant et la barre de menus de Korin.
 - Captures d'écran des deux versions comparées à chaque étape de l'interface (rendu sans fenêtre, comme
   `--shot` de `claudecode.app`).
 
@@ -475,11 +482,20 @@ Un trait `Host` dans `cortex-ui`, deux réalisations :
 - **claude-acp** : Python + SDK anthropic, à essayer sous Windows ; sinon, seulement sous Korin.
 - **`cortex mcp`** : un `cortex.exe`, le même serveur.
 
-### 10.5 La même mémoire des deux côtés
+### 10.5 La même mémoire des deux côtés **(décidé : rien de particulier)**
 
-Les notes ont le même format : un dossier de mémoire peut servir sous Korin et sous Windows. Trois façons, au choix
-de l'utilisateur : un **dépôt git** distant (privé), le **partage SMB de Korin**, ou un dossier synchronisé (OneDrive)
-monté des deux côtés. L'index est à chaque machine, il se refait tout seul.
+Les notes ont le même format : un dossier de mémoire peut servir sous Korin et sous Windows. Pour une mémoire
+partagée, l'utilisateur mettra un dossier sur un **Google Drive monté** et le déclarera comme dossier de mémoire
+(§2.1) : rien d'autre à construire. L'index est à chaque machine, il se refait tout seul. Trois précautions dans le
+moteur, parce qu'un dossier synchronisé n'est pas un disque local :
+
+- le verrou `.cortex.lock` ne protège que la machine où il est pris ; deux machines qui écrivent la même note en même
+  temps donnent une **copie en conflit** du service de synchronisation (« note (1).md ») : l'index les reconnaît et
+  l'app les montre dans « À relire » pour fusionner ;
+- **pas de dépôt git dans un dossier synchronisé** (un `.git` synchronisé fichier par fichier s'abîme) : l'app ne
+  propose pas `git init` sur un tel dossier et le dit ; l'historique de versions du Drive en tient lieu ;
+- un fichier pas encore descendu (fichier « en ligne seulement ») est lu à la demande : l'index le marque et le
+  relit plus tard au lieu de bloquer.
 
 ### 10.6 Construire et livrer pour Windows
 
@@ -530,14 +546,16 @@ mes règles pour un port d'Onyx ? » sans lire un fichier.
 | 9 | zip Windows, paquet Korin | installation propre des deux côtés |
 | 10 | recherche par le sens (si besoin) | — |
 
-## 15. Questions pour l'utilisateur
+## 15. Réponses de l'utilisateur (04/12)
 
-1. **Le nom** : Cerebro, Cortex ou Synapse ? Proposé : **Cortex**. « Synapse » est aussi le logiciel de Razer,
-   installé sur beaucoup de PC Windows (confusion dans la version Windows) ; « Cerebro » est l'appareil des X-Men de
-   Marvel. « Cortex » est aussi pris (produits de sécurité de Palo Alto Networks), mais loin d'une app de bureau.
-2. **L'écriture des agents** : d'accord avec la proposition de §7.2 (tout à relire au début, « accepter sans relire »
-   par agent ensuite) ?
-3. **Le crochet** (§4.4) : l'app demande au premier lancement, d'accord ?
-4. **Sous Windows**, le cadre de fenêtre : la bande de titre de Korin dessinée par l'app (identique), ou le cadre de
-   Windows ?
-5. **La même mémoire sous Korin et Windows** (§10.5) : git, le partage de Korin ou OneDrive ?
+| Question | Réponse |
+|---|---|
+| Nom | **Cortex** (parmi Cerebro, Cortex, Synapse) |
+| Dossiers de mémoire | `HOME:/memory` par défaut, paramétrable, un ou plusieurs (§2.1) |
+| Écriture des agents | tout à relire au début, puis « accepter sans relire » par agent (§7.2) |
+| Notes personnelles | comprises, mais seulement celles qu'il marque pour l'IA (§2.3) |
+| Mémoire partagée | un dossier de plus (§2.1) : `PUBLIC:/`, ou un Google Drive monté (§10.5) |
+| Consolidation | à la demande, par Claude ou par l'agent à qui il la demande (§7.3) |
+| Crochet hors de l'app | demandé au premier lancement (§4.4) |
+| `claudecode.app` | intacte : pas de crate partagée (§9.2) |
+| Windows | même design ; cadre le plus cohérent avec Windows (§10.3) |
