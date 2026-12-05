@@ -870,9 +870,11 @@ celles que l'agent ouvre par ses propres outils.
 |---|---|
 | `cargo test --workspace`, `clippy -D warnings` | **RÉUSSI** |
 | hôte Linux, le vrai Claude Code et le faux modèle : la séance (recherche, proposition, clôture) puis la consolidation (`--consolidate` : consigne, recherche, fusion proposée dans « À relire », séance titrée « Consolidation de Projet essai ») | **RÉUSSI** |
-| QEMU PC (sans KVM) : `sessiontest.py --pc` avec Claude Code, claude-acp, la consolidation et Vibe sur le faux fournisseur OpenAI | en cours |
+| QEMU PC (sans KVM) : `sessiontest.py --pc` : Claude Code 2.1.330 et claude-acp (séance complète, clôture), la consolidation (fusion proposée), puis **Vibe 3.1.2** sur le faux fournisseur OpenAI déclaré comme le fait Nouvelle séance (alias `essai/fake-model` par `VIBE_ACTIVE_MODEL`) : la clé reçue, la réponse du faux modèle, le briefing dans le prompt système (après `/res/agents/vibe/base.md`) ; 13 requêtes, le briefing dans les 13 | **RÉUSSI** |
 | captures de l'hôte (Givre, Onyx Noir, 1600×1000) : vues f, graphe g, d, consolidation, Nouvelle séance avec Vibe et le formulaire du point d'accès, capture rapide j | relues |
-| Windows : construit (`WIN=1`, avec `global-hotkey`) ; à essayer sur le PC de l'utilisateur et le ZBook | à essayer |
+| Windows : construit (`WIN=1`, avec `global-hotkey`) ; `cortex-etape8-windows.zip` (essai-seance.cmd : la séance puis la consolidation) à essayer sur le PC de l'utilisateur et le ZBook | à essayer |
+
+Pas encore : Win+Alt+N n'a pas été pressé sur un vrai Windows ; sous Korin, pas de raccourci global (Elegant) ; si Vibe n'a pas le texte de base de Korin (`/res/agents/vibe/base.md`), le briefing passe devant le premier message (vu sous QEMU, il marche aussi).
 
 ## 15. Réponses de l'utilisateur (04/12)
 

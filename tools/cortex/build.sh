@@ -12,7 +12,7 @@
 #                                                 cortex-app : l'app, l'hôte eframe de la fonction desktop)
 #     CHECK=1 ...                                 aussi les essais de cortex-core (cargo test --no-run) en programmes :
 #                                                 Korin : cortex-unit, cortex-memory à côté de fts5check ; Windows :
-#                                                 build/windows/cortex/cortex-etape7-windows.zip (essai.cmd ; essai-claude.cmd :
+#                                                 build/windows/cortex/cortex-etape8-windows.zip (essai.cmd ; essai-claude.cmd :
 #                                                 Claude Code et la mémoire, tools/cortex/claudetest.py ; essai-app.cmd :
 #                                                 l'app sur la mémoire de démonstration, tools/cortex/demo.py ; essai-seance.cmd : une séance, sessiontest.py)
 # Essai sous QEMU (PC) : un exécutable de HOME:/ est refusé sur le disque d'essai (« sh: erreur 1 ») ; mettre
@@ -62,7 +62,7 @@ if [ -n "${WIN:-}" ]; then
 			CC_x86_64_pc_windows_gnu=x86_64-w64-mingw32-gcc AR_x86_64_pc_windows_gnu=x86_64-w64-mingw32-ar \
 			CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc \
 			cargo test --release --target x86_64-pc-windows-gnu --workspace --no-run) 2> "$W/cortex-win-tests.log"
-		E=$D/etape7
+		E=$D/etape8
 		rm -rf "$E" && mkdir -p "$E"
 		tests_of "$W/cortex-win-tests.log" | while read -r name exe; do
 			x86_64-w64-mingw32-strip -o "$E/cortex-$name.exe" "$exe"
@@ -78,9 +78,9 @@ if [ -n "${WIN:-}" ]; then
 		printf '@echo off\r\nrem Cortex : l app sur une memoire de demonstration (les notes des maquettes), refaite dans le dossier temporaire.\r\nrem Python 3 dans le PATH ; Git for Windows pour l historique des notes.\r\ncd /d "%%~dp0"\r\npython -I tools\\cortex\\demo.py "%%TEMP%%\\cortex-demo"\r\nset CORTEX_HOME=%%TEMP%%\\cortex-demo\\home\r\nstart "" cortex-app.exe\r\n' > "$E/essai-app.cmd"
 		printf '@echo off\r\nrem Cortex : une seance de Claude Code (celui du PATH) avec la memoire : le briefing par le crochet,\r\nrem une recherche et une proposition par le serveur MCP. Le modele est faux (tools\\cortex\\fakeclaude.py) :\r\nrem aucune cle, aucun compte, rien ne sort ; un ~/.claude d essai dans un dossier temporaire. Python 3 dans le PATH.\r\ncd /d "%%~dp0"\r\npython -I tools\\cortex\\claudetest.py --cortex cortex.exe\r\npause\r\n' > "$E/essai-claude.cmd"
 		# une séance de l'app (étape 7) par cortex-app --drive : le vrai Claude Code de la machine, le faux modèle
-		printf '@echo off\r\nrem Cortex : une seance de l app (cortex-app --drive : la logique de l interface) avec Claude Code (celui du PATH) :\r\nrem briefing, recherche et proposition par le serveur MCP, puis Clore. Le modele est faux (tools\\cortex\\fakeclaude.py) :\r\nrem aucune cle, aucun compte, rien ne sort ; un ~/.claude d essai dans un dossier temporaire. Python 3 dans le PATH.\r\ncd /d "%%~dp0"\r\npython -I tools\\cortex\\sessiontest.py --app cortex-app.exe --cortex cortex.exe\r\npause\r\n' > "$E/essai-seance.cmd"
-		(cd "$D" && rm -rf etape2 etape3 etape5 cortex-etape2-windows.zip cortex-etape3-windows.zip cortex-etape5-windows.zip cortex-etape7-windows.zip && zip -q -9 -r cortex-etape7-windows.zip etape7)
-		echo "cortex : $D/cortex-etape7-windows.zip"
+		printf '@echo off\r\nrem Cortex : une seance de l app (cortex-app --drive : la logique de l interface) avec Claude Code (celui du PATH) :\r\nrem briefing, recherche et proposition par le serveur MCP, puis Clore, puis une consolidation. Le modele est faux (tools\\cortex\\fakeclaude.py) :\r\nrem aucune cle, aucun compte, rien ne sort ; un ~/.claude d essai dans un dossier temporaire. Python 3 dans le PATH.\r\ncd /d "%%~dp0"\r\npython -I tools\\cortex\\sessiontest.py --app cortex-app.exe --cortex cortex.exe\r\npause\r\n' > "$E/essai-seance.cmd"
+		(cd "$D" && rm -rf etape2 etape3 etape5 etape7 cortex-etape7-windows.zip cortex-etape2-windows.zip cortex-etape3-windows.zip cortex-etape5-windows.zip cortex-etape8-windows.zip && zip -q -9 -r cortex-etape8-windows.zip etape8)
+		echo "cortex : $D/cortex-etape8-windows.zip"
 	fi
 	exit 0
 fi
