@@ -1,0 +1,6 @@
+# Manifeste de Cortex (src/apps/cortex : le second cerveau des agents, en Rust sur egui ; docs/etude/SECOND-CERVEAU.md,
+# docs/DESIGN-CORTEX.md). La commande cortex (le moteur, le serveur MCP des agents) est à côté.
+name     = Cortex
+category = Bureautique
+description = Cortex, le second cerveau : une mémoire en notes Markdown, partagée entre vous et vos agents (Claude Code, Vibe) : aperçu en direct, liens et rétroliens, recherche, bouts de code, ce que les agents proposent à relire, dépôts git synchronisés.
+keywords = cortex mémoire notes markdown second cerveau agents ia wiki liens

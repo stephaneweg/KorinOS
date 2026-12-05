@@ -11,7 +11,7 @@ use cortex_core::{Config, Memory, Meta, Places, ReviewItem, Viewer};
 
 use crate::icons::{self, Icon};
 use crate::model::{self, Cat};
-use crate::theme::{self, Tokens};
+use crate::theme::{self, Desktop, Tokens};
 use crate::views::{category, note, palette, review, snippets, tags};
 use crate::widgets::{self, Row};
 
@@ -122,7 +122,11 @@ pub struct App {
     toast: Option<(String, f64)>,
     last_refresh: Instant,
     styled: Option<Tokens>,
+    /// la source des jetons du bureau, et les derniers jetons lus avec les couleurs qui en ont été tirées
+    desktop: Option<DesktopSource>,
 }
+
+type DesktopSource = (Box<dyn Fn() -> Desktop>, Option<(Desktop, Tokens)>);
 
 impl App {
     /// L'app sur la mémoire des réglages (`Places::detect` : `CORTEX_HOME`, sinon les dossiers du système).
@@ -168,6 +172,7 @@ impl App {
             toast: None,
             last_refresh: Instant::now(),
             styled: None,
+            desktop: None,
         }
     }
 
@@ -180,11 +185,25 @@ impl App {
         if r == self.route {
             return;
         }
+        crate::trace(|| format!("aller à {r:?}"));
         self.leave();
         let prev = std::mem::replace(&mut self.route, r);
         self.back.push(prev);
         self.fwd.clear();
         self.enter();
+    }
+
+    /// Une mémoire est ouverte.
+    pub fn has_memory(&self) -> bool {
+        self.mem.is_some()
+    }
+
+    pub fn can_go_back(&self) -> bool {
+        !self.back.is_empty()
+    }
+
+    pub fn can_go_forward(&self) -> bool {
+        !self.fwd.is_empty()
     }
 
     fn go_back(&mut self) {
@@ -209,9 +228,11 @@ impl App {
     fn leave(&mut self) {
         if let (Some(ed), Some(mem)) = (self.editor.as_mut(), self.mem.as_mut()) {
             if let Err(e) = ed.finish(mem) {
+                crate::trace(|| format!("quitter la note : {e}"));
                 self.toast = Some((e, 0.0));
             }
         }
+        crate::trace(|| "note quittée".into());
     }
 
     fn enter(&mut self) {
@@ -231,6 +252,7 @@ impl App {
             Route::Tags(Some(t)) => format!("#{t}"),
             Route::Home => String::new(),
         };
+        crate::trace(|| format!("entré : {title}"));
         crate::host::set_title(&if title.is_empty() { "Cortex".to_string() } else { format!("{title} — Cortex") });
         // le rail montre où l'on est
         if let Route::Note { path, .. } = &self.route {
@@ -263,7 +285,11 @@ impl App {
         }
         self.last_refresh = Instant::now();
         let Some(mem) = self.mem.as_mut() else { return };
-        match mem.refresh() {
+        let r = mem.refresh();
+        if r.as_ref().map_or(true, |r| r.added + r.updated + r.removed > 0) {
+            crate::trace(|| format!("index relu : {:?}", r.as_ref().map(|r| (r.added, r.updated, r.removed))));
+        }
+        match r {
             Ok(r) if r.added + r.updated + r.removed > 0 => {
                 self.data = Data::load(mem);
                 if let Some(ed) = self.editor.as_mut() {
@@ -274,9 +300,26 @@ impl App {
         }
     }
 
+    /// Les jetons du thème du bureau (Korin) : l'app les suit tant que le thème n'est pas choisi dans l'app.
+    pub fn set_desktop(&mut self, source: Box<dyn Fn() -> Desktop>) {
+        self.desktop = Some((source, None));
+    }
+
     fn style(&mut self, ctx: &egui::Context) {
-        let dark = self.theme_choice.unwrap_or_else(|| (self.dark)());
-        let t = Tokens::for_dark(dark);
+        let t = match (&mut self.desktop, self.theme_choice) {
+            (Some((source, last)), None) => {
+                let d = source();
+                match last {
+                    Some((ld, lt)) if *ld == d => *lt,
+                    _ => {
+                        let t = Tokens::from_desktop(&d);
+                        *last = Some((d, t));
+                        t
+                    }
+                }
+            }
+            (_, choice) => Tokens::for_dark(choice.unwrap_or_else(|| (self.dark)())),
+        };
         if self.styled != Some(t) {
             self.t = t;
             theme::apply(ctx, &t);
@@ -399,6 +442,10 @@ impl App {
     /// Une passe de l'interface.
     pub fn ui(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
+        let clicked = ctx.input(|i| i.pointer.any_pressed());
+        if clicked {
+            crate::trace(|| format!("clic en {:?}", ctx.input(|i| i.pointer.interact_pos())));
+        }
         self.style(&ctx);
         self.refresh();
         self.shortcuts(&ctx);

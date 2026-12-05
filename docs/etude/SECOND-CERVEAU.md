@@ -795,6 +795,35 @@ Pas encore : les dispositions d'ancrage de Windows 11 au survol d'Agrandir (il f
 la fenêtre ; Win+Z marche), la commande « / » et la complétion des `[[liens]]` dans l'éditeur, l'image collée, le
 graphe et les vues (étape 8), les séances (étape 7 ; « Séances » et « Insérer » sont grisés).
 
+### 14.7 Étape 6 : fait (05/12)
+
+| Quoi | Où |
+|---|---|
+| l'hôte de Korin : la fenêtre d'egui-korin dans le **cadre d'Elegant** (ses trois boutons sur les 112 px libres de la bande), 1360×860 ramenée à l'écran, 900×560 au moins ; l'app est faite à la première passe (aucun appel à UIKit avant la fenêtre) ; ce qui reste à écrire l'est à la fermeture (case du cadre ou Quitter) | `src/apps/cortex/src/main.rs` |
+| les **jetons du bureau** : `egui_korin::token(TJ_…)` (les `TJ_*` de UIKit, relus à chaque passe : un changement de thème du bureau suit sans relancer) donnent `theme::Desktop`, d'où `Tokens::from_desktop` tire les couleurs de l'app (les textes rendus lisibles, 4,5:1 au moins, sur les fonds réels : accent, danger, IA, marques, code) ; le thème choisi dans l'app (Affichage) passe avant | `crates/cortex-ui/src/theme.rs`, `src/lib/egui-korin` |
+| la **barre de menus de Korin** (§3 de DESIGN-CORTEX) : Fichier, Édition (rendue à egui comme ses touches), Affichage (cochés : rail, panneau, lecture, source, thème du bureau, sombre, clair), Mémoire, Séance (grisé jusqu'à l'étape 7), Fenêtre, Aide (raccourcis, à propos : boîtes de message de UIKit) ; le titre reste « Cortex » (le nom de l'app dans la barre) | `crates/cortex-ui/src/menu.rs` |
+| egui-korin : `menu::set_states` n'envoie plus des états qui n'ont pas changé : chaque envoi refaisait les menus chez Elegant (autre numéro de série), et un choix fait dans la barre avec l'ancien était refusé (E_AGAIN) ; une app qui donne ses états à chaque passe (claudecode.app aussi) perdait ses choix dès qu'un curseur clignotait | `src/lib/egui-korin/src/lib.rs`, docs/EGUI.md |
+| l'app dans `build/pc/apps/sdroot/apps/cortex.app` (main, app.txt, icon.rgba : un petit graphe de notes) ; le rendu par le CPU corrigé pour Korin (hdrshot-egui-backend), comme claudecode | `ARCH=x86_64 bash tools/cortex/build.sh`, `tools/cortex/icon.py`, `src/apps/cortex/app.txt` |
+| l'essai sous QEMU PC : une copie du système, cortex.app, la commande cortex, la mémoire de démonstration dans `HOME:/` (memory, equipe, cortex/config.toml) ; `THEME=onyx` ; `compare` : une capture de QEMU contre celle de l'hôte | `tools/cortex/pctest.py` |
+| l'hôte du bureau : `--desktop givre|onyx` (les jetons de `uk_theme.c`, comme sous Korin) pour comparer les captures | `src/apps/cortex/src/main.rs` |
+| `CORTEX_TRACE` : les étapes de l'app sur la sortie d'erreur (aller à, commit, menus) ; pctest `out:S` montre ce qu'une app lancée par `spawn:` a écrit | `cortex_ui::trace`, `tools/python/pctest.py` |
+
+Corrigé en passant : revenue à une note après l'avoir quittée, l'historique ne comptait pas le commit fait en la
+quittant (l'éditeur est gardé ; son panneau est relu après le commit).
+
+| Essai (QEMU PC, sans KVM) | Résultat |
+|---|---|
+| l'app s'ouvre sous Elegant, Givre et Onyx Noir : bande, rail, panneau, barre de menus ; l'index se fait au premier lancement (18 notes) | **RÉUSSI** |
+| une note : propriétés, rétroliens, liens sortants, historique lu par le git de Korin (4 versions) ; Ctrl+O par la barre, recherche FTS5 (`fts`) | **RÉUSSI** |
+| écrire dans la note (clavier AZERTY de QEMU) : enregistrée ; la quitter : commit par le git de Korin (`Ok(true)`, 4 s sous TCG) ; y revenir par Alt+← : 5 versions | **RÉUSSI** |
+| menus : Fichier, Affichage (cochés), Aide › Raccourcis clavier (boîte de message), Affichage › Clair sous Onyx Noir | **RÉUSSI** (après le correctif de `set_states`) |
+| captures comparées, l'hôte (`--desktop givre`, 1264×754) contre QEMU : accueil **99,87 %**, note **99,80 %** des pixels identiques ; le reste : les 112 px de la bande et les boutons d'Elegant, le pointeur, la barre de défilement au survol | **RÉUSSI** |
+| `cargo test --workspace`, `clippy -D warnings` (dont la barre de menus : texte, choix, états) ; Windows construit | **RÉUSSI** |
+
+Pas encore : le Pi (egui-korin n'est construit que pour le PC), le ZBook ; la fenêtre ne reprend pas encore sa taille
+et sa place d'une fois sur l'autre ; « Mémoire » dans la bande ne ramène pas à l'accueil quand on y est déjà (Ctrl+1,
+Mémoire › Accueil).
+
 ## 15. Réponses de l'utilisateur (04/12)
 
 | Question | Réponse |

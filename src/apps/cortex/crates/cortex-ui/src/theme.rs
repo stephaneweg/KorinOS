@@ -1,8 +1,9 @@
 //! Les jetons d'UIKit (Givre, Onyx Noir) et les couleurs que Cortex en calcule (docs/DESIGN-CORTEX.md §7), les
 //! polices embarquées (Inter, JetBrains Mono : OFL, assets/fonts) et le style d'egui qui en découle.
 //!
-//! Sous Windows et sur le bureau Linux, la palette est celle-ci, embarquée ; sous Korin (étape 6), l'hôte la remplace
-//! par les jetons du bureau (`kh_token`), et les couleurs calculées suivent.
+//! Sous Windows et sur le bureau Linux, la palette est celle-ci, embarquée ; sous Korin, l'hôte donne les jetons du
+//! bureau (`ui_tokens()` : Givre, Onyx Noir ou un autre thème de Korin, `Desktop`) et les couleurs calculées en
+//! suivent (`Tokens::from_desktop`), lisibles quel que soit le thème.
 
 use std::sync::Arc;
 
@@ -211,6 +212,134 @@ impl Tokens {
     }
 }
 
+/// Les jetons d'UIKit que donne le bureau de Korin (`ui_tokens()`, les `TJ_*`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Desktop {
+    pub dark: bool,
+    pub face: Color32,
+    pub surface: Color32,
+    pub sunken: Color32,
+    pub raised: Color32,
+    pub line: Color32,
+    pub line_strong: Color32,
+    pub text1: Color32,
+    pub text2: Color32,
+    pub text3: Color32,
+    pub accent: Color32,
+    pub accent_light: Color32,
+    pub accent_dark: Color32,
+    /// l'encre lisible sur l'accent (`TJ_ACCENT_INK`)
+    pub on_accent: Color32,
+    pub danger: Color32,
+    pub success: Color32,
+    pub warning: Color32,
+    pub menu: Color32,
+    pub hover: Color32,
+}
+
+impl Desktop {
+    /// Les jetons d'UIKit d'une palette embarquée (les essais, l'hôte du bureau).
+    pub fn of(t: &Tokens) -> Desktop {
+        Desktop {
+            dark: t.dark,
+            face: t.face,
+            surface: t.surface,
+            sunken: t.sunken,
+            raised: t.raised,
+            line: t.line,
+            line_strong: t.line_strong,
+            text1: t.text1,
+            text2: t.text2,
+            text3: t.text3,
+            accent: t.accent,
+            accent_light: t.accent_light,
+            accent_dark: t.accent_dark,
+            on_accent: t.on_accent,
+            danger: t.danger,
+            success: t.success,
+            warning: t.warning,
+            menu: t.menu,
+            hover: t.hover,
+        }
+    }
+}
+
+/// Le rapport de contraste WCAG de deux couleurs.
+pub fn contrast(a: Color32, b: Color32) -> f32 {
+    let l = |c: Color32| {
+        let f = |v: u8| {
+            let v = v as f32 / 255.0;
+            if v <= 0.03928 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * f(c.r()) + 0.7152 * f(c.g()) + 0.0722 * f(c.b())
+    };
+    let (x, y) = (l(a), l(b));
+    (x.max(y) + 0.05) / (x.min(y) + 0.05)
+}
+
+/// `a` mêlée de `k` (0 à 1) de `b`.
+pub fn mix(a: Color32, b: Color32, k: f32) -> Color32 {
+    let m = |x: u8, y: u8| (x as f32 + (y as f32 - x as f32) * k).round() as u8;
+    Color32::from_rgb(m(a.r(), b.r()), m(a.g(), b.g()), m(a.b(), b.b()))
+}
+
+/// `fg`, rapprochée de `toward` (le texte) jusqu'à se lire (4,5) sur chacun des fonds.
+fn readable(fg: Color32, bgs: &[Color32], toward: Color32) -> Color32 {
+    let ok = |c: Color32| bgs.iter().all(|b| contrast(c, *b) >= 4.5);
+    (0..=10).map(|i| mix(fg, toward, i as f32 / 10.0)).find(|c| ok(*c)).unwrap_or(toward)
+}
+
+impl Tokens {
+    /// Les couleurs de Cortex sur les jetons d'un thème du bureau : les jetons tels quels, les couleurs calculées
+    /// (§7 de DESIGN-CORTEX : textes d'accent et d'état, badges, ajouts et retraits) rendues lisibles sur ses fonds.
+    /// Les pastilles des agents et des domaines et la coloration du code restent celles de Cortex (claires ou
+    /// sombres), le code rendu lisible sur le fond des blocs.
+    pub fn from_desktop(d: &Desktop) -> Tokens {
+        let mut t = Tokens::for_dark(d.dark);
+        t.face = d.face;
+        t.surface = d.surface;
+        t.sunken = d.sunken;
+        t.raised = d.raised;
+        t.line = d.line;
+        t.line_strong = d.line_strong;
+        t.text1 = d.text1;
+        t.text2 = d.text2;
+        t.text3 = d.text3;
+        t.accent = d.accent;
+        t.accent_light = d.accent_light;
+        t.accent_dark = d.accent_dark;
+        t.on_accent = d.on_accent;
+        t.danger = d.danger;
+        t.success = d.success;
+        t.warning = d.warning;
+        t.menu = d.menu;
+        t.hover = d.hover;
+        let grounds = [d.surface, d.face, d.sunken, d.raised];
+        let ink = d.text1;
+        let accent = if d.dark { mix(d.accent, Color32::WHITE, 0.4) } else { d.accent_dark };
+        t.accent_text = readable(accent, &grounds, ink);
+        t.danger_text = readable(d.danger, &grounds, ink);
+        t.success_text = readable(d.success, &grounds, ink);
+        t.warning_text = readable(d.warning, &grounds, ink);
+        t.ai_bg = d.accent_light;
+        t.ai_ink = readable(t.accent_text, &[t.ai_bg], ink);
+        t.priv_bg = if d.dark { d.raised } else { d.sunken };
+        t.priv_ink = readable(d.text2, &[t.priv_bg], ink);
+        t.add_bg = mix(d.surface, d.success, if d.dark { 0.18 } else { 0.12 });
+        t.del_bg = mix(d.surface, d.danger, if d.dark { 0.18 } else { 0.11 });
+        t.add_mark = readable(t.success_text, &[t.add_bg], ink);
+        t.del_mark = readable(t.danger_text, &[t.del_bg], ink);
+        let c = t.code;
+        let code = |x: Color32| readable(x, &[d.sunken, d.surface], ink);
+        t.code = Code { keyword: code(c.keyword), string: code(c.string), comment: code(c.comment), number: code(c.number), register: code(c.register) };
+        t
+    }
+}
+
 // ---- la géométrie (Givre calme) --------------------------------------------------------------------------------
 
 /// Le texte des listes et des contrôles, le petit texte, les légendes.
@@ -326,23 +455,6 @@ pub fn apply(ctx: &egui::Context, t: &Tokens) {
 mod tests {
     use super::*;
 
-    /// Le rapport de contraste WCAG de deux couleurs.
-    fn contrast(a: Color32, b: Color32) -> f32 {
-        let l = |c: Color32| {
-            let f = |v: u8| {
-                let v = v as f32 / 255.0;
-                if v <= 0.03928 {
-                    v / 12.92
-                } else {
-                    ((v + 0.055) / 1.055).powf(2.4)
-                }
-            };
-            0.2126 * f(c.r()) + 0.7152 * f(c.g()) + 0.0722 * f(c.b())
-        };
-        let (x, y) = (l(a), l(b));
-        (x.max(y) + 0.05) / (x.min(y) + 0.05)
-    }
-
     #[test]
     fn text_contrast() {
         for t in [Tokens::givre(), Tokens::onyx_noir()] {
@@ -358,5 +470,31 @@ mod tests {
                 assert!(contrast(c, t.sunken) >= 4.5, "code {c:?}");
             }
         }
+    }
+
+    /// Les jetons d'un thème du bureau : ceux de Givre et d'Onyx Noir rendent (presque) la palette embarquée ; un
+    /// thème mal contrasté (un accent pâle, un fond teinté) donne des couleurs calculées lisibles.
+    #[test]
+    fn desktop_tokens() {
+        for t in [Tokens::givre(), Tokens::onyx_noir()] {
+            let d = Tokens::from_desktop(&Desktop::of(&t));
+            assert_eq!((d.surface, d.text1, d.accent, d.agents), (t.surface, t.text1, t.accent, t.agents));
+            assert!(contrast(d.accent_text, d.surface) >= 4.5);
+        }
+        let mut odd = Desktop::of(&Tokens::givre());
+        odd.surface = hex(0xF4EFE2);
+        odd.face = hex(0xEDE6D3);
+        odd.sunken = hex(0xE3DAC2);
+        odd.accent = hex(0x7FD1B9);
+        odd.accent_dark = hex(0x6CC0A8);
+        odd.accent_light = hex(0xD8F1EA);
+        odd.warning = hex(0xF5C842);
+        let t = Tokens::from_desktop(&odd);
+        for bg in [t.surface, t.face, t.sunken] {
+            for fg in [t.accent_text, t.warning_text, t.danger_text, t.success_text] {
+                assert!(contrast(fg, bg) >= 4.5, "{fg:?} sur {bg:?}");
+            }
+        }
+        assert!(contrast(t.ai_ink, t.ai_bg) >= 4.5 && contrast(t.add_mark, t.add_bg) >= 4.5);
     }
 }

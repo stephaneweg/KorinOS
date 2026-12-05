@@ -157,7 +157,12 @@ impl Editor {
         }
         if self.needs_commit {
             self.needs_commit = false;
-            mem.commit_note(&self.folder, &self.path, &self.title, "@user").map_err(|e| e.to_string())?;
+            crate::trace(|| format!("commit de {}", self.path));
+            let r = mem.commit_note(&self.folder, &self.path, &self.title, "@user").map_err(|e| e.to_string());
+            crate::trace(|| format!("commit : {r:?}"));
+            r?;
+            // (l'éditeur reste si l'on revient à la note : son historique compte ce commit)
+            self.side(mem);
         }
         Ok(())
     }
@@ -173,6 +178,11 @@ impl Editor {
             }
         }
         self.side(mem);
+    }
+
+    /// Le mode d'affichage (aperçu en direct, lecture, source).
+    pub fn mode(&self) -> Mode {
+        self.mode
     }
 
     /// Passe à `m` (ou revient à l'aperçu en direct si on y est déjà).

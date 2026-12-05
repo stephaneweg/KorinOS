@@ -83,7 +83,9 @@ L'image fait près d'un Go : effacer `build/pc/crafttest` après l'essai.
 - `menu::set(texte)` publie le texte des menus de la fenêtre (lignes `M<titre>`, `I<id>[d][c]<tab><libellé><tab>
   <raccourci>`, `-`, `S<titre>` … `E`, `M*`), dans deux tampons à adresse fixe en alternance (UIKit reconnaît un texte
   déjà traduit à son adresse) ; sans effet s'il n'a pas changé ;
-- `menu::set_states(&[(id, état)])` : grisée (1), cochée (2), d'un coup (`ui_menu_states`, un seul envoi) ;
+- `menu::set_states(&[(id, état)])` : grisée (1), cochée (2), d'un coup (`ui_menu_states`, un seul envoi) ; rien n'est envoyé
+  si les états n'ont pas changé (chaque envoi change le numéro de série des menus chez Elegant, et un choix fait
+  dans la barre avec l'ancien est refusé : une app qui les donne à chaque passe perdait ses choix) ;
 - `menu::take_chosen()` : les id choisis dans la barre (`WEV_MENU`) depuis le dernier appel ;
 - pour une couche de menus : `menu::set_hooks(on_chosen, after_pass)` (un choix dès son arrivée, la fin de chaque passe)
   et `menu::inject(Standard)` (Annuler, Rétablir, Couper, Copier, Coller, Tout sélectionner, donnés à egui comme

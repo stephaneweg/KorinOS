@@ -126,6 +126,44 @@ pub fn system_theme() -> Theme {
     if unsafe { sys::kh_dark() } != 0 { Theme::Dark } else { Theme::Light }
 }
 
+/// Une couleur du thème du bureau (`ui_tokens()` : Givre, Onyx Noir ou un autre thème de Korin) ; `tj` : un jeton
+/// de `tokens` (les `TJ_*` d'UIKit). Lue à chaque appel : elle suit un changement de thème (WEV_THEME).
+pub fn token(tj: i32) -> egui::Color32 {
+    let v = unsafe { sys::kh_token(tj) };
+    egui::Color32::from_rgb((v >> 16) as u8, (v >> 8) as u8, v as u8)
+}
+
+/// Les jetons du thème (`TJ_*` de src/kits/uikit/uikit.inc, décalages en octets) : l'ABI d'UIKit, ils ne changent pas.
+pub mod tokens {
+    pub const FACE: i32 = 0;
+    pub const SURFACE: i32 = 4;
+    pub const SUNKEN: i32 = 8;
+    pub const RAISED: i32 = 12;
+    pub const RAISED_LOW: i32 = 16;
+    pub const LINE: i32 = 20;
+    pub const LINE_STRONG: i32 = 24;
+    pub const TEXT1: i32 = 28;
+    pub const TEXT2: i32 = 32;
+    pub const TEXT3: i32 = 36;
+    pub const ACCENT: i32 = 40;
+    pub const ACCENT_LIGHT: i32 = 44;
+    pub const ACCENT_DARK: i32 = 48;
+    pub const ACCENT_VIVID: i32 = 52;
+    pub const DANGER: i32 = 56;
+    pub const SUCCESS: i32 = 60;
+    pub const WARNING: i32 = 64;
+    pub const BAR: i32 = 68;
+    pub const DOCK: i32 = 72;
+    pub const TITLE_ACTIVE: i32 = 76;
+    pub const TITLE_INACTIVE: i32 = 80;
+    pub const OUTLINE: i32 = 84;
+    pub const MENU: i32 = 92;
+    /// l'encre lisible sur ACCENT
+    pub const ACCENT_INK: i32 = 96;
+    /// le fond d'une ligne ou d'un bouton survolé
+    pub const HOVER: i32 = 100;
+}
+
 fn cstr(s: &str) -> CString {
     CString::new(s.replace('\0', "")).unwrap_or_default()
 }
@@ -262,10 +300,23 @@ pub mod menu {
         unsafe { sys::kh_menu_set(if text.is_empty() { std::ptr::null() } else { ptr.cast() }) >= 0 }
     }
 
-    /// Les états de plusieurs entrées d'un coup : (id, 0 normale | 1 grisée | 2 cochée | 3 les deux).
+    static LAST_STATES: Mutex<Vec<(i64, i64)>> = Mutex::new(Vec::new());
+
+    /// Les états de plusieurs entrées d'un coup : (id, 0 normale | 1 grisée | 2 cochée | 3 les deux). Sans effet
+    /// s'ils n'ont pas changé : chaque envoi refait les menus chez Elegant (un autre numéro de série), et un choix
+    /// fait dans la barre avec l'ancien numéro serait refusé (E_AGAIN de WS_OP_MENU_COMMAND) ; une app qui les
+    /// donne à chaque passe (le curseur qui clignote en fait deux par seconde) perdrait ses choix.
     pub fn set_states(states: &[(i64, i64)]) {
         if states.is_empty() {
             return;
+        }
+        {
+            let mut last = LAST_STATES.lock().unwrap_or_else(|e| e.into_inner());
+            if last.as_slice() == states {
+                return;
+            }
+            last.clear();
+            last.extend_from_slice(states);
         }
         let flat: Vec<std::ffi::c_long> = states.iter().flat_map(|&(id, s)| [id as std::ffi::c_long, s as std::ffi::c_long]).collect();
         unsafe { sys::kh_menu_states(flat.as_ptr(), states.len() as std::ffi::c_long) };

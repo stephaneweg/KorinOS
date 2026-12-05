@@ -3,6 +3,8 @@
 # docs/DESIGN-CORTEX.md) : le moteur cortex-core, la commande cortex et l'essai de l'index fts5check, pour Korin et
 # pour Windows. Dans WSL ou le cloud, depuis la racine, après tools/rust/build.sh pour l'architecture voulue :
 #     ARCH=x86_64 bash tools/cortex/build.sh   -> build/pc/rust/tests/{cortex,fts5check} (le PC, testimage.py --pc)
+#                                                 et l'app : build/pc/apps/sdroot/apps/cortex.app (main, app.txt,
+#                                                 icon.rgba ; après tools/pc/apps.sh, pour libuikit.a)
 #     bash tools/cortex/build.sh               -> build/rust/tests/{cortex,fts5check}    (le Pi, ARCH=aarch64 par défaut)
 #     TEST=1 ...                                  d'abord cargo test sur la machine de construction
 #     WIN=1 bash tools/cortex/build.sh         -> build/windows/cortex/{cortex-cli,cortex-app,fts5check}.exe
@@ -114,11 +116,29 @@ export LIBSQLITE3_FLAGS="-USQLITE_ENABLE_LOAD_EXTENSION -DSQLITE_OMIT_LOAD_EXTEN
 [ -f $S/Cargo.korin.lock ] || cp $S/Cargo.lock $S/Cargo.korin.lock
 cp $S/Cargo.lock "$W/cortex.host.lock"
 cp $S/Cargo.korin.lock $S/Cargo.lock
+# l'app (le PC seulement : egui-korin et libuikit.a) avec le rendu par le CPU corrigé pour Korin
+# (tools/craft/patches/hdrshot-egui-backend-0.2.0.patch), comme tools/claudecode/build.sh ; le correctif sert aux deux
+# architectures, pour que Cargo.korin.lock ne change pas de l'une à l'autre
+C=hdrshot-egui-backend-0.2.0
+P=$ROOT/tools/craft/patches/$C.patch
+if [ ! -f "$W/vendor/$C/.korin" ] || [ "$P" -nt "$W/vendor/$C/.korin" ]; then
+	mkdir -p "$W/vendor"
+	rm -rf "$W/vendor/$C"
+	curl -sSfL "https://static.crates.io/crates/hdrshot-egui-backend/$C.crate" | tar xz -C "$W/vendor"
+	(cd "$W/vendor/$C" && patch -p1 -s --no-backup-if-mismatch < "$P")
+	touch "$W/vendor/$C/.korin"
+fi
+PATCH="patch.crates-io.hdrshot-egui-backend.path='$W/vendor/$C'"
+APP=""
+if [ $ARCH = x86_64 ]; then
+	[ -f "$ROOT/build/pc/gcc/lib/libuikit.a" ] || { echo "cortex : build/pc/gcc/lib/libuikit.a absent (sh tools/pc/apps.sh)" >&2; exit 1; }
+	APP="-p cortex-app --bin cortex-app"
+fi
 set +e
-(cd $S && cargo korin build --release -p cortex-core --example fts5check -p cortex-cli --bin cortex)
+(cd $S && cargo korin build --release -p cortex-core --example fts5check -p cortex-cli --bin cortex $APP --config "$PATCH")
 rc=$?
 if [ $rc = 0 ] && [ -n "${CHECK:-}" ]; then
-	(cd $S && cargo korin test --release --workspace --no-run) 2> "$W/cortex-$ARCH-tests.log"
+	(cd $S && cargo korin test --release --workspace --exclude cortex-app --no-run --config "$PATCH") 2> "$W/cortex-$ARCH-tests.log"
 	rc=$?
 fi
 set -e
@@ -130,6 +150,15 @@ mkdir -p "$OUT"
 "${TC}strip" -o "$OUT/cortex" "$CARGO_TARGET_DIR/$T/release/cortex"
 echo "cortex : $OUT/cortex ($(stat -c %s "$OUT/cortex") octets)"
 echo "cortex : $OUT/fts5check ($(stat -c %s "$OUT/fts5check") octets)"
+if [ $ARCH = x86_64 ]; then
+	# l'app de Korin : build/pc/apps/sdroot/apps/cortex.app (main, app.txt, icon.rgba)
+	D=$ROOT/build/pc/apps/sdroot/apps/cortex.app
+	mkdir -p "$D"
+	"${TC}strip" -o "$D/main" "$CARGO_TARGET_DIR/$T/release/cortex-app"
+	cp $S/app.txt "$D/"
+	python3 -E -P tools/cortex/icon.py "$W/cortex-icon.png" && python3 -E -P tools/craft/icon_rgba.py "$W/cortex-icon.png" "$D/icon.rgba"
+	echo "cortex : $D/main ($(stat -c %s "$D/main") octets)"
+fi
 if [ -n "${CHECK:-}" ]; then
 	tests_of "$W/cortex-$ARCH-tests.log" | while read -r name exe; do
 		"${TC}strip" -o "$OUT/cortex-$name" "$exe"

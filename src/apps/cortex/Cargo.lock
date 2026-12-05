@@ -347,6 +347,7 @@ dependencies = [
  "cortex-ui",
  "eframe",
  "egui",
+ "egui-korin",
  "hdrshot-egui-backend",
  "png",
 ]
@@ -512,6 +513,16 @@ dependencies = [
  "smallvec",
  "unicode-segmentation",
  "web-sys",
+]
+
+[[package]]
+name = "egui-korin"
+version = "0.1.0"
+dependencies = [
+ "cc",
+ "egui",
+ "hdrshot-egui-backend",
+ "log",
 ]
 
 [[package]]

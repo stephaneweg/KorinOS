@@ -3,11 +3,12 @@
 //! - sur le bureau (Linux, Windows ; fonction `desktop`) : une fenêtre eframe (glow), ou une image sans fenêtre :
 //!   `cortex-app --shot FICHIER.png [options]`, l'interface dessinée par le rendu CPU de Korin
 //!   (`hdrshot-egui-backend`, celui d'egui-korin), après des gestes scriptés :
-//!   - `--size 1440x900` (défaut), `--theme dark|light`, `--frame app|system` (le cadre de Windows dessiné par l'app,
+//!   - `--size 1440x900` (défaut), `--theme dark|light`, `--desktop givre|onyx` (les jetons du bureau de Korin), `--frame app|system` (le cadre de Windows dessiné par l'app,
 //!     cadre B de docs/DESIGN-CORTEX.md §4 : par défaut sous Windows ; aussi pour la fenêtre), `--route home|review|snippets|tags[:mot]|cat:CHEMIN|note:DOSSIER:CHEMIN` ;
 //!   - puis, dans l'ordre : `--click X,Y`, `--rclick X,Y`, `--type TEXTE`, `--key NOM` (Enter, Escape, ArrowDown,
 //!     ctrl+o, ctrl+shift+e…), `--sleep S`, `--shot-also FICHIER.png` (une capture en route) ;
-//! - sous Korin : l'hôte egui-korin (étape 6 de docs/etude/SECOND-CERVEAU.md §14).
+//! - sous Korin : l'hôte egui-korin, dans le cadre d'Elegant, avec la barre de menus de Korin et les couleurs des
+//!   jetons du bureau (étape 6 de docs/etude/SECOND-CERVEAU.md §14).
 //!
 //! La mémoire est celle des réglages (`CORTEX_HOME`, sinon les dossiers du système : `cortex folders`).
 
@@ -39,6 +40,9 @@ mod desktop {
                     WindowCmd::Close => egui::ViewportCommand::Close,
                     WindowCmd::Resize(d) => egui::ViewportCommand::BeginResize(d),
                 }),
+                // (la barre de menus de Korin seulement)
+                Req::Message(..) => {}
+                Req::Quit => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
             }
         }
     }
@@ -103,6 +107,7 @@ mod desktop {
         let theme = arg(&args, "--theme");
         let custom = frame_choice(&args);
         let route = arg(&args, "--route").map(|r| parse_route(&r));
+        let desktop = desktop_of(&args);
         let options = eframe::NativeOptions {
             viewport: egui::ViewportBuilder::default().with_title("Cortex").with_inner_size([1360.0, 860.0]).with_min_inner_size([900.0, 560.0]).with_decorations(!custom),
             ..Default::default()
@@ -119,6 +124,9 @@ mod desktop {
                 };
                 let mut app = App::new(&cc.egui_ctx, dark);
                 app.custom_frame = custom;
+                if let Some(d) = desktop {
+                    app.set_desktop(Box::new(move || d));
+                }
                 if let Some(r) = route {
                     app.navigate(r);
                 }
@@ -129,6 +137,47 @@ mod desktop {
             eprintln!("cortex : {e}");
             std::process::exit(1);
         }
+    }
+
+    /// `--desktop givre|onyx` : les jetons du bureau de Korin, comme sous Korin (l'hôte egui-korin les lit dans UIKit),
+    /// pour comparer les captures de l'hôte et celles de QEMU. Les tables sont celles de src/kits/uikit/uk_theme.c
+    /// (uk_jet_givre, uk_jet_noir, uk_jet_more ; l'accent bleu, son encre blanche).
+    fn desktop_of(args: &[String]) -> Option<cortex_ui::theme::Desktop> {
+        let (dark, j, hover): (bool, [u32; 24], u32) = match arg(args, "--desktop")?.as_str() {
+            "givre" => (false, [
+                0xF5F6F8, 0xFFFFFF, 0xECEEF2, 0xFFFFFF, 0xFFFFFF, 0xE2E5EA, 0xB8BFC9, 0x14171C, 0x4C5563, 0x5F6877,
+                0x2563D8, 0xE4ECFB, 0x1D4FB3, 0x2563D8, 0xD93A3F, 0x1E8A5A, 0xC4861C, 0xF7F8FA, 0xF5F6F8, 0xE9EDF2,
+                0xF5F6F8, 0xC4000000, 0, 0xFFFFFF,
+            ], 0xE9ECF1),
+            "onyx" => (true, [
+                0x15171B, 0x1B1E23, 0x101216, 0x262A31, 0x262A31, 0x2A2E36, 0x525966, 0xECEEF2, 0xB0B6C0, 0x8B929D,
+                0x2F72DC, 0x1C2F4D, 0x2560C0, 0x7DB4F2, 0xD93A3F, 0x46A758, 0xF1B33B, 0x15171B, 0x1B1E23, 0x1F2228,
+                0x15171B, 0x40000000, 1, 0x262A31,
+            ], 0x23272E),
+            _ => return None,
+        };
+        let c = |v: u32| egui::Color32::from_rgb((v >> 16) as u8, (v >> 8) as u8, v as u8);
+        Some(cortex_ui::theme::Desktop {
+            dark,
+            face: c(j[0]),
+            surface: c(j[1]),
+            sunken: c(j[2]),
+            raised: c(j[3]),
+            line: c(j[5]),
+            line_strong: c(j[6]),
+            text1: c(j[7]),
+            text2: c(j[8]),
+            text3: c(j[9]),
+            accent: c(j[10]),
+            accent_light: c(j[11]),
+            accent_dark: c(j[12]),
+            on_accent: c(0xFFFFFF),
+            danger: c(j[14]),
+            success: c(j[15]),
+            warning: c(j[16]),
+            menu: c(j[23]),
+            hover: c(hover),
+        })
     }
 
     /// Le cadre : celui de l'app sous Windows (cadre B), celui du système ailleurs ; `--frame app|system` force.
@@ -156,6 +205,9 @@ mod desktop {
         let ctx = egui::Context::default();
         let mut app = App::new(&ctx, Box::new(move || dark));
         app.custom_frame = frame_choice(args);
+        if let Some(d) = desktop_of(args) {
+            app.set_desktop(Box::new(move || d));
+        }
         if let Some(r) = arg(args, "--route") {
             app.navigate(parse_route(&r));
         }
@@ -270,8 +322,107 @@ fn main() {
     desktop::main();
 }
 
-/// Sans hôte (ni `desktop`, ni Korin avant l'étape 6) : l'interface s'essaie par `cargo test -p cortex-ui`.
-#[cfg(not(all(feature = "desktop", not(target_os = "korin"))))]
+/// Sous Korin : la fenêtre d'egui-korin dans le cadre d'Elegant, la barre de menus de Korin (crates/cortex-ui/src/
+/// menu.rs), les couleurs tirées des jetons du thème du bureau (docs/DESIGN-CORTEX.md §3, étape 6 de
+/// docs/etude/SECOND-CERVEAU.md §14).
+#[cfg(target_os = "korin")]
 fn main() {
-    eprintln!("cortex-app : construire avec --features desktop (Linux, Windows) ; sous Korin, l'hôte egui-korin vient à l'étape 6");
+    use cortex_ui::host::{self, Req, WindowCmd};
+    use cortex_ui::menu::Edit;
+    use cortex_ui::theme::Desktop;
+    use egui_korin::menu::{self, Standard};
+    use egui_korin::{token, tokens as tj};
+
+    // (l'app est faite à la première passe : aucun appel à UIKit avant la fenêtre, le thème du système compris)
+    fn make(ctx: &egui::Context) -> cortex_ui::App {
+        let mut app = cortex_ui::App::new(ctx, Box::new(|| egui_korin::system_theme() == egui::Theme::Dark));
+        // (relus à chaque passe, comme le thème : un changement de thème du bureau suit sans relancer l'app)
+        app.set_desktop(Box::new(|| Desktop {
+            dark: egui_korin::system_theme() == egui::Theme::Dark,
+            face: token(tj::FACE),
+            surface: token(tj::SURFACE),
+            sunken: token(tj::SUNKEN),
+            raised: token(tj::RAISED),
+            line: token(tj::LINE),
+            line_strong: token(tj::LINE_STRONG),
+            text1: token(tj::TEXT1),
+            text2: token(tj::TEXT2),
+            text3: token(tj::TEXT3),
+            accent: token(tj::ACCENT),
+            accent_light: token(tj::ACCENT_LIGHT),
+            accent_dark: token(tj::ACCENT_DARK),
+            on_accent: token(tj::ACCENT_INK),
+            danger: token(tj::DANGER),
+            success: token(tj::SUCCESS),
+            warning: token(tj::WARNING),
+            menu: token(tj::MENU),
+            hover: token(tj::HOVER),
+        }));
+        app
+    }
+    let ctx = egui::Context::default();
+    let mut app: Option<cortex_ui::App> = None;
+    let mut options = egui_korin::Options::new("Cortex").size(1360, 860);
+    options.min_size = Some([900, 560]);
+    let r = egui_korin::run_with(options, &ctx, move |ctx, input, host| {
+        let app = app.get_or_insert_with(|| make(ctx));
+        menu::set(&cortex_ui::menu::text());
+        for id in menu::take_chosen() {
+            if let Some(e) = app.menu_command(id) {
+                menu::inject(match e {
+                    Edit::Undo => Standard::Undo,
+                    Edit::Redo => Standard::Redo,
+                    Edit::Cut => Standard::Cut,
+                    Edit::Copy => Standard::Copy,
+                    Edit::Paste => Standard::Paste,
+                    Edit::SelectAll => Standard::SelectAll,
+                });
+                ctx.request_repaint();
+            }
+        }
+        let out = ctx.run_ui(input, |ui| app.ui(ui));
+        // (la case de fermeture du cadre d'Elegant : la fenêtre se ferme après cette passe ; ce qui reste à écrire
+        // l'est avant)
+        if ctx.input(|i| i.viewport().close_requested()) {
+            app.shutdown();
+        }
+        for r in host::take() {
+            match r {
+                Req::Open(t) => host.open(&t),
+                Req::Copy(t) => egui_korin::clipboard_set(&t),
+                // (le titre de la fenêtre est le nom de l'app dans la barre de menus : « Cortex » reste, comme dans
+                // docs/DESIGN-CORTEX.md §3, et la note en cours est dans la bande)
+                Req::Title(_) => {}
+                Req::Message(title, text) => {
+                    cortex_ui::trace(|| format!("message : {title}"));
+                    host.message(&title, &text);
+                    cortex_ui::trace(|| "message fermé".into());
+                }
+                // (le cadre est celui d'Elegant : seulement Réduire et Agrandir, du menu Fenêtre)
+                Req::Window(WindowCmd::Minimize) => ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true)),
+                Req::Window(WindowCmd::ToggleMaximize) => {
+                    let m = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(!m));
+                    ctx.request_repaint();
+                }
+                Req::Window(_) => {}
+                Req::Quit => {
+                    app.shutdown();
+                    host.close();
+                }
+            }
+        }
+        menu::set_states(&app.menu_states());
+        out
+    });
+    if let Err(e) = r {
+        eprintln!("cortex-app : {e}");
+        std::process::exit(1);
+    }
+}
+
+/// Ni `desktop` ni Korin : l'interface s'essaie par `cargo test -p cortex-ui`.
+#[cfg(not(any(target_os = "korin", feature = "desktop")))]
+fn main() {
+    eprintln!("cortex-app : construire avec --features desktop (Linux, Windows), ou pour Korin (tools/cortex/build.sh)");
 }

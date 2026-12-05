@@ -21,6 +21,10 @@ egui = { workspace = true }
 # l'hôte du bureau (Linux, Windows) : une fenêtre eframe, ou une image sans fenêtre (--shot, le rendu CPU de Korin)
 desktop = ["dep:eframe", "dep:hdrshot-egui-backend", "dep:png"]
 
+# l'hôte de Korin : la fenêtre d'egui-korin (docs/EGUI.md), la barre de menus, les jetons du bureau
+[target.'cfg(target_os = "korin")'.dependencies]
+egui-korin = { path = "../../lib/egui-korin" }
+
 [target.'cfg(not(target_os = "korin"))'.dependencies]
 eframe = { version = "0.37", optional = true, default-features = false, features = ["default_fonts", "glow", "x11", "wayland"] }
 hdrshot-egui-backend = { version = "=0.2.0", optional = true, default-features = false, features = ["std"] }

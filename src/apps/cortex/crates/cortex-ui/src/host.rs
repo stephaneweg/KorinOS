@@ -13,6 +13,10 @@ pub enum Req {
     Title(String),
     /// le cadre dessiné par l'app (Windows, cadre B de docs/DESIGN-CORTEX.md §4)
     Window(WindowCmd),
+    /// une boîte de message de l'hôte (Aide de la barre de menus de Korin)
+    Message(String, String),
+    /// fermer l'app (Fichier › Quitter)
+    Quit,
 }
 
 /// Ce que le cadre dessiné par l'app demande à la fenêtre.
@@ -49,4 +53,12 @@ pub fn window(c: WindowCmd) {
 /// Les demandes depuis la dernière passe.
 pub fn take() -> Vec<Req> {
     std::mem::take(&mut *QUEUE.lock().unwrap())
+}
+
+pub fn message(title: &str, text: &str) {
+    QUEUE.lock().unwrap().push(Req::Message(title.to_string(), text.to_string()));
+}
+
+pub fn quit() {
+    QUEUE.lock().unwrap().push(Req::Quit);
 }

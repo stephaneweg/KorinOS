@@ -1,6 +1,6 @@
 ---
 name: armpi-second-cerveau
-description: "04/12 : Cortex, second cerveau IA, mémoire des agents + séances Claude Code/Vibe, app neuve en Rust, portable Korin + Windows ; étude docs/etude/SECOND-CERVEAU.md, maquettes validées ; étapes 0 à 5 faites (moteur, commande cortex, briefing, import, serveur MCP, Claude Code et Vibe branchés, claude-acp, app cortex-ui sur le bureau) ; mémoire importée dans son dépôt CortexMemory"
+description: "04/12 : Cortex, second cerveau IA, mémoire des agents + séances Claude Code/Vibe, app neuve en Rust, portable Korin + Windows ; étude docs/etude/SECOND-CERVEAU.md, maquettes validées ; étapes 0 à 6 faites (moteur, commande cortex, briefing, import, serveur MCP, Claude Code et Vibe branchés, claude-acp, app cortex-ui sur le bureau et sous Korin) ; mémoire importée dans son dépôt CortexMemory"
 metadata:
   type: project
 ---
@@ -88,6 +88,16 @@ par défaut sous Windows). Moteur : liens par **titre** (find_by_name : slug pui
 ligne est déjà active) ; un Panel dans un Panel (pied du rail) se place mal : dessiné à la main. Windows :
 `cortex-etape5-windows.zip` (essai-app.cmd) construit, pas essayé sur le PC. Prochaine : étape 6 (egui-korin,
 kh_token).
+
+**05/12 : étape 6 faite** (§14.7) : hôte Korin dans `src/main.rs` (cfg korin : egui-korin, App faite à la 1re passe,
+jetons `egui_korin::token(TJ_*)` -> `theme::Desktop` -> `Tokens::from_desktop`), barre de menus dans
+`cortex-ui/src/menu.rs` (menu_text/menu_states/menu_command, Édition rendue par `menu::inject`), titre gardé
+« Cortex ». Construit par `ARCH=x86_64 bash tools/cortex/build.sh` (patch hdrshot comme claudecode, `--exclude
+cortex-app` pour les essais), essayé par `tools/cortex/pctest.py` (prep/run, THEME=onyx, compare ; la fenêtre fait
+1264×754 à (12,42) de l'écran 1280×800). **Piège trouvé** : `menu::set_states` à chaque passe change le numéro de
+série des menus d'Elegant -> choix de la barre refusés (E_AGAIN) ; corrigé dans egui-korin (n'envoie que si les états
+changent). `CORTEX_TRACE=1` (export avant spawn:) + `out:S` de tools/python/pctest.py pour voir ce que fait l'app.
+Prochaine : étape 7 (séances).
 
 **How to apply:** suivre les étapes du §14 ; faire valider avant de passer aux écrans (étape 5). Correction faite en
 discussion : korin-mcp est en **stdio**, pas en HTTP.
