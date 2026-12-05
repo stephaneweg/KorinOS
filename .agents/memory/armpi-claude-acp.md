@@ -27,6 +27,11 @@ Corrigé ensuite, mais **pas encore reporté sur D:** : home.py pose 6 apps dans
 
 Installé sur D: le 14/11 vers 23 h. Copie à la main de build/claude-pc (DEST=… build.sh) et de bin/agent par robocopy, **pas par korin.ps1 install** : cette branche n'a pas build/pc/sysroot ni build/pc/python, car le Python du PC a été construit ailleurs. Rien n'a été essayé sous QEMU ni sur le ZBook.
 
+**05/12 (Cortex, étape 4)** : mcp.py sait aussi le **stdio** (mcpServers de la façade avec command/args/env, et
+`transport = "stdio"` de config.toml) ; `CLAUDE_ACP_BRIEF` (fichier) va à la fin du bloc de la séance. session/load
+passe maintenant les mcpServers. Le paquet [claude] n'est plus dans packages-pc.ini : claude_acp part dans [mai].
+Essais dans le cloud : un venv avec anthropic==2.8.0 (pas installé dans le Python du système).
+
 **Why:** il a 100 $ de crédit d'API à utiliser ; l'abonnement reste pour le vrai Claude Code (couche Linux, [[armpi-linux-compat]]).
 
 **How to apply:**

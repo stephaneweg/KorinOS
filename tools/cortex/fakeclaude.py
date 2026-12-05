@@ -70,7 +70,10 @@ def decide(body):
     tools = [t.get("name", "") for t in body.get("tools") or []]
     messages = body.get("messages") or []
     first = "\n".join(texts(messages[0].get("content"))) if messages else ""
+    # les noms des outils : mcp__cortex__memory_search (Claude Code), cortex_memory_search (claude-acp, Vibe)
     search, propose = "mcp__cortex__memory_search", "mcp__cortex__memory_propose"
+    if "cortex_memory_search" in tools:
+        search, propose = "cortex_memory_search", "cortex_memory_propose"
     if "cortex-essai" not in first:
         return ("text", "ok")
     results = tool_results(messages[-1])
@@ -94,7 +97,7 @@ def decide(body):
             pass
         return ("tool", propose, {
             "title": "Essai de Cortex",
-            "body": f"Claude Code a cherché « {A.query} » dans la mémoire et trouvé {note or 'rien'}.",
+            "body": f"L'agent a cherché « {A.query} » dans la mémoire et trouvé {note or 'rien'}.",
             "domains": ["essai"], "tags": ["cortex"]})
     return ("text", f"fini : {text.strip()[:200]}" + (" (erreur)" if err else ""))
 
@@ -189,6 +192,7 @@ class H(http.server.BaseHTTPRequestHandler):
         self.log({
             "n": k, "path": path, "model": body.get("model"), "stream": bool(body.get("stream")),
             "memory_tools": sorted(t.get("name", "") for t in body.get("tools") or [] if "memory_" in t.get("name", "")),
+            "system_brief": BRIEF_MARK in json.dumps(body.get("system"), ensure_ascii=False),
             "tools": [t.get("name", "") for t in body.get("tools") or []], "deferred": sorted(t.get("name", "") for t in body.get("tools") or [] if t.get("defer_loading")),
             "mentions_cortex": "mcp__cortex" in everything,
             "brief": BRIEF_MARK in everything,

@@ -157,6 +157,20 @@ int acp_home (int profile, char *out, unsigned long cap)
 	while (l > 1 && out[l - 1] == '/')
 		out[--l] = 0;
 	mkdir (out, 0700);
+	/* le briefing de la mémoire (Cortex, docs/etude/SECOND-CERVEAU.md §4.4) : libacp l'écrit avant chaque séance
+	   (cortex_brief, acp.c) dans ce fichier du compte, vide si l'utilisateur ne l'a pas voulu pour cet agent
+	   (cortex setup vibe|claude-acp|mai) ; Vibe le lit avec son prompt de base (KORIN_VIBE_BASE_PROMPT, plus bas),
+	   claude-acp et mai-acp par CLAUDE_ACP_BRIEF (claude_acp/agent.py, brief) ; KORIN_CORTEX=0 : sans */
+	const char *coff = getenv ("KORIN_CORTEX");
+	int cortex = access (ACP_SYS_ROOT "/bin/cortex", X_OK) == 0 && !(coff && !strcmp (coff, "0"));
+	if (cortex)
+	{
+		char brief[600];
+		snprintf (brief, sizeof brief, "%s/cortex-brief.md", out);
+		setenv ("CORTEX_BRIEF_FILE", brief, 0);
+		if (profile != ACP_PROFILE_VIBE)
+			setenv ("CLAUDE_ACP_BRIEF", getenv ("CORTEX_BRIEF_FILE"), 0);
+	}
 	/* les compétences des apps (/apps/<app>.app/SKILL.md, clé skill de app.txt : docs/ABI.md) : Vibe les cherche dans
 	   les dossiers de skill_paths, que cette variable lui donne en plus de son config.toml ; claude-acp et mai-acp
 	   lisent /apps eux-mêmes (claude_acp/agent.py, app_skills) */
@@ -191,14 +205,8 @@ int acp_home (int profile, char *out, unsigned long cap)
 	{
 		char list[1400], mark3[700];
 		snprintf (list, sizeof list, "%s:%s/AGENTS.md", base, res);
-		/* le briefing de la mémoire (Cortex), après ce que l'agent sait de Korin : libacp l'écrit avant chaque séance
-		   (cortex_brief, acp.c) ; KORIN_CORTEX=0 : sans */
-		const char *coff = getenv ("KORIN_CORTEX");
-		if (access (ACP_SYS_ROOT "/bin/cortex", X_OK) == 0 && !(coff && !strcmp (coff, "0")))
+		if (cortex)		/* (le briefing, après ce que l'agent sait de Korin) */
 		{
-			char brief[600];
-			snprintf (brief, sizeof brief, "%s/cortex-brief.md", out);
-			setenv ("CORTEX_BRIEF_FILE", brief, 0);
 			size_t l = strlen (list);
 			snprintf (list + l, sizeof list - l, ":%s", getenv ("CORTEX_BRIEF_FILE"));
 		}

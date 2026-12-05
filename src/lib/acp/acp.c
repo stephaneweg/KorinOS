@@ -484,9 +484,10 @@ static const char *cortex_agent (void)
 }
 
 /* le briefing de la séance (cortex brief : le projet du dossier de la séance, ses décisions, le catalogue…), écrit
-   avant session/new dans le fichier que CORTEX_BRIEF_FILE nomme (acp_home le pose pour Vibe, qui le lit avec son
-   prompt de base : KORIN_VIBE_BASE_PROMPT) ; --outside : vide si l'utilisateur ne l'a pas voulu pour cet agent
-   (cortex setup vibe, docs/etude/SECOND-CERVEAU.md §4.4) ; une erreur retire le fichier, la séance part sans */
+   avant session/new et session/load dans le fichier que CORTEX_BRIEF_FILE nomme (acp_home le pose : Vibe le lit
+   avec son prompt de base, KORIN_VIBE_BASE_PROMPT ; claude-acp et mai-acp par CLAUDE_ACP_BRIEF) ; --outside : vide
+   si l'utilisateur ne l'a pas voulu pour cet agent (cortex setup vibe|claude-acp|mai, docs/etude/SECOND-CERVEAU.md
+   §4.4) ; une erreur retire le fichier, la séance part sans */
 static void cortex_brief (acp_t *a)
 {
 	const char *file = getenv ("CORTEX_BRIEF_FILE");

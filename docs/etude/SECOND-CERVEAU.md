@@ -39,7 +39,7 @@ réponse (§15). L'étude de design, avec les maquettes, est [../DESIGN-CORTEX.m
 | Consignes lues par claude-acp | `system_prompt()` de `tools/claude/claude_acp/agent.py` : `AGENTS.md` du dossier de l'agent, puis ceux du projet ; le bloc fixe est en cache | Le point d'entrée du briefing pour claude-acp. |
 | Consignes lues par Vibe (Korin) | `KORIN_VIBE_BASE_PROMPT` (liste de fichiers, `tools/vibe/korin.patch`), posé par `acp_home` (`src/lib/acp/home.c`) | Sur Korin, on ajoute le fichier du briefing à la liste. Ailleurs, voir §4.4. |
 | Claude Code | `/bin/claude` passe `--mcp-config=/etc/claude-code/mcp.json` (docs/MCP-KORIN.md §4) ; crochets `SessionStart` ; `--append-system-prompt` | Le briefing par l'app (argument) ou par un crochet (hors de l'app) ; le serveur MCP par un second `--mcp-config` (vérifié : ils s'ajoutent). |
-| MCP | `korin-mcp` (`src/sys/mcp`, **stdio**) ; libacp le passe dans `mcpServers` de `session/new` ; claude-acp n'a que le transport HTTP (`claude_acp/mcp.py` : « stdio : pas encore ») | `cortex mcp` en stdio, comme korin-mcp ; claude-acp doit apprendre stdio (§5.3). |
+| MCP | `korin-mcp` (`src/sys/mcp`, **stdio**) ; libacp le passe dans `mcpServers` de `session/new` ; claude-acp n'avait que le transport HTTP (`claude_acp/mcp.py`), stdio depuis l'étape 4 | `cortex mcp` en stdio, comme korin-mcp (§5.3). |
 | Compétences des apps | `skill = SKILL.md` dans `app.txt` (docs/ABI.md), lues par claude-acp et Vibe | La compétence `korin-memory` vient avec l'app. |
 | `claudecode.app` | `src/apps/claudecode` : `crates/core` (ccui-core, MIT : `claude` en `stream-json`, permissions, `/login`), `src/session/*` (fil, composeur, inspecteur), `md.rs` ; tourne aussi sur Linux par eframe (`dev.rs`) | **Le modèle** de la conversation, et la preuve qu'une app egui tourne à la fois sous Korin et sur un bureau ordinaire. Rien n'y est changé (§9.2). |
 | Client ACP | `src/lib/acp` (C) | Le modèle du moteur ACP en Rust (§9.3). |
@@ -318,8 +318,9 @@ agent qui n'y est pas.
 |---|---|---|
 | Claude Code | `cortex setup claude-code` : le crochet `SessionStart` (`startup\|clear\|compact`, pas `resume`) dans `~/.claude/settings.json`, `<cortex> brief --hook --outside --agent claude-code` | Korin : `/bin/claude` passe `--mcp-config=/etc/cortex/mcp.json` (toujours) ; ailleurs : `cortex setup claude-code` lance `claude mcp add --scope user cortex` |
 | Vibe sous Korin (`vibe.app`, `agent`) | libacp écrit `cortex brief --outside --cwd <séance> --agent vibe` avant chaque `session/new` dans `$VIBE_HOME/cortex-brief.md`, à la fin de `KORIN_VIBE_BASE_PROMPT` ; `cortex setup vibe` | libacp le met dans `mcpServers` (`cortex mcp --agent vibe`) |
+| claude-acp et mai-acp sous Korin (app Claude, `agent --claude`, app MAI, `agent --mai`) ; étape 4 | de même, dans `~/.local/claude-acp/cortex-brief.md` (`mai-acp/`), que `CLAUDE_ACP_BRIEF` nomme : `system_prompt()` l'ajoute au bloc de la séance ; `cortex setup claude-acp` (`mai`) | de même (`--agent claude-acp`, `mai`), lancé par le transport stdio de `claude_acp/mcp.py` |
 
-Avec `/bin/cortex` installé ; `KORIN_CORTEX=0` : ni l'un ni l'autre pour Vibe. `CORTEX_AGENT` (posé par `acp_home`
+Avec `/bin/cortex` installé ; `KORIN_CORTEX=0` : ni l'un ni l'autre pour ces agents. `CORTEX_AGENT` (posé par `acp_home`
 selon le profil : vibe, claude-acp, mai) dit à `cortex` qui demande.
 
 ## 5. Les façades du moteur
@@ -371,8 +372,8 @@ Stdio, comme korin-mcp (JSON-RPC 2.0, un message par ligne).
 | `memory_propose(title, body, domains?, projects?, tags?, type?, replaces?)` | la note créée dans `inbox/` | non |
 
 Enregistrement : Claude Code par un second `--mcp-config=` (l'app ; `/bin/claude` sous Korin quand le paquet est
-installé ; `claude mcp add` sous Windows) ; Vibe par `mcpServers` de `session/new` (l'app ; libacp sous Korin) ;
-claude-acp quand il saura le stdio (aujourd'hui HTTP seulement : `claude_acp/mcp.py`), en attendant par le shell.
+installé ; `claude mcp add` sous Windows) ; Vibe, claude-acp et mai-acp par `mcpServers` de `session/new` (l'app ; libacp sous
+Korin ; claude-acp lance les serveurs stdio depuis l'étape 4).
 
 Fait à l'étape 3 (`crates/cortex-cli/src/mcp.rs`) : versions 2025-11-25, 2025-06-18, 2025-03-26, 2024-11-05 ;
 `instructions` (une phrase de mode d'emploi, que Claude Code met dans ses consignes) ; qui demande : `--agent`, sinon
@@ -605,7 +606,9 @@ développement de l'interface se fait le plus vite sur le bureau (eframe), puis 
 
 Korin : paquet **`cortex`** (`bin/cortex`, `apps/cortex.app` avec `SKILL.md`, `etc/cortex/mcp.json` :
 `src/apps/cortex/mcp.json`), versions dans
-`tools/pkg/versions.ini` (PC) ; libacp et claude-acp changés montent aussi `vibe` et `claude`. Windows : le zip
+`tools/pkg/versions.ini` (PC) ; libacp changée monte aussi `vibe` et `mai` (les apps qui la
+compilent), claude-acp changé monte `mai` (qui l'emporte : `claude_acp/` dans son site-packages ; claude-acp n'a pas
+de paquet à lui sur le PC). Windows : le zip
 (§10.6).
 
 ## 13. Migration et jeu d'essai
@@ -731,6 +734,33 @@ projet de sa mémoire). Claude Code 2.1.337 ne démarre pas sous linuxhost (12 f
 La mémoire de l'utilisateur est importée dans son dépôt **CortexMemory** (05/12, sa demande) : 164 notes du projet
 Korin OS et 31 compétences, deux commits sur `main`. Un dossier `git = "https://github.com/…/CortexMemory"` dans
 `config.toml` le clone et le synchronise.
+
+### 14.5 Étape 4 : fait (05/12)
+
+| Quoi | Où |
+|---|---|
+| claude-acp : le transport stdio des serveurs MCP (`StdioServer`) : de `session/new` et `session/load` (`command`, `args`, `env`), ou de `config.toml` (`transport = "stdio"`, comme Vibe) | `tools/claude/claude_acp/mcp.py` |
+| `CLAUDE_ACP_BRIEF` : le briefing, à la fin du bloc de la séance (il dépend du dossier ; le bloc fixe reste en cache) | `claude_acp/agent.py` (`brief`, `system_prompt`) |
+| libacp : `CORTEX_BRIEF_FILE` et `CLAUDE_ACP_BRIEF` pour les profils claude et mai | `src/lib/acp/home.c` (vibe 1.0.14, mai 1.0.3) |
+| `cortex setup claude-acp\|mai` | `crates/cortex-cli/src/main.rs` |
+
+Le serveur stdio est lancé au premier tour qui demande les outils, dans le dossier de la séance, avec l'environnement
+de claude-acp et celui de la façade ; les séances d'un même dossier partagent son process ; il est relancé au tour
+suivant s'il s'arrête (l'erreur rendue au modèle dit sa dernière ligne d'erreur) ; il s'arrête avec claude-acp (fin
+de son entrée). Ses notifications, une ligne qui n'est pas du JSON et ses demandes (`ping` : réponse vide, le reste
+refusé) sont passées. `initialize` attend 60 s (5 s en HTTP) : sous QEMU sans KVM un programme met du temps à
+démarrer. `session/load` ne prenait pas les `mcpServers` de la façade (une séance reprise perdait ses serveurs) :
+corrigé.
+
+| Essai | Résultat |
+|---|---|
+| `tools/claude/acptest.py` (SDK anthropic 2.8.0, faux modèle `fakeapi.py`) : un faux serveur stdio (lui-même, `--mcp-stdio`) | ses outils, le briefing dans le bloc de la séance seulement, l'appel dans le dossier de la séance avec son env, l'accord d'un outil qui change, un seul process pour deux séances, l'arrêt du serveur (erreur claire) puis sa relance, `session/load`, plus de process après claude-acp, un serveur de `config.toml`, sans `CLAUDE_ACP_BRIEF` pas de briefing ; et tout l'essai d'avant : **Linux RÉUSSI** |
+| `tools/oai/oaitest.py` (mai-acp, qui reprend claude_acp) | **RÉUSSI** |
+| `tools/cortex/acptest.py --acp-python PY` : libacp (acpdrive, profil claude, un tour accordé) avec **le vrai claude-acp** sur `fakeclaude.py` | sans `cortex setup claude-acp` : les outils `cortex_memory_*`, la recherche trouve la note, pas de briefing ; avec : `CLAUDE_ACP_BRIEF` posé par libacp, le briefing dans chaque requête, la proposition (accordée) signée claude-acp dans « À relire » ; `KORIN_CORTEX=0` : ni outils ni briefing. **Linux RÉUSSI** ; `vibe` et `mai` construits pour Korin PC |
+
+Pas essayé sous Korin : le Python de Korin n'est pas construit dans le cloud (des heures). claude-acp y lance déjà
+ses commandes par `subprocess.Popen` et des tubes (l'outil bash), comme le transport stdio ; à essayer sur la
+machine : `python3 /tools/claude/acptest.py --installed` (le mode d'emploi de l'essai), qui essaie aussi le stdio.
 
 ## 15. Réponses de l'utilisateur (04/12)
 

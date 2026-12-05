@@ -31,7 +31,8 @@ const HELP: &str = "cortex : la mémoire des agents (Cortex)
   cortex import <dossier> --from skills [--category <c>] [--folder <f>]
   cortex sync [<dossier de mémoire>]      cortex reindex      cortex check      cortex folders
   cortex mcp [--agent <nom>]              le serveur MCP (stdio) : memory_search, memory_read, memory_propose…
-  cortex setup claude-code|vibe [--remove]   le briefing pour cet agent lancé hors de l'app (Claude Code : le
+  cortex setup claude-code|vibe|claude-acp|mai [--remove]
+                                          le briefing pour cet agent lancé hors de l'app (Claude Code : le
                                           crochet, et hors de Korin le serveur MCP)
 
 Une note se nomme dossier:chemin (perso:domains/wifi/broadcom.md), chemin, ou nom seul.
@@ -536,8 +537,8 @@ fn folders() -> Result<(), Fail> {
 
 fn setup_cmd(a: &Args) -> Result<(), Fail> {
     let agent = a.text();
-    if agent != "claude-code" && agent != "vibe" {
-        return Err(Fail("cortex setup claude-code|vibe [--remove]".into(), 2));
+    if !["claude-code", "vibe", "claude-acp", "mai"].contains(&agent.as_str()) {
+        return Err(Fail("cortex setup claude-code|vibe|claude-acp|mai [--remove]".into(), 2));
     }
     let remove = a.has("remove");
     // le choix (§4.4) : la liste [brief] outside de config.toml
@@ -557,10 +558,11 @@ fn setup_cmd(a: &Args) -> Result<(), Fail> {
         if remove { "retiré" } else { "donné au début de chaque séance lancée hors de l'app" },
         places.config_file().display()
     ));
-    if agent == "vibe" {
-        // libacp (Korin : vibe.app, agent) écrit le briefing de chaque séance par cortex brief --outside
+    if agent != "claude-code" {
+        // les agents ACP de Korin (Vibe, claude-acp, mai-acp) : libacp (les apps, agent) écrit le briefing de
+        // chaque séance par cortex brief --outside ; ils ont le serveur MCP par la séance (mcpServers)
         if !cfg!(target_os = "korin") {
-            out("(Vibe le reçoit par libacp, sous Korin ; ici, par l'app Cortex)");
+            out(&format!("({agent} le reçoit par libacp, sous Korin ; ici, par l'app Cortex)"));
         }
         return Ok(());
     }

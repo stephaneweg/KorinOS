@@ -65,7 +65,17 @@ fakeclaude.py ; Linux et `--pc` RÉUSSI ; Claude Code diffère les outils MCP : 
 `cortex-etape3-windows.zip` (essai-claude.cmd). Pièges trouvés sous Korin : `/bin/sh` de Korin perdait la sortie
 des crochets (linuxhost 1.0.10 lance bash à sa place) ; « database is locked » quand le serveur MCP et le crochet
 ouvrent l'index ensemble (busy_timeout avant tout, BEGIN IMMEDIATE). Claude Code 2.1.337 ne démarre pas sous
-linuxhost (sincos…) : 2.1.330 épinglé. Prochaine : étape 4 (claude-acp : MCP en stdio, CLAUDE_ACP_BRIEF).
+linuxhost (sincos…) : 2.1.330 épinglé.
+
+**05/12 : étape 4 faite** (§14.5) : claude-acp sait le transport MCP **stdio** (`StdioServer` de claude_acp/mcp.py :
+mcpServers de session/new et session/load, ou config.toml `transport = "stdio"` ; un process par serveur et par
+dossier, relancé s'il tombe ; initialize 60 s) ; `CLAUDE_ACP_BRIEF` lu par `brief()` à la fin du bloc de la séance ;
+libacp pose CORTEX_BRIEF_FILE + CLAUDE_ACP_BRIEF pour les profils claude et mai (vibe 1.0.14, mai 1.0.3 ; claude-acp
+n'a plus de paquet à lui sur le PC, il est dans [mai]) ; `cortex setup claude-acp|mai`. Corrigé en passant :
+session/load perdait les mcpServers de la façade. Essais : tools/claude/acptest.py (faux serveur stdio : lui-même
+`--mcp-stdio`), oaitest.py, et tools/cortex/acptest.py `--acp-python PY` (le vrai claude-acp par libacp/acpdrive,
+profil claude, sur fakeclaude.py) : tout RÉUSSI sur Linux. Il faut un Python avec le SDK anthropic 2.8.0 (un venv dans
+le cloud). Pas essayé sous Korin (Python de Korin pas construit dans le cloud). Prochaine : étape 5 (cortex-ui).
 
 **How to apply:** suivre les étapes du §14 ; faire valider avant de passer aux écrans (étape 5). Correction faite en
-discussion : korin-mcp est en **stdio**, pas en HTTP ; claude-acp n'a que le transport HTTP pour MCP.
+discussion : korin-mcp est en **stdio**, pas en HTTP.

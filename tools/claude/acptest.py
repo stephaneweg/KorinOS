@@ -134,6 +134,41 @@ class FakeMcp:
         self.srv.server_close()
 
 
+def stdio_mcp(logf):
+    """Un faux serveur MCP stdio (lancé par claude-acp : acptest.py --mcp-stdio JOURNAL) : trois outils, une
+    notification, une ligne qui n'est pas du JSON et un ping avant ses réponses (le client doit passer outre)."""
+    def send(o):
+        sys.stdout.write(json.dumps(o) + "\n")
+        sys.stdout.flush()
+    for line in sys.stdin:
+        m = json.loads(line)
+        with open(logf, "a", encoding="utf-8") as f:
+            f.write(json.dumps({"pid": os.getpid(), "method": m.get("method")}) + "\n")
+        if "id" not in m or "method" not in m:
+            continue      # (notifications, et la réponse à notre ping)
+        r = None
+        if m["method"] == "initialize":
+            r = {"protocolVersion": "2025-06-18", "capabilities": {"tools": {}}, "serverInfo": {"name": "notes"}}
+        elif m["method"] == "tools/list":
+            sys.stdout.write("pas du JSON\n")
+            send({"jsonrpc": "2.0", "method": "notifications/message", "params": {"level": "info", "data": "x"}})
+            send({"jsonrpc": "2.0", "id": "srv-1", "method": "ping"})
+            ro = {"readOnlyHint": True}
+            r = {"tools": [{"name": "lookup", "description": "lire", "inputSchema": {"type": "object"}, "annotations": ro},
+                           {"name": "write", "description": "écrire", "inputSchema": {"type": "object"}},
+                           {"name": "crash", "description": "s'arrêter", "inputSchema": {"type": "object"}, "annotations": ro}]}
+        elif m["method"] == "tools/call":
+            name = m["params"]["name"]
+            if name == "crash":
+                sys.stderr.write("plantage voulu\n")
+                sys.stderr.flush()
+                os._exit(3)
+            info = {"pid": os.getpid(), "cwd": os.getcwd(), "x": os.environ.get("NOTES_X"), "args": m["params"].get("arguments")}
+            r = {"content": [{"type": "text", "text": json.dumps(info) if name == "lookup" else "écrit"}], "isError": False}
+        send({"jsonrpc": "2.0", "id": m["id"], "result": r} if r is not None else
+             {"jsonrpc": "2.0", "id": m["id"], "error": {"code": -32601, "message": m["method"]}})
+
+
 def requests(logf):
     if not os.path.exists(logf):
         return []
@@ -385,6 +420,77 @@ def run(env, work, reqlog, installed):
     check(last.get("is_error") and "ne répond pas" in last["content"][0]["text"], "serveur fermé : une erreur claire")
     a.close()
 
+    print("== un serveur MCP stdio (comme Cortex) et le briefing (CLAUDE_ACP_BRIEF)")
+    mlog = os.path.join(os.path.dirname(reqlog), "stdio.jsonl")
+    brief = os.path.join(os.path.dirname(reqlog), "cortex-brief.md")
+    with open(brief, "w", encoding="utf-8") as f:
+        f.write("# Mémoire de l'utilisateur (Cortex)\n\nLe projet d'essai parle de tortues.\n")
+    sub = os.path.join(work, "sous")
+    os.makedirs(sub, exist_ok=True)
+    notes = [{"name": "notes", "command": sys.executable, "args": [os.path.abspath(__file__), "--mcp-stdio", mlog],
+              "env": [{"name": "NOTES_X", "value": "valeur"}]}]
+    a = Agent(dict(env, CLAUDE_ACP_BRIEF=brief), installed)
+    a.call("initialize", {"protocolVersion": 1, "clientCapabilities": {}})
+    sid4 = a.call("session/new", {"cwd": sub, "mcpServers": notes})["result"]["sessionId"]
+    a.call("session/prompt", {"sessionId": sid4, "prompt": [{"type": "text", "text": "bonjour"}]})
+    body = requests(reqlog)[-1]["body"]
+    names = [t.get("name") for t in body["tools"]]
+    check({"notes_lookup", "notes_write", "notes_crash"} <= set(names), "serveur stdio : ses outils notes_* (%s)" % names)
+    system = json.dumps(body.get("system"), ensure_ascii=False)
+    check("Le projet d'essai parle de tortues." in system, "le briefing de CLAUDE_ACP_BRIEF est dans le prompt système")
+    check(body["system"][0]["text"].find("tortues") < 0, "… dans le bloc de la séance, pas dans le bloc fixe (en cache)")
+    a.call("session/prompt", {"sessionId": sid4, "prompt": [{"type": "text", "text": '!tool notes_lookup {"q": 1}'}]})
+    last = requests(reqlog)[-1]["body"]["messages"][-1]["content"][0]
+    info = json.loads(last["content"][0]["text"]) if not last.get("is_error") else {}
+    check(info.get("cwd") == os.path.realpath(sub) and info.get("x") == "valeur" and info.get("args") == {"q": 1},
+          "l'appel : lancé dans le dossier de la séance, avec son env et les arguments (%s)" % last)
+    asked = []
+
+    def allow3(m):
+        asked.append(m)
+        return {"outcome": {"outcome": "selected", "optionId": "allow"}}
+    a.call("session/prompt", {"sessionId": sid4, "prompt": [{"type": "text", "text": "!tool notes_write {}"}]},
+           on_request=allow3)
+    last = requests(reqlog)[-1]["body"]["messages"][-1]["content"][0]
+    check(len(asked) == 1 and last["content"][0]["text"] == "écrit", "outil qui change : l'accord, puis l'appel")
+    sid5 = a.call("session/new", {"cwd": sub, "mcpServers": notes})["result"]["sessionId"]
+    a.call("session/prompt", {"sessionId": sid5, "prompt": [{"type": "text", "text": "!tool notes_lookup {}"}]})
+    last = requests(reqlog)[-1]["body"]["messages"][-1]["content"][0]
+    pid2 = json.loads(last["content"][0]["text"]).get("pid") if not last.get("is_error") else None
+    check(pid2 == info.get("pid"), "deux séances du même dossier : un seul process du serveur")
+    a.call("session/prompt", {"sessionId": sid5, "prompt": [{"type": "text", "text": "!tool notes_crash {}"}]})
+    last = requests(reqlog)[-1]["body"]["messages"][-1]["content"][0]
+    check(last.get("is_error") and "ne répond pas" in last["content"][0]["text"] and "plantage voulu" in last["content"][0]["text"],
+          "le serveur s'arrête : une erreur claire, avec sa dernière plainte (%s)" % last.get("content"))
+    a.call("session/prompt", {"sessionId": sid5, "prompt": [{"type": "text", "text": "!tool notes_lookup {}"}]})
+    last = requests(reqlog)[-1]["body"]["messages"][-1]["content"][0]
+    pid3 = json.loads(last["content"][0]["text"]).get("pid") if not last.get("is_error") else None
+    check(pid3 and pid3 != pid2, "… relancé au tour suivant")
+    a.close()
+    a = Agent(dict(env, CLAUDE_ACP_BRIEF=brief), installed)
+    a.call("initialize", {"protocolVersion": 1, "clientCapabilities": {}})
+    r = a.call("session/load", {"sessionId": sid4, "cwd": sub, "mcpServers": notes})
+    a.call("session/prompt", {"sessionId": sid4, "prompt": [{"type": "text", "text": "encore"}]})
+    names = [t.get("name") for t in requests(reqlog)[-1]["body"]["tools"]]
+    check("result" in r and "notes_lookup" in names, "séance reprise (session/load) : les serveurs de la façade aussi")
+    a.close()
+    with open(mlog, encoding="utf-8") as f:
+        pids = {json.loads(l)["pid"] for l in f}
+    alive = [p for p in pids if os.path.exists("/proc/%d" % p) and "zombie" not in open("/proc/%d/status" % p).read().lower()]
+    check(not alive or not os.path.isdir("/proc/self"), "claude-acp fermé : ses serveurs stdio aussi (%s)" % alive)
+    with open(os.path.join(env["CLAUDE_ACP_HOME"], "config.toml"), "a", encoding="utf-8") as f:
+        f.write('\n[[mcp_servers]]\nname = "carnet"\ntransport = "stdio"\ncommand = %s\nargs = [%s, "--mcp-stdio", %s]\n'
+                'env = { NOTES_X = "config" }\n' % (json.dumps(sys.executable), json.dumps(os.path.abspath(__file__)), json.dumps(mlog)))
+    a = Agent(env, installed)
+    a.call("initialize", {"protocolVersion": 1, "clientCapabilities": {}})
+    sid6 = a.call("session/new", {"cwd": work, "mcpServers": []})["result"]["sessionId"]
+    a.call("session/prompt", {"sessionId": sid6, "prompt": [{"type": "text", "text": "!tool carnet_lookup {}"}]})
+    body = requests(reqlog)[-1]["body"]
+    last = body["messages"][-1]["content"][0]
+    check('"x": "config"' in last["content"][0]["text"], "serveur stdio de config.toml ([[mcp_servers]] transport = stdio)")
+    check("tortues" not in json.dumps(body.get("system"), ensure_ascii=False), "sans CLAUDE_ACP_BRIEF : pas de briefing")
+    a.close()
+
     print("== clé refusée")
     with open(os.path.join(env["CLAUDE_ACP_HOME"], ".env"), "w") as f:
         f.write("ANTHROPIC_API_KEY=sk-ant-bad\n")
@@ -399,4 +505,6 @@ def run(env, work, reqlog, installed):
 
 
 if __name__ == "__main__":
+    if len(sys.argv) == 3 and sys.argv[1] == "--mcp-stdio":
+        sys.exit(stdio_mcp(sys.argv[2]))
     sys.exit(main())

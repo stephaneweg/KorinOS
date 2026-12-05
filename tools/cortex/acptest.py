@@ -2,7 +2,7 @@
 """acptest.py -- l'essai de libacp avec Cortex, sur l'hôte Linux (docs/etude/SECOND-CERVEAU.md §14.4) : ce que Vibe
 reçoit de libacp (src/lib/acp) à l'ouverture d'une séance, sans Vibe ni aucun fournisseur.
 
-    python3 -I tools/cortex/acptest.py --cortex CHEMIN [--keep]
+    python3 -I tools/cortex/acptest.py --cortex CHEMIN [--acp-python PYTHON] [--keep]
 
 1. Une racine d'essai (ACP_SYS_ROOT) : RACINE/bin/cortex (--cortex, la commande de l'hôte), RACINE/res/agents/vibe/
    base.md et AGENTS.md ; une mémoire, ses réglages (CORTEX_HOME), un projet dont le dossier est celui de la séance.
@@ -12,15 +12,22 @@ reçoit de libacp (src/lib/acp) à l'ouverture d'une séance, sans Vibe ni aucun
 3. Le faux agent, à la place de vibe-acp : à session/new, il lit les fichiers de KORIN_VIBE_BASE_PROMPT (le briefing
    doit y être, écrit par libacp avant la séance), prend le serveur « cortex » de mcpServers et le lance comme Vibe
    (stdio) : initialize, tools/list, memory_search, memory_propose. Il écrit ce qu'il a vu dans un rapport JSON.
-4. Ici : le rapport vérifié, la proposition dans « À relire » signée vibe. Sortie : « acptest : RÉUSSI » ou les échecs.
+4. Ici : le rapport vérifié, la proposition dans « À relire » signée vibe.
+5. Avec --acp-python (un Python où le SDK anthropic est installé) : le vrai claude-acp (tools/claude/claude_acp), par
+   acpdrive au profil claude, sur le faux modèle (fakeclaude.py, aucun fournisseur ni clé) : un tour « cortex-essai »
+   (memory_search, puis memory_propose, accordé par acpdrive), sans puis avec « cortex setup claude-acp » (le
+   briefing dans le prompt système, par CLAUDE_ACP_BRIEF), puis avec KORIN_CORTEX=0 (ni outils ni briefing).
+Sortie : « acptest : RÉUSSI » ou les échecs.
 """
 import argparse
 import json
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
+import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SUMMARY = "Le projet de l'essai de Vibe."
@@ -95,12 +102,75 @@ def run_mcp(server, cwd):
     return out
 
 
+# ---- claude-acp (le vrai) par libacp, sur le faux modèle ----
+
+def claude_acp(python, base, proj, drive, env, cortex, fails):
+    with socket.socket() as so:
+        so.bind(("127.0.0.1", 0))
+        port = so.getsockname()[1]
+    flog = os.path.join(base, "fakeclaude.jsonl")
+    fake = subprocess.Popen([sys.executable, "-I", os.path.join(ROOT, "tools", "cortex", "fakeclaude.py"), "--port", str(port),
+                             "--log", flog], stderr=subprocess.DEVNULL)
+    time.sleep(1)
+    e = dict(env, ACPDRIVE_PROFILE="claude", ACPDRIVE_PROMPT="cortex-essai : cherche dans la mémoire",
+             ACPDRIVE_LOG=os.path.join(base, "claude-acp.log"), PYTHONPATH=os.path.join(ROOT, "tools", "claude"),
+             ANTHROPIC_API_KEY="sk-essai-factice", ANTHROPIC_BASE_URL=f"http://127.0.0.1:{port}",
+             HTTPS_PROXY="http://127.0.0.1:9", HTTP_PROXY="http://127.0.0.1:9", NO_PROXY="127.0.0.1,localhost")
+    for k in ("ANTHROPIC_AUTH_TOKEN", "CLAUDE_ACP_HOME", "https_proxy", "http_proxy"):
+        e.pop(k, None)
+
+    def turn(name, extra=None):
+        before = sum(1 for _ in open(flog, encoding="utf-8")) if os.path.exists(flog) else 0
+        r = subprocess.run([drive, proj, python, "-m", "claude_acp"], env=dict(e, **(extra or {})), capture_output=True,
+                           text=True, timeout=300)
+        reqs = []
+        if os.path.exists(flog):
+            with open(flog, encoding="utf-8") as f:
+                reqs = [json.loads(l) for l in f][before:]
+        reqs = [q for q in reqs if q.get("path", "").endswith("/v1/messages")]
+        print(f"-- claude-acp, {name} :\n" + "\n".join(l for l in r.stdout.splitlines() if l.startswith(("tool:", "permission:", "text:", "turn_end", "CLAUDE_ACP_BRIEF", "error"))))
+        if r.returncode != 0:
+            fails.append(f"claude-acp ({name}) : code {r.returncode} {r.stdout.strip()[-300:]} {r.stderr.strip()[-300:]}")
+        return r.stdout, reqs
+
+    try:
+        # sans « cortex setup claude-acp » : les outils (le serveur MCP de la séance), pas de briefing
+        out, reqs = turn("sans setup")
+        if not reqs or "cortex_memory_search" not in reqs[0].get("memory_tools", []):
+            fails.append(f"claude-acp sans setup : pas d'outils cortex_* : {[q.get('memory_tools') for q in reqs]}")
+        if any(q.get("system_brief") for q in reqs):
+            fails.append("claude-acp sans « cortex setup claude-acp » : le briefing est quand même donné")
+        if not any("perso:domains/wifi/broadcom.md" in r for q in reqs for r in q.get("results", [])):
+            fails.append(f"claude-acp : memory_search n'a pas trouvé la note : {[q.get('results') for q in reqs]}")
+        # avec : le briefing dans le prompt système, la proposition signée claude-acp
+        subprocess.run([cortex, "setup", "claude-acp"], env=env, capture_output=True, text=True, check=True)
+        out, reqs = turn("avec setup")
+        if "CLAUDE_ACP_BRIEF=" + os.path.join(base, ".local", "claude-acp", "cortex-brief.md") not in out:
+            fails.append(f"CLAUDE_ACP_BRIEF de libacp : {out[:400]!r}")
+        if not reqs or not all(q.get("system_brief") for q in reqs):
+            fails.append(f"claude-acp avec setup : le briefing n'est pas dans le prompt système : {[q.get('system_brief') for q in reqs]}")
+        if not any(r.startswith("proposée") for q in reqs for r in q.get("results", [])):
+            fails.append(f"claude-acp : memory_propose : {[q.get('results') for q in reqs]}")
+        if "permission:" not in out:
+            fails.append("claude-acp : memory_propose sans demande d'accord")
+        review = subprocess.run([cortex, "review", "--user"], env=env, capture_output=True, text=True).stdout
+        if "« Essai de Cortex » (claude-acp)" not in review:
+            fails.append(f"À relire, claude-acp : {review.strip()!r}")
+        # KORIN_CORTEX=0 : ni outils ni briefing
+        out, reqs = turn("KORIN_CORTEX=0", {"KORIN_CORTEX": "0"})
+        if any(q.get("memory_tools") or q.get("system_brief") for q in reqs):
+            fails.append(f"claude-acp, KORIN_CORTEX=0 : {[(q.get('memory_tools'), q.get('system_brief')) for q in reqs]}")
+    finally:
+        fake.kill()
+
+
 # ---- l'essai ----
 
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--agent", help=argparse.SUPPRESS)
     p.add_argument("--cortex")
+    p.add_argument("--acp-python", help="un Python avec le SDK anthropic : l'essai du vrai claude-acp")
     p.add_argument("--keep", action="store_true")
     a = p.parse_args()
     if a.agent:
@@ -172,6 +242,8 @@ def main():
     _, ro = session("report-off.json", {"KORIN_CORTEX": "0"})
     if any(s.get("name") == "cortex" for s in ro.get("mcpServers") or []) or "Cortex" in ro.get("base_prompt", "x Cortex"):
         fails.append(f"KORIN_CORTEX=0 : {ro.get('mcpServers')} {ro.get('base_prompt', '')[:200]!r}")
+    if a.acp_python:
+        claude_acp(a.acp_python, base, proj, drive, env, cortex, fails)
     print(f"À relire : {review.strip()}")
     for f in fails:
         print("ÉCHEC :", f)

@@ -218,6 +218,11 @@ fn setup_for_claude_code() {
     assert_eq!(brief("vibe"), "");
     assert!(run(&["setup", "vibe"]).1.contains("vibe : briefing donné"));
     assert!(brief("vibe").starts_with("# Mémoire"));
+    assert_eq!(brief("claude-acp"), "");
+    assert!(run(&["setup", "claude-acp"]).1.contains("claude-acp : briefing donné"));
+    assert!(brief("claude-acp").starts_with("# Mémoire"));
+    assert!(run(&["setup", "claude-acp", "--remove"]).1.contains("claude-acp : briefing retiré"));
+    assert_eq!(brief("claude-acp"), "");
     let (_, out) = run(&["setup", "claude-code"]);
     assert!(out.contains("déjà en place"), "{out}");
     let (code, out) = run(&["setup", "claude-code", "--remove"]);

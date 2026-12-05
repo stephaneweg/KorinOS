@@ -240,6 +240,23 @@ def project_notes(cwd):
     return list(reversed(found))
 
 
+# le briefing de la mémoire de l'utilisateur (Cortex, docs/etude/SECOND-CERVEAU.md §4.4) : un fichier que libacp écrit
+# avant chaque séance (cortex brief --outside, vide si l'utilisateur ne l'a pas voulu : cortex setup claude-acp) et
+# dont cette variable donne le chemin ; il dépend du dossier de la séance, il va dans le bloc de la séance
+BRIEF_ENV = "CLAUDE_ACP_BRIEF"
+
+
+def brief():
+    p = os.environ.get(BRIEF_ENV)
+    if not p:
+        return ""
+    try:
+        with open(p, encoding="utf-8", errors="replace") as f:
+            return f.read(60000).strip()
+    except OSError:
+        return ""
+
+
 def system_prompt(cwd, skill_desc, base=None):
     """Deux blocs : le fixe (le même pour toutes les séances, en cache) et celui de la séance."""
     fixed = base if base is not None else BASE % {"version": __version__}
@@ -254,6 +271,9 @@ def system_prompt(cwd, skill_desc, base=None):
     sess = "# Cette séance\n\n- Dossier de travail : %s\n- Date (UTC) : %s\n" % (cwd, today)
     for p, text in project_notes(cwd):
         sess += "\n## Consignes du projet (%s)\n\n%s\n" % (p, text)
+    b = brief()
+    if b:
+        sess += "\n" + b + "\n"
     return [
         {"type": "text", "text": fixed, "cache_control": {"type": "ephemeral"}},
         {"type": "text", "text": sess},
@@ -296,7 +316,7 @@ class Session:
         self.turn = None
         self.no_fallbacks = not cfg["fallbacks"]
         self.no_compaction = not cfg["compaction"]
-        self.mcp = M.Registry(M.from_config(cfg, acp_mcp))   # (serveurs MCP : Forge...)
+        self.mcp = M.Registry(M.from_config(cfg, acp_mcp, cwd))   # (serveurs MCP : Forge, Cortex...)
 
     # -- ACP --
 
@@ -661,11 +681,11 @@ class Session:
         os.replace(tmp, self.path())
 
     @classmethod
-    def load(cls, server, sid, cwd, cfg):
+    def load(cls, server, sid, cwd, cfg, acp_mcp=None):
         p = os.path.join(home(), "sessions", sid + ".json")
         with open(p, encoding="utf-8") as f:
             data = json.load(f)
-        s = cls(server, sid, cwd or data["cwd"], cfg)
+        s = cls(server, sid, cwd or data["cwd"], cfg, acp_mcp)
         s.messages = data["messages"]
         s.title = data.get("title", "")
         s.model = data["model"] if data.get("model") in [m[0] for m in s.models()] else s.model

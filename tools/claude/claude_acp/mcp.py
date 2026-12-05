@@ -1,7 +1,11 @@
 """Les serveurs MCP (Model Context Protocol) de claude-acp : leurs outils, donnés au modèle comme les siens.
 
-Transport « Streamable HTTP » (MCP 2025-06-18) : chaque message JSON-RPC part en POST ; la réponse revient en JSON
-ou en flux SSE (les lignes « data: »), les deux sont lus. Les serveurs viennent de config.toml (comme Vibe) :
+Deux transports (MCP 2025-06-18) :
+  - « Streamable HTTP » : chaque message JSON-RPC part en POST ; la réponse revient en JSON ou en flux SSE (les
+    lignes « data: »), les deux sont lus ;
+  - stdio : le serveur est un programme lancé ici, dans le dossier de la séance ; un message JSON par ligne sur son
+    entrée et sa sortie (Cortex, la mémoire de l'utilisateur : /bin/cortex mcp, que libacp donne à chaque séance).
+Les serveurs viennent de config.toml (comme Vibe) :
 
     [[mcp_servers]]
     name = "forge"
@@ -10,12 +14,26 @@ ou en flux SSE (les lignes « data: »), les deux sont lus. Les serveurs viennen
     headers = { Authorization = "Bearer ..." }
     tool_timeout_sec = 300
 
-ou de la façade ACP (session/new, mcpServers de type http). Les outils s'appellent « <serveur>_<outil> »
-(forge_add_box), comme chez Vibe : une compétence vaut pour les deux. Un serveur qui ne répond pas est réessayé au
-tour suivant (Forge peut être lancée en cours de séance).
+    [[mcp_servers]]
+    name = "notes"
+    transport = "stdio"
+    command = "/bin/notes-mcp"
+    args = ["--lecture"]
+    env = { NOTES_DIR = "/home/notes" }
+
+ou de la façade ACP (session/new, mcpServers : de type http, ou stdio avec command, args et env). Les outils
+s'appellent « <serveur>_<outil> » (forge_add_box, cortex_memory_search), comme chez Vibe : une compétence vaut pour
+les deux. Un serveur qui ne répond pas est réessayé au tour suivant (Forge peut être lancée en cours de séance) ; un
+programme stdio qui s'est arrêté est relancé. Les séances d'un même dossier partagent le programme d'un serveur stdio
+(un seul process par serveur et par dossier) ; il s'arrête avec claude-acp (fin de son entrée).
 """
+import atexit
 import json
+import os
+import queue
 import re
+import subprocess
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -29,6 +47,8 @@ class McpError(Exception):
 
 
 class Server:
+    START = 5.0               # le délai de initialize (un programme stdio a le temps de démarrer : StdioServer)
+
     def __init__(self, name, url, headers=None, timeout=300.0):
         self.name = _NAME.sub("_", name)[:20] or "mcp"
         self.url = url
@@ -100,14 +120,14 @@ class Server:
             return False
         try:
             self._rpc("initialize", {"protocolVersion": PROTOCOL, "capabilities": {},
-                                     "clientInfo": {"name": "claude-acp", "version": "1"}}, timeout=5)
+                                     "clientInfo": {"name": "claude-acp", "version": "1"}}, timeout=self.START)
             try:
                 self._post({"jsonrpc": "2.0", "method": "notifications/initialized"}, 5)
             except McpError:
                 pass
             tools, cursor = [], None
             while True:
-                r = self._rpc("tools/list", {"cursor": cursor} if cursor else {}, timeout=15)
+                r = self._rpc("tools/list", {"cursor": cursor} if cursor else {}, timeout=max(15, self.START))
                 tools += r.get("tools", [])
                 cursor = r.get("nextCursor")
                 if not cursor:
@@ -141,6 +161,128 @@ class Server:
         if r.get("structuredContent") is not None and not blocks:
             blocks.append({"type": "text", "text": json.dumps(r["structuredContent"], ensure_ascii=False)})
         return blocks or [{"type": "text", "text": "(vide)"}], bool(r.get("isError"))
+
+
+class StdioServer(Server):
+    """Un serveur MCP lancé ici (transport stdio) : même séance, mêmes appels que Server, par des lignes JSON."""
+    START = 60.0              # (sous QEMU sans KVM, un programme met des secondes à démarrer)
+
+    def __init__(self, name, command, args=(), env=None, cwd=None, timeout=300.0):
+        super().__init__(name, command, None, timeout)
+        self.command = command
+        self.args = [str(a) for a in args or []]
+        self.env = {str(k): str(v) for k, v in (env or {}).items()}
+        self.cwd = cwd if cwd and os.path.isdir(cwd) else None
+        self.proc = None
+        self.lines = None
+        self.err = None
+        self.tail = ""            # la dernière ligne de sa sortie d'erreur (pour dire pourquoi il s'est arrêté)
+        self.lock = threading.Lock()
+
+    def _start(self):
+        self.stop()
+        env = dict(os.environ)
+        env.update(self.env)
+        try:
+            self.proc = subprocess.Popen([self.command] + self.args, cwd=self.cwd, env=env, stdin=subprocess.PIPE,
+                                         stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        except OSError as e:
+            self.proc = None
+            raise McpError("%s ne répond pas (%s : %s)" % (self.name, self.command, e.strerror or e))
+        self.lines = queue.Queue()
+        threading.Thread(target=self._read, args=(self.proc, self.lines), daemon=True).start()
+        self.err = threading.Thread(target=self._errors, args=(self.proc,), daemon=True)
+        self.err.start()
+
+    @staticmethod
+    def _read(proc, lines):
+        for line in proc.stdout:
+            lines.put(line)
+        lines.put(None)
+
+    def _errors(self, proc):
+        for line in proc.stderr:
+            t = line.decode("utf-8", "replace").strip()
+            if t:
+                self.tail = t[:300]
+
+    def stop(self):
+        p, self.proc = self.proc, None
+        if p and p.poll() is None:
+            try:
+                p.stdin.close()
+                p.wait(timeout=2)
+            except (OSError, subprocess.TimeoutExpired):
+                p.kill()
+
+    def _gone(self, why):
+        if self.proc is not None:
+            try:
+                self.proc.wait(timeout=1)
+                self.err.join(timeout=1)      # (sa dernière plainte)
+            except subprocess.TimeoutExpired:
+                pass
+        self.proc = None
+        return McpError("%s ne répond pas (%s)%s" % (self.name, why, " : " + self.tail if self.tail else ""))
+
+    def _post(self, msg, timeout):
+        with self.lock:
+            if msg.get("method") == "initialize" or self.proc is None or self.proc.poll() is not None:
+                if msg.get("method") != "initialize":
+                    raise self._gone("arrêté")
+                self._start()
+            try:
+                self.proc.stdin.write((json.dumps(msg, ensure_ascii=False) + "\n").encode())
+                self.proc.stdin.flush()
+            except (OSError, ValueError):
+                raise self._gone("arrêté")
+            if "id" not in msg:
+                return None
+            end = time.time() + timeout
+            while True:
+                try:
+                    line = self.lines.get(timeout=max(0.05, end - time.time()))
+                except queue.Empty:
+                    raise McpError("%s : pas de réponse à %s en %d s" % (self.name, msg.get("method"), timeout))
+                if line is None:
+                    raise self._gone("arrêté")
+                try:
+                    m = json.loads(line)
+                except ValueError:
+                    continue      # (une ligne qui n'est pas du JSON : ignorée)
+                if not isinstance(m, dict):
+                    continue
+                if "method" in m and "id" in m:     # une demande du serveur (ping, ...) : réponse vide ou refus
+                    r = {"result": {}} if m["method"] == "ping" else {
+                        "error": {"code": -32601, "message": "non pris en charge : %s" % m["method"]}}
+                    try:
+                        self.proc.stdin.write((json.dumps(dict(r, jsonrpc="2.0", id=m["id"])) + "\n").encode())
+                        self.proc.stdin.flush()
+                    except (OSError, ValueError):
+                        pass
+                    continue
+                if m.get("id") == msg["id"]:
+                    return m
+                # (une notification, ou la réponse tardive d'un appel abandonné : ignorée)
+
+
+_STDIO = {}               # (nom, commande, arguments, environnement, dossier) -> StdioServer, partagé par les séances
+_STDIO_LOCK = threading.Lock()
+
+
+def stdio_server(name, command, args=(), env=None, cwd=None, timeout=300.0):
+    key = (name, command, tuple(args or ()), tuple(sorted((env or {}).items())), cwd)
+    with _STDIO_LOCK:
+        s = _STDIO.get(key)
+        if s is None:
+            s = _STDIO[key] = StdioServer(name, command, args, env, cwd, timeout)
+        return s
+
+
+@atexit.register
+def _stop_all():
+    for s in list(_STDIO.values()):
+        s.stop()
 
 
 class Registry:
@@ -184,15 +326,21 @@ class Registry:
         return [(s.name, s.tools is not None, len(s.tools or []), s.error) for s in self.servers]
 
 
-def from_config(cfg, acp_servers=None):
-    """Les serveurs de config.toml ([[mcp_servers]]) et ceux de la façade (ACP, type http)."""
+def from_config(cfg, acp_servers=None, cwd=None):
+    """Les serveurs de config.toml ([[mcp_servers]]) et ceux de la façade (ACP : http, ou stdio), pour une séance
+    dans cwd (le dossier où les serveurs stdio sont lancés)."""
     out = []
     for e in cfg.get("mcp_servers") or []:
         if not isinstance(e, dict) or e.get("disabled"):
             continue
-        tr = e.get("transport", "streamable-http")
+        tr = e.get("transport", "stdio" if e.get("command") and not e.get("url") else "streamable-http")
+        if tr == "stdio" and isinstance(e.get("command"), str) and e["command"]:
+            env = e.get("env") if isinstance(e.get("env"), dict) else {}
+            args = e.get("args") if isinstance(e.get("args"), list) else []
+            out.append(stdio_server(e.get("name", "mcp"), e["command"], args, env, cwd, e.get("tool_timeout_sec", 300)))
+            continue
         if tr not in ("http", "streamable-http") or not e.get("url"):
-            continue      # (stdio : pas encore)
+            continue
         headers = dict(e.get("headers") or {})
         auth = e.get("auth")
         if isinstance(auth, dict) and isinstance(auth.get("headers"), dict):
@@ -203,4 +351,9 @@ def from_config(cfg, acp_servers=None):
             hs = {h.get("name"): h.get("value") for h in e.get("headers") or [] if isinstance(h, dict)}
             if not any(s.name == e.get("name") for s in out):
                 out.append(Server(e.get("name", "mcp"), e["url"], hs))
+        elif isinstance(e, dict) and e.get("type", "stdio") == "stdio" and isinstance(e.get("command"), str) and e["command"]:
+            env = {v.get("name"): v.get("value", "") for v in e.get("env") or [] if isinstance(v, dict) and v.get("name")}
+            args = e.get("args") if isinstance(e.get("args"), list) else []
+            if not any(s.name == _NAME.sub("_", e.get("name", "mcp"))[:20] for s in out):
+                out.append(stdio_server(e.get("name", "mcp"), e["command"], args, env, cwd))
     return out

@@ -71,7 +71,7 @@ class Server:
             if "/" in sid or "\\" in sid or not sid:
                 raise RpcError(-32602, "identifiant de séance invalide")
             try:
-                s = self.SESSION.load(self, sid, p.get("cwd"), self.cfg)
+                s = self.SESSION.load(self, sid, p.get("cwd"), self.cfg, p.get("mcpServers"))
             except FileNotFoundError:
                 raise RpcError(-32602, "séance introuvable : %s" % sid)
             self.sessions[s.id] = s

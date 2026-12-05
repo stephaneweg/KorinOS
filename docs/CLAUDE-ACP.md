@@ -97,7 +97,20 @@ url = "http://127.0.0.1:7311/mcp"
 headers = { Authorization = "Bearer JETON" }
 ```
 
-La façade ACP peut aussi en donner (`session/new`, `mcpServers` de type http). Leurs outils sont donnés au modèle
+Depuis le 05/12, aussi en **stdio** : le serveur est un programme que claude-acp lance dans le dossier de la séance
+(un message JSON par ligne) :
+
+```toml
+[[mcp_servers]]
+name = "notes"
+transport = "stdio"
+command = "/bin/notes-mcp"
+args = ["--lecture"]
+env = { NOTES_DIR = "/home/notes" }
+```
+
+La façade ACP peut aussi en donner (`session/new` et `session/load`, `mcpServers` de type http, ou stdio avec
+`command`, `args` et `env`) : libacp y met `korin-mcp` et la mémoire de l'utilisateur (`cortex mcp`, Cortex). Leurs outils sont donnés au modèle
 avec ceux de l'agent, sous le nom `<serveur>_<outil>`, comme chez Vibe : la compétence `korin-forge` vaut pour les
 deux.
 
@@ -108,9 +121,23 @@ deux.
   « ask », avec « Oui, et les actions de forge sans demander dans cette séance ».
 * **Le résultat** : les images (captures de Forge) vont au modèle en blocs `image` ; les textes en blocs `text`.
 
-Pas encore de serveur en stdio (`transport = "stdio"` est ignoré). `acptest.py` l'essaie contre un faux serveur MCP,
-en 7 vérifications : serveur absent puis lancé en cours de séance, jeton envoyé, lecture sans accord, accord puis
-appel, image, serveur fermé.
+* **Le stdio** : le programme est lancé au premier tour qui demande les outils, avec l'environnement de claude-acp
+  et celui du serveur ; les séances d'un même dossier partagent son process ; s'il s'arrête, l'erreur dit sa
+  dernière ligne d'erreur et il est relancé au tour suivant ; il s'arrête avec claude-acp. `initialize` attend 60 s
+  (un programme lent à démarrer sous QEMU).
+
+`acptest.py` l'essaie contre un faux serveur MCP HTTP, en 7 vérifications (serveur absent puis lancé en cours de
+séance, jeton envoyé, lecture sans accord, accord puis appel, image, serveur fermé), et contre un faux serveur stdio
+(lui-même, `--mcp-stdio`), en 12 (outils, dossier et env, accord, process partagé, arrêt puis relance,
+`session/load`, `config.toml`, le briefing).
+
+## La mémoire de l'utilisateur (Cortex, 05/12)
+
+Si `CLAUDE_ACP_BRIEF` nomme un fichier, son texte (le briefing de Cortex : le projet du dossier, ses décisions, le
+catalogue) va à la fin du bloc de la séance du prompt système (pas dans le bloc fixe, qui reste en cache d'une séance
+à l'autre). libacp le pose (`~/.local/claude-acp/cortex-brief.md`, `~/.local/mai-acp/…`) et l'écrit avant chaque
+séance, vide tant que l'utilisateur n'a pas fait `cortex setup claude-acp` (`mai`) ; `KORIN_CORTEX=0` : ni briefing
+ni serveur. Voir docs/etude/SECOND-CERVEAU.md §4.4.
 
 ## Les choix de l'API
 
