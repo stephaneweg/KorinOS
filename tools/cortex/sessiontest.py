@@ -213,6 +213,9 @@ def run_pc(a):
         vh = os.path.join(tree, "home", "cc", ".local", "vibe")
         C.put(os.path.join(vh, "config.toml"), VIBE_CONFIG % lport)
         C.put(os.path.join(vh, ".env"), f"ESSAI_API_KEY='{VIBE_KEY}'\n")
+        # le texte de base de Vibe sous Korin (tools/agents/home.py) : le briefing le suit dans le prompt système
+        for f in ("base.md", "AGENTS.md"):
+            C.put(os.path.join(tree, "res", "agents", "vibe", f), open(os.path.join(ROOT, "tools", "vibe", "home", f), encoding="utf-8").read())
         llm = start_fakellm(lport, llm_log)
     env_line = ("export HOME=/home/cc CLAUDE_CONFIG_DIR=/home/cc/claude CORTEX_HOME=/home/cc/home "
                 f"ANTHROPIC_BASE_URL=http://10.0.2.2:{port} ANTHROPIC_API_KEY=sk-essai-factice CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1")
@@ -243,7 +246,8 @@ def run_pc(a):
     for m in re.finditer(r"^STORE\s*$(.*?)^ENDSTORE", out, re.S | re.M):
         try:
             meta = json.loads(m.group(1).strip())["meta"]
-            stores[meta["agent"]] = meta
+            if not meta.get("title", "").startswith("Consolidation de "):
+                stores[meta["agent"]] = meta
         except (ValueError, KeyError) as e:
             fails.append(f"séance gardée illisible : {e}")
     for agent in agents:
