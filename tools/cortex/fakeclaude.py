@@ -12,6 +12,8 @@ Le scénario, quand le premier message de l'utilisateur contient « cortex-essai
   1. il appelle memory_search (query = --query) ;
   2. avec son résultat, il appelle memory_propose (une note « Essai de Cortex » qui cite le premier résultat) ;
   3. avec la réponse de la proposition, il conclut par un texte.
+Quand il contient « c'est une consolidation » (la consigne « Consolider » de Cortex), même chemin, mais la proposition
+est une fusion (« Consolidation : … », qui cite la note trouvée) et le texte final fait la liste de ce qui est proposé.
 Quand le dernier message de l'utilisateur est la demande de clôture de l'app de Cortex (« La séance se termine »),
 il répond par le bloc JSON de deux notes à garder (une sûre, une avec doute). Toute autre requête (titre de la
 séance, vérifications) reçoit un court texte. count_tokens : un nombre fixe.
@@ -84,7 +86,8 @@ def decide(body):
             {"title": "Une note douteuse", "type": "note", "body": "Peut-être utile.", "tags": ["essai"], "sure": False},
         ]
         return ("text", "Voici ce qui vaut d'être gardé :\n```json\n" + json.dumps(notes, ensure_ascii=False) + "\n```")
-    if "cortex-essai" not in first:
+    consolidate = "c'est une consolidation" in first
+    if "cortex-essai" not in first and not consolidate:
         return ("text", "ok")
     results = tool_results(messages[-1])
     called, text, err = "", "", False
@@ -105,10 +108,17 @@ def decide(body):
             note = hits[0]["note"] if hits else ""
         except (ValueError, KeyError, TypeError, IndexError):
             pass
+        if consolidate:
+            return ("tool", propose, {
+                "title": "Consolidation : fusion des notes d'essai",
+                "body": f"Fusion proposée par la consolidation : garde le meilleur de {note or 'rien'}.",
+                "domains": ["essai"], "tags": ["cortex"]})
         return ("tool", propose, {
             "title": "Essai de Cortex",
             "body": f"L'agent a cherché « {A.query} » dans la mémoire et trouvé {note or 'rien'}.",
             "domains": ["essai"], "tags": ["cortex"]})
+    if consolidate:
+        return ("text", "Proposé : 1 fusion (Consolidation : fusion des notes d'essai). Laissé : le reste, à jour.")
     return ("text", f"fini : {text.strip()[:200]}" + (" (erreur)" if err else ""))
 
 

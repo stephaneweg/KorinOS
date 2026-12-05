@@ -12,6 +12,7 @@ cortex-agents = { path = "../cortex-agents" }
 egui = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+toml = { workspace = true }
 
 [lints]
 workspace = true

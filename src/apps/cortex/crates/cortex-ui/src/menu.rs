@@ -57,6 +57,11 @@ pub fn text() -> String {
      I31\tÀ relire\tCtrl+R\n\
      I32\tBouts de code\n\
      I33\tÉtiquettes\n\
+     I36\tGraphe\n\
+     -\n\
+     I37\tCapture rapide\tCtrl+Maj+N\n\
+     I38\tCe que l'agent saura\n\
+     I39\tConsolider la mémoire du projet…\n\
      -\n\
      I34\tPrécédent\tAlt+←\n\
      I35\tSuivant\tAlt+→\n\
@@ -77,6 +82,7 @@ pub fn text() -> String {
 const SHORTCUTS: &str = "Ctrl+O : rechercher dans la mémoire\n\
 Ctrl+P : les commandes\n\
 Ctrl+Alt+N : nouvelle note\n\
+Ctrl+Maj+N : capture rapide\n\
 Ctrl+R : À relire\n\
 Ctrl+E : lecture ; Ctrl+Maj+E : source\n\
 Ctrl+\\ : le panneau de contexte\n\
@@ -114,6 +120,10 @@ impl App {
             (31, off(has_mem)),
             (32, off(has_mem)),
             (33, off(has_mem)),
+            (36, off(has_mem)),
+            (37, off(has_mem)),
+            (38, off(has_mem)),
+            (39, off(has_mem)),
             (34, off(self.can_go_back())),
             (35, off(self.can_go_forward())),
             (40, off(has_mem)),
@@ -157,6 +167,10 @@ impl App {
             31 => "review",
             32 => "snippets",
             33 => "tags",
+            36 => "graph",
+            37 => "capture",
+            38 => "brief",
+            39 => "consolidate",
             34 => "back",
             35 => "forward",
             40 => "new-session",

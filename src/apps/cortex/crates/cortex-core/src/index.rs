@@ -96,6 +96,14 @@ pub struct Meta {
     pub conflict_of: String,
 }
 
+/// Les domaines, projets et étiquettes d'une note.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Facets {
+    pub domains: Vec<String>,
+    pub projects: Vec<String>,
+    pub tags: Vec<String>,
+}
+
 /// Une recherche.
 #[derive(Clone, Debug)]
 pub struct Query {
@@ -495,6 +503,52 @@ impl Index {
         all.push(format!("{}%", like_escape(prefix)));
         let v = st.query_map(params_from_iter(all.iter()), Self::meta_row)?.collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(v)
+    }
+
+    /// Les domaines, projets et étiquettes de chaque note (les colonnes des vues, les filtres du graphe).
+    pub fn facets(&self, viewer: &Viewer) -> Result<HashMap<(String, String), Facets>> {
+        let (cond, args) = sql_filter(viewer);
+        let mut out: HashMap<(String, String), Facets> = HashMap::new();
+        for (table, col) in [("note_domains", "domain"), ("note_projects", "project"), ("note_tags", "tag")] {
+            let mut st = self.conn.prepare(&format!(
+                "SELECT n.folder, n.path, t.{col} FROM {table} t JOIN notes n ON n.id = t.note WHERE {cond} ORDER BY t.rowid"
+            ))?;
+            let rows = st.query_map(params_from_iter(args.iter()), |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?)))?;
+            for row in rows {
+                let (f, p, v) = row?;
+                let e = out.entry((f, p)).or_default();
+                match col {
+                    "domain" => e.domains.push(v),
+                    "project" => e.projects.push(v),
+                    _ => e.tags.push(v),
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    /// Tous les liens `[[…]]` (dossier et chemin de la note, cible telle qu'écrite, en minuscules) : le graphe.
+    pub fn all_links(&self, viewer: &Viewer) -> Result<Vec<(String, String, String)>> {
+        let (cond, args) = sql_filter(viewer);
+        let mut st = self.conn.prepare(&format!(
+            "SELECT n.folder, n.path, l.dst FROM links l JOIN notes n ON n.id = l.src WHERE {cond} ORDER BY l.rowid"
+        ))?;
+        let v = st.query_map(params_from_iter(args.iter()), |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(v)
+    }
+
+    /// Le nombre de séances qui se sont servies de chaque note.
+    pub fn usage_counts(&self) -> Result<HashMap<(String, String), i64>> {
+        let mut st = self.conn.prepare(
+            "SELECT n.folder, n.path, count(DISTINCT u.session) FROM usage u JOIN notes n ON n.id = u.note GROUP BY u.note",
+        )?;
+        let rows = st.query_map([], |r| Ok(((r.get(0)?, r.get(1)?), r.get(2)?)))?;
+        let mut out = HashMap::new();
+        for r in rows {
+            let (k, v) = r?;
+            out.insert(k, v);
+        }
+        Ok(out)
     }
 
     /// Le vocabulaire : chaque étiquette et son nombre de notes, parmi ce que le lecteur voit, les plus employées

@@ -8,6 +8,7 @@ publish.workspace = true
 
 [dependencies]
 serde_json = { workspace = true }
+toml = { workspace = true }
 
 # l'essai des deux moteurs : le programme d'essai se relance lui-même en faux agent (tests/engines.rs)
 [[test]]

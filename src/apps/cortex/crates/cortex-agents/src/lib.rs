@@ -15,6 +15,7 @@ pub mod event;
 pub mod prep;
 mod proc;
 pub mod spec;
+pub mod vibe;
 
 pub use event::{Attachment, Diff, Event, PermKind, PermOption, Permission, ToolCall, ToolStatus, Usage};
 pub use spec::{Engine, McpServer, Spec};

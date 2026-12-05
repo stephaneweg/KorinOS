@@ -46,6 +46,16 @@ pub enum Icon {
     Stop,
     /// envoyer
     Send,
+    /// un filtre (entonnoir)
+    Filter,
+    /// trier
+    Sort,
+    /// le graphe des notes
+    Graph,
+    /// la capture rapide
+    Bolt,
+    /// un tableau
+    Table,
 }
 
 /// Dessine `icon` dans `rect` (un carré, centré s'il ne l'est pas).
@@ -215,6 +225,28 @@ pub fn paint(p: &Painter, rect: Rect, icon: Icon, color: Color32) {
         Icon::Send => {
             line((8.0, 13.5), (8.0, 3.0));
             poly(&[(3.8, 7.2), (8.0, 3.0), (12.2, 7.2)], false);
+        }
+        Icon::Filter => poly(&[(2.0, 3.0), (14.0, 3.0), (9.4, 8.6), (9.4, 13.4), (6.6, 12.0), (6.6, 8.6)], true),
+        Icon::Sort => {
+            line((5.0, 13.5), (5.0, 2.5));
+            poly(&[(2.5, 5.0), (5.0, 2.5), (7.5, 5.0)], false);
+            line((11.0, 2.5), (11.0, 13.5));
+            poly(&[(8.5, 11.0), (11.0, 13.5), (13.5, 11.0)], false);
+        }
+        Icon::Graph => {
+            circle(4.0, 4.0, 2.0);
+            circle(12.0, 6.0, 2.0);
+            circle(6.5, 12.5, 2.0);
+            line((5.9, 4.5), (10.1, 5.5));
+            line((4.6, 5.9), (5.9, 10.6));
+            line((10.6, 7.5), (7.9, 11.0));
+        }
+        Icon::Bolt => poly(&[(9.5, 1.5), (3.5, 9.0), (7.8, 9.0), (6.5, 14.5), (12.5, 7.0), (8.2, 7.0)], true),
+        Icon::Table => {
+            rrect(1.8, 2.8, 14.2, 13.2, 1.5);
+            line((1.8, 6.2), (14.2, 6.2));
+            line((1.8, 9.7), (14.2, 9.7));
+            line((6.2, 2.8), (6.2, 13.2));
         }
     }
 }

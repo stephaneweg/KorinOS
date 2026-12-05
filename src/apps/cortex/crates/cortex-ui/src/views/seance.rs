@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 use egui::{pos2, vec2, Align, Align2, Color32, CornerRadius, Frame, Key, Layout, Margin, Modifiers, Rect, Sense, Stroke, StrokeKind, Ui};
 
 use cortex_agents::prep::{self, AgentDef, System, AGENTS};
+use cortex_agents::vibe;
 use cortex_agents::{Attachment, Engine, PermKind};
 use cortex_core::{Brief, Memory, Proposal, Viewer};
 
@@ -42,6 +43,25 @@ struct NewDialog {
     for_: (usize, String),
     project: Option<String>,
     show_brief: bool,
+    error: Option<String>,
+    /// Vibe : ses modèles (lus quand on le choisit), celui de la séance (None : celui de Vibe)
+    vibe: Option<vibe::Config>,
+    vibe_model: Option<String>,
+    /// « Ajouter un point d'accès compatible OpenAI »
+    endpoint: Option<EndpointForm>,
+    /// une consolidation (§7.3) : le résumé du projet (`dossier:chemin`) et son titre ; sa consigne part au démarrage
+    consolidate: Option<(String, String)>,
+}
+
+/// Un point d'accès compatible OpenAI à ajouter à Vibe.
+#[derive(Default)]
+struct EndpointForm {
+    url: String,
+    name: String,
+    /// le nom a été tapé (sinon il suit l'adresse)
+    named: bool,
+    key: String,
+    model: String,
     error: Option<String>,
 }
 
@@ -113,7 +133,26 @@ impl Sessions {
             project: None,
             show_brief: false,
             error: None,
+            vibe: None,
+            vibe_model: None,
+            endpoint: None,
+            consolidate: None,
         });
+    }
+
+    /// Ouvre « Nouvelle séance » pour consolider un projet : l'agent des réglages, le dossier du projet, la consigne
+    /// préparée (envoyée au démarrage).
+    pub fn open_consolidate(&mut self, mem: &Memory, summary: &str, title: &str, cwd: Option<PathBuf>) {
+        self.open_new(mem);
+        if let Some(d) = self.new.as_mut() {
+            let id = mem.config.consolidate.agent();
+            d.agent = AGENTS.iter().position(|a| a.id == id).unwrap_or(0);
+            if let Some(c) = cwd {
+                d.cwd = c.to_string_lossy().into_owned();
+            }
+            d.propose_at_end = false;
+            d.consolidate = Some((summary.to_string(), title.to_string()));
+        }
     }
 
     pub fn dialog_open(&self) -> bool {
@@ -248,7 +287,7 @@ fn short_dir(p: &str) -> String {
 }
 
 /// Un chemin montré : `HOME:/…` pour le dossier personnel.
-fn show_path(cwd: &str, home: Option<&Path>) -> String {
+pub fn show_path(cwd: &str, home: Option<&Path>) -> String {
     if let Some(h) = home {
         let h = h.to_string_lossy();
         let h = h.trim_end_matches(['/', '\\']);
@@ -1076,7 +1115,7 @@ fn note_line(ui: &mut Ui, t: &Tokens, s: &str) {
 
 // ---- les boîtes ------------------------------------------------------------------------------------------------
 
-fn modal_frame(t: &Tokens) -> Frame {
+pub fn modal_frame(t: &Tokens) -> Frame {
     Frame::new()
         .fill(t.menu)
         .stroke(Stroke::new(1.0, t.line_strong))
@@ -1138,7 +1177,16 @@ fn new_dialog(ctx: &egui::Context, cx: &mut Cx, ss: &mut Sessions) {
         ui.set_width(720.0);
         Frame::new().inner_margin(Margin { left: 24, right: 24, top: 20, bottom: 16 }).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 6.0;
-            widgets::text(ui, "Nouvelle séance", theme::bold(theme::H2), t.text1);
+            match &d.consolidate {
+                Some((_, title)) => {
+                    widgets::text(ui, &format!("Consolider la mémoire de « {title} »"), theme::bold(theme::H2), t.text1);
+                    ui.add_space(4.0);
+                    widgets::wrapped(ui, "Une séance avec une consigne préparée : l'agent relit le projet et ses domaines, puis propose de fusionner les doublons, de marquer ce qui est dépassé, de réécrire les résumés dans leur budget et de ranger les domaines et les étiquettes. Il ne change rien lui-même : tout passe par « À relire ».", theme::body(theme::SMALL), t.text2);
+                }
+                None => {
+                    widgets::text(ui, "Nouvelle séance", theme::bold(theme::H2), t.text1);
+                }
+            }
             ui.add_space(10.0);
             // l'agent
             ui.horizontal(|ui| {
@@ -1149,6 +1197,10 @@ fn new_dialog(ctx: &egui::Context, cx: &mut Cx, ss: &mut Sessions) {
                     }
                 }
             });
+            if AGENTS[d.agent].id == "vibe" {
+                ui.add_space(10.0);
+                vibe_model(ui, &t, d, &ss.sys);
+            }
             ui.add_space(10.0);
             widgets::text(ui, "Dossier de travail", theme::body(theme::SMALL), t.text2);
             ui.horizontal(|ui| {
@@ -1183,57 +1235,59 @@ fn new_dialog(ctx: &egui::Context, cx: &mut Cx, ss: &mut Sessions) {
                 });
             });
             ui.add_space(8.0);
-            // le briefing
-            Frame::new().fill(t.sunken).stroke(Stroke::new(1.0, t.line)).corner_radius(CornerRadius::same(8)).inner_margin(Margin::same(14)).show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                match &d.brief {
-                    Some(Ok(b)) => {
-                        ui.horizontal(|ui| {
-                            widgets::text(ui, "Briefing", theme::bold(theme::SMALL), t.text1);
-                            widgets::text(ui, &format!("{} mots sur {}", fmt_n(b.words), fmt_n(b.budget)), theme::body(theme::SMALL), t.text2);
-                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                let l = if d.show_brief { "Masquer" } else { "Voir ce que l'agent saura" };
-                                if widgets::link(ui, &t, l, theme::body(theme::SMALL)).clicked() {
-                                    d.show_brief = !d.show_brief;
-                                }
+            // le briefing (replié le temps d'ajouter un point d'accès)
+            if d.endpoint.is_none() {
+                Frame::new().fill(t.sunken).stroke(Stroke::new(1.0, t.line)).corner_radius(CornerRadius::same(8)).inner_margin(Margin::same(14)).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    match &d.brief {
+                        Some(Ok(b)) => {
+                            ui.horizontal(|ui| {
+                                widgets::text(ui, "Briefing", theme::bold(theme::SMALL), t.text1);
+                                widgets::text(ui, &format!("{} mots sur {}", fmt_n(b.words), fmt_n(b.budget)), theme::body(theme::SMALL), t.text2);
+                                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                    let l = if d.show_brief { "Masquer" } else { "Voir ce que l'agent saura" };
+                                    if widgets::link(ui, &t, l, theme::body(theme::SMALL)).clicked() {
+                                        d.show_brief = !d.show_brief;
+                                    }
+                                });
                             });
-                        });
-                        ui.add_space(4.0);
-                        // la barre des parties
-                        let w = ui.available_width();
-                        let (r, _) = ui.allocate_exact_size(vec2(w, 8.0), Sense::hover());
-                        let p = ui.painter();
-                        p.rect_filled(r, 4.0, t.surface);
-                        let mut x = r.min.x;
-                        let colors = [t.text2, t.agents.acp, t.accent, t.agents.claude, t.agents.vibe, t.domains[3], t.domains[5], t.line_strong];
-                        for (i, part) in b.parts.iter().enumerate() {
-                            let pw = w * part.words as f32 / b.budget.max(1) as f32;
-                            p.rect_filled(Rect::from_min_size(pos2(x, r.min.y), vec2(pw.min(r.max.x - x), 8.0)), 0.0, colors[i % colors.len()]);
-                            x += pw;
-                            if x >= r.max.x {
-                                break;
+                            ui.add_space(4.0);
+                            // la barre des parties
+                            let w = ui.available_width();
+                            let (r, _) = ui.allocate_exact_size(vec2(w, 8.0), Sense::hover());
+                            let p = ui.painter();
+                            p.rect_filled(r, 4.0, t.surface);
+                            let mut x = r.min.x;
+                            let colors = [t.text2, t.agents.acp, t.accent, t.agents.claude, t.agents.vibe, t.domains[3], t.domains[5], t.line_strong];
+                            for (i, part) in b.parts.iter().enumerate() {
+                                let pw = w * part.words as f32 / b.budget.max(1) as f32;
+                                p.rect_filled(Rect::from_min_size(pos2(x, r.min.y), vec2(pw.min(r.max.x - x), 8.0)), 0.0, colors[i % colors.len()]);
+                                x += pw;
+                                if x >= r.max.x {
+                                    break;
+                                }
+                            }
+                            ui.add_space(4.0);
+                            let names: Vec<&str> = b.parts.iter().map(|p| p.name.as_str()).filter(|n| *n != "Mode d'emploi").collect();
+                            let mut line = names.join(" · ");
+                            if !b.cut.is_empty() {
+                                line.push_str(&format!(". Coupé : {}.", b.cut.join(", ")));
+                            }
+                            widgets::wrapped(ui, &line, theme::body(theme::CAPTION), t.text2);
+                            if d.show_brief {
+                                ui.add_space(6.0);
+                                egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
+                                    ui.add(egui::Label::new(egui::RichText::new(&b.text).font(theme::mono(theme::CAPTION)).color(t.text1)).wrap());
+                                });
                             }
                         }
-                        ui.add_space(4.0);
-                        let names: Vec<&str> = b.parts.iter().map(|p| p.name.as_str()).filter(|n| *n != "Mode d'emploi").collect();
-                        let mut line = names.join(" · ");
-                        if !b.cut.is_empty() {
-                            line.push_str(&format!(". Coupé : {}.", b.cut.join(", ")));
+                        Some(Err(e)) => {
+                            widgets::wrapped(ui, &format!("Le briefing ne se fait pas : {e}"), theme::body(theme::SMALL), t.danger_text);
                         }
-                        widgets::wrapped(ui, &line, theme::body(theme::CAPTION), t.text2);
-                        if d.show_brief {
-                            ui.add_space(6.0);
-                            egui::ScrollArea::vertical().max_height(220.0).show(ui, |ui| {
-                                ui.add(egui::Label::new(egui::RichText::new(&b.text).font(theme::mono(theme::CAPTION)).color(t.text1)).wrap());
-                            });
-                        }
+                        None => {}
                     }
-                    Some(Err(e)) => {
-                        widgets::wrapped(ui, &format!("Le briefing ne se fait pas : {e}"), theme::body(theme::SMALL), t.danger_text);
-                    }
-                    None => {}
-                }
-            });
+                });
+            }
             ui.add_space(8.0);
             ui.checkbox(&mut d.memory_tools, "Outils de la mémoire (recherche, lecture, propositions)");
             ui.checkbox(&mut d.propose_at_end, "Me proposer des notes en fin de séance");
@@ -1259,8 +1313,13 @@ fn new_dialog(ctx: &egui::Context, cx: &mut Cx, ss: &mut Sessions) {
         });
     });
     let (enter, esc) = ctx.input(|i| (i.key_pressed(Key::Enter) && i.modifiers.is_none(), i.key_pressed(Key::Escape)));
-    if enter {
+    let form = ss.new.as_ref().is_some_and(|d| d.endpoint.is_some());
+    if enter && !form {
         start = true;
+    }
+    if esc && form {
+        ss.new.as_mut().unwrap().endpoint = None;
+        return;
     }
     if cancel || esc || resp.should_close() && !start {
         ss.new = None;
@@ -1268,7 +1327,8 @@ fn new_dialog(ctx: &egui::Context, cx: &mut Cx, ss: &mut Sessions) {
     }
     if start {
         let d = ss.new.as_ref().unwrap();
-        let req = NewSession { agent: AGENTS[d.agent], cwd: cx.mem.places.expand(&d.cwd), memory_tools: d.memory_tools, propose_at_end: d.propose_at_end };
+        let model = if AGENTS[d.agent].id == "vibe" { d.vibe_model.clone() } else { None };
+        let req = NewSession { agent: AGENTS[d.agent], cwd: cx.mem.places.expand(&d.cwd), memory_tools: d.memory_tools, propose_at_end: d.propose_at_end, model };
         if !req.cwd.is_dir() {
             ss.new.as_mut().unwrap().error = Some(format!("{} n'est pas un dossier", d.cwd));
             return;
@@ -1276,9 +1336,14 @@ fn new_dialog(ctx: &egui::Context, cx: &mut Cx, ss: &mut Sessions) {
         let Some(dir) = ss.dir.clone() else { return };
         let cortex = ss.cortex();
         match Live::start(cx.mem, &dir, &req, &ss.sys, cortex, Some(session::waker(ctx))) {
-            Ok(live) => {
+            Ok(mut live) => {
                 let id = live.s.meta.id.clone();
                 crate::trace(|| format!("séance {id} : {} dans {}", req.agent.id, req.cwd.display()));
+                if let Some((summary, title)) = d.consolidate.clone() {
+                    live.s.meta.title = format!("Consolidation de {title}");
+                    let prompt = cortex_core::brief::consolidate_prompt(&summary, &title, live.s.meta.brief_budget);
+                    live.send(&prompt, Vec::new());
+                }
                 ss.lives.insert(id.clone(), live);
                 ss.composers.insert(id.clone(), Composer { focus: true, ..Default::default() });
                 ss.new = None;
@@ -1287,6 +1352,92 @@ fn new_dialog(ctx: &egui::Context, cx: &mut Cx, ss: &mut Sessions) {
             }
             Err(e) => ss.new.as_mut().unwrap().error = Some(format!("{} ne démarre pas : {e}", req.agent.label)),
         }
+    }
+}
+
+/// Vibe : le modèle de la séance (ceux de son config.toml), et l'ajout d'un point d'accès compatible OpenAI.
+fn vibe_model(ui: &mut Ui, t: &Tokens, d: &mut NewDialog, sys: &System) {
+    let home = vibe::home(sys);
+    let cfg = d.vibe.get_or_insert_with(|| vibe::read(&home)).clone();
+    widgets::text(ui, "Modèle de Vibe", theme::body(theme::SMALL), t.text2);
+    ui.horizontal(|ui| {
+        let label = |alias: Option<&str>| -> String {
+            match alias {
+                None => match &cfg.active {
+                    Some(a) => format!("Celui de Vibe ({a}) · {}", cfg.recipient(None)),
+                    None => "Celui de Vibe · Mistral AI".into(),
+                },
+                Some(a) => format!("{a} · {}", cfg.recipient(Some(a))),
+            }
+        };
+        let current = label(d.vibe_model.as_deref());
+        egui::ComboBox::from_id_salt("vibe-model").width(420.0).height(300.0).selected_text(egui::RichText::new(current).font(theme::body(theme::TEXT)).color(t.text1)).show_ui(ui, |ui| {
+            if ui.selectable_label(d.vibe_model.is_none(), label(None)).clicked() {
+                d.vibe_model = None;
+            }
+            for m in &cfg.models {
+                let on = d.vibe_model.as_deref() == Some(m.alias.as_str());
+                if ui.selectable_label(on, label(Some(&m.alias))).clicked() {
+                    d.vibe_model = Some(m.alias.clone());
+                }
+            }
+        });
+        if d.endpoint.is_none() && widgets::button(ui, t, Some(Icon::Plus), "Ajouter un point d'accès…", Kind::Secondary, true).clicked() {
+            d.endpoint = Some(EndpointForm::default());
+        }
+    });
+    // à qui part la séance
+    let to = cfg.recipient(d.vibe_model.as_deref());
+    let what = if to == "cette machine" { "Rien ne sort de la machine (un serveur local).".to_string() } else { format!("Le briefing et la conversation partent chez {to}.") };
+    widgets::text(ui, &what, theme::body(theme::CAPTION), t.text2);
+    let Some(f) = d.endpoint.as_mut() else { return };
+    let mut added = None;
+    let mut cancel = false;
+    Frame::new().fill(t.sunken).stroke(Stroke::new(1.0, t.line)).corner_radius(CornerRadius::same(8)).inner_margin(Margin::same(12)).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.spacing_mut().item_spacing.y = 6.0;
+        widgets::text(ui, "Point d'accès compatible OpenAI", theme::bold(theme::SMALL), t.text1);
+        let field = |ui: &mut Ui, label: &str, text: &mut String, hint: &str, password: bool| -> egui::Response {
+            ui.horizontal(|ui| {
+                ui.allocate_ui_with_layout(vec2(96.0, 28.0), Layout::left_to_right(Align::Center), |ui| {
+                    ui.set_min_width(96.0);
+                    widgets::text(ui, label, theme::body(theme::SMALL), t.text2);
+                });
+                ui.add(egui::TextEdit::singleline(text).password(password).hint_text(hint).font(theme::body(theme::TEXT)).desired_width(530.0).margin(Margin::symmetric(8, 5)))
+            })
+            .inner
+        };
+        if field(ui, "Adresse", &mut f.url, "https://…/v1", false).changed() && !f.named {
+            f.name = if f.url.trim().is_empty() { String::new() } else { vibe::name_from(&f.url) };
+        }
+        if field(ui, "Nom", &mut f.name, "minuscules, chiffres, - et _", false).changed() {
+            f.named = true;
+        }
+        field(ui, "Clé d'API", &mut f.key, "vide pour un serveur local sans clé", true);
+        field(ui, "Modèle", &mut f.model, "le nom chez le fournisseur", false);
+        widgets::wrapped(ui, "La clé est rangée dans le fichier .env de Vibe (lisible par vous seul), jamais dans sa configuration ni dans la mémoire.", theme::body(theme::CAPTION), t.text2);
+        if let Some(e) = &f.error {
+            widgets::wrapped(ui, e, theme::body(theme::SMALL), t.danger_text);
+        }
+        ui.horizontal(|ui| {
+            if widgets::button(ui, t, None, "Ajouter", Kind::Primary, !f.url.trim().is_empty() && !f.model.trim().is_empty()).clicked() {
+                match vibe::add_endpoint(&home, &f.name, &f.url, &f.key, &f.model) {
+                    Ok(alias) => added = Some(alias),
+                    Err(e) => f.error = Some(e),
+                }
+            }
+            if widgets::button(ui, t, None, "Annuler", Kind::Secondary, true).clicked() {
+                cancel = true;
+            }
+        });
+    });
+    if let Some(alias) = added {
+        crate::trace(|| format!("vibe : point d'accès ajouté, modèle {alias}"));
+        d.vibe = Some(vibe::read(&home));
+        d.vibe_model = Some(alias);
+        d.endpoint = None;
+    } else if cancel {
+        d.endpoint = None;
     }
 }
 

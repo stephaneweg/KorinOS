@@ -171,8 +171,11 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return
         model = req.get("model", "?")
         q = last_user(req.get("messages"))
+        system = " ".join(m.get("content") for m in req.get("messages") or []
+                          if isinstance(m, dict) and m.get("role") == "system" and isinstance(m.get("content"), str))
         log("  modèle", model, "| messages", len(req.get("messages") or []), "| outils", len(req.get("tools") or []),
-            "| stream", bool(req.get("stream")), "| question", repr(q[:60]))
+            "| stream", bool(req.get("stream")), "| question", repr(q[:60]),
+            "| système %d car.%s" % (len(system), ", briefing de Cortex" if "Mémoire de l'utilisateur (Cortex)" in system else ""))
         text = "Réponse du faux modèle %s : j'ai bien reçu « %s »." % (model, q.strip()[:80])
         usage = {"prompt_tokens": max(1, len(body) // 4), "completion_tokens": len(text) // 4,
                  "total_tokens": max(1, len(body) // 4) + len(text) // 4}

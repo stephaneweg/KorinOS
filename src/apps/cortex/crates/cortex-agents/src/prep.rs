@@ -36,7 +36,7 @@ pub const AGENTS: [AgentDef; 3] = [
         engine: Engine::ClaudeCode,
         blurb: "Ton abonnement. Outils, accords, reprise.",
     },
-    AgentDef { id: "vibe", label: "Vibe", engine: Engine::Acp, blurb: "Mistral. Briefing réduit à 6 000 mots." },
+    AgentDef { id: "vibe", label: "Vibe", engine: Engine::Acp, blurb: "Mistral, ou un point d'accès compatible OpenAI." },
     AgentDef { id: "claude-acp", label: "claude-acp", engine: Engine::Acp, blurb: "Clé d'API, sur Korin." },
 ];
 
@@ -213,7 +213,14 @@ pub struct Plan {
 pub fn spec(plan: &Plan, sys: &System) -> Result<Spec, String> {
     let a = plan.agent;
     let mut s = Spec::new(a.engine, sys.program(a.id), &plan.cwd);
-    s.model = plan.model.clone();
+    if a.id == "vibe" {
+        // (Vibe : un alias de son config.toml, pour cette séance seulement)
+        if let Some(m) = &plan.model {
+            s.env.push(("VIBE_ACTIVE_MODEL".into(), m.clone()));
+        }
+    } else {
+        s.model = plan.model.clone();
+    }
     s.env.push(("CORTEX_AGENT".into(), a.id.into()));
     s.env.push(("CORTEX_SESSION".into(), plan.session.clone()));
     let brief = plan.brief.as_deref().filter(|b| !b.trim().is_empty());
@@ -280,6 +287,7 @@ fn korin_acp(s: &mut Spec, id: &str, sys: &System, brief: Option<&str>) -> Resul
     };
     let home = match sys.var(var) {
         Some(v) => PathBuf::from(v),
+        None if id == "vibe" => crate::vibe::home(sys),
         None => {
             let base = if sys.home.as_os_str().len() > 1 { sys.home.clone() } else { PathBuf::new() };
             sys.root.join(base.strip_prefix("/").unwrap_or(&base)).join(".local").join(local)
@@ -435,6 +443,10 @@ mod tests {
         assert_eq!(s.program, "/opt/vibe-acp");
         assert_eq!(s.first_prompt_prefix.as_deref(), Some("# Mémoire\n"));
         assert_eq!(s.mcp.len(), 1);
+        assert!(env(&s, "VIBE_ACTIVE_MODEL").is_none());
+        // un modèle choisi : pour Vibe un alias de son config.toml, par l'environnement (pas --model)
+        let s = spec(&Plan { model: Some("local/qwen".into()), ..plan("vibe", &d) }, &sys).unwrap();
+        assert_eq!((env(&s, "VIBE_ACTIVE_MODEL"), s.model.as_deref()), (Some("local/qwen"), None));
         let s = spec(&plan("claude-acp", &d), &sys).unwrap();
         assert!(s.first_prompt_prefix.is_none() && env(&s, "CLAUDE_ACP_BRIEF").is_some());
         let _ = std::fs::remove_dir_all(&d);

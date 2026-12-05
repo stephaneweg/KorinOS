@@ -22,6 +22,27 @@ pub fn default_budget(agent: &str, local: bool) -> usize {
     }
 }
 
+/// La consigne de la consolidation d'un projet (§7.3) : une séance comme une autre, qui ne change rien elle-même et
+/// propose (memory_propose) ce qu'elle trouve à ranger. `project` : `dossier:chemin` du résumé, `title` son titre.
+pub fn consolidate_prompt(project: &str, title: &str, budget: usize) -> String {
+    let dir = project.split_once(':').map(|(_, p)| p).unwrap_or(project).trim_end_matches("/_summary.md");
+    format!(
+        "Range la mémoire du projet « {title} » (`{dir}`, résumé `{project}`) : c'est une consolidation (compétence \
+korin-memory). Tu ne changes rien toi-même : chaque changement est une proposition (memory_propose), que l'utilisateur \
+relira dans « À relire ». Lis d'abord le résumé du projet, ses notes et celles de ses domaines (memory_search, \
+memory_read), puis propose :\n\
+- de fusionner les doublons (une note qui garde le meilleur des deux, l'autre marquée `valid: false`) ;\n\
+- de marquer `valid: false` ce qu'une note plus récente contredit (en disant laquelle) ;\n\
+- de réécrire `_summary.md` du projet et de ses domaines à partir de leurs notes, chacun en {} mots au plus ;\n\
+- de faire un domaine de ce qui revient dans plusieurs projets, un nouveau domaine quand plusieurs notes parlent du \
+même sujet, et de compléter `domains:` du projet s'il se sert d'un domaine qu'il ne déclare pas ;\n\
+- de ramener les étiquettes au vocabulaire (memory_tags).\n\
+Une proposition par changement, avec sa raison. À la fin, fais la liste de ce que tu as proposé et de ce que tu as \
+laissé, et pourquoi.",
+        budget / 4
+    )
+}
+
 /// Le mode d'emploi (§4.3).
 pub const HOW_TO: &str = "## Ta mémoire\n\nCe briefing résume ce que tu sais déjà de l'utilisateur et de ce projet. Le reste est dans sa mémoire : \
 outils memory_* (ou la commande `cortex` : `cortex search`, `cortex read`). Avant de demander à l'utilisateur ou d'explorer \

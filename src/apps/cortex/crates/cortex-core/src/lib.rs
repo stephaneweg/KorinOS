@@ -18,7 +18,7 @@ pub mod tags;
 pub mod visibility;
 
 pub use config::{Config, FolderConfig, Places};
-pub use index::{Hit, Index, Meta, NoteRow, Query};
+pub use index::{Facets, Hit, Index, Meta, NoteRow, Query};
 pub use brief::{Brief, BriefPart, BriefRequest};
 pub use memory::{AiOrigin, Memory, Proposal, ReviewItem};
 pub use note::Note;

@@ -10,8 +10,8 @@
 //! - sous Korin : l'hôte egui-korin, dans le cadre d'Elegant, avec la barre de menus de Korin et les couleurs des
 //!   jetons du bureau (étape 6 de docs/etude/SECOND-CERVEAU.md §14).
 //!
-//! `cortex-app --drive AGENT DOSSIER [--close] [--deny] MESSAGE...` mène une séance sans fenêtre (les essais :
-//! tools/cortex/sessiontest.py ; cortex_ui::session::drive_cli).
+//! `cortex-app --drive AGENT DOSSIER [--close] [--deny] [--model M] [--consolidate] MESSAGE...` mène une séance sans
+//! fenêtre (les essais : tools/cortex/sessiontest.py ; cortex_ui::session::drive_cli).
 //!
 //! La mémoire est celle des réglages (`CORTEX_HOME`, sinon les dossiers du système : `cortex folders`).
 
@@ -27,6 +27,32 @@ mod desktop {
 
     struct Win {
         app: App,
+        /// Windows : Win+Alt+N a été pressé (la capture rapide)
+        #[cfg(windows)]
+        capture: Option<(global_hotkey::GlobalHotKeyManager, std::sync::Arc<std::sync::atomic::AtomicBool>)>,
+    }
+
+    /// Windows : le raccourci global Win+Alt+N, qui amène Cortex devant et ouvre la capture rapide. Le gestionnaire est
+    /// créé sur le fil de la fenêtre (sa fenêtre cachée reçoit WM_HOTKEY par la boucle de winit).
+    #[cfg(windows)]
+    fn capture_hotkey(ctx: &egui::Context) -> Option<(global_hotkey::GlobalHotKeyManager, std::sync::Arc<std::sync::atomic::AtomicBool>)> {
+        use global_hotkey::hotkey::{Code, HotKey, Modifiers};
+        use global_hotkey::{GlobalHotKeyEvent, GlobalHotKeyManager, HotKeyState};
+        let manager = GlobalHotKeyManager::new().map_err(|e| eprintln!("cortex : raccourci global : {e}")).ok()?;
+        let key = HotKey::new(Some(Modifiers::SUPER | Modifiers::ALT), Code::KeyN);
+        if let Err(e) = manager.register(key) {
+            eprintln!("cortex : Win+Alt+N déjà pris ? {e}");
+            return None;
+        }
+        let flag = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let (f, ctx) = (flag.clone(), ctx.clone());
+        GlobalHotKeyEvent::set_event_handler(Some(move |e: GlobalHotKeyEvent| {
+            if e.id == key.id() && e.state == HotKeyState::Pressed {
+                f.store(true, std::sync::atomic::Ordering::SeqCst);
+                ctx.request_repaint();
+            }
+        }));
+        Some((manager, flag))
     }
 
     /// Ce que l'interface demande au système.
@@ -65,6 +91,15 @@ mod desktop {
 
     impl eframe::App for Win {
         fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+            #[cfg(windows)]
+            if let Some((_, flag)) = &self.capture {
+                if flag.swap(false, std::sync::atomic::Ordering::SeqCst) {
+                    let ctx = ui.ctx();
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+                    self.app.command("capture");
+                }
+            }
             self.app.ui(ui);
             serve(&ui.ctx().clone());
         }
@@ -90,6 +125,12 @@ mod desktop {
                     Route::Cat(c.to_string())
                 } else if s == "sessions" {
                     Route::Session(None)
+                } else if let Some(p) = s.strip_prefix("brief:") {
+                    Route::Brief(p.to_string())
+                } else if s == "graph" {
+                    Route::Graph(None)
+                } else if let Some((f, p)) = s.strip_prefix("graph:").and_then(|n| n.split_once(':')) {
+                    Route::Graph(Some((f.to_string(), p.to_string())))
                 } else if let Some(id) = s.strip_prefix("session:") {
                     Route::Session(Some(id.to_string()))
                 } else if let Some((f, p)) = s.strip_prefix("note:").and_then(|n| n.split_once(':')) {
@@ -140,7 +181,11 @@ mod desktop {
                 if let Some(r) = route {
                     app.navigate(r);
                 }
-                Ok(Box::new(Win { app }))
+                Ok(Box::new(Win {
+                    app,
+                    #[cfg(windows)]
+                    capture: capture_hotkey(&cc.egui_ctx),
+                }))
             }),
         );
         if let Err(e) = r {

@@ -227,6 +227,21 @@ pub struct BriefConfig {
     pub outside: Vec<String>,
 }
 
+/// La consolidation (§7.3) : à la demande seulement.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ConsolidateConfig {
+    /// l'agent qui la fait quand on la demande depuis l'app (absent : Claude Code) ; dans une séance, c'est l'agent
+    /// de la séance
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<String>,
+}
+
+impl ConsolidateConfig {
+    pub fn agent(&self) -> &str {
+        self.agent.as_deref().filter(|a| !a.is_empty()).unwrap_or("claude-code")
+    }
+}
+
 /// `config.toml`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Config {
@@ -236,6 +251,8 @@ pub struct Config {
     pub review: ReviewConfig,
     #[serde(default)]
     pub brief: BriefConfig,
+    #[serde(default)]
+    pub consolidate: ConsolidateConfig,
 }
 
 impl Config {

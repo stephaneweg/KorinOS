@@ -100,6 +100,8 @@ pub struct Meta {
     /// l'agent tel qu'il se nomme, son modèle
     pub agent_name: String,
     pub model: Option<String>,
+    /// le modèle demandé au lancement (Vibe : un alias de son config.toml), redonné à la reprise
+    pub chosen_model: Option<String>,
     pub memory_tools: bool,
     pub propose_at_end: bool,
     pub brief_words: usize,
@@ -504,6 +506,8 @@ pub struct NewSession {
     pub cwd: PathBuf,
     pub memory_tools: bool,
     pub propose_at_end: bool,
+    /// le modèle (None : celui de l'agent)
+    pub model: Option<String>,
 }
 
 /// Le briefing d'une séance neuve (aussi pour le montrer avant de démarrer).
@@ -538,6 +542,7 @@ impl Live {
             agent_name: req.agent.label.into(),
             memory_tools: req.memory_tools,
             propose_at_end: req.propose_at_end,
+            chosen_model: req.model.clone(),
             brief_words: brief.words,
             brief_budget: brief.budget,
             brief_parts: brief.parts.iter().map(|p| Part { name: p.name.clone(), words: p.words, notes: p.notes.clone() }).collect(),
@@ -563,7 +568,7 @@ impl Live {
             brief_file: self.brief_file(),
             memory_tools: self.s.meta.memory_tools,
             cortex,
-            model: None,
+            model: self.s.meta.chosen_model.clone(),
         };
         let mut spec = prep::spec(&plan, sys)?;
         if resuming && agent.engine == cortex_agents::Engine::Acp {
@@ -819,10 +824,12 @@ fn short(e: &Event) -> String {
 }
 
 /// Mène une séance sans fenêtre, par la même logique que l'interface (les essais : tools/cortex/sessiontest.py) :
-/// `cortex-app --drive AGENT DOSSIER [--close] [--deny] MESSAGE...`.
+/// `cortex-app --drive AGENT DOSSIER [--close] [--deny] [--model M] [--consolidate] MESSAGE...` (Vibe : M est un
+/// alias de son config.toml).
 ///
 /// L'agent est lancé comme par « Nouvelle séance » (briefing, outils de la mémoire) ; un message par tour ; chaque
-/// accord demandé est donné (« Oui » ; --deny : refusé) ; --close : « Clore », les propositions cochées (sûres) gardées.
+/// accord demandé est donné (« Oui » ; --deny : refusé) ; --close : « Clore », les propositions cochées (sûres) gardées ;
+/// --consolidate : d'abord la consigne de consolidation du projet du dossier.
 /// Écrit une ligne par élément du fil, puis `séance ID`. Rend le code de sortie.
 pub fn drive_cli(args: &[String]) -> i32 {
     match drive(args) {
@@ -838,11 +845,20 @@ fn drive(args: &[String]) -> Result<(), String> {
     use std::time::{Duration, Instant};
     let mut a: Vec<String> = args.to_vec();
     if a.len() < 2 {
-        return Err("cortex-app --drive AGENT DOSSIER [--close] [--deny] MESSAGE...".into());
+        return Err("cortex-app --drive AGENT DOSSIER [--close] [--deny] [--model M] [--consolidate] MESSAGE...".into());
     }
     let agent = prep::agent(&a.remove(0)).ok_or("agent inconnu (claude-code, vibe, claude-acp)")?;
     let cwd = PathBuf::from(a.remove(0));
+    let model = match a.iter().position(|x| x == "--model") {
+        Some(i) if i + 1 < a.len() => {
+            let m = a.remove(i + 1);
+            a.remove(i);
+            Some(m)
+        }
+        _ => None,
+    };
     let close = a.iter().any(|x| x == "--close");
+    let consolidate = a.iter().any(|x| x == "--consolidate");
     let deny = a.iter().any(|x| x == "--deny");
     let messages: Vec<String> = a.into_iter().filter(|x| !x.starts_with("--")).collect();
     let places = cortex_core::Places::detect();
@@ -852,7 +868,7 @@ fn drive(args: &[String]) -> Result<(), String> {
     let sys = System::detect();
     let beside = std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf));
     let cortex = sys.cortex(beside.as_deref());
-    let req = NewSession { agent, cwd, memory_tools: true, propose_at_end: true };
+    let req = NewSession { agent, cwd, memory_tools: true, propose_at_end: true, model };
     let mut live = Live::start(&mem, &sdir, &req, &sys, cortex, None)?;
     println!("briefing {} mots sur {}, projet {}", live.s.meta.brief_words, live.s.meta.brief_budget, live.s.meta.project.as_deref().unwrap_or("aucun"));
     let wait = |live: &mut Live, until: &dyn Fn(&Phase) -> bool| -> Result<(), String> {
@@ -882,8 +898,16 @@ fn drive(args: &[String]) -> Result<(), String> {
             std::thread::sleep(Duration::from_millis(20));
         }
     };
+    let mut messages = messages;
+    if consolidate {
+        // la consolidation du projet de la séance, comme « Consolider la mémoire du projet… »
+        let project = live.s.meta.project.clone().ok_or("--consolidate : aucun projet pour ce dossier")?;
+        let title = live.s.meta.project_title.clone().unwrap_or_default();
+        live.s.meta.title = format!("Consolidation de {title}");
+        messages.insert(0, cortex_core::brief::consolidate_prompt(&project, &title, live.s.meta.brief_budget));
+    }
     for m in &messages {
-        println!("> {m}");
+        println!("> {}", m.lines().next().unwrap_or(""));
         live.send(m, Vec::new());
         wait(&mut live, &|p| *p == Phase::Idle)?;
     }

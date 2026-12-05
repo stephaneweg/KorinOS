@@ -20,7 +20,12 @@ Korin (défaut build/pc/apps/sdroot/apps/cortex.app/main), /bin/cortex, /bin/cla
 et --claude en /devtools/claude-code/claude (le binaire de Linux épinglé par le paquet claude-code). --tree DIR : un
 arbre ajouté au disque ; s'il a bin/claude-acp (les paquets publiés python, vibe-data-1 et vibe-data-2 dépliés, puis
 `ARCH=x86_64 DEST=DIR/devtools bash tools/claude/build.sh`, bin/claude-acp remonté dans DIR/bin), la séance de
-claude-acp (moteur ACP) suit celle de Claude Code.
+claude-acp (moteur ACP) suit celle de Claude Code ; s'il a bin/vibe-acp, une séance de Vibe sur un point d'accès
+compatible OpenAI (le faux fournisseur tools/vibe/fakellm.py, une clé factice) déclaré comme le fait « Nouvelle
+séance » (config.toml et .env de ~/.local/vibe) et choisi par --model : la réponse du faux modèle, la clé reçue, le
+briefing dans le prompt système.
+Puis (Claude Code) une consolidation (`--drive claude-code DOSSIER --consolidate`, la consigne de « Consolider la
+mémoire du projet… ») : la séance titrée « Consolidation de … », la recherche faite, la fusion proposée dans À relire.
 Sortie : « sessiontest : RÉUSSI » ou les échecs.
 """
 import argparse
@@ -66,6 +71,18 @@ def check_out(agent, out, fails):
             fails.append(f"{agent} : {what} absent ({s!r})")
 
 
+def check_consolidate(out, fails):
+    need = [
+        ("consigne de consolidation", "> Range la mémoire du projet « Projet essai »"),
+        ("recherche faite (consolidation)", "memory_search [done]"),
+        ("fusion proposée", "memory_propose [done] dans À relire"),
+        ("liste finale", "Proposé : 1 fusion"),
+    ]
+    for what, s in need:
+        if s not in out:
+            fails.append(f"consolidation : {what} absent ({s!r})")
+
+
 def check_store(base, agent, sid, fails):
     path = os.path.join(base, "home", "sessions", f"{sid}.json")
     try:
@@ -108,6 +125,55 @@ def check_log(agent, log, n0, fails):
           f"{sum(1 for r in msgs if r.get('system_brief'))}")
 
 
+VIBE_KEY = "cle-d-essai-factice"
+VIBE_PROMPT = "bonjour Vibe"
+# ce qu'écrit « Nouvelle séance » (cortex_agents::vibe::add_endpoint) ; l'alias préfixé (un autre fournisseur a déjà
+# un modèle de ce nom)
+VIBE_CONFIG = """[[providers]]
+name = "essai"
+api_base = "http://10.0.2.2:%d/v1"
+api_key_env_var = "ESSAI_API_KEY"
+api_style = "openai"
+backend = "generic"
+
+[[models]]
+name = "fake-model"
+provider = "essai"
+alias = "essai/fake-model"
+"""
+
+
+def start_fakellm(port, log):
+    p = subprocess.Popen([sys.executable, "-I", os.path.join(ROOT, "tools", "vibe", "fakellm.py"), "--port", str(port),
+                          "--key", VIBE_KEY, "--models", "fake-model", "--log", log],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    import socket
+    import time
+    for _ in range(50):
+        try:
+            socket.create_connection(("127.0.0.1", port), 0.2).close()
+            return p
+        except OSError:
+            time.sleep(0.1)
+    p.kill()
+    sys.exit("sessiontest : fakellm ne démarre pas")
+
+
+def check_vibe(out, log, fails):
+    cmd = "$ /apps/cortex.app/main --drive vibe "
+    drive = out[out.find(cmd):] if cmd in out else ""
+    drive = drive[:drive.find("\n$ ", 1)] if "\n$ " in drive else drive
+    print("\n".join(l for l in drive.splitlines() if not l.startswith("korin:"))[:3000] or "-- vibe : rien")
+    text = open(log, encoding="utf-8").read() if os.path.exists(log) else ""
+    print("   fakellm :\n     " + "\n     ".join(l for l in text.splitlines() if "modèle" in l or "clé" in l)[:2000])
+    if "Réponse du faux modèle fake-model" not in drive:
+        fails.append("vibe : pas de réponse du faux modèle (point d'accès compatible OpenAI)")
+    if "clé : bonne" not in text or "absente ou fausse" in text:
+        fails.append("vibe : la clé n'est pas arrivée au point d'accès")
+    if "briefing de Cortex" not in text:
+        fails.append("vibe : le briefing n'est pas dans le prompt système")
+
+
 def run_pc(a):
     """La séance Claude Code sur Korin (QEMU PC), comme claudetest.run_pc."""
     if not a.claude:
@@ -136,14 +202,26 @@ def run_pc(a):
     for t in a.tree or []:
         shutil.copytree(t, tree, dirs_exist_ok=True)
     agents = ["claude-code"] + (["claude-acp"] if os.path.exists(os.path.join(tree, "bin", "claude-acp")) else [])
+    vibe = os.path.exists(os.path.join(tree, "bin", "vibe-acp"))
     port = C.free_port()
     log = os.path.join(work, "fake.jsonl")
     fake = C.start_fake(port, log)
+    llm = None
+    llm_log = os.path.join(work, "fakellm.log")
+    if vibe:
+        lport = C.free_port()
+        vh = os.path.join(tree, "home", "cc", ".local", "vibe")
+        C.put(os.path.join(vh, "config.toml"), VIBE_CONFIG % lport)
+        C.put(os.path.join(vh, ".env"), f"ESSAI_API_KEY='{VIBE_KEY}'\n")
+        llm = start_fakellm(lport, llm_log)
     env_line = ("export HOME=/home/cc CLAUDE_CONFIG_DIR=/home/cc/claude CORTEX_HOME=/home/cc/home "
                 f"ANTHROPIC_BASE_URL=http://10.0.2.2:{port} ANTHROPIC_API_KEY=sk-essai-factice CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1")
     only = ["sleep:10", env_line, "cd /home/cc/proj", "@200 claude --version"]
     for agent in agents:
         only.append(f"@1800 /apps/cortex.app/main --drive {agent} /home/cc/proj --close '{PROMPT}'")
+    only.append("@1800 /apps/cortex.app/main --drive claude-code /home/cc/proj --consolidate")
+    if vibe:
+        only.append(f"@1800 /apps/cortex.app/main --drive vibe /home/cc/proj --model essai/fake-model '{VIBE_PROMPT}'")
     only += [
         "@300 bash -c 'for f in /home/cc/home/sessions/*.json; do echo STORE; cat $f; echo; echo ENDSTORE; done'",
         "@300 bash -c 'grep -l claude /home/cc/mem/inbox/*.md'",
@@ -154,6 +232,8 @@ def run_pc(a):
         r = subprocess.run(["sh", "tools/linux/exectest/run.sh"], cwd=ROOT, env=env, timeout=7200, capture_output=True, text=True)
     finally:
         fake.kill()
+        if llm:
+            llm.kill()
     if r.returncode != 0:
         sys.exit(f"sessiontest --pc : le disque d'essai (code {r.returncode}) : {r.stderr[-1500:]}")
     with open(os.path.join(ROOT, "build", "pc", "linux", "exectest", "run", "run.txt"), encoding="utf-8", errors="replace") as f:
@@ -176,6 +256,13 @@ def run_pc(a):
             check_meta(agent, stores[agent], fails)
         else:
             fails.append(f"{agent} : pas de séance gardée")
+    cmd = "$ /apps/cortex.app/main --drive claude-code /home/cc/proj --consolidate"
+    drive = out[out.find(cmd):] if cmd in out else ""
+    drive = drive[:drive.find("\n$ ", 1)] if "\n$ " in drive else drive
+    print("\n".join(l for l in drive.splitlines() if not l.startswith("korin:"))[:3000] or "-- consolidation : rien")
+    check_consolidate(drive, fails)
+    if vibe:
+        check_vibe(out, llm_log, fails)
     n = out.count("/home/cc/mem/inbox/2")
     if n < 2 * len(agents):
         fails.append(f"propositions signées dans /home/cc/mem/inbox : {n}")
@@ -241,6 +328,15 @@ def main():
                 check_store(base, agent, sid, fails)
             else:
                 fails.append(f"{agent} : pas de séance")
+        if claude:
+            r = subprocess.run([os.path.abspath(a.app), "--drive", "claude-code", proj, "--consolidate"], env=env,
+                               capture_output=True, text=True, timeout=600)
+            print(f"-- consolidation (code {r.returncode}) :\n{r.stdout.strip()}")
+            check_consolidate(r.stdout, fails)
+            sid = next((l.split()[1] for l in r.stdout.splitlines() if l.startswith("séance ")), None)
+            meta = json.load(open(os.path.join(base, "home", "sessions", f"{sid}.json"), encoding="utf-8"))["meta"] if sid else {}
+            if not meta.get("title", "").startswith("Consolidation de "):
+                fails.append(f"consolidation : titre {meta.get('title')!r}")
     finally:
         fake.terminate()
         if not a.keep:

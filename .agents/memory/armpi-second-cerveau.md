@@ -110,5 +110,17 @@ tools/claude/build.sh`) : tout RÉUSSI. Pièges : exectest/run.sh demande `. ~/k
 mkkorindisk échoue sur FASM.EXE, silencieusement avec capture_output) ; le `grep` de Korin ne garde que le dernier
 `-e` ; ne rien construire pendant un essai QEMU (TCG affamé : claude-acp s'arrête, les commandes dépassent leur délai). Windows construit, pas essayé (Wine KO). Vibe pas essayé (pas de faux Mistral). Prochaine : étape 8.
 
+**05/12 : étape 8 faite** (§14.9) : vues de base de données (`views/dbview.rs`), graphe (`views/graph.rs`, nœuds
+virtuels des catégories), « Ce que l'agent saura » (`views/brief.rs`, bouton d'un projet), consolidation à la demande
+(`brief::consolidate_prompt`, une séance préparée, tout par propositions ; `[consolidate] agent`), capture rapide
+(`views/capture.rs`, Ctrl+Maj+N ; Windows : Win+Alt+N global par `global-hotkey` ; Korin : à voir avec Elegant).
+**Décision de l'utilisateur** : Vibe doit pouvoir prendre un point d'accès compatible OpenAI (URL, clé, modèle) :
+`cortex-agents/src/vibe.rs` écrit `[[providers]]`/`[[models]]` dans config.toml de Vibe, la clé dans `.env` (600),
+`VIBE_ACTIVE_MODEL` pour la séance ; essai sous QEMU par `tools/vibe/fakellm.py` (sessiontest `--tree` avec
+bin/vibe-acp). **Piège** : ne **jamais** lancer `cargo fmt` dans `src/apps/cortex` (le code est mis en forme à la main,
+lignes longues, pas de rustfmt.toml : tout le crate est reformaté) ; pour un fichier neuf,
+`rustfmt --config max_width=160,use_small_heuristics=Max` s'en approche. Raccourcis de la capture d'écran
+(`--key`) : noms d'egui (« Enter », pas « enter »). Prochaine : étape 9 (zip Windows, paquet Korin).
+
 **How to apply:** suivre les étapes du §14 ; faire valider avant de passer aux écrans (étape 5). Correction faite en
 discussion : korin-mcp est en **stdio**, pas en HTTP.

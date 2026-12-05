@@ -19,7 +19,9 @@ pub use app::{App, Route};
 pub fn trace(what: impl FnOnce() -> String) {
     use std::sync::OnceLock;
     static ON: OnceLock<Option<std::time::Instant>> = OnceLock::new();
-    if let Some(t0) = ON.get_or_init(|| std::env::var_os("CORTEX_TRACE").map(|_| std::time::Instant::now())) {
+    if let Some(t0) =
+        ON.get_or_init(|| std::env::var_os("CORTEX_TRACE").map(|_| std::time::Instant::now()))
+    {
         eprintln!("cortex [{:.2}] {}", t0.elapsed().as_secs_f64(), what());
     }
 }

@@ -2,17 +2,17 @@
 //! état de l'index, À relire), le rail (la mémoire en arbre), le contenu, le panneau de droite, la barre d'état. Les
 //! écrans sont dans `views`.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
 use egui::{pos2, vec2, Align2, CornerRadius, Frame, Key, Margin, Modifiers, Rect, Sense, Stroke, StrokeKind, Ui};
 
-use cortex_core::{Config, Memory, Meta, Places, ReviewItem, Viewer};
+use cortex_core::{Config, Facets, Memory, Meta, Places, ReviewItem, Viewer};
 
 use crate::icons::{self, Icon};
 use crate::model::{self, Cat};
 use crate::theme::{self, Desktop, Tokens};
-use crate::views::{category, note, palette, review, seance, snippets, tags};
+use crate::views::{brief, capture, category, dbview, graph, note, palette, review, seance, snippets, tags};
 use crate::widgets::{self, Row};
 
 /// Où l'on est.
@@ -29,6 +29,10 @@ pub enum Route {
     Tags(Option<String>),
     /// l'espace Séances : une séance, ou aucune de choisie
     Session(Option<String>),
+    /// le graphe, autour d'une note ou de toute la mémoire
+    Graph(Option<(String, String)>),
+    /// « Ce que l'agent saura » d'un projet (`projects/korin`)
+    Brief(String),
 }
 
 /// Ce que l'index donne à l'interface, relu quand il change.
@@ -39,6 +43,12 @@ pub struct Data {
     pub review: Vec<ReviewItem>,
     pub snippets: Vec<(String, Vec<Meta>)>,
     pub tags: Vec<(String, i64)>,
+    /// les domaines, projets et étiquettes de chaque note (dossier, chemin)
+    pub facets: HashMap<(String, String), Facets>,
+    /// les liens `[[…]]` : dossier et chemin de la note, cible en minuscules
+    pub links: Vec<(String, String, String)>,
+    /// le nombre de séances qui se sont servies de chaque note
+    pub usage: HashMap<(String, String), i64>,
 }
 
 impl Data {
@@ -50,7 +60,10 @@ impl Data {
         let snippets = model::snippets(&all);
         let review = mem.review().unwrap_or_default();
         let tags = mem.vocabulary(&Viewer::User).map(|v| v.tags).unwrap_or_default();
-        Data { all, tree, review, snippets, tags }
+        let facets = mem.index().facets(&Viewer::User).unwrap_or_default();
+        let links = mem.index().all_links(&Viewer::User).unwrap_or_default();
+        let usage = mem.index().usage_counts().unwrap_or_default();
+        Data { all, tree, review, snippets, tags, facets, links, usage }
     }
 
     pub fn meta(&self, folder: &str, path: &str) -> Option<&Meta> {
@@ -128,6 +141,16 @@ pub struct App {
     desktop: Option<DesktopSource>,
     /// les séances avec les agents
     pub sessions: seance::Sessions,
+    /// les vues des catégories (tableau, cartes, par type)
+    views: dbview::Views,
+    /// le graphe (ses places, ses filtres)
+    graph: graph::Graph,
+    /// « Ce que l'agent saura »
+    brief: brief::BriefView,
+    /// la consolidation demandée par l'écran (après la passe)
+    consolidate: Option<String>,
+    /// la capture rapide
+    pub capture: capture::Capture,
 }
 
 type DesktopSource = (Box<dyn Fn() -> Desktop>, Option<(Desktop, Tokens)>);
@@ -179,6 +202,11 @@ impl App {
             styled: None,
             desktop: None,
             sessions,
+            views: dbview::Views::default(),
+            graph: graph::Graph::default(),
+            brief: brief::BriefView::default(),
+            consolidate: None,
+            capture: capture::Capture::default(),
         }
     }
 
@@ -258,6 +286,8 @@ impl App {
             Route::Tags(Some(t)) => format!("#{t}"),
             Route::Session(Some(id)) => self.sessions.title_of(id).filter(|t| !t.is_empty()).unwrap_or_else(|| "Séance".into()),
             Route::Session(None) => "Séances".into(),
+            Route::Graph(_) => "Graphe".into(),
+            Route::Brief(_) => "Ce que l'agent saura".into(),
             Route::Home => String::new(),
         };
         crate::trace(|| format!("entré : {title}"));
@@ -293,6 +323,8 @@ impl App {
         if let Some(mem) = &self.mem {
             self.data = Data::load(mem);
         }
+        self.graph.invalidate();
+        self.brief.invalidate();
     }
 
     /// Ce que d'autres ont écrit (agents, synchronisation, un autre éditeur) : l'index relu toutes les 3 s.
@@ -357,6 +389,7 @@ impl App {
                 (cmd | Modifiers::SHIFT, Key::E, "source"),
                 (cmd, Key::E, "reading"),
                 (cmd | Modifiers::ALT, Key::N, "new"),
+                (cmd | Modifiers::SHIFT, Key::N, "capture"),
                 (cmd, Key::N, "new-session"),
                 (cmd, Key::Num1, "memory"),
                 (cmd, Key::Num2, "sessions"),
@@ -382,6 +415,32 @@ impl App {
             "review" => self.navigate(Route::Review),
             "snippets" => self.navigate(Route::Snippets),
             "tags" => self.navigate(Route::Tags(None)),
+            "graph" => self.navigate(Route::Graph(None)),
+            "brief" => {
+                if let Some(p) = brief::project_of(&self.route, &self.data) {
+                    self.navigate(Route::Brief(p));
+                }
+            }
+            "capture" => {
+                let dest = match &self.route {
+                    Route::Cat(c) => Some(c.clone()),
+                    Route::Note { path, .. } => Some(model::dir_of(path).to_string()),
+                    _ => None,
+                };
+                self.capture.show_for(dest);
+            }
+            "consolidate" => {
+                if let Some(p) = brief::project_of(&self.route, &self.data) {
+                    self.consolidate = Some(p);
+                }
+            }
+            "note-graph" => {
+                let focus = match &self.route {
+                    Route::Note { folder, path } => Some((folder.clone(), path.clone())),
+                    _ => None,
+                };
+                self.navigate(Route::Graph(focus));
+            }
             "panel" => self.panel = !self.panel,
             "rail" => self.rail = !self.rail,
             "reading" => {
@@ -518,6 +577,18 @@ impl App {
                 seance::panel(ui, &mut cx, &mut self.sessions, &id);
             });
         }
+        if let (true, Route::Brief(_)) = (self.panel, &self.route) {
+            egui::Panel::right("panel").exact_size(theme::PANEL).resizable(false).frame(Frame::new().fill(t.face).stroke(Stroke::new(1.0, t.line))).show(ui, |ui| {
+                let mem = self.mem.as_mut().unwrap();
+                let mut cx = Cx { t, mem, data: &self.data, go: &mut go, toast: &mut toast, reload: &mut reload };
+                brief::panel(ui, &mut cx, &self.brief);
+            });
+        }
+        if self.panel && matches!(self.route, Route::Graph(_)) {
+            egui::Panel::right("panel").exact_size(theme::PANEL).resizable(false).frame(Frame::new().fill(t.face).stroke(Stroke::new(1.0, t.line))).show(ui, |ui| {
+                graph::panel(ui, &t, &mut self.graph);
+            });
+        }
         if self.panel && note_route {
             egui::Panel::right("panel").exact_size(theme::PANEL).resizable(false).frame(Frame::new().fill(t.face).stroke(Stroke::new(1.0, t.line))).show(ui, |ui| {
                 if let (Some(ed), Some(mem)) = (self.editor.as_mut(), self.mem.as_mut()) {
@@ -531,7 +602,7 @@ impl App {
             let mut cx = Cx { t, mem, data: &self.data, go: &mut go, toast: &mut toast, reload: &mut reload };
             match self.route.clone() {
                 Route::Home => category::home(ui, &mut cx),
-                Route::Cat(c) => category::show(ui, &mut cx, &c),
+                Route::Cat(c) => category::show(ui, &mut cx, &c, &mut self.views),
                 Route::Note { .. } => match self.editor.as_mut() {
                     Some(ed) => note::show(ui, &mut cx, ed),
                     None => {
@@ -542,12 +613,34 @@ impl App {
                 Route::Snippets => self.snippets.show(ui, &mut cx),
                 Route::Tags(tag) => tags::show(ui, &mut cx, tag.as_deref()),
                 Route::Session(id) => seance::show(ui, &mut cx, &mut self.sessions, id.as_deref()),
+                Route::Graph(focus) => {
+                    if self.graph.focus != focus {
+                        self.graph.focus = focus;
+                    }
+                    graph::show(ui, &mut cx, &mut self.graph)
+                }
+                Route::Brief(p) => {
+                    if let Some(brief::Action::Consolidate(p)) = brief::show(ui, &mut cx, &mut self.brief, &p) {
+                        self.consolidate = Some(p);
+                    }
+                }
             }
         });
+        if let (Some(p), Some(mem)) = (self.consolidate.take(), self.mem.as_ref()) {
+            let summary = format!("{p}/_summary.md");
+            match self.data.all.iter().find(|m| m.path == summary) {
+                Some(m) => {
+                    let cwd = brief::project_dir(mem, &self.data, &p);
+                    self.sessions.open_consolidate(mem, &format!("{}:{}", m.folder, m.path), &m.title, cwd);
+                }
+                None => toast = Some(format!("{p} n'a pas de résumé (_summary.md) : rien à consolider")),
+            }
+        }
         {
             let mem = self.mem.as_mut().unwrap();
             let mut cx = Cx { t, mem, data: &self.data, go: &mut go, toast: &mut toast, reload: &mut reload };
             seance::dialogs(&ctx, &mut cx, &mut self.sessions);
+            capture::dialog(&ctx, &mut cx, &mut self.capture);
         }
         if self.palette.is_open() {
             let mem = self.mem.as_mut().unwrap();
@@ -773,6 +866,12 @@ impl App {
             if row.show(ui, &t).0.clicked() {
                 *go = Some(Route::Tags(None));
             }
+            let mut row = Row::new("Graphe");
+            row.icon = Some(Icon::Graph);
+            row.selected = matches!(self.route, Route::Graph(_));
+            if row.show(ui, &t).0.clicked() {
+                *go = Some(Route::Graph(None));
+            }
             ui.add_space(12.0);
         });
     }
@@ -841,6 +940,16 @@ impl App {
                     if self.sessions.running() {
                         widgets::text(ui, "un agent tourne", theme::body(theme::CAPTION), t.text2);
                     }
+                }
+                (Route::Brief(_), _) => {
+                    let home = self.mem.as_ref().and_then(|m| m.places.home.clone());
+                    widgets::text(ui, &self.brief.status(home.as_deref()).unwrap_or_default(), theme::body(theme::CAPTION), t.text2);
+                }
+                (Route::Graph(_), _) => {
+                    widgets::text(ui, "Glisser pour déplacer · molette pour zoomer · clic pour ouvrir", theme::body(theme::CAPTION), t.text2);
+                }
+                (Route::Cat(_), _) if self.views.saved.is_some() => {
+                    widgets::text(ui, self.views.saved.as_deref().unwrap_or(""), theme::body(theme::CAPTION), t.text2);
                 }
                 _ => {
                     let n = self.data.all.iter().filter(|m| !model::hidden(&m.path)).count();

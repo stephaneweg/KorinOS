@@ -853,6 +853,27 @@ Pas encore : Vibe n'a pas été essayé (pas de faux Mistral) ; l'interface sous
 pendant une séance vivante (la logique l'a été par `--drive`) ; les notes lues par `memory_read` sont comptées, pas
 celles que l'agent ouvre par ses propres outils.
 
+### 14.9 Étape 8 : fait (05/12)
+
+| Quoi | Où |
+|---|---|
+| les **vues de base de données** d'une catégorie (maquette f) : Aperçu, Tableau, Cartes, Par type ; filtres (type, valides seulement), tri, colonnes (type, domaines, étiquettes, auteur, vu par l'IA, modifiée), filtre de la vue ; la vue choisie est gardée par catégorie | `crates/cortex-ui/src/views/{category,dbview}.rs` |
+| le **graphe** (maquette g) : les liens des notes, les catégories comme nœuds virtuels (un clic ouvre la catégorie), une gravité selon le degré, cadrage automatique ; graphe de toute la mémoire ou d'une note (`graph:DOSSIER:CHEMIN`) | `views/graph.rs`, `cortex-core/src/index.rs` (`all_links`, `facets`, `usage_counts`) |
+| **« Ce que l'agent saura »** (maquette d) : le briefing d'un projet tel qu'un agent le recevra, par agent (Claude Code 8 000 mots, Vibe 6 000, modèle local 1 500), ses parties et leur poids, à qui il part (Anthropic, l'hôte du point d'accès de Vibe, rien), les sources, ce qui n'est pas montré (privé, dépassé) ; ouvert par le bouton d'un projet, le menu Mémoire ou la palette | `views/brief.rs` |
+| la **consolidation** à la demande : « Consolider la mémoire du projet… » ouvre Nouvelle séance avec une consigne préparée (`brief::consolidate_prompt`) : fusionner les doublons, marquer `valid: false` ce qui est contredit, réécrire les résumés dans leur budget, promouvoir des domaines, ramener les étiquettes au vocabulaire, **tout par propositions** ; l'agent par défaut se règle par `[consolidate] agent` de config.toml | `cortex-core/src/{brief,config}.rs`, `views/seance.rs` |
+| la **capture rapide** (maquette j) : « Noter dans Cortex », la première ligne fait le titre, ranger dans « À relire » ou une catégorie, étiquettes, pour l'IA ou privée ; Ctrl+Entrée range, Échap ferme. Ctrl+Maj+N dans l'app ; sous Windows aussi le raccourci global **Win+Alt+N** (`global-hotkey`), qui ramène la fenêtre devant. Sous Korin, un raccourci global reste à voir avec Elegant | `views/capture.rs`, `src/main.rs` |
+| **Vibe sur un point d'accès compatible OpenAI** : dans Nouvelle séance, Vibe choisit son modèle parmi ceux de `config.toml` de Vibe (Mistral par défaut) ou en ajoute un : URL, clé d'API, modèle. Cortex écrit le fournisseur (`api_style = "openai"`) et le modèle dans `config.toml`, la clé dans `.env` (mode 600, jamais dans la mémoire ni dans la séance) ; la séance passe le modèle par `VIBE_ACTIVE_MODEL`. « Ce que l'agent saura » dit à quel hôte part le briefing | `crates/cortex-agents/src/vibe.rs`, `prep.rs`, `views/seance.rs` |
+| `cortex-app --drive … [--model M] [--consolidate]` ; `--route graph`, `brief:projects/X` pour les captures | `session.rs`, `src/main.rs` |
+| les essais : le faux modèle sait la consolidation (une recherche, une fusion proposée, la liste) ; `sessiontest.py` fait une consolidation et, sous QEMU, une séance de Vibe sur le faux fournisseur OpenAI (`tools/vibe/fakellm.py`, clé factice) déclaré comme le fait Nouvelle séance | `tools/cortex/{fakeclaude,sessiontest}.py`, `tools/vibe/fakellm.py` |
+
+| Essai | Résultat |
+|---|---|
+| `cargo test --workspace`, `clippy -D warnings` | **RÉUSSI** |
+| hôte Linux, le vrai Claude Code et le faux modèle : la séance (recherche, proposition, clôture) puis la consolidation (`--consolidate` : consigne, recherche, fusion proposée dans « À relire », séance titrée « Consolidation de Projet essai ») | **RÉUSSI** |
+| QEMU PC (sans KVM) : `sessiontest.py --pc` avec Claude Code, claude-acp, la consolidation et Vibe sur le faux fournisseur OpenAI | en cours |
+| captures de l'hôte (Givre, Onyx Noir, 1600×1000) : vues f, graphe g, d, consolidation, Nouvelle séance avec Vibe et le formulaire du point d'accès, capture rapide j | relues |
+| Windows : construit (`WIN=1`, avec `global-hotkey`) ; à essayer sur le PC de l'utilisateur et le ZBook | à essayer |
+
 ## 15. Réponses de l'utilisateur (04/12)
 
 | Question | Réponse |

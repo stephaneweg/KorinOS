@@ -105,7 +105,8 @@ Les couleurs viennent toujours des jetons du thème (`ui_tokens()`), jamais en d
         {"domains": ["wifi"], "projects": ["Korin OS"], "tags": ["wifi", "pi"]}, """
 Les coupures viennent de l'économie d'énergie du BCM43455 : la couper au démarrage.
 """),
-    "projects/korin-os/_summary.md": ("Korin OS", "summary", "@user", "2026-11-20", {"tags": ["korin"]}, """
+    "projects/korin-os/_summary.md": ("Korin OS", "summary", "@user", "2026-11-20",
+        {"tags": ["korin"], "domains": ["fasmarm", "ui-design"], "paths": ["HOME:/src/korin"]}, """
 Le système d'exploitation pour Raspberry Pi 4, surtout en assembleur FASMARM. Voir [[Pièges FASMARM]].
 """),
     "projects/korin-os/onyx-ports.md": ("Ports d'Onyx : règles", "decision", "@user", "2026-11-19",
@@ -120,7 +121,7 @@ QEMU (`-M raspi4b`) n'a pas de GPU et ne montre pas les fautes de cache du JIT. 
         {"projects": ["Korin OS"], "tags": ["abi"]}, """
 `tools/rename_ids.py ANCIEN NOUVEAU` : tous les sources suivent, la table garde son rang.
 """),
-    "projects/cortex/_summary.md": ("Cortex", "summary", "@user", "2026-12-02", {}, """
+    "projects/cortex/_summary.md": ("Cortex", "summary", "@user", "2026-12-02", {"paths": ["HOME:/src/korin/src/apps/cortex"]}, """
 Le second cerveau des agents : une mémoire Markdown, un index, un serveur MCP.
 """),
     "projects/cortex/fts5.md": ("Index FTS5 : accents", "decision", "claude-code", "2026-12-02",
@@ -154,7 +155,7 @@ QEMU ne montre pas ce défaut : à essayer sur le Pi.
 
 def front(title, kind, author, date, extra):
     lines = ["---", f"title: {title}", f"type: {kind}"]
-    for k in ("domains", "projects", "tags"):
+    for k in ("domains", "projects", "tags", "paths"):
         if k in extra:
             lines.append(f"{k}: [{', '.join(extra[k])}]")
     if "lang" in extra:
