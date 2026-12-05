@@ -762,6 +762,39 @@ Pas essayé sous Korin : le Python de Korin n'est pas construit dans le cloud (d
 ses commandes par `subprocess.Popen` et des tubes (l'outil bash), comme le transport stdio ; à essayer sur la
 machine : `python3 /tools/claude/acptest.py --installed` (le mode d'emploi de l'essai), qui essaie aussi le stdio.
 
+### 14.6 Étape 5 : fait (05/12)
+
+| Quoi | Où |
+|---|---|
+| `cortex-ui` : l'interface en egui pur, sans hôte (thème Givre et Onyx Noir aux valeurs de `uk_theme.c`, polices Inter et JetBrains Mono embarquées sous OFL, icônes dessinées) | `src/apps/cortex/crates/cortex-ui` |
+| le cadre : la bande (rail, retour, avance, Mémoire / Séances, recherche, état de l'index et des dépôts, À relire), le rail (Nouvelle note, la mémoire en arbre, tous dossiers réunis ; au pied, les dossiers de mémoire), le panneau de droite, la barre d'état | `app.rs` |
+| une note (écran a) : l'éditeur-lecteur Markdown (§8 bis de DESIGN-CORTEX : aperçu en direct, lecture Ctrl+E, source Ctrl+Maj+E), le titre, les propriétés en champs (type, domaines, projets, étiquettes avec complétion, auteur, **vu par l'IA** et d'où il vient, modifiée et versions), les cases à cocher, les liens qui mènent ou créent ; à droite, rétroliens, liens sortants, historique git | `md.rs`, `views/note.rs` |
+| l'accueil (récentes) et la page d'une catégorie (son résumé, ses sous-catégories, ses notes, « Nouvelle note ici ») | `views/category.rs` |
+| « À relire » (écran e) : propositions (où elle ira, ses propriétés, ce qui change en lignes, Accepter, Corriger puis accepter, Refuser), copies en conflit et conflits git côte à côte (« Garder celle-ci ») | `views/review.rs` |
+| les bouts de code (écran h) par langage, filtre, code coloré, Copier, Modifier ; les étiquettes ; la palette Ctrl+O (recherche de l'index, `#étiquette`, extraits marqués) et Ctrl+P (les commandes) | `views/snippets.rs`, `tags.rs`, `palette.rs`, `code.rs` |
+| l'hôte du bureau (fonction `desktop`) : une fenêtre eframe (glow), ou une image sans fenêtre (`--shot`, le rendu CPU de Korin) après des gestes scriptés ; sous Windows, **le cadre B** (la bande sert de barre de titre, le menu dans ☰, les trois boutons de Windows, glisser, double-clic, bords) | `src/apps/cortex/src/main.rs` |
+| le moteur : les liens par le **titre** (à la Obsidian, ce qu'écrit l'éditeur : `[[Pièges FASMARM]]`) mènent à la note (nom tiré du titre, puis titre replié) et comptent dans les rétroliens ; `save` (sans commit) et `commit_note` ; `history` ; `ai_origin` | `cortex-core` (`index.rs`, `memory.rs`) |
+| une mémoire de démonstration (le contenu des maquettes) | `tools/cortex/demo.py` |
+| Windows : `cortex-app.exe` et `cortex-etape5-windows.zip` (`essai-app.cmd` : l'app sur la mémoire de démonstration) | `WIN=1 CHECK=1 bash tools/cortex/build.sh` |
+
+L'écriture : le fichier est enregistré après 1,2 s sans frappe (`Memory::save`, sans commit) ; le commit est fait en
+quittant la note (`commit_note`), un par passage. L'index est relu toutes les 3 s : une note changée ailleurs (un
+agent, une synchronisation) est relue si on ne l'écrit pas. Dans l'aperçu en direct, une case ou un lien réagit à
+l'appui du bouton : au relâchement, l'éditeur a déjà mis le curseur sur la ligne, qui montre alors son Markdown. Une
+copie en conflit ne se voit que dans « À relire ».
+
+| Essai | Résultat |
+|---|---|
+| `cargo test --workspace` (dont `links_by_title`, le diff en lignes, la mise en page Markdown : le texte de la galerie reste celui du fichier), `cargo clippy --workspace --all-targets --features desktop -D warnings` | **RÉUSSI** |
+| `cortex-app --shot` sur `demo.py`, Givre et Onyx Noir : écrans a, e, h, i, Ctrl+P, accueil, catégorie, cadre B, comparés aux maquettes | **RÉUSSI** |
+| gestes scriptés : écrire dans une note (enregistrée, puis un commit en la quittant), cocher une case, suivre un lien, accepter une proposition (rangée dans `projects/korin-os/`, retirée d'`inbox/`) | **RÉUSSI** |
+| Windows (x86_64-pc-windows-gnu) : `cortex-app.exe`, et les essais du moteur et de l'interface en programmes | construits ; **à essayer sur le PC Windows** (`essai-app.cmd`, `essai.cmd`) |
+| Korin PC (`ARCH=x86_64 CHECK=1`) : `cortex-ui` et ses essais se construisent pour Korin | construit ; l'app sous Korin est l'étape 6 (egui-korin) |
+
+Pas encore : les dispositions d'ancrage de Windows 11 au survol d'Agrandir (il faudrait le test de position natif de
+la fenêtre ; Win+Z marche), la commande « / » et la complétion des `[[liens]]` dans l'éditeur, l'image collée, le
+graphe et les vues (étape 8), les séances (étape 7 ; « Séances » et « Insérer » sont grisés).
+
 ## 15. Réponses de l'utilisateur (04/12)
 
 | Question | Réponse |

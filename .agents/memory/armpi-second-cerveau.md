@@ -1,6 +1,6 @@
 ---
 name: armpi-second-cerveau
-description: "04/12 : Cortex, second cerveau IA, mémoire des agents + séances Claude Code/Vibe, app neuve en Rust, portable Korin + Windows ; étude docs/etude/SECOND-CERVEAU.md, maquettes validées ; étapes 0 à 3 faites (moteur, commande cortex, briefing, import, serveur MCP, Claude Code et Vibe branchés) ; mémoire importée dans son dépôt CortexMemory"
+description: "04/12 : Cortex, second cerveau IA, mémoire des agents + séances Claude Code/Vibe, app neuve en Rust, portable Korin + Windows ; étude docs/etude/SECOND-CERVEAU.md, maquettes validées ; étapes 0 à 5 faites (moteur, commande cortex, briefing, import, serveur MCP, Claude Code et Vibe branchés, claude-acp, app cortex-ui sur le bureau) ; mémoire importée dans son dépôt CortexMemory"
 metadata:
   type: project
 ---
@@ -75,7 +75,19 @@ n'a plus de paquet à lui sur le PC, il est dans [mai]) ; `cortex setup claude-a
 session/load perdait les mcpServers de la façade. Essais : tools/claude/acptest.py (faux serveur stdio : lui-même
 `--mcp-stdio`), oaitest.py, et tools/cortex/acptest.py `--acp-python PY` (le vrai claude-acp par libacp/acpdrive,
 profil claude, sur fakeclaude.py) : tout RÉUSSI sur Linux. Il faut un Python avec le SDK anthropic 2.8.0 (un venv dans
-le cloud). Pas essayé sous Korin (Python de Korin pas construit dans le cloud). Prochaine : étape 5 (cortex-ui).
+le cloud). Pas essayé sous Korin (Python de Korin pas construit dans le cloud). Pour les essais sous la VM de
+Korin, l'utilisateur dit (05/12) : prendre les dépendances (Python…) dans les paquets de Korin à installer sur la VM.
+
+**05/12 : étape 5 faite** (§14.6) : `crates/cortex-ui` (egui pur : app.rs cadre, md.rs éditeur-lecteur, views/
+note, category, review, snippets, tags, palette ; Givre/Onyx Noir, Inter + JetBrains Mono embarquées) et l'hôte
+eframe `src/main.rs` (fonction `desktop` ; `--shot` comme claudecode/dev.rs ; `--frame app` = cadre B de Windows,
+par défaut sous Windows). Moteur : liens par **titre** (find_by_name : slug puis titre replié ; rétroliens par titre),
+`save` sans commit + `commit_note` en quittant la note. `tools/cortex/demo.py DIR` : mémoire des maquettes
+(`CORTEX_HOME=DIR/home cortex-app`). Pièges egui 0.37 : un layouter de TextEdit ne doit rien ajouter au texte
+(l'encadré `[!NOTE]` ajoutait son titre : panique du test) ; cases et liens réagissent à l'appui (au relâchement la
+ligne est déjà active) ; un Panel dans un Panel (pied du rail) se place mal : dessiné à la main. Windows :
+`cortex-etape5-windows.zip` (essai-app.cmd) construit, pas essayé sur le PC. Prochaine : étape 6 (egui-korin,
+kh_token).
 
 **How to apply:** suivre les étapes du §14 ; faire valider avant de passer aux écrans (étape 5). Correction faite en
 discussion : korin-mcp est en **stdio**, pas en HTTP.

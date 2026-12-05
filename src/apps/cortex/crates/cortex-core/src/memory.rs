@@ -90,7 +90,8 @@ impl Folder {
     }
 
     /// Le chemin d'une note dans le dépôt.
-    fn repo_path(&self, rel: &str) -> String {
+    /// Le chemin d'une note dans le dépôt (le dossier de mémoire peut être une partie du dépôt : `subdir`).
+    pub fn repo_path(&self, rel: &str) -> String {
         if self.repo_rel.is_empty() {
             rel.to_string()
         } else {
@@ -172,6 +173,19 @@ pub struct Proposed {
     pub path: String,
     /// acceptée sans relire (l'agent est dans `review.auto_accept`)
     pub accepted: bool,
+}
+
+/// D'où vient le `ai:` d'une note.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AiOrigin {
+    /// son en-tête
+    Own,
+    /// la catégorie (le dossier relatif) dont le `_summary.md` ou le `_category.md` le dit
+    Category(String),
+    /// le réglage du dossier de mémoire (`ai =` de config.toml)
+    Folder,
+    /// la règle par défaut (§2.3 : `personal/` et les catégories inconnues privées, le reste pour l'IA)
+    Default,
 }
 
 /// Ce qui attend dans « À relire ».
@@ -587,7 +601,12 @@ impl Memory {
         }
         let pp = m.path.trim_end_matches(".md").to_lowercase();
         let stem = pp.rsplit('/').next().unwrap_or(&pp).to_string();
-        let names = vec![pp.clone(), stem, format!("{}:{pp}", m.folder.to_lowercase())];
+        // les liens par le chemin, par le nom du fichier, ou par le titre (à la Obsidian)
+        let mut names = vec![pp.clone(), stem, format!("{}:{pp}", m.folder.to_lowercase())];
+        let title = m.title.to_lowercase();
+        if !title.is_empty() && !names.contains(&title) {
+            names.push(title);
+        }
         let mut back = Vec::new();
         for src in self.index.linking_to(&names)? {
             if !Ai::decode(&src.ai).allows(viewer) || (src.folder == m.folder && src.path == m.path) {
@@ -666,6 +685,63 @@ impl Memory {
 
     /// Plusieurs écritures de fichiers quelconques (les fichiers joints d'une compétence…) en un seul commit.
     pub fn write_files(&mut self, folder: &str, changes: &[(String, Option<Vec<u8>>)], message: &str, author: &str) -> Result<()> {
+        self.write_files_ex(folder, changes, message, author, true)
+    }
+
+    /// Enregistre une note que la personne est en train d'écrire (l'app, à chaque pause) : le fichier et l'index,
+    /// sans commit ; `commit_note` fait le commit quand elle quitte la note (un commit par passage, pas par pause).
+    pub fn save(&mut self, folder: &str, path: &str, note: &Note, author: &str) -> Result<()> {
+        if !path.ends_with(".md") {
+            return Err(Error::Invalid(format!("chemin de note invalide : {path}")));
+        }
+        self.write_files_ex(folder, &[(path.to_string(), Some(note.render().into_bytes()))], "", author, false)
+    }
+
+    /// Le commit d'une note enregistrée par `save` (rien si le dossier n'est pas un dépôt ou si rien n'a changé) ;
+    /// vrai si un commit a été fait.
+    pub fn commit_note(&mut self, folder: &str, path: &str, title: &str, author: &str) -> Result<bool> {
+        let f = self.folder(folder)?.clone();
+        let Some(repo) = &f.repo else { return Ok(false) };
+        let message = format!("memory : {title} ({})", who(author));
+        Ok(matches!(repo.commit(&[f.repo_path(path)], &message)?, crate::git::Committed::Done))
+    }
+
+    /// L'historique git d'une note : (commit, date ISO, auteur, message), du plus récent ; vide hors d'un dépôt.
+    pub fn history(&self, folder: &str, path: &str, max: usize) -> Result<Vec<(String, String, String, String)>> {
+        let f = self.folder(folder)?;
+        match &f.repo {
+            Some(r) => Ok(r.log(&f.repo_path(path), max)?),
+            None => Ok(Vec::new()),
+        }
+    }
+
+    /// D'où vient le `ai:` d'une note (le badge « hérité de… » de l'app).
+    pub fn ai_origin(&self, folder: &str, path: &str) -> Result<(Ai, AiOrigin)> {
+        let f = self.folder(folder)?;
+        let own = self.index.own_ai(folder)?.into_iter().find(|(p, _, _)| p == path).map(|(_, own, _)| own).unwrap_or_default();
+        if !own.is_empty() {
+            return Ok((Ai::decode(&own), AiOrigin::Own));
+        }
+        let cats = self.index.category_ai(folder)?;
+        let mut dir = path.rsplit_once('/').map(|(d, _)| d).unwrap_or("");
+        loop {
+            if let Some(ai) = cats.get(dir) {
+                if !(path.ends_with("/_summary.md") || path.ends_with("/_category.md")) || dir != path.rsplit_once('/').map_or("", |(d, _)| d) {
+                    return Ok((Ai::decode(ai), AiOrigin::Category(dir.to_string())));
+                }
+            }
+            if dir.is_empty() {
+                break;
+            }
+            dir = dir.rsplit_once('/').map(|(d, _)| d).unwrap_or("");
+        }
+        Ok(match &f.ai {
+            Some(ai) => (ai.clone(), AiOrigin::Folder),
+            None => (default_for(path), AiOrigin::Default),
+        })
+    }
+
+    fn write_files_ex(&mut self, folder: &str, changes: &[(String, Option<Vec<u8>>)], message: &str, author: &str, commit: bool) -> Result<()> {
         let f = self.folder(folder)?.clone();
         if !f.cfg.write {
             return Err(Error::ReadOnly(folder.into()));
@@ -693,8 +769,8 @@ impl Memory {
             repo_paths.push(f.repo_path(path));
         }
         let committed = match &f.repo {
-            Some(r) => r.commit(&repo_paths, message).map(|_| ()),
-            None => Ok(()),
+            Some(r) if commit => r.commit(&repo_paths, message).map(|_| ()),
+            _ => Ok(()),
         };
         drop(lock);
         // l'index suit les fichiers, même si git a échoué

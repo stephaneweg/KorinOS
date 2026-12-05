@@ -332,3 +332,23 @@ fn git_subdir_of_a_project() {
     assert_eq!(files, ".agents/memory/nouvelle.md");
     let _ = fs::remove_dir_all(&root);
 }
+
+/// Les liens par le titre, à la Obsidian (ce qu'écrit l'éditeur de l'app) : `[[Pièges FASMARM]]` mène à
+/// `pieges.md` (titre) comme à `pieges-fasmarm.md` (nom tiré du titre), et compte dans les rétroliens.
+#[test]
+fn links_by_title() {
+    let root = scratch("titles");
+    let places = Places::under(&root);
+    let mem = root.join("home").join("memory");
+    put(&mem, "domains/dev/pieges.md", "---\ntitle: Pièges FASMARM\n---\nVoir [[Tables des kits]] et [[Rien du tout]].\n");
+    put(&mem, "domains/dev/tables-des-kits.md", "---\ntitle: Tables des kits\n---\nRetour : [[pièges fasmarm]].\n");
+    let config = Config { folders: vec![FolderConfig::local("perso", &mem.to_string_lossy())], ..Default::default() };
+    let m = Memory::open(places, config).unwrap();
+    let v = m.read("perso:domains/dev/pieges.md", None, &Viewer::User).unwrap();
+    let out: Vec<(String, Option<String>)> = v.links.out.iter().map(|l| (l.target.clone(), l.note.as_ref().map(|n| n.path.clone()))).collect();
+    assert_eq!(out, vec![("tables des kits".into(), Some("domains/dev/tables-des-kits.md".into())), ("rien du tout".into(), None)]);
+    let back: Vec<String> = v.links.back.iter().map(|b| b.path.clone()).collect();
+    assert_eq!(back, vec!["domains/dev/tables-des-kits.md"]);
+    let k = m.links("perso:domains/dev/tables-des-kits.md", &Viewer::User).unwrap();
+    assert_eq!(k.back.iter().map(|b| b.path.as_str()).collect::<Vec<_>>(), vec!["domains/dev/pieges.md"]);
+}

@@ -1,9 +1,37 @@
 # Cortex, le second cerveau des agents (docs/etude/SECOND-CERVEAU.md, docs/DESIGN-CORTEX.md) : un espace de travail
 # Rust, pour Korin (x86_64-unknown-korin, tools/cortex/build.sh) et pour Windows. Les caisses sont dans crates/ ;
-# l'app viendra à la racine (étape 5).
+# l'app est à la racine (src/main.rs) : l'interface est dans crates/cortex-ui, l'app n'y ajoute que l'hôte.
+[package]
+name = "cortex-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Cortex, le second cerveau des agents : l'app (docs/etude/SECOND-CERVEAU.md, docs/DESIGN-CORTEX.md)"
+
+[[bin]]
+name = "cortex-app"
+path = "src/main.rs"
+
+[dependencies]
+cortex-ui = { path = "crates/cortex-ui" }
+egui = { workspace = true }
+
+[features]
+# l'hôte du bureau (Linux, Windows) : une fenêtre eframe, ou une image sans fenêtre (--shot, le rendu CPU de Korin)
+desktop = ["dep:eframe", "dep:hdrshot-egui-backend", "dep:png"]
+
+[target.'cfg(not(target_os = "korin"))'.dependencies]
+eframe = { version = "0.37", optional = true, default-features = false, features = ["default_fonts", "glow", "x11", "wayland"] }
+hdrshot-egui-backend = { version = "=0.2.0", optional = true, default-features = false, features = ["std"] }
+png = { version = "0.18", optional = true }
+
+[lints]
+workspace = true
+
 [workspace]
 resolver = "2"
-members = ["crates/cortex-core", "crates/cortex-cli"]
+members = ["crates/cortex-core", "crates/cortex-cli", "crates/cortex-ui"]
 
 [workspace.package]
 version = "0.1.0"
@@ -16,6 +44,8 @@ rusqlite = { version = "0.43", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 toml = "0.8"
 serde_json = "1"
+# (les polices d'émojis monochromes, comme claudecode.app et egui-korin : les mêmes glyphes partout)
+egui = { version = "0.37", default-features = false, features = ["default_fonts", "monochrome_emoji_fonts"] }
 
 [workspace.lints.rust]
 # la cible de Korin (tools/rust/x86_64-unknown-korin.json)

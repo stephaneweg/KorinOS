@@ -20,6 +20,6 @@ pub mod visibility;
 pub use config::{Config, FolderConfig, Places};
 pub use index::{Hit, Index, Meta, NoteRow, Query};
 pub use brief::{Brief, BriefRequest};
-pub use memory::{Memory, Proposal, ReviewItem};
+pub use memory::{AiOrigin, Memory, Proposal, ReviewItem};
 pub use note::Note;
 pub use visibility::{Ai, Viewer};

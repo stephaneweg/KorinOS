@@ -422,7 +422,8 @@ impl Index {
     }
 
     /// Les notes dont le chemin, sans `.md`, est `target` ou finit par `/target` (casse ignorée), dans l'ordre des
-    /// dossiers donné puis du chemin le plus court : la résolution d'un lien `[[target]]` à la façon d'Obsidian.
+    /// dossiers donné puis du chemin le plus court : la résolution d'un lien `[[target]]` à la façon d'Obsidian. Un lien
+    /// sans `/` qui ne nomme aucun fichier est cherché par le nom tiré d'un titre (`slug`), puis par le titre.
     pub fn find_by_name(&self, target: &str, folders: &[String]) -> Result<Vec<Meta>> {
         let t = target.trim().trim_end_matches(".md").to_lowercase();
         // une compétence se nomme par son dossier : `korin-lang-c` est `skills/…/korin-lang-c/SKILL.md`
@@ -437,14 +438,27 @@ impl Index {
         let mut v = st
             .query_map(params![format!("{t}.md"), like, skill, skill_like], Self::meta_row)?
             .collect::<rusqlite::Result<Vec<_>>>()?;
-        v.sort_by_key(|m| {
-            (
-                folders.iter().position(|f| *f == m.folder).unwrap_or(usize::MAX),
-                (m.path.to_lowercase() != format!("{t}.md")) as u8,
-                m.path.len(),
-            )
-        });
+        if v.is_empty() && !t.contains('/') {
+            // un lien par le titre, à la Obsidian (`[[Pièges FASMARM]]`) : le nom de fichier qu'on en tire
+            // (`pieges-fasmarm.md`), sinon le titre lui-même (replié : sans accents ni casse)
+            let s = crate::note::slug(&t);
+            if !s.is_empty() && s != t {
+                v = self.find_by_name(&s, folders)?;
+            }
+            if v.is_empty() {
+                v = self.find_by_title(&t)?;
+            }
+        }
+        sort_found(&mut v, &t, folders);
         Ok(v)
+    }
+
+    /// Les notes d'un titre (replié : sans accents ni casse).
+    fn find_by_title(&self, title: &str) -> Result<Vec<Meta>> {
+        let want = crate::note::fold(title);
+        let mut st = self.conn.prepare(&format!("SELECT {} FROM notes n", Self::META))?;
+        let v = st.query_map([], Self::meta_row)?.collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(v.into_iter().filter(|m| crate::note::fold(&m.title) == want).collect())
     }
 
     /// Les cibles des liens d'une note, telles qu'écrites (en minuscules).
@@ -648,6 +662,17 @@ pub fn fts_query(text: &str) -> Option<String> {
 }
 
 /// Échappe `%`, `_` et `\` pour un `LIKE … ESCAPE '\'`.
+/// L'ordre des notes trouvées pour un nom : le dossier de la note d'abord, le nom exact, le chemin court.
+fn sort_found(v: &mut [Meta], t: &str, folders: &[String]) {
+    v.sort_by_key(|m| {
+        (
+            folders.iter().position(|f| *f == m.folder).unwrap_or(usize::MAX),
+            (m.path.to_lowercase() != format!("{t}.md")) as u8,
+            m.path.len(),
+        )
+    });
+}
+
 fn like_escape(s: &str) -> String {
     let mut out = String::new();
     for c in s.chars() {
