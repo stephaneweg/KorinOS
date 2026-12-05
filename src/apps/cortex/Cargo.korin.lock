@@ -342,6 +342,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "cortex-agents"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "cortex-app"
 version = "0.1.0"
 dependencies = [
@@ -374,8 +381,11 @@ dependencies = [
 name = "cortex-ui"
 version = "0.1.0"
 dependencies = [
+ "cortex-agents",
  "cortex-core",
  "egui",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

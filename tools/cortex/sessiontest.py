@@ -1,0 +1,257 @@
+#!/usr/bin/env python3
+"""sessiontest.py -- l'essai des séances de l'app de Cortex avec de vrais agents (docs/etude/SECOND-CERVEAU.md §14,
+étape 7), sans aucun fournisseur ni aucune vraie clé : le faux modèle (tools/cortex/fakeclaude.py) répond à leur place.
+
+    python3 -I tools/cortex/sessiontest.py --app CORTEX-APP --cortex CORTEX [--claude CLAUDE] [--acp-python PYTHON] [--keep]
+    python3 -I tools/cortex/sessiontest.py --pc --claude CLAUDE [--app MAIN] [--cortex CORTEX]     sous QEMU PC
+
+Pour chaque agent donné, une séance par `cortex-app --drive` (la logique de l'interface : briefing, outils de la
+mémoire, accords, « Clore ») dans un dossier temporaire : une mémoire d'essai (celle de claudetest.py), le projet dont
+le dossier est celui de la séance, un ~/.claude et un HOME d'essai, aucun mandataire vivant.
+  - Claude Code (--claude, sinon celui du PATH) : moteur stream-json ;
+  - claude-acp (--acp-python : un Python où le SDK anthropic est installé ; tools/claude/claude_acp) : moteur ACP.
+Le tour « cortex-essai » : memory_search (accordé sans demander), memory_propose, puis « Clore » : le faux modèle
+propose deux notes (une sûre, une avec doute), la sûre va dans « À relire ». Vérifié : le briefing dans les requêtes
+(prompt système), les outils de la mémoire, la note lue par la recherche, les propositions signées de l'agent, la
+séance gardée (JSON) avec ses notes proposées.
+
+--pc : la séance Claude Code sur Korin, sur le disque d'essai de l'hôte Linux (comme claudetest.py --pc) : l'app de
+Korin (défaut build/pc/apps/sdroot/apps/cortex.app/main), /bin/cortex, /bin/claude de linuxhost, /etc/cortex/mcp.json
+et --claude en /devtools/claude-code/claude (le binaire de Linux épinglé par le paquet claude-code). --tree DIR : un
+arbre ajouté au disque ; s'il a bin/claude-acp (les paquets publiés python, vibe-data-1 et vibe-data-2 dépliés, puis
+`ARCH=x86_64 DEST=DIR/devtools bash tools/claude/build.sh`, bin/claude-acp remonté dans DIR/bin), la séance de
+claude-acp (moteur ACP) suit celle de Claude Code.
+Sortie : « sessiontest : RÉUSSI » ou les échecs.
+"""
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.join(ROOT, "tools", "cortex"))
+import claudetest as C  # noqa: E402
+
+PROMPT = "cortex-essai : cherche dans la mémoire puis propose une note"
+
+
+def run_session(app, agent, proj, env, fails):
+    r = subprocess.run([app, "--drive", agent, proj, "--close", PROMPT], env=env, capture_output=True, text=True, timeout=600)
+    out = r.stdout
+    print(f"-- {agent} (code {r.returncode}) :\n{out.strip()}")
+    if r.stderr.strip():
+        print("   stderr : " + r.stderr.strip()[-1500:])
+    check_out(agent, out, fails)
+    if r.returncode != 0:
+        fails.append(f"{agent} : code {r.returncode}")
+    sid = next((l.split()[1] for l in out.splitlines() if l.startswith("séance ")), None)
+    return sid, out
+
+
+def check_out(agent, out, fails):
+    need = [
+        ("briefing", "briefing "),
+        ("recherche faite", "memory_search [done] 1 résultat"),
+        ("proposition faite", "memory_propose [done] dans À relire"),
+        ("proposition de clôture (sûre)", "proposition : Essai de clôture de Cortex"),
+        ("proposition de clôture (doute)", "Proposé avec doute."),
+        ("une gardée", "gardées : 1"),
+    ]
+    for what, s in need:
+        if s not in out:
+            fails.append(f"{agent} : {what} absent ({s!r})")
+
+
+def check_store(base, agent, sid, fails):
+    path = os.path.join(base, "home", "sessions", f"{sid}.json")
+    try:
+        s = json.load(open(path, encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        fails.append(f"{agent} : séance gardée illisible : {e}")
+        return
+    check_meta(agent, s["meta"], fails)
+    # les propositions dans À relire, signées de l'agent
+    inbox = os.path.join(base, "mem", "inbox")
+    signed = []
+    for f in sorted(os.listdir(inbox)) if os.path.isdir(inbox) else []:
+        t = open(os.path.join(inbox, f), encoding="utf-8").read()
+        if f"session: {sid}" in t or sid in t:
+            signed.append((f, "author: " + agent in t or f"ai_author: {agent}" in t or agent in t))
+    if len(signed) < 2:
+        fails.append(f"{agent} : propositions de la séance dans inbox : {signed}")
+
+
+def check_meta(agent, m, fails):
+    titles = [p["title"] for p in m.get("proposed", [])]
+    if "Essai de Cortex" not in titles or "Essai de clôture de Cortex" not in titles:
+        fails.append(f"{agent} : notes proposées gardées : {titles}")
+    if not m.get("closed"):
+        fails.append(f"{agent} : séance non close")
+    if not m.get("project", "").endswith("projects/essai/_summary.md"):
+        fails.append(f"{agent} : projet {m.get('project')}")
+    if not m.get("brief_parts"):
+        fails.append(f"{agent} : parties du briefing absentes")
+
+
+def check_log(agent, log, n0, fails):
+    reqs = [json.loads(l) for l in open(log, encoding="utf-8")][n0:] if os.path.exists(log) else []
+    msgs = [r for r in reqs if r.get("path") == "/v1/messages"]
+    if not any(r.get("system_brief") for r in msgs):
+        fails.append(f"{agent} : le briefing n'est dans aucune requête ({len(msgs)} requêtes)")
+    if not any(r.get("memory_tools") for r in msgs):
+        fails.append(f"{agent} : outils de la mémoire jamais offerts")
+    print(f"   {len(msgs)} requêtes au faux modèle ; briefing dans le prompt système : "
+          f"{sum(1 for r in msgs if r.get('system_brief'))}")
+
+
+def run_pc(a):
+    """La séance Claude Code sur Korin (QEMU PC), comme claudetest.run_pc."""
+    if not a.claude:
+        sys.exit("sessiontest --pc : --claude CHEMIN (le Claude Code de Linux épinglé par le paquet claude-code)")
+    app = a.app or os.path.join(ROOT, "build", "pc", "apps", "sdroot", "apps", "cortex.app", "main")
+    cortex = a.cortex or os.path.join(ROOT, "build", "pc", "rust", "tests", "cortex")
+    for f, how in ((app, "ARCH=x86_64 bash tools/cortex/build.sh"), (cortex, "ARCH=x86_64 bash tools/cortex/build.sh"),
+                   (os.path.join(ROOT, "build", "pc", "linux", "linuxhost"), "sh tools/linux/build.sh"),
+                   (os.path.join(ROOT, "build", "pc", "bash", "bash"), "ARCH=x86_64 sh tools/bash/build.sh")):
+        if not os.path.exists(f):
+            sys.exit(f"sessiontest --pc : {f} manque ({how})")
+    work = os.path.join(ROOT, "build", "pc", "cortex", "sessiontest")
+    shutil.rmtree(work, ignore_errors=True)
+    tree = os.path.join(work, "tree")
+    C.memory(os.path.join(tree, "home", "cc"), "/home/cc/mem", "/home/cc/proj")
+    for d in ("proj", "claude"):
+        os.makedirs(os.path.join(tree, "home", "cc", d))
+    os.makedirs(os.path.join(tree, "etc", "cortex"))
+    shutil.copy(os.path.join(ROOT, "src", "apps", "cortex", "mcp.json"), os.path.join(tree, "etc", "cortex", "mcp.json"))
+    os.makedirs(os.path.join(tree, "devtools", "claude-code"))
+    dst = os.path.join(tree, "devtools", "claude-code", "claude")
+    shutil.copy(a.claude, dst)
+    os.chmod(dst, 0o755)
+    os.makedirs(os.path.join(tree, "apps", "cortex.app"))
+    shutil.copy(app, os.path.join(tree, "apps", "cortex.app", "main"))
+    for t in a.tree or []:
+        shutil.copytree(t, tree, dirs_exist_ok=True)
+    agents = ["claude-code"] + (["claude-acp"] if os.path.exists(os.path.join(tree, "bin", "claude-acp")) else [])
+    port = C.free_port()
+    log = os.path.join(work, "fake.jsonl")
+    fake = C.start_fake(port, log)
+    env_line = ("export HOME=/home/cc CLAUDE_CONFIG_DIR=/home/cc/claude CORTEX_HOME=/home/cc/home "
+                f"ANTHROPIC_BASE_URL=http://10.0.2.2:{port} ANTHROPIC_API_KEY=sk-essai-factice CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1")
+    only = ["sleep:10", env_line, "cd /home/cc/proj", "@200 claude --version"]
+    for agent in agents:
+        only.append(f"@1800 /apps/cortex.app/main --drive {agent} /home/cc/proj --close '{PROMPT}'")
+    only += [
+        "@300 bash -c 'for f in /home/cc/home/sessions/*.json; do echo STORE; cat $f; echo; echo ENDSTORE; done'",
+        "@300 bash -c 'grep -l claude /home/cc/mem/inbox/*.md'",
+    ]
+    env = dict(os.environ, MEM="4G", EXTRA_MB="400", TREE=tree, ONLY="|".join(only),
+               EXTRA_BIN=f"{cortex} src/sys/linuxhost/claude build/pc/bash/bash")
+    try:
+        r = subprocess.run(["sh", "tools/linux/exectest/run.sh"], cwd=ROOT, env=env, timeout=7200, capture_output=True, text=True)
+    finally:
+        fake.kill()
+    if r.returncode != 0:
+        sys.exit(f"sessiontest --pc : le disque d'essai (code {r.returncode}) : {r.stderr[-1500:]}")
+    with open(os.path.join(ROOT, "build", "pc", "linux", "exectest", "run", "run.txt"), encoding="utf-8", errors="replace") as f:
+        out = f.read()
+    fails = []
+    stores = {}
+    for m in re.finditer(r"^STORE\s*$(.*?)^ENDSTORE", out, re.S | re.M):
+        try:
+            meta = json.loads(m.group(1).strip())["meta"]
+            stores[meta["agent"]] = meta
+        except (ValueError, KeyError) as e:
+            fails.append(f"séance gardée illisible : {e}")
+    for agent in agents:
+        cmd = f"$ /apps/cortex.app/main --drive {agent} "
+        drive = out[out.find(cmd):] if cmd in out else ""
+        drive = drive[:drive.find("\n$ ", 1)] if "\n$ " in drive else drive
+        print("\n".join(l for l in drive.splitlines() if not l.startswith("korin:"))[:4000] or f"-- {agent} : rien")
+        check_out(agent, drive, fails)
+        if agent in stores:
+            check_meta(agent, stores[agent], fails)
+        else:
+            fails.append(f"{agent} : pas de séance gardée")
+    n = out.count("/home/cc/mem/inbox/2")
+    if n < 2 * len(agents):
+        fails.append(f"propositions signées dans /home/cc/mem/inbox : {n}")
+    reqs = [json.loads(l) for l in open(log, encoding="utf-8")] if os.path.exists(log) else []
+    msgs = [r for r in reqs if r.get("path") == "/v1/messages"]
+    print(f"   {len(msgs)} requêtes au faux modèle ; briefing dans le prompt système : "
+          f"{sum(1 for r in msgs if r.get('system_brief'))}")
+    if sum(1 for r in msgs if r.get("system_brief")) < 2 * len(agents):
+        fails.append("le briefing manque dans des requêtes")
+    return fails
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--app", help="cortex-app (construit avec --features desktop ; --pc : l'app de Korin)")
+    p.add_argument("--cortex", help="la commande cortex")
+    p.add_argument("--pc", action="store_true", help="sous QEMU PC")
+    p.add_argument("--tree", action="append", help="--pc : un arbre recopié à la racine du disque (les paquets de "
+                   "Korin dépliés : python, vibe-data-1, vibe-data-2, et claude-acp par tools/claude/build.sh)")
+    p.add_argument("--claude")
+    p.add_argument("--acp-python")
+    p.add_argument("--keep", action="store_true")
+    a = p.parse_args()
+    if a.pc:
+        fails = run_pc(a)
+        if fails:
+            print("sessiontest : ÉCHEC\n  - " + "\n  - ".join(fails))
+            sys.exit(1)
+        print("sessiontest : RÉUSSI")
+        return
+    if not a.app or not a.cortex:
+        sys.exit("sessiontest : --app et --cortex")
+    fails = []
+    base = tempfile.mkdtemp(prefix="cortex-sessions-")
+    proj = os.path.join(base, "proj")
+    os.makedirs(proj)
+    C.memory(base, os.path.join(base, "mem"), proj)
+    port = C.free_port()
+    log = os.path.join(base, "fake.jsonl")
+    fake = C.start_fake(port, log)
+    claude = a.claude or shutil.which("claude")
+    extra = {"CORTEX_CLI": os.path.abspath(a.cortex)}
+    if claude:
+        extra["CORTEX_CLAUDE"] = claude
+    if a.acp_python:
+        wrapper = os.path.join(base, "bin", "claude-acp")
+        os.makedirs(os.path.dirname(wrapper))
+        with open(wrapper, "w") as f:
+            f.write(f"#!/bin/sh\nexec {a.acp_python} -m claude_acp \"$@\"\n")
+        os.chmod(wrapper, 0o755)
+        extra["CORTEX_CLAUDE_ACP"] = wrapper
+        extra["PYTHONPATH"] = os.path.join(ROOT, "tools", "claude")
+    env = C.isolated_env(base, port, extra)
+    try:
+        agents = (["claude-code"] if claude else []) + (["claude-acp"] if a.acp_python else [])
+        if not agents:
+            sys.exit("sessiontest : ni claude (--claude) ni claude-acp (--acp-python)")
+        for agent in agents:
+            n0 = sum(1 for _ in open(log, encoding="utf-8")) if os.path.exists(log) else 0
+            sid, _ = run_session(os.path.abspath(a.app), agent, proj, env, fails)
+            check_log(agent, log, n0, fails)
+            if sid:
+                check_store(base, agent, sid, fails)
+            else:
+                fails.append(f"{agent} : pas de séance")
+    finally:
+        fake.terminate()
+        if not a.keep:
+            shutil.rmtree(base, ignore_errors=True)
+        else:
+            print(f"gardé : {base}")
+    if fails:
+        print("sessiontest : ÉCHEC\n  - " + "\n  - ".join(fails))
+        sys.exit(1)
+    print("sessiontest : RÉUSSI")
+
+
+if __name__ == "__main__":
+    main()

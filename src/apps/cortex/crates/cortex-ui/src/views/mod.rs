@@ -5,5 +5,6 @@ pub mod category;
 pub mod note;
 pub mod palette;
 pub mod review;
+pub mod seance;
 pub mod snippets;
 pub mod tags;

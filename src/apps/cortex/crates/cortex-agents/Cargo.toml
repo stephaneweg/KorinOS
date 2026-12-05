@@ -1,0 +1,18 @@
+[package]
+name = "cortex-agents"
+description = "Les agents d'une séance de Cortex : Claude Code (stream-json) et les agents ACP (Vibe, claude-acp), mêmes événements"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+serde_json = { workspace = true }
+
+# l'essai des deux moteurs : le programme d'essai se relance lui-même en faux agent (tests/engines.rs)
+[[test]]
+name = "engines"
+harness = false
+
+[lints]
+workspace = true

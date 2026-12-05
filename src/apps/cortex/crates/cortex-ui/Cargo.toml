@@ -4,11 +4,14 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish = false
-description = "L'interface de Cortex en egui : rail, espace Mémoire, éditeur, À relire, palette (docs/DESIGN-CORTEX.md)"
+description = "L'interface de Cortex en egui : rail, espace Mémoire, éditeur, À relire, palette, espace Séance (docs/DESIGN-CORTEX.md)"
 
 [dependencies]
 cortex-core = { path = "../cortex-core" }
+cortex-agents = { path = "../cortex-agents" }
 egui = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
 
 [lints]
 workspace = true

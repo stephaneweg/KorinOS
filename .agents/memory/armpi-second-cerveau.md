@@ -1,6 +1,6 @@
 ---
 name: armpi-second-cerveau
-description: "04/12 : Cortex, second cerveau IA, mémoire des agents + séances Claude Code/Vibe, app neuve en Rust, portable Korin + Windows ; étude docs/etude/SECOND-CERVEAU.md, maquettes validées ; étapes 0 à 6 faites (moteur, commande cortex, briefing, import, serveur MCP, Claude Code et Vibe branchés, claude-acp, app cortex-ui sur le bureau et sous Korin) ; mémoire importée dans son dépôt CortexMemory"
+description: "04/12 : Cortex, second cerveau IA, mémoire des agents + séances Claude Code/Vibe, app neuve en Rust, portable Korin + Windows ; étude docs/etude/SECOND-CERVEAU.md, maquettes validées ; étapes 0 à 7 faites (moteur, commande cortex, briefing, import, serveur MCP, Claude Code et Vibe branchés, claude-acp, app cortex-ui sur le bureau et sous Korin, séances : cortex-agents et espace Séances) ; mémoire importée dans son dépôt CortexMemory"
 metadata:
   type: project
 ---
@@ -98,6 +98,17 @@ cortex-app` pour les essais), essayé par `tools/cortex/pctest.py` (prep/run, TH
 série des menus d'Elegant -> choix de la barre refusés (E_AGAIN) ; corrigé dans egui-korin (n'envoie que si les états
 changent). `CORTEX_TRACE=1` (export avant spawn:) + `out:S` de tools/python/pctest.py pour voir ce que fait l'app.
 Prochaine : étape 7 (séances).
+
+**05/12 : étape 7 faite** (§14.8) : `crates/cortex-agents` (moteurs Claude Code stream-json et ACP, `prep.rs` =
+acp_home de libacp en Rust + recherche du programme et shebang sous Korin, comme korinstudio/agent.rs),
+`cortex-ui/src/session.rs` (séance gardée en JSON dans <données>/sessions, `Live`, `--drive`) et
+`views/seance.rs` (rail, fil, accords, `@note`, « Garder », panneau « Ce que l'agent sait », Nouvelle séance,
+Clore). Essais : `tools/cortex/sessiontest.py` ici (claude + claude-acp d'un venv) et `--pc` (QEMU : Claude Code
+2.1.330 par linuxhost, claude-acp sur les paquets **publiés** python 1.0.6 + vibe-data-1/2 téléchargés de la Release,
+dépliés, puis `ARCH=x86_64 DEST=…/devtools BUILD_PYTHON=~/korin-cloud/python/…/python3.14 bash
+tools/claude/build.sh`) : tout RÉUSSI. Pièges : exectest/run.sh demande `. ~/korin-cloud/env.sh` (sinon
+mkkorindisk échoue sur FASM.EXE, silencieusement avec capture_output) ; le `grep` de Korin ne garde que le dernier
+`-e` ; ne rien construire pendant un essai QEMU (TCG affamé : claude-acp s'arrête, les commandes dépassent leur délai). Windows construit, pas essayé (Wine KO). Vibe pas essayé (pas de faux Mistral). Prochaine : étape 8.
 
 **How to apply:** suivre les étapes du §14 ; faire valider avant de passer aux écrans (étape 5). Correction faite en
 discussion : korin-mcp est en **stdio**, pas en HTTP.

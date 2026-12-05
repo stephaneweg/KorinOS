@@ -40,6 +40,12 @@ pub enum Icon {
     Up,
     /// ☰ : le menu du cadre de Windows
     Menu,
+    /// une commande (Bash), une séance
+    Terminal,
+    /// arrêter le tour
+    Stop,
+    /// envoyer
+    Send,
 }
 
 /// Dessine `icon` dans `rect` (un carré, centré s'il ne l'est pas).
@@ -197,6 +203,18 @@ pub fn paint(p: &Painter, rect: Rect, icon: Icon, color: Color32) {
             line((2.5, 4.0), (13.5, 4.0));
             line((2.5, 8.0), (13.5, 8.0));
             line((2.5, 12.0), (13.5, 12.0));
+        }
+        Icon::Terminal => {
+            rrect(1.8, 2.5, 14.2, 13.5, 1.5);
+            poly(&[(4.5, 6.0), (6.8, 8.0), (4.5, 10.0)], false);
+            line((8.2, 10.4), (11.5, 10.4));
+        }
+        Icon::Stop => {
+            p.rect_filled(Rect::from_min_max(at(4.0, 4.0), at(12.0, 12.0)), 1.5 * k, color);
+        }
+        Icon::Send => {
+            line((8.0, 13.5), (8.0, 3.0));
+            poly(&[(3.8, 7.2), (8.0, 3.0), (12.2, 7.2)], false);
         }
     }
 }

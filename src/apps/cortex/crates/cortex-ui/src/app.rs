@@ -12,7 +12,7 @@ use cortex_core::{Config, Memory, Meta, Places, ReviewItem, Viewer};
 use crate::icons::{self, Icon};
 use crate::model::{self, Cat};
 use crate::theme::{self, Desktop, Tokens};
-use crate::views::{category, note, palette, review, snippets, tags};
+use crate::views::{category, note, palette, review, seance, snippets, tags};
 use crate::widgets::{self, Row};
 
 /// Où l'on est.
@@ -27,6 +27,8 @@ pub enum Route {
     Snippets,
     /// toutes les étiquettes, ou les notes d'une étiquette
     Tags(Option<String>),
+    /// l'espace Séances : une séance, ou aucune de choisie
+    Session(Option<String>),
 }
 
 /// Ce que l'index donne à l'interface, relu quand il change.
@@ -124,6 +126,8 @@ pub struct App {
     styled: Option<Tokens>,
     /// la source des jetons du bureau, et les derniers jetons lus avec les couleurs qui en ont été tirées
     desktop: Option<DesktopSource>,
+    /// les séances avec les agents
+    pub sessions: seance::Sessions,
 }
 
 type DesktopSource = (Box<dyn Fn() -> Desktop>, Option<(Desktop, Tokens)>);
@@ -144,6 +148,7 @@ impl App {
         theme::install_fonts(ctx);
         let t = Tokens::for_dark(dark());
         let data = mem.as_ref().map(Data::load).unwrap_or_default();
+        let sessions = seance::Sessions::new(mem.as_ref().map(|m| m.places.data_dir.as_path()));
         let mut open: HashSet<String> = ["domains", "projects"].iter().map(|s| s.to_string()).collect();
         // les domaines du premier niveau, dépliés
         if let Some(d) = data.tree.iter().find(|c| c.path == "domains") {
@@ -173,6 +178,7 @@ impl App {
             last_refresh: Instant::now(),
             styled: None,
             desktop: None,
+            sessions,
         }
     }
 
@@ -250,6 +256,8 @@ impl App {
             Route::Snippets => "Bouts de code".into(),
             Route::Tags(None) => "Étiquettes".into(),
             Route::Tags(Some(t)) => format!("#{t}"),
+            Route::Session(Some(id)) => self.sessions.title_of(id).filter(|t| !t.is_empty()).unwrap_or_else(|| "Séance".into()),
+            Route::Session(None) => "Séances".into(),
             Route::Home => String::new(),
         };
         crate::trace(|| format!("entré : {title}"));
@@ -270,6 +278,15 @@ impl App {
     /// À la fermeture : ce qui reste à écrire.
     pub fn shutdown(&mut self) {
         self.leave();
+        self.sessions.shutdown();
+    }
+
+    /// La séance affichée.
+    pub fn current_session(&self) -> Option<&str> {
+        match &self.route {
+            Route::Session(Some(id)) => Some(id),
+            _ => None,
+        }
     }
 
     fn reload(&mut self) {
@@ -340,7 +357,9 @@ impl App {
                 (cmd | Modifiers::SHIFT, Key::E, "source"),
                 (cmd, Key::E, "reading"),
                 (cmd | Modifiers::ALT, Key::N, "new"),
+                (cmd, Key::N, "new-session"),
                 (cmd, Key::Num1, "memory"),
+                (cmd, Key::Num2, "sessions"),
                 (Modifiers::ALT, Key::ArrowLeft, "back"),
                 (Modifiers::ALT, Key::ArrowRight, "forward"),
                 (Modifiers::NONE, Key::F5, "sync"),
@@ -377,6 +396,22 @@ impl App {
             }
             "new" => self.new_note(None),
             "memory" => self.navigate(Route::Home),
+            "new-session" => {
+                if let Some(mem) = &self.mem {
+                    self.sessions.open_new(mem);
+                }
+            }
+            "sessions" => {
+                if !matches!(self.route, Route::Session(_)) {
+                    let id = self.sessions.last();
+                    self.navigate(Route::Session(id));
+                }
+            }
+            "close-session" => {
+                if let Some(id) = self.current_session().map(str::to_string) {
+                    self.sessions.close(&id);
+                }
+            }
             "back" => self.go_back(),
             "forward" => self.go_forward(),
             "theme" => {
@@ -448,7 +483,10 @@ impl App {
         }
         self.style(&ctx);
         self.refresh();
-        self.shortcuts(&ctx);
+        self.sessions.pump();
+        if !self.sessions.dialog_open() {
+            self.shortcuts(&ctx);
+        }
         ctx.request_repaint_after(Duration::from_secs(3));
         let t = self.t;
         if self.mem.is_none() {
@@ -473,6 +511,13 @@ impl App {
                 .show(ui, |ui| self.rail_ui(ui, &mut go, &mut cmd));
         }
         let note_route = matches!(self.route, Route::Note { .. });
+        if let (true, Route::Session(Some(id))) = (self.panel, self.route.clone()) {
+            egui::Panel::right("panel").exact_size(theme::PANEL).resizable(false).frame(Frame::new().fill(t.face).stroke(Stroke::new(1.0, t.line))).show(ui, |ui| {
+                let mem = self.mem.as_mut().unwrap();
+                let mut cx = Cx { t, mem, data: &self.data, go: &mut go, toast: &mut toast, reload: &mut reload };
+                seance::panel(ui, &mut cx, &mut self.sessions, &id);
+            });
+        }
         if self.panel && note_route {
             egui::Panel::right("panel").exact_size(theme::PANEL).resizable(false).frame(Frame::new().fill(t.face).stroke(Stroke::new(1.0, t.line))).show(ui, |ui| {
                 if let (Some(ed), Some(mem)) = (self.editor.as_mut(), self.mem.as_mut()) {
@@ -496,8 +541,14 @@ impl App {
                 Route::Review => self.review.show(ui, &mut cx),
                 Route::Snippets => self.snippets.show(ui, &mut cx),
                 Route::Tags(tag) => tags::show(ui, &mut cx, tag.as_deref()),
+                Route::Session(id) => seance::show(ui, &mut cx, &mut self.sessions, id.as_deref()),
             }
         });
+        {
+            let mem = self.mem.as_mut().unwrap();
+            let mut cx = Cx { t, mem, data: &self.data, go: &mut go, toast: &mut toast, reload: &mut reload };
+            seance::dialogs(&ctx, &mut cx, &mut self.sessions);
+        }
         if self.palette.is_open() {
             let mem = self.mem.as_mut().unwrap();
             let mut cx = Cx { t, mem, data: &self.data, go: &mut go, toast: &mut toast, reload: &mut reload };
@@ -584,7 +635,9 @@ impl App {
                 *cmd = Some("forward");
             }
             ui.add_space(8.0);
-            segmented(ui, &t);
+            if let Some(c) = segmented(ui, &t, matches!(self.route, Route::Session(_))) {
+                *cmd = Some(c);
+            }
             ui.add_space(12.0);
             // la recherche : ouvre la palette
             let (rect, resp) = ui.allocate_exact_size(vec2(440.0, theme::CONTROL), Sense::click());
@@ -668,17 +721,23 @@ impl App {
         }
         egui::ScrollArea::vertical().id_salt("rail").max_height(full.height() - foot_h).auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
-            ui.add_space(12.0);
-            ui.horizontal(|ui| {
-                ui.add_space(14.0);
-                let w = ui.available_width() - 14.0;
-                ui.allocate_ui(vec2(w, theme::CONTROL), |ui| {
-                    if widgets::button(ui, &t, Some(Icon::Plus), "Nouvelle note", widgets::Kind::Primary, true).on_hover_text("Ctrl+Alt+N").clicked() {
-                        *cmd = Some("new");
-                    }
+            if let Route::Session(cur) = self.route.clone() {
+                // l'espace Séances : les séances au-dessus de la mémoire (un seul rail)
+                seance::rail(ui, &t, &mut self.sessions, cur.as_deref(), go, cmd);
+                ui.add_space(8.0);
+            } else {
+                ui.add_space(12.0);
+                ui.horizontal(|ui| {
+                    ui.add_space(14.0);
+                    let w = ui.available_width() - 14.0;
+                    ui.allocate_ui(vec2(w, theme::CONTROL), |ui| {
+                        if widgets::button(ui, &t, Some(Icon::Plus), "Nouvelle note", widgets::Kind::Primary, true).on_hover_text("Ctrl+Alt+N").clicked() {
+                            *cmd = Some("new");
+                        }
+                    });
                 });
-            });
-            ui.add_space(4.0);
+                ui.add_space(4.0);
+            }
             widgets::section(ui, &t, "Mémoire", None);
             let n = self.data.review.len();
             let mut row = Row::new("À relire");
@@ -776,6 +835,13 @@ impl App {
                     widgets::text(ui, &format!("{} mots", crate::md::words(&ed.body)), theme::body(theme::CAPTION), t.text2);
                     widgets::text(ui, ed.mode_text(), theme::body(theme::CAPTION), t.text3);
                 }
+                (Route::Session(_), _) => {
+                    let n = self.sessions.list.len();
+                    widgets::text(ui, &format!("{n} séance{}", if n > 1 { "s" } else { "" }), theme::body(theme::CAPTION), t.text2);
+                    if self.sessions.running() {
+                        widgets::text(ui, "un agent tourne", theme::body(theme::CAPTION), t.text2);
+                    }
+                }
                 _ => {
                     let n = self.data.all.iter().filter(|m| !model::hidden(&m.path)).count();
                     widgets::text(ui, &format!("{n} notes"), theme::body(theme::CAPTION), t.text2);
@@ -806,17 +872,31 @@ impl App {
     }
 }
 
-/// Mémoire / Séances : les deux espaces (les séances viennent avec les moteurs d'agents).
-fn segmented(ui: &mut Ui, t: &Tokens) {
-    let (rect, resp) = ui.allocate_exact_size(vec2(220.0, theme::CONTROL), Sense::hover());
+/// Mémoire / Séances : les deux espaces ; rend la commande de celui qu'on choisit.
+fn segmented(ui: &mut Ui, t: &Tokens, sessions: bool) -> Option<&'static str> {
+    let (rect, _) = ui.allocate_exact_size(vec2(220.0, theme::CONTROL), Sense::hover());
     let p = ui.painter();
     p.rect(rect, CornerRadius::same(theme::RADIUS), t.raised, Stroke::new(1.0, t.line_strong), StrokeKind::Inside);
     let left = Rect::from_min_max(rect.min, pos2(rect.center().x, rect.max.y)).shrink(1.0);
-    p.rect_filled(left, CornerRadius { nw: 7, sw: 7, ne: 0, se: 0 }, t.accent);
-    p.text(left.center(), Align2::CENTER_CENTER, "Mémoire", theme::body(theme::SMALL), t.on_accent);
-    let right = Rect::from_min_max(pos2(rect.center().x, rect.min.y), rect.max);
-    p.text(right.center(), Align2::CENTER_CENTER, "Séances", theme::body(theme::SMALL), t.text3);
-    resp.on_hover_text("Les séances avec les agents arrivent avec les moteurs d'agents");
+    let right = Rect::from_min_max(pos2(rect.center().x, rect.min.y), rect.max).shrink(1.0);
+    let mut out = None;
+    for (r, label, on, corners, cmd, key) in [
+        (left, "Mémoire", !sessions, CornerRadius { nw: 7, sw: 7, ne: 0, se: 0 }, "memory", "Ctrl+1"),
+        (right, "Séances", sessions, CornerRadius { nw: 0, sw: 0, ne: 7, se: 7 }, "sessions", "Ctrl+2"),
+    ] {
+        let resp = ui.interact(r, ui.scope_id().with(("space", label)), Sense::click());
+        let p = ui.painter();
+        if on {
+            p.rect_filled(r, corners, t.accent);
+        } else if resp.hovered() {
+            p.rect_filled(r, corners, t.hover);
+        }
+        p.text(r.center(), Align2::CENTER_CENTER, label, theme::body(theme::SMALL), if on { t.on_accent } else { t.text2 });
+        if resp.on_hover_text(key).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() && !on {
+            out = Some(cmd);
+        }
+    }
+    out
 }
 
 /// Les trois boutons de Windows (46 px de large, la hauteur de la bande) : réduire, agrandir ou rétablir, fermer.

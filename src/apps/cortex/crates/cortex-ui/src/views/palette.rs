@@ -16,6 +16,9 @@ use crate::widgets;
 /// Les commandes de Ctrl+P : (ce que `App::command` reçoit, le libellé, le raccourci).
 pub const COMMANDS: &[(&str, &str, &str)] = &[
     ("new", "Nouvelle note", "Ctrl+Alt+N"),
+    ("new-session", "Nouvelle séance", "Ctrl+N"),
+    ("sessions", "Séances", "Ctrl+2"),
+    ("close-session", "Clore la séance", ""),
     ("open", "Rechercher dans la mémoire", "Ctrl+O"),
     ("review", "À relire", "Ctrl+R"),
     ("snippets", "Bouts de code", ""),

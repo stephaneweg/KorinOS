@@ -380,6 +380,10 @@ fn brief(a: &Args) -> Result<(), Fail> {
         Some(b) => Some(b.parse().map_err(|_| Fail("--budget : un nombre de mots".into(), 2))?),
         None => None,
     };
+    // un agent lancé par l'app de Cortex : il a déjà son briefing (pas deux fois par le crochet)
+    if a.has("outside") && std::env::var("CORTEX_BRIEF_GIVEN").is_ok_and(|v| !v.is_empty()) {
+        return Ok(());
+    }
     let m = open()?;
     // un agent lancé hors de l'app : seulement si l'utilisateur l'a voulu (cortex setup <agent>)
     if a.has("outside") && !m.config.brief.outside.contains(&agent) {

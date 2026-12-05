@@ -4,11 +4,14 @@
 //!   `cortex-app --shot FICHIER.png [options]`, l'interface dessinée par le rendu CPU de Korin
 //!   (`hdrshot-egui-backend`, celui d'egui-korin), après des gestes scriptés :
 //!   - `--size 1440x900` (défaut), `--theme dark|light`, `--desktop givre|onyx` (les jetons du bureau de Korin), `--frame app|system` (le cadre de Windows dessiné par l'app,
-//!     cadre B de docs/DESIGN-CORTEX.md §4 : par défaut sous Windows ; aussi pour la fenêtre), `--route home|review|snippets|tags[:mot]|cat:CHEMIN|note:DOSSIER:CHEMIN` ;
+//!     cadre B de docs/DESIGN-CORTEX.md §4 : par défaut sous Windows ; aussi pour la fenêtre), `--route home|review|snippets|tags[:mot]|cat:CHEMIN|note:DOSSIER:CHEMIN|sessions|session:ID|session:last` ;
 //!   - puis, dans l'ordre : `--click X,Y`, `--rclick X,Y`, `--type TEXTE`, `--key NOM` (Enter, Escape, ArrowDown,
 //!     ctrl+o, ctrl+shift+e…), `--sleep S`, `--shot-also FICHIER.png` (une capture en route) ;
 //! - sous Korin : l'hôte egui-korin, dans le cadre d'Elegant, avec la barre de menus de Korin et les couleurs des
 //!   jetons du bureau (étape 6 de docs/etude/SECOND-CERVEAU.md §14).
+//!
+//! `cortex-app --drive AGENT DOSSIER [--close] [--deny] MESSAGE...` mène une séance sans fenêtre (les essais :
+//! tools/cortex/sessiontest.py ; cortex_ui::session::drive_cli).
 //!
 //! La mémoire est celle des réglages (`CORTEX_HOME`, sinon les dossiers du système : `cortex folders`).
 
@@ -85,6 +88,10 @@ mod desktop {
                     Route::Tags(Some(t.to_string()))
                 } else if let Some(c) = s.strip_prefix("cat:") {
                     Route::Cat(c.to_string())
+                } else if s == "sessions" {
+                    Route::Session(None)
+                } else if let Some(id) = s.strip_prefix("session:") {
+                    Route::Session(Some(id.to_string()))
                 } else if let Some((f, p)) = s.strip_prefix("note:").and_then(|n| n.split_once(':')) {
                     Route::Note { folder: f.to_string(), path: p.to_string() }
                 } else {
@@ -96,6 +103,9 @@ mod desktop {
 
     pub fn main() {
         let args: Vec<String> = std::env::args().skip(1).collect();
+        if args.first().map(String::as_str) == Some("--drive") {
+            std::process::exit(cortex_ui::session::drive_cli(&args[1..]));
+        }
         if let Some(i) = args.iter().position(|a| a == "--shot") {
             let out = args.get(i + 1).cloned().unwrap_or_else(|| "shot.png".into());
             if let Err(e) = shot(&out, &args) {
@@ -209,7 +219,8 @@ mod desktop {
             app.set_desktop(Box::new(move || d));
         }
         if let Some(r) = arg(args, "--route") {
-            app.navigate(parse_route(&r));
+            let r = if r == "session:last" { Route::Session(app.sessions.last()) } else { parse_route(&r) };
+            app.navigate(r);
         }
         let screen = Rect::from_min_size(Pos2::ZERO, Vec2::new(w as f32, h as f32));
         let start = Instant::now();
@@ -332,6 +343,11 @@ fn main() {
     use cortex_ui::theme::Desktop;
     use egui_korin::menu::{self, Standard};
     use egui_korin::{token, tokens as tj};
+
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("--drive") {
+        std::process::exit(cortex_ui::session::drive_cli(&args[1..]));
+    }
 
     // (l'app est faite à la première passe : aucun appel à UIKit avant la fenêtre, le thème du système compris)
     fn make(ctx: &egui::Context) -> cortex_ui::App {

@@ -57,6 +57,16 @@ pub struct Brief {
     pub cut: Vec<String>,
     /// les notes qui y sont entrées (`dossier:chemin`) : « Ce que l'agent saura »
     pub notes: Vec<String>,
+    /// ses parties, dans l'ordre (le panneau « Ce que l'agent sait »)
+    pub parts: Vec<BriefPart>,
+}
+
+/// Une partie du briefing : son nom, ses mots, les notes qu'elle cite (`dossier:chemin`, titre).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct BriefPart {
+    pub name: String,
+    pub words: usize,
+    pub notes: Vec<(String, String)>,
 }
 
 /// Une partie du briefing, et ses formes réduites.
@@ -186,6 +196,7 @@ impl Memory {
         }
         // 2. le projet, 3. ses domaines
         let mut summaries = Vec::new();
+        let mut project_title = String::new();
         let mut project = None;
         let mut project_name = None;
         let mut domains: Vec<String> = Vec::new();
@@ -194,6 +205,7 @@ impl Memory {
                 project = Some(format!("{}:{}", m.folder, m.path));
                 project_name = m.path.split('/').nth(1).map(str::to_string);
                 domains = note.front.list("domains").iter().map(|d| d.trim().to_lowercase()).collect();
+                project_title = m.title.clone();
                 if let Some((p, _)) = self.part(&m) {
                     summaries.push(p);
                 }
@@ -270,25 +282,41 @@ impl Memory {
 
         // assembler à un niveau de coupe : 0 rien, 1 sans vocabulaire, 2 catalogue en noms, 3 décisions en titres,
         // 4 compétences en noms, 5 résumés au premier paragraphe
-        let render = |level: u8| -> String {
-            let mut s = String::from(FRAME);
+        // (chaque partie : son nom, son texte, ses notes)
+        type Rendered = Vec<(String, String, Vec<(String, String)>)>;
+        let render_parts = |level: u8| -> Rendered {
+            let src = |p: &Part| (p.source.clone(), p.title.clone());
+            let mut parts = vec![(String::new(), String::from(FRAME), Vec::new())];
             if !me.is_empty() {
-                s.push_str("\n## Toi\n\n");
+                let mut s = String::from("\n## Toi\n\n");
                 for p in &me {
                     s.push_str(&p.render(level >= 5));
                 }
+                parts.push(("Toi".into(), s, me.iter().map(src).collect()));
             }
             if !summaries.is_empty() {
-                s.push_str("\n## Le projet de cette séance et ses domaines\n\n");
-                for p in &summaries {
-                    s.push_str(&p.render(level >= 5));
-                    s.push('\n');
+                let mut s = String::from("\n## Le projet de cette séance et ses domaines\n\n");
+                s.push_str(&summaries[0].render(level >= 5));
+                s.push('\n');
+                let name = if project_title.is_empty() { "Le projet".to_string() } else { project_title.clone() };
+                parts.push((name, s, vec![src(&summaries[0])]));
+                if summaries.len() > 1 {
+                    let mut s = String::new();
+                    for p in &summaries[1..] {
+                        s.push_str(&p.render(level >= 5));
+                        s.push('\n');
+                    }
+                    parts.push((format!("Domaines ({})", summaries.len() - 1), s, summaries[1..].iter().map(src).collect()));
                 }
             } else {
-                s.push_str("\n## Le projet de cette séance\n\nAucun : séance hors des projets connus (voir le catalogue).\n");
+                parts.push((
+                    "Le projet".into(),
+                    "\n## Le projet de cette séance\n\nAucun : séance hors des projets connus (voir le catalogue).\n".into(),
+                    Vec::new(),
+                ));
             }
             if !decisions.is_empty() {
-                s.push_str("\n## Décisions en vigueur\n\n");
+                let mut s = String::from("\n## Décisions en vigueur\n\n");
                 for (t, line, date, src) in &decisions {
                     if level >= 3 || line.is_empty() {
                         s.push_str(&format!("- {t} ({date}, `{src}`)\n"));
@@ -296,9 +324,11 @@ impl Memory {
                         s.push_str(&format!("- **{t}** ({date}, `{src}`) : {line}\n"));
                     }
                 }
+                let notes = decisions.iter().map(|d| (d.3.clone(), d.0.clone())).collect();
+                parts.push((format!("Décisions ({})", decisions.len()), s, notes));
             }
             if !catalog.is_empty() {
-                s.push_str("\n## Catalogue de la mémoire\n\n");
+                let mut s = String::from("\n## Catalogue de la mémoire\n\n");
                 for (name, line) in &catalog {
                     if level >= 2 || line.is_empty() {
                         s.push_str(&format!("- {name}\n"));
@@ -306,9 +336,10 @@ impl Memory {
                         s.push_str(&format!("- {name} : {line}\n"));
                     }
                 }
+                parts.push(("Catalogue".into(), s, Vec::new()));
             }
             if !skills.is_empty() {
-                s.push_str("\n## Compétences\n\nÀ lire (memory_read) quand la tâche en a besoin.\n\n");
+                let mut s = String::from("\n## Compétences\n\nÀ lire (memory_read) quand la tâche en a besoin.\n\n");
                 for (name, desc, src) in &skills {
                     if level >= 4 || desc.is_empty() {
                         s.push_str(&format!("- {name} (`{src}`)\n"));
@@ -316,16 +347,19 @@ impl Memory {
                         s.push_str(&format!("- **{name}** (`{src}`) : {desc}\n"));
                     }
                 }
+                let notes = skills.iter().map(|k| (k.2.clone(), k.0.clone())).collect();
+                parts.push((format!("Compétences ({})", skills.len()), s, notes));
             }
             if level < 1 && !vocab.is_empty() {
-                s.push_str("\n## Vocabulaire (étiquettes)\n\n");
+                let mut s = String::from("\n## Vocabulaire (étiquettes)\n\n");
                 s.push_str(&vocab.join(", "));
                 s.push('\n');
+                parts.push(("Vocabulaire".into(), s, Vec::new()));
             }
-            s.push('\n');
-            s.push_str(HOW_TO);
-            s
+            parts.push(("Mode d'emploi".into(), format!("\n{HOW_TO}"), Vec::new()));
+            parts
         };
+        let render = |level: u8| -> String { render_parts(level).iter().map(|p| p.1.as_str()).collect() };
         let cuts = [
             "le vocabulaire",
             "le catalogue réduit aux noms",
@@ -346,6 +380,11 @@ impl Memory {
                 cut.join(", ")
             ));
         }
-        Ok(Brief { words: words(&text), text, budget, project, cut, notes })
+        let parts = render_parts(level)
+            .into_iter()
+            .filter(|p| !p.0.is_empty())
+            .map(|(name, text, notes)| BriefPart { name, words: words(&text), notes })
+            .collect();
+        Ok(Brief { words: words(&text), text, budget, project, cut, notes, parts })
     }
 }

@@ -215,6 +215,14 @@ fn setup_for_claude_code() {
         String::from_utf8_lossy(&o.stdout).into_owned()
     };
     assert!(brief("claude-code").starts_with("# Mémoire"));
+    // lancé par l'app : il a déjà le sien
+    let given = Command::new(env!("CARGO_BIN_EXE_cortex"))
+        .args(["brief", "--outside", "--agent", "claude-code"])
+        .env("CORTEX_HOME", root.join("home"))
+        .env("CORTEX_BRIEF_GIVEN", "1")
+        .output()
+        .unwrap();
+    assert!(given.status.success() && given.stdout.is_empty());
     assert_eq!(brief("vibe"), "");
     assert!(run(&["setup", "vibe"]).1.contains("vibe : briefing donné"));
     assert!(brief("vibe").starts_with("# Mémoire"));

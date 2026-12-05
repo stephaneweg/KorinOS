@@ -35,7 +35,7 @@ workspace = true
 
 [workspace]
 resolver = "2"
-members = ["crates/cortex-core", "crates/cortex-cli", "crates/cortex-ui"]
+members = ["crates/cortex-core", "crates/cortex-cli", "crates/cortex-ui", "crates/cortex-agents"]
 
 [workspace.package]
 version = "0.1.0"

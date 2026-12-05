@@ -69,6 +69,13 @@ fn brief_for_a_project() {
     // jamais le personnel, ni une compétence cachée
     assert!(!t.contains("Journal intime") && !t.contains("Semer"), "{t}");
     assert!(t.contains("## Ta mémoire") && t.starts_with("# Mémoire de l'utilisateur"));
+    // les parties : leurs noms, leurs notes, leurs mots (le cadre en plus)
+    let names: Vec<&str> = b.parts.iter().map(|p| p.name.as_str()).collect();
+    assert_eq!(names[0], "Toi");
+    assert!(names[2].starts_with("Domaines (") && names.contains(&"Catalogue") && names.last() == Some(&"Mode d'emploi"), "{names:?}");
+    assert_eq!(b.parts[1].notes[0].0, "perso:projects/korin/_summary.md");
+    let sum: usize = b.parts.iter().map(|p| p.words).sum();
+    assert!(sum < b.words && b.words - sum < 40, "{sum} / {}", b.words);
     // une compétence se lit par son nom
     let skill = m.read("korin-lang-c", None, &Viewer::agent("claude-code")).unwrap();
     assert!(skill.text.contains("Texte de la compétence"));

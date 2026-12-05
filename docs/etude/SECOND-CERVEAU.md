@@ -824,6 +824,35 @@ Pas encore : le Pi (egui-korin n'est construit que pour le PC), le ZBook ; la fe
 et sa place d'une fois sur l'autre ; « Mémoire » dans la bande ne ramène pas à l'accueil quand on y est déjà (Ctrl+1,
 Mémoire › Accueil).
 
+### 14.8 Étape 7 : fait (05/12)
+
+| Quoi | Où |
+|---|---|
+| **`cortex-agents`** (std et serde_json seulement) : un agent = un process et ses tubes, un thread par sortie, des `Event` (prêt, texte, réflexion, outil, accord demandé, fin du tour avec l'usage, erreur, sortie avec la fin de stderr) ; un `Waker` réveille l'interface | `crates/cortex-agents/src/{lib,event,proc}.rs` |
+| le moteur **Claude Code** : stream-json dans les deux sens (`--input-format stream-json --permission-prompt-tool=stdio --include-partial-messages`), `initialize`, les accords par `can_use_tool` (Oui, « Oui, et ne plus demander pour X » quand Claude Code le propose, Non), l'arrêt par `interrupt`, la reprise par `--resume` ; le briefing par `--append-system-prompt-file` ; les outils de la mémoire par `--mcp-config` et `--allowedTools` ; sans `CLAUDECODE` (Claude Code lancé depuis Claude Code) | `src/claude.rs` |
+| le moteur **ACP** (le modèle de libacp, §9.3) : `initialize`, `session/new` ou `session/load` (la reprise : ce que l'agent rejoue est tu), `session/prompt` avec des blocs `resource` si l'agent les prend, `session/request_permission`, `session/cancel` ; les messages écrits avant que la séance soit prête attendent | `src/acp.rs` |
+| la **préparation par plateforme** (ce que faisait `acp_home` de libacp, refait en Rust) : le programme (le PATH ; sous Korin aussi /bin et /devtools/*/bin ; ailleurs ~/.local/bin ; sous Windows .exe, .cmd, .bat), un script sous Korin lancé par son interprète (`#!/usr/bin/env`, que Korin n'a pas), le briefing (Claude Code : le fichier ; claude-acp : `CLAUDE_ACP_BRIEF` ; Vibe de Korin : `KORIN_VIBE_BASE_PROMPT` ; un autre agent ACP : devant le premier message), `cortex mcp` (sous Korin, /bin/claude passe déjà /etc/cortex/mcp.json), korin-mcp pour les agents ACP, `CORTEX_AGENT`, `CORTEX_SESSION`, `CORTEX_BRIEF_GIVEN` (le crochet de `cortex setup claude-code` ne redonne pas le briefing) | `src/prep.rs`, `cortex brief --outside` |
+| le briefing découpé en **parties** (Toi, le projet, Domaines, Décisions, Catalogue, Compétences, Vocabulaire, Mode d'emploi), chacune avec ses mots et ses notes : le panneau « Ce que l'agent sait » ; le texte ne change pas | `cortex-core/src/brief.rs` (`BriefPart`) |
+| la **séance gardée** : `<données>/sessions/<id>.json` (le fil : messages, réponses, réflexions, outils, accords, avis ; le briefing reçu et ses parties, les notes lues, les notes proposées) et `<id>.brief.md` (le briefing donné, redonné à la reprise) ; la logique sans fenêtre (`Live` : lancer, reprendre, envoyer, accorder, arrêter, « Clore ») | `crates/cortex-ui/src/session.rs` |
+| l'**espace Séances** (maquettes b, c, m) : la bande (Mémoire, Séances), le rail (Nouvelle séance, les séances : point de l'agent, lieu, « en cours » ou l'heure), le fil (bulles, réponses en Markdown, cartes d'outils dont celles de la mémoire teintées IA, diffs, réflexions repliées), la carte d'accord (Entrée : oui ; Maj+Entrée : toujours ; Échap : non), Arrêter, le compositeur avec **`@note`** (la note jointe à son message, un bloc `resource` en ACP), **« Garder dans la mémoire »** au survol d'une réponse (une proposition signée de l'utilisateur, ouverte), le panneau **« Ce que l'agent sait »** (ouvert par défaut : le briefing par parties, les notes lues, les notes proposées) | `crates/cortex-ui/src/views/seance.rs` |
+| **Nouvelle séance** (Ctrl+N) : l'agent (Claude Code, Vibe, claude-acp), le dossier (Parcourir : les `paths:` des projets, les dossiers des séances d'avant), le projet reconnu par son dossier, le briefing (mots sur le budget, barre par parties, « Voir ce que l'agent saura »), les outils de la mémoire, les propositions de fin | idem |
+| **« Clore la séance… »** : l'agent rédige ce qui vaut d'être gardé (un bloc JSON : titre, type, corps, domaines, projets, étiquettes, sûr ou non) ; une liste à cocher (les sûres cochées) ; les cochées vont dans « À relire », signées de l'agent avec la séance ; dans le fil, la réponse de l'agent devient une ligne | idem |
+| la barre de menus de Korin : Séance › Nouvelle séance (Ctrl+N), Espace Séances (Ctrl+2), Clore la séance… ; la palette (Ctrl+P) aussi | `menu.rs`, `palette.rs` |
+| `cortex-app --drive AGENT DOSSIER [--close] [--deny] MESSAGE…` : une séance sans fenêtre, par la même logique (les essais) ; `--route sessions`, `session:ID`, `session:last` pour les captures | `src/main.rs` |
+| les essais : le faux modèle propose deux notes à la clôture ; `sessiontest.py` (ici : Claude Code et claude-acp ; `--pc` : sous QEMU PC, le Claude Code de Linux par linuxhost, claude-acp sur les paquets publiés python et vibe-data dépliés, `--tree`) | `tools/cortex/{sessiontest,fakeclaude}.py`, `tests/engines.rs` (faux agents des deux moteurs) |
+
+| Essai | Résultat |
+|---|---|
+| `cargo test --workspace` (dont les deux moteurs contre de faux agents : texte, outils, accords, reprise, arrêt, lancement impossible), `clippy -D warnings` | **RÉUSSI** |
+| hôte Linux, le vrai Claude Code 2.1.337 et claude-acp, le faux modèle : briefing dans chaque requête (5 et 4), recherche, proposition, clôture (une gardée sur deux), séance gardée | **RÉUSSI** |
+| QEMU PC (sans KVM) : `/apps/cortex.app/main --drive` avec Claude Code 2.1.330 (linuxhost) puis claude-acp (Python de Korin), le faux modèle : les deux séances complètes, 9 requêtes, le briefing dans les 9 ; claude-acp demande l'accord pour `memory_propose` (donné), Claude Code non (`--allowedTools`) | **RÉUSSI** |
+| captures de l'hôte (Givre, Onyx Noir, 1600×900) : la séance close, la nouvelle séance | relues |
+| Windows : construit (`WIN=1`) ; la séance sur le PC de l'utilisateur reste à faire (Wine ne marche pas dans le cloud) | à essayer |
+
+Pas encore : Vibe n'a pas été essayé (pas de faux Mistral) ; l'interface sous QEMU n'a pas été menée à la souris
+pendant une séance vivante (la logique l'a été par `--drive`) ; les notes lues par `memory_read` sont comptées, pas
+celles que l'agent ouvre par ses propres outils.
+
 ## 15. Réponses de l'utilisateur (04/12)
 
 | Question | Réponse |

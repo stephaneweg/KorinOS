@@ -12,7 +12,9 @@ Le scénario, quand le premier message de l'utilisateur contient « cortex-essai
   1. il appelle memory_search (query = --query) ;
   2. avec son résultat, il appelle memory_propose (une note « Essai de Cortex » qui cite le premier résultat) ;
   3. avec la réponse de la proposition, il conclut par un texte.
-Toute autre requête (titre de la séance, vérifications) reçoit un court texte. count_tokens : un nombre fixe.
+Quand le dernier message de l'utilisateur est la demande de clôture de l'app de Cortex (« La séance se termine »),
+il répond par le bloc JSON de deux notes à garder (une sûre, une avec doute). Toute autre requête (titre de la
+séance, vérifications) reçoit un court texte. count_tokens : un nombre fixe.
 
 Le journal (--log, une ligne JSON par requête) dit pour chaque requête : le chemin, le modèle, les outils memory_*
 offerts, si le briefing de Cortex (« Mémoire de l'utilisateur (Cortex) ») est dans le contexte, et le texte des
@@ -74,6 +76,14 @@ def decide(body):
     search, propose = "mcp__cortex__memory_search", "mcp__cortex__memory_propose"
     if "cortex_memory_search" in tools:
         search, propose = "cortex_memory_search", "cortex_memory_propose"
+    last = messages[-1] if messages else {}
+    if last.get("role") == "user" and not tool_results(last) and "La séance se termine" in "\n".join(texts(last.get("content"))):
+        notes = [
+            {"title": "Essai de clôture de Cortex", "type": "decision", "body": "La clôture propose les notes à garder.",
+             "projects": ["essai"], "tags": ["cortex"], "sure": True},
+            {"title": "Une note douteuse", "type": "note", "body": "Peut-être utile.", "tags": ["essai"], "sure": False},
+        ]
+        return ("text", "Voici ce qui vaut d'être gardé :\n```json\n" + json.dumps(notes, ensure_ascii=False) + "\n```")
     if "cortex-essai" not in first:
         return ("text", "ok")
     results = tool_results(messages[-1])

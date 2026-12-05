@@ -61,8 +61,10 @@ pub fn text() -> String {
      I34\tPrécédent\tAlt+←\n\
      I35\tSuivant\tAlt+→\n\
      MSéance\n\
-     I40d\tNouvelle séance\n\
-     I41d\tEspace Séances\tCtrl+2\n\
+     I40\tNouvelle séance\tCtrl+N\n\
+     I41\tEspace Séances\tCtrl+2\n\
+     -\n\
+     I42\tClore la séance…\n\
      MFenêtre\n\
      I50\tRéduire\n\
      I51\tAgrandir ou rétablir\n\
@@ -78,7 +80,9 @@ Ctrl+Alt+N : nouvelle note\n\
 Ctrl+R : À relire\n\
 Ctrl+E : lecture ; Ctrl+Maj+E : source\n\
 Ctrl+\\ : le panneau de contexte\n\
-Ctrl+1 : l'accueil de la mémoire\n\
+Ctrl+1 : l'accueil de la mémoire ; Ctrl+2 : les séances\n\
+Ctrl+N : nouvelle séance avec un agent\n\
+Dans une séance : @ joint une note ; Entrée accorde, Maj+Entrée accorde sans plus demander, Échap refuse ou arrête\n\
 Alt+← et Alt+→ : précédent, suivant\n\
 F5 : synchroniser les dépôts\n\
 [[ : un lien vers une note ; Ctrl+clic : le suivre";
@@ -112,6 +116,9 @@ impl App {
             (33, off(has_mem)),
             (34, off(self.can_go_back())),
             (35, off(self.can_go_forward())),
+            (40, off(has_mem)),
+            (41, off(has_mem)),
+            (42, off(self.sessions.can_close(self.current_session()))),
         ]
     }
 
@@ -152,6 +159,9 @@ impl App {
             33 => "tags",
             34 => "back",
             35 => "forward",
+            40 => "new-session",
+            41 => "sessions",
+            42 => "close-session",
             50 => {
                 host::window(WindowCmd::Minimize);
                 return None;
