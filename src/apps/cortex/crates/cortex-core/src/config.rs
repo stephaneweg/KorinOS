@@ -25,6 +25,16 @@ pub struct Places {
 impl Places {
     /// Les emplacements de la machine où le programme tourne.
     pub fn detect() -> Places {
+        let mut p = Self::platform();
+        // CORTEX_HOME : réglages et index dans ce dossier (une installation portable, les essais)
+        if let Some(h) = std::env::var_os("CORTEX_HOME").filter(|v| !v.is_empty()) {
+            p.config_dir = PathBuf::from(&h);
+            p.data_dir = PathBuf::from(h);
+        }
+        p
+    }
+
+    fn platform() -> Places {
         if cfg!(target_os = "korin") {
             // vfs résout HOME:/ (le dossier du compte) et PUBLIC:/ lui-même
             return Places {
@@ -205,6 +215,14 @@ pub struct ReviewConfig {
     pub auto_accept: Vec<String>,
 }
 
+/// Les réglages du briefing (§4.2).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct BriefConfig {
+    /// mots au plus, par agent (`claude-code = 8000`) ; absent : le défaut de l'agent
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub budget: std::collections::BTreeMap<String, usize>,
+}
+
 /// `config.toml`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Config {
@@ -212,6 +230,8 @@ pub struct Config {
     pub folders: Vec<FolderConfig>,
     #[serde(default)]
     pub review: ReviewConfig,
+    #[serde(default)]
+    pub brief: BriefConfig,
 }
 
 impl Config {
@@ -219,7 +239,7 @@ impl Config {
     pub fn default_for(places: &Places) -> Config {
         let mut f = FolderConfig::local("perso", &places.default_memory);
         f.inbox = true;
-        Config { folders: vec![f], review: ReviewConfig::default() }
+        Config { folders: vec![f], ..Config::default() }
     }
 
     pub fn parse(text: &str) -> Result<Config, String> {
@@ -291,6 +311,9 @@ sync = "manual"
 
 [review]
 auto_accept = ["claude-code"]
+
+[brief.budget]
+vibe = 4000
 "#,
         )
         .unwrap();
@@ -299,6 +322,7 @@ auto_accept = ["claude-code"]
         assert_eq!(c.folders[1].sync, SyncMode::Manual);
         assert!(!c.folders[1].write);
         assert_eq!(c.review.auto_accept, vec!["claude-code"]);
+        assert_eq!(c.brief.budget.get("vibe"), Some(&4000));
         assert_eq!(Config::parse(&c.render()).unwrap(), c);
         assert!(Config::parse("[[folder]]\nname = \"a:b\"\npath = \"x\"\n").is_err());
         assert!(Config::parse("[[folder]]\nname = \"a\"\n").is_err());

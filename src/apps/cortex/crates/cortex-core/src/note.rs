@@ -184,14 +184,32 @@ pub fn sections(body: &str) -> Vec<Section> {
     out
 }
 
-/// Les liens `[[…]]` du texte, hors des blocs de code.
+/// Une ligne sans son code en ligne (`…` remplacé par des espaces).
+fn without_inline_code(line: &str) -> String {
+    let mut out = String::with_capacity(line.len());
+    let mut in_tick = false;
+    for c in line.chars() {
+        if c == '`' {
+            in_tick = !in_tick;
+            out.push(' ');
+        } else if in_tick {
+            out.push(' ');
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// Les liens `[[…]]` du texte, hors des blocs de code et du code en ligne.
 pub fn links(body: &str) -> Vec<Link> {
     let mut out: Vec<Link> = Vec::new();
     for (_, line, in_code) in lines_outside_code(body) {
         if in_code {
             continue;
         }
-        let mut rest = line;
+        let plain = without_inline_code(line);
+        let mut rest = plain.as_str();
         while let Some(i) = rest.find("[[") {
             let after = &rest[i + 2..];
             let Some(j) = after.find("]]") else { break };
@@ -237,8 +255,11 @@ pub fn inline_tags(body: &str) -> Vec<String> {
                 .take_while(|c| c.is_alphanumeric() || *c == '-' || *c == '_' || *c == '/')
                 .collect();
             let tag = tag.trim_end_matches('/').to_string();
-            // un titre (« # Titre ») n'a pas de mot collé ; une étiquette n'est pas faite que de chiffres
-            if tag.is_empty() || tag.chars().all(|c| c.is_ascii_digit()) {
+            // un titre (« # Titre ») n'a pas de mot collé ; une étiquette n'est pas faite que de chiffres ; ni une
+            // couleur (#6a56e8, #fff) ni une directive du C (#if, #define)
+            let hex = matches!(tag.len(), 3 | 4 | 6 | 8) && tag.chars().all(|c| c.is_ascii_hexdigit());
+            const CPP: &[&str] = &["if", "ifdef", "ifndef", "elif", "else", "endif", "define", "undef", "include", "pragma", "error", "line"];
+            if tag.is_empty() || tag.chars().all(|c| c.is_ascii_digit()) || hex || CPP.contains(&tag.as_str()) {
                 continue;
             }
             let tag = tag.to_lowercase();
@@ -303,7 +324,7 @@ pub fn slug(title: &str) -> String {
 mod tests {
     use super::*;
 
-    const NOTE: &str = "---\ntitle: Pièges FASMARM\ntags: [fasmarm, abi]\n---\n# Pièges\n\nIntro #asm et #ABI, pas # titre ni #123.\n\n## Tailles\n\n`dw` = 32 bits, `#pas-une-etiquette`.\n\n```asm\n; # pas un titre\nmov x0, #1\n```\n\n### Détail\n\nVoir [[domains/dev/fasmarm/abi|l'ABI]] et [[broadcom#Sondes]], ![[schema.md]].\n\n## Appels\n\nPar `sys SYS_xxx`.\n";
+    const NOTE: &str = "---\ntitle: Pièges FASMARM\ntags: [fasmarm, abi]\n---\n# Pièges\n\nIntro #asm et #ABI, pas # titre ni #123, #fff, #define, `[[x]]`.\n\n## Tailles\n\n`dw` = 32 bits, `#pas-une-etiquette`.\n\n```asm\n; # pas un titre\nmov x0, #1\n```\n\n### Détail\n\nVoir [[domains/dev/fasmarm/abi|l'ABI]] et [[broadcom#Sondes]], ![[schema.md]].\n\n## Appels\n\nPar `sys SYS_xxx`.\n";
 
     #[test]
     fn header_and_body() {

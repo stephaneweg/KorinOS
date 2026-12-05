@@ -185,6 +185,15 @@ pub enum ReviewItem {
     GitConflict { folder: String, conflict: Conflict },
 }
 
+/// Un point relevé par `check`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Issue {
+    pub what: &'static str,
+    /// la note (`dossier:chemin`), vide pour un point d'ensemble
+    pub note: String,
+    pub detail: String,
+}
+
 /// Le moteur ouvert.
 pub struct Memory {
     pub places: Places,
@@ -324,6 +333,14 @@ impl Memory {
 
     // ---- l'index tenu à jour -----------------------------------------------------------------------------------
 
+    /// Refait tout l'index depuis les fichiers.
+    pub fn reindex(&mut self) -> Result<Refreshed> {
+        for f in self.index.folders()? {
+            self.index.remove_folder(&f)?;
+        }
+        self.refresh()
+    }
+
     /// Relit ce qui a changé dans les dossiers depuis le dernier passage (date et taille des fichiers).
     pub fn refresh(&mut self) -> Result<Refreshed> {
         // les synonymes d'abord : s'ils ont changé, toutes les étiquettes sont à refaire
@@ -419,7 +436,10 @@ impl Memory {
         let stem = file.trim_end_matches(".md");
         let fm = &note.front;
         let mut kind = fm.text("type");
-        if kind.is_empty() {
+        if file == "SKILL.md" {
+            // une compétence (format des compétences des agents : name, description)
+            kind = "skill".into();
+        } else if kind.is_empty() {
             kind = if file == "_summary.md" { "summary".into() } else { "note".into() };
         }
         let day = date::iso(mtime.div_euclid(86400));
@@ -448,10 +468,17 @@ impl Memory {
             })
             .filter(|o| from_slash(&f.root, o).exists())
             .unwrap_or_default();
+        let title = match (file, fm.text("name")) {
+            ("SKILL.md", n) if fm.text("title").is_empty() && !n.is_empty() => n,
+            ("SKILL.md", _) if fm.text("title").is_empty() => {
+                rel.rsplit('/').nth(1).unwrap_or(stem).to_string()
+            }
+            _ => note.title(stem),
+        };
         NoteRow {
             folder: f.cfg.name.clone(),
             path: rel.to_string(),
-            title: note.title(stem),
+            title,
             kind,
             author: fm.text("author"),
             created: Some(fm.text("created")).filter(|s| !s.is_empty()).unwrap_or_else(|| day.clone()),
@@ -617,16 +644,28 @@ impl Memory {
     /// Écrit une note (créée ou remplacée) sous le verrou du dossier, la met dans l'index, et fait un commit si le
     /// dossier est un dépôt.
     pub fn write(&mut self, folder: &str, path: &str, note: &Note, author: &str) -> Result<()> {
-        self.write_many(folder, &[(path.to_string(), Some(note.clone()))], &format!("memory : {} ({})", note_title(note, path), who(author)), author)
+        self.write_notes(folder, &[(path.to_string(), Some(note.clone()))], &format!("memory : {} ({})", note_title(note, path), who(author)), author)
     }
 
     /// Retire une note.
     pub fn delete(&mut self, folder: &str, path: &str, author: &str) -> Result<()> {
-        self.write_many(folder, &[(path.to_string(), None)], &format!("memory : retire {path} ({})", who(author)), author)
+        self.write_notes(folder, &[(path.to_string(), None)], &format!("memory : retire {path} ({})", who(author)), author)
     }
 
-    /// Plusieurs écritures (`None` : retirer) en un seul commit.
-    fn write_many(&mut self, folder: &str, changes: &[(String, Option<Note>)], message: &str, author: &str) -> Result<()> {
+    /// Plusieurs écritures de notes (`None` : retirer) en un seul commit.
+    pub fn write_notes(&mut self, folder: &str, changes: &[(String, Option<Note>)], message: &str, author: &str) -> Result<()> {
+        for (path, _) in changes {
+            if !path.ends_with(".md") {
+                return Err(Error::Invalid(format!("chemin de note invalide : {path}")));
+            }
+        }
+        let files: Vec<(String, Option<Vec<u8>>)> =
+            changes.iter().map(|(p, n)| (p.clone(), n.as_ref().map(|n| n.render().into_bytes()))).collect();
+        self.write_files(folder, &files, message, author)
+    }
+
+    /// Plusieurs écritures de fichiers quelconques (les fichiers joints d'une compétence…) en un seul commit.
+    pub fn write_files(&mut self, folder: &str, changes: &[(String, Option<Vec<u8>>)], message: &str, author: &str) -> Result<()> {
         let f = self.folder(folder)?.clone();
         if !f.cfg.write {
             return Err(Error::ReadOnly(folder.into()));
@@ -635,8 +674,8 @@ impl Memory {
             return Err(Error::Io(format!("dossier « {folder} » : {p}")));
         }
         for (path, _) in changes {
-            if !safe_rel(path) || !path.ends_with(".md") {
-                return Err(Error::Invalid(format!("chemin de note invalide : {path}")));
+            if !safe_rel(path) {
+                return Err(Error::Invalid(format!("chemin invalide : {path}")));
             }
         }
         let lock = FolderLock::acquire(&f.root, &who(author), self.lock_wait).map_err(|e| io(&f.root, e))?;
@@ -644,7 +683,7 @@ impl Memory {
         for (path, note) in changes {
             let file = from_slash(&f.root, path);
             match note {
-                Some(n) => write_atomic(&file, n.render().as_bytes()).map_err(|e| io(&file, e))?,
+                Some(bytes) => write_atomic(&file, bytes).map_err(|e| io(&file, e))?,
                 None => match fs::remove_file(&file) {
                     Ok(()) => {}
                     Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
@@ -825,10 +864,10 @@ impl Memory {
         };
         let message = format!("memory : {} ({})", note_title(&note, &dpath), who(&author));
         if dfolder == folder {
-            self.write_many(folder, &[(dpath.clone(), Some(note)), (inbox_path.to_string(), None)], &message, &author)?;
+            self.write_notes(folder, &[(dpath.clone(), Some(note)), (inbox_path.to_string(), None)], &message, &author)?;
         } else {
-            self.write_many(&dfolder, &[(dpath.clone(), Some(note))], &message, &author)?;
-            self.write_many(folder, &[(inbox_path.to_string(), None)], &message, &author)?;
+            self.write_notes(&dfolder, &[(dpath.clone(), Some(note))], &message, &author)?;
+            self.write_notes(folder, &[(inbox_path.to_string(), None)], &message, &author)?;
         }
         Ok((dfolder, dpath))
     }
@@ -839,7 +878,7 @@ impl Memory {
             return Err(Error::Invalid(format!("{inbox_path} n'est pas une proposition")));
         }
         let title = self.index.meta(folder, inbox_path)?.map(|m| m.title).unwrap_or_default();
-        self.write_many(folder, &[(inbox_path.to_string(), None)], &format!("memory : refusé « {title} »"), "@user")
+        self.write_notes(folder, &[(inbox_path.to_string(), None)], &format!("memory : refusé « {title} »"), "@user")
     }
 
     /// Règle une copie en conflit d'un service de synchronisation : `text` devient l'original (une des deux
@@ -850,12 +889,56 @@ impl Memory {
             return Err(Error::Invalid(format!("{copy} n'est pas une copie en conflit")));
         }
         let note = Note::parse(text);
-        self.write_many(
+        self.write_notes(
             folder,
             &[(m.conflict_of.clone(), Some(note)), (copy.to_string(), None)],
             &format!("memory : conflit réglé sur {}", m.conflict_of),
             "@user",
         )
+    }
+
+    // ---- contrôle ----------------------------------------------------------------------------------------------
+
+    /// Ce qui mérite d'être regardé (`cortex check`) : liens cassés, résumés trop longs, étiquettes hors du
+    /// vocabulaire de `tags.md`, compétences sans description, ce qui attend dans « À relire ».
+    pub fn check(&self) -> Result<Vec<Issue>> {
+        let mut out = Vec::new();
+        let user = Viewer::User;
+        let all = self.index.list(&user, "")?;
+        for m in &all {
+            for l in self.links_of(m, &user)?.out {
+                if l.note.is_none() {
+                    out.push(Issue { what: "lien cassé", note: format!("{}:{}", m.folder, m.path), detail: format!("[[{}]]", l.target) });
+                }
+            }
+            if m.path.ends_with("/_summary.md") {
+                let raw = self.read_raw(&m.folder, &m.path).unwrap_or_default();
+                let n = Note::parse(&raw);
+                let words = n.body.split_whitespace().count();
+                let budget = n.front.text("budget").parse::<usize>().ok().unwrap_or(if m.path.starts_with("projects/") { 6000 } else { 1500 });
+                if words > budget {
+                    out.push(Issue { what: "résumé trop long", note: format!("{}:{}", m.folder, m.path), detail: format!("{words} mots pour {budget}") });
+                }
+            }
+            if m.kind == "skill" {
+                let raw = self.read_raw(&m.folder, &m.path).unwrap_or_default();
+                if Note::parse(&raw).front.text("description").trim().is_empty() {
+                    out.push(Issue { what: "compétence sans description", note: format!("{}:{}", m.folder, m.path), detail: String::new() });
+                }
+            }
+        }
+        if !self.synonyms.groups.is_empty() {
+            for (tag, n) in self.index.tag_counts(&user)? {
+                if !self.synonyms.groups.iter().any(|(h, _)| *h == tag) {
+                    out.push(Issue { what: "étiquette hors vocabulaire", note: String::new(), detail: format!("{tag} ({n} notes)") });
+                }
+            }
+        }
+        let waiting = self.review()?.len();
+        if waiting > 0 {
+            out.push(Issue { what: "à relire", note: String::new(), detail: format!("{waiting} élément(s)") });
+        }
+        Ok(out)
     }
 
     // ---- git ---------------------------------------------------------------------------------------------------

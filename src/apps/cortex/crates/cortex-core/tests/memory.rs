@@ -52,7 +52,7 @@ fn sample(root: &Path) -> (Places, Config) {
     );
     let mut f = FolderConfig::local("perso", "HOME:/memory");
     f.inbox = true;
-    (places, Config { folders: vec![f], review: ReviewConfig::default() })
+    (places, Config { folders: vec![f], review: ReviewConfig::default(), ..Default::default() })
 }
 
 #[test]
@@ -250,7 +250,7 @@ fn machine(root: &Path, name: &str, url: &str, subdir: &str) -> Memory {
         sync: cortex_core::config::SyncMode::Manual,
         ai: Some("yes".into()),
     };
-    let m = Memory::open(places, Config { folders: vec![f], review: ReviewConfig::default() }).unwrap();
+    let m = Memory::open(places, Config { folders: vec![f], review: ReviewConfig::default(), ..Default::default() }).unwrap();
     assert!(m.warnings.is_empty(), "{:?}", m.warnings);
     m
 }

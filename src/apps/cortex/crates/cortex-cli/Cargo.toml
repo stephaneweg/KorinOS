@@ -1,0 +1,18 @@
+[package]
+name = "cortex-cli"
+description = "La commande cortex : chercher, lire, proposer, briefing, import, synchronisation (et, à l'étape 3, le serveur MCP)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "cortex"
+path = "src/main.rs"
+
+[dependencies]
+cortex-core = { path = "../cortex-core" }
+serde_json.workspace = true
+
+[lints]
+workspace = true

@@ -414,13 +414,18 @@ impl Index {
     /// dossiers donné puis du chemin le plus court : la résolution d'un lien `[[target]]` à la façon d'Obsidian.
     pub fn find_by_name(&self, target: &str, folders: &[String]) -> Result<Vec<Meta>> {
         let t = target.trim().trim_end_matches(".md").to_lowercase();
+        // une compétence se nomme par son dossier : `korin-lang-c` est `skills/…/korin-lang-c/SKILL.md`
         let mut st = self.conn.prepare(&format!(
             "SELECT {} FROM notes n WHERE lower(n.path) = ?1 OR lower(n.path) LIKE ?2 ESCAPE '\\'
-             ORDER BY length(n.path)",
+             OR lower(n.path) = ?3 OR lower(n.path) LIKE ?4 ESCAPE '\\' ORDER BY length(n.path)",
             Self::META
         ))?;
         let like = format!("%/{}", like_escape(&format!("{t}.md")));
-        let mut v = st.query_map(params![format!("{t}.md"), like], Self::meta_row)?.collect::<rusqlite::Result<Vec<_>>>()?;
+        let skill = format!("{t}/skill.md");
+        let skill_like = format!("%/{}", like_escape(&skill));
+        let mut v = st
+            .query_map(params![format!("{t}.md"), like, skill, skill_like], Self::meta_row)?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
         v.sort_by_key(|m| {
             (
                 folders.iter().position(|f| *f == m.folder).unwrap_or(usize::MAX),

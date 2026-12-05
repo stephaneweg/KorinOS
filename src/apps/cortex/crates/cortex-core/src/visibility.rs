@@ -1,6 +1,6 @@
 //! Ce que l'IA voit (SECOND-CERVEAU.md §2.3) : le champ `ai:` d'une note, sinon celui de sa catégorie (l'en-tête de
 //! son `_summary.md` ou de son `_category.md`, en remontant les dossiers), sinon celui du dossier de mémoire, sinon la
-//! règle par défaut : `me/`, `domains/`, `projects/` sont pour l'IA, le reste (`personal/`, une catégorie nouvelle)
+//! règle par défaut : `me/`, `domains/`, `projects/`, `skills/` sont pour l'IA, le reste (`personal/`, une catégorie nouvelle)
 //! ne l'est pas. Le filtre est dans le moteur : une note que l'agent ne voit pas n'est jamais dans ce qu'on lui rend.
 
 use crate::front::Value;
@@ -97,10 +97,10 @@ impl Ai {
     }
 }
 
-/// La règle par défaut d'un chemin de note : `me/`, `domains/`, `projects/` pour l'IA ; le reste non.
+/// La règle par défaut d'un chemin de note : `me/`, `domains/`, `projects/`, `skills/` pour l'IA ; le reste non.
 pub fn default_for(path: &str) -> Ai {
     match path.split('/').next().unwrap_or("") {
-        "me" | "domains" | "projects" => Ai::Yes,
+        "me" | "domains" | "projects" | "skills" => Ai::Yes,
         _ => Ai::No,
     }
 }

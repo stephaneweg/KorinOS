@@ -1,28 +1,28 @@
 #!/bin/bash
 # build.sh -- Cortex, le second cerveau des agents (src/apps/cortex ; docs/etude/SECOND-CERVEAU.md,
-# docs/DESIGN-CORTEX.md). Étape 0 : cortex-core (l'index SQLite FTS5) et son essai fts5check, pour Korin et pour
-# Windows. Dans WSL ou le cloud, depuis la racine, après tools/rust/build.sh pour l'architecture voulue :
-#     ARCH=x86_64 bash tools/cortex/build.sh   -> build/pc/rust/tests/fts5check (le PC, testimage.py --pc)
-#     bash tools/cortex/build.sh               -> build/rust/tests/fts5check    (le Pi, ARCH=aarch64 par défaut)
+# docs/DESIGN-CORTEX.md) : le moteur cortex-core, la commande cortex et l'essai de l'index fts5check, pour Korin et
+# pour Windows. Dans WSL ou le cloud, depuis la racine, après tools/rust/build.sh pour l'architecture voulue :
+#     ARCH=x86_64 bash tools/cortex/build.sh   -> build/pc/rust/tests/{cortex,fts5check} (le PC, testimage.py --pc)
+#     bash tools/cortex/build.sh               -> build/rust/tests/{cortex,fts5check}    (le Pi, ARCH=aarch64 par défaut)
 #     TEST=1 ...                                  d'abord cargo test sur la machine de construction
-#     WIN=1 bash tools/cortex/build.sh         -> build/windows/cortex/fts5check.exe (x86_64-pc-windows-gnu,
+#     WIN=1 bash tools/cortex/build.sh         -> build/windows/cortex/{cortex-cli,fts5check}.exe (x86_64-pc-windows-gnu,
 #                                                 mingw-w64 ; seulement Windows, rien pour Korin)
 #     CHECK=1 ...                                 aussi les essais de cortex-core (cargo test --no-run) en programmes :
 #                                                 Korin : cortex-unit, cortex-memory à côté de fts5check ; Windows :
-#                                                 build/windows/cortex/cortex-etape1-windows.zip (avec essai.cmd)
+#                                                 build/windows/cortex/cortex-etape2-windows.zip (avec essai.cmd)
 # Essai sous QEMU (PC) : un exécutable de HOME:/ est refusé sur le disque d'essai (« sh: erreur 1 ») ; mettre
 # fts5check dans build/pc/sysroot/bin (sous le verrou build/pc.lock) le temps de faire l'image, puis l'enlever :
 #     python -I tools/rust/testimage.py --pc
 #     python -I tools/rust/testimage.py --pc-run "cd HOME:/rust && fts5check ." "fts5check /tmp"
 #     python -I tools/rust/testimage.py --pc-run "@300 cortex-unit --test-threads 1" "@300 cortex-memory --test-threads 1"
 # (les essais git de cortex-memory demandent git dans l'image : tools/git/build.sh puis tools/pc/sysroot_git.sh ; sans
-# lui, ils sont sautés)
+# lui, ils sont sautés ; l'essai de la commande, tests/cli.rs, ne tourne que sur la machine de construction)
 # Les dossiers target sont hors du dépôt : ~/korin-craft/target-cortex* (KORIN_CRAFT).
 set -e
 cd "$(dirname "$0")/../.."
 # les programmes d'essai d'une sortie de « cargo test --no-run » : « unit » et le nom de chaque tests/<nom>.rs
 tests_of() {
-	sed -n 's/.*Executable unittests src\/lib.rs (\(.*\))$/unit \1/p; s/.*Executable tests\/\([a-z_]*\)\.rs (\(.*\))$/\1 \2/p' "$1" | grep -v '^selftest '
+	sed -n 's/.*Executable unittests src\/lib.rs (\(.*\))$/unit \1/p; s/.*Executable tests\/\([a-z_]*\)\.rs (\(.*\))$/\1 \2/p' "$1" | grep -v '^selftest \|^cli '
 }
 ROOT=$(pwd)
 W=${KORIN_CRAFT:-$HOME/korin-craft}
@@ -41,24 +41,27 @@ if [ -n "${WIN:-}" ]; then
 	(cd $S && CARGO_TARGET_DIR=$W/target-cortex-win \
 		CC_x86_64_pc_windows_gnu=x86_64-w64-mingw32-gcc AR_x86_64_pc_windows_gnu=x86_64-w64-mingw32-ar \
 		CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc \
-		cargo build --release --target x86_64-pc-windows-gnu --example fts5check)
+		cargo build --release --target x86_64-pc-windows-gnu -p cortex-core --example fts5check -p cortex-cli --bin cortex)
 	D=$ROOT/build/windows/cortex
 	mkdir -p "$D"
 	cp "$W/target-cortex-win/x86_64-pc-windows-gnu/release/examples/fts5check.exe" "$D/"
+	x86_64-w64-mingw32-strip -o "$D/cortex-cli.exe" "$W/target-cortex-win/x86_64-pc-windows-gnu/release/cortex.exe"
+	echo "cortex : $D/cortex-cli.exe ($(stat -c %s "$D/cortex-cli.exe") octets)"
 	echo "cortex : $D/fts5check.exe ($(stat -c %s "$D/fts5check.exe") octets)"
 	if [ -n "${CHECK:-}" ]; then
 		(cd $S && CARGO_TARGET_DIR=$W/target-cortex-win \
 			CC_x86_64_pc_windows_gnu=x86_64-w64-mingw32-gcc AR_x86_64_pc_windows_gnu=x86_64-w64-mingw32-ar \
 			CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc \
-			cargo test --release --target x86_64-pc-windows-gnu -p cortex-core --no-run) 2> "$W/cortex-win-tests.log"
-		E=$D/etape1
+			cargo test --release --target x86_64-pc-windows-gnu --workspace --no-run) 2> "$W/cortex-win-tests.log"
+		E=$D/etape2
 		rm -rf "$E" && mkdir -p "$E"
 		tests_of "$W/cortex-win-tests.log" | while read -r name exe; do
 			x86_64-w64-mingw32-strip -o "$E/cortex-$name.exe" "$exe"
 		done
-		printf '@echo off\r\nrem Cortex : les essais du moteur (notes, index, visibilite, ecriture, A relire, git).\r\nrem Les essais git demandent Git for Windows dans le PATH ; sans lui, ils sont sautes.\r\ncd /d "%%~dp0"\r\necho === essais unitaires ===\r\ncortex-unit.exe --test-threads 1\r\necho.\r\necho === essais du moteur ===\r\ncortex-memory.exe --test-threads 1 --nocapture\r\necho.\r\npause\r\n' > "$E/essai.cmd"
-		(cd "$D" && rm -f cortex-etape1-windows.zip && zip -q -9 -r cortex-etape1-windows.zip etape1)
-		echo "cortex : $D/cortex-etape1-windows.zip"
+		cp "$D/cortex-cli.exe" "$E/cortex.exe"
+		printf '@echo off\r\nrem Cortex : les essais du moteur (notes, index, visibilite, ecriture, A relire, git, briefing, import).\r\nrem Les essais git demandent Git for Windows dans le PATH ; sans lui, ils sont sautes.\r\ncd /d "%%~dp0"\r\nfor %%%%t in (cortex-unit cortex-memory cortex-brief) do (\r\n  echo === %%%%t ===\r\n  %%%%t.exe --test-threads 1 --nocapture\r\n  echo.\r\n)\r\npause\r\n' > "$E/essai.cmd"
+		(cd "$D" && rm -f cortex-etape2-windows.zip && zip -q -9 -r cortex-etape2-windows.zip etape2)
+		echo "cortex : $D/cortex-etape2-windows.zip"
 	fi
 	exit 0
 fi
@@ -97,10 +100,10 @@ export LIBSQLITE3_FLAGS="-USQLITE_ENABLE_LOAD_EXTENSION -DSQLITE_OMIT_LOAD_EXTEN
 cp $S/Cargo.lock "$W/cortex.host.lock"
 cp $S/Cargo.korin.lock $S/Cargo.lock
 set +e
-(cd $S && cargo korin build --release -p cortex-core --example fts5check)
+(cd $S && cargo korin build --release -p cortex-core --example fts5check -p cortex-cli --bin cortex)
 rc=$?
 if [ $rc = 0 ] && [ -n "${CHECK:-}" ]; then
-	(cd $S && cargo korin test --release -p cortex-core --no-run) 2> "$W/cortex-$ARCH-tests.log"
+	(cd $S && cargo korin test --release --workspace --no-run) 2> "$W/cortex-$ARCH-tests.log"
 	rc=$?
 fi
 set -e
@@ -109,6 +112,8 @@ cp "$W/cortex.host.lock" $S/Cargo.lock
 [ $rc = 0 ] || exit $rc
 mkdir -p "$OUT"
 "${TC}strip" -o "$OUT/fts5check" "$CARGO_TARGET_DIR/$T/release/examples/fts5check"
+"${TC}strip" -o "$OUT/cortex" "$CARGO_TARGET_DIR/$T/release/cortex"
+echo "cortex : $OUT/cortex ($(stat -c %s "$OUT/cortex") octets)"
 echo "cortex : $OUT/fts5check ($(stat -c %s "$OUT/fts5check") octets)"
 if [ -n "${CHECK:-}" ]; then
 	tests_of "$W/cortex-$ARCH-tests.log" | while read -r name exe; do

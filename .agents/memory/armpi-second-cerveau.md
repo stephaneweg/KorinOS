@@ -1,6 +1,6 @@
 ---
 name: armpi-second-cerveau
-description: "04/12 : Cortex, second cerveau IA, mémoire des agents + séances Claude Code/Vibe, app neuve en Rust, portable Korin + Windows ; étude docs/etude/SECOND-CERVEAU.md, maquettes validées ; étapes 0 et 1 faites (moteur cortex-core : hôte, QEMU PC avec git, Windows) ; suite étape 2 (commande cortex, brief, import)"
+description: "04/12 : Cortex, second cerveau IA, mémoire des agents + séances Claude Code/Vibe, app neuve en Rust, portable Korin + Windows ; étude docs/etude/SECOND-CERVEAU.md, maquettes validées ; étapes 0 à 2 faites (moteur cortex-core, commande cortex, briefing, import de la mémoire et des compétences) ; briefing de Korin OS envoyé pour relecture"
 metadata:
   type: project
 ---
@@ -43,7 +43,16 @@ Cargo.lock/Cargo.korin.lock ; TEST=1 ; WIN=1 mingw). Windows : fts5check 12/12 s
 secrets, index v2, verrou, git, moteur Memory : propositions, À relire, sync) ; 12 + 6 essais, verts sur l'hôte et
 sous QEMU PC avec git (`CHECK=1` : cortex-unit, cortex-memory) ; zip Windows `cortex-etape1-windows.zip` envoyé.
 Il a créé un dépôt GitHub privé **CortexMemory** pour sa mémoire (à déclarer `git =` ; pas encore touché, import
-de .agents/memory à l'étape 2 s'il le veut). Prochaine : étape 2. Piège QEMU : exécutable dans HOME:/ refusé → /bin de l'image.
+de .agents/memory à l'étape 2 s'il le veut). Piège QEMU : exécutable dans HOME:/ refusé → /bin de l'image.
+**04/12 : étape 2 faite** (§14.3) : crate `cortex-cli` (commande `cortex`), `brief.rs` (projet par `paths:`, budget,
+5 coupes), `import.rs` (`--from claude-memory`, `--from skills`), `cortex check` ; **les compétences dans la mémoire**
+(demandé par lui : `skills/<catégorie>/<nom>/SKILL.md`, genre `skill`, catalogue dans le briefing, §2.6) ; compétence
+`src/apps/cortex/SKILL.md` (korin-memory). Sans `--agent` : terminal = l'utilisateur, tube = agent inconnu.
+QEMU PC : 13 + 2 + 6 verts, import réel 164 notes (63 s) + 31 compétences. Zip `cortex-etape2-windows.zip`.
+Briefing de Korin OS (7 081 mots) envoyé à relire ; pas de `me/profile.md` à lui. Il a demandé si Cortex sera un
+harnais : réponse = il orchestre les harnais existants (Claude Code, Vibe) et ajoute une couche autour ; un moteur
+minimal pour un modèle local serait une étape facultative après la 7 (pas encore dans l'étude, en attente de sa
+réponse). Prochaine : étape 3 (`cortex mcp`, Claude Code et Vibe) après sa relecture.
 
 **How to apply:** suivre les étapes du §14 ; faire valider avant de passer aux écrans (étape 5). Correction faite en
 discussion : korin-mcp est en **stdio**, pas en HTTP ; claude-acp n'a que le transport HTTP pour MCP.
