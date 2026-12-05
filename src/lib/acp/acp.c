@@ -464,15 +464,87 @@ static void on_new (acp_t *a, void *data, const json_t *result, const json_t *er
 	opened (a, result, 0);
 }
 
-/* les serveurs MCP de la séance : korin-mcp (le serveur de Korin : process, journal, fichiers, paquets, services,
-   écran ; docs/MCP-KORIN.md) s'il est installé, sauf KORIN_MCP=0 ; l'agent (vibe-acp) le lance sur stdio */
+/* la mémoire de l'utilisateur (Cortex, docs/etude/SECOND-CERVEAU.md) : /bin/cortex s'il est installé, sauf
+   KORIN_CORTEX=0 ; l'agent qui demande vient de CORTEX_AGENT, que acp_home pose selon le profil (vibe, claude-acp, mai) */
+#ifndef ACP_SYS_ROOT
+#define ACP_SYS_ROOT ""		/* (un essai hors de Korin : -DACP_SYS_ROOT=\"/tmp/racine\", comme home.c) */
+#endif
+#define CORTEX_BIN ACP_SYS_ROOT "/bin/cortex"
+
+static int cortex_on (void)
+{
+	const char *off = getenv ("KORIN_CORTEX");
+	return access (CORTEX_BIN, X_OK) == 0 && !(off && !strcmp (off, "0"));
+}
+
+static const char *cortex_agent (void)
+{
+	const char *n = getenv ("CORTEX_AGENT");
+	return n && *n ? n : "inconnu";
+}
+
+/* le briefing de la séance (cortex brief : le projet du dossier de la séance, ses décisions, le catalogue…), écrit
+   avant session/new dans le fichier que CORTEX_BRIEF_FILE nomme (acp_home le pose pour Vibe, qui le lit avec son
+   prompt de base : KORIN_VIBE_BASE_PROMPT) ; --outside : vide si l'utilisateur ne l'a pas voulu pour cet agent
+   (cortex setup vibe, docs/etude/SECOND-CERVEAU.md §4.4) ; une erreur retire le fichier, la séance part sans */
+static void cortex_brief (acp_t *a)
+{
+	const char *file = getenv ("CORTEX_BRIEF_FILE");
+	if (!file || !*file || !cortex_on ())
+		return;
+	char tmp[700];
+	snprintf (tmp, sizeof tmp, "%s.tmp", file);
+	pid_t pid = fork ();
+	if (pid < 0)
+		return;
+	if (pid == 0)
+	{
+		int fd = open (tmp, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+		if (fd < 0)
+			_exit (126);
+		dup2 (fd, 1);
+		close (fd);
+		if (a->cwd)
+			execl (CORTEX_BIN, "cortex", "brief", "--outside", "--cwd", a->cwd, "--agent", cortex_agent (), (char *) 0);
+		else
+			execl (CORTEX_BIN, "cortex", "brief", "--outside", "--agent", cortex_agent (), (char *) 0);
+		_exit (127);
+	}
+	int st = 0;
+	while (waitpid (pid, &st, 0) < 0 && errno == EINTR)
+		;
+	if (WIFEXITED (st) && WEXITSTATUS (st) == 0)
+		rename (tmp, file);
+	else
+	{
+		logf_ (a, "cortex brief : échec (%d)", WIFEXITED (st) ? WEXITSTATUS (st) : -1);
+		unlink (tmp);
+		unlink (file);
+	}
+}
+
+/* les serveurs MCP de la séance, que l'agent (vibe-acp) lance sur stdio : korin-mcp (le serveur de Korin : process,
+   journal, fichiers, paquets, services, écran ; docs/MCP-KORIN.md) s'il est installé, sauf KORIN_MCP=0 ; cortex mcp
+   (la mémoire : memory_search, memory_read, memory_propose…) */
 static void mcp_servers (jbuf *p)
 {
 	const char *off = getenv ("KORIN_MCP");
+	int n = 0;
+	jb_puts (p, ",\"mcpServers\":[");
 	if (access ("/bin/korin-mcp", X_OK) == 0 && !(off && !strcmp (off, "0")))
-		jb_puts (p, ",\"mcpServers\":[{\"name\":\"korin\",\"command\":\"/bin/korin-mcp\",\"args\":[],\"env\":[]}]");
-	else
-		jb_puts (p, ",\"mcpServers\":[]");
+	{
+		jb_puts (p, "{\"name\":\"korin\",\"command\":\"/bin/korin-mcp\",\"args\":[],\"env\":[]}");
+		n++;
+	}
+	if (cortex_on ())
+	{
+		if (n++)
+			jb_putc (p, ',');
+		jb_puts (p, "{\"name\":\"cortex\",\"command\":\"" CORTEX_BIN "\",\"args\":[\"mcp\",\"--agent\",");
+		jb_str (p, cortex_agent ());
+		jb_puts (p, "],\"env\":[]}");
+	}
+	jb_putc (p, ']');
 }
 
 static void load_id (acp_t *a, const char *id)
@@ -512,6 +584,7 @@ static void on_list (acp_t *a, void *data, const json_t *result, const json_t *e
 static void open_session (acp_t *a)
 {
 	a->state = ACP_OPENING;
+	cortex_brief (a);
 	jbuf p;
 	jb_init (&p);
 	if (a->load && !strcmp (a->load, "last"))

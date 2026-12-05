@@ -444,6 +444,7 @@ static int lx_sa_setsigdefault (struct lx_sa *a, const uint64_t *s) { a->sigdef 
 static int lx_sa_setsigmask (struct lx_sa *a, const uint64_t *s) { a->sigmask = s[0]; return 0; }
 
 extern int lx_is_linux_elf (const char *path);
+extern const char *lx_posix_sh (const char *path);	/* /bin/sh -> /bin/bash (syscall2.c) */
 
 /* le chemin d'un programme par PATH (posix_spawnp, execvp) ; rend name s'il a un « / » */
 static const char *search_path (const char *name, char *buf, size_t n)
@@ -507,6 +508,7 @@ static int do_spawn (int *pid, const char *path, const void *fap, const struct l
 		posix_spawnattr_setflags (&at, fl);
 	}
 	char **nv = 0;
+	path = lx_posix_sh (path);
 	const char *prog = path;
 	if (lx_is_linux_elf (path))
 	{

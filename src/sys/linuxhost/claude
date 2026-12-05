@@ -21,4 +21,7 @@ export DISABLE_AUTOUPDATER=1
 # « --mcp-config=FICHIER » ne prend qu'une valeur (« --mcp-config FICHIER » avalerait l'invite qui suit) ; sans effet sur
 # les sous-commandes (mcp list, --version : vérifié)
 [ ! -f /etc/claude-code/mcp.json ] || set -- --mcp-config=/etc/claude-code/mcp.json "$@"
+# la mémoire de l'utilisateur (Cortex : paquet cortex, docs/etude/SECOND-CERVEAU.md), son serveur MCP s'il est
+# installé ; le briefing du début de séance vient du crochet que « cortex setup claude-code » pose dans ~/.claude
+[ ! -f /etc/cortex/mcp.json ] || set -- --mcp-config=/etc/cortex/mcp.json "$@"
 exec /bin/linuxhost run "$B" "$@"

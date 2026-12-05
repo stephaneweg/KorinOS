@@ -877,12 +877,23 @@ int lx_is_linux_elf (const char *path)
 	return 0;
 }
 
+/* /bin/sh demandé par un programme de Linux : bash s'il est installé. Un programme de Linux attend un sh POSIX
+   (printf, et ce qu'il lance écrit sur le tube qu'il lui donne) ; le sh de Korin n'en est pas un : les crochets de
+   Claude Code (sh -c COMMANDE) y perdaient leur sortie (05/12/2026, Cortex). bash appelé « sh » se met en mode POSIX. */
+const char *lx_posix_sh (const char *path)
+{
+	if (path && !strcmp (path, "/bin/sh") && access ("/bin/bash", X_OK) == 0)
+		return "/bin/bash";
+	return path;
+}
+
 /* execve : un programme de Linux passe par l'hôte (linuxhost run CHEMIN ARG…), un programme de Korin
    (bash, git, rg…) est lancé tel quel */
 static long do_execve (const char *path, char *const *argv, char *const *envp)
 {
 	if (!path)
 		return -14;
+	path = lx_posix_sh (path);
 	if (lx_is_linux_elf (path))
 	{
 		int n = 0;

@@ -13,6 +13,9 @@ use cortex_core::memory::{Error, Memory, Proposal, ReviewItem};
 use cortex_core::{Query, Viewer};
 use serde_json::json;
 
+mod mcp;
+mod setup;
+
 const HELP: &str = "cortex : la mémoire des agents (Cortex)
 
   cortex search <texte> [--tag t]… [--domain d] [--project p] [--type t] [--lang l] [--limit n] [--json]
@@ -21,12 +24,15 @@ const HELP: &str = "cortex : la mémoire des agents (Cortex)
   cortex links <note>                     liens et rétroliens
   cortex tags                             le vocabulaire et les synonymes
   cortex propose --title <t> [--domain d]… [--project p]… [--tag t]… [--type t] [--replaces <note>] < texte
-  cortex brief [--cwd <dossier>] [--agent <nom>] [--budget <mots>] [--local] [--hook] [--stats]
+  cortex brief [--cwd <dossier>] [--agent <nom>] [--budget <mots>] [--local] [--hook] [--outside] [--stats]
   cortex review                           ce qui attend dans « À relire »
   cortex accept <dossier:inbox/…> [--to <chemin>]      cortex reject <dossier:inbox/…>
   cortex import <dossier> --from claude-memory --project <nom> [--title <t>] [--path <dossier>]… [--folder <f>]
   cortex import <dossier> --from skills [--category <c>] [--folder <f>]
   cortex sync [<dossier de mémoire>]      cortex reindex      cortex check      cortex folders
+  cortex mcp [--agent <nom>]              le serveur MCP (stdio) : memory_search, memory_read, memory_propose…
+  cortex setup claude-code|vibe [--remove]   le briefing pour cet agent lancé hors de l'app (Claude Code : le
+                                          crochet, et hors de Korin le serveur MCP)
 
 Une note se nomme dossier:chemin (perso:domains/wifi/broadcom.md), chemin, ou nom seul.
 Qui demande : --agent <nom> ou CORTEX_AGENT (un agent), --user (la personne), --local (modèle local).
@@ -40,7 +46,7 @@ struct Args {
     opts: Vec<(String, String)>,
 }
 
-const FLAGS: &[&str] = &["json", "hook", "user", "local", "stats", "help"];
+const FLAGS: &[&str] = &["json", "hook", "user", "local", "stats", "help", "remove", "outside"];
 
 impl Args {
     fn parse(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
@@ -155,8 +161,11 @@ fn main() -> ExitCode {
     let hook = args.cmd == "brief" && args.has("hook");
     match run(&args) {
         Ok(()) => ExitCode::SUCCESS,
-        // un crochet ne doit jamais empêcher une séance de démarrer
-        Err(_) if hook => ExitCode::SUCCESS,
+        // un crochet ne doit jamais empêcher une séance de démarrer (l'erreur va dans le journal de l'agent)
+        Err(Fail(msg, _)) if hook => {
+            eprintln!("cortex brief : {msg}");
+            ExitCode::SUCCESS
+        }
         Err(Fail(msg, code)) => {
             eprintln!("cortex : {msg}");
             ExitCode::from(code)
@@ -205,7 +214,11 @@ fn run(a: &Args) -> Result<(), Fail> {
             Ok(())
         }
         "folders" => folders(),
-        "mcp" => Err(Fail("le serveur MCP vient à l'étape 3 (docs/etude/SECOND-CERVEAU.md §5.3)".into(), 1)),
+        "setup" => setup_cmd(a),
+        "mcp" => {
+            let m = open()?;
+            mcp::serve(mcp::Server::new(m, a.agent_name(), a.has("local"))).map_err(|e| Fail(format!("mcp : {e}"), 1))
+        }
         other => Err(Fail(format!("commande inconnue : {other} (cortex help)"), 2)),
     }
 }
@@ -367,6 +380,10 @@ fn brief(a: &Args) -> Result<(), Fail> {
         None => None,
     };
     let m = open()?;
+    // un agent lancé hors de l'app : seulement si l'utilisateur l'a voulu (cortex setup <agent>)
+    if a.has("outside") && !m.config.brief.outside.contains(&agent) {
+        return Ok(());
+    }
     let b = m.brief(&BriefRequest { cwd, agent: agent.clone(), local: a.has("local"), budget })?;
     out(&b.text);
     if a.has("stats") {
@@ -514,5 +531,80 @@ fn folders() -> Result<(), Fail> {
         out(&line);
     }
     out(&format!("{} notes dans l'index", m.index().count().map_err(Error::from)?));
+    Ok(())
+}
+
+fn setup_cmd(a: &Args) -> Result<(), Fail> {
+    let agent = a.text();
+    if agent != "claude-code" && agent != "vibe" {
+        return Err(Fail("cortex setup claude-code|vibe [--remove]".into(), 2));
+    }
+    let remove = a.has("remove");
+    // le choix (§4.4) : la liste [brief] outside de config.toml
+    let places = Places::detect();
+    let mut config = Config::load(&places).map_err(|e| Fail(e, 1))?;
+    let had = config.brief.outside.contains(&agent);
+    if remove {
+        config.brief.outside.retain(|x| x != &agent);
+    } else if !had {
+        config.brief.outside.push(agent.clone());
+    }
+    if had == remove {
+        config.save(&places).map_err(|e| Fail(format!("{} : {e}", places.config_file().display()), 1))?;
+    }
+    out(&format!(
+        "{agent} : briefing {} ({})",
+        if remove { "retiré" } else { "donné au début de chaque séance lancée hors de l'app" },
+        places.config_file().display()
+    ));
+    if agent == "vibe" {
+        // libacp (Korin : vibe.app, agent) écrit le briefing de chaque séance par cortex brief --outside
+        if !cfg!(target_os = "korin") {
+            out("(Vibe le reçoit par libacp, sous Korin ; ici, par l'app Cortex)");
+        }
+        return Ok(());
+    }
+    let exe = std::env::current_exe().map_err(|e| Fail(format!("ce programme : {e}"), 1))?;
+    let command = setup::hook_command(&exe);
+    let file = setup::settings_file();
+    let mut settings = setup::load(&file).map_err(|e| Fail(e, 1))?;
+    if !remove && setup::installed(&settings, &command) {
+        out(&format!("crochet déjà en place : {}", file.display()));
+    } else if setup::edit(&mut settings, if remove { None } else { Some(&command) }).map_err(|e| Fail(e, 1))? {
+        if let Some(dir) = file.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| Fail(format!("{} : {e}", dir.display()), 1))?;
+        }
+        let text = serde_json::to_string_pretty(&settings).unwrap_or_default() + "\n";
+        cortex_core::fsutil::write_atomic(&file, text.as_bytes()).map_err(|e| Fail(format!("{} : {e}", file.display()), 1))?;
+        out(&format!("{} : {}", if remove { "crochet retiré" } else { "crochet ajouté (le briefing au début de chaque séance)" }, file.display()));
+    } else {
+        out("aucun crochet de Cortex à retirer");
+    }
+    // le serveur MCP : sous Korin, /bin/claude le passe déjà (--mcp-config=/etc/cortex/mcp.json)
+    if cfg!(target_os = "korin") {
+        return Ok(());
+    }
+    let mut c = std::process::Command::new("claude");
+    if remove {
+        c.args(["mcp", "remove", "--scope", "user", "cortex"]);
+    } else {
+        c.args(["mcp", "add", "--scope", "user", "cortex", "--"]).arg(&exe).args(["mcp", "--agent", "claude-code"]);
+    }
+    match c.output() {
+        Ok(o) if o.status.success() => out(if remove { "serveur MCP retiré (claude mcp remove)" } else { "serveur MCP ajouté (claude mcp add --scope user cortex)" }),
+        Ok(o) => {
+            let err = String::from_utf8_lossy(&o.stderr);
+            let msg = format!("{}{}", String::from_utf8_lossy(&o.stdout).trim(), err.trim());
+            if !remove && msg.contains("already exists") {
+                out("serveur MCP déjà déclaré");
+            } else {
+                eprintln!("cortex : claude mcp : {msg}");
+            }
+        }
+        Err(_) => out(&format!(
+            "claude introuvable dans le PATH : pour le serveur MCP, lancer  claude mcp add --scope user cortex -- \"{}\" mcp --agent claude-code",
+            exe.display()
+        )),
+    }
     Ok(())
 }

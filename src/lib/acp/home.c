@@ -135,8 +135,10 @@ int acp_home (int profile, char *out, unsigned long cap)
 	static const char *const RES[] = { "/res/agents/vibe", "/res/agents/claude-acp", "/res/agents/mai-acp" };
 	static const char *const LOCAL[] = { "vibe", "claude-acp", "mai-acp" };		/* ~/.local/<nom> */
 	static const char *const VAR[] = { "VIBE_HOME", "CLAUDE_ACP_HOME", "MAI_ACP_HOME" };
+	static const char *const AGENT[] = { "vibe", "claude-acp", "mai" };	/* qui demande à la mémoire (Cortex) */
 	if (profile < 0 || profile > ACP_PROFILE_MAI)
 		profile = ACP_PROFILE_VIBE;
+	setenv ("CORTEX_AGENT", AGENT[profile], 0);
 	const char *name = NAME[profile];
 	char sys[300];
 	snprintf (sys, sizeof sys, "%s%s", ACP_SYS_ROOT, name);
@@ -187,8 +189,19 @@ int acp_home (int profile, char *out, unsigned long cap)
 	snprintf (base, sizeof base, "%s/base.md", res);
 	if (profile == ACP_PROFILE_VIBE && access (base, R_OK) == 0)
 	{
-		char list[800], mark3[700];
+		char list[1400], mark3[700];
 		snprintf (list, sizeof list, "%s:%s/AGENTS.md", base, res);
+		/* le briefing de la mémoire (Cortex), après ce que l'agent sait de Korin : libacp l'écrit avant chaque séance
+		   (cortex_brief, acp.c) ; KORIN_CORTEX=0 : sans */
+		const char *coff = getenv ("KORIN_CORTEX");
+		if (access (ACP_SYS_ROOT "/bin/cortex", X_OK) == 0 && !(coff && !strcmp (coff, "0")))
+		{
+			char brief[600];
+			snprintf (brief, sizeof brief, "%s/cortex-brief.md", out);
+			setenv ("CORTEX_BRIEF_FILE", brief, 0);
+			size_t l = strlen (list);
+			snprintf (list + l, sizeof list - l, ":%s", getenv ("CORTEX_BRIEF_FILE"));
+		}
 		setenv ("KORIN_VIBE_BASE_PROMPT", list, 0);
 		snprintf (mark3, sizeof mark3, "%s/.agents-md-in-res", out);
 		if (access (mark3, F_OK) != 0)	/* (une fois : la copie d'avant mise de côté) */

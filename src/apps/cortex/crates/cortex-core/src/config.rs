@@ -221,6 +221,10 @@ pub struct BriefConfig {
     /// mots au plus, par agent (`claude-code = 8000`) ; absent : le défaut de l'agent
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub budget: std::collections::BTreeMap<String, usize>,
+    /// les agents lancés hors de l'app qui reçoivent aussi le briefing (`cortex setup <agent>`, §4.4 : demandé au
+    /// premier lancement) : `cortex brief --outside` ne rend rien pour les autres
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub outside: Vec<String>,
 }
 
 /// `config.toml`.

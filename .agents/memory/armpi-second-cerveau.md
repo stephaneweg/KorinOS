@@ -1,6 +1,6 @@
 ---
 name: armpi-second-cerveau
-description: "04/12 : Cortex, second cerveau IA, mémoire des agents + séances Claude Code/Vibe, app neuve en Rust, portable Korin + Windows ; étude docs/etude/SECOND-CERVEAU.md, maquettes validées ; étapes 0 à 2 faites (moteur cortex-core, commande cortex, briefing, import de la mémoire et des compétences) ; briefing de Korin OS envoyé pour relecture"
+description: "04/12 : Cortex, second cerveau IA, mémoire des agents + séances Claude Code/Vibe, app neuve en Rust, portable Korin + Windows ; étude docs/etude/SECOND-CERVEAU.md, maquettes validées ; étapes 0 à 3 faites (moteur, commande cortex, briefing, import, serveur MCP, Claude Code et Vibe branchés) ; mémoire importée dans son dépôt CortexMemory"
 metadata:
   type: project
 ---
@@ -52,7 +52,20 @@ QEMU PC : 13 + 2 + 6 verts, import réel 164 notes (63 s) + 31 compétences. Zip
 Briefing de Korin OS (7 081 mots) envoyé à relire ; pas de `me/profile.md` à lui. Il a demandé si Cortex sera un
 harnais : réponse = il orchestre les harnais existants (Claude Code, Vibe) et ajoute une couche autour ; un moteur
 minimal pour un modèle local serait une étape facultative après la 7 (pas encore dans l'étude, en attente de sa
-réponse). Prochaine : étape 3 (`cortex mcp`, Claude Code et Vibe) après sa relecture.
+réponse). 
+**05/12 : réponses** : **pas de harnais ni de moteur local** (Cortex orchestre les harnais existants) ; **import
+dans CortexMemory fait** (stephaneweg/CortexMemory, main : 164 notes + 31 compétences, poussé avec son accord).
+**05/12 : étape 3 faite** (§14.4) : `cortex mcp` (mcp.rs, 6 outils), `cortex setup claude-code|vibe` (le choix =
+`[brief] outside` de config.toml, `brief --outside` ; Claude Code : crochet SessionStart + hors Korin `claude mcp
+add`), `/etc/cortex/mcp.json` passé par /bin/claude (claude-code 2.1.330.11), libacp (serveur cortex dans
+mcpServers, briefing de Vibe dans KORIN_VIBE_BASE_PROMPT via CORTEX_BRIEF_FILE, CORTEX_AGENT, KORIN_CORTEX=0 ; vibe
+1.0.13, mai 1.0.2). Bancs sans vrai fournisseur : `tools/cortex/claudetest.py` (vrai Claude Code + faux modèle
+fakeclaude.py ; Linux et `--pc` RÉUSSI ; Claude Code diffère les outils MCP : ToolSearch), `tools/cortex/acptest.py`
+(libacp + faux agent ACP, Linux RÉUSSI). Vibe lui-même pas essayé (pas construit dans le cloud). Zip
+`cortex-etape3-windows.zip` (essai-claude.cmd). Pièges trouvés sous Korin : `/bin/sh` de Korin perdait la sortie
+des crochets (linuxhost 1.0.10 lance bash à sa place) ; « database is locked » quand le serveur MCP et le crochet
+ouvrent l'index ensemble (busy_timeout avant tout, BEGIN IMMEDIATE). Claude Code 2.1.337 ne démarre pas sous
+linuxhost (sincos…) : 2.1.330 épinglé. Prochaine : étape 4 (claude-acp : MCP en stdio, CLAUDE_ACP_BRIEF).
 
 **How to apply:** suivre les étapes du §14 ; faire valider avant de passer aux écrans (étape 5). Correction faite en
 discussion : korin-mcp est en **stdio**, pas en HTTP ; claude-acp n'a que le transport HTTP pour MCP.

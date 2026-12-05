@@ -164,6 +164,9 @@ pub type Result<T> = std::result::Result<T, Error>;
 /// L'index ouvert.
 pub struct Index {
     conn: Connection,
+    /// les `begin` en cours : vrai pour celui qui a ouvert la transaction (BEGIN IMMEDIATE), faux pour un point de
+    /// sauvegarde dedans
+    bulk: Vec<bool>,
 }
 
 impl Index {
@@ -179,15 +182,17 @@ impl Index {
     }
 
     fn setup(conn: Connection) -> Result<Index> {
+        // Plusieurs process ouvrent l'index ensemble (le serveur MCP et le crochet du briefing, lancés en même temps
+        // par Claude Code) : attendre le verrou plutôt qu'échouer, et avant toute autre requête.
+        conn.busy_timeout(std::time::Duration::from_secs(15))?;
         // Journal en fichier à côté (pas de WAL : Korin compile SQLite sans lui, docs/etude/BASE-DE-DONNEES.md §2.2).
         conn.pragma_update(None, "journal_mode", "DELETE")?;
         conn.pragma_update(None, "foreign_keys", true)?;
-        conn.busy_timeout(std::time::Duration::from_secs(5))?;
         let v: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
         if v != SCHEMA_VERSION {
             Self::create(&conn)?;
         }
-        Ok(Index { conn })
+        Ok(Index { conn, bulk: Vec::new() })
     }
 
     /// Le schéma (docs/etude/SECOND-CERVEAU.md §3.2). Les tables d'une ancienne version sont effacées : l'index se
@@ -319,13 +324,19 @@ impl Index {
     }
 
     /// Une transaction autour de beaucoup d'écritures (un premier passage sur des milliers de notes).
+    /// Ouvre un lot d'écritures. Le premier prend le verrou d'écriture tout de suite (BEGIN IMMEDIATE) : une
+    /// transaction qui lit puis écrit pendant qu'un autre process écrit échouerait sans attendre (« database is
+    /// locked », sans journal WAL) ; ainsi elle attend son tour (busy_timeout).
     pub fn begin(&mut self) -> Result<()> {
-        self.conn.execute_batch("SAVEPOINT bulk")?;
+        let outer = self.conn.is_autocommit();
+        self.conn.execute_batch(if outer { "BEGIN IMMEDIATE" } else { "SAVEPOINT bulk" })?;
+        self.bulk.push(outer);
         Ok(())
     }
 
     pub fn end(&mut self) -> Result<()> {
-        self.conn.execute_batch("RELEASE bulk")?;
+        let outer = self.bulk.pop().unwrap_or(false);
+        self.conn.execute_batch(if outer { "COMMIT" } else { "RELEASE bulk" })?;
         Ok(())
     }
 

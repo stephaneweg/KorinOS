@@ -173,7 +173,11 @@ sockets, epoll, eventfd, signaux, fork et exec, termios) avant Node.js.
   threads, signaux) avant Bun.
 * **3. Claude Code** : `claude --version`, `claude -p` (connexion par l'abonnement : la page d'Anthropic dans Jet, le
   retour sur la boucle locale), puis l'interface dans le Terminal de Korin (xterm-256color). Les outils qu'il lance
-  (`bash`, `git`, `rg`) : ceux de Korin. Mise à jour automatique coupée.
+  (`bash`, `git`, `rg`) : ceux de Korin. Mise à jour automatique coupée. **`/bin/sh` demandé par un programme de
+  Linux est `/bin/bash`** s'il est installé (linuxhost 1.0.10, 05/12/2026 : `lx_posix_sh`, dans execve et
+  posix_spawn) : Claude Code lance ses crochets par `sh -c`, et le sh de Korin (en assembleur) n'est pas un sh POSIX
+  (pas de `printf`) et perdait leur sortie ; bash appelé « sh » se met en mode POSIX (essai : tools/cortex/claudetest.py
+  --pc, docs/etude/SECOND-CERVEAU.md §14.4).
 * **4. Le frontal Korin** (fait le 21/11, essayé sous QEMU ; pas encore publié) : l'app **Claude Code**
   (`/apps/claudecode.app`, `src/apps/claudecode`), en **Rust sur egui** (l'hôte egui de Korin, docs/EGUI.md), dans le
   **style des apps Craft** (demande de l'utilisateur : le « Studio » sombre et clair de Craft Anything, Figtree et

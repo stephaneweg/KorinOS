@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "cortex": {
+      "type": "stdio",
+      "command": "/bin/cortex",
+      "args": ["mcp", "--agent", "claude-code"]
+    }
+  }
+}

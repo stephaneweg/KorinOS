@@ -204,8 +204,9 @@ des compétences de Claude Code : un en-tête avec `name` et `description`, puis
 - `cortex import <dossier> --from skills [--category c]` copie un dossier de compétences (`.agents/skills`,
   `~/.claude/skills`) ; sans `--category`, la catégorie vient du nom (`korin-lang-c` va dans `korin/lang`,
   `korin-port` dans `korin`).
-- Plus tard (étape 3) : les donner aussi comme compétences natives de l'agent (Claude Code lit
-  `~/.claude/skills`), pas seulement par le catalogue.
+- Pas en compétences natives de l'agent pour l'instant (envisagé pour l'étape 3) : Claude Code (`~/.claude/skills`)
+  et Vibe (`VIBE_SKILL_PATHS`) mettraient chaque description dans leur contexte en plus du catalogue du briefing ; le
+  catalogue suffit, l'agent lit la compétence par `memory_read`. À revoir si un agent les rate.
 
 ## 3. L'index
 
@@ -309,6 +310,18 @@ de même pour Vibe et `agent`. Sans crochet, ces séances-là n'ont que la comma
 **(Décidé)** : l'app le demande au premier lancement (« Donner la mémoire aussi aux agents lancés ailleurs ? ») et
 le réglage reste dans ses préférences ; décliner ne change rien d'autre.
 
+**Fait à l'étape 3** : le choix est la liste `[brief] outside` de `config.toml` (`outside = ["claude-code", "vibe"]`),
+que `cortex setup <agent> [--remove]` tient (et l'app, à l'étape 5) ; `cortex brief --outside` ne rend rien pour un
+agent qui n'y est pas.
+
+| Hors de l'app | Le briefing | Le serveur MCP |
+|---|---|---|
+| Claude Code | `cortex setup claude-code` : le crochet `SessionStart` (`startup\|clear\|compact`, pas `resume`) dans `~/.claude/settings.json`, `<cortex> brief --hook --outside --agent claude-code` | Korin : `/bin/claude` passe `--mcp-config=/etc/cortex/mcp.json` (toujours) ; ailleurs : `cortex setup claude-code` lance `claude mcp add --scope user cortex` |
+| Vibe sous Korin (`vibe.app`, `agent`) | libacp écrit `cortex brief --outside --cwd <séance> --agent vibe` avant chaque `session/new` dans `$VIBE_HOME/cortex-brief.md`, à la fin de `KORIN_VIBE_BASE_PROMPT` ; `cortex setup vibe` | libacp le met dans `mcpServers` (`cortex mcp --agent vibe`) |
+
+Avec `/bin/cortex` installé ; `KORIN_CORTEX=0` : ni l'un ni l'autre pour Vibe. `CORTEX_AGENT` (posé par `acp_home`
+selon le profil : vibe, claude-acp, mai) dit à `cortex` qui demande.
+
 ## 5. Les façades du moteur
 
 ### 5.1 La crate `cortex-core`
@@ -333,13 +346,15 @@ une petite interface (§10.2). Les trois façades ne font que l'appeler.
 | `cortex import <dossier> --from claude-memory --project p [--title …] [--path …]…` | migration (§13) |
 | `cortex import <dossier> --from skills [--category c]` | les compétences (§2.6) |
 | `cortex sync`, `cortex folders` | synchroniser les dépôts ; les dossiers et l'index |
-| `cortex mcp` | le serveur MCP sur stdio (étape 3) |
+| `cortex mcp [--agent …]` | le serveur MCP sur stdio (§5.3) |
+| `cortex setup claude-code\|vibe [--remove]` | le briefing pour un agent lancé hors de l'app (§4.4) |
 
 `--agent` (ou `CORTEX_AGENT`) dit qui demande : la visibilité en dépend. Sans `--agent`, la commande lancée dans un
 terminal est l'utilisateur (il voit tout) ; sortie dans un tube, c'est un agent inconnu (il ne voit que `ai: yes`) :
 un agent qui oublie `--agent` ne voit pas le personnel. `--user` force l'utilisateur. Un agent sans MCP s'en sert par
 le shell. `--json` pour `search`, `read`. Codes de sortie : 0, 1 (erreur), 2 (usage), 3 (introuvable) ; `brief
---hook` sort toujours 0 et rien en cas d'erreur, pour ne jamais bloquer le démarrage d'une séance. `CORTEX_HOME`
+--hook` sort toujours 0 (l'erreur sur la sortie d'erreur, dans le journal de l'agent), pour ne jamais bloquer le
+démarrage d'une séance. `CORTEX_HOME`
 remplace le dossier des réglages et de l'index (essais).
 
 ### 5.3 Le serveur MCP `cortex mcp`
@@ -358,6 +373,13 @@ Stdio, comme korin-mcp (JSON-RPC 2.0, un message par ligne).
 Enregistrement : Claude Code par un second `--mcp-config=` (l'app ; `/bin/claude` sous Korin quand le paquet est
 installé ; `claude mcp add` sous Windows) ; Vibe par `mcpServers` de `session/new` (l'app ; libacp sous Korin) ;
 claude-acp quand il saura le stdio (aujourd'hui HTTP seulement : `claude_acp/mcp.py`), en attendant par le shell.
+
+Fait à l'étape 3 (`crates/cortex-cli/src/mcp.rs`) : versions 2025-11-25, 2025-06-18, 2025-03-26, 2024-11-05 ;
+`instructions` (une phrase de mode d'emploi, que Claude Code met dans ses consignes) ; qui demande : `--agent`, sinon
+`CORTEX_AGENT`, sinon le nom du client (`clientInfo.name` : claude-code, vibe…) ; le projet de la séance (bonus de
+recherche) d'après le dossier où le serveur est lancé ; l'index relu au plus une fois par seconde ; une erreur d'outil
+rendue avec `isError` (note invisible, secret refusé), un outil inconnu en -32602, `server/discover` (la sonde de
+Claude Code) en -32601. Claude Code 2.1.330 et plus diffèrent les outils MCP : le modèle les charge par ToolSearch.
 Les lectures sont annotées `readOnlyHint` : pas de demande d'accord à chaque recherche.
 
 ## 6. La compétence `korin-memory`
@@ -581,7 +603,8 @@ développement de l'interface se fait le plus vite sur le bureau (eframe), puis 
 
 ## 12. Paquets
 
-Korin : paquet **`cortex`** (`bin/cortex`, `apps/cortex.app` avec `SKILL.md`, `etc/cortex/mcp.json`), versions dans
+Korin : paquet **`cortex`** (`bin/cortex`, `apps/cortex.app` avec `SKILL.md`, `etc/cortex/mcp.json` :
+`src/apps/cortex/mcp.json`), versions dans
 `tools/pkg/versions.ini` (PC) ; libacp et claude-acp changés montent aussi `vibe` et `claude`. Windows : le zip
 (§10.6).
 
@@ -672,6 +695,43 @@ Laissé pour plus tard : la promotion des notes transversales (§13, à faire en
 `projects/korin/`), la mémoire automatique de `~/.claude/projects/*/memory` (même format : `--from claude-memory`
 la lit déjà), le crochet installé par l'app (§4.4, étape 5).
 
+### 14.4 Étape 3 : fait (05/12)
+
+| Quoi | Où |
+|---|---|
+| `cortex mcp` : les six outils (§5.3) | `crates/cortex-cli/src/mcp.rs` |
+| `cortex setup claude-code\|vibe`, `[brief] outside`, `brief --outside` (§4.4) | `setup.rs`, `main.rs`, `config.rs` |
+| `/etc/cortex/mcp.json`, passé par `/bin/claude` | `src/apps/cortex/mcp.json`, `src/sys/linuxhost/claude` (claude-code 2.1.330.11) |
+| libacp : le serveur `cortex` dans `mcpServers`, le briefing de Vibe, `CORTEX_AGENT` | `src/lib/acp/acp.c`, `home.c` (vibe 1.0.13, mai 1.0.2) |
+| linuxhost : `/bin/sh` d'un programme de Linux = `/bin/bash` | `src/lib/linux` (linuxhost 1.0.10 ; claude-code en dépend) |
+| L'index ouvert par plusieurs process ensemble | `index.rs` : `busy_timeout` (15 s) avant tout, `BEGIN IMMEDIATE` |
+
+Deux défauts trouvés par l'essai sous Korin, invisibles sur l'hôte :
+
+- **Les crochets de Claude Code perdaient leur sortie** : il les lance par `sh -c`, et le `/bin/sh` de Korin (en
+  assembleur) n'est pas un sh POSIX (`printf` introuvable, sortie perdue). linuxhost lance bash à sa place
+  (LINUX-HOST.md) : un `echo`, du JSON, la sortie d'erreur arrivent, et le crochet démarre en 1,2 s au lieu de 3,6.
+- **« database is locked »** : Claude Code lance le serveur MCP et le crochet en même temps ; le second ouvrait
+  l'index pendant que le premier l'écrivait, avant d'avoir posé son délai d'attente.
+
+Les essais, sans aucun vrai fournisseur ni aucune vraie clé :
+
+| Essai | Résultat |
+|---|---|
+| Hôte, `TEST=1` | 13 + 6 + 2 + 2, la commande (4 essais, dont le serveur MCP comme Claude Code le parle, `cortex setup`, 16 process sur un index neuf) ; clippy sans avertissement |
+| `tools/cortex/claudetest.py` : **le vrai Claude Code** (2.1.330 épinglé et 2.1.337) avec un faux modèle (`tools/cortex/fakeclaude.py`, l'API Messages en SSE) : `cortex setup`, puis `claude -p` | le briefing (crochet) dans chaque requête, ToolSearch charge `memory_search` et `memory_propose`, la recherche trouve la note, la proposition est dans « À relire » signée claude-code : **Linux RÉUSSI ; QEMU PC (`--pc`, Claude Code sous linuxhost, `/bin/claude`, `/etc/cortex/mcp.json`) RÉUSSI** |
+| `tools/cortex/acptest.py` : libacp (acpdrive.c) avec un faux agent ACP à la place de vibe-acp, qui lance `cortex mcp` comme Vibe | sans `cortex setup vibe` : le serveur sans le briefing ; avec : le briefing à la fin du prompt de base, une recherche, une proposition signée vibe ; `KORIN_CORTEX=0` : rien. **Linux RÉUSSI** ; libacp construit pour Korin |
+| Windows, `WIN=1 CHECK=1` | `cortex-etape3-windows.zip` : `essai.cmd` (le moteur) et `essai-claude.cmd` (le Claude Code du PC avec la mémoire) |
+
+Pas essayé : **Vibe lui-même** (Python et Vibe pour Korin ne sont pas construits dans le cloud : des heures) ; une
+vraie séance avec un vrai modèle (à faire par l'utilisateur : `cortex setup claude-code`, puis une séance dans un
+projet de sa mémoire). Claude Code 2.1.337 ne démarre pas sous linuxhost (12 fonctions de la glibc manquent, dont
+`sincos`) : le paquet garde 2.1.330.
+
+La mémoire de l'utilisateur est importée dans son dépôt **CortexMemory** (05/12, sa demande) : 164 notes du projet
+Korin OS et 31 compétences, deux commits sur `main`. Un dossier `git = "https://github.com/…/CortexMemory"` dans
+`config.toml` le clone et le synchronise.
+
 ## 15. Réponses de l'utilisateur (04/12)
 
 | Question | Réponse |
@@ -685,3 +745,5 @@ la lit déjà), le crochet installé par l'app (§4.4, étape 5).
 | Crochet hors de l'app | demandé au premier lancement (§4.4) |
 | `claudecode.app` | intacte : pas de crate partagée (§9.2) |
 | Windows | même design ; cadre le plus cohérent avec Windows (§10.3) |
+| Un harnais propre (05/12) | **non** : Cortex orchestre les harnais existants (Claude Code, Vibe, claude-acp) ; pas de moteur d'agent pour un modèle local |
+| Import dans CortexMemory (05/12) | oui : fait (§14.4) |
