@@ -265,7 +265,7 @@ fn on_line(state: &Mutex<State>, sink: &Sink, proc: &Proc, line: &str) {
                     .map(str::to_string)
                     .or_else(|| v["errors"].as_array().map(|a| a.iter().filter_map(Value::as_str).collect::<Vec<_>>().join("\n")))
                     .unwrap_or_else(|| subtype.to_string());
-                sink.send(Event::Error(msg));
+                sink.send(Event::Error(auth_hint(msg)));
             }
             let stop = if subtype == "success" { v["stop_reason"].as_str().unwrap_or("end_turn") } else { subtype };
             sink.send(Event::TurnEnd { stop: stop.to_string(), usage: Some(usage) });
@@ -321,6 +321,18 @@ fn short_name(name: &str) -> String {
         Some(r) => r.split("__").last().unwrap_or(r).to_string(),
         None => name.to_string(),
     }
+}
+
+/// « Invalid API key · Please run /login » : ce que Claude Code dit quand il n'a ni connexion à un compte Claude ni
+/// clé valable (en mode -p, une clé d'ANTHROPIC_API_KEY passe devant la connexion) ; dit ce qu'il faut faire.
+pub fn auth_hint(msg: String) -> String {
+    if !msg.contains("Invalid API key") && !msg.contains("/login") {
+        return msg;
+    }
+    format!(
+        "{msg}\nClaude Code n'a pas de compte valable. Cortex le lance sur votre abonnement Claude quand il y est connecté \
+(dans un terminal : claude, puis /login) ; sinon sur la clé d'API de la variable ANTHROPIC_API_KEY, qu'Anthropic a refusée."
+    )
 }
 
 #[cfg(test)]

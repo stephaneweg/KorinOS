@@ -59,9 +59,10 @@ def memory(root, mem_path, proj_path):
         f"[[folder]]\nname = \"perso\"\npath = {json.dumps(mem_path)}\ninbox = true\n")
 
 
-def start_fake(port, log, host="127.0.0.1"):
+def start_fake(port, log, host="127.0.0.1", key=""):
     p = subprocess.Popen([sys.executable, "-I", os.path.join(ROOT, "tools", "cortex", "fakeclaude.py"), "--port", str(port),
-                          "--host", host, "--log", log, "--find", SUMMARY], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                          "--host", host, "--log", log, "--find", SUMMARY] + (["--key", key] if key else []),
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(50):
         try:
             socket.create_connection(("127.0.0.1", port), 0.2).close()

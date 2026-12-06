@@ -2,14 +2,17 @@
 """sessiontest.py -- l'essai des séances de l'app de Cortex avec de vrais agents (docs/etude/SECOND-CERVEAU.md §14,
 étape 7), sans aucun fournisseur ni aucune vraie clé : le faux modèle (tools/cortex/fakeclaude.py) répond à leur place.
 
-    python3 -I tools/cortex/sessiontest.py --app CORTEX-APP --cortex CORTEX [--claude CLAUDE] [--acp-python PYTHON] [--keep]
+    python3 -I tools/cortex/sessiontest.py --app CORTEX-APP --cortex CORTEX [--claude CLAUDE] [--acp-python PYTHON] [--no-openai] [--keep]
     python3 -I tools/cortex/sessiontest.py --pc --claude CLAUDE [--app MAIN] [--cortex CORTEX]     sous QEMU PC
 
 Pour chaque agent donné, une séance par `cortex-app --drive` (la logique de l'interface : briefing, outils de la
 mémoire, accords, « Clore ») dans un dossier temporaire : une mémoire d'essai (celle de claudetest.py), le projet dont
 le dossier est celui de la séance, un ~/.claude et un HOME d'essai, aucun mandataire vivant.
   - Claude Code (--claude, sinon celui du PATH) : moteur stream-json ;
-  - claude-acp (--acp-python : un Python où le SDK anthropic est installé ; tools/claude/claude_acp) : moteur ACP.
+  - claude-acp (--acp-python : un Python où le SDK anthropic est installé ; tools/claude/claude_acp) : moteur ACP ;
+  - l'agent intégré (étape 9 ; --no-openai pour s'en passer) : le faux modèle sur /v1/chat/completions, déclaré comme
+    le fait « Nouvelle séance » (config.toml et .env du dossier agent des réglages de Cortex), une clé factice
+    vérifiée par le faux modèle.
 Le tour « cortex-essai » : memory_search (accordé sans demander), memory_propose, puis « Clore » : le faux modèle
 propose deux notes (une sûre, une avec doute), la sûre va dans « À relire ». Vérifié : le briefing dans les requêtes
 (prompt système), les outils de la mémoire, la note lue par la recherche, les propositions signées de l'agent, la
@@ -116,13 +119,39 @@ def check_meta(agent, m, fails):
 
 def check_log(agent, log, n0, fails):
     reqs = [json.loads(l) for l in open(log, encoding="utf-8")][n0:] if os.path.exists(log) else []
-    msgs = [r for r in reqs if r.get("path") == "/v1/messages"]
+    msgs = [r for r in reqs if r.get("path") in ("/v1/messages", "/v1/chat/completions")]
+    if agent == "openai" and (not msgs or not all(r.get("key_ok") for r in msgs)):
+        fails.append(f"{agent} : la clé n'est pas arrivée au point d'accès ({[r.get('key_ok') for r in reqs]})")
     if not any(r.get("system_brief") for r in msgs):
         fails.append(f"{agent} : le briefing n'est dans aucune requête ({len(msgs)} requêtes)")
     if not any(r.get("memory_tools") for r in msgs):
         fails.append(f"{agent} : outils de la mémoire jamais offerts")
     print(f"   {len(msgs)} requêtes au faux modèle ; briefing dans le prompt système : "
           f"{sum(1 for r in msgs if r.get('system_brief'))}")
+
+
+OPENAI_KEY = "cle-openai-factice"
+
+
+def openai_endpoint(base, port):
+    """Le point d'accès de l'agent intégré, comme l'écrit « Nouvelle séance » (cortex_agents::vibe::add_endpoint)."""
+    home = os.path.join(base, "home", "agent")
+    os.makedirs(home, exist_ok=True)
+    with open(os.path.join(home, "config.toml"), "w", encoding="utf-8") as f:
+        f.write(f"""[[providers]]
+name = "local"
+api_base = "http://127.0.0.1:{port}/v1"
+api_key_env_var = "LOCAL_API_KEY"
+api_style = "openai"
+backend = "generic"
+
+[[models]]
+name = "essai-modele"
+provider = "local"
+alias = "essai-modele"
+""")
+    with open(os.path.join(home, ".env"), "w", encoding="utf-8") as f:
+        f.write(f"LOCAL_API_KEY='{OPENAI_KEY}'\n")
 
 
 VIBE_KEY = "cle-d-essai-factice"
@@ -205,7 +234,7 @@ def run_pc(a):
     vibe = os.path.exists(os.path.join(tree, "bin", "vibe-acp"))
     port = C.free_port()
     log = os.path.join(work, "fake.jsonl")
-    fake = C.start_fake(port, log)
+    fake = C.start_fake(port, log, key=OPENAI_KEY)
     llm = None
     llm_log = os.path.join(work, "fakellm.log")
     if vibe:
@@ -288,6 +317,7 @@ def main():
                    "Korin dépliés : python, vibe-data-1, vibe-data-2, et claude-acp par tools/claude/build.sh)")
     p.add_argument("--claude")
     p.add_argument("--acp-python")
+    p.add_argument("--no-openai", action="store_true", help="sans l'agent intégré")
     p.add_argument("--keep", action="store_true")
     a = p.parse_args()
     if a.pc:
@@ -306,7 +336,7 @@ def main():
     C.memory(base, os.path.join(base, "mem"), proj)
     port = C.free_port()
     log = os.path.join(base, "fake.jsonl")
-    fake = C.start_fake(port, log)
+    fake = C.start_fake(port, log, key=OPENAI_KEY)
     claude = a.claude or shutil.which("claude")
     extra = {"CORTEX_CLI": os.path.abspath(a.cortex)}
     if claude:
@@ -321,9 +351,11 @@ def main():
         extra["PYTHONPATH"] = os.path.join(ROOT, "tools", "claude")
     env = C.isolated_env(base, port, extra)
     try:
-        agents = (["claude-code"] if claude else []) + (["claude-acp"] if a.acp_python else [])
+        agents = (["claude-code"] if claude else []) + (["claude-acp"] if a.acp_python else []) + ([] if a.no_openai else ["openai"])
         if not agents:
-            sys.exit("sessiontest : ni claude (--claude) ni claude-acp (--acp-python)")
+            sys.exit("sessiontest : ni claude (--claude), ni claude-acp (--acp-python), ni l'agent intégré")
+        if "openai" in agents:
+            openai_endpoint(base, port)
         for agent in agents:
             n0 = sum(1 for _ in open(log, encoding="utf-8")) if os.path.exists(log) else 0
             sid, _ = run_session(os.path.abspath(a.app), agent, proj, env, fails)

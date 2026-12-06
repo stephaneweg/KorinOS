@@ -491,14 +491,24 @@ doit pas casser Cortex, ni l'inverse).
 
 ### 9.3 Les moteurs d'agents
 
-Une crate `cortex-agents`, en Rust pur (donc portable), avec deux moteurs qui rendent **les mêmes événements** au fil
+Une crate `cortex-agents`, en Rust pur (donc portable), avec trois moteurs qui rendent **les mêmes événements** au fil
 (texte, pensée, outil, diff, demande d'accord, fin de tour, usage du contexte) :
 
 - **Claude Code** : le process `claude` en `--input-format stream-json --output-format stream-json`, accords par
   `--permission-prompt-tool stdio`, `--resume` pour reprendre ;
 - **ACP** : JSON-RPC 2.0 sur stdio (`initialize`, `session/new|load|prompt|cancel`, `session/update`,
   `session/request_permission`, `mcpServers`), sur le modèle de `src/lib/acp/acp.c`. Sous Korin, la préparation de
-  `acp_home` (`VIBE_SKILL_PATHS`, `KORIN_VIBE_BASE_PROMPT`…) est refaite dans la partie Korin de l'hôte (§10.2).
+  `acp_home` (`VIBE_SKILL_PATHS`, `KORIN_VIBE_BASE_PROMPT`…) est refaite dans la partie Korin de l'hôte (§10.2) ;
+- **l'agent intégré** (étape 9, pas sous Korin, qui a Vibe) : pas de process, Cortex parle lui-même à un point
+  d'accès compatible OpenAI (`/chat/completions` en flux SSE, `ureq` et le TLS du système) et fait les outils :
+  `read_file`, `list_dir`, `search_files` sans demander, `write_file`, `edit_file`, `run_command` (`cmd /C` sous
+  Windows, `sh -c` ailleurs) avec l'accord de l'utilisateur (une fois, ou pour la séance), les outils de la mémoire
+  par `cortex mcp` (un client MCP stdio dans la crate) sans demander. La conversation est gardée à côté de la séance
+  (`<id>.chat.json`) : c'est sa reprise. Les points d'accès sont au format de Vibe (`config.toml`, la clé dans
+  `.env`) dans `agent/` des réglages de Cortex.
+
+Les agents proposés dépendent de la plateforme (`prep::agents`) : Korin, Claude Code, Vibe et claude-acp ; Windows,
+Claude Code et l'agent intégré ; l'hôte de développement, Claude Code, Vibe et l'agent intégré.
 
 ### 9.4 Les crates
 
@@ -560,13 +570,17 @@ Un trait `Host` dans `cortex-ui`, deux réalisations :
 - Captures d'écran des deux versions comparées à chaque étape de l'interface (rendu sans fenêtre, comme
   `--shot` de `claudecode.app`).
 
-### 10.4 Les agents sous Windows
+### 10.4 Les agents sous Windows **(décidé, 06/12 : Claude Code et l'agent intégré)**
 
-- **Claude Code** existe sous Windows : même moteur `stream-json`, même `--append-system-prompt`, `--mcp-config`.
-- **Vibe** : `vibe-acp` sous Windows est à vérifier (Python). Le briefing passe par le premier message (§4.4), faute
-  de `KORIN_VIBE_BASE_PROMPT` hors de Korin.
-- **claude-acp** : Python + SDK anthropic, à essayer sous Windows ; sinon, seulement sous Korin.
-- **`cortex mcp`** : un `cortex.exe`, le même serveur.
+- **Claude Code** existe sous Windows : même moteur `stream-json`, même `--append-system-prompt-file`,
+  `--mcp-config`. Il tourne sur l'**abonnement** de l'utilisateur quand `claude` y est connecté
+  (`~/.claude/.credentials.json`) : en `-p`, une `ANTHROPIC_API_KEY` de l'environnement passerait devant (« Invalid
+  API key » si elle est vieille), Cortex la retire donc de l'environnement de la séance ; `CORTEX_CLAUDE_AUTH=apikey`
+  la garde. « Nouvelle séance » dit quel compte sera pris (`prep::ClaudeAccount`).
+- **L'agent intégré** (§9.3) pour tout modèle compatible OpenAI (Mistral, OpenRouter, OpenAI, Ollama, LM Studio…) :
+  ni Python ni Vibe à installer.
+- **Vibe et claude-acp** ne sont pas proposés sous Windows (Python) ; ils restent sous Korin.
+- **`cortex mcp`** : `bin\cortex.exe`, le même serveur.
 
 ### 10.5 La même mémoire des deux côtés **(décidé : rien de particulier)**
 
@@ -585,9 +599,15 @@ moteur pour le Drive, parce qu'un dossier synchronisé n'est pas un disque local
 
 ### 10.6 Construire et livrer pour Windows
 
-`cargo build --release` sur le PC Windows (MSVC), par un script `tools/cortex/build-windows.ps1` ; d'abord un zip
-portable (`cortex.exe` pour l'app, `cortex-cli.exe` pour la commande et MCP), un installateur ensuite. Le
-développement de l'interface se fait le plus vite sur le bureau (eframe), puis s'essaie sous QEMU PC.
+Construit depuis Linux (`WIN=1 bash tools/cortex/build.sh`, mingw-w64, `x86_64-pc-windows-gnu`) :
+`build/windows/cortex/Cortex-<version>-windows.zip`, un dossier `Cortex` avec `Cortex.exe` (l'app, son icône et ses
+informations de version : `build.rs`, windres), `bin\cortex.exe` (la commande et le serveur MCP : Windows ne
+distingue pas `Cortex.exe` de `cortex.exe`), `Installer.cmd`, `install.ps1` et `LISEZMOI.txt`
+(`src/apps/cortex/windows`). L'installation est pour le compte, sans droits d'administrateur :
+`%LOCALAPPDATA%\Programs\Cortex`, un raccourci du menu Démarrer, `bin` dans le PATH du compte, l'entrée
+d'« Applications installées » (la désinstallation : `install.ps1 -Uninstall`), et `cortex setup claude-code` si
+Claude Code est là. La désinstallation garde la mémoire, les réglages, l'index et les séances. Les choix de dossier
+passent par la boîte du système (`rfd` : celle de Windows, le portail XDG sous Linux ; celle d'Elegant sous Korin).
 
 ## 11. Confidentialité et sécurité
 
@@ -604,9 +624,10 @@ développement de l'interface se fait le plus vite sur le bureau (eframe), puis 
 
 ## 12. Paquets
 
-Korin : paquet **`cortex`** (`bin/cortex`, `apps/cortex.app` avec `SKILL.md`, `etc/cortex/mcp.json` :
-`src/apps/cortex/mcp.json`), versions dans
-`tools/pkg/versions.ini` (PC) ; libacp changée monte aussi `vibe` et `mai` (les apps qui la
+Korin : paquet **`cortex`** du PC (section `[cortex]` de `tools/pkg/packages-pc.ini`, avant `[pc]` qui prendrait
+`bin/` et `etc/` : `bin/cortex`, `apps/cortex.app/` avec `app.txt` et `SKILL.md`, `etc/cortex/mcp.json` :
+`src/apps/cortex/mcp.json` ; besoin `pc >= 2026.11.150`), version dans `tools/pkg/versions.ini` `[pc]` (1.0.0) ;
+`tools/cortex/build.sh` (`ARCH=x86_64`) pose ces fichiers dans `build/pc/apps/sdroot` ; libacp changée monte aussi `vibe` et `mai` (les apps qui la
 compilent), claude-acp changé monte `mai` (qui l'emporte : `claude_acp/` dans son site-packages ; claude-acp n'a pas
 de paquet à lui sur le PC). Windows : le zip
 (§10.6).
@@ -875,6 +896,28 @@ celles que l'agent ouvre par ses propres outils.
 | Windows : construit (`WIN=1`, avec `global-hotkey`) ; `cortex-etape8-windows.zip` (essai-seance.cmd : la séance puis la consolidation) à essayer sur le PC de l'utilisateur et le ZBook | à essayer |
 
 Pas encore : Win+Alt+N n'a pas été pressé sur un vrai Windows ; sous Korin, pas de raccourci global (Elegant) ; si Vibe n'a pas le texte de base de Korin (`/res/agents/vibe/base.md`), le briefing passe devant le premier message (vu sous QEMU, il marche aussi).
+
+### 14.10 Étape 9 : fait (06/12)
+
+| Quoi | Où |
+|---|---|
+| le **paquet Korin** `cortex` 1.0.0 (PC) : `apps/cortex.app/` (main, app.txt, SKILL.md), `bin/cortex`, `etc/cortex/mcp.json` ; besoin `pc >= 2026.11.150` ; `build.sh` (`ARCH=x86_64`) pose ces fichiers dans `build/pc/apps/sdroot` | `tools/pkg/{packages-pc,versions}.ini`, `tools/cortex/build.sh` |
+| le **zip Windows** `Cortex-1.0.0-windows.zip` : `Cortex.exe` (icône et informations de version par `build.rs` et windres), `bin\cortex.exe`, `Installer.cmd` → `install.ps1` (le compte, sans droits d'administrateur : `%LOCALAPPDATA%\Programs\Cortex`, menu Démarrer, PATH du compte, « Applications installées » et sa désinstallation, `cortex setup claude-code` si Claude Code est là), `LISEZMOI.txt` ; la désinstallation garde la mémoire, les réglages, l'index et les séances | `src/apps/cortex/{build.rs,windows/}`, `tools/cortex/{build.sh,icon.py}` |
+| les **boîtes de choix de dossier du système** (demande de l'utilisateur) : « Parcourir… » de Nouvelle séance ouvre celle de Windows (ou le portail XDG sous Linux : `rfd`), celle d'Elegant sous Korin (`folder_choose`) ; « Récents » garde les dossiers connus | `cortex-ui/src/host.rs` (`pick_folder`), `src/main.rs`, `views/seance.rs` |
+| **Claude Code sur l'abonnement** (« invalid api key » vu sous Windows à l'étape 8) : en `-p`, `ANTHROPIC_API_KEY` passe devant la connexion de `claude` ; quand `~/.claude/.credentials.json` existe (`CLAUDE_CONFIG_DIR` respecté), Cortex retire la clé de l'environnement de la séance (`CORTEX_CLAUDE_AUTH=apikey` la garde). Nouvelle séance dit quel compte sera pris ; une erreur d'authentification de Claude Code est expliquée | `cortex-agents/src/{prep,claude}.rs` |
+| **l'agent intégré « Compatible OpenAI »** (décision de l'utilisateur : sous Windows, Claude Code et un modèle compatible OpenAI, sans Python) : §9.3 ; ses points d'accès s'ajoutent dans Nouvelle séance (le même formulaire que Vibe, le modèle de la dernière séance repris) ; « Ce que l'agent saura » dit à quel hôte il part. Les agents proposés : `prep::agents()` (Windows : Claude Code et l'agent intégré ; Korin : Claude Code, Vibe, claude-acp) | `cortex-agents/src/{openai,mcp,prep,spec,vibe}.rs`, `views/{seance,brief}.rs` |
+| `vibe::add_endpoint` accepte Mistral à son adresse (sa clé et un modèle, sans `[[providers]]`) ; `vibe::key` | `cortex-agents/src/vibe.rs` |
+| les essais : `pkgtest.py` (le paquet sous QEMU : dépôt d'essai signé d'une clé jetable, base des paquets du système par `mkrepo.py --db-only`, `sudo pkg add` avec le mot de passe d'un `shadow.ini` d'essai, la commande, l'app qui se lance, `pkg delete`, la mémoire gardée) ; `TELNET_USER` de `tools/linux/exectest/run.sh` (telnetd en mode comptes) ; `fakeclaude.py` répond aussi sur `/v1/chat/completions` (le même scénario, la clé vérifiée) ; `sessiontest.py` fait une séance de l'agent intégré ; `tests/engines.rs` : un faux point d'accès (flux, outils en morceaux, réflexion, réponse sans flux, 401) et un faux serveur MCP | `tools/cortex/{pkgtest,fakeclaude,sessiontest,claudetest}.py`, `crates/cortex-agents/tests/engines.rs` |
+
+| Essai | Résultat |
+|---|---|
+| `cargo test --workspace` (dont l'agent intégré : écriture accordée, outil de la mémoire sans accord, refus et son message, réponse sans flux, 401, reprise de la conversation, point d'accès injoignable), `clippy -D warnings` | **RÉUSSI** |
+| hôte Linux, `sessiontest.py` : le vrai Claude Code (séance, clôture, consolidation) puis l'agent intégré sur le faux point d'accès (recherche, proposition, clôture : deux notes proposées, une gardée ; la clé reçue et le briefing dans les 4 requêtes) | **RÉUSSI** |
+| QEMU PC (sans KVM), `pkgtest.py` : sur le système du PC sans Cortex, `sudo pkg add cortex` (6 fichiers, le besoin `pc` satisfait), `cortex folders`, une proposition et « À relire », `/etc/cortex/mcp.json`, l'app qui se lance (`--drive`), puis `sudo pkg delete cortex` : fichiers retirés, la mémoire gardée | **RÉUSSI** |
+| Windows : construit (`WIN=1 CHECK=1`) ; `Cortex.exe` a son icône et sa version, ne dépend que de DLL du système (TLS par schannel) ; `Cortex-1.0.0-windows.zip` (installation) et `cortex-etape9-windows.zip` (essais) à essayer sur le PC de l'utilisateur | à essayer |
+| captures de l'hôte : Nouvelle séance avec l'agent intégré et son formulaire, la ligne du compte de Claude Code | relues |
+
+Pas encore : l'installation et l'agent intégré n'ont pas tourné sur un vrai Windows ; un vrai fournisseur n'a pas été joint (jamais de vraie clé dans les essais) ; la clé de l'agent intégré est dans un fichier du profil (comme Vibe), pas dans le Gestionnaire d'identification de Windows.
 
 ## 15. Réponses de l'utilisateur (04/12)
 

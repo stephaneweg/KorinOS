@@ -29,7 +29,7 @@ pub struct AgentDef {
     pub blurb: &'static str,
 }
 
-pub const AGENTS: [AgentDef; 3] = [
+pub const AGENTS: [AgentDef; 4] = [
     AgentDef {
         id: "claude-code",
         label: "Claude Code",
@@ -38,10 +38,31 @@ pub const AGENTS: [AgentDef; 3] = [
     },
     AgentDef { id: "vibe", label: "Vibe", engine: Engine::Acp, blurb: "Mistral, ou un point d'accès compatible OpenAI." },
     AgentDef { id: "claude-acp", label: "claude-acp", engine: Engine::Acp, blurb: "Clé d'API, sur Korin." },
+    AgentDef {
+        id: "openai",
+        label: "Compatible OpenAI",
+        engine: Engine::OpenAi,
+        blurb: "Tout modèle compatible OpenAI. Rien à installer.",
+    },
 ];
 
+/// L'agent d'un identifiant (aussi ceux qu'on ne propose pas ici : une séance d'ailleurs se lit).
 pub fn agent(id: &str) -> Option<AgentDef> {
     AGENTS.iter().copied().find(|a| a.id == id)
+}
+
+/// Les agents qu'on propose sur cette plateforme (étape 9) : sous Korin, ceux du système (Vibe et claude-acp sont
+/// dans le Python de /devtools) ; sous Windows, Claude Code et l'agent intégré (pas de Python à installer) ; ailleurs
+/// (l'hôte de développement), Claude Code, Vibe et l'agent intégré.
+pub fn agents() -> Vec<AgentDef> {
+    let ids: &[&str] = if cfg!(target_os = "korin") {
+        &["claude-code", "vibe", "claude-acp"]
+    } else if cfg!(windows) {
+        &["claude-code", "openai"]
+    } else {
+        &["claude-code", "vibe", "openai"]
+    };
+    ids.iter().filter_map(|id| agent(id)).collect()
 }
 
 /// Les outils de la mémoire (cortex mcp), donnés sans demander à Claude Code : la lecture, et la proposition, qui ne
@@ -61,12 +82,50 @@ pub struct System {
 impl System {
     pub fn detect() -> System {
         let vars: HashMap<String, String> = std::env::vars().collect();
-        let home = vars.get("HOME").or_else(|| vars.get("USERPROFILE")).map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/"));
+        // (Windows : USERPROFILE, celui de Claude Code et de Vibe ; un HOME posé par Git Bash ou MSYS n'est pas le leur)
+        let (a, b) = if cfg!(windows) { ("USERPROFILE", "HOME") } else { ("HOME", "USERPROFILE") };
+        let home = vars.get(a).or_else(|| vars.get(b)).filter(|h| !h.is_empty()).map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/"));
         System { korin: cfg!(target_os = "korin"), root: PathBuf::from("/"), home, vars }
     }
 
     fn var(&self, k: &str) -> Option<&str> {
         self.vars.get(k).map(String::as_str).filter(|v| !v.is_empty())
+    }
+
+    /// Le dossier de Claude Code : `CLAUDE_CONFIG_DIR`, sinon ~/.claude.
+    pub fn claude_dir(&self) -> PathBuf {
+        match self.var("CLAUDE_CONFIG_DIR") {
+            Some(d) => PathBuf::from(d),
+            None => self.home.join(".claude"),
+        }
+    }
+
+    /// Le compte sur lequel une séance de Claude Code tourne.
+    pub fn claude_account(&self) -> ClaudeAccount {
+        let logged = self.claude_dir().join(".credentials.json").is_file();
+        let key = self.var("ANTHROPIC_API_KEY").is_some();
+        match (logged, key) {
+            (true, true) if self.var("CORTEX_CLAUDE_AUTH") == Some("apikey") => ClaudeAccount::ApiKey,
+            (true, _) => ClaudeAccount::Subscription { key_set_aside: key },
+            (false, true) => ClaudeAccount::ApiKey,
+            (false, false) => ClaudeAccount::Unknown,
+        }
+    }
+
+    /// Les points d'accès de l'agent intégré : `agent/` dans le dossier des réglages de Cortex (`CORTEX_HOME`, sinon
+    /// %APPDATA%\Cortex, ~/.config/cortex ; HOME:/cortex sous Korin), au format de Vibe ([`crate::vibe`] :
+    /// config.toml, et les clés dans .env).
+    pub fn endpoints_home(&self) -> PathBuf {
+        let config = if let Some(h) = self.var("CORTEX_HOME") {
+            PathBuf::from(h)
+        } else if self.korin {
+            PathBuf::from("HOME:/cortex")
+        } else if cfg!(windows) {
+            self.var("APPDATA").map(PathBuf::from).unwrap_or_else(|| self.home.join("AppData").join("Roaming")).join("Cortex")
+        } else {
+            self.var("XDG_CONFIG_HOME").map(PathBuf::from).unwrap_or_else(|| self.home.join(".config")).join("cortex")
+        };
+        config.join("agent")
     }
 
     /// Un chemin du système (`/bin/claude` sous la racine).
@@ -82,10 +141,13 @@ impl System {
         if self.korin {
             return "/bin/cortex".into();
         }
+        // à côté de l'app : bin\cortex.exe (le zip de Windows : l'app est Cortex.exe, que Windows ne distingue pas de
+        // cortex.exe), cortex-cli.exe, cortex ; jamais l'app elle-même
         if let Some(dir) = beside {
-            for name in ["cortex.exe", "cortex-cli.exe", "cortex"] {
+            let me = std::env::current_exe().ok().and_then(|p| p.canonicalize().ok());
+            for name in ["bin/cortex.exe", "cortex-cli.exe", "cortex.exe", "cortex"] {
                 let p = dir.join(name);
-                if p.is_file() {
+                if p.is_file() && p.canonicalize().ok() != me {
                     return p.to_string_lossy().into_owned();
                 }
             }
@@ -189,6 +251,32 @@ fn shebang(p: &Path, find: &dyn Fn(&str) -> Option<PathBuf>) -> Option<(PathBuf,
     Some((exe, if rest.is_empty() { vec![] } else { vec![rest] }))
 }
 
+/// Le compte d'une séance de Claude Code. Cortex lance `claude -p` (stream-json) : dans ce mode, une clé
+/// d'ANTHROPIC_API_KEY passe devant la connexion à un compte Claude (en interactif, Claude Code demande laquelle
+/// prendre). Connecté à un abonnement (`claude`, puis /login : ~/.claude/.credentials.json), la séance prend
+/// l'abonnement, et la clé est mise de côté ; `CORTEX_CLAUDE_AUTH=apikey` garde la clé.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClaudeAccount {
+    Subscription { key_set_aside: bool },
+    ApiKey,
+    /// ni connexion ni clé trouvées (sous macOS, la connexion est dans le trousseau : on ne la voit pas)
+    Unknown,
+}
+
+impl ClaudeAccount {
+    /// Ce qu'en dit « Nouvelle séance ».
+    pub fn text(self) -> &'static str {
+        match self {
+            ClaudeAccount::Subscription { key_set_aside: false } => "Sur votre abonnement Claude (la connexion de claude).",
+            ClaudeAccount::Subscription { key_set_aside: true } => {
+                "Sur votre abonnement Claude (la connexion de claude) ; la clé d'ANTHROPIC_API_KEY est mise de côté."
+            }
+            ClaudeAccount::ApiKey => "Sur la clé d'API d'ANTHROPIC_API_KEY (facturée à l'usage) : claude n'est connecté à aucun abonnement.",
+            ClaudeAccount::Unknown => "Pas de connexion trouvée : dans un terminal, claude, puis /login.",
+        }
+    }
+}
+
 /// Ce qu'on demande.
 #[derive(Clone, Debug)]
 pub struct Plan {
@@ -213,7 +301,9 @@ pub struct Plan {
 pub fn spec(plan: &Plan, sys: &System) -> Result<Spec, String> {
     let a = plan.agent;
     let mut s = Spec::new(a.engine, sys.program(a.id), &plan.cwd);
-    if a.id == "vibe" {
+    if a.engine == Engine::OpenAi {
+        openai(&mut s, plan, sys)?;
+    } else if a.id == "vibe" {
         // (Vibe : un alias de son config.toml, pour cette séance seulement)
         if let Some(m) = &plan.model {
             s.env.push(("VIBE_ACTIVE_MODEL".into(), m.clone()));
@@ -240,6 +330,9 @@ pub fn spec(plan: &Plan, sys: &System) -> Result<Spec, String> {
     };
     match a.engine {
         Engine::ClaudeCode => {
+            if let ClaudeAccount::Subscription { key_set_aside: true } = sys.claude_account() {
+                s.env_remove.push("ANTHROPIC_API_KEY".into());
+            }
             if plan.resume.is_some() {
                 s.resume = plan.resume.clone();
             } else {
@@ -255,6 +348,18 @@ pub fn spec(plan: &Plan, sys: &System) -> Result<Spec, String> {
                 }
                 let allowed: Vec<String> = MEMORY_TOOLS.iter().map(|t| format!("mcp__cortex__{t}")).collect();
                 s.args.extend(["--allowedTools".into(), allowed.join(",")]);
+            }
+        }
+        Engine::OpenAi => {
+            // (Cortex tient la conversation : son identifiant est celui de la séance)
+            s.session_id = Some(plan.session.clone());
+            s.resume = plan.resume.clone();
+            s.history = Some(plan.brief_file.with_file_name(format!("{}.chat.json", plan.session)));
+            if brief.is_some() {
+                s.system_prompt_file = Some(plan.brief_file.clone());
+            }
+            if plan.memory_tools {
+                s.mcp.push(cortex_mcp);
             }
         }
         Engine::Acp => {
@@ -277,6 +382,20 @@ pub fn spec(plan: &Plan, sys: &System) -> Result<Spec, String> {
         }
     }
     Ok(s)
+}
+
+/// L'agent intégré : le point d'accès du modèle choisi (son alias ; sinon celui des séances), sa clé.
+fn openai(s: &mut Spec, plan: &Plan, sys: &System) -> Result<(), String> {
+    let home = sys.endpoints_home();
+    let cfg = crate::vibe::read(&home);
+    let m = cfg.model(plan.model.as_deref()).or_else(|| cfg.models.first()).ok_or("aucun point d'accès : ajoutez-en un (adresse, clé, modèle) dans « Nouvelle séance »")?;
+    let p = cfg.providers.iter().find(|p| p.name == m.provider).ok_or_else(|| format!("le fournisseur {} du modèle {} n'est pas déclaré", m.provider, m.alias))?;
+    s.program = p.api_base.clone();
+    s.model = Some(m.name.clone());
+    if let Some(k) = crate::vibe::key(&home, &p.key_env) {
+        s.env.push((crate::spec::OPENAI_KEY.into(), k));
+    }
+    Ok(())
 }
 
 /// acp_home (src/lib/acp/home.c) pour Vibe et claude-acp sous Korin.
@@ -392,6 +511,26 @@ mod tests {
         let s = spec(&p, &sys).unwrap();
         assert!(s.session_id.is_none() && s.resume.as_deref() == Some("old") && s.mcp.is_empty() && s.args.is_empty());
         assert!(s.system_prompt_file.is_none() && env(&s, "CORTEX_BRIEF_GIVEN").is_none());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn claude_account() {
+        let d = scratch("acct");
+        let mut sys = System { korin: false, root: d.clone(), home: d.clone(), vars: HashMap::new() };
+        assert_eq!(sys.claude_account(), ClaudeAccount::Unknown);
+        sys.vars.insert("ANTHROPIC_API_KEY".into(), "sk-essai-factice".into());
+        assert_eq!(sys.claude_account(), ClaudeAccount::ApiKey);
+        assert!(spec(&plan("claude-code", &d), &sys).unwrap().env_remove.is_empty());
+        // connecté à un abonnement (claude, puis /login) : la clé de l'environnement est mise de côté
+        std::fs::create_dir_all(d.join(".claude")).unwrap();
+        std::fs::write(d.join(".claude/.credentials.json"), "{}").unwrap();
+        assert_eq!(sys.claude_account(), ClaudeAccount::Subscription { key_set_aside: true });
+        assert!(spec(&plan("claude-code", &d), &sys).unwrap().env_remove.contains(&"ANTHROPIC_API_KEY".to_string()));
+        sys.vars.insert("CORTEX_CLAUDE_AUTH".into(), "apikey".into());
+        assert_eq!(sys.claude_account(), ClaudeAccount::ApiKey);
+        sys.vars.clear();
+        assert_eq!(sys.claude_account(), ClaudeAccount::Subscription { key_set_aside: false });
         let _ = std::fs::remove_dir_all(&d);
     }
 

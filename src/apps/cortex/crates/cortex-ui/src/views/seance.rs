@@ -10,12 +10,13 @@ use std::time::{Duration, Instant};
 
 use egui::{pos2, vec2, Align, Align2, Color32, CornerRadius, Frame, Key, Layout, Margin, Modifiers, Rect, Sense, Stroke, StrokeKind, Ui};
 
-use cortex_agents::prep::{self, AgentDef, System, AGENTS};
+use cortex_agents::prep::{self, agents, AgentDef, System};
 use cortex_agents::vibe;
 use cortex_agents::{Attachment, Engine, PermKind};
 use cortex_core::{Brief, Memory, Proposal, Viewer};
 
 use crate::app::{Cx, Route};
+use crate::host;
 use crate::icons::{self, Icon};
 use crate::model;
 use crate::session::{self, Candidate, Item, Live, Meta, NewSession, Phase, Stored, Tool};
@@ -44,7 +45,8 @@ struct NewDialog {
     project: Option<String>,
     show_brief: bool,
     error: Option<String>,
-    /// Vibe : ses modèles (lus quand on le choisit), celui de la séance (None : celui de Vibe)
+    /// Vibe ou l'agent intégré : leurs modèles (lus quand on choisit l'agent), celui de la séance (None : celui de
+    /// Vibe ; l'agent intégré a toujours le sien)
     vibe: Option<vibe::Config>,
     vibe_model: Option<String>,
     /// « Ajouter un point d'accès compatible OpenAI »
@@ -119,7 +121,9 @@ impl Sessions {
     /// Ouvre la boîte « Nouvelle séance ».
     pub fn open_new(&mut self, mem: &Memory) {
         let last = self.list.first();
-        let agent = last.and_then(|m| AGENTS.iter().position(|a| a.id == m.agent)).unwrap_or(0);
+        let agent = last.and_then(|m| agents().iter().position(|a| a.id == m.agent)).unwrap_or(0);
+        // (l'agent intégré : le modèle de la dernière séance)
+        let model = last.filter(|m| m.agent == "openai").and_then(|m| m.chosen_model.clone());
         let cwd = last.map(|m| m.cwd.clone()).unwrap_or_else(|| {
             mem.places.home.as_ref().map(|h| h.to_string_lossy().into_owned()).unwrap_or_else(|| self.sys.home.to_string_lossy().into_owned())
         });
@@ -134,7 +138,7 @@ impl Sessions {
             show_brief: false,
             error: None,
             vibe: None,
-            vibe_model: None,
+            vibe_model: model,
             endpoint: None,
             consolidate: None,
         });
@@ -146,7 +150,8 @@ impl Sessions {
         self.open_new(mem);
         if let Some(d) = self.new.as_mut() {
             let id = mem.config.consolidate.agent();
-            d.agent = AGENTS.iter().position(|a| a.id == id).unwrap_or(0);
+            d.agent = agents().iter().position(|a| a.id == id).unwrap_or(0);
+            d.vibe_model = None;
             if let Some(c) = cwd {
                 d.cwd = c.to_string_lossy().into_owned();
             }
@@ -753,6 +758,7 @@ fn permission_card(ui: &mut Ui, t: &Tokens, live: &Live, p: &cortex_agents::Perm
     let who = match live.s.meta.agent.as_str() {
         "claude-code" => "Claude",
         "vibe" => "Vibe",
+        "openai" => "Le modèle",
         _ => "L'agent",
     };
     let tool = &p.tool;
@@ -1166,7 +1172,7 @@ fn new_dialog(ctx: &egui::Context, cx: &mut Cx, ss: &mut Sessions) {
     if d.for_ != (d.agent, d.cwd.clone()) {
         d.for_ = (d.agent, d.cwd.clone());
         let cwd = cx.mem.places.expand(&d.cwd);
-        d.brief = Some(session::brief_for(cx.mem, AGENTS[d.agent].id, &cwd));
+        d.brief = Some(session::brief_for(cx.mem, agents()[d.agent].id, &cwd));
         d.project = cx.mem.project_for(&cwd, &Viewer::User).ok().flatten().map(|(m, _)| m.title);
     }
     let mut start = false;
@@ -1191,30 +1197,51 @@ fn new_dialog(ctx: &egui::Context, cx: &mut Cx, ss: &mut Sessions) {
             // l'agent
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 10.0;
-                for (i, a) in AGENTS.iter().enumerate() {
-                    if agent_card(ui, &t, a, d.agent == i).clicked() {
+                for (i, a) in agents().iter().enumerate() {
+                    if agent_card(ui, &t, a, d.agent == i).clicked() && d.agent != i {
                         d.agent = i;
+                        // (Vibe et l'agent intégré n'ont pas les mêmes modèles)
+                        d.vibe = None;
+                        d.vibe_model = None;
+                        d.endpoint = None;
                     }
                 }
             });
-            if AGENTS[d.agent].id == "vibe" {
+            let id = agents()[d.agent].id;
+            if id == "vibe" || id == "openai" {
                 ui.add_space(10.0);
-                vibe_model(ui, &t, d, &ss.sys);
+                endpoint_model(ui, &t, d, &ss.sys, id == "vibe");
+            }
+            if id == "claude-code" {
+                ui.add_space(6.0);
+                let a = ss.sys.claude_account();
+                let c = if matches!(a, prep::ClaudeAccount::Unknown) { t.danger_text } else { t.text2 };
+                widgets::wrapped(ui, a.text(), theme::body(theme::SMALL), c);
             }
             ui.add_space(10.0);
             widgets::text(ui, "Dossier de travail", theme::body(theme::SMALL), t.text2);
             ui.horizontal(|ui| {
                 ui.add(egui::TextEdit::singleline(&mut d.cwd).font(theme::body(theme::TEXT)).desired_width(560.0).margin(Margin::symmetric(10, 7)));
-                let b = widgets::button(ui, &t, None, "Parcourir…", Kind::Secondary, !dirs.is_empty());
-                egui::Popup::menu(&b).show(|ui| {
-                    ui.set_min_width(420.0);
-                    for (dir, label) in &dirs {
-                        if ui.add(egui::Button::new(show_path(dir, home.as_deref())).shortcut_text(label.as_str())).clicked() {
-                            d.cwd = dir.clone();
+                // la boîte de choix d'un dossier du système (Windows, Linux, Korin), et les dossiers connus (ceux
+                // des projets, ceux des séances d'avant) dans « Récents »
+                if widgets::button(ui, &t, None, "Parcourir…", Kind::Secondary, true).clicked() {
+                    host::pick_folder("session-cwd", "Dossier de travail de la séance", Some(d.cwd.trim()));
+                }
+                if !dirs.is_empty() {
+                    let b = widgets::button(ui, &t, None, "Récents", Kind::Secondary, true).on_hover_text("Les dossiers des projets et des séances d'avant");
+                    egui::Popup::menu(&b).show(|ui| {
+                        ui.set_min_width(420.0);
+                        for (dir, label) in &dirs {
+                            if ui.add(egui::Button::new(show_path(dir, home.as_deref())).shortcut_text(label.as_str())).clicked() {
+                                d.cwd = dir.clone();
+                            }
                         }
-                    }
-                });
+                    });
+                }
             });
+            if let Some(dir) = host::picked("session-cwd") {
+                d.cwd = dir;
+            }
             ui.add_space(4.0);
             widgets::text(ui, "Projet", theme::body(theme::SMALL), t.text2);
             Frame::new().fill(t.surface).stroke(Stroke::new(1.0, t.line_strong)).corner_radius(CornerRadius::same(6)).inner_margin(Margin::symmetric(10, 7)).show(ui, |ui| {
@@ -1327,8 +1354,13 @@ fn new_dialog(ctx: &egui::Context, cx: &mut Cx, ss: &mut Sessions) {
     }
     if start {
         let d = ss.new.as_ref().unwrap();
-        let model = if AGENTS[d.agent].id == "vibe" { d.vibe_model.clone() } else { None };
-        let req = NewSession { agent: AGENTS[d.agent], cwd: cx.mem.places.expand(&d.cwd), memory_tools: d.memory_tools, propose_at_end: d.propose_at_end, model };
+        let a = agents()[d.agent];
+        let model = if a.id == "vibe" || a.id == "openai" { d.vibe_model.clone() } else { None };
+        if a.id == "openai" && model.is_none() {
+            ss.new.as_mut().unwrap().error = Some("Ajoutez d'abord un point d'accès (adresse, clé, modèle).".into());
+            return;
+        }
+        let req = NewSession { agent: a, cwd: cx.mem.places.expand(&d.cwd), memory_tools: d.memory_tools, propose_at_end: d.propose_at_end, model };
         if !req.cwd.is_dir() {
             ss.new.as_mut().unwrap().error = Some(format!("{} n'est pas un dossier", d.cwd));
             return;
@@ -1355,14 +1387,25 @@ fn new_dialog(ctx: &egui::Context, cx: &mut Cx, ss: &mut Sessions) {
     }
 }
 
-/// Vibe : le modèle de la séance (ceux de son config.toml), et l'ajout d'un point d'accès compatible OpenAI.
-fn vibe_model(ui: &mut Ui, t: &Tokens, d: &mut NewDialog, sys: &System) {
-    let home = vibe::home(sys);
+/// Vibe, ou l'agent intégré : le modèle de la séance (ceux de leur config.toml), et l'ajout d'un point d'accès
+/// compatible OpenAI. Les mêmes fichiers (crate `vibe`) : ceux de Vibe, ou ceux de Cortex (`agent/` dans ses réglages).
+fn endpoint_model(ui: &mut Ui, t: &Tokens, d: &mut NewDialog, sys: &System, of_vibe: bool) {
+    let home = if of_vibe { vibe::home(sys) } else { sys.endpoints_home() };
     let cfg = d.vibe.get_or_insert_with(|| vibe::read(&home)).clone();
-    widgets::text(ui, "Modèle de Vibe", theme::body(theme::SMALL), t.text2);
+    if !of_vibe {
+        // (l'agent intégré a toujours un modèle : le premier, s'il n'en a pas)
+        if !d.vibe_model.as_ref().is_some_and(|m| cfg.models.iter().any(|x| &x.alias == m)) {
+            d.vibe_model = cfg.models.first().map(|m| m.alias.clone());
+        }
+        if cfg.models.is_empty() && d.endpoint.is_none() {
+            d.endpoint = Some(EndpointForm::default());
+        }
+    }
+    widgets::text(ui, if of_vibe { "Modèle de Vibe" } else { "Modèle" }, theme::body(theme::SMALL), t.text2);
     ui.horizontal(|ui| {
         let label = |alias: Option<&str>| -> String {
             match alias {
+                None if !of_vibe => "Aucun point d'accès".into(),
                 None => match &cfg.active {
                     Some(a) => format!("Celui de Vibe ({a}) · {}", cfg.recipient(None)),
                     None => "Celui de Vibe · Mistral AI".into(),
@@ -1372,7 +1415,7 @@ fn vibe_model(ui: &mut Ui, t: &Tokens, d: &mut NewDialog, sys: &System) {
         };
         let current = label(d.vibe_model.as_deref());
         egui::ComboBox::from_id_salt("vibe-model").width(420.0).height(300.0).selected_text(egui::RichText::new(current).font(theme::body(theme::TEXT)).color(t.text1)).show_ui(ui, |ui| {
-            if ui.selectable_label(d.vibe_model.is_none(), label(None)).clicked() {
+            if of_vibe && ui.selectable_label(d.vibe_model.is_none(), label(None)).clicked() {
                 d.vibe_model = None;
             }
             for m in &cfg.models {
@@ -1387,8 +1430,13 @@ fn vibe_model(ui: &mut Ui, t: &Tokens, d: &mut NewDialog, sys: &System) {
         }
     });
     // à qui part la séance
-    let to = cfg.recipient(d.vibe_model.as_deref());
-    let what = if to == "cette machine" { "Rien ne sort de la machine (un serveur local).".to_string() } else { format!("Le briefing et la conversation partent chez {to}.") };
+    let what = match d.vibe_model.as_deref() {
+        None if !of_vibe => "Un point d'accès compatible OpenAI : Mistral (https://api.mistral.ai/v1), OpenRouter, OpenAI, ou un serveur sur cette machine (Ollama, LM Studio, llama.cpp).".to_string(),
+        m => match cfg.recipient(m) {
+            to if to == "cette machine" => "Rien ne sort de la machine (un serveur local).".to_string(),
+            to => format!("Le briefing et la conversation partent chez {to}."),
+        },
+    };
     widgets::text(ui, &what, theme::body(theme::CAPTION), t.text2);
     let Some(f) = d.endpoint.as_mut() else { return };
     let mut added = None;
@@ -1415,7 +1463,8 @@ fn vibe_model(ui: &mut Ui, t: &Tokens, d: &mut NewDialog, sys: &System) {
         }
         field(ui, "Clé d'API", &mut f.key, "vide pour un serveur local sans clé", true);
         field(ui, "Modèle", &mut f.model, "le nom chez le fournisseur", false);
-        widgets::wrapped(ui, "La clé est rangée dans le fichier .env de Vibe (lisible par vous seul), jamais dans sa configuration ni dans la mémoire.", theme::body(theme::CAPTION), t.text2);
+        let keep = if of_vibe { "dans le fichier .env de Vibe (lisible par vous seul)" } else { "dans les réglages de Cortex (le fichier .env de leur dossier agent, dans votre compte)" };
+        widgets::wrapped(ui, &format!("La clé est rangée {keep}, jamais dans la configuration ni dans la mémoire."), theme::body(theme::CAPTION), t.text2);
         if let Some(e) = &f.error {
             widgets::wrapped(ui, e, theme::body(theme::SMALL), t.danger_text);
         }
@@ -1432,7 +1481,7 @@ fn vibe_model(ui: &mut Ui, t: &Tokens, d: &mut NewDialog, sys: &System) {
         });
     });
     if let Some(alias) = added {
-        crate::trace(|| format!("vibe : point d'accès ajouté, modèle {alias}"));
+        crate::trace(|| format!("{} : point d'accès ajouté, modèle {alias}", if of_vibe { "vibe" } else { "agent intégré" }));
         d.vibe = Some(vibe::read(&home));
         d.vibe_model = Some(alias);
         d.endpoint = None;

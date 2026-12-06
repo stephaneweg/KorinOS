@@ -122,5 +122,21 @@ lignes longues, pas de rustfmt.toml : tout le crate est reformaté) ; pour un fi
 `rustfmt --config max_width=160,use_small_heuristics=Max` s'en approche. Raccourcis de la capture d'écran
 (`--key`) : noms d'egui (« Enter », pas « enter »). Prochaine : étape 9 (zip Windows, paquet Korin).
 
+**06/12 : étape 9 faite** (§14.10) : paquet Korin `cortex` 1.0.0 (`[cortex]` avant `[pc]` dans packages-pc.ini ;
+essai `tools/cortex/pkgtest.py` : dépôt d'essai signé d'une clé jetable, `sudo pkg add` avec un mot de passe de
+shadow.ini, puis `pkg delete` ; `TELNET_USER` de exectest/run.sh pour le mode comptes de telnetd) ; zip Windows
+`Cortex-1.0.0-windows.zip` (Installer.cmd + install.ps1, sans admin, menu Démarrer, PATH, désinstallation ; icône et
+version par `build.rs`/windres). Retours de l'utilisateur, **décisions** : (1) les boîtes de choix de dossier sont
+celles du système (`rfd` sur le bureau, celle d'Elegant sous Korin : `host::pick_folder`) ; (2) « invalid api key »
+sous Windows avec Claude Code connecté à l'abonnement : en `-p`, ANTHROPIC_API_KEY passe devant la connexion ->
+Cortex la retire quand ~/.claude/.credentials.json existe (`prep::ClaudeAccount`, `CORTEX_CLAUDE_AUTH=apikey` pour la
+garder) ; (3) **sous Windows, seulement Claude Code et « Compatible OpenAI »**, sans Python : l'agent intégré
+`cortex-agents/src/openai.rs` (Engine::OpenAi, ureq + native-tls, outils fichiers/commande avec accords, MCP par
+`mcp.rs`, conversation dans `<id>.chat.json`) ; points d'accès au format de Vibe dans `<réglages>/agent/`
+(`System::endpoints_home`) ; liste par plateforme `prep::agents()`. Essais : `fakeclaude.py` répond aussi en
+`/v1/chat/completions` (même scénario) ; `tests/engines.rs` a un faux point d'accès et un faux MCP. **Piège** : l'app
+de Korin n'a pas `--shot` (fenêtre ouverte : l'essai attend jusqu'au délai) ; `--drive inconnu` prouve qu'elle se
+lance.
+
 **How to apply:** suivre les étapes du §14 ; faire valider avant de passer aux écrans (étape 5). Correction faite en
 discussion : korin-mcp est en **stdio**, pas en HTTP.

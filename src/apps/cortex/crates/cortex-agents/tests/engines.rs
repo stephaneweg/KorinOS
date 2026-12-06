@@ -268,6 +268,202 @@ fn acp_session() {
     println!("acp : ok");
 }
 
+// ---- l'agent intégré : un faux point d'accès compatible OpenAI, un faux serveur MCP -------------------------------
+
+/// Le faux serveur MCP (CORTEX_FAKE=mcp) : un outil, memory_search.
+fn fake_mcp() {
+    for line in std::io::stdin().lock().lines() {
+        let v: Value = serde_json::from_str(&line.unwrap()).unwrap();
+        let id = v["id"].clone();
+        match v["method"].as_str() {
+            Some("initialize") => out(json!({"jsonrpc": "2.0", "id": id, "result": {"protocolVersion": "2025-06-18", "capabilities": {"tools": {}}, "serverInfo": {"name": "faux"}}})),
+            Some("tools/list") => out(json!({"jsonrpc": "2.0", "id": id, "result": {"tools": [{"name": "memory_search", "description": "cherche",
+                "inputSchema": {"type": "object", "properties": {"query": {"type": "string"}}}}]}})),
+            Some("tools/call") => {
+                let q = v["params"]["arguments"]["query"].as_str().unwrap_or("").to_string();
+                out(json!({"jsonrpc": "2.0", "id": id, "result": {"content": [{"type": "text", "text": format!("[trouvé : {q}]")}]}}));
+            }
+            _ => {}
+        }
+    }
+}
+
+#[cfg(not(target_os = "korin"))]
+mod oai {
+    use super::*;
+    use std::io::{BufReader, Read};
+    use std::net::{TcpListener, TcpStream};
+    use std::sync::{Arc, Mutex};
+
+    /// Une requête reçue : l'en-tête Authorization et le corps.
+    pub type Seen = Arc<Mutex<Vec<(String, Value)>>>;
+
+    /// Le faux point d'accès : la réponse suit le dernier message (après un outil : « fait : <résultat> » ; sinon
+    /// « écris » : write_file, « mcp » : cortex_memory_search, « json » : une réponse entière sans flux, « 401 »).
+    pub fn serve() -> (String, Seen) {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/v1", l.local_addr().unwrap());
+        let seen: Seen = Arc::default();
+        let s = seen.clone();
+        std::thread::spawn(move || {
+            for c in l.incoming().flatten() {
+                let s = s.clone();
+                std::thread::spawn(move || handle(c, &s));
+            }
+        });
+        (url, seen)
+    }
+
+    fn handle(c: TcpStream, seen: &Seen) {
+        let mut r = BufReader::new(c.try_clone().unwrap());
+        let (mut len, mut auth) = (0usize, String::new());
+        let mut line = String::new();
+        r.read_line(&mut line).unwrap();
+        loop {
+            line.clear();
+            r.read_line(&mut line).unwrap();
+            let l = line.trim_end();
+            if l.is_empty() {
+                break;
+            }
+            let (k, v) = l.split_once(':').unwrap();
+            match k.to_ascii_lowercase().as_str() {
+                "content-length" => len = v.trim().parse().unwrap(),
+                "authorization" => auth = v.trim().to_string(),
+                _ => {}
+            }
+        }
+        let mut body = vec![0; len];
+        r.read_exact(&mut body).unwrap();
+        let body: Value = serde_json::from_slice(&body).unwrap();
+        seen.lock().unwrap().push((auth, body.clone()));
+        let last = body["messages"].as_array().unwrap().last().unwrap().clone();
+        let said = last["content"].as_str().unwrap_or("").to_string();
+        let mut w = c;
+        let sse = |w: &mut TcpStream, chunks: Vec<Value>| {
+            let mut o = String::from("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n");
+            for ch in chunks {
+                o += &format!("data: {}\n\n", json!({"choices": [{"index": 0, "delta": ch}]}));
+            }
+            o += &format!("data: {}\n\ndata: [DONE]\n\n", json!({"choices": [], "usage": {"prompt_tokens": 11, "completion_tokens": 4}}));
+            w.write_all(o.as_bytes()).unwrap();
+        };
+        let call = |name: &str, args: Value| {
+            let a = args.to_string();
+            let (x, y) = a.split_at(a.len() / 2);
+            vec![
+                json!({"reasoning_content": "je réfléchis"}),
+                json!({"tool_calls": [{"index": 0, "id": "c1", "type": "function", "function": {"name": name, "arguments": x}}]}),
+                json!({"tool_calls": [{"index": 0, "function": {"arguments": y}}]}),
+            ]
+        };
+        if last["role"] == "tool" {
+            sse(&mut w, vec![json!({"content": "fait : "}), json!({"content": last["content"].as_str().unwrap_or("")})]);
+        } else if said.contains("écris") {
+            sse(&mut w, call("write_file", json!({"path": "essai.txt", "content": "bonjour"})));
+        } else if said.contains("mcp") {
+            sse(&mut w, call("cortex_memory_search", json!({"query": "korin"})));
+        } else if said.contains("401") {
+            let b = json!({"error": {"message": "Incorrect API key provided"}}).to_string();
+            w.write_all(format!("HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{b}", b.len()).as_bytes()).unwrap();
+        } else {
+            let n = body["messages"].as_array().unwrap().len();
+            let b = json!({"choices": [{"index": 0, "message": {"role": "assistant", "content": format!("entier ({n} messages)")}}], "usage": {"prompt_tokens": 3, "completion_tokens": 2}}).to_string();
+            w.write_all(format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{b}", b.len()).as_bytes()).unwrap();
+        }
+    }
+}
+
+#[cfg(not(target_os = "korin"))]
+fn openai_session() {
+    let (url, seen) = oai::serve();
+    let dir = std::env::temp_dir().join(format!("cortex-oai-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("brief.md"), "# Mémoire de l'utilisateur (Cortex)\n").unwrap();
+    let exe = std::env::current_exe().unwrap().to_string_lossy().into_owned();
+    let make = |resume: Option<&str>| {
+        let mut s = Spec::new(Engine::OpenAi, url.clone(), &dir);
+        s.model = Some("modele-essai".into());
+        s.env.push((cortex_agents::spec::OPENAI_KEY.into(), "cle-factice".into()));
+        s.session_id = Some("s1".into());
+        s.resume = resume.map(str::to_string);
+        s.history = Some(dir.join("s1.chat.json"));
+        s.system_prompt_file = Some(dir.join("brief.md"));
+        s.mcp.push(McpServer { name: "cortex".into(), command: exe.clone(), args: vec![], env: vec![("CORTEX_FAKE".into(), "mcp".into())] });
+        s
+    };
+    let a = Agent::spawn(make(None), None).unwrap();
+    // l'écriture : la demande d'accord (le changement montré), accordée
+    a.send("écris un fichier", &[]).unwrap();
+    let ev = until(&a, |e| matches!(e, Event::Permission(_)));
+    match &ev[0] {
+        Event::Ready { session, agent, model, mcp } => {
+            assert_eq!((session.as_str(), model.as_deref()), ("s1", Some("modele-essai")));
+            assert_eq!(agent, "Cortex · cette machine");
+            assert_eq!(mcp, &[("cortex".to_string(), "connected".to_string())]);
+        }
+        e => panic!("Ready attendu : {e:?}"),
+    }
+    assert!(ev.contains(&Event::Thinking("je réfléchis".into())));
+    let Some(Event::Permission(p)) = ev.last() else { unreachable!() };
+    assert_eq!((p.tool.name.as_str(), p.tool.title.as_str(), p.tool.kind.as_str()), ("write_file", "Écriture de essai.txt", "edit"));
+    assert_eq!(p.tool.diff.as_ref().map(|d| d.new.as_str()), Some("bonjour"));
+    assert_eq!(p.options.iter().map(|o| o.kind).collect::<Vec<_>>(), [PermKind::AllowOnce, PermKind::AllowAlways, PermKind::RejectOnce]);
+    a.answer(&p.request, "allow_once", None).unwrap();
+    let ev = until(&a, |e| matches!(e, Event::TurnEnd { .. }));
+    assert_eq!(std::fs::read_to_string(dir.join("essai.txt")).unwrap(), "bonjour");
+    assert!(text(&ev).starts_with("fait : écrit : "), "{ev:?}");
+    assert!(matches!(ev.last(), Some(Event::TurnEnd { stop, usage: Some(u) }) if stop == "end_turn" && u.input == 22 && u.output == 8), "{ev:?}");
+    // un outil de la mémoire, sans demander
+    a.send("mcp", &[]).unwrap();
+    let ev = until(&a, |e| matches!(e, Event::TurnEnd { .. }));
+    let t = ev.iter().rev().find_map(|e| if let Event::Tool(t) = e { Some(t) } else { None }).unwrap();
+    assert_eq!((t.memory_tool(), t.status, t.output.as_str()), (Some("memory_search"), ToolStatus::Done, "[trouvé : korin]"));
+    assert!(!ev.iter().any(|e| matches!(e, Event::Permission(_))));
+    // le refus, et ce que l'utilisateur en dit
+    a.send("écris encore", &[]).unwrap();
+    let ev = until(&a, |e| matches!(e, Event::Permission(_)));
+    let Some(Event::Permission(p)) = ev.last() else { unreachable!() };
+    a.answer(&p.request, "reject_once", Some("pas maintenant")).unwrap();
+    let ev = until(&a, |e| matches!(e, Event::TurnEnd { .. }));
+    assert_eq!(text(&ev), "fait : Refusé par l'utilisateur : pas maintenant");
+    // une réponse sans flux ; une erreur du point d'accès
+    a.send("json", &[]).unwrap();
+    let ev = until(&a, |e| matches!(e, Event::TurnEnd { .. }));
+    assert_eq!(text(&ev), "entier (14 messages)");
+    a.send("401", &[]).unwrap();
+    let ev = until(&a, |e| matches!(e, Event::TurnEnd { .. }));
+    assert!(ev.contains(&Event::Error("le point d'accès répond 401 : Incorrect API key provided".into())), "{ev:?}");
+    drop(a);
+    {
+        let seen = seen.lock().unwrap();
+        assert!(seen.iter().all(|(auth, _)| auth == "Bearer cle-factice"));
+        let first = &seen[0].1;
+        assert_eq!((first["model"].as_str(), first["stream"].as_bool()), (Some("modele-essai"), Some(true)));
+        assert!(first["messages"][0]["content"].as_str().unwrap().contains("Mémoire de l'utilisateur (Cortex)"));
+        let tools: Vec<&str> = first["tools"].as_array().unwrap().iter().map(|t| t["function"]["name"].as_str().unwrap()).collect();
+        assert!(tools.contains(&"write_file") && tools.contains(&"run_command") && tools.contains(&"cortex_memory_search"), "{tools:?}");
+    }
+    // la reprise : la conversation gardée revient
+    let a = Agent::spawn(make(Some("s1")), None).unwrap();
+    a.send("json", &[]).unwrap();
+    let ev = until(&a, |e| matches!(e, Event::TurnEnd { .. }));
+    assert_eq!(text(&ev), "entier (16 messages)", "{ev:?}");
+    drop(a);
+    // un point d'accès injoignable
+    let mut s = make(None);
+    s.program = "http://127.0.0.1:9/v1".into();
+    s.mcp.clear();
+    let a = Agent::spawn(s, None).unwrap();
+    a.send("bonjour", &[]).unwrap();
+    let ev = until(&a, |e| matches!(e, Event::TurnEnd { .. }));
+    assert!(ev.iter().any(|e| matches!(e, Event::Error(m) if m.starts_with("http://127.0.0.1:9/v1 : "))), "{ev:?}");
+    assert!(Agent::spawn(Spec::new(Engine::OpenAi, "ftp://x", &dir), None).is_err());
+    let _ = std::fs::remove_dir_all(&dir);
+    println!("agent intégré : ok");
+}
+
 fn spawn_failure() {
     let s = Spec::new(Engine::Acp, "cortex-agent-qui-nexiste-pas", std::env::temp_dir());
     assert!(Agent::spawn(s, None).is_err());
@@ -278,9 +474,12 @@ fn main() {
     match std::env::var("CORTEX_FAKE").as_deref() {
         Ok("claude") => return fake_claude(),
         Ok("acp") => return fake_acp(),
+        Ok("mcp") => return fake_mcp(),
         _ => {}
     }
     claude_session();
     acp_session();
+    #[cfg(not(target_os = "korin"))]
+    openai_session();
     spawn_failure();
 }

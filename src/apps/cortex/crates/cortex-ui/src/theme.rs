@@ -191,7 +191,7 @@ impl Tokens {
         let a = author.to_ascii_lowercase();
         if a.starts_with("claude-code") || a == "claude" {
             self.agents.claude
-        } else if a.starts_with("vibe") || a.starts_with("mistral") {
+        } else if a.starts_with("vibe") || a.starts_with("mistral") || a.starts_with("openai") {
             self.agents.vibe
         } else if a.starts_with("claude-acp") || a == "mai" {
             self.agents.acp

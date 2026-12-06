@@ -7,7 +7,7 @@
 #   EXTRA="/chemin/prog …"                     d'autres exécutables de Linux copiés dans /home/lx
 #   MEM=4G : la mémoire de QEMU (2G par défaut) ; APPS="terminal" : ces apps de build/pc/apps (l'écran : shot:, type:, key:)
 #   EXTRA_BIN=… (dans /bin), CA_EXTRA=certificat (ajouté à /etc/ca-bundle), EXTRA_MB=N (place libre en plus),
-#   TREE=dossier (recopié à la racine)
+#   TREE=dossier (recopié à la racine), TELNET_USER=user (un compte a un mot de passe : telnetd demande le compte)
 #   ONLY="sleep:10|@60 /bin/linuxhost run /home/lx/hello"   seulement ces commandes ; PORT : telnet (2394)
 set -eu
 ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
@@ -61,6 +61,24 @@ cmd = os.environ.get("ONLY", "").split("|") if os.environ.get("ONLY") else [
     "@60 " + L + "tlstest; echo rc=$?",
     "@60 " + L + "spawntest; echo rc=$?",
 ]
+# (TELNET_USER=user : un compte a un mot de passe, telnetd est en mode comptes ; le client répond « Compte : » par ce
+# nom, comme tools/imgmount/pctest.py)
+if os.environ.get("TELNET_USER"):
+    base_load = pt.load
+    def load_acc(name, path):
+        m = base_load(name, path)
+        if name == "armpi_remote":
+            T = m.Telnet
+            class Acc(T):
+                def read_until(self, marker, timeout=30):
+                    d = T.read_until(self, marker, timeout)
+                    if marker == b" : " and b"Compte" in d:
+                        self.s.sendall(os.environ["TELNET_USER"].encode() + b"\r\n")
+                        d = T.read_until(self, marker, timeout)
+                    return d
+            m.Telnet = Acc
+        return m
+    pt.load = load_acc
 a = types.SimpleNamespace(port=int(port), hostfwd=[], smp=2, mem=os.environ.get("MEM", "2G"), boot=150, shot=os.path.join(w, "fin.png"), qemu=os.environ.get("QEMU_EXTRA", ""), cmd=cmd)
 pt.run(a)
 PY

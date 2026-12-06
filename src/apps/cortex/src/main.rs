@@ -72,8 +72,25 @@ mod desktop {
                 // (la barre de menus de Korin seulement)
                 Req::Message(..) => {}
                 Req::Quit => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+                Req::PickFolder { tag, title, start } => pick_folder(ctx, tag, title, start),
             }
         }
+    }
+
+    /// La boîte de choix d'un dossier du système (rfd : celle de Windows ; sous Linux celle du bureau, par le portail
+    /// XDG), sur un fil à elle : la fenêtre continue de se dessiner pendant qu'elle est ouverte.
+    fn pick_folder(ctx: &egui::Context, tag: String, title: String, start: Option<String>) {
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let mut d = rfd::FileDialog::new().set_title(&title);
+            if let Some(s) = start.filter(|s| std::path::Path::new(s).is_dir()) {
+                d = d.set_directory(s);
+            }
+            if let Some(dir) = d.pick_folder() {
+                host::deliver(&tag, &dir.to_string_lossy());
+                ctx.request_repaint();
+            }
+        });
     }
 
     /// Ouvrir une adresse ou un fichier avec l'app du système.
@@ -142,6 +159,26 @@ mod desktop {
         }
     }
 
+    /// L'icône de la fenêtre (build.rs : celle de tools/cortex/icon.py quand tools/cortex/build.sh la donne).
+    fn icon() -> Option<egui::IconData> {
+        const PNG: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/icon.png"));
+        if PNG.is_empty() {
+            return None;
+        }
+        let mut d = png::Decoder::new(std::io::Cursor::new(PNG));
+        d.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
+        let mut r = d.read_info().ok()?;
+        let mut buf = vec![0; r.output_buffer_size()?];
+        let info = r.next_frame(&mut buf).ok()?;
+        buf.truncate(info.buffer_size());
+        let rgba = match info.color_type {
+            png::ColorType::Rgba => buf,
+            png::ColorType::Rgb => buf.chunks(3).flat_map(|p| [p[0], p[1], p[2], 255]).collect(),
+            _ => return None,
+        };
+        Some(egui::IconData { rgba, width: info.width, height: info.height })
+    }
+
     pub fn main() {
         let args: Vec<String> = std::env::args().skip(1).collect();
         if args.first().map(String::as_str) == Some("--drive") {
@@ -160,7 +197,13 @@ mod desktop {
         let route = arg(&args, "--route").map(|r| parse_route(&r));
         let desktop = desktop_of(&args);
         let options = eframe::NativeOptions {
-            viewport: egui::ViewportBuilder::default().with_title("Cortex").with_inner_size([1360.0, 860.0]).with_min_inner_size([900.0, 560.0]).with_decorations(!custom),
+            viewport: {
+                let v = egui::ViewportBuilder::default().with_title("Cortex").with_app_id("cortex").with_inner_size([1360.0, 860.0]).with_min_inner_size([900.0, 560.0]).with_decorations(!custom);
+                match icon() {
+                    Some(i) => v.with_icon(i),
+                    None => v,
+                }
+            },
             ..Default::default()
         };
         let r = eframe::run_native(
@@ -470,6 +513,14 @@ fn main() {
                 Req::Quit => {
                     app.shutdown();
                     host.close();
+                }
+                // le sélecteur de dossier d'Elegant (modal : il rend la main une fois fermé)
+                Req::PickFolder { tag, start, .. } => {
+                    let start = start.filter(|s| std::path::Path::new(s).is_dir()).or_else(|| std::env::var("HOME").ok()).unwrap_or_else(|| "/home".into());
+                    if let Some(dir) = host.folder_choose(&start) {
+                        host::deliver(&tag, &dir);
+                    }
+                    ctx.request_repaint();
                 }
             }
         }

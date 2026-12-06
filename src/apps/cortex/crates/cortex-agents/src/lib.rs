@@ -3,7 +3,10 @@
 //!   - Claude Code, en stream-json (`claude --output-format stream-json --input-format stream-json ...`) ;
 //!   - un agent ACP (JSON-RPC 2.0, une ligne par message : vibe-acp, claude-acp, mai-acp...).
 //!
-//! Les deux rendent les mêmes [`Event`] ; l'interface ne sait pas lequel tourne. Des threads et `std::process`, pas
+//! et, sans process, l'agent intégré ([`Engine::OpenAi`], étape 9) : Cortex parle lui-même à un point d'accès
+//! compatible OpenAI et fait les outils (pas sous Korin, qui a Vibe).
+//!
+//! Tous rendent les mêmes [`Event`] ; l'interface ne sait pas lequel tourne. Des threads et `std::process`, pas
 //! de runtime asynchrone : la caisse se construit pour Korin, Linux et Windows.
 //!
 //! [`prep`] prépare ce que l'agent reçoit selon la plateforme (sous Korin, le dossier du compte et les variables que
@@ -12,6 +15,10 @@
 mod acp;
 mod claude;
 pub mod event;
+#[cfg(not(target_os = "korin"))]
+mod mcp;
+#[cfg(not(target_os = "korin"))]
+pub mod openai;
 pub mod prep;
 mod proc;
 pub mod spec;
@@ -35,6 +42,8 @@ pub struct Agent {
 enum Inner {
     Claude(claude::Claude),
     Acp(acp::Acp),
+    #[cfg(not(target_os = "korin"))]
+    OpenAi(openai::OpenAi),
 }
 
 impl Agent {
@@ -46,6 +55,10 @@ impl Agent {
         let inner = match spec.engine {
             Engine::ClaudeCode => Inner::Claude(claude::Claude::spawn(&spec, sink)?),
             Engine::Acp => Inner::Acp(acp::Acp::spawn(&spec, sink)?),
+            #[cfg(not(target_os = "korin"))]
+            Engine::OpenAi => Inner::OpenAi(openai::OpenAi::spawn(&spec, sink)?),
+            #[cfg(target_os = "korin")]
+            Engine::OpenAi => return Err("l'agent intégré n'est pas dans Cortex pour Korin : prenez Vibe".into()),
         };
         Ok(Agent { inner, rx })
     }
@@ -69,6 +82,8 @@ impl Agent {
         match &self.inner {
             Inner::Claude(c) => c.send(text, attachments),
             Inner::Acp(a) => a.send(text, attachments),
+            #[cfg(not(target_os = "korin"))]
+            Inner::OpenAi(o) => o.send(text, attachments),
         }
     }
 
@@ -77,6 +92,8 @@ impl Agent {
         match &self.inner {
             Inner::Claude(c) => c.answer(request, option, message),
             Inner::Acp(a) => a.answer(request, option),
+            #[cfg(not(target_os = "korin"))]
+            Inner::OpenAi(o) => o.answer(request, option, message),
         }
     }
 
@@ -85,6 +102,8 @@ impl Agent {
         match &self.inner {
             Inner::Claude(c) => c.interrupt(),
             Inner::Acp(a) => a.interrupt(),
+            #[cfg(not(target_os = "korin"))]
+            Inner::OpenAi(o) => o.interrupt(),
         }
     }
 
@@ -93,6 +112,8 @@ impl Agent {
         match &self.inner {
             Inner::Claude(c) => c.proc.kill(),
             Inner::Acp(a) => a.proc.kill(),
+            #[cfg(not(target_os = "korin"))]
+            Inner::OpenAi(o) => o.stop(),
         }
     }
 
@@ -101,6 +122,8 @@ impl Agent {
         match &self.inner {
             Inner::Claude(c) => c.proc.running(),
             Inner::Acp(a) => a.proc.running(),
+            #[cfg(not(target_os = "korin"))]
+            Inner::OpenAi(o) => o.running(),
         }
     }
 }

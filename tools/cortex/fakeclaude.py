@@ -18,6 +18,10 @@ Quand le dernier message de l'utilisateur est la demande de clôture de l'app de
 il répond par le bloc JSON de deux notes à garder (une sûre, une avec doute). Toute autre requête (titre de la
 séance, vérifications) reçoit un court texte. count_tokens : un nombre fixe.
 
+Il répond aussi sur /v1/chat/completions (compatible OpenAI : l'agent intégré de Cortex, étape 9), le même scénario :
+la requête est traduite (messages, tool_calls, rôle tool), la réponse rendue en chat.completion(.chunk) ; outils
+cortex_memory_*. --key : la clé attendue (Authorization: Bearer) ; le journal dit seulement si elle était la bonne.
+
 Le journal (--log, une ligne JSON par requête) dit pour chaque requête : le chemin, le modèle, les outils memory_*
 offerts, si le briefing de Cortex (« Mémoire de l'utilisateur (Cortex) ») est dans le contexte, et le texte des
 résultats d'outils, et lesquels des textes --find (répétable) y sont. Il n'écrit jamais les en-têtes d'authentification. Bibliothèque standard seule.
@@ -163,6 +167,77 @@ def stream_events(msg):
     return ev
 
 
+def from_openai(body):
+    """Une requête chat/completions dans la forme de /v1/messages (ce que lit decide)."""
+    system, msgs = [], []
+    for m in body.get("messages") or []:
+        role, content = m.get("role"), m.get("content")
+        if role == "system":
+            system.append(content if isinstance(content, str) else json.dumps(content, ensure_ascii=False))
+        elif role == "tool":
+            block = {"type": "tool_result", "tool_use_id": m.get("tool_call_id", ""), "content": content or ""}
+            if msgs and msgs[-1]["role"] == "user" and isinstance(msgs[-1]["content"], list) and tool_results(msgs[-1]):
+                msgs[-1]["content"].append(block)
+            else:
+                msgs.append({"role": "user", "content": [block]})
+        elif role == "assistant":
+            blocks = [{"type": "text", "text": content}] if content else []
+            for c in m.get("tool_calls") or []:
+                f = c.get("function") or {}
+                try:
+                    args = json.loads(f.get("arguments") or "{}")
+                except ValueError:
+                    args = {"_illisible": f.get("arguments")}
+                blocks.append({"type": "tool_use", "id": c.get("id"), "name": f.get("name"), "input": args})
+            msgs.append({"role": "assistant", "content": blocks})
+        else:
+            msgs.append({"role": "user", "content": content if isinstance(content, str) else json.dumps(content, ensure_ascii=False)})
+    tools = [{"name": (t.get("function") or {}).get("name", "")} for t in body.get("tools") or []]
+    return {"model": body.get("model"), "system": "\n".join(system), "messages": msgs, "tools": tools, "stream": body.get("stream")}
+
+
+def openai_reply(handler, model, n, answer, stream):
+    usage = {"prompt_tokens": 50, "completion_tokens": 20, "total_tokens": 70}
+    if answer[0] == "tool":
+        call = {"id": f"call_essai_{n}", "type": "function",
+                "function": {"name": answer[1], "arguments": json.dumps(answer[2], ensure_ascii=False)}}
+        message, finish = {"role": "assistant", "content": None, "tool_calls": [call]}, "tool_calls"
+    else:
+        message, finish = {"role": "assistant", "content": answer[1]}, "stop"
+    if not stream:
+        return handler.reply(200, {"id": f"chatcmpl-essai-{n}", "object": "chat.completion", "model": model,
+                                   "choices": [{"index": 0, "message": message, "finish_reason": finish}], "usage": usage})
+    handler.send_response(200)
+    handler.send_header("Content-Type", "text/event-stream")
+    handler.send_header("Cache-Control", "no-cache")
+    handler.send_header("Connection", "close")
+    handler.end_headers()
+
+    def chunk(delta, fin=None, extra=None):
+        c = {"id": f"chatcmpl-essai-{n}", "object": "chat.completion.chunk", "model": model,
+             "choices": [{"index": 0, "delta": delta, "finish_reason": fin}] if delta is not None else []}
+        c.update(extra or {})
+        handler.wfile.write(b"data: " + json.dumps(c, ensure_ascii=False).encode() + b"\n\n")
+
+    chunk({"role": "assistant", "content": ""})
+    if answer[0] == "tool":
+        # (les arguments en morceaux, comme le font les vraies API)
+        a = message["tool_calls"][0]["function"]["arguments"]
+        chunk({"tool_calls": [{"index": 0, "id": f"call_essai_{n}", "type": "function", "function": {"name": answer[1], "arguments": ""}}]})
+        step = max(1, len(a) // 3)
+        for i in range(0, len(a), step):
+            chunk({"tool_calls": [{"index": 0, "function": {"arguments": a[i:i + step]}}]})
+    else:
+        chunk({"reasoning_content": "je réfléchis"})
+        for i in range(0, len(answer[1]), 40):
+            chunk({"content": answer[1][i:i + 40]})
+    chunk({}, finish)
+    chunk(None, extra={"usage": usage})
+    handler.wfile.write(b"data: [DONE]\n\n")
+    handler.wfile.flush()
+    handler.close_connection = True
+
+
 COUNT = [0]
 
 
@@ -200,7 +275,15 @@ class H(http.server.BaseHTTPRequestHandler):
         if path.endswith("/count_tokens"):
             self.log({"path": path})
             return self.reply(200, {"input_tokens": 1000})
-        if not path.endswith("/v1/messages"):
+        oai = path.endswith("/chat/completions")
+        key_ok = None
+        if oai:
+            key_ok = not A.key or self.headers.get("Authorization", "") == f"Bearer {A.key}"
+            if not key_ok:
+                self.log({"path": path, "key_ok": False})
+                return self.reply(401, {"error": {"message": "Incorrect API key provided", "type": "invalid_request_error"}})
+            body = from_openai(body)
+        if not path.endswith("/v1/messages") and not oai:
             self.log({"path": path, "method": "POST"})
             return self.reply(404, {"type": "error", "error": {"type": "not_found_error", "message": path}})
         with LOCK:
@@ -219,7 +302,10 @@ class H(http.server.BaseHTTPRequestHandler):
             "found": [s for s in A.find if s in everything],
             "results": [r[1][:400] for r in tool_results(messages[-1])] if messages else [],
             "answer": answer[1] if answer[0] == "tool" else "texte",
+            **({"key_ok": key_ok} if oai else {}),
         })
+        if oai:
+            return openai_reply(self, body.get("model") or "fake", k, answer, bool(body.get("stream")))
         msg = message(body.get("model", "fake"), k, answer)
         if body.get("stream"):
             sse(self, stream_events(msg))
@@ -240,6 +326,7 @@ def main():
     p.add_argument("--log")
     p.add_argument("--query", default="accusés")
     p.add_argument("--find", action="append", default=[], help="un texte dont le journal dit s'il est dans la requête")
+    p.add_argument("--key", default="", help="chat/completions : la clé attendue (Bearer)")
     A = p.parse_args()
     srv = http.server.ThreadingHTTPServer((A.host, A.port), H)
     print(f"fakeclaude : http://{A.host}:{A.port}", file=sys.stderr, flush=True)

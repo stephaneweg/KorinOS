@@ -17,6 +17,9 @@ pub enum Req {
     Message(String, String),
     /// fermer l'app (Fichier › Quitter)
     Quit,
+    /// la boîte de choix d'un dossier du système (Windows, Linux : rfd ; Korin : celle d'Elegant), ouverte sur
+    /// `start` ; le dossier choisi revient par [`picked`] sous le nom `tag` de celui qui l'a demandé
+    PickFolder { tag: String, title: String, start: Option<String> },
 }
 
 /// Ce que le cadre dessiné par l'app demande à la fenêtre.
@@ -33,6 +36,8 @@ pub enum WindowCmd {
 }
 
 static QUEUE: Mutex<Vec<Req>> = Mutex::new(Vec::new());
+/// le dossier choisi dans la boîte du système : (qui l'a demandé, le dossier)
+static PICKED: Mutex<Option<(String, String)>> = Mutex::new(None);
 
 pub fn open(target: &str) {
     QUEUE.lock().unwrap().push(Req::Open(target.to_string()));
@@ -61,4 +66,23 @@ pub fn message(title: &str, text: &str) {
 
 pub fn quit() {
     QUEUE.lock().unwrap().push(Req::Quit);
+}
+
+/// Ouvre la boîte de choix d'un dossier du système ; le choix revient par [`picked`] (rien si elle est annulée).
+pub fn pick_folder(tag: &str, title: &str, start: Option<&str>) {
+    QUEUE.lock().unwrap().push(Req::PickFolder { tag: tag.to_string(), title: title.to_string(), start: start.filter(|s| !s.is_empty()).map(str::to_string) });
+}
+
+/// (l'hôte) le dossier choisi pour `tag`
+pub fn deliver(tag: &str, dir: &str) {
+    *PICKED.lock().unwrap() = Some((tag.to_string(), dir.to_string()));
+}
+
+/// Le dossier choisi pour `tag`, une fois.
+pub fn picked(tag: &str) -> Option<String> {
+    let mut p = PICKED.lock().unwrap();
+    if p.as_ref().is_some_and(|(t, _)| t == tag) {
+        return p.take().map(|(_, d)| d);
+    }
+    None
 }

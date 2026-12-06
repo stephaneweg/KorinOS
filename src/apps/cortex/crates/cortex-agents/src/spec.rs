@@ -8,7 +8,13 @@ pub enum Engine {
     ClaudeCode,
     /// un agent ACP (JSON-RPC 2.0 sur stdio)
     Acp,
+    /// l'agent intégré : un point d'accès compatible OpenAI (`program` : son adresse ; pas de process)
+    OpenAi,
 }
+
+/// L'agent intégré : la variable de [`Spec::env`] qui porte la clé du point d'accès (jamais donnée aux commandes
+/// qu'il lance).
+pub const OPENAI_KEY: &str = "CORTEX_OPENAI_KEY";
 
 /// Un serveur MCP que l'agent lance sur stdio.
 #[derive(Clone, Debug, PartialEq)]
@@ -41,6 +47,8 @@ pub struct Spec {
     pub first_prompt_prefix: Option<String>,
     /// le nom du client (ACP `clientInfo`)
     pub client: String,
+    /// l'agent intégré : où garder la conversation (la reprise)
+    pub history: Option<PathBuf>,
 }
 
 impl Spec {
@@ -59,6 +67,7 @@ impl Spec {
             mcp: Vec::new(),
             first_prompt_prefix: None,
             client: "cortex".into(),
+            history: None,
         }
     }
 }

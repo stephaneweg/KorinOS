@@ -151,6 +151,7 @@ pub fn author(a: &str) -> String {
         "claude-code" => "Claude Code".into(),
         "vibe" => "Vibe".into(),
         "claude-acp" => "claude-acp".into(),
+        "openai" => "Compatible OpenAI".into(),
         "mai" => "MAI".into(),
         a => a.trim_start_matches('@').to_string(),
     }

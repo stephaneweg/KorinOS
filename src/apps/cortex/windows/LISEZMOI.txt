@@ -1,0 +1,60 @@
+Cortex @VERSION@ pour Windows
+=============================
+
+Cortex est un second cerveau : une mémoire en notes Markdown, partagée entre vous et vos agents de code
+(Claude Code, ou un modèle compatible OpenAI). Vous y écrivez vos notes ; vos agents la consultent au début de
+chaque séance (le briefing) et pendant leur travail (les outils memory_*), et proposent ce qui vaut d'être gardé :
+vous le relisez dans « À relire » avant que ça n'entre dans la mémoire.
+
+
+Installer
+---------
+
+1. Extraire tout le zip (clic droit, « Extraire tout… »), puis ouvrir le dossier Cortex.
+2. Double-cliquer sur Installer.cmd. Windows peut avertir que l'éditeur est inconnu (les programmes ne sont pas
+   signés) : « Informations complémentaires », puis « Exécuter quand même ».
+
+L'installation se fait pour votre compte, sans droits d'administrateur :
+  - Cortex.exe et la commande cortex dans %LOCALAPPDATA%\Programs\Cortex ;
+  - Cortex dans le menu Démarrer ;
+  - la commande cortex dans le PATH (les nouveaux terminaux la voient) ;
+  - si Claude Code est installé, il reçoit la mémoire (cortex setup claude-code : le briefing au début de chaque
+    séance, et le serveur MCP de la mémoire).
+
+Sans installer : Cortex.exe se lance aussi depuis le dossier extrait.
+
+
+Premier lancement
+-----------------
+
+La mémoire est le dossier Documents\Memory (des fichiers Markdown : on peut les ouvrir avec n'importe quel
+éditeur, les synchroniser, les mettre dans un dépôt git). Cortex le crée vide au premier lancement. Git for
+Windows, s'il est installé, donne l'historique de chaque note.
+
+Raccourcis : Ctrl+P (les commandes), Ctrl+O (chercher une note), Ctrl+N (une séance d'agent), Win+Alt+N (noter
+quelque chose dans Cortex, depuis n'importe quelle application).
+
+
+Les séances d'agents
+--------------------
+
+  - Claude Code (à installer à part : https://claude.com/claude-code) tourne sur votre abonnement Claude quand
+    claude y est connecté (dans un terminal : claude, puis /login). S'il ne l'est pas, il prend la clé d'API de
+    la variable ANTHROPIC_API_KEY. Quand les deux existent, Cortex prend l'abonnement et met la clé de côté
+    (pour garder la clé : la variable CORTEX_CLAUDE_AUTH=apikey). « Nouvelle séance » dit lequel sera pris.
+  - Compatible OpenAI : l'agent intégré à Cortex (rien à installer, ni Python ni autre programme), pour un modèle
+    derrière n'importe quel point d'accès compatible OpenAI : Mistral (https://api.mistral.ai/v1), OpenRouter,
+    OpenAI, ou un serveur sur cette machine (Ollama : http://localhost:11434/v1, LM Studio, llama.cpp). On
+    l'ajoute dans « Nouvelle séance » : adresse, clé, modèle. La clé va dans %APPDATA%\Cortex\agent\.env,
+    jamais dans la mémoire. L'agent lit, liste et cherche dans le dossier de travail sans demander ; il demande
+    votre accord pour écrire un fichier ou lancer une commande (cmd.exe), une fois ou pour la séance.
+
+« Ce que l'agent saura » (sur la page d'un projet) montre le briefing tel que l'agent le recevra, et à qui il part.
+
+
+Désinstaller
+------------
+
+Paramètres de Windows › Applications › Applications installées › Cortex › Désinstaller. La mémoire
+(Documents\Memory), les réglages (%APPDATA%\Cortex), l'index et les séances (%LOCALAPPDATA%\Cortex) restent :
+supprimez-les vous-même si vous n'en voulez plus.

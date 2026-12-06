@@ -7,12 +7,14 @@
 #                                                 icon.rgba ; après tools/pc/apps.sh, pour libuikit.a)
 #     bash tools/cortex/build.sh               -> build/rust/tests/{cortex,fts5check}    (le Pi, ARCH=aarch64 par défaut)
 #     TEST=1 ...                                  d'abord cargo test sur la machine de construction
-#     WIN=1 bash tools/cortex/build.sh         -> build/windows/cortex/{cortex-cli,cortex-app,fts5check}.exe
+#     WIN=1 bash tools/cortex/build.sh         -> build/windows/cortex/{cortex-cli,cortex-app,fts5check}.exe, et
+#                                                 Cortex-<version>-windows.zip (Cortex.exe, bin\cortex.exe, Installer.cmd,
+#                                                 install.ps1, LISEZMOI.txt : src/apps/cortex/windows)
 #                                                 (x86_64-pc-windows-gnu, mingw-w64 ; seulement Windows, rien pour Korin ;
 #                                                 cortex-app : l'app, l'hôte eframe de la fonction desktop)
 #     CHECK=1 ...                                 aussi les essais de cortex-core (cargo test --no-run) en programmes :
 #                                                 Korin : cortex-unit, cortex-memory à côté de fts5check ; Windows :
-#                                                 build/windows/cortex/cortex-etape8-windows.zip (essai.cmd ; essai-claude.cmd :
+#                                                 build/windows/cortex/cortex-etape9-windows.zip (essai.cmd ; essai-claude.cmd :
 #                                                 Claude Code et la mémoire, tools/cortex/claudetest.py ; essai-app.cmd :
 #                                                 l'app sur la mémoire de démonstration, tools/cortex/demo.py ; essai-seance.cmd : une séance, sessiontest.py)
 # Essai sous QEMU (PC) : un exécutable de HOME:/ est refusé sur le disque d'essai (« sh: erreur 1 ») ; mettre
@@ -44,7 +46,10 @@ if [ -n "${WIN:-}" ]; then
 	command -v x86_64-w64-mingw32-gcc >/dev/null ||
 		{ echo "cortex : x86_64-w64-mingw32-gcc absent (apt-get install gcc-mingw-w64-x86-64)" >&2; exit 1; }
 	rustup target list --installed | grep -qx x86_64-pc-windows-gnu || rustup target add x86_64-pc-windows-gnu
-	(cd $S && export CARGO_TARGET_DIR=$W/target-cortex-win \
+	# l'icône de Cortex.exe et de sa fenêtre (build.rs : CORTEX_ICON)
+	mkdir -p "$W/cortex-icon"
+	python3 -E -P tools/cortex/icon.py "$W/cortex-icon/cortex.png" "$W/cortex-icon/cortex.ico"
+	(cd $S && export CARGO_TARGET_DIR=$W/target-cortex-win CORTEX_ICON=$W/cortex-icon \
 		CC_x86_64_pc_windows_gnu=x86_64-w64-mingw32-gcc AR_x86_64_pc_windows_gnu=x86_64-w64-mingw32-ar \
 		CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc &&
 		cargo build --release --target x86_64-pc-windows-gnu -p cortex-core --example fts5check -p cortex-cli --bin cortex &&
@@ -57,18 +62,33 @@ if [ -n "${WIN:-}" ]; then
 	echo "cortex : $D/cortex-cli.exe ($(stat -c %s "$D/cortex-cli.exe") octets)"
 	echo "cortex : $D/cortex-app.exe ($(stat -c %s "$D/cortex-app.exe") octets)"
 	echo "cortex : $D/fts5check.exe ($(stat -c %s "$D/fts5check.exe") octets)"
+	# le zip de Cortex (étape 9) : un dossier Cortex à extraire ; Installer.cmd (install.ps1) l'installe pour le
+	# compte (%LOCALAPPDATA%\Programs\Cortex, menu Démarrer, PATH, Applications installées, Claude Code)
+	V=$(sed -n 's/^version = "\(.*\)"$/\1/p' $S/Cargo.toml | head -1)
+	R=$D/zip/Cortex
+	rm -rf "$D/zip" && mkdir -p "$R/bin"
+	cp "$D/cortex-app.exe" "$R/Cortex.exe"
+	cp "$D/cortex-cli.exe" "$R/bin/cortex.exe"
+	crlf() { sed 's/\r*$/\r/' "$1"; }
+	crlf $S/windows/Installer.cmd > "$R/Installer.cmd"
+	# (PowerShell 5.1 et le Bloc-notes : de l'UTF-8 avec sa marque, sinon les accents sont lus en ANSI)
+	{ printf '\357\273\277'; crlf $S/windows/install.ps1; } > "$R/install.ps1"
+	{ printf '\357\273\277'; crlf $S/windows/LISEZMOI.txt | sed "s/@VERSION@/$V/"; } > "$R/LISEZMOI.txt"
+	rm -f "$D"/Cortex-*-windows.zip
+	(cd "$D/zip" && zip -q -9 -r "$D/Cortex-$V-windows.zip" Cortex)
+	echo "cortex : $D/Cortex-$V-windows.zip ($(stat -c %s "$D/Cortex-$V-windows.zip") octets)"
 	if [ -n "${CHECK:-}" ]; then
 		(cd $S && CARGO_TARGET_DIR=$W/target-cortex-win \
 			CC_x86_64_pc_windows_gnu=x86_64-w64-mingw32-gcc AR_x86_64_pc_windows_gnu=x86_64-w64-mingw32-ar \
 			CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc \
 			cargo test --release --target x86_64-pc-windows-gnu --workspace --no-run) 2> "$W/cortex-win-tests.log"
-		E=$D/etape8
+		E=$D/etape9
 		rm -rf "$E" && mkdir -p "$E"
 		tests_of "$W/cortex-win-tests.log" | while read -r name exe; do
 			x86_64-w64-mingw32-strip -o "$E/cortex-$name.exe" "$exe"
 		done
 		cp "$D/cortex-cli.exe" "$E/cortex.exe"
-		printf '@echo off\r\nrem Cortex : les essais du moteur (notes, index, visibilite, ecriture, A relire, git, briefing, import) et de l interface.\r\nrem Les essais git demandent Git for Windows dans le PATH ; sans lui, ils sont sautes.\r\ncd /d "%%~dp0"\r\nfor %%%%t in (cortex-unit cortex-memory cortex-brief cortex-ui cortex-agents) do (\r\n  echo === %%%%t ===\r\n  %%%%t.exe --test-threads 1 --nocapture\r\n  echo.\r\n)\r\necho === cortex-engines (les deux moteurs, de faux agents) ===\r\ncortex-engines.exe\r\npause\r\n' > "$E/essai.cmd"
+		printf '@echo off\r\nrem Cortex : les essais du moteur (notes, index, visibilite, ecriture, A relire, git, briefing, import) et de l interface.\r\nrem Les essais git demandent Git for Windows dans le PATH ; sans lui, ils sont sautes.\r\ncd /d "%%~dp0"\r\nfor %%%%t in (cortex-unit cortex-memory cortex-brief cortex-ui cortex-agents) do (\r\n  echo === %%%%t ===\r\n  %%%%t.exe --test-threads 1 --nocapture\r\n  echo.\r\n)\r\necho === cortex-engines (les trois moteurs, de faux agents et un faux point d acces) ===\r\ncortex-engines.exe\r\npause\r\n' > "$E/essai.cmd"
 		# Claude Code avec la mémoire (le vrai Claude Code de la machine, un faux modèle : aucune clé, rien ne sort)
 		mkdir -p "$E/tools/cortex"
 		cp "$ROOT/tools/cortex/claudetest.py" "$ROOT/tools/cortex/fakeclaude.py" "$ROOT/tools/cortex/demo.py" "$ROOT/tools/cortex/sessiontest.py" "$E/tools/cortex/"
@@ -78,9 +98,9 @@ if [ -n "${WIN:-}" ]; then
 		printf '@echo off\r\nrem Cortex : l app sur une memoire de demonstration (les notes des maquettes), refaite dans le dossier temporaire.\r\nrem Python 3 dans le PATH ; Git for Windows pour l historique des notes.\r\ncd /d "%%~dp0"\r\npython -I tools\\cortex\\demo.py "%%TEMP%%\\cortex-demo"\r\nset CORTEX_HOME=%%TEMP%%\\cortex-demo\\home\r\nstart "" cortex-app.exe\r\n' > "$E/essai-app.cmd"
 		printf '@echo off\r\nrem Cortex : une seance de Claude Code (celui du PATH) avec la memoire : le briefing par le crochet,\r\nrem une recherche et une proposition par le serveur MCP. Le modele est faux (tools\\cortex\\fakeclaude.py) :\r\nrem aucune cle, aucun compte, rien ne sort ; un ~/.claude d essai dans un dossier temporaire. Python 3 dans le PATH.\r\ncd /d "%%~dp0"\r\npython -I tools\\cortex\\claudetest.py --cortex cortex.exe\r\npause\r\n' > "$E/essai-claude.cmd"
 		# une séance de l'app (étape 7) par cortex-app --drive : le vrai Claude Code de la machine, le faux modèle
-		printf '@echo off\r\nrem Cortex : une seance de l app (cortex-app --drive : la logique de l interface) avec Claude Code (celui du PATH) :\r\nrem briefing, recherche et proposition par le serveur MCP, puis Clore, puis une consolidation. Le modele est faux (tools\\cortex\\fakeclaude.py) :\r\nrem aucune cle, aucun compte, rien ne sort ; un ~/.claude d essai dans un dossier temporaire. Python 3 dans le PATH.\r\ncd /d "%%~dp0"\r\npython -I tools\\cortex\\sessiontest.py --app cortex-app.exe --cortex cortex.exe\r\npause\r\n' > "$E/essai-seance.cmd"
-		(cd "$D" && rm -rf etape2 etape3 etape5 etape7 cortex-etape7-windows.zip cortex-etape2-windows.zip cortex-etape3-windows.zip cortex-etape5-windows.zip cortex-etape8-windows.zip && zip -q -9 -r cortex-etape8-windows.zip etape8)
-		echo "cortex : $D/cortex-etape8-windows.zip"
+		printf '@echo off\r\nrem Cortex : une seance de l app (cortex-app --drive : la logique de l interface) avec Claude Code (celui du PATH, s il y est),\r\nrem puis avec l agent integre (compatible OpenAI) : briefing, recherche et proposition par le serveur MCP, puis Clore ;\r\nrem pour Claude Code, une consolidation. Le modele est faux (tools\\cortex\\fakeclaude.py) :\r\nrem aucune cle, aucun compte, rien ne sort ; un ~/.claude d essai dans un dossier temporaire. Python 3 dans le PATH.\r\ncd /d "%%~dp0"\r\npython -I tools\\cortex\\sessiontest.py --app cortex-app.exe --cortex cortex.exe\r\npause\r\n' > "$E/essai-seance.cmd"
+		(cd "$D" && rm -rf etape2 etape3 etape5 etape7 etape8 cortex-etape7-windows.zip cortex-etape2-windows.zip cortex-etape3-windows.zip cortex-etape5-windows.zip cortex-etape8-windows.zip cortex-etape9-windows.zip && zip -q -9 -r cortex-etape9-windows.zip etape9)
+		echo "cortex : $D/cortex-etape9-windows.zip"
 	fi
 	exit 0
 fi
@@ -153,11 +173,16 @@ mkdir -p "$OUT"
 echo "cortex : $OUT/cortex ($(stat -c %s "$OUT/cortex") octets)"
 echo "cortex : $OUT/fts5check ($(stat -c %s "$OUT/fts5check") octets)"
 if [ $ARCH = x86_64 ]; then
-	# l'app de Korin : build/pc/apps/sdroot/apps/cortex.app (main, app.txt, icon.rgba)
-	D=$ROOT/build/pc/apps/sdroot/apps/cortex.app
-	mkdir -p "$D"
+	# le paquet cortex (tools/pkg/packages-pc.ini), dans build/pc/apps/sdroot (tools/pc/sysroot_apps.sh le met dans
+	# l'arbre) : l'app (main, app.txt, icon.rgba, SKILL.md : la compétence korin-memory des agents), /bin/cortex (la
+	# commande, le serveur MCP), /etc/cortex/mcp.json (que /bin/claude passe à Claude Code)
+	A=$ROOT/build/pc/apps/sdroot
+	D=$A/apps/cortex.app
+	mkdir -p "$D" "$A/bin" "$A/etc/cortex"
 	"${TC}strip" -o "$D/main" "$CARGO_TARGET_DIR/$T/release/cortex-app"
-	cp $S/app.txt "$D/"
+	cp $S/app.txt $S/SKILL.md "$D/"
+	cp "$OUT/cortex" "$A/bin/cortex"
+	cp $S/mcp.json "$A/etc/cortex/mcp.json"
 	python3 -E -P tools/cortex/icon.py "$W/cortex-icon.png" && python3 -E -P tools/craft/icon_rgba.py "$W/cortex-icon.png" "$D/icon.rgba"
 	echo "cortex : $D/main ($(stat -c %s "$D/main") octets)"
 fi

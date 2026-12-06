@@ -111,6 +111,14 @@ fn env_keys(home: &Path) -> Vec<(String, String)> {
         .collect()
 }
 
+/// La clé d'une variable (`MISTRAL_API_KEY`...) : celle de `.env`, sinon celle de l'environnement.
+pub fn key(home: &Path, var: &str) -> Option<String> {
+    if var.is_empty() {
+        return None;
+    }
+    env_keys(home).into_iter().find(|(k, v)| k == var && !v.is_empty()).map(|(_, v)| v).or_else(|| std::env::var(var).ok().filter(|v| !v.is_empty()))
+}
+
 fn load(home: &Path) -> Result<toml::Table, String> {
     match std::fs::read_to_string(home.join("config.toml")) {
         Ok(t) => t.parse::<toml::Table>().map_err(|e| format!("config.toml de Vibe illisible : {e}")),
@@ -200,7 +208,9 @@ pub fn add_endpoint(home: &Path, name: &str, api_base: &str, key: &str, model: &
     if !valid_name(name) {
         return Err(format!("nom invalide : « {name} » (minuscules, chiffres, - et _, 32 au plus)"));
     }
-    if name == "mistral" {
+    // (mistral est connu sans [[providers]] : on n'y pose que sa clé et le modèle)
+    let known = name == "mistral" && api_base == MISTRAL;
+    if name == "mistral" && !known {
         return Err("« mistral » est déjà connu de Vibe : choisissez un autre nom".into());
     }
     let ok_url = (api_base.starts_with("https://") || api_base.starts_with("http://")) && api_base.len() > 10 && !api_base.chars().any(char::is_whitespace);
@@ -217,16 +227,18 @@ pub fn add_endpoint(home: &Path, name: &str, api_base: &str, key: &str, model: &
     let var: String = name.to_uppercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect::<String>() + "_API_KEY";
     let mut d = load(home)?;
     // le fournisseur (remplacé s'il existait)
-    let mut provs: Vec<toml::Value> = d.get("providers").and_then(|v| v.as_array()).cloned().unwrap_or_default();
-    provs.retain(|p| p.get("name").and_then(|n| n.as_str()) != Some(name));
-    let mut p = toml::Table::new();
-    p.insert("name".into(), name.into());
-    p.insert("api_base".into(), api_base.into());
-    p.insert("api_key_env_var".into(), var.clone().into());
-    p.insert("api_style".into(), "openai".into());
-    p.insert("backend".into(), "generic".into());
-    provs.push(toml::Value::Table(p));
-    d.insert("providers".into(), toml::Value::Array(provs));
+    if !known {
+        let mut provs: Vec<toml::Value> = d.get("providers").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+        provs.retain(|p| p.get("name").and_then(|n| n.as_str()) != Some(name));
+        let mut p = toml::Table::new();
+        p.insert("name".into(), name.into());
+        p.insert("api_base".into(), api_base.into());
+        p.insert("api_key_env_var".into(), var.clone().into());
+        p.insert("api_style".into(), "openai".into());
+        p.insert("backend".into(), "generic".into());
+        provs.push(toml::Value::Table(p));
+        d.insert("providers".into(), toml::Value::Array(provs));
+    }
     // le modèle : son alias est son nom, sauf s'il est déjà pris par un autre fournisseur
     let mut models = models_of(&d);
     let taken = models.iter().any(|m| s(m, "provider") != name && (s(m, "alias") == model || (s(m, "alias").is_empty() && s(m, "name") == model)));
@@ -339,6 +351,15 @@ mod tests {
         let env = std::fs::read_to_string(dir.join(".env")).unwrap();
         assert_eq!(env.matches("EXAMPLE_API_KEY").count(), 1);
         assert_eq!(read(&dir).models.len(), 2);
+        assert_eq!(key(&dir, "EXAMPLE_API_KEY").as_deref(), Some("autre"));
+        assert_eq!(key(&dir, "LOCAL_API_KEY"), None);
+        // Mistral : sa clé et un modèle, sans [[providers]]
+        assert_eq!(add_endpoint(&dir, "mistral", "https://api.mistral.ai/v1", "m-cle", "devstral-small-latest").unwrap(), "devstral-small-latest");
+        assert!(add_endpoint(&dir, "mistral", "https://ailleurs.example/v1", "", "m").is_err());
+        let c = read(&dir);
+        assert_eq!(c.providers.iter().filter(|p| p.name == "mistral").count(), 1);
+        assert_eq!(c.recipient(Some("devstral-small-latest")), "Mistral AI");
+        assert_eq!(key(&dir, "MISTRAL_API_KEY").as_deref(), Some("m-cle"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

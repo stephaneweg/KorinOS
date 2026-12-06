@@ -1,7 +1,8 @@
 """icon.py -- l'icône de Cortex pour Korin (/apps/cortex.app/icon.rgba) : un carré arrondi bleu nuit et un petit
 graphe de notes liées (des nœuds et leurs liens, celui du centre plus gros), la mémoire partagée des humains et des
 agents. Dessinée ici (PIL), puis mise au format de Korin par tools/craft/icon_rgba.py.
-    python3 -E -P tools/cortex/icon.py <icone.png>
+    python3 -E -P tools/cortex/icon.py <icone.png> [<icone.ico>]
+Avec <icone.ico> : aussi l'icône de Cortex.exe sous Windows (16 à 256 pixels ; tools/cortex/build.sh, WIN=1).
 """
 import sys
 
@@ -26,4 +27,7 @@ for a, b in links:
 for i, (x, y, r) in enumerate(nodes):
     fill = (0xf2, 0xb8, 0x4b, 255) if i == 0 else (0xe8, 0xef, 0xfc, 255)
     d.ellipse(z(x - r, y - r, x + r, y + r), fill=fill, outline=(0x1d, 0x2a, 0x4a, 255), width=6 * K)
-im.resize((S, S), Image.LANCZOS).save(sys.argv[1])
+icon = im.resize((S, S), Image.LANCZOS)
+icon.save(sys.argv[1])
+if len(sys.argv) > 2:
+    icon.save(sys.argv[2], sizes=[(16, 16), (20, 20), (24, 24), (32, 32), (40, 40), (48, 48), (64, 64), (128, 128), (256, 256)])

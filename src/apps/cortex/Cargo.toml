@@ -19,7 +19,7 @@ egui = { workspace = true }
 
 [features]
 # l'hôte du bureau (Linux, Windows) : une fenêtre eframe, ou une image sans fenêtre (--shot, le rendu CPU de Korin)
-desktop = ["dep:eframe", "dep:hdrshot-egui-backend", "dep:png", "dep:global-hotkey"]
+desktop = ["dep:eframe", "dep:hdrshot-egui-backend", "dep:png", "dep:global-hotkey", "dep:rfd"]
 
 # l'hôte de Korin : la fenêtre d'egui-korin (docs/EGUI.md), la barre de menus, les jetons du bureau
 [target.'cfg(target_os = "korin")'.dependencies]
@@ -29,6 +29,8 @@ egui-korin = { path = "../../lib/egui-korin" }
 eframe = { version = "0.37", optional = true, default-features = false, features = ["default_fonts", "glow", "x11", "wayland"] }
 hdrshot-egui-backend = { version = "=0.2.0", optional = true, default-features = false, features = ["std"] }
 png = { version = "0.18", optional = true }
+# la boîte de choix d'un dossier du système (Windows ; Linux : le portail XDG du bureau)
+rfd = { version = "0.18", optional = true }
 
 # Windows : la capture rapide par le raccourci global Win+Alt+N
 [target.'cfg(windows)'.dependencies]
@@ -42,7 +44,7 @@ resolver = "2"
 members = ["crates/cortex-core", "crates/cortex-cli", "crates/cortex-ui", "crates/cortex-agents"]
 
 [workspace.package]
-version = "0.1.0"
+version = "1.0.0"
 edition = "2021"
 license = "MIT"
 publish = false

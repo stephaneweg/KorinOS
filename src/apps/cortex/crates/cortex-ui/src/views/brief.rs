@@ -20,8 +20,12 @@ use crate::theme::{self, Tokens};
 use crate::views::{note, seance};
 use crate::widgets::{self, Kind};
 
-/// Les agents montrés : identifiant, nom, modèle local.
-pub const AGENTS: [(&str, &str, bool); 3] = [("claude-code", "Claude Code", false), ("vibe", "Vibe", false), ("local", "Modèle local", true)];
+/// Les agents montrés : identifiant, nom, modèle local (sous Windows, l'agent intégré à la place de Vibe).
+pub const AGENTS: [(&str, &str, bool); 3] = [
+    ("claude-code", "Claude Code", false),
+    if cfg!(windows) { ("openai", "Compatible OpenAI", false) } else { ("vibe", "Vibe", false) },
+    ("local", "Modèle local", true),
+];
 
 /// Le briefing fait pour un projet et un agent.
 struct Made {
@@ -102,8 +106,15 @@ impl BriefView {
         }
         let to = match id {
             "claude-code" => "envoyé à Anthropic à chaque séance, en cache après le premier message".to_string(),
-            "vibe" => {
-                let r = vibe::read(&vibe::home(&System::detect())).recipient(None);
+            "vibe" | "openai" => {
+                let sys = System::detect();
+                let r = if id == "vibe" {
+                    vibe::read(&vibe::home(&sys)).recipient(None)
+                } else {
+                    // (l'agent intégré : son premier point d'accès)
+                    let c = vibe::read(&sys.endpoints_home());
+                    c.models.first().map(|m| vibe::recipient(&m.api_base)).unwrap_or_else(|| "son point d'accès".into())
+                };
                 if r == "cette machine" {
                     "rien ne sort de la machine".into()
                 } else {

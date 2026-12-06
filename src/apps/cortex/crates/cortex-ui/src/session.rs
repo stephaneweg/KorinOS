@@ -847,7 +847,7 @@ fn drive(args: &[String]) -> Result<(), String> {
     if a.len() < 2 {
         return Err("cortex-app --drive AGENT DOSSIER [--close] [--deny] [--model M] [--consolidate] MESSAGE...".into());
     }
-    let agent = prep::agent(&a.remove(0)).ok_or("agent inconnu (claude-code, vibe, claude-acp)")?;
+    let agent = prep::agent(&a.remove(0)).ok_or_else(|| format!("agent inconnu ({})", prep::agents().iter().map(|a| a.id).collect::<Vec<_>>().join(", ")))?;
     let cwd = PathBuf::from(a.remove(0));
     let model = match a.iter().position(|x| x == "--model") {
         Some(i) if i + 1 < a.len() => {

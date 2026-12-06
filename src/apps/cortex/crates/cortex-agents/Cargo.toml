@@ -1,6 +1,6 @@
 [package]
 name = "cortex-agents"
-description = "Les agents d'une séance de Cortex : Claude Code (stream-json) et les agents ACP (Vibe, claude-acp), mêmes événements"
+description = "Les agents d'une séance de Cortex : Claude Code (stream-json), les agents ACP (Vibe, claude-acp) et l'agent intégré (compatible OpenAI), mêmes événements"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -9,6 +9,11 @@ publish.workspace = true
 [dependencies]
 serde_json = { workspace = true }
 toml = { workspace = true }
+
+# l'agent intégré (openai.rs) : HTTP(S) par le TLS du système (schannel sous Windows, OpenSSL sous Linux) ; pas sous
+# Korin, qui a Vibe
+[target.'cfg(not(target_os = "korin"))'.dependencies]
+ureq = { version = "3.6", default-features = false, features = ["native-tls-no-default"] }
 
 # l'essai des deux moteurs : le programme d'essai se relance lui-même en faux agent (tests/engines.rs)
 [[test]]
