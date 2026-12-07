@@ -255,10 +255,12 @@ static uint32_t host_type (const VkPhysicalDeviceMemoryProperties *mp, uint32_t 
 }
 
 static int run_window (VkPhysicalDevice gpu, VkDevice dev, VkQueue q, uint32_t qfi,
-		       const VkPhysicalDeviceMemoryProperties *mp, PFN_vkGetDeviceProcAddr gdpa)
+		       const VkPhysicalDeviceMemoryProperties *mp, PFN_vkGetDeviceProcAddr gdpa, const char *drv)
 {
 	enum { W = 640, H = 480, SQ = 64, NF = 2 };
-	if (!uikit_open (&ui) || ui_window (W, H, (long) "vktest : Vulkan (anv)") <= 0) {
+	char title[64];
+	snprintf (title, sizeof title, "vktest : Vulkan (%s)", drv);
+	if (!uikit_open (&ui) || ui_window (W, H, (long) title) <= 0) {
 		printf ("[ÉCHEC] pas de fenêtre (UIKit)\n");
 		return 1;
 	}
@@ -368,8 +370,10 @@ static int run_window (VkPhysicalDevice gpu, VkDevice dev, VkQueue q, uint32_t q
 	double t0 = now_ms (), tl = t0;
 	long frames = 0, shown = 0;
 	int rc = 0;
+	/* VKTEST_FRAMES=N : fini apres N images (les essais scriptes, sous QEMU) */
+	const long max_frames = getenv ("VKTEST_FRAMES") ? atol (getenv ("VKTEST_FRAMES")) : 0;
 	for (;; frames++) {
-		if (ui_event (0) == WEV_CLOSE)
+		if (ui_event (0) == WEV_CLOSE || (max_frames > 0 && frames >= max_frames))
 			break;
 		int f = (int) (frames % NF);
 		vkWaitForFences (dev, 1, &fence[f], VK_TRUE, UINT64_MAX);
@@ -841,7 +845,7 @@ static int test_gpu (VkPhysicalDevice gpu, int verbose, int win)
 		fails += run_compute (dev, gdpa, q, pool, buf[0], map[0], sz, dry);
 #ifdef VKTEST_KIT
 	if (win && !fails)
-		fails += run_window (gpu, dev, q, qfi, &mp, gdpa);
+		fails += run_window (gpu, dev, q, qfi, &mp, gdpa, drv);
 #endif
 	/* des fonctions d'appareil prises par vkGetInstanceProcAddr (comme volk avant volkLoadDevice, ou Blender) : avec
 	 * deux pilotes, les trampolines du chargeur de VkKit, qui lisent le premier mot de la file et de l'appareil */
