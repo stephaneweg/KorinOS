@@ -1,11 +1,11 @@
 # index des paquets de Korin OS pour PC -- tools/pkg/mkrepo.py (docs/PAQUETS.md)
 [repo]
 name = korin-packages
-date = 2026-12-07 17:11
+date = 2026-12-07 22:26
 abi = 633
 packages = 117
 board = pc
-serial = 118
+serial = 119
 
 [avdemo]
 title = Avalonia
@@ -2090,18 +2090,18 @@ content = 47fef4aa7f6e0bf29968834088c098c4cd0d80d8362ebcc40e894bffe41643f6
 
 [linuxhost]
 title = Hôte Linux
-version = 1.0.9
+version = 1.0.10
 category = Développement
 author = Korin OS
 summary = Lance des programmes de Linux x86-64 sur Korin, sans les modifier (linuxhost run PROGRAMME) : ce qui fait tourner Claude Code
-size = 300372
-installed = 630468
-sha256 = 51772f30775dcf50057304e6cf5bcddf944e7440f867f6fbf53eb9c868581cd4
-file = pkgs/linuxhost-1.0.9.opk
+size = 301812
+installed = 634564
+sha256 = 6a8037697f18adf91b0eec35e3bacb1197a55a65ec3aced6a65cd10e5b85dcf9
+file = pkgs/linuxhost-1.0.10.opk
 needs = abi >= 626
 required = 0
 restart = 0
-content = af2f547cc615197d129148483c0b24bdd7752b305b011ace6ee5ff4ce89e9b7b
+content = 0b69fc01af9957ed533f091d895ef7b75dbc2bc9e8df0d6463a06bc1e95ad531
 
 [claude-code]
 title = Claude Code
