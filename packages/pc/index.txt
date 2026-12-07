@@ -1,11 +1,11 @@
 # index des paquets de Korin OS pour PC -- tools/pkg/mkrepo.py (docs/PAQUETS.md)
 [repo]
 name = korin-packages
-date = 2026-12-07 17:10
+date = 2026-12-07 17:11
 abi = 633
 packages = 117
 board = pc
-serial = 117
+serial = 118
 
 [avdemo]
 title = Avalonia
@@ -650,18 +650,18 @@ content = 81f980619054cbc077bbbf0129dedaa67b3ecca45c049ab50a1e5046bcef3d87
 
 [godot-templates]
 title = Modèles d'export de Godot
-version = 4.7.2-2.5
+version = 4.7.2-2.6
 category = Développement
 author = Korin OS
 summary = Les modèles d'export de Godot pour Korin PC (template_release, template_debug), dans /apps/godot.app/templates : un jeu exporté (préréglage Linux x86_64, modèle personnalisé) tourne sur Korin
-size = 54750430
-installed = 145316208
-sha256 = ff53b92b4af22128b6effd193aa5e3bb424f8c6f2e48362027068c1c6774a984
-file = https://github.com/stephaneweg/KorinOS/releases/download/packages/pc-godot-templates-4.7.2-2.5.opk
+size = 54767903
+installed = 145344880
+sha256 = 42f36169835b69b411bdd7ca972222b6f4bc2bfed141f25d5ce45b6433b8e047
+file = https://github.com/stephaneweg/KorinOS/releases/download/packages/pc-godot-templates-4.7.2-2.6.opk
 needs = godot, abi >= 626
 required = 0
 restart = 0
-content = 1ae687388600916a8ed4cf3439475e6103477d9e6fefaa127e439b26119df0d3
+content = 07c6499020a9a86c0bb0b40ab0719af84ce8476131d8822a334c6268699f125c
 
 [godot]
 title = Godot
