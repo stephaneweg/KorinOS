@@ -34,3 +34,9 @@ pas la main sur `&` (les captures QMP continuent). Voir [[armpi-idee-godot]], [[
 **16/11 Vulkan, étape 1** (branche 9a9ec0e7) : anv construit à part (configure-anv.sh, build-anv.sh, build-vk), vktest statique ; vktest --dry RÉUSSI sous QEMU (moniteur, vktest dans l'initrd : scratchpad vkinitrd.py) ; paquet d'essai build/pc/vktest-1.0.0.opk pas publié ; vrai GPU à essayer. Étapes suivantes : kit + chargeur, WSI Korin, Godot (docs/etude/VULKAN.md).
 **16/11 Vulkan étape 1 VALIDÉE sur le ZBook** : vktest RÉUSSI sur le vrai GPU (paquet vktest 1.0.0 publié, main 29944e77). Suite : étape 2 (anv en kit + chargeur).
 **16/11 Vulkan étapes 2 à 4 publiées** (branche b2c23abc..51414a23, main 20d484bb) : VkKit (/lib/vkkit.so dans pc 2026.11.29), WSI de Korin (surface headless + VkKorinSurfaceInfo), vktest 1.0.1 (--win), godot/godot-templates 4.7.2-2.2 avec Forward+/Mobile (repli Compatibility sans VkKit). Pas encore essayé sur le ZBook. Script de publication partielle : scratchpad pubvulkan.py.
+**07/12 : Godot sur la NVIDIA** (demande de l'utilisateur : la 3D et la 2D de Godot sur la T1200) : NVK a la WSI de
+Korin (korin-nvk.patch : NVK_USE_WSI_PLATFORM ; korin_nodrm.c : korin_wsi_present, images copiées dans la GART et
+composées par Elegant) ; Godot relié à la VkKit à deux GPU (il préfère le GPU séparé : la NVIDIA si `sudo nvgpu
+start`). Publiés : vkkitnv 1.0.2, vktest 1.0.7, godot et godot-templates 4.7.2-2.6 (besoin pc >= 2026.11.148).
+QEMU seulement (`tools/llamacpp/pctest.py prep --godot`, nvgpufake : « Forward+ - Using Device #0: NVIDIA », fenêtre
+noire, shaders pas exécutés). Reste : le ZBook (Racing Kit en Forward+, comparer à l'Intel ; docs/GODOT.md).

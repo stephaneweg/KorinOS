@@ -48,9 +48,11 @@ verra.
 
 ## Pièges
 
-- **La NVIDIA ne montre pas d'images** : NVK de Korin n'a ni `VK_KHR_surface` ni `VK_KHR_swapchain` (calcul et rendu
-  hors écran seulement) ; `vkGetPhysicalDeviceSurfaceSupportKHR` y répond `VK_FALSE`. Un programme à fenêtre doit
-  choisir un GPU qui sait montrer (Godot, Blender le font), ou rendre sur la NVIDIA et copier vers l'Intel.
+- **La NVIDIA montre ses images par une copie** (depuis le 07/12/2026, vkkitnv 1.0.2) : NVK a la WSI de Korin
+  (`VK_KHR_surface`, `VK_KHR_swapchain`) ; à chaque `vkQueuePresentKHR`, la NVIDIA copie l'image dans un tampon de
+  la mémoire du PC (la GART) qu'Elegant compose (avec l'Intel). Un programme à fenêtre qui préfère le GPU séparé
+  (Godot) rend donc sur la NVIDIA ; `KORIN_VK_GPU=intel` pour l'Intel. Une image de 1280×800 traverse le PCIe à
+  chaque image montrée (~4 Mo, ~0,3 ms).
 - **Fenêtre** : une surface de `VK_EXT_headless_surface` avec `VkKorinSurfaceInfo` (fenêtre UIKit) dans son `pNext`
   (`vulkan_korin.h`) ; B8G8R8A8 ; une fenêtre redimensionnée refait sa chaîne d'échange.
 - **Un programme relié à une libvkkit.a d'avant le 30/11** n'a que l'Intel (il ne donne pas au kit ce dont NVK a

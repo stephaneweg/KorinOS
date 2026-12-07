@@ -242,3 +242,27 @@ Construction (dans WSL) : `sh tools/mesa/build-nvk.sh` (NVK, puis les kits) ou `
   sinon `-EINVAL`. `vktest --all` à blanc et sous `nvgpufake` : RÉUSSI sur les deux GPU (QEMU) ; vrai GPU à revoir.
 * Ce que QEMU ne montre pas : les deux vrais GPU ensemble (le calcul vérifié sur chacun), `vktest --win` à travers le
   chargeur, Godot et Blender (reliés à l'ancienne `libvkkit.a` : l'Intel seul).
+
+## 6. La NVIDIA sait montrer : la WSI de Korin dans NVK (07/12/2026)
+
+Demande de l'utilisateur : se servir de la NVIDIA pour la 3D et la 2D de Godot (Forward+, Mobile : tout le rendu de
+Godot passe alors par Vulkan). NVK avait déjà la WSI de Korin dans sa construction (`wsi_common_korin.c`, la même
+source et le même `korin = true` que pour anv) ; il ne l'annonçait pas. Deux retouches :
+
+* `korin-nvk.patch` : `NVK_USE_WSI_PLATFORM` sous `__armpi__` (`VK_KHR_surface`, `VK_KHR_swapchain`,
+  `VK_EXT_headless_surface`), comme `ANV_USE_WSI_PLATFORM` pour anv ;
+* `tools/mesa/nvk/korin_nodrm.c` : `korin_wsi_present` et `korin_wsi_detach` pour NVK. Les images sont celles de la
+  WSI de type « processeur avec copie dans un tampon » (§ 3) : la NVIDIA rend dans une image en VRAM, puis la copie
+  dans un tampon linéaire de la GART de `nvkmd_korin`, une tranche d'un tampon partagé du noyau, projeté à
+  `KBUF_VA_BASE + n × KBUF_SLOT` : le tampon et son décalage se lisent sur l'adresse ; Elegant (sur l'Intel) le
+  projette (`BUF_GRANT` à la première attache) et compose directement depuis lui.
+
+Le chargeur n'a pas changé (surfaces par pilote, § 5). Les GPU séparés venant d'abord, Godot (qui préfère le GPU
+séparé qui sait montrer) rend sur la NVIDIA ; `KORIN_VK_GPU=intel` ou `--gpu-index 1` pour l'Intel. Coût de la
+copie : une image de 1280×800 (4 Mo) par image montrée sur le PCIe (~12 Go/s), ~0,3 ms. Les programmes doivent être
+reliés à la libvkkit.a du 30/11 ou plus récente (Godot 4.7.2-2.6).
+
+**Vérifié sous QEMU** (`tools/llamacpp/pctest.py`, bureau, `nvgpufake`) : `vktest --win` sur la NVIDIA du faux
+service : chaîne d'échange de 4 images, 120 images à ~58 images/s (`VKTEST_FRAMES=120`), fenêtre attachée par
+Elegant (noire : le faux service n'exécute pas l'effacement de NVK). **À essayer sur le ZBook** : `sudo nvgpu start`,
+`vktest --win` (le carré qui rebondit, titre « Vulkan (NVK) »), puis Godot en Forward+.

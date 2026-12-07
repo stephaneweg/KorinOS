@@ -27,8 +27,8 @@
  *     pilote directement, sauf celles qui creent ces objets ou prennent une surface ; les trampolines d'appareil
  *     (vkGetInstanceProcAddr d'une fonction d'appareil) lisent ce premier mot ;
  *   * surfaces (VkSurfaceKHR, VK_EXT_headless_surface et la structure de Korin, vulkan_korin.h) : un objet du
- *     chargeur, une surface dans chaque pilote qui a VK_KHR_surface ; les GPU d'un pilote sans surface (NVK de
- *     Korin, sans WSI) ne savent pas montrer (vkGetPhysicalDeviceSurfaceSupportKHR : VK_FALSE) ;
+ *     chargeur, une surface dans chaque pilote qui a VK_KHR_surface ; les GPU d'un pilote sans surface ne savent
+ *     pas montrer (vkGetPhysicalDeviceSurfaceSupportKHR : VK_FALSE) ; NVK de Korin a la WSI depuis le 07/12 ;
  *   * messagers de VK_EXT_debug_utils et de VK_EXT_debug_report : un par pilote ;
  *   * pas de couches (vkEnumerateInstanceLayerProperties : aucune ; celles demandees sont ignorees, comme avant).
  *
