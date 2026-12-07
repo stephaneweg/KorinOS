@@ -150,8 +150,8 @@ d'un dossier de recherche (et ça les copie) », « comment choisir un dossier .
 `cortex import DIR --from notes [--to] [--replace]`, `cortex folders add|remove` ; dans l'app, menu Fichier (I5 à I7)
 et Ctrl+P : « Importer des compétences… », « Importer les notes d'un dossier… », « Dossiers de mémoire… ». Un dossier
 local qui est un clone prend son `origin` dans `git =` (donc synchronisé) ; une adresse est clonée dans un fil, puis
-`Memory::add_folder`. Captures : `--cmd import|import-notes|folders`, `--pick TAG=DOSSIER`. Version 1.0.1 (versions.ini et Cargo.toml),
-pas encore publiée (le dépôt de paquets a 1.0.0).
+`Memory::add_folder`. Captures : `--cmd import|import-notes|folders`, `--pick TAG=DOSSIER`. Publié le 07/12 : cortex
+1.0.1 (`pub.py cortex --tree build/pc/apps/sdroot`).
 
 **How to apply:** suivre les étapes du §14 ; faire valider avant de passer aux écrans (étape 5). Correction faite en
 discussion : korin-mcp est en **stdio**, pas en HTTP.

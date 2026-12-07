@@ -957,7 +957,7 @@ stocker la mémoire ? ».
 | `cortex skills`, `cortex import --from notes`, `cortex folders add\|remove` | `cortex-cli/src/main.rs` |
 | les boîtes « Importer dans la mémoire » (onglets Compétences et Notes d'un dossier) et « Dossiers de mémoire » ; menu Fichier (I5 à I7), Ctrl+P (et le menu ☰ de Windows) | `cortex-ui/src/views/{import,folders}.rs`, `menu.rs`, `palette.rs`, `app.rs` |
 | `--cmd COMMANDE` et `--pick TAG=DOSSIER` pour les captures | `src/main.rs` |
-| cortex 1.0.1 (pas encore publiée) | `tools/pkg/versions.ini`, `Cargo.toml` |
+| cortex 1.0.1, publiée au dépôt du PC le 07/12 | `tools/pkg/versions.ini`, `Cargo.toml` |
 
 | Essai | Résultat |
 |---|---|
