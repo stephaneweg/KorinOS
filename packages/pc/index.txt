@@ -1,11 +1,11 @@
 # index des paquets de Korin OS pour PC -- tools/pkg/mkrepo.py (docs/PAQUETS.md)
 [repo]
 name = korin-packages
-date = 2026-12-07 22:26
+date = 2026-12-07 22:27
 abi = 633
 packages = 117
 board = pc
-serial = 119
+serial = 120
 
 [avdemo]
 title = Avalonia
@@ -2105,18 +2105,18 @@ content = 0b69fc01af9957ed533f091d895ef7b75dbc2bc9e8df0d6463a06bc1e95ad531
 
 [claude-code]
 title = Claude Code
-version = 2.1.330.10
+version = 2.1.330.11
 category = Développement
 author = Korin OS
 summary = Claude Code, l'agent de code d'Anthropic, par votre abonnement Claude (Pro, Max, Team) : la commande claude au Terminal, et Craft Anything s'en sert (téléchargé chez Anthropic à l'installation, 380 Mo)
-size = 7215756
-installed = 398439405
-sha256 = a03327b97d808183ee5b6f0a27b14f3e169851f8ee1fce05c54506e9a548f7ab
-file = pkgs/claude-code-2.1.330.10.opk
-needs = linuxhost, bash, git, rg, python, pkgman >= 1.0.21, abi >= 627
+size = 7215880
+installed = 398439715
+sha256 = d9495e20fb3209709805a68436025f989254caffe489d725cd52f84675955c6d
+file = pkgs/claude-code-2.1.330.11.opk
+needs = linuxhost >= 1.0.10, bash, git, rg, python, pkgman >= 1.0.21, abi >= 627
 required = 0
 restart = 0
-content = 2336125c79c1a4185f9a17b9fa755ece05ef3789ec89c3db6bd4e072174b7956
+content = 068ad27a11c0c97b6186d56bc0c50f0d2de422920764b009171d0655ddca8d1d
 
 [rust-data-1]
 title = Rust (1/1)
