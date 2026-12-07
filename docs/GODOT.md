@@ -170,3 +170,21 @@ n'accepte plus pour un contexte qu'un espace créé par ce process. Reproduit pu
 simu`, `tools/godot/test/spawn` : un Godot qui en lance un autre). Publié : pc 2026.11.9 (main db6ada5).
 
 **Validé sur le ZBook le 15/11** (pc 2026.11.9, godot 4.7.2-1) : le gestionnaire de projets ouvre le Starter Kit Racing de Kenney (conversion depuis 4.6, Forward+ passé en Compatibility) ; l'éditeur se relance et importe le projet, sur le GPU Intel (iris). L'utilisateur : « aussi fluide que sous Windows ».
+
+## La NVIDIA (07/12/2026, godot 4.7.2-2.6)
+
+Sur le ZBook, Forward+ et Mobile rendent sur la **NVIDIA T1200** quand son service tourne (`sudo nvgpu start`) :
+VkKit montre la NVIDIA en premier (GPU séparé) et sait maintenant y présenter les images (copie dans la mémoire du
+PC, composée par Elegant : [etude/VULKAN.md](etude/VULKAN.md) § 6). Toute l'image passe par Vulkan, la 2D comme la
+3D. Compatibility (OpenGL) reste sur l'Intel. Choisir :
+
+```bash
+sudo nvgpu start                                   # la NVIDIA (une fois par démarrage)
+/apps/godot.app/main --rendering-method forward_plus   # sur la NVIDIA
+KORIN_VK_GPU=intel /apps/godot.app/main            # sur l'Intel
+/apps/godot.app/main --gpu-index 1                 # ou par son rang (0 : NVIDIA, 1 : Intel)
+```
+
+Un jeu exporté se lance de même (les modèles d'export sont reliés à la même libvkkit.a). Le chemin de présentation de
+NVK est validé sur le ZBook le 07/12 (`vktest --win` sur la T1200, fluide) ; Godot lui-même, à essayer avec un projet 3D (le Racing Kit) en
+Forward+, puis à comparer à l'Intel.

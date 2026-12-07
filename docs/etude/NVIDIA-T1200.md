@@ -562,8 +562,8 @@ deux GPU sans être reliés à nouveau. Le détail : [VULKAN.md](VULKAN.md) § 5
 * Un pilote seul (pas de `vkkitnv.so`, service nvgpu arrêté, `KORIN_VK_GPU=intel`) : l'instance d'anv telle quelle,
   comme avant. Deux pilotes : une instance par pilote, les GPU mis bout à bout (**la NVIDIA en 0**, les GPU séparés
   d'abord comme Vulkan-Loader sous Linux), trampolines pour les fonctions d'appareil physique, la table du chargeur
-  dans le premier mot des appareils, files et tampons de commandes, surfaces par pilote (NVK de Korin n'en a pas :
-  pas de fenêtre sur la NVIDIA, le calcul seulement).
+  dans le premier mot des appareils, files et tampons de commandes, surfaces par pilote (NVK de Korin n'en avait pas
+  au 30/11 ; depuis le 07/12, la WSI de Korin : VULKAN.md § 6).
 * Choix : `KORIN_VK_GPU=nvidia`, `intel`, `intel,nvidia` ; llama.cpp : `GGML_VK_VISIBLE_DEVICES`.
   `VK_LOADER_DEBUG=1` : ce que fait le chargeur.
 * Un programme relié à une `libvkkit.a` d'avant (Godot, Blender des paquets actuels) garde l'Intel seul : il ne donne

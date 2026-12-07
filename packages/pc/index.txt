@@ -1,11 +1,11 @@
 # index des paquets de Korin OS pour PC -- tools/pkg/mkrepo.py (docs/PAQUETS.md)
 [repo]
 name = korin-packages
-date = 2026-12-03 13:15
+date = 2026-12-07 17:11
 abi = 633
 packages = 117
 board = pc
-serial = 114
+serial = 118
 
 [avdemo]
 title = Avalonia
@@ -650,48 +650,48 @@ content = 81f980619054cbc077bbbf0129dedaa67b3ecca45c049ab50a1e5046bcef3d87
 
 [godot-templates]
 title = Modèles d'export de Godot
-version = 4.7.2-2.5
+version = 4.7.2-2.6
 category = Développement
 author = Korin OS
 summary = Les modèles d'export de Godot pour Korin PC (template_release, template_debug), dans /apps/godot.app/templates : un jeu exporté (préréglage Linux x86_64, modèle personnalisé) tourne sur Korin
-size = 54750430
-installed = 145316208
-sha256 = ff53b92b4af22128b6effd193aa5e3bb424f8c6f2e48362027068c1c6774a984
-file = https://github.com/stephaneweg/KorinOS/releases/download/packages/pc-godot-templates-4.7.2-2.5.opk
+size = 54767903
+installed = 145344880
+sha256 = 42f36169835b69b411bdd7ca972222b6f4bc2bfed141f25d5ce45b6433b8e047
+file = https://github.com/stephaneweg/KorinOS/releases/download/packages/pc-godot-templates-4.7.2-2.6.opk
 needs = godot, abi >= 626
 required = 0
 restart = 0
-content = 1ae687388600916a8ed4cf3439475e6103477d9e6fefaa127e439b26119df0d3
+content = 07c6499020a9a86c0bb0b40ab0719af84ce8476131d8822a334c6268699f125c
 
 [godot]
 title = Godot
-version = 4.7.2-2.5
+version = 4.7.2-2.6
 category = Développement
 author = Korin OS
 summary = Godot 4.7.2 : l'éditeur de jeux 2D et 3D (GDScript
-size = 74403968
-installed = 140978103
-sha256 = 92212c55910436b0c6102c82c803f49f2f858744189f642fe87d8f7fdc94348f
-file = https://github.com/stephaneweg/KorinOS/releases/download/packages/pc-godot-4.7.2-2.5.opk
-needs = pc, abi >= 626
-required = 0
-restart = 0
-content = df35e65f0593bdb91aa8aaa3cb8ea5a8f692c8d27d02cc4386a97930fc8cd000
-
-[vktest]
-title = Essai de Vulkan (VkKit)
-version = 1.0.6
-category = Développement
-author = Korin OS
-summary = vktest : Vulkan par VkKit : la liste des GPU (Intel par anv, NVIDIA par NVK), les capacités, un lot, des synchros et un calcul vérifiés
-size = 215973
-installed = 451544
-sha256 = e8240d619cb85d99459a10c5938063bf27580b6a8de72b40054fe95564586a40
-file = pkgs/vktest-1.0.6.opk
+size = 74416137
+installed = 140990391
+sha256 = 77f49266a0de0ae1f1bf03298c1781354e3f8f2ae7f4ce3fd5538b0afc0b8e0f
+file = https://github.com/stephaneweg/KorinOS/releases/download/packages/pc-godot-4.7.2-2.6.opk
 needs = pc >= 2026.11.148, abi >= 626
 required = 0
 restart = 0
-content = 09dd905eeb9d6f3d252121b15d8d6dcd63721d7c338496ccea17e43e72c54567
+content = 2d07f2c4cdbab206665ae40d905d77c81b56a40ac805208a12e05d9394b372e0
+
+[vktest]
+title = Essai de Vulkan (VkKit)
+version = 1.0.7
+category = Développement
+author = Korin OS
+summary = vktest : Vulkan par VkKit : la liste des GPU (Intel par anv, NVIDIA par NVK), les capacités, un lot, des synchros et un calcul vérifiés
+size = 217087
+installed = 451544
+sha256 = a68b55dca6cf85594b7e31198dde9ce9aa753e932dfab7d22c0a78b5824158fe
+file = pkgs/vktest-1.0.7.opk
+needs = pc >= 2026.11.148, abi >= 626
+required = 0
+restart = 0
+content = 8d8224f3f348479c7d69cc3d236160f0e490d8d50d06c0591200ff090f8514dc
 
 [webd]
 title = Serveur web
@@ -3037,18 +3037,18 @@ content = 908d0ba0da1297dbe825b60b5192a1838d782e52ca8da2bce1206f2a3cb5fe84
 
 [vkkitnv]
 title = Vulkan sur la NVIDIA (NVK)
-version = 1.0.1
+version = 1.0.2
 category = Système
 author = Korin OS
 summary = Le pilote Vulkan de la NVIDIA (NVK et NAK de Mesa, par le service nvgpu) pour VkKit : les programmes Vulkan (llama.cpp, Godot, Blender, vktest) voient la NVIDIA à côté du GPU Intel (sudo nvgpu start d'abord)
-size = 3356824
-installed = 15959312
-sha256 = 0c5769bf4baa07bf7cc061fcbc4c5a1a56ede1948d6ebde3923a6ebb103967d6
-file = pkgs/vkkitnv-1.0.1.opk
+size = 3371395
+installed = 15984080
+sha256 = 828d749f444d00a97a29f1d5c70298ae4efd36cb11f5c21db1329745f0ba0e2f
+file = pkgs/vkkitnv-1.0.2.opk
 needs = pc >= 2026.11.148, nvidia-gsp, abi >= 633
 required = 0
 restart = 0
-content = fb86dcb33fdf0e57f73c62e34b1523e8f394ff6ed9f91b8c35ca7648581c08bd
+content = f855197418e72cc938df6a0993c717801508ceadadcd5e5b8cd8a9031cbe9923
 
 [undervault]
 title = Undervault

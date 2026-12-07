@@ -65,6 +65,9 @@ def prep(a):
     put(os.path.join(MESA, "anv", "vktest"), os.path.join(b, "vktestanv"))
     put(os.path.join(MESA, "nvk", "vktest"), os.path.join(b, "nvktest"))
     put(os.path.join(MESA, "nvk", "nvgpufake"), os.path.join(b, "nvgpufake"))
+    if a.godot:  # (l'editeur de Godot, build/pc/godot/sdroot : Forward+ sur la NVIDIA du faux service)
+        g = os.path.join(PC, "godot", "sdroot", "apps", "godot.app")
+        shutil.copytree(g, os.path.join(TROOT, "apps", "godot.app"), dirs_exist_ok=True)
     if a.model:
         put(os.path.expanduser(a.model), os.path.join(TROOT, "home", "llama", os.path.basename(a.model)), 0o644)
     etc = os.path.join(TROOT, "etc")
@@ -86,6 +89,7 @@ def main():
     ap.add_argument("cmd", nargs="*")
     ap.add_argument("--mb", type=int, default=1200)
     ap.add_argument("--model", default="")
+    ap.add_argument("--godot", action="store_true", help="l'editeur de Godot dans /apps/godot.app")
     ap.add_argument("--port", type=int, default=2397)
     ap.add_argument("--hostfwd", action="append", default=[])
     ap.add_argument("--smp", type=int, default=4)
