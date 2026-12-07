@@ -1,11 +1,11 @@
 # index des paquets de Korin OS pour PC -- tools/pkg/mkrepo.py (docs/PAQUETS.md)
 [repo]
 name = korin-packages
-date = 2026-12-07 17:09
+date = 2026-12-07 17:10
 abi = 633
 packages = 117
 board = pc
-serial = 116
+serial = 117
 
 [avdemo]
 title = Avalonia
@@ -665,18 +665,18 @@ content = 1ae687388600916a8ed4cf3439475e6103477d9e6fefaa127e439b26119df0d3
 
 [godot]
 title = Godot
-version = 4.7.2-2.5
+version = 4.7.2-2.6
 category = Développement
 author = Korin OS
 summary = Godot 4.7.2 : l'éditeur de jeux 2D et 3D (GDScript
-size = 74403968
-installed = 140978103
-sha256 = 92212c55910436b0c6102c82c803f49f2f858744189f642fe87d8f7fdc94348f
-file = https://github.com/stephaneweg/KorinOS/releases/download/packages/pc-godot-4.7.2-2.5.opk
-needs = pc, abi >= 626
+size = 74416137
+installed = 140990391
+sha256 = 77f49266a0de0ae1f1bf03298c1781354e3f8f2ae7f4ce3fd5538b0afc0b8e0f
+file = https://github.com/stephaneweg/KorinOS/releases/download/packages/pc-godot-4.7.2-2.6.opk
+needs = pc >= 2026.11.148, abi >= 626
 required = 0
 restart = 0
-content = df35e65f0593bdb91aa8aaa3cb8ea5a8f692c8d27d02cc4386a97930fc8cd000
+content = 2d07f2c4cdbab206665ae40d905d77c81b56a40ac805208a12e05d9394b372e0
 
 [vktest]
 title = Essai de Vulkan (VkKit)
