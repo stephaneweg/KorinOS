@@ -2,6 +2,11 @@
  * le framebuffer. Le défilement déplace la grille puis redessine : on ne relit
  * jamais le framebuffer (lent en écriture combinée ou non cachée).
  * Portable : ne dépend que de struct fb_info. */
+#ifdef __aarch64__
+#define KORIN_ARCH_TITLE "Korin OS  AArch64"
+#else
+#define KORIN_ARCH_TITLE "Korin OS  x86-64"
+#endif
 #include <korin/arch.h>
 #include <korin/console.h>
 #include <korin/lib.h>
@@ -147,7 +152,7 @@ static void clear_raw(void)
 			grid[y][x] = ' ' | (CON_NORMAL << 8);
 	fill(0, 0, fb.width, FONT_H * scale, bar_px);
 	fill(0, FONT_H * scale, fb.width, fb.height - FONT_H * scale, bg_px);
-	bar_text(1, "Korin OS  x86-64");
+	bar_text(1, KORIN_ARCH_TITLE);
 	cx = cy = 0;
 	cur_drawn = 0;
 }
