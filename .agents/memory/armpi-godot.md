@@ -39,4 +39,5 @@ Korin (korin-nvk.patch : NVK_USE_WSI_PLATFORM ; korin_nodrm.c : korin_wsi_presen
 composées par Elegant) ; Godot relié à la VkKit à deux GPU (il préfère le GPU séparé : la NVIDIA si `sudo nvgpu
 start`). Publiés : vkkitnv 1.0.2, vktest 1.0.7, godot et godot-templates 4.7.2-2.6 (besoin pc >= 2026.11.148).
 QEMU seulement (`tools/llamacpp/pctest.py prep --godot`, nvgpufake : « Forward+ - Using Device #0: NVIDIA », fenêtre
-noire, shaders pas exécutés). Reste : le ZBook (Racing Kit en Forward+, comparer à l'Intel ; docs/GODOT.md).
+noire, shaders pas exécutés). **07/12 VALIDÉ sur le ZBook** : `vktest --win` sur la T1200 (NVK), fluide, sans
+scintillement. Reste : Godot en Forward+ sur le ZBook (Racing Kit, comparer à l'Intel ; docs/GODOT.md).

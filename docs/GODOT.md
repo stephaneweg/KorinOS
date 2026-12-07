@@ -185,6 +185,6 @@ KORIN_VK_GPU=intel /apps/godot.app/main            # sur l'Intel
 /apps/godot.app/main --gpu-index 1                 # ou par son rang (0 : NVIDIA, 1 : Intel)
 ```
 
-Un jeu exporté se lance de même (les modèles d'export sont reliés à la même libvkkit.a). Vérifié sous QEMU seulement
-(le chemin de présentation de NVK par le faux service) : sur le ZBook, à essayer avec un projet 3D (le Racing Kit) en
+Un jeu exporté se lance de même (les modèles d'export sont reliés à la même libvkkit.a). Le chemin de présentation de
+NVK est validé sur le ZBook le 07/12 (`vktest --win` sur la T1200, fluide) ; Godot lui-même, à essayer avec un projet 3D (le Racing Kit) en
 Forward+, puis à comparer à l'Intel.

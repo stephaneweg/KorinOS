@@ -14,7 +14,7 @@ d'Intel de Mesa), puis sur la NVIDIA (NVK), en réutilisant le même travail. Le
 | 3 | la WSI de Korin : une surface headless montrée dans une fenêtre d'Elegant | publiée (vktest 1.0.1 : `vktest --win`), à essayer sur le ZBook |
 | 4 | Godot : la plateforme `korin` sur Vulkan (Forward+, Mobile) | publié (godot, godot-templates 4.7.2-2.2), à essayer sur le ZBook |
 | 5 | NVIDIA : service du GPU (GSP), backend `nvkmd` de NVK (plutôt qu'un faux libdrm), NVK ; GL par zink | NVK **validé sur le ZBook (30/11)** : [NVIDIA-T1200.md](NVIDIA-T1200.md) |
-| 6 | VkKit à deux GPU : NVK en second kit (`/lib/vkkitnv.so`), un vrai chargeur dans `/lib/vkkit.so` | écrit le 30/11, essayé sous QEMU (anv à blanc, NVK par le faux service) ; à essayer sur le ZBook (§ 5) |
+| 6 | VkKit à deux GPU : NVK en second kit (`/lib/vkkitnv.so`), un vrai chargeur dans `/lib/vkkit.so` | écrit le 30/11 ; `vktest --win` sur la NVIDIA **validé sur le ZBook (07/12)** (§ 5, § 6) |
 
 Ce que Vulkan apporte sur l'Intel UHD du ZBook : les rendus Forward+ et Mobile de Godot (fonctions), pas de la
 vitesse (Forward+ y est en général plus lent que Compatibility). Les étapes 2 à 4 servent telles quelles à NVK.
@@ -264,5 +264,9 @@ reliés à la libvkkit.a du 30/11 ou plus récente (Godot 4.7.2-2.6).
 
 **Vérifié sous QEMU** (`tools/llamacpp/pctest.py`, bureau, `nvgpufake`) : `vktest --win` sur la NVIDIA du faux
 service : chaîne d'échange de 4 images, 120 images à ~58 images/s (`VKTEST_FRAMES=120`), fenêtre attachée par
-Elegant (noire : le faux service n'exécute pas l'effacement de NVK). **À essayer sur le ZBook** : `sudo nvgpu start`,
-`vktest --win` (le carré qui rebondit, titre « Vulkan (NVK) »), puis Godot en Forward+.
+Elegant (noire : le faux service n'exécute pas l'effacement de NVK).
+
+**Validé sur le ZBook (07/12, vktest 1.0.7, vkkitnv 1.0.2)** : `sudo nvgpu start`, puis `vktest --win` : « nvk : korin,
+service nvgpu : NVIDIA T1200 » au terminal, le carré blanc rebondit sur le fond qui change de couleur, sans
+scintillement, à vitesse régulière. Les images de la NVIDIA arrivent donc à l'écran de l'Intel par Elegant. Reste :
+Godot en Forward+ (le Racing Kit).
