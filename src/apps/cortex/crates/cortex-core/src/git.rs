@@ -166,6 +166,13 @@ impl Repo {
         }
     }
 
+    /// L'adresse d'`origin` (un dossier local qui est un clone : on le synchronise avec elle).
+    pub fn origin(&self) -> Option<String> {
+        let mut c = self.cmd();
+        c.args(["remote", "get-url", "origin"]);
+        Some(text(run(c, "remote").ok()?)).filter(|u| !u.is_empty())
+    }
+
     /// Le dépôt n'a encore aucun commit.
     pub fn unborn(&self) -> bool {
         let mut c = self.cmd();

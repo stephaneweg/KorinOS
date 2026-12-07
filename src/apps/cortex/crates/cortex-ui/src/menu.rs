@@ -27,6 +27,10 @@ pub fn text() -> String {
      I1\tNouvelle note\tCtrl+Alt+N\n\
      I2\tRechercher dans la mémoire…\tCtrl+O\n\
      -\n\
+     I5\tImporter des compétences…\n\
+     I6\tImporter les notes d'un dossier…\n\
+     I7\tDossiers de mémoire…\n\
+     -\n\
      I3\tSynchroniser les dépôts\tF5\n\
      I4\tRefaire l'index\n\
      -\n\
@@ -109,6 +113,9 @@ impl App {
             (2, off(has_mem)),
             (3, off(has_mem)),
             (4, off(has_mem)),
+            (5, off(has_mem)),
+            (6, off(has_mem)),
+            (7, off(has_mem)),
             (20, check(self.rail)),
             (21, check(self.panel)),
             (22, in_mode(Mode::Reading)),
@@ -140,6 +147,9 @@ impl App {
             2 => "open",
             3 => "sync",
             4 => "reindex",
+            5 => "import",
+            6 => "import-notes",
+            7 => "folders",
             9 => {
                 host::quit();
                 return None;

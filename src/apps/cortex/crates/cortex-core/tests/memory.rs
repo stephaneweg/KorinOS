@@ -352,3 +352,59 @@ fn links_by_title() {
     let k = m.links("perso:domains/dev/tables-des-kits.md", &Viewer::User).unwrap();
     assert_eq!(k.back.iter().map(|b| b.path.as_str()).collect::<Vec<_>>(), vec!["domains/dev/pieges.md"]);
 }
+
+#[test]
+fn adds_and_removes_folders() {
+    if !cortex_core::git::available() {
+        return;
+    }
+    let root = scratch("addfolder");
+    let places = Places::under(&root);
+    let mut perso = FolderConfig::local("perso", "HOME:/memory");
+    perso.inbox = true;
+    let mut m = Memory::open(places.clone(), Config { folders: vec![perso], ..Default::default() }).unwrap();
+
+    // un dépôt d'équipe, cloné dans <data>/repos/equipe
+    let bare = root.join("equipe.git");
+    git(&root, &["init", "--quiet", "--bare", "-b", "main", &bare.to_string_lossy()]);
+    let src = root.join("src");
+    git(&root, &["clone", "--quiet", &bare.to_string_lossy(), &src.to_string_lossy()]);
+    fs::create_dir_all(src.join("domains/wifi")).unwrap();
+    fs::write(src.join("domains/wifi/canal.md"), "---\ntitle: Canal\n---\nLe 6.\n").unwrap();
+    git(&src, &["add", "."]);
+    git(&src, &["-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "-m", "x"]);
+    git(&src, &["push", "--quiet", "origin", "HEAD:main"]);
+    let mut team = FolderConfig::local("equipe", "");
+    team.path = None;
+    team.git = Some(bare.to_string_lossy().into_owned());
+    m.add_folder(team).unwrap();
+    assert!(root.join("data/repos/equipe/domains/wifi/canal.md").is_file());
+    assert!(m.read_raw("equipe", "domains/wifi/canal.md").unwrap().contains("Le 6."));
+
+    // un dossier local qui est un clone : son origin le fait synchroniser ; il reçoit les propositions
+    let mut local = FolderConfig::local("clone", &src.to_string_lossy());
+    local.inbox = true;
+    m.add_folder(local).unwrap();
+    let saved = Config::load(&places).unwrap();
+    let names: Vec<(&str, bool, bool)> = saved.folders.iter().map(|f| (f.name.as_str(), f.inbox, f.git.is_some())).collect();
+    assert_eq!(names, vec![("perso", false, false), ("equipe", false, true), ("clone", true, true)]);
+    assert!(m.auto_sync_folders().contains(&"clone".to_string()));
+
+    // deux fois le même nom, un clone qui échoue : rien n'est enregistré
+    assert!(m.add_folder(FolderConfig::local("perso", "HOME:/autre")).is_err());
+    let mut bad = FolderConfig::local("rate", "");
+    bad.path = None;
+    bad.git = Some(root.join("nulle-part.git").to_string_lossy().into_owned());
+    assert!(m.add_folder(bad).is_err());
+    assert_eq!(Config::load(&places).unwrap().folders.len(), 3);
+
+    // retirer : de la config et de l'index, les fichiers restent ; la mémoire garde un dossier qui reçoit
+    m.remove_folder("clone").unwrap();
+    assert!(src.join("domains/wifi/canal.md").is_file());
+    let saved = Config::load(&places).unwrap();
+    assert_eq!(saved.folders.iter().filter(|f| f.inbox).count(), 1);
+    assert!(m.read_raw("clone", "domains/wifi/canal.md").is_err());
+    m.remove_folder("equipe").unwrap();
+    assert!(m.remove_folder("perso").is_err());
+    let _ = fs::remove_dir_all(&root);
+}

@@ -144,3 +144,59 @@ fn imports_claude_memory_and_skills() {
     assert!(root.join("home/memory/skills/korin/lang/korin-lang-c/references/api.md").exists());
     let _ = fs::remove_dir_all(&root);
 }
+
+#[test]
+fn finds_and_imports_skills_and_notes() {
+    use cortex_core::import::Found;
+    let root = scratch("found");
+    let mut m = open(&root);
+    // des compétences rangées un peu partout dans un projet, dont une dans un dossier caché d'agent
+    let proj = root.join("projet");
+    put(&proj, ".claude/skills/pdf/SKILL.md", "---\nname: pdf\ndescription: Les PDF.\n---\nTexte.\n");
+    put(&proj, "tools/skills/korin-sys-files/SKILL.md", "---\ndescription: Les fichiers.\n---\nTexte.\n");
+    put(&proj, "tools/skills/korin-sys-files/refs/a.md", "# a\n");
+    put(&proj, ".git/skills/x/SKILL.md", "pas ici\n");
+    put(&proj, "node_modules/y/SKILL.md", "pas ici\n");
+    let found = m.found_skills("perso", std::slice::from_ref(&proj), None);
+    let dests: Vec<&str> = found.iter().map(|s| s.dest.as_str()).collect();
+    assert_eq!(dests, vec!["skills/pdf", "skills/korin/sys/korin-sys-files"]);
+    assert!(found.iter().all(|s| s.state == Found::New));
+    assert_eq!(found[1].description, "Les fichiers.");
+    let r = m.import_found_skills("perso", &found).unwrap();
+    assert_eq!((r.notes, r.files), (2, 3));
+    // réimporter : rien ne change ; changer une compétence la marque
+    let again = m.found_skills("perso", std::slice::from_ref(&proj), None);
+    assert!(again.iter().all(|s| s.state == Found::Same));
+    assert_eq!(m.import_found_skills("perso", &again).unwrap().notes, 0);
+    put(&proj, ".claude/skills/pdf/SKILL.md", "---\nname: pdf\ndescription: Les PDF.\n---\nAutre texte.\n");
+    let changed = m.found_skills("perso", std::slice::from_ref(&proj), None);
+    assert_eq!(changed[0].state, Found::Changed);
+    assert_eq!(changed[1].state, Found::Same);
+
+    // les notes d'un dossier de recherche, copiées telles quelles, avec leurs images
+    let notes = root.join("recherche");
+    put(&notes, "wifi/broadcom.md", "# Broadcom\n\n![schéma](img/puce.png) et [doc](https://x.org/a.png), [[autre]].\n");
+    put(&notes, "wifi/img/puce.png", "PNG");
+    put(&notes, "idées.md", "---\ntitle: Idées\n---\nTexte.\n");
+    put(&notes, ".obsidian/workspace.md", "pas ici\n");
+    let found = m.found_notes("perso", &notes, "notes/recherche");
+    let rels: Vec<(&str, &str)> = found.iter().map(|n| (n.dest.as_str(), n.title.as_str())).collect();
+    assert_eq!(rels, vec![("notes/recherche/idées.md", "Idées"), ("notes/recherche/wifi/broadcom.md", "Broadcom")]);
+    let r = m.import_found_notes("perso", &found, false).unwrap();
+    assert_eq!((r.notes, r.files), (2, 3));
+    let mem = root.join("home/memory");
+    assert_eq!(fs::read_to_string(mem.join("notes/recherche/idées.md")).unwrap(), "---\ntitle: Idées\n---\nTexte.\n");
+    assert!(mem.join("notes/recherche/wifi/img/puce.png").is_file());
+    m.refresh().unwrap();
+    assert!(m.read_raw("perso", "notes/recherche/wifi/broadcom.md").unwrap().contains("Broadcom"));
+    // une note changée n'est remplacée que si on le demande
+    put(&notes, "idées.md", "---\ntitle: Idées\n---\nNouveau.\n");
+    let found = m.found_notes("perso", &notes, "notes/recherche");
+    assert_eq!(found.iter().map(|n| n.state).collect::<Vec<_>>(), vec![Found::Changed, Found::Same]);
+    let r = m.import_found_notes("perso", &found, false).unwrap();
+    assert_eq!((r.notes, r.skipped.clone()), (0, vec!["notes/recherche/idées.md".to_string()]));
+    let r = m.import_found_notes("perso", &found, true).unwrap();
+    assert_eq!(r.notes, 1);
+    assert!(fs::read_to_string(mem.join("notes/recherche/idées.md")).unwrap().contains("Nouveau."));
+    let _ = fs::remove_dir_all(&root);
+}

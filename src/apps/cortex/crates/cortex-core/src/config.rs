@@ -287,7 +287,7 @@ impl Config {
         crate::fsutil::write_atomic(&places.config_file(), self.render().as_bytes())
     }
 
-    fn check(&self) -> Result<(), String> {
+    pub(crate) fn check(&self) -> Result<(), String> {
         for (i, f) in self.folders.iter().enumerate() {
             if f.name.is_empty() || f.name.contains([':', '/', '\\']) {
                 return Err(format!("config.toml : nom de dossier invalide « {} »", f.name));

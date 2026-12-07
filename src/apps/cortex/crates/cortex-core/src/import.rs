@@ -4,7 +4,7 @@
 //! remplace ce qui a été importé (git garde l'avant) ; un `_summary.md` déjà là est gardé.
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use crate::date;
@@ -235,45 +235,62 @@ impl Memory {
         Ok(rep)
     }
 
-    /// Importe des compétences (chaque sous-dossier de `src` qui a un `SKILL.md`) dans `skills/<catégorie>/<nom>/`,
-    /// avec tous leurs fichiers, en un commit. Sans catégorie donnée, elle vient du nom : `korin-lang-c` va dans
-    /// `skills/korin/lang/`, `korin-port` dans `skills/korin/`.
+    /// Importe des compétences (les dossiers sous `src` qui ont un `SKILL.md`, ou `src` lui-même) dans
+    /// `skills/<catégorie>/<nom>/`, avec tous leurs fichiers, en un commit. Sans catégorie donnée, elle vient du nom :
+    /// `korin-lang-c` va dans `skills/korin/lang/`, `korin-port` dans `skills/korin/`, `pdf` dans `skills/`.
     pub fn import_skills(&mut self, src: &Path, folder: &str, category: Option<&str>) -> Result<Imported> {
+        if !src.is_dir() {
+            return Err(Error::Io(format!("{} n'est pas un dossier", src.display())));
+        }
+        let found = self.found_skills(folder, &[src.to_path_buf()], category);
+        self.import_found_skills(folder, &found)
+    }
+
+    /// Les compétences trouvées sous ces dossiers, avec où elles iraient dans `folder` et si elles y sont déjà
+    /// (une seule fois chacune : la première trouvée l'emporte).
+    pub fn found_skills(&self, folder: &str, roots: &[PathBuf], category: Option<&str>) -> Vec<FoundSkill> {
+        let mut out: Vec<FoundSkill> = Vec::new();
+        for root in roots {
+            for dir in find_skills(root) {
+                let (name, description) = skill_name(&dir);
+                let cat = match category {
+                    Some(c) => c.trim_matches('/').to_string(),
+                    None => skill_category(&name),
+                };
+                let dest = if cat.is_empty() { format!("skills/{name}") } else { format!("skills/{cat}/{name}") };
+                if out.iter().any(|s| s.dest == dest || s.dir == dir) {
+                    continue;
+                }
+                let mut files = Vec::new();
+                collect(&dir, &mut files);
+                let pairs: Vec<(String, PathBuf)> =
+                    files.into_iter().filter_map(|f| rel_slash(&dir, &f).map(|r| (format!("{dest}/{r}"), f))).collect();
+                let state = self.state_of(folder, &pairs, &format!("{dest}/SKILL.md"));
+                out.push(FoundSkill { dir, name, description, dest, state });
+            }
+        }
+        out
+    }
+
+    /// Copie ces compétences (tous leurs fichiers) en un commit ; celles qui y sont déjà, identiques, sont passées.
+    pub fn import_found_skills(&mut self, folder: &str, list: &[FoundSkill]) -> Result<Imported> {
         let mut rep = Imported::default();
         let mut changes: Vec<(String, Option<Vec<u8>>)> = Vec::new();
-        let rd = fs::read_dir(src).map_err(|e| Error::Io(format!("{} : {e}", src.display())))?;
-        let mut dirs: Vec<_> = rd.flatten().filter(|e| e.path().join("SKILL.md").is_file()).collect();
-        dirs.sort_by_key(|e| e.file_name());
-        // un dossier qui est lui-même une compétence
-        let single = src.join("SKILL.md").is_file();
-        let list: Vec<std::path::PathBuf> = if single { vec![src.to_path_buf()] } else { dirs.iter().map(|e| e.path()).collect() };
-        for dir in list {
-            let name = dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-            if name.is_empty() || name.starts_with('.') {
+        for s in list {
+            if s.state == Found::Same {
                 continue;
             }
-            let cat = match category {
-                Some(c) => c.trim_matches('/').to_string(),
-                None => {
-                    let parts: Vec<&str> = name.split('-').collect();
-                    if parts.len() >= 3 {
-                        format!("{}/{}", parts[0], parts[1])
-                    } else {
-                        parts[0].to_string()
-                    }
-                }
-            };
-            let base = if cat.is_empty() { format!("skills/{name}") } else { format!("skills/{cat}/{name}") };
             let mut files = Vec::new();
-            collect(&dir, &mut files);
+            collect(&s.dir, &mut files);
             for f in files {
-                let Some(rel) = rel_slash(&dir, &f) else { continue };
+                let Some(rel) = rel_slash(&s.dir, &f) else { continue };
+                let path = format!("{}/{rel}", s.dest);
                 match fs::read(&f) {
-                    Ok(bytes) => {
-                        changes.push((format!("{base}/{rel}"), Some(bytes)));
+                    Ok(bytes) if safe_rel(&path) => {
+                        changes.push((path, Some(bytes)));
                         rep.files += 1;
                     }
-                    Err(_) => rep.skipped.push(format!("{name}/{rel}")),
+                    _ => rep.skipped.push(format!("{}/{rel}", s.name)),
                 }
             }
             rep.notes += 1;
@@ -281,9 +298,298 @@ impl Memory {
         if changes.is_empty() {
             return Ok(rep);
         }
-        self.write_files(folder, &changes, &format!("memory : import de {} compétences", rep.notes), "@user")?;
+        let what = if rep.notes == 1 { "1 compétence".to_string() } else { format!("{} compétences", rep.notes) };
+        self.write_files(folder, &changes, &format!("memory : import de {what}"), "@user")?;
         Ok(rep)
     }
+
+    /// Les notes (`.md`) trouvées sous `root`, avec où elles iraient : `dest_dir/<leur chemin sous root>`.
+    pub fn found_notes(&self, folder: &str, root: &Path, dest_dir: &str) -> Vec<FoundNote> {
+        let dest_dir = dest_dir.trim_matches('/');
+        let mut out = Vec::new();
+        for (file, rel) in find_notes(root) {
+            let dest = if dest_dir.is_empty() { rel.clone() } else { format!("{dest_dir}/{rel}") };
+            if !safe_rel(&dest) {
+                continue;
+            }
+            let title = note_title(&file, &rel);
+            let state = self.state_of(folder, &[(dest.clone(), file.clone())], &dest);
+            out.push(FoundNote { file, rel, title, dest, state });
+        }
+        out
+    }
+
+    /// Copie ces notes telles quelles (et les images ou pièces jointes qu'elles lient par un chemin relatif), en un
+    /// commit. Une note déjà là, identique, est passée ; une note changée n'est remplacée qu'avec `replace` (git garde
+    /// l'avant), sinon elle va dans `skipped`.
+    pub fn import_found_notes(&mut self, folder: &str, list: &[FoundNote], replace: bool) -> Result<Imported> {
+        let mut rep = Imported::default();
+        let mut changes: Vec<(String, Option<Vec<u8>>)> = Vec::new();
+        for n in list {
+            match n.state {
+                Found::Same => continue,
+                Found::Changed if !replace => {
+                    rep.skipped.push(n.dest.clone());
+                    continue;
+                }
+                _ => {}
+            }
+            let Ok(bytes) = fs::read(&n.file) else {
+                rep.skipped.push(n.rel.clone());
+                continue;
+            };
+            // les pièces jointes : `](images/a.png)`, à côté de la note
+            let text = String::from_utf8_lossy(&bytes).into_owned();
+            let src_dir = n.file.parent().unwrap_or(Path::new("."));
+            let dest_dir = n.dest.rsplit_once('/').map(|(d, _)| d).unwrap_or("");
+            for link in attachments(&text) {
+                let path = if dest_dir.is_empty() { link.clone() } else { format!("{dest_dir}/{link}") };
+                if changes.iter().any(|(p, _)| *p == path) || !safe_rel(&path) {
+                    continue;
+                }
+                let file = crate::fsutil::from_slash(src_dir, &link);
+                match fs::metadata(&file) {
+                    Ok(md) if md.is_file() && md.len() <= MAX_ATTACHMENT => {
+                        if let Ok(b) = fs::read(&file) {
+                            changes.push((path, Some(b)));
+                            rep.files += 1;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            changes.push((n.dest.clone(), Some(bytes)));
+            rep.notes += 1;
+            rep.files += 1;
+        }
+        if changes.is_empty() {
+            return Ok(rep);
+        }
+        let what = if rep.notes == 1 { "1 note".to_string() } else { format!("{} notes", rep.notes) };
+        self.write_files(folder, &changes, &format!("memory : import de {what}"), "@user")?;
+        Ok(rep)
+    }
+
+    /// Où chercher des compétences : celles de Claude Code et de Vibe, celles des projets de la mémoire (leurs
+    /// `paths:`, dans `.agents/skills` et `.claude/skills`) et, sous Korin, celles du système et des apps.
+    /// (libellé, dossier), ceux qui existent seulement.
+    pub fn skill_places(&self) -> Vec<(String, PathBuf)> {
+        let mut out: Vec<(String, PathBuf)> = Vec::new();
+        let var = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
+        let korin = cfg!(target_os = "korin");
+        let claude = var("CLAUDE_CONFIG_DIR").unwrap_or_else(|| self.places.expand("HOME:/.claude"));
+        out.push(("Claude Code".into(), claude.join("skills")));
+        let vibe = var("VIBE_HOME").unwrap_or_else(|| self.places.expand(if korin { "HOME:/.local/vibe" } else { "HOME:/.vibe" }));
+        out.push(("Vibe".into(), vibe.join("skills")));
+        if korin {
+            out.push(("claude-acp".into(), self.places.expand("HOME:/.local/claude-acp/skills")));
+            out.push(("Korin OS".into(), PathBuf::from("/res/agents/skills")));
+            out.push(("Les apps".into(), PathBuf::from("/apps")));
+        }
+        if let Ok(list) = self.list(&crate::Viewer::User, "projects/") {
+            for m in list.into_iter().filter(|m| m.path.ends_with("/_summary.md")) {
+                let Ok(raw) = self.read_raw(&m.folder, &m.path) else { continue };
+                let note = Note::parse(&raw);
+                let title = note.front.text("title");
+                let title = if title.is_empty() { m.title.clone() } else { title };
+                for p in note.front.list("paths") {
+                    let base = self.places.expand(&p);
+                    for sub in [".agents/skills", ".claude/skills"] {
+                        out.push((title.clone(), crate::fsutil::from_slash(&base, sub)));
+                    }
+                }
+            }
+        }
+        let mut seen: Vec<PathBuf> = Vec::new();
+        out.retain(|(_, p)| {
+            let keep = p.is_dir() && !seen.contains(p);
+            seen.push(p.clone());
+            keep
+        });
+        out
+    }
+
+    /// Ce que ces fichiers sont par rapport à la mémoire : `main` (le chemin du fichier principal) absent : nouveau ;
+    /// tous identiques : déjà là ; sinon changé.
+    fn state_of(&self, folder: &str, files: &[(String, PathBuf)], main: &str) -> Found {
+        let Some(f) = self.folders.iter().find(|f| f.cfg.name == folder) else { return Found::New };
+        if !crate::fsutil::from_slash(&f.root, main).is_file() {
+            return Found::New;
+        }
+        for (rel, src) in files {
+            let mine = fs::read(crate::fsutil::from_slash(&f.root, rel));
+            let theirs = fs::read(src);
+            match (mine, theirs) {
+                (Ok(a), Ok(b)) if a == b => {}
+                _ => return Found::Changed,
+            }
+        }
+        Found::Same
+    }
+}
+
+/// Ce qu'une compétence ou une note trouvée est par rapport à la mémoire.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Found {
+    /// pas encore dans la mémoire
+    New,
+    /// déjà là, identique
+    Same,
+    /// déjà là, mais différente
+    Changed,
+}
+
+/// Une compétence trouvée sur la machine.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FoundSkill {
+    pub dir: PathBuf,
+    pub name: String,
+    pub description: String,
+    /// son dossier dans la mémoire (`skills/korin/lang/korin-lang-c`)
+    pub dest: String,
+    pub state: Found,
+}
+
+/// Une note trouvée dans un dossier.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FoundNote {
+    pub file: PathBuf,
+    /// son chemin sous le dossier cherché (`wifi/broadcom.md`)
+    pub rel: String,
+    pub title: String,
+    /// son chemin dans la mémoire
+    pub dest: String,
+    pub state: Found,
+}
+
+/// Les dossiers cachés où des agents rangent leurs compétences ou leur mémoire ; les autres sont passés.
+const AGENT_DIRS: &[&str] = &[".agents", ".claude", ".vibe", ".codex", ".cursor", ".gemini"];
+/// Ce qu'on ne fouille pas.
+const SKIP_DIRS: &[&str] = &["node_modules", "target", "build", "dist", "__pycache__", "venv", "vendor"];
+const MAX_DEPTH: usize = 10;
+/// des notes au plus, par recherche
+pub const MAX_NOTES: usize = 5000;
+const MAX_NOTE: u64 = 1 << 20;
+const MAX_ATTACHMENT: u64 = 16 << 20;
+
+fn searchable(name: &str) -> bool {
+    !(name.starts_with('.') && !AGENT_DIRS.contains(&name)) && !SKIP_DIRS.contains(&name)
+}
+
+/// Les dossiers de compétence (ceux qui ont un `SKILL.md`) sous `root`, ou `root` lui-même s'il en est un ; on ne
+/// fouille pas l'intérieur d'une compétence.
+pub fn find_skills(root: &Path) -> Vec<PathBuf> {
+    fn walk(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
+        if dir.join("SKILL.md").is_file() {
+            out.push(dir.to_path_buf());
+            return;
+        }
+        if depth >= MAX_DEPTH {
+            return;
+        }
+        let Ok(rd) = fs::read_dir(dir) else { return };
+        let mut subs: Vec<PathBuf> = rd
+            .flatten()
+            .filter(|e| e.file_type().map(|t| t.is_dir()).unwrap_or(false) && searchable(&e.file_name().to_string_lossy()))
+            .map(|e| e.path())
+            .collect();
+        subs.sort();
+        for s in subs {
+            walk(&s, depth + 1, out);
+        }
+    }
+    let mut out = Vec::new();
+    walk(root, 0, &mut out);
+    out
+}
+
+/// Les notes (`.md`) sous `root` : (fichier, chemin sous `root`), triées ; `MAX_NOTES` au plus, d'un Mo au plus.
+pub fn find_notes(root: &Path) -> Vec<(PathBuf, String)> {
+    fn walk(root: &Path, dir: &Path, depth: usize, out: &mut Vec<(PathBuf, String)>) {
+        let Ok(rd) = fs::read_dir(dir) else { return };
+        let mut entries: Vec<_> = rd.flatten().collect();
+        entries.sort_by_key(|e| e.file_name());
+        for e in entries {
+            if out.len() >= MAX_NOTES {
+                return;
+            }
+            let name = e.file_name().to_string_lossy().into_owned();
+            let Ok(t) = e.file_type() else { continue };
+            let p = e.path();
+            if t.is_dir() {
+                if depth < MAX_DEPTH && searchable(&name) {
+                    walk(root, &p, depth + 1, out);
+                }
+            } else if name.to_ascii_lowercase().ends_with(".md") && !name.starts_with('.') {
+                let small = e.metadata().map(|m| m.len() <= MAX_NOTE).unwrap_or(false);
+                if let (true, Some(rel)) = (small, rel_slash(root, &p)) {
+                    out.push((p, rel));
+                }
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(root, root, 0, &mut out);
+    out
+}
+
+/// Le nom et la description d'une compétence : son en-tête (`name:`, `description:`), sinon le nom du dossier (sans
+/// `.app` : les compétences des apps de Korin).
+pub fn skill_name(dir: &Path) -> (String, String) {
+    let raw = fs::read_to_string(dir.join("SKILL.md")).unwrap_or_default();
+    let note = Note::parse(&raw);
+    let dir_name = dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let named = note.front.text("name");
+    let name = if named.trim().is_empty() { dir_name.trim_end_matches(".app").to_string() } else { named };
+    (slug(&name), note.front.text("description"))
+}
+
+/// La catégorie qui vient du nom : `korin-lang-c` : `korin/lang` ; `korin-port` : `korin` ; `pdf` : aucune.
+pub fn skill_category(name: &str) -> String {
+    let parts: Vec<&str> = name.split('-').collect();
+    match parts.len() {
+        0 | 1 => String::new(),
+        2 => parts[0].to_string(),
+        _ => format!("{}/{}", parts[0], parts[1]),
+    }
+}
+
+/// Le titre d'une note : son `title:`, son premier `# titre`, sinon le nom du fichier.
+fn note_title(file: &Path, rel: &str) -> String {
+    let raw = fs::read_to_string(file).unwrap_or_default();
+    let note = Note::parse(&raw);
+    let t = note.front.text("title");
+    if !t.trim().is_empty() {
+        return t;
+    }
+    if let Some(h) = note.body.lines().map(str::trim).find(|l| l.starts_with("# ")) {
+        return h[2..].trim().to_string();
+    }
+    let name = rel.rsplit('/').next().unwrap_or(rel);
+    name.strip_suffix(".md").or_else(|| name.strip_suffix(".MD")).unwrap_or(name).to_string()
+}
+
+/// Les fichiers liés par un chemin relatif (`![x](images/a.png)`, `[pdf](doc.pdf)`), sans les notes, les adresses
+/// ni les ancres.
+fn attachments(text: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut rest = text;
+    while let Some(i) = rest.find("](") {
+        rest = &rest[i + 2..];
+        let Some(end) = rest.find(')') else { break };
+        let target = rest[..end].trim();
+        // `](a.png "titre")`, `](<a b.png>)`
+        let target = target.split(" \"").next().unwrap_or(target).trim().trim_start_matches('<').trim_end_matches('>');
+        let target = target.split('#').next().unwrap_or("").trim_start_matches("./");
+        let target = target.replace("%20", " ");
+        if target.is_empty() || target.contains("://") || target.starts_with("mailto:") || target.to_ascii_lowercase().ends_with(".md") {
+            continue;
+        }
+        if safe_rel(&target) && !out.contains(&target) {
+            out.push(target);
+        }
+    }
+    out
 }
 
 fn collect(dir: &Path, out: &mut Vec<std::path::PathBuf>) {

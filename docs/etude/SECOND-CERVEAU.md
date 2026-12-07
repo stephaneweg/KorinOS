@@ -93,6 +93,14 @@ sync = "auto"                                     # auto : pull à l'ouverture e
   ne les voit pas.
 - Hors connexion : on travaille sur le clone ; la synchronisation reprend au retour du réseau.
 
+**Choisir ou ajouter un dossier** (07/12) : menu Fichier (ou Ctrl+P) › « Dossiers de mémoire… », ou `cortex folders
+add`. Un dossier de cet ordinateur (la boîte de choix du système) : un clone git y garde son `origin` (écrit dans
+`git =`), et il est alors synchronisé comme un dépôt déclaré ; un dossier qui n'est pas un dépôt peut le devenir
+(« Garder l'historique », `git init`), sauf si un service (OneDrive, Dropbox…) le synchronise déjà. Ou l'adresse d'un
+dépôt (`sous-dossier`, `branche`) : cloné dans `<données>/repos/<nom>`, pendant que la boîte reste ouverte ; rien
+n'est enregistré si le clone échoue. « Reçoit les propositions » fait de lui le dossier `inbox` (un seul). Retirer un
+dossier le sort des réglages et de l'index, jamais ses fichiers.
+
 Une note se nomme `<dossier>:<chemin>` (`perso:projects/korin/_summary.md`) ; sans préfixe, le premier dossier où
 elle existe. Le briefing, la recherche et l'app voient **tous les dossiers ensemble**. Un dossier peut être un clone
 git d'un dépôt distant, un partage réseau, ou un dossier synchronisé (§10.5).
@@ -201,9 +209,15 @@ des compétences de Claude Code : un en-tête avec `name` et `description`, puis
 - Les catégories sont des dossiers (`skills/korin/lang/`, `skills/procedures/`…) ; `ai:` s'y hérite comme ailleurs
   (`_category.md`) : une catégorie de compétences peut rester privée.
 - Le briefing donne **le catalogue des compétences** (nom et description) : l'agent lit celle dont la tâche a besoin.
-- `cortex import <dossier> --from skills [--category c]` copie un dossier de compétences (`.agents/skills`,
-  `~/.claude/skills`) ; sans `--category`, la catégorie vient du nom (`korin-lang-c` va dans `korin/lang`,
-  `korin-port` dans `korin`).
+- `cortex import <dossier> --from skills [--category c]` copie les compétences trouvées sous un dossier
+  (`.agents/skills`, `~/.claude/skills`, un dépôt entier : tout dossier qui a un `SKILL.md`, dans les dossiers
+  cachés des agents aussi, `.claude`, `.agents`… mais pas `.git` ni `node_modules`) ; sans `--category`, la catégorie
+  vient du nom (`korin-lang-c` va dans `korin/lang`, `korin-port` dans `korin`, `pdf` à la racine de `skills/`).
+- **Importer** (07/12, demande de l'utilisateur) : menu Fichier › « Importer des compétences… », ou `cortex skills
+  [--import]`, cherche seul celles de la machine : Claude Code (`~/.claude/skills`), Vibe, les projets de la mémoire
+  (`.agents/skills` et `.claude/skills` sous leurs `paths:`) et, sous Korin, `/res/agents/skills` et les apps ; un
+  dossier de plus se choisit. Chacune est **nouvelle**, **déjà là** (identique, passée) ou **changée** ; les cochées
+  sont copiées en un commit (git garde l'avant).
 - Pas en compétences natives de l'agent pour l'instant (envisagé pour l'étape 3) : Claude Code (`~/.claude/skills`)
   et Vibe (`VIBE_SKILL_PATHS`) mettraient chaque description dans leur contexte en plus du catalogue du briefing ; le
   catalogue suffit, l'agent lit la compétence par `memory_read`. À revoir si un agent les rate.
@@ -346,7 +360,10 @@ une petite interface (§10.2). Les trois façades ne font que l'appeler.
 | `cortex reindex`, `cortex check` | refaire l'index ; liens cassés, résumés trop longs, étiquettes hors vocabulaire |
 | `cortex import <dossier> --from claude-memory --project p [--title …] [--path …]…` | migration (§13) |
 | `cortex import <dossier> --from skills [--category c]` | les compétences (§2.6) |
+| `cortex import <dossier> --from notes [--to <chemin>] [--replace]` | les notes `.md` d'un dossier (§13) |
+| `cortex skills [<dossier>…] [--import] [--category c]` | les compétences de la machine et leur état (§2.6) |
 | `cortex sync`, `cortex folders` | synchroniser les dépôts ; les dossiers et l'index |
+| `cortex folders add <nom> <dossier> \| --git <adresse> [--subdir s] [--branch b] [--inbox] [--read-only]`, `cortex folders remove <nom>` | ajouter, retirer un dossier de mémoire (§2.1) |
 | `cortex mcp [--agent …]` | le serveur MCP sur stdio (§5.3) |
 | `cortex setup claude-code\|vibe [--remove]` | le briefing pour un agent lancé hors de l'app (§4.4) |
 
@@ -640,6 +657,13 @@ Claude Code, `~/.claude/projects/*/memory`) deviennent des notes `projects/korin
 maquettes », ports). C'est le jeu d'essai du briefing : une séance sur Korin OS doit pouvoir répondre à « quelles sont
 mes règles pour un port d'Onyx ? » sans lire un fichier.
 
+**Les notes d'un dossier** (07/12, demande de l'utilisateur) : menu Fichier › « Importer les notes d'un dossier… »,
+ou `cortex import <dossier> --from notes`. Toutes les notes `.md` sous le dossier choisi (5000 au plus, d'un Mo au
+plus ; pas les dossiers cachés, sauf ceux des agents) sont **copiées telles quelles**, avec leurs sous-dossiers, dans
+une catégorie (`notes/<nom du dossier>` par défaut), et les images ou pièces jointes qu'elles lient par un chemin
+relatif (`![](img/a.png)`) à côté. Une note déjà là et identique est passée ; une note changée n'est remplacée que si
+on le demande (« Remplacer les notes changées », `--replace`). Un commit ; l'index les prend au passage suivant.
+
 ## 14. Les étapes
 
 | Étape | Contenu | Essai |
@@ -918,6 +942,29 @@ Pas encore : Win+Alt+N n'a pas été pressé sur un vrai Windows ; sous Korin, p
 | captures de l'hôte : Nouvelle séance avec l'agent intégré et son formulaire, la ligne du compte de Claude Code | relues |
 
 Pas encore : l'installation et l'agent intégré n'ont pas tourné sur un vrai Windows ; un vrai fournisseur n'a pas été joint (jamais de vraie clé dans les essais) ; la clé de l'agent intégré est dans un fichier du profil (comme Vibe), pas dans le Gestionnaire d'identification de Windows.
+
+### 14.11 Après l'étape 9 : importer, choisir les dossiers (07/12)
+
+Demandes de l'utilisateur : « un outil pour importer les skills dans la mémoire de cortex », « et également toutes
+les notes .md trouvées depuis un dossier de recherche (et ça les copie) », « et comment choisir un dossier .git pour
+stocker la mémoire ? ».
+
+| Quoi | Où |
+|---|---|
+| `find_skills`, `skill_name`, `skill_category`, `Memory::{found_skills, import_found_skills, skill_places}` : les compétences de la machine, leur état (`Found::New/Same/Changed`) ; `import_skills` passe par eux | `cortex-core/src/import.rs` |
+| `find_notes`, `Memory::{found_notes, import_found_notes}` : les notes d'un dossier copiées telles quelles, et leurs pièces jointes | `cortex-core/src/import.rs` |
+| `Memory::{add_folder, remove_folder}` (enregistrés dans `config.toml`), `Repo::origin` | `cortex-core/src/{memory,git}.rs` |
+| `cortex skills`, `cortex import --from notes`, `cortex folders add\|remove` | `cortex-cli/src/main.rs` |
+| les boîtes « Importer dans la mémoire » (onglets Compétences et Notes d'un dossier) et « Dossiers de mémoire » ; menu Fichier (I5 à I7), Ctrl+P (et le menu ☰ de Windows) | `cortex-ui/src/views/{import,folders}.rs`, `menu.rs`, `palette.rs`, `app.rs` |
+| `--cmd COMMANDE` et `--pick TAG=DOSSIER` pour les captures | `src/main.rs` |
+| cortex 1.0.1 (pas encore publiée) | `tools/pkg/versions.ini`, `Cargo.toml` |
+
+| Essai | Résultat |
+|---|---|
+| `cargo test --workspace` (dont : compétences rangées un peu partout, dans `.claude`, pas dans `.git` ni `node_modules`, réimport sans rien changer, changée ; notes copiées avec leur image, changée gardée puis remplacée ; un dépôt cloné, un clone local avec son origin, un nom en double et un clone raté refusés, retirer), `clippy -D warnings` | **RÉUSSI** |
+| la commande dans un dossier d'essai : `cortex skills`, `--import`, `import --from notes` deux fois, `folders add` puis `remove` | **RÉUSSI** |
+| l'app (hôte, gestes scriptés) : 5 compétences importées (un commit), 4 notes et une image importées, un dossier local ajouté (et mis sous git), un dépôt cloné et synchronisé | **RÉUSSI** (captures relues) |
+| construits : Windows (`WIN=1`), Korin PC (`ARCH=x86_64`) | **RÉUSSI** |
 
 ## 15. Réponses de l'utilisateur (04/12)
 

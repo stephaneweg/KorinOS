@@ -12,7 +12,7 @@ use cortex_core::{Config, Facets, Memory, Meta, Places, ReviewItem, Viewer};
 use crate::icons::{self, Icon};
 use crate::model::{self, Cat};
 use crate::theme::{self, Desktop, Tokens};
-use crate::views::{brief, capture, category, dbview, graph, note, palette, review, seance, snippets, tags};
+use crate::views::{brief, capture, category, dbview, folders, graph, import, note, palette, review, seance, snippets, tags};
 use crate::widgets::{self, Row};
 
 /// Où l'on est.
@@ -151,6 +151,10 @@ pub struct App {
     consolidate: Option<String>,
     /// la capture rapide
     pub capture: capture::Capture,
+    /// « Importer dans la mémoire… »
+    pub import: import::Import,
+    /// « Dossiers de mémoire… »
+    pub folders: folders::Folders,
 }
 
 type DesktopSource = (Box<dyn Fn() -> Desktop>, Option<(Desktop, Tokens)>);
@@ -207,6 +211,8 @@ impl App {
             brief: brief::BriefView::default(),
             consolidate: None,
             capture: capture::Capture::default(),
+            import: import::Import::default(),
+            folders: folders::Folders::default(),
         }
     }
 
@@ -429,6 +435,16 @@ impl App {
                 };
                 self.capture.show_for(dest);
             }
+            "import" | "import-notes" => {
+                if let Some(mem) = &self.mem {
+                    self.import.show(mem, if what == "import" { import::Tab::Skills } else { import::Tab::Notes });
+                }
+            }
+            "folders" => {
+                if self.mem.is_some() {
+                    self.folders.show();
+                }
+            }
             "consolidate" => {
                 if let Some(p) = brief::project_of(&self.route, &self.data) {
                     self.consolidate = Some(p);
@@ -641,6 +657,8 @@ impl App {
             let mut cx = Cx { t, mem, data: &self.data, go: &mut go, toast: &mut toast, reload: &mut reload };
             seance::dialogs(&ctx, &mut cx, &mut self.sessions);
             capture::dialog(&ctx, &mut cx, &mut self.capture);
+            import::dialog(&ctx, &mut cx, &mut self.import);
+            folders::dialog(&ctx, &mut cx, &mut self.folders);
         }
         if self.palette.is_open() {
             let mem = self.mem.as_mut().unwrap();

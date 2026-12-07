@@ -7,8 +7,8 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use cortex_core::brief::BriefRequest;
-use cortex_core::config::{Config, Places};
-use cortex_core::import::ClaudeImport;
+use cortex_core::config::{Config, FolderConfig, Places};
+use cortex_core::import::{ClaudeImport, Found};
 use cortex_core::memory::{Error, Memory, Proposal, ReviewItem};
 use cortex_core::{Query, Viewer};
 use serde_json::json;
@@ -29,7 +29,15 @@ const HELP: &str = "cortex : la mémoire des agents (Cortex)
   cortex accept <dossier:inbox/…> [--to <chemin>]      cortex reject <dossier:inbox/…>
   cortex import <dossier> --from claude-memory --project <nom> [--title <t>] [--path <dossier>]… [--folder <f>]
   cortex import <dossier> --from skills [--category <c>] [--folder <f>]
+  cortex import <dossier> --from notes [--to <chemin>] [--folder <f>] [--replace]
+                                          copie les notes (.md) trouvées dessous, et leurs images
+  cortex skills [<dossier>…] [--import] [--category <c>] [--folder <f>]
+                                          les compétences trouvées (sans dossier : Claude Code, Vibe, les
+                                          projets…), nouvelles, déjà là ou changées ; --import les copie
   cortex sync [<dossier de mémoire>]      cortex reindex      cortex check      cortex folders
+  cortex folders add <nom> <dossier> [--inbox] [--read-only]      un dossier local (un clone se synchronise)
+  cortex folders add <nom> --git <adresse> [--subdir <s>] [--branch <b>] [--inbox]      un dépôt à cloner
+  cortex folders remove <nom>             le retire de la mémoire (ses fichiers restent)
   cortex mcp [--agent <nom>]              le serveur MCP (stdio) : memory_search, memory_read, memory_propose…
   cortex setup claude-code|vibe|claude-acp|mai [--remove]
                                           le briefing pour cet agent lancé hors de l'app (Claude Code : le
@@ -47,7 +55,7 @@ struct Args {
     opts: Vec<(String, String)>,
 }
 
-const FLAGS: &[&str] = &["json", "hook", "user", "local", "stats", "help", "remove", "outside"];
+const FLAGS: &[&str] = &["json", "hook", "user", "local", "stats", "help", "remove", "outside", "import", "replace", "inbox", "read-only"];
 
 impl Args {
     fn parse(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
@@ -214,7 +222,8 @@ fn run(a: &Args) -> Result<(), Fail> {
             }
             Ok(())
         }
-        "folders" => folders(),
+        "folders" => folders(a),
+        "skills" => skills(a),
         "setup" => setup_cmd(a),
         "mcp" => {
             let m = open()?;
@@ -444,15 +453,7 @@ fn accept(a: &Args) -> Result<(), Fail> {
 fn import(a: &Args) -> Result<(), Fail> {
     let src = PathBuf::from(need_word(a, "le dossier à importer")?);
     let mut m = open()?;
-    let folder = match a.get("folder") {
-        Some(f) => f.to_string(),
-        None => m
-            .folders
-            .iter()
-            .find(|f| f.cfg.write && f.problem.is_none())
-            .map(|f| f.cfg.name.clone())
-            .ok_or_else(|| Fail("aucun dossier de mémoire où écrire".into(), 1))?,
-    };
+    let folder = write_folder(a, &m)?;
     let rep = match a.get("from") {
         Some("claude-memory") => {
             let project = a.get("project").ok_or_else(|| Fail("--project manque".into(), 2))?;
@@ -473,7 +474,28 @@ fn import(a: &Args) -> Result<(), Fail> {
             m.import_claude_memory(&ClaudeImport { src: &src, folder: &folder, project, title, paths })?
         }
         Some("skills") => m.import_skills(&src, &folder, a.get("category"))?,
-        _ => return Err(Fail("--from claude-memory ou --from skills".into(), 2)),
+        Some("notes") => {
+            if !src.is_dir() {
+                return Err(Fail(format!("{} n'est pas un dossier", src.display()), 1));
+            }
+            let to = a.get("to").map(str::to_string).unwrap_or_else(|| default_notes_dest(&src));
+            let found = m.found_notes(&folder, &src, &to);
+            if found.is_empty() {
+                out("aucune note (.md) trouvée");
+                return Ok(());
+            }
+            let rep = m.import_found_notes(&folder, &found, a.has("replace"))?;
+            let same = found.iter().filter(|n| n.state == Found::Same).count();
+            out(&format!(
+                "importé dans « {folder} » ({to}) : {} ({}){}{}",
+                count(rep.notes, "note", "notes"),
+                count(rep.files, "fichier", "fichiers"),
+                if same > 0 { format!(", {same} déjà là") } else { String::new() },
+                if rep.skipped.is_empty() { String::new() } else { format!(", changées et gardées (--replace pour les remplacer) : {}", rep.skipped.join(", ")) }
+            ));
+            return Ok(());
+        }
+        _ => return Err(Fail("--from claude-memory, --from skills ou --from notes".into(), 2)),
     };
     out(&format!(
         "importé dans « {folder} » : {} {}{}{}",
@@ -512,11 +534,114 @@ fn sync(a: &Args) -> Result<(), Fail> {
     Ok(())
 }
 
-fn folders() -> Result<(), Fail> {
+/// Où vont les notes d'un dossier importé sans `--to` : `notes/<son nom>`.
+fn default_notes_dest(src: &std::path::Path) -> String {
+    let abs = std::fs::canonicalize(src).unwrap_or_else(|_| src.to_path_buf());
+    let name = abs.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    format!("notes/{}", cortex_core::note::slug(&name))
+}
+
+fn count(n: usize, one: &str, many: &str) -> String {
+    format!("{n} {}", if n > 1 { many } else { one })
+}
+
+fn write_folder(a: &Args, m: &Memory) -> Result<String, Fail> {
+    match a.get("folder") {
+        Some(f) => Ok(f.to_string()),
+        None => m
+            .folders
+            .iter()
+            .find(|f| f.cfg.write && f.problem.is_none())
+            .map(|f| f.cfg.name.clone())
+            .ok_or_else(|| Fail("aucun dossier de mémoire où écrire".into(), 1)),
+    }
+}
+
+fn skills(a: &Args) -> Result<(), Fail> {
+    let mut m = open()?;
+    let folder = write_folder(a, &m)?;
+    let roots: Vec<PathBuf> = if a.words.is_empty() {
+        let places = m.skill_places();
+        for (label, p) in &places {
+            out(&format!("cherché : {label} ({})", p.display()));
+        }
+        places.into_iter().map(|(_, p)| p).collect()
+    } else {
+        a.words.iter().map(PathBuf::from).collect()
+    };
+    let found = m.found_skills(&folder, &roots, a.get("category"));
+    if found.is_empty() {
+        out("aucune compétence trouvée");
+        return Ok(());
+    }
+    for s in &found {
+        let state = match s.state {
+            Found::New => "nouvelle",
+            Found::Same => "déjà là ",
+            Found::Changed => "changée ",
+        };
+        out(&format!("{state}  {} → {}  ({})", s.name, s.dest, s.dir.display()));
+    }
+    if a.has("import") {
+        let rep = m.import_found_skills(&folder, &found)?;
+        out(&format!(
+            "importé dans « {folder} » : {} ({}){}",
+            count(rep.notes, "compétence", "compétences"),
+            count(rep.files, "fichier", "fichiers"),
+            if rep.skipped.is_empty() { String::new() } else { format!(", sautés : {}", rep.skipped.join(", ")) }
+        ));
+    } else if found.iter().any(|s| s.state != Found::Same) {
+        out("--import pour copier les nouvelles et les changées");
+    }
+    Ok(())
+}
+
+fn folders(a: &Args) -> Result<(), Fail> {
+    match a.words.first().map(String::as_str) {
+        Some("add") => {
+            let name = a.words.get(1).ok_or_else(|| Fail("cortex folders add <nom> <dossier> | --git <adresse>".into(), 2))?;
+            let mut cfg = FolderConfig::local(name, a.words.get(2).map(String::as_str).unwrap_or(""));
+            cfg.git = a.get("git").map(str::to_string);
+            if a.words.get(2).is_none() {
+                if cfg.git.is_none() {
+                    return Err(Fail("un dossier, ou --git <adresse>".into(), 2));
+                }
+                cfg.path = None;
+            } else if let Some(p) = &cfg.path {
+                // un chemin relatif : depuis le dossier courant
+                let pb = PathBuf::from(p);
+                if pb.is_relative() && !p.contains(':') && !p.starts_with('~') {
+                    if let Ok(cwd) = std::env::current_dir() {
+                        cfg.path = Some(cwd.join(pb).to_string_lossy().into_owned());
+                    }
+                }
+            }
+            cfg.subdir = a.get("subdir").unwrap_or("").trim_matches('/').to_string();
+            cfg.branch = a.get("branch").map(str::to_string);
+            cfg.inbox = a.has("inbox");
+            cfg.write = !a.has("read-only");
+            let mut m = open()?;
+            m.add_folder(cfg)?;
+            out(&format!("dossier « {name} » ajouté"));
+            return list_folders(&m);
+        }
+        Some("remove") => {
+            let name = a.words.get(1).ok_or_else(|| Fail("cortex folders remove <nom>".into(), 2))?;
+            let mut m = open()?;
+            m.remove_folder(name)?;
+            out(&format!("dossier « {name} » retiré (ses fichiers restent)"));
+            return list_folders(&m);
+        }
+        Some(other) => return Err(Fail(format!("cortex folders [add|remove] : {other} ?"), 2)),
+        None => {}
+    }
     let places = Places::detect();
     out(&format!("réglages : {}", places.config_file().display()));
     out(&format!("index : {}", places.index_file().display()));
-    let m = open()?;
+    list_folders(&open()?)
+}
+
+fn list_folders(m: &Memory) -> Result<(), Fail> {
     for f in &m.folders {
         let mut line = format!("{} : {}", f.cfg.name, f.root.display());
         if let Some(g) = &f.cfg.git {

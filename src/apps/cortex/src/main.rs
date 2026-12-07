@@ -6,7 +6,8 @@
 //!   - `--size 1440x900` (défaut), `--theme dark|light`, `--desktop givre|onyx` (les jetons du bureau de Korin), `--frame app|system` (le cadre de Windows dessiné par l'app,
 //!     cadre B de docs/DESIGN-CORTEX.md §4 : par défaut sous Windows ; aussi pour la fenêtre), `--route home|review|snippets|tags[:mot]|cat:CHEMIN|note:DOSSIER:CHEMIN|sessions|session:ID|session:last` ;
 //!   - puis, dans l'ordre : `--click X,Y`, `--rclick X,Y`, `--type TEXTE`, `--key NOM` (Enter, Escape, ArrowDown,
-//!     ctrl+o, ctrl+shift+e…), `--sleep S`, `--shot-also FICHIER.png` (une capture en route) ;
+//!     ctrl+o, ctrl+shift+e…), `--cmd COMMANDE` (celles de Ctrl+P : import, folders…), `--pick TAG=DOSSIER` (ce que
+//!     la boîte de choix d'un dossier rendrait), `--sleep S`, `--shot-also FICHIER.png` (une capture en route) ;
 //! - sous Korin : l'hôte egui-korin, dans le cadre d'Elegant, avec la barre de menus de Korin et les couleurs des
 //!   jetons du bureau (étape 6 de docs/etude/SECOND-CERVEAU.md §14).
 //!
@@ -372,6 +373,18 @@ mod desktop {
                     pointer = Pos2::new(x.trim().parse().map_err(|_| "x")?, y.trim().parse().map_err(|_| "y")?);
                     frame(&mut app, vec![Event::PointerMoved(pointer)], Modifiers::NONE);
                     settle(&mut app, &mut frame, 0.2);
+                    i += 2;
+                }
+                "--cmd" => {
+                    app.command(&v);
+                    settle(&mut app, &mut frame, 0.3);
+                    i += 2;
+                }
+                "--pick" => {
+                    // ce que la boîte de choix d'un dossier aurait rendu : TAG=DOSSIER
+                    let (tag, dir) = v.split_once('=').ok_or("--pick TAG=DOSSIER")?;
+                    host::deliver(tag, dir);
+                    settle(&mut app, &mut frame, 0.3);
                     i += 2;
                 }
                 "--sleep" => {

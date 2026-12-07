@@ -1051,6 +1051,63 @@ impl Memory {
         Ok(done)
     }
 
+    /// Ajoute un dossier de mémoire et l'enregistre dans `config.toml` : un dossier local (un clone y garde son
+    /// `origin`, synchronisé avec lui) ou un dépôt à cloner (`git`, dans `<data>/repos/<nom>` sans `path`). Rien n'est
+    /// enregistré s'il ne s'ouvre pas (un clone qui échoue). Avec `inbox`, c'est lui qui reçoit les propositions.
+    pub fn add_folder(&mut self, mut cfg: FolderConfig) -> Result<()> {
+        cfg.name = cfg.name.trim().to_string();
+        if cfg.git.is_none() {
+            if let Some(p) = &cfg.path {
+                cfg.git = Repo::at(&self.places.expand(p)).and_then(|r| r.origin());
+            }
+        }
+        let mut config = self.config.clone();
+        if cfg.inbox {
+            for f in &mut config.folders {
+                f.inbox = false;
+            }
+        }
+        config.folders.push(cfg.clone());
+        config.check().map_err(Error::Invalid)?;
+        let folder = self.open_folder(cfg);
+        if let Some(p) = &folder.problem {
+            return Err(Error::Io(format!("dossier « {} » : {p}", folder.name())));
+        }
+        config.save(&self.places).map_err(|e| io(&self.places.config_file(), e))?;
+        if folder.cfg.inbox {
+            for f in &mut self.folders {
+                f.cfg.inbox = false;
+            }
+        }
+        self.config = config;
+        self.folders.push(folder);
+        self.refresh()?;
+        Ok(())
+    }
+
+    /// Retire un dossier de la mémoire (de `config.toml` et de l'index) ; ses fichiers restent où ils sont.
+    pub fn remove_folder(&mut self, name: &str) -> Result<()> {
+        self.folder(name)?;
+        if self.folders.len() == 1 {
+            return Err(Error::Invalid("la mémoire garde au moins un dossier".into()));
+        }
+        let mut config = self.config.clone();
+        config.folders.retain(|f| f.name != name);
+        if !config.folders.iter().any(|f| f.inbox) {
+            if let Some(f) = config.folders.iter_mut().find(|f| f.write) {
+                f.inbox = true;
+            }
+        }
+        config.save(&self.places).map_err(|e| io(&self.places.config_file(), e))?;
+        self.folders.retain(|f| f.cfg.name != name);
+        for f in &mut self.folders {
+            f.cfg.inbox = config.folders.iter().any(|c| c.name == f.cfg.name && c.inbox);
+        }
+        self.config = config;
+        self.index.remove_folder(name)?;
+        Ok(())
+    }
+
     /// `git init` d'un dossier local (pas sur un dossier synchronisé par un service : l'app le vérifie).
     pub fn git_init(&mut self, folder: &str) -> Result<()> {
         let i = self.folders.iter().position(|f| f.cfg.name == folder).ok_or_else(|| Error::Invalid(format!("pas de dossier « {folder} »")))?;
