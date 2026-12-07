@@ -1,11 +1,11 @@
 # index des paquets de Korin OS pour PC -- tools/pkg/mkrepo.py (docs/PAQUETS.md)
 [repo]
 name = korin-packages
-date = 2026-12-03 13:15
+date = 2026-12-07 17:09
 abi = 633
 packages = 117
 board = pc
-serial = 114
+serial = 115
 
 [avdemo]
 title = Avalonia
@@ -3037,18 +3037,18 @@ content = 908d0ba0da1297dbe825b60b5192a1838d782e52ca8da2bce1206f2a3cb5fe84
 
 [vkkitnv]
 title = Vulkan sur la NVIDIA (NVK)
-version = 1.0.1
+version = 1.0.2
 category = Système
 author = Korin OS
 summary = Le pilote Vulkan de la NVIDIA (NVK et NAK de Mesa, par le service nvgpu) pour VkKit : les programmes Vulkan (llama.cpp, Godot, Blender, vktest) voient la NVIDIA à côté du GPU Intel (sudo nvgpu start d'abord)
-size = 3356824
-installed = 15959312
-sha256 = 0c5769bf4baa07bf7cc061fcbc4c5a1a56ede1948d6ebde3923a6ebb103967d6
-file = pkgs/vkkitnv-1.0.1.opk
+size = 3371395
+installed = 15984080
+sha256 = 828d749f444d00a97a29f1d5c70298ae4efd36cb11f5c21db1329745f0ba0e2f
+file = pkgs/vkkitnv-1.0.2.opk
 needs = pc >= 2026.11.148, nvidia-gsp, abi >= 633
 required = 0
 restart = 0
-content = fb86dcb33fdf0e57f73c62e34b1523e8f394ff6ed9f91b8c35ca7648581c08bd
+content = f855197418e72cc938df6a0993c717801508ceadadcd5e5b8cd8a9031cbe9923
 
 [undervault]
 title = Undervault
