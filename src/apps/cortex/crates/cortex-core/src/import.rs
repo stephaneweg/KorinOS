@@ -274,100 +274,111 @@ impl Memory {
 
     /// Copie ces compétences (tous leurs fichiers) en un commit ; celles qui y sont déjà, identiques, sont passées.
     pub fn import_found_skills(&mut self, folder: &str, list: &[FoundSkill]) -> Result<Imported> {
-        let mut rep = Imported::default();
-        let mut changes: Vec<(String, Option<Vec<u8>>)> = Vec::new();
-        for s in list {
-            if s.state == Found::Same {
-                continue;
-            }
-            let mut files = Vec::new();
-            collect(&s.dir, &mut files);
-            for f in files {
-                let Some(rel) = rel_slash(&s.dir, &f) else { continue };
-                let path = format!("{}/{rel}", s.dest);
-                match fs::read(&f) {
-                    Ok(bytes) if safe_rel(&path) => {
-                        changes.push((path, Some(bytes)));
-                        rep.files += 1;
-                    }
-                    _ => rep.skipped.push(format!("{}/{rel}", s.name)),
-                }
-            }
-            rep.notes += 1;
-        }
-        if changes.is_empty() {
-            return Ok(rep);
-        }
-        let what = if rep.notes == 1 { "1 compétence".to_string() } else { format!("{} compétences", rep.notes) };
-        self.write_files(folder, &changes, &format!("memory : import de {what}"), "@user")?;
-        Ok(rep)
+        let mut job = CopyJob::skills(folder, list);
+        self.run_job(&mut job, None)?;
+        Ok(job.rep)
     }
 
     /// Les notes (`.md`) trouvées sous `root`, avec où elles iraient : `dest_dir/<leur chemin sous root>`.
     pub fn found_notes(&self, folder: &str, root: &Path, dest_dir: &str) -> Vec<FoundNote> {
-        let dest_dir = dest_dir.trim_matches('/');
-        let mut out = Vec::new();
-        for (file, rel) in find_notes(root) {
-            let dest = if dest_dir.is_empty() { rel.clone() } else { format!("{dest_dir}/{rel}") };
-            if !safe_rel(&dest) {
-                continue;
-            }
-            let title = note_title(&file, &rel);
-            let state = self.state_of(folder, &[(dest.clone(), file.clone())], &dest);
-            out.push(FoundNote { file, rel, title, dest, state });
-        }
-        out
+        let mine = self.folders.iter().find(|f| f.cfg.name == folder).map(|f| f.root.clone());
+        scan_notes(root, dest_dir, mine.as_deref(), None).0
     }
 
     /// Copie ces notes telles quelles (et les images ou pièces jointes qu'elles lient par un chemin relatif), en un
     /// commit. Une note déjà là, identique, est passée ; une note changée n'est remplacée qu'avec `replace` (git garde
     /// l'avant), sinon elle va dans `skipped`.
     pub fn import_found_notes(&mut self, folder: &str, list: &[FoundNote], replace: bool) -> Result<Imported> {
-        let mut rep = Imported::default();
+        let mut job = CopyJob::notes(folder, list, replace);
+        self.run_job(&mut job, None)?;
+        Ok(job.rep)
+    }
+
+    /// Avance un import : copie des fichiers pendant `budget` à peu près (sans limite : jusqu'au bout), met l'index à
+    /// jour, et fait le commit quand tout est copié. L'app l'appelle à chaque image, sous une barre de progression.
+    /// Une erreur arrête l'import ; ce qui était copié est enregistré.
+    pub fn run_job(&mut self, job: &mut CopyJob, budget: Option<std::time::Duration>) -> Result<()> {
+        if job.finished {
+            return Ok(());
+        }
+        let start = std::time::Instant::now();
         let mut changes: Vec<(String, Option<Vec<u8>>)> = Vec::new();
-        for n in list {
-            match n.state {
-                Found::Same => continue,
-                Found::Changed if !replace => {
-                    rep.skipped.push(n.dest.clone());
-                    continue;
+        let mut bytes = 0usize;
+        while job.next < job.items.len() {
+            if let Some(b) = budget {
+                // au moins un fichier par passe
+                if !changes.is_empty() && (start.elapsed() >= b || changes.len() >= 400 || bytes >= 64 << 20) {
+                    break;
                 }
-                _ => {}
             }
-            let Ok(bytes) = fs::read(&n.file) else {
-                rep.skipped.push(n.rel.clone());
+            let item = job.items[job.next].clone();
+            job.next += 1;
+            let Ok(data) = fs::read(&item.src) else {
+                job.rep.skipped.push(item.label.clone());
                 continue;
             };
-            // les pièces jointes : `](images/a.png)`, à côté de la note
-            let text = String::from_utf8_lossy(&bytes).into_owned();
-            let src_dir = n.file.parent().unwrap_or(Path::new("."));
-            let dest_dir = n.dest.rsplit_once('/').map(|(d, _)| d).unwrap_or("");
-            for link in attachments(&text) {
-                let path = if dest_dir.is_empty() { link.clone() } else { format!("{dest_dir}/{link}") };
-                if changes.iter().any(|(p, _)| *p == path) || !safe_rel(&path) {
-                    continue;
-                }
-                let file = crate::fsutil::from_slash(src_dir, &link);
-                match fs::metadata(&file) {
-                    Ok(md) if md.is_file() && md.len() <= MAX_ATTACHMENT => {
-                        if let Ok(b) = fs::read(&file) {
-                            changes.push((path, Some(b)));
-                            rep.files += 1;
-                        }
+            if item.links {
+                // les pièces jointes : `](images/a.png)`, à côté de la note
+                let text = String::from_utf8_lossy(&data).into_owned();
+                let src_dir = item.src.parent().unwrap_or(Path::new("."));
+                let dest_dir = item.dest.rsplit_once('/').map(|(d, _)| d).unwrap_or("");
+                for link in attachments(&text) {
+                    let path = if dest_dir.is_empty() { link.clone() } else { format!("{dest_dir}/{link}") };
+                    if !safe_rel(&path) || !job.seen.insert(path.clone()) {
+                        continue;
                     }
-                    _ => {}
+                    let file = crate::fsutil::from_slash(src_dir, &link);
+                    match fs::metadata(&file) {
+                        Ok(md) if md.is_file() && md.len() <= MAX_ATTACHMENT => {
+                            if let Ok(b) = fs::read(&file) {
+                                bytes += b.len();
+                                changes.push((path, Some(b)));
+                                job.rep.files += 1;
+                            }
+                        }
+                        _ => {}
+                    }
                 }
             }
-            changes.push((n.dest.clone(), Some(bytes)));
-            rep.notes += 1;
-            rep.files += 1;
+            if !job.seen.insert(item.dest.clone()) {
+                continue;
+            }
+            bytes += data.len();
+            changes.push((item.dest.clone(), Some(data)));
+            job.rep.files += 1;
+            if item.counts {
+                job.rep.notes += 1;
+            }
         }
-        if changes.is_empty() {
-            return Ok(rep);
+        if !changes.is_empty() {
+            let paths: Vec<String> = changes.iter().map(|(p, _)| p.clone()).collect();
+            if let Err(e) = self.write_files_uncommitted(&job.folder, &changes, "@user") {
+                // ce qui a été écrit avant reste, et s'enregistre
+                let _ = self.finish_job(job);
+                return Err(e);
+            }
+            job.written.extend(paths);
         }
-        let what = if rep.notes == 1 { "1 note".to_string() } else { format!("{} notes", rep.notes) };
-        self.write_files(folder, &changes, &format!("memory : import de {what}"), "@user")?;
-        Ok(rep)
+        if job.next >= job.items.len() {
+            self.finish_job(job)?;
+        }
+        Ok(())
+    }
+
+    /// Finit un import (arrêté ou au bout) : le commit de ce qui a été copié.
+    pub fn finish_job(&mut self, job: &mut CopyJob) -> Result<()> {
+        if job.finished {
+            return Ok(());
+        }
+        job.finished = true;
+        if job.written.is_empty() {
+            return Ok(());
+        }
+        let n = job.rep.notes;
+        let what = format!("{n} {}", if n > 1 { job.what.1 } else { job.what.0 });
+        let stopped = if job.next < job.items.len() { " (arrêté)" } else { "" };
+        let written = std::mem::take(&mut job.written);
+        self.commit_files(&job.folder, &written, &format!("memory : import de {what}{stopped}"))
     }
 
     /// Où chercher des compétences : celles de Claude Code et de Vibe, celles des projets de la mémoire (leurs
@@ -426,6 +437,118 @@ impl Memory {
         }
         Found::Same
     }
+}
+
+/// Un import en cours (`Memory::run_job`) : les fichiers à copier, où il en est, ce qu'il a fait.
+#[derive(Clone, Debug, Default)]
+pub struct CopyJob {
+    folder: String,
+    items: Vec<CopyItem>,
+    next: usize,
+    written: Vec<String>,
+    seen: std::collections::HashSet<String>,
+    /// ce qu'on compte : (« note », « notes »)
+    what: (&'static str, &'static str),
+    finished: bool,
+    pub rep: Imported,
+}
+
+#[derive(Clone, Debug)]
+struct CopyItem {
+    dest: String,
+    src: PathBuf,
+    /// compte pour une note (ou une compétence : son `SKILL.md`)
+    counts: bool,
+    /// copier aussi ce qu'elle lie (une note)
+    links: bool,
+    label: String,
+}
+
+impl CopyJob {
+    /// Les compétences pas encore là, ou changées : tous leurs fichiers.
+    pub fn skills(folder: &str, list: &[FoundSkill]) -> CopyJob {
+        let mut job = CopyJob { folder: folder.into(), what: ("compétence", "compétences"), ..CopyJob::default() };
+        for s in list.iter().filter(|s| s.state != Found::Same) {
+            let mut files = Vec::new();
+            collect(&s.dir, &mut files);
+            files.sort();
+            for f in files {
+                let Some(rel) = rel_slash(&s.dir, &f) else { continue };
+                let dest = format!("{}/{rel}", s.dest);
+                if !safe_rel(&dest) {
+                    job.rep.skipped.push(format!("{}/{rel}", s.name));
+                    continue;
+                }
+                job.items.push(CopyItem { dest, src: f, counts: rel == "SKILL.md", links: false, label: format!("{}/{rel}", s.name) });
+            }
+        }
+        job
+    }
+
+    /// Les notes nouvelles (et les changées avec `replace` ; sinon elles vont dans `skipped`).
+    pub fn notes(folder: &str, list: &[FoundNote], replace: bool) -> CopyJob {
+        let mut job = CopyJob { folder: folder.into(), what: ("note", "notes"), ..CopyJob::default() };
+        for n in list {
+            match n.state {
+                Found::Same => continue,
+                Found::Changed if !replace => {
+                    job.rep.skipped.push(n.dest.clone());
+                    continue;
+                }
+                _ => {}
+            }
+            job.items.push(CopyItem { dest: n.dest.clone(), src: n.file.clone(), counts: true, links: true, label: n.rel.clone() });
+        }
+        job
+    }
+
+    /// Les fichiers à copier (sans les pièces jointes, trouvées en route).
+    pub fn total(&self) -> usize {
+        self.items.len()
+    }
+
+    pub fn done(&self) -> usize {
+        self.next
+    }
+
+    pub fn finished(&self) -> bool {
+        self.finished
+    }
+
+    /// Le dernier fichier copié.
+    pub fn current(&self) -> &str {
+        self.next.checked_sub(1).and_then(|i| self.items.get(i)).map(|i| i.label.as_str()).unwrap_or("")
+    }
+}
+
+/// Les notes sous `root` et leur état par rapport au dossier de mémoire `mine` (sa racine ; absent : toutes
+/// nouvelles). `progress` compte les notes vues (l'app cherche dans un fil, sous une barre de progression). Vrai en
+/// second : il y en avait plus de `MAX_NOTES`, les premières seulement sont rendues.
+pub fn scan_notes(root: &Path, dest_dir: &str, mine: Option<&Path>, progress: Option<&std::sync::atomic::AtomicUsize>) -> (Vec<FoundNote>, bool) {
+    let dest_dir = dest_dir.trim_matches('/');
+    let mut out = Vec::new();
+    let mut files = find_notes(root);
+    let truncated = files.len() > MAX_NOTES;
+    files.truncate(MAX_NOTES);
+    for (file, rel) in files {
+        if let Some(p) = progress {
+            p.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }
+        let dest = if dest_dir.is_empty() { rel.clone() } else { format!("{dest_dir}/{rel}") };
+        if !safe_rel(&dest) {
+            continue;
+        }
+        let title = note_title(&file, &rel);
+        let state = match mine.map(|m| crate::fsutil::from_slash(m, &dest)) {
+            Some(d) if d.is_file() => match (fs::read(&d), fs::read(&file)) {
+                (Ok(a), Ok(b)) if a == b => Found::Same,
+                _ => Found::Changed,
+            },
+            _ => Found::New,
+        };
+        out.push(FoundNote { file, rel, title, dest, state });
+    }
+    (out, truncated)
 }
 
 /// Ce qu'une compétence ou une note trouvée est par rapport à la mémoire.
@@ -503,14 +626,15 @@ pub fn find_skills(root: &Path) -> Vec<PathBuf> {
     out
 }
 
-/// Les notes (`.md`) sous `root` : (fichier, chemin sous `root`), triées ; `MAX_NOTES` au plus, d'un Mo au plus.
+/// Les notes (`.md`) sous `root` : (fichier, chemin sous `root`), triées ; `MAX_NOTES` au plus (une de plus : il y
+/// en a trop), d'un Mo au plus.
 pub fn find_notes(root: &Path) -> Vec<(PathBuf, String)> {
     fn walk(root: &Path, dir: &Path, depth: usize, out: &mut Vec<(PathBuf, String)>) {
         let Ok(rd) = fs::read_dir(dir) else { return };
         let mut entries: Vec<_> = rd.flatten().collect();
         entries.sort_by_key(|e| e.file_name());
         for e in entries {
-            if out.len() >= MAX_NOTES {
+            if out.len() > MAX_NOTES {
                 return;
             }
             let name = e.file_name().to_string_lossy().into_owned();

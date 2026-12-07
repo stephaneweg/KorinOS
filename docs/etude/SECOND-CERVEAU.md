@@ -663,6 +663,10 @@ plus ; pas les dossiers cachés, sauf ceux des agents) sont **copiées telles qu
 une catégorie (`notes/<nom du dossier>` par défaut), et les images ou pièces jointes qu'elles lient par un chemin
 relatif (`![](img/a.png)`) à côté. Une note déjà là et identique est passée ; une note changée n'est remplacée que si
 on le demande (« Remplacer les notes changées », `--replace`). Un commit ; l'index les prend au passage suivant.
+Dans l'app (demande de l'utilisateur, 07/12) : la recherche tourne dans un fil (le nombre de notes vues s'affiche) ;
+l'import avance par morceaux, une passe à chaque image (`Memory::run_job` sur un `CopyJob`), sous une barre de
+progression (combien, le fichier en cours, le temps qui reste) ; « Arrêter » enregistre ce qui est déjà copié (un
+commit « import de N notes (arrêté) »). La liste des notes ne dessine que les lignes visibles.
 
 ## 14. Les étapes
 
@@ -957,7 +961,8 @@ stocker la mémoire ? ».
 | `cortex skills`, `cortex import --from notes`, `cortex folders add\|remove` | `cortex-cli/src/main.rs` |
 | les boîtes « Importer dans la mémoire » (onglets Compétences et Notes d'un dossier) et « Dossiers de mémoire » ; menu Fichier (I5 à I7), Ctrl+P (et le menu ☰ de Windows) | `cortex-ui/src/views/{import,folders}.rs`, `menu.rs`, `palette.rs`, `app.rs` |
 | `--cmd COMMANDE` et `--pick TAG=DOSSIER` pour les captures | `src/main.rs` |
-| cortex 1.0.1, publiée au dépôt du PC le 07/12 | `tools/pkg/versions.ini`, `Cargo.toml` |
+| cortex 1.0.1, publiée au dépôt du PC le 07/12 |
+| **la progression de l'import** (demande : « un dialogue de progression lorsque ça importe ») : `CopyJob`, `Memory::{run_job, finish_job}` (une passe : ~60 ms, 400 fichiers ou 64 Mo au plus, au moins un fichier), `scan_notes` (dans un fil, avec un compteur ; vrai s'il y en avait plus de `MAX_NOTES`) ; l'index d'une écriture en une transaction, `write_files_uncommitted`, `commit_files` ; `Repo::commit` passe les chemins par l'entrée standard au-delà de 100 (`--pathspec-from-file`, la ligne de commande de Windows est courte) ; cortex 1.0.2 | `cortex-core/src/{import,memory,git}.rs`, `views/import.rs` | `tools/pkg/versions.ini`, `Cargo.toml` |
 
 | Essai | Résultat |
 |---|---|
@@ -965,6 +970,7 @@ stocker la mémoire ? ».
 | la commande dans un dossier d'essai : `cortex skills`, `--import`, `import --from notes` deux fois, `folders add` puis `remove` | **RÉUSSI** |
 | l'app (hôte, gestes scriptés) : 5 compétences importées (un commit), 4 notes et une image importées, un dossier local ajouté (et mis sous git), un dépôt cloné et synchronisé | **RÉUSSI** (captures relues) |
 | construits : Windows (`WIN=1`), Korin PC (`ARCH=x86_64`) | **RÉUSSI** |
+| 5000 notes : la commande passe de 13,6 s à 4,6 s (debug ; l'index en une transaction) ; dans l'app, la barre avance (3 à 4 s), un commit de 5000 chemins ; « Arrêter » à 3200 : 3200 notes et un commit « (arrêté) », rien d'oublié dans git ; l'essai `imports_by_steps_and_stops` | **RÉUSSI** (captures relues) |
 
 ## 15. Réponses de l'utilisateur (04/12)
 

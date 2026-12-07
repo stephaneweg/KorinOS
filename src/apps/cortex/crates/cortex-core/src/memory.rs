@@ -773,10 +773,29 @@ impl Memory {
             _ => Ok(()),
         };
         drop(lock);
-        // l'index suit les fichiers, même si git a échoué
+        // l'index suit les fichiers, même si git a échoué ; en une transaction (un import : des milliers de notes)
         let i = self.folders.iter().position(|x| x.cfg.name == folder).unwrap();
-        self.refresh_folder(i, false)?;
+        self.index.begin()?;
+        let res = self.refresh_folder(i, false);
+        self.index.end()?;
+        res?;
         committed?;
+        Ok(())
+    }
+
+    /// Écrit des fichiers et met l'index à jour, sans commit : un import par morceaux (`import::CopyJob`) les
+    /// enregistre à la fin par `commit_files`.
+    pub fn write_files_uncommitted(&mut self, folder: &str, changes: &[(String, Option<Vec<u8>>)], author: &str) -> Result<()> {
+        self.write_files_ex(folder, changes, "", author, false)
+    }
+
+    /// Le commit de ces chemins (du dossier) ; rien hors d'un dépôt.
+    pub fn commit_files(&mut self, folder: &str, paths: &[String], message: &str) -> Result<()> {
+        let f = self.folder(folder)?.clone();
+        let Some(repo) = &f.repo else { return Ok(()) };
+        let _lock = FolderLock::acquire(&f.root, "commit", self.lock_wait).map_err(|e| io(&f.root, e))?;
+        let repo_paths: Vec<String> = paths.iter().map(|p| f.repo_path(p)).collect();
+        repo.commit(&repo_paths, message)?;
         Ok(())
     }
 

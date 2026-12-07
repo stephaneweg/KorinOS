@@ -200,3 +200,56 @@ fn finds_and_imports_skills_and_notes() {
     assert!(fs::read_to_string(mem.join("notes/recherche/idées.md")).unwrap().contains("Nouveau."));
     let _ = fs::remove_dir_all(&root);
 }
+
+#[test]
+fn imports_by_steps_and_stops() {
+    use cortex_core::import::CopyJob;
+    use std::time::Duration;
+    let root = scratch("steps");
+    let mut m = open(&root);
+    let git = cortex_core::git::available();
+    if git {
+        m.git_init("perso").unwrap();
+    }
+    let src = root.join("beaucoup");
+    for i in 0..12 {
+        put(&src, &format!("d{}/n{i}.md", i % 3), &format!("# Note {i}\n"));
+    }
+    let found = m.found_notes("perso", &src, "notes/beaucoup");
+    assert_eq!(found.len(), 12);
+    // pas à pas : au moins un fichier par passe, l'index suit, le commit à la fin
+    let mut job = CopyJob::notes("perso", &found, false);
+    assert_eq!(job.total(), 12);
+    let mut steps = 0;
+    while !job.finished() {
+        m.run_job(&mut job, Some(Duration::ZERO)).unwrap();
+        steps += 1;
+        assert!(job.done() <= job.total());
+    }
+    assert_eq!((steps, job.rep.notes), (12, 12));
+    assert!(m.read_raw("perso", "notes/beaucoup/d1/n4.md").unwrap().contains("Note 4"));
+    let log = |dir: &Path| {
+        let out = std::process::Command::new("git").arg("-C").arg(dir).args(["log", "--format=%s"]).output().unwrap();
+        String::from_utf8_lossy(&out.stdout).to_string()
+    };
+    let mem = root.join("home/memory");
+    if git {
+        assert!(log(&mem).starts_with("memory : import de 12 notes\n"));
+    }
+    // arrêté en route : ce qui est copié est enregistré
+    for i in 12..20 {
+        put(&src, &format!("d0/n{i}.md"), &format!("# Note {i}\n"));
+    }
+    let found = m.found_notes("perso", &src, "notes/beaucoup");
+    let mut job = CopyJob::notes("perso", &found, false);
+    assert_eq!(job.total(), 8);
+    m.run_job(&mut job, Some(Duration::ZERO)).unwrap();
+    m.run_job(&mut job, Some(Duration::ZERO)).unwrap();
+    m.finish_job(&mut job).unwrap();
+    assert!(job.finished());
+    assert_eq!(job.rep.notes, 2);
+    if git {
+        assert!(log(&mem).starts_with("memory : import de 2 notes (arrêté)\n"));
+    }
+    let _ = fs::remove_dir_all(&root);
+}

@@ -479,7 +479,11 @@ fn import(a: &Args) -> Result<(), Fail> {
                 return Err(Fail(format!("{} n'est pas un dossier", src.display()), 1));
             }
             let to = a.get("to").map(str::to_string).unwrap_or_else(|| default_notes_dest(&src));
-            let found = m.found_notes(&folder, &src, &to);
+            let mine = m.folders.iter().find(|f| f.cfg.name == folder).map(|f| f.root.clone());
+            let (found, truncated) = cortex_core::import::scan_notes(&src, &to, mine.as_deref(), None);
+            if truncated {
+                out(&format!("plus de {} notes : les premières seulement", cortex_core::import::MAX_NOTES));
+            }
             if found.is_empty() {
                 out("aucune note (.md) trouvée");
                 return Ok(());
