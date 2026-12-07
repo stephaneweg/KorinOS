@@ -138,5 +138,12 @@ garder) ; (3) **sous Windows, seulement Claude Code et « Compatible OpenAI »**
 de Korin n'a pas `--shot` (fenêtre ouverte : l'essai attend jusqu'au délai) ; `--drive inconnu` prouve qu'elle se
 lance.
 
+**07/12 : publié** (demande de l'utilisateur : « Cortex sur Korin pour PC ») : la branche fusionnée dans main, puis
+`pub.py` : linuxhost 1.0.10 (sh -> bash), claude-code 2.1.330.11 (/bin/claude passe /etc/cortex/mcp.json), cortex
+1.0.0 (`--new --tree build/pc/apps/sdroot`). Le cloud n'a pas `bin/linuxhost` ni `bin/claude` dans build/pc/sysroot :
+un arbre minimal (`--tree`, linuxhost de `sh tools/linux/build.sh` strippé + src/sys/linuxhost/claude), claude-code
+avec `--force` (ses besoins avaient changé). Pas fait : vibe 1.0.14 et mai 1.0.3 (libacp, claude_acp) restent à
+publier (vibe : release = 1, l'envoi binaire passe mal par le proxy du cloud).
+
 **How to apply:** suivre les étapes du §14 ; faire valider avant de passer aux écrans (étape 5). Correction faite en
 discussion : korin-mcp est en **stdio**, pas en HTTP.
