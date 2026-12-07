@@ -5,7 +5,7 @@ date = 2026-12-07 17:09
 abi = 633
 packages = 117
 board = pc
-serial = 115
+serial = 116
 
 [avdemo]
 title = Avalonia
@@ -680,18 +680,18 @@ content = df35e65f0593bdb91aa8aaa3cb8ea5a8f692c8d27d02cc4386a97930fc8cd000
 
 [vktest]
 title = Essai de Vulkan (VkKit)
-version = 1.0.6
+version = 1.0.7
 category = Développement
 author = Korin OS
 summary = vktest : Vulkan par VkKit : la liste des GPU (Intel par anv, NVIDIA par NVK), les capacités, un lot, des synchros et un calcul vérifiés
-size = 215973
+size = 217087
 installed = 451544
-sha256 = e8240d619cb85d99459a10c5938063bf27580b6a8de72b40054fe95564586a40
-file = pkgs/vktest-1.0.6.opk
+sha256 = a68b55dca6cf85594b7e31198dde9ce9aa753e932dfab7d22c0a78b5824158fe
+file = pkgs/vktest-1.0.7.opk
 needs = pc >= 2026.11.148, abi >= 626
 required = 0
 restart = 0
-content = 09dd905eeb9d6f3d252121b15d8d6dcd63721d7c338496ccea17e43e72c54567
+content = 8d8224f3f348479c7d69cc3d236160f0e490d8d50d06c0591200ff090f8514dc
 
 [webd]
 title = Serveur web
