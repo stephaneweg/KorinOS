@@ -1,11 +1,11 @@
 # index des paquets de Korin OS pour PC -- tools/pkg/mkrepo.py (docs/PAQUETS.md)
 [repo]
 name = korin-packages
-date = 2026-12-08 08:08
+date = 2026-12-08 15:55
 abi = 633
 packages = 117
 board = pc
-serial = 123
+serial = 124
 
 [avdemo]
 title = Avalonia
@@ -115,18 +115,18 @@ content = 5dbdcd50fcea186f20f494edb60ef2a5166a33fcc564f8c350daa4c3f8b9c766
 
 [jet]
 title = Jet
-version = 1.4.22
+version = 1.4.23
 category = Internet
 author = Korin OS
 summary = Le navigateur, sur WebKit
-size = 56006630
-installed = 139960991
-sha256 = 6cb461684af16d5dd5a122e7feb477af74ea66b2c69fbe00bf352758d5797d69
-file = https://github.com/stephaneweg/KorinOS/releases/download/packages/pc-jet-1.4.22.opk
+size = 56070067
+installed = 140225296
+sha256 = 03846d9a7b1bab3befd8b12269d1fd86d244e5196411ad5826b95b13af517957
+file = https://github.com/stephaneweg/KorinOS/releases/download/packages/pc-jet-1.4.23.opk
 needs = pc >= 2026.11.120, abi >= 629
 required = 0
 restart = 0
-content = a27f912149654858a61a44c514e3aef08bc7eadf2d0735697788a439f72af980
+content = 1f6ec4443a3f8a6917b48631a2c6f1d7228d099436a104c8149f068e4a48bb8a
 
 [spotify]
 title = Spotify
