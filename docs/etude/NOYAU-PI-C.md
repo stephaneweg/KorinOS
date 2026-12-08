@@ -168,3 +168,26 @@ pas sûr pour des objets relogeables AArch64). Le jour du selfhost, le GCC de l'
     journalisé) ; `stest` (services en C pour AArch64) ; le Pi 5 compile mais n'est pas essayé.
   * Essais du jalon 2 refaits avec ces changements : Pi `ktest` 48, `ptest` 22, `itest` 29, `mtest` 9, `btest` 10,
     `wtest` 14 ; PC `ktest` 59, `ptest` 22, `itest` 29, `mtest` 9, `btest` 10, `wtest` 12 ; tous passent.
+
+## 7. Les mêmes OS sur le Pi et le PC (décisions du 08/12/2026)
+
+« Sur le papier, ce doivent être les mêmes OS. » Le noyau devient commun ; le reste suit :
+
+* **Pilotes** : ceux du matériel du Pi restent en asm (`sd`, `genet`, `wifi`, `gpio`, `gpiowatch`, `gt911`,
+  `pwmaudio`, `hdmiaudio`, `i2smic`, `v3d`). Les services déjà écrits en C pour le PC mais encore en asm sur le Pi
+  passent en C :
+  * `sound` : fait (comparé sous QEMU sur les deux noyaux ; [PC-PILOTES.md](PC-PILOTES.md), « Son du PC ») ;
+  * `usbd` : le C n'a que xHCI (VL805 du Pi 4, RP1 du Pi 5) ; il manque le contrôleur **DWC2** (`dwc2.inc`, le seul
+    que QEMU `raspi4b` émule, et le port USB-C du Pi 4) et son isochrone (`iso.inc`).
+* **Services nouveaux du PC** qui ne dépendent pas du matériel, à construire pour AArch64 et à mettre sur la carte :
+  `login`, `authd`, `auditd`, `keyvault`, `pkgd`, `oauthd`, `smbd`, `webd`, `mcp`, `setup`, `printd`, `quickmenu`,
+  `ext4fs` (disques USB), avec la même configuration (`etc/services.txt`, `drivers.txt`) partagée autant que possible.
+* **Capacités** : la table de vfs connaît les services du Pi, puis `caps_enforce = 1` sur le Pi comme sur le PC.
+* **Hôte Linux** (`liblinux`, `linuxhost` ; [LINUX-HOST.md](LINUX-HOST.md)) : sur le Pi, des programmes Linux **arm64**.
+  Le noyau C capture déjà les `svc` (`arch/aarch64/traps.c`, `SYS_SYSCALL_CAPTURE`) ; reste à porter `liblinux` :
+  numéros d'appels et structures de l'ABI générique d'arm64 (`stat`, `epoll_event`…), TLS par `TPIDR_EL0`,
+  relogements AArch64, chargeur `ld-linux-aarch64.so.1`.
+* **Win16** ([WIN16.md](WIN16.md)) : déjà interprété (cœur i486 de MAME) ; sur le Pi, surtout une construction
+  AArch64 de `win16.app` (et de FreeCOM, qui est du code x86 exécuté par l'interpréteur : inchangé).
+
+Ordre proposé : `usbd` (DWC2), les services nouveaux et la table des capacités, win16, puis l'hôte Linux arm64.

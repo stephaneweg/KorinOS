@@ -33,3 +33,15 @@ le moins de code spécifique possible » ; d'abord **sans selfhost** (le noyau s
   pile principale 0x7F_FFFF_0000) : les binaires du Pi ne sont pas reconstruits.
 - `src/kernel/*.asm` n'est retiré qu'après validation sur le vrai Pi (jalon 4, par l'utilisateur). Voir
   [[armpi-retrait-asm-remplace]], [[armpi-x86-pc]].
+- **Décisions de l'utilisateur (08/12)** : les pilotes propres au Pi restent en asm (sd, genet, wifi, gpio,
+  gpiowatch, gt911, pwmaudio, hdmiaudio, i2smic, v3d) ; les services déjà écrits en C mais encore en asm sur le Pi
+  passent en C : **sound** (vérifié identique sous QEMU, sur les deux noyaux ; seul le compteur de génération
+  diffère, ordre du démarrage) et **usbd** (manque DWC2 en C : dwc2.inc et la partie DWC2 d'iso.inc).
+  Comparer : `python3 -I tools/pi/kernel_compare.py --svc-c "sound usbd" [--c build/kernel8-asm.img]`.
+- **But fixé par l'utilisateur (08/12) : « sur papier ce doivent être les mêmes OS »** : tous les nouveaux services
+  du PC qui ne dépendent pas du matériel tournent aussi sur le Pi (login, authd, auditd, keyvault, pkgd, oauthd,
+  smbd, webd, mcp, setup, printd, quickmenu, ext4fs…), table des capacités de vfs complétée pour le Pi
+  (caps_enforce = 1), **liblinux si possible** (hôte Linux arm64 : la capture de svc marche déjà dans le noyau C,
+  traps.c ; reste liblinux en AArch64 : numéros d'appels et structures génériques d'arm64, TLS par TPIDR_EL0,
+  relogements AArch64) et **peut-être win16** (déjà interprété : cœur i486 de MAME ; surtout une affaire de
+  construction aarch64).

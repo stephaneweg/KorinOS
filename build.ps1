@@ -84,6 +84,10 @@ $svc_c += @("vfs", "fatfs", "ramfs", "imgblk")
 $svc_c += @("isofs")
 # les taches planifiees (src/svc/taskd, docs/TACHES.md) : C seulement, pas d'asm a remplacer ; lance par init2
 $svc_c += @("taskd")
+# le service du son en C (src/svc/sound, 08/12/2026 : passage au noyau C, NOYAU-PI-C.md) : compare a l'asm sous QEMU
+# raspi4b, sur les deux noyaux (tools/pi/kernel_compare.py --svc-c sound : soundctl, sontest, volume, play ;
+# seul le compteur de generation differe, ordre du demarrage) ; pwmaudio, hdmiaudio et i2smic restent en asm
+$svc_c += @("sound")
 # Elegant et la session du bureau en C (src/sys, tools/sys/build_c.sh ; PC-PILOTES.md, « Bureau Elegant en C ») :
 # compares a l'asm sous QEMU raspi4b (tools/sys/compare.sh : captures Givre, Onyx Noir, mode poche, lanceur,
 # Terminal, menus ; mesures bench et movebench) ; ils remplacent l'asm dans /sys

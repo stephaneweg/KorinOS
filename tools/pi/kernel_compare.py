@@ -3,8 +3,10 @@ sous QEMU raspi4b : les essais des commandes de /bin (les test.txt de src/bin, t
 démarrage, sur chaque noyau ; leurs sorties sont comparées.
 
 Usage : python3 -I tools/pi/kernel_compare.py [--asm build/kernel8-asm.img] [--c build/pi/kernel8.img]
-        [--timeout 1500] [--bin dossier] [--script run.sh] [--serial] [commande...]
+        [--timeout 1500] [--bin dossier] [--script run.sh] [--serial] [--svc-c "sound usbd"] [commande...]
 --script : ce fichier sert de /bt/run.sh à la place des test.txt (des mesures : tools/pi/bench.sh).
+--svc-c : la seconde carte prend ces services en C (build/svc/aarch64, tools/svc/build_c.sh) à la place de ceux de
+build/sdroot : avec --c build/kernel8-asm.img, l'asm et le C d'un service sur le même noyau.
 --serial : un noyau après l'autre (pour les mesures : deux QEMU de 4 cœurs ensemble se prennent le temps de la
 machine, des cœurs inactifs ou non selon le noyau faussent les durées).
 Avant : la carte de pwsh build.ps1 (build/sdroot, build/modules, boot/config.txt) et le noyau C
@@ -78,6 +80,7 @@ def main():
     timeout = float(arg("--timeout", "1500"))
     extra = arg("--bin", "")
     script = arg("--script", "")
+    svc_c = arg("--svc-c", "").split()
     serial = "--serial" in sys.argv
     if serial:
         sys.argv.remove("--serial")
@@ -97,11 +100,22 @@ def main():
     startup = open("build/sdroot/etc/startup.txt", encoding="utf-8").read()
     open(os.path.join(card, "etc", "startup.txt"), "w", encoding="utf-8").write(
         startup.rstrip("\n") + "\n/bin/bash /bt/boot.sh\n")
+    def mkdisk(img, root_dir):
+        mk = [sys.executable, "-I", "tools/mkdisk.py", img, "--fat32", root_dir]
+        if os.path.isdir("build/exfat_root"):
+            mk += ["--exfat", "build/exfat_root"]
+        subprocess.check_call(mk, stdout=subprocess.DEVNULL)
     img = os.path.join(out, "sd.img")
-    mk = [sys.executable, "-I", "tools/mkdisk.py", img, "--fat32", card]
-    if os.path.isdir("build/exfat_root"):
-        mk += ["--exfat", "build/exfat_root"]
-    subprocess.check_call(mk, stdout=subprocess.DEVNULL)
+    mkdisk(img, card)
+    img_c = img
+    if svc_c:  # la seconde carte : ces services en C
+        card_c = os.path.join(out, "root_c")
+        shutil.rmtree(card_c, ignore_errors=True)
+        shutil.copytree(card, card_c)
+        for n in svc_c:
+            shutil.copy(os.path.join("build", "svc", "aarch64", n), os.path.join(card_c, "sys", "svc", n))
+        img_c = os.path.join(out, "sd_c.img")
+        mkdisk(img_c, card_c)
     # modules de démarrage : la ligne initramfs de boot/config.txt
     mods = os.path.join(out, "initramfs.bin")
     for l in open("boot/config.txt", encoding="utf-8"):
@@ -110,8 +124,8 @@ def main():
                 for n in l.split()[1].split(","):
                     f.write(open(os.path.join("build", "modules", n), "rb").read())
     res = {"asm": {}, "c": {}}
-    th = [threading.Thread(target=run, args=(k, img, mods, os.path.join(out, "uart_%s.log" % n), timeout, res[n]))
-          for n, k in (("asm", k_asm), ("c", k_c))]
+    th = [threading.Thread(target=run, args=(k, im, mods, os.path.join(out, "uart_%s.log" % n), timeout, res[n]))
+          for n, k, im in (("asm", k_asm, img), ("c", k_c, img_c))]
     for t in th:
         t.start()
         if serial:

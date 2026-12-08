@@ -2607,6 +2607,10 @@ Rien : aucun ajout aux tables `.abi`. `src/inc/cards.h` est le seul en-tête com
 
 Le son du ZBook par un pilote **Intel HDA** en C, sans le DSP du cAVS ; étude : [SON-PC.md](SON-PC.md). Le service
 `sound` n'existait qu'en asm : il est repris en C pour les deux machines (le Pi garde l'asm).
+**08/12/2026** : le Pi prend aussi le C (`$svc_c` de `build.ps1`), avec le passage au noyau C
+([NOYAU-PI-C.md](NOYAU-PI-C.md) § 7) : `tools/pi/kernel_compare.py --svc-c sound` (soundctl, sontest, volume, play :
+109 essais) donne les mêmes sorties que l'asm, sur le noyau asm comme sur le noyau C, sauf le compteur de génération
+(le C s'inscrit avant la fin de pwmaudio et reçoit un avis `SVC_OP_END` de plus : ordre du démarrage).
 
 ### Fichiers
 
