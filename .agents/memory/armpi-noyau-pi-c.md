@@ -56,3 +56,9 @@ le moins de code spécifique possible » ; d'abord **sans selfhost** (le noyau s
   nécessaire aux comptes et aux droits sur le Pi. ext4fs écrit sans journal (src/lib/ext4/ext4w.c) ; mkext4.c
   formate ; pas d'agrandissement d'ext4 encore. Ne jamais toucher /media/sd1 de la carte actuelle (exFAT de
   l'utilisateur) : la nouvelle disposition vaut pour les cartes neuves.
+- **Idée de l'utilisateur (08/12) : un installateur Windows pour la carte du Pi** (à la Raspberry Pi Imager) : crée
+  les partitions (FAT32 de démarrage + ext4 à la taille de la carte : plus besoin d'agrandir au démarrage),
+  configure comme Setup (clavier, réseau, utilisateurs), télécharge les paquets choisis et les installe sur la carte.
+  Proposé en réponse : réutiliser le PLAN d'osinstall (src/bin/osinstall : [system], [user] avec empreintes
+  pbkdf2, [packages]) et src/lib/ext4 + pkglib compilés pour Windows ; la configuration appliquée au premier
+  démarrage par le code d'osinstall (une seule implémentation) ; disques amovibles seulement. En attente de son avis.
