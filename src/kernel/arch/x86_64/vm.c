@@ -7,6 +7,7 @@
 #include <korin/lib.h>
 #include <korin/mm.h>
 #include <korin/pmm.h>
+#include <korin/sched.h>
 #include <korin/vm.h>
 
 #include "cpu.h"
@@ -185,6 +186,11 @@ uint64_t vm_unmap_page(struct vm_space *vm, uint64_t va, int *flags)
 	return e & ADDR_MASK;
 }
 
+uint64_t vm_unmap_page_deferred(struct vm_space *vm, uint64_t va, int *flags)
+{
+	return vm_unmap_page(vm, va, flags); /* (invlpg local : rien de diffusé à épargner) */
+}
+
 int vm_protect_page(struct vm_space *vm, uint64_t va, int flags)
 {
 	uint64_t *pte = walk(vm, va, 0);
@@ -263,6 +269,13 @@ void vm_tlb_shootdown(struct vm_space *vm)
 	if (read_cr3() == vm->pml4)
 		write_cr3(vm->pml4);
 	smp_tlb_shootdown(vm->pml4);
+}
+
+/* membarrier : l'interruption de vm_tlb_shootdown (tous les autres cœurs) sert de barrière */
+void arch_membarrier(struct process *p)
+{
+	if (p->vm)
+		vm_tlb_shootdown(p->vm);
 }
 
 int vm_fork(struct vm_space *parent, struct vm_space *child)

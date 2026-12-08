@@ -30,6 +30,10 @@ int vm_map_page(struct vm_space *vm, uint64_t va, uint64_t phys, int flags);
 int vm_map_page_replace(struct vm_space *vm, uint64_t va, uint64_t phys, int flags); /* (E11 : remplacer exprès) */
 /* retire la page : son adresse physique (0 si absente) ; *flags : VM_* qu'elle avait */
 uint64_t vm_unmap_page(struct vm_space *vm, uint64_t va, int *flags);
+/* vm_unmap_page dans un retrait en série : les autres cœurs peuvent garder la traduction jusqu'au
+ * vm_tlb_shootdown que l'appelant fait AVANT de rendre la page (ARM : une invalidation de l'ASID au
+ * lieu d'une invalidation diffusée par page ; x86 : comme vm_unmap_page) */
+uint64_t vm_unmap_page_deferred(struct vm_space *vm, uint64_t va, int *flags);
 /* droits d'une page présente ; 0 si absente */
 int vm_protect_page(struct vm_space *vm, uint64_t va, int flags);
 int vm_page_flags(struct vm_space *vm, uint64_t va); /* VM_PRESENT | VM_W | VM_X | VM_SHARED, 0 */

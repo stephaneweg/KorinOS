@@ -253,6 +253,16 @@ int image_map(struct image *im, struct vm_space *vm, struct mm *mm, uint64_t *en
 	return 0;
 }
 
+/* une page de l'image (VM_PAGEINFO : PI_SHARED d'une page de données pas encore copiée) ; les pages ne
+ * changent plus une fois l'image scellée, et le process qui demande la tient */
+int image_has_page(const struct image *im, uint64_t phys)
+{
+	for (uint64_t i = 0; im && !im->loading && i < im->npages; i++)
+		if (im->pages[i] == phys)
+			return 1;
+	return 0;
+}
+
 /* l'image valide de ce chemin et de cette taille, avec une référence de plus */
 struct image *image_get(const char *path, uint64_t fsize, int need_sys, int uid)
 {
@@ -364,7 +374,7 @@ int64_t sys_image_seal(uint64_t window, uint64_t flags)
 	if (!im)
 		return E_INVAL;
 	for (uint64_t i = 0; i < im->npages; i++)
-		vm_unmap_page(p->vm, window + i * PAGE_SIZE, 0);
+		vm_unmap_page_deferred(p->vm, window + i * PAGE_SIZE, 0);
 	vm_tlb_shootdown(p->vm);
 	struct ehdr e;
 	int bad = (flags & IMS_ABORT) || check_elf(im, &e);

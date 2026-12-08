@@ -407,7 +407,7 @@ static struct request *taken(struct process *p, uint64_t num)
 static void unmap_one(struct mapc *m, struct process *svc)
 {
 	for (uint64_t i = 0; i < m->pages; i++)
-		vm_unmap_page(svc->vm, m->base + i * PAGE_SIZE, 0);
+		vm_unmap_page_deferred(svc->vm, m->base + i * PAGE_SIZE, 0);
 	if (m->pages && svc->vm)
 		vm_tlb_shootdown(svc->vm);
 	for (uint64_t i = 0; i < m->pages; i++)

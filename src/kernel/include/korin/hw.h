@@ -30,6 +30,8 @@ int64_t sys_io_port(uint64_t port, uint64_t op, uint64_t value);
 /* POWER : POWER_OFF (1) extinction, POWER_REBOOT (2) redémarrage ; ne revient pas ;
  * POWER_PROFILE (3) : profil d'énergie des cœurs (arg 0..2, -1 : lire) */
 int64_t sys_power(uint64_t op, int64_t arg);
+/* FW_CALL (Pi) : un message « property tags » au micrologiciel (la boîte aux lettres du VideoCore) */
+int64_t sys_fw_call(uint64_t msg);
 void hw_proc_exit(struct process *p);
 /* appelé par l'architecture quand une ligne se lève (ligne déjà masquée) */
 void hw_irq_fired(unsigned line);
@@ -56,5 +58,18 @@ const void *arch_firmware_table(const char sig[4], unsigned idx, uint32_t *len);
  * 4 / 5 : 32 bits) ; E_PERM si le port n'est pas permis par l'architecture, E_BUSY s'il est
  * tenu par le noyau, E_NOSYS sans ports d'E/S */
 int64_t arch_io_port(unsigned port, unsigned op, uint32_t value);
+/* DEV_MAP : 1 si [phys, phys + size[ est permis (Pi : seulement les zones de périphériques de la carte ;
+ * PC : tout ce qui n'est pas de la RAM) */
+int arch_dev_map_allowed(uint64_t phys, uint64_t size);
+/* DMA_ALLOC : les pages sont prises sous arch_dma_limit() (0 : n'importe où ; Pi : 1 Go, DMA 30 bits et
+ * VideoCore). arch_dma_coherent() : 1 si le DMA voit les caches (PC : pages en cache, DMA_CACHED sans
+ * effet) ; 0 (Pi) : pages non cachées sauf DMA_CACHED, et arch_dma_clean sort des caches les pages neuves
+ * (mises à zéro par la vue cachée du noyau) */
+uint64_t arch_dma_limit(void);
+int arch_dma_coherent(void);
+void arch_dma_clean(void *va, uint64_t size);
+/* FW_CALL : message à l'adresse msg du programme (taille en tête, 12 à 1024 octets, multiple de 4) ->
+ * 0, E_IO si le micrologiciel refuse ; E_NOSYS sans micrologiciel de ce genre (PC) */
+int64_t arch_fw_call(uint64_t msg);
 
 #endif

@@ -202,6 +202,8 @@ void irq_c(struct regs *r)
 		if (id == IRQ_TIMER) {
 			timer_irq();
 		} else if (id < 16) {
+			if (id == SGI_MEMBARRIER)
+				membarrier_ipi();
 			/* SGI_KICK : passer par l'ordonnanceur (sched_irq_exit) */
 		} else {
 			gic_enable(id, 0); /* masquée jusqu'à IRQ_ACK du pilote */

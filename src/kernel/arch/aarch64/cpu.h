@@ -109,6 +109,8 @@ void timer_init_cpu(void);
 void timer_irq(void);
 #define IRQ_TIMER 30 /* CNTPNSIRQ */
 #define SGI_KICK 0
+#define SGI_MEMBARRIER 1
+void membarrier_ipi(void); /* (cpu.c, depuis irq_c) */
 
 /* fournis par la carte (arch/pi) */
 void board_irq_line_fired(unsigned intid);

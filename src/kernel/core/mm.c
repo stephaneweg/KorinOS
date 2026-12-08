@@ -7,6 +7,8 @@
  * rendues après vm_tlb_shootdown). Portable. */
 #include <korin/arch.h>
 #include <korin/errno.h>
+#include <korin/hw.h>
+#include <korin/image.h>
 #include <korin/ipc.h>
 #include <korin/kheap.h>
 #include <korin/lib.h>
@@ -51,7 +53,7 @@ struct mm {
 	int n, cap;
 	uint64_t brk_start, brk;
 	uint64_t img_lo; /* la plus basse adresse de l'image du programme (0 : pas d'image) */
-	uint64_t owned, faults;
+	uint64_t owned, faults, cows; /* cows : pages copiées sur écriture (VS_COWS) */
 	uint64_t dma_next, dev_next;
 	uint8_t bufs[BUF_MAX / 8];
 	/* ASLR (étape 1 de docs/etude/DURCISSEMENT-N3-N5.md) : tirés à la création (un process lancé, exec), recopiés
@@ -312,7 +314,7 @@ static int drop_pages(struct process *p, uint64_t s, uint64_t e, struct freelist
 	int any = 0;
 	for (uint64_t va = vm_next_candidate(p->vm, s, e); va < e; va = vm_next_candidate(p->vm, va + PAGE_SIZE, e)) {
 		int fl_flags;
-		uint64_t phys = vm_unmap_page(p->vm, va, &fl_flags);
+		uint64_t phys = vm_unmap_page_deferred(p->vm, va, &fl_flags); /* (fl_release : shootdown) */
 		if (!phys)
 			continue;
 		any = 1;
@@ -348,6 +350,8 @@ int mm_fault(struct process *p, uint64_t addr, int write, int exec)
 		 * comme chez le fils (mm_fork copie owned) : copiée ou rendue inscriptible sur place, il
 		 * en a toujours une (avant : +1 à chaque fois, le compteur montait sans fin après un fork,
 		 * jusqu'à dépasser la mémoire de la machine) */
+		if (ret == 1)
+			mm->cows++;
 		if (ret >= 0) {
 			int ri = find(mm, va);
 			if (ri >= 0 && mm->r[ri].obj)
@@ -390,7 +394,9 @@ int mm_fault(struct process *p, uint64_t addr, int write, int exec)
 					} else
 						ret = vm_map_page(p->vm, va, phys, fl | VM_SHARED);
 					if (ret == 0 && write && rg->cow) {
-						ret = vm_cow_break(p->vm, va) < 0 ? -1 : 0;
+						int c = vm_cow_break(p->vm, va);
+						ret = c < 0 ? -1 : 0;
+						mm->cows += c == 1;
 						mm->owned++;
 					}
 				}
@@ -517,7 +523,7 @@ int64_t sys_sbrk(int64_t inc)
 			if (!phys || vm_map_page(p->vm, va, phys, VM_W)) {
 				if (phys)
 					pmm_free(phys);
-				drop_pages(p, a, va, &fl);
+				shoot = drop_pages(p, a, va, &fl);
 				ret = E_NOMEM;
 				goto out;
 			}
@@ -776,7 +782,7 @@ int64_t sys_vm_protect(uint64_t addr, uint64_t size, uint64_t prot)
 		if (!prot) { /* PROT_NONE : x86 n'a pas de page présente sans accès : la page part
 			      * et reviendra à zéro (écart avec le Pi, qui la garde) */
 			int fl2;
-			uint64_t phys = vm_unmap_page(p->vm, va, &fl2);
+			uint64_t phys = vm_unmap_page_deferred(p->vm, va, &fl2);
 			if (phys && !(fl2 & VM_SHARED))
 				fl_add_page(mm, &fl, va, phys, fl2);
 			shoot |= phys != 0;
@@ -877,9 +883,13 @@ int64_t sys_vm_stats(int64_t pid, uint64_t out)
 		for (int i = 0; i < p->mm->n; i++)
 			o[2] += p->mm->r[i].end - p->mm->r[i].start;
 		o[3] = p->mm->faults;
-		for (int b = 0; b < BUF_MAX; b++)
-			if (p->mm->bufs[b / 8] & (1 << (b % 8)))
-				o[1] += bufs[b].pages;
+		o[4] = p->mm->cows;
+		/* VS_SHARED : les pages projetées partagées (code des images et des kits, tampons, mémoire
+		 * partagée, écran), comme le noyau asm du Pi ; avant : les seuls tampons partagés */
+		if (p->vm)
+			for (uint64_t va = vm_next_candidate(p->vm, 0, vm_user_top); va < vm_user_top;
+			     va = vm_next_candidate(p->vm, va + PAGE_SIZE, vm_user_top))
+				o[1] += (vm_page_flags(p->vm, va) & (VM_PRESENT | VM_SHARED)) == (VM_PRESENT | VM_SHARED);
 		spin_unlock_irqrestore(&p->mm->lock, f);
 	}
 	if (p->vm)
@@ -904,7 +914,12 @@ int64_t sys_vm_pageinfo(uint64_t addr)
 		r |= 8;
 	if (fl & VM_COW)
 		r |= 4;
-	if ((fl & VM_PRESENT) && !(fl & VM_SHARED) && pmm_extra_refs(vm_translate(p->vm, addr) & ~(PAGE_SIZE - 1)))
+	uint64_t phys = (fl & VM_PRESENT) ? vm_translate(p->vm, addr) & ~(PAGE_SIZE - 1) : 0;
+	/* page de données de l'image d'où il a été lancé, pas encore copiée : partagée (comme le noyau asm du
+	 * Pi, docs/ABI.md), pas « partagée par fork » */
+	if ((fl & VM_COW) && phys && image_has_page(p->image, phys))
+		r |= 2;
+	else if (phys && !(fl & VM_SHARED) && pmm_extra_refs(phys))
 		r |= 128; /* PI_FORKED */
 	if (fl & VM_X)
 		r |= 16;
@@ -933,7 +948,7 @@ static void unmap_pages_locked(struct process *p, int n, uint64_t count)
 {
 	uint64_t base = BUF_BASE + (uint64_t)n * BUF_SLOT;
 	for (uint64_t i = 0; i < count; i++)
-		vm_unmap_page(p->vm, base + i * PAGE_SIZE, 0);
+		vm_unmap_page_deferred(p->vm, base + i * PAGE_SIZE, 0); /* (appelants : vm_tlb_shootdown) */
 }
 
 /* projette le tampon n chez p, qui en tient déjà une référence (sous mm->lock) ; E_NOMEM : rien de
@@ -1104,14 +1119,19 @@ int64_t sys_dma_alloc(uint64_t size, uint64_t phys_out)
 	struct process *p = cur_proc();
 	if (!rights_used(p, RU_DMA_ALLOC, "DMA_ALLOC"))
 		return E_PERM;
-	size &= ~DMA_CACHED; /* le DMA du PC est cohérent avec les caches */
+	/* (PC : le DMA est cohérent avec les caches, pages en cache ; Pi : non cachées, sauf DMA_CACHED, et le pilote
+	 * fait DC CVAC lui-même) */
+	int cached = arch_dma_coherent() || (size & DMA_CACHED);
+	size &= ~DMA_CACHED;
 	if (!p->mm || size == 0)
 		return E_INVAL;
 	uint64_t pages = ALIGN_UP(size, PAGE_SIZE) / PAGE_SIZE;
-	uint64_t phys = pmm_alloc_contig(pages);
+	uint64_t phys = pmm_alloc_contig_below(pages, arch_dma_limit());
 	if (!phys)
 		return E_NOMEM;
 	memset(arch_phys_to_virt(phys), 0, pages * PAGE_SIZE);
+	if (!arch_dma_coherent())
+		arch_dma_clean(arch_phys_to_virt(phys), pages * PAGE_SIZE); /* (la vue non cachée doit lire les zéros) */
 	struct mm *mm = p->mm;
 	uint64_t f = spin_lock_irqsave(&mm->lock);
 	uint64_t va = mm->dma_next;
@@ -1123,7 +1143,7 @@ int64_t sys_dma_alloc(uint64_t size, uint64_t phys_out)
 	}
 	mm->dma_next += pages * PAGE_SIZE + PAGE_SIZE; /* une page de garde */
 	for (uint64_t i = 0; i < pages; i++)
-		vm_map_page(p->vm, va + i * PAGE_SIZE, phys + i * PAGE_SIZE, VM_W);
+		vm_map_page(p->vm, va + i * PAGE_SIZE, phys + i * PAGE_SIZE, VM_W | (cached ? 0 : VM_WC));
 	mm->owned += pages;
 	spin_unlock_irqrestore(&mm->lock, f);
 	if (phys_out && copy_to_user(phys_out, &phys, 8))

@@ -36,9 +36,16 @@ int64_t sys_dev_map(uint64_t phys, uint64_t size)
 		return E_INVAL;
 	if (arch_phys_is_fw_ram(phys, size))
 		return mm_map_device(phys, size, 1); /* mémoire du micrologiciel (ACPI, NVS) : en cache */
-	if (arch_phys_is_ram(phys, size))
+	if (arch_phys_is_ram(phys, size) || !arch_dev_map_allowed(phys, size))
 		return E_PERM; /* registres seulement, jamais la mémoire */
 	return mm_map_device(phys, size, 0);
+}
+
+int64_t sys_fw_call(uint64_t msg)
+{
+	if (!rights_used(sched_current()->proc, RU_DEV_MAP, "FW_CALL"))
+		return E_PERM;
+	return arch_fw_call(msg);
 }
 
 static struct holder *mine(unsigned line, int pid)

@@ -196,10 +196,27 @@ int64_t sys_ws_mode(uint64_t w, uint64_t h, uint64_t out)
 		return E_PERM;
 	if (w < 640 || h < 480 || w > 2560 || h > 1600 || (w & 1))
 		return E_INVAL;
-	/* le mode GOP est fixé par l'UEFI : la résolution actuelle reste (comme un
-	 * refus du firmware du Pi) */
-	int64_t r = fb_info_out(out, WS_FB_VA);
-	return r ? r : E_IO;
+	/* le serveur a fini son transfert vers l'écran (present_wait d'Elegant) et attend ici : l'ancien
+	 * framebuffer quitte son espace, l'architecture en donne un autre, mappé à la même adresse (ws.asm du Pi) */
+	struct fb_desc old;
+	arch_fb_info(&old);
+	int64_t r = arch_fb_set_mode((uint32_t)w, (uint32_t)h);
+	if (r == E_NOSYS) { /* (PC : le mode GOP est fixé par l'UEFI, la résolution actuelle reste) */
+		r = fb_info_out(out, WS_FB_VA);
+		return r ? r : E_IO;
+	}
+	uint64_t size = ALIGN_UP(old.pitch_bytes * old.height, PAGE_SIZE);
+	for (uint64_t off = 0; off < size; off += PAGE_SIZE)
+		vm_unmap_page_deferred(p->vm, WS_FB_VA + off, 0);
+	vm_tlb_shootdown(p->vm);
+	struct fb_desc d;
+	arch_fb_info(&d);
+	size = ALIGN_UP(d.pitch_bytes * d.height, PAGE_SIZE);
+	for (uint64_t off = 0; off < size; off += PAGE_SIZE)
+		if (vm_map_page(p->vm, WS_FB_VA + off, d.phys + off, VM_W | VM_SHARED | VM_WC))
+			return E_NOMEM;
+	int64_t o = fb_info_out(out, WS_FB_VA);
+	return o ? o : r ? E_IO : 0;
 }
 
 int64_t sys_screen_info(uint64_t out)

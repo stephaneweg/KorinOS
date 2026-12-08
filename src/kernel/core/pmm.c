@@ -88,14 +88,14 @@ static uint64_t alloc_one(void)
 	return 0;
 }
 
-static uint64_t alloc_contig(uint64_t pages)
+static uint64_t alloc_contig(uint64_t pages, uint64_t end)
 {
 	if (pages == 0)
 		return 0;
-	if (pages == 1)
+	if (pages == 1 && end >= bitmap_pages)
 		return alloc_one();
 	uint64_t run = 0;
-	for (uint64_t p = hint * 64; p < bitmap_pages; p++) {
+	for (uint64_t p = hint * 64; p < end; p++) {
 		if (is_used(p)) {
 			run = 0;
 			continue;
@@ -175,7 +175,16 @@ uint64_t pmm_alloc(void)
 uint64_t pmm_alloc_contig(uint64_t pages)
 {
 	uint64_t f = spin_lock_irqsave(&pmm_lock);
-	uint64_t p = alloc_contig(pages);
+	uint64_t p = alloc_contig(pages, bitmap_pages);
+	spin_unlock_irqrestore(&pmm_lock, f);
+	return p;
+}
+
+uint64_t pmm_alloc_contig_below(uint64_t pages, uint64_t limit)
+{
+	uint64_t end = limit / PAGE_SIZE;
+	uint64_t f = spin_lock_irqsave(&pmm_lock);
+	uint64_t p = alloc_contig(pages, end && end < bitmap_pages ? end : bitmap_pages);
 	spin_unlock_irqrestore(&pmm_lock, f);
 	return p;
 }

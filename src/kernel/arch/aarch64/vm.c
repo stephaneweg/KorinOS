@@ -205,7 +205,7 @@ int vm_map_page_replace(struct vm_space *vm, uint64_t va, uint64_t phys, int fla
 	return set_pte(vm, va, phys, flags, 1);
 }
 
-uint64_t vm_unmap_page(struct vm_space *vm, uint64_t va, int *flags)
+static uint64_t unmap_page(struct vm_space *vm, uint64_t va, int *flags, int flush)
 {
 	if (va >= vm_user_top)
 		return 0;
@@ -217,10 +217,24 @@ uint64_t vm_unmap_page(struct vm_space *vm, uint64_t va, int *flags)
 	}
 	uint64_t e = *pte;
 	*pte = 0;
-	flush_page(vm, va);
+	if (flush)
+		flush_page(vm, va);
 	if (flags)
 		*flags = pte_flags(e);
 	return e & PTE_ADDR_MASK;
+}
+
+uint64_t vm_unmap_page(struct vm_space *vm, uint64_t va, int *flags)
+{
+	return unmap_page(vm, va, flags, 1);
+}
+
+/* sans tlbi par page : l'appelant fait vm_tlb_shootdown (tlbi aside1is) avant de rendre les pages ;
+ * sous QEMU, chaque tlbi diffusé arrête tous les cœurs (une vue de 64 pages rendue par vfs : 64
+ * arrêts au lieu d'un) */
+uint64_t vm_unmap_page_deferred(struct vm_space *vm, uint64_t va, int *flags)
+{
+	return unmap_page(vm, va, flags, 0);
 }
 
 int vm_protect_page(struct vm_space *vm, uint64_t va, int flags)
@@ -332,10 +346,10 @@ int vm_fork(struct vm_space *parent, struct vm_space *child)
 		if (!(*pte & PTE_SW_SHARED)) {
 			if (!pmm_ref(*pte & PTE_ADDR_MASK))
 				return -12;
-			if (!(*pte & PTE_AP_RO) || (*pte & PTE_SW_COW)) {
+			/* (pas d'invalidation par page : mm_fork en diffuse une pour tout l'espace du père, sous son verrou,
+			 * avant que le fils tourne ; une par page en faisait des milliers par fork de bash) */
+			if (!(*pte & PTE_AP_RO) || (*pte & PTE_SW_COW))
 				*pte |= PTE_AP_RO | PTE_SW_COW;
-				flush_page(parent, va);
-			}
 		}
 		*cpte = *pte;
 	}

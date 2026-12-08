@@ -117,7 +117,8 @@ void console_init(const struct fb_info *f)
 	bg_px = pixel(bg_rgb);
 	bar_px = pixel(bar_rgb);
 	ready = 1;
-	console_clear();
+	if (!silent) /* (nouvelle résolution pendant que le serveur graphique a l'écran : rien à dessiner) */
+		console_clear();
 }
 
 int console_ready(void)

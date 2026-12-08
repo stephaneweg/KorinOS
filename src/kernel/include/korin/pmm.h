@@ -15,6 +15,7 @@ struct mem_region {
 void pmm_init(const struct mem_region *regions, int count);
 uint64_t pmm_alloc(void);          /* adresse physique, 0 si plus rien */
 uint64_t pmm_alloc_contig(uint64_t pages); /* pages contiguës, 0 si aucune place */
+uint64_t pmm_alloc_contig_below(uint64_t pages, uint64_t limit); /* sous l'adresse physique limit (0 : partout) */
 void pmm_free(uint64_t phys);      /* un détenteur de moins ; libre au dernier */
 /* un détenteur de plus (fork, copie sur écriture, épinglage) -> 1 ; 0 : refusé, le compteur (16 bits) est plein :
  * l'appelant échoue (E_NOMEM) au lieu de le faire repartir à zéro (la page rendue encore projetée : 28/11/2026, comme

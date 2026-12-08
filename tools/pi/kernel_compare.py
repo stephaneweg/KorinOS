@@ -1,0 +1,133 @@
+"""Comparaison du noyau asm et du noyau commun en C du Pi (docs/etude/NOYAU-PI-C.md) sur la même carte,
+sous QEMU raspi4b : les essais des commandes de /bin (les test.txt de src/bin, tools/bin/mkfixtures.py) tournent au
+démarrage, sur chaque noyau ; leurs sorties sont comparées.
+
+Usage : python3 -I tools/pi/kernel_compare.py [--asm build/kernel8-asm.img] [--c build/pi/kernel8.img]
+        [--timeout 1500] [--bin dossier] [--script run.sh] [--serial] [commande...]
+--script : ce fichier sert de /bt/run.sh à la place des test.txt (des mesures : tools/pi/bench.sh).
+--serial : un noyau après l'autre (pour les mesures : deux QEMU de 4 cœurs ensemble se prennent le temps de la
+machine, des cœurs inactifs ou non selon le noyau faussent les durées).
+Avant : la carte de pwsh build.ps1 (build/sdroot, build/modules, boot/config.txt) et le noyau C
+(sh tools/pi/kernel.sh). Écrit build/pi/cmp/ : la carte (root, sd.img), uart_asm.log, uart_c.log, out_asm.txt,
+out_c.txt, diff.txt. Les deux QEMU tournent ensemble (une carte chacun : snapshot). Durée de chaque noyau :
+du lancement de QEMU à la fin des essais (@@BT_FIN). Code de sortie : 0 si les sorties sont les mêmes.
+"""
+import difflib
+import os
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import time
+
+QEMU = os.environ.get("ARMPI_QEMU", "qemu-system-aarch64")
+
+
+def arg(name, default):
+    if name in sys.argv:
+        i = sys.argv.index(name)
+        v = sys.argv[i + 1]
+        del sys.argv[i:i + 2]
+        return v
+    return default
+
+
+# lignes des noyaux mêlées à la sortie (process finis, images chargées, journal des droits) : retirées
+KERNEL_LINE = re.compile(r"^(\[pid \d+ [^]]*\] |\[process \d+ \(.*\) fini, code |image /|capacités : |droits : )")
+
+
+def run(kernel, card, modules, uart, timeout, result):
+    cmd = [QEMU, "-M", "raspi4b", "-kernel", kernel, "-dtb", "firmware/bcm2711-rpi-4-b.dtb",
+           "-serial", "file:" + uart, "-display", "none", "-monitor", "none",
+           "-drive", "file=%s,if=sd,format=raw,snapshot=on" % card,
+           "-device", "usb-kbd", "-device", "usb-tablet",
+           "-device", "usb-net,netdev=n0", "-netdev", "user,id=n0",
+           "-device", "loader,file=%s,addr=0x02000000,force-raw=on" % modules]
+    if os.path.exists(uart):
+        os.remove(uart)
+    start = time.time()
+    p = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    text = ""
+    try:
+        while time.time() - start < timeout:
+            time.sleep(2)
+            if p.poll() is not None:
+                break
+            if os.path.exists(uart):
+                text = open(uart, "rb").read().decode("utf-8", errors="replace")
+                if "\n@@BT_FIN" in text:
+                    break
+    finally:
+        if p.poll() is None:
+            p.kill()
+            p.wait()
+    result["time"] = time.time() - start
+    result["done"] = "\n@@BT_FIN" in text
+    text = text.replace("\r", "")
+    m = re.search(r"\n@@BT_DEBUT\n(.*)\n@@BT_FIN", text, re.S)
+    lines = (m.group(1).split("\n") if m else [])
+    result["out"] = [l for l in lines if not KERNEL_LINE.match(l)]
+
+
+def main():
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    os.chdir(root)
+    k_asm = arg("--asm", "build/kernel8-asm.img")
+    k_c = arg("--c", "build/pi/kernel8.img")
+    timeout = float(arg("--timeout", "1500"))
+    extra = arg("--bin", "")
+    script = arg("--script", "")
+    serial = "--serial" in sys.argv
+    if serial:
+        sys.argv.remove("--serial")
+    names = sys.argv[1:]
+    out = "build/pi/cmp"
+    card = os.path.join(out, "root")
+    shutil.rmtree(card, ignore_errors=True)
+    os.makedirs(out, exist_ok=True)
+    shutil.copytree("build/sdroot", card)
+    # --bin DOSSIER : des programmes de plus pour /bin de la carte d'essai (un bash, un posixtest reconstruits)
+    for f in os.listdir(extra) if extra else []:
+        if os.path.isfile(os.path.join(extra, f)):
+            shutil.copy(os.path.join(extra, f), os.path.join(card, "bin", f))
+    subprocess.check_call([sys.executable, "-I", "tools/bin/mkfixtures.py", card] + names)
+    if script:
+        shutil.copy(script, os.path.join(card, "bt", "run.sh"))
+    startup = open("build/sdroot/etc/startup.txt", encoding="utf-8").read()
+    open(os.path.join(card, "etc", "startup.txt"), "w", encoding="utf-8").write(
+        startup.rstrip("\n") + "\n/bin/bash /bt/boot.sh\n")
+    img = os.path.join(out, "sd.img")
+    mk = [sys.executable, "-I", "tools/mkdisk.py", img, "--fat32", card]
+    if os.path.isdir("build/exfat_root"):
+        mk += ["--exfat", "build/exfat_root"]
+    subprocess.check_call(mk, stdout=subprocess.DEVNULL)
+    # modules de démarrage : la ligne initramfs de boot/config.txt
+    mods = os.path.join(out, "initramfs.bin")
+    for l in open("boot/config.txt", encoding="utf-8"):
+        if l.startswith("initramfs "):
+            with open(mods, "wb") as f:
+                for n in l.split()[1].split(","):
+                    f.write(open(os.path.join("build", "modules", n), "rb").read())
+    res = {"asm": {}, "c": {}}
+    th = [threading.Thread(target=run, args=(k, img, mods, os.path.join(out, "uart_%s.log" % n), timeout, res[n]))
+          for n, k in (("asm", k_asm), ("c", k_c))]
+    for t in th:
+        t.start()
+        if serial:
+            t.join()
+    for t in th:
+        t.join()
+    for n in ("asm", "c"):
+        open(os.path.join(out, "out_%s.txt" % n), "w", encoding="utf-8").write("\n".join(res[n]["out"]) + "\n")
+        print("%-3s : %s en %.0f s, %d essais" % (n, "fini" if res[n]["done"] else "PAS FINI", res[n]["time"],
+                                              sum(1 for l in res[n]["out"] if l.startswith("$ "))))
+    d = list(difflib.unified_diff(res["asm"]["out"], res["c"]["out"], "asm", "c", lineterm="", n=2))
+    open(os.path.join(out, "diff.txt"), "w", encoding="utf-8").write("\n".join(d) + "\n")
+    print("différences : %d lignes (%s)" % (sum(1 for l in d if l[:1] in "+-" and l[:3] not in ("+++", "---")),
+                                            os.path.join(out, "diff.txt")))
+    return 0 if not d and res["asm"]["done"] and res["c"]["done"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

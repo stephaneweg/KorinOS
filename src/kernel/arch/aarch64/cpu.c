@@ -288,3 +288,36 @@ uint64_t arch_frame_sp(void *frame)
 {
 	return ((struct regs *)frame)->sp;
 }
+
+/* membarrier (signal.asm du Pi) : une SGI à chaque autre cœur qui fait tourner un thread de p ; il passe une
+ * barrière et répond ; le retour d'interruption synchronise le cœur. Attente des réponses : 10 ms au plus (un
+ * cœur qui a changé de process entre-temps a de toute façon passé une exception). */
+#define MB_CPUS 64 /* (le Pi en a 4) */
+static volatile uint64_t mb_ack[MB_CPUS];
+
+void membarrier_ipi(void)
+{
+	__asm__ volatile("dmb ish" ::: "memory");
+	unsigned c = arch_cpu_id();
+	if (c < MB_CPUS)
+		__atomic_add_fetch(&mb_ack[c], 1, __ATOMIC_RELEASE);
+}
+
+void arch_membarrier(struct process *p)
+{
+	unsigned me = arch_cpu_id(), n = arch_cpu_count();
+	uint64_t seen[MB_CPUS], wait = 0;
+	__asm__ volatile("dmb ish" ::: "memory");
+	for (unsigned c = 0; c < n && c < MB_CPUS; c++)
+		if (c != me && sched_cpu_runs(c, p)) {
+			seen[c] = __atomic_load_n(&mb_ack[c], __ATOMIC_ACQUIRE);
+			wait |= 1ULL << c;
+			gic_send_sgi(c, SGI_MEMBARRIER);
+		}
+	uint64_t end = arch_ticks_ms() + 10;
+	while (wait && arch_ticks_ms() <= end)
+		for (unsigned c = 0; c < n && c < MB_CPUS; c++)
+			if ((wait >> c & 1) && __atomic_load_n(&mb_ack[c], __ATOMIC_ACQUIRE) != seen[c])
+				wait &= ~(1ULL << c);
+	__asm__ volatile("dmb ish" ::: "memory");
+}

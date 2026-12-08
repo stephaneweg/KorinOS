@@ -1,7 +1,7 @@
 """Essai du noyau commun en C du Pi sous QEMU raspi4b (docs/etude/NOYAU-PI-C.md).
 
 Usage : python3 -I tools/pi/qemu_kernel.py [--kernel build/pi/kernel8.img] [--wait 6]
-        [--type "commande"]... [--after 3] [--modules a.mod,b.mod] [--sd image]
+        [--type "commande"]... [--after 3] [--modules a.mod,b.mod] [--sd image (avec clavier, tablette et réseau USB)]
         [--shot build/pi/screen.png] [--log build/pi/uart.log] [--until texte] [--timeout 60]
 La console série (UART PL011) est lue et affichée ; chaque --type est tapé au moniteur du
 noyau (build d'essai : KORIN_TEST=1 sh tools/pi/kernel.sh), --wait secondes après le
@@ -57,8 +57,10 @@ def main():
         open(ini, "wb").write(blob)
         cmd += ["-device", "loader,file=%s,addr=0x02000000,force-raw=on" % ini]
     sd = arg("--sd", "")
-    if sd:
-        cmd += ["-drive", "file=%s,if=sd,format=raw,snapshot=on" % sd]
+    if sd: # (le vrai système : les périphériques USB de tools/ci/boot_test.py)
+        cmd += ["-drive", "file=%s,if=sd,format=raw,snapshot=on" % sd,
+                "-device", "usb-kbd", "-device", "usb-tablet",
+                "-device", "usb-net,netdev=n0", "-netdev", "user,id=n0"]
     p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     text = bytearray()
 

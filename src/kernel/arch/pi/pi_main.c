@@ -164,11 +164,8 @@ static int mbox_tag(uint32_t id, const uint32_t *in, unsigned nin, uint32_t *out
 }
 
 /* FW_CALL : un message « property tags » d'un service de /sys (1 Ko au plus) */
-int64_t sys_fw_call(uint64_t msg)
+int64_t arch_fw_call(uint64_t msg)
 {
-	struct process *p = sched_current()->proc;
-	if (!rights_used(p, RU_DEV_MAP, "FW_CALL"))
-		return E_PERM;
 	uint32_t size;
 	if (copy_from_user(&size, msg, 4))
 		return E_FAULT;
@@ -221,6 +218,29 @@ static int fb_init(uint32_t w, uint32_t h)
 	}
 	spin_unlock_irqrestore(&mbox_lock, f);
 	return ok;
+}
+
+static void console_on_fb(void)
+{
+	struct fb_info fi = {
+		.base = arch_phys_to_virt(fb.phys),
+		.width = fb.w,
+		.height = fb.h,
+		.pitch = fb.pitch / 4,
+		.bgr = 1,
+	};
+	console_init(&fi);
+}
+
+/* WS_MODE (ws.asm) : le même message au firmware avec la nouvelle taille ; refusée : la précédente redemandée */
+int64_t arch_fb_set_mode(uint32_t w, uint32_t h)
+{
+	uint32_t ow = fb.w, oh = fb.h;
+	int ok = fb_init(w, h);
+	if (!ok)
+		fb_init(ow, oh);
+	console_on_fb();
+	return ok ? 0 : E_IO;
 }
 
 void arch_fb_info(struct fb_desc *d)
@@ -384,12 +404,28 @@ int arch_phys_is_fw_ram(uint64_t phys, uint64_t size)
 static const uint64_t dev_zones[][2] = {DEV_ZONES};
 
 /* DEV_MAP : seulement les zones de la carte (board.h) */
-int arch_dev_map_ok(uint64_t phys, uint64_t size)
+int arch_dev_map_allowed(uint64_t phys, uint64_t size)
 {
 	for (unsigned i = 0; i < sizeof dev_zones / sizeof dev_zones[0]; i++)
 		if (phys >= dev_zones[i][0] && phys + size <= dev_zones[i][1])
 			return 1;
 	return 0;
+}
+
+/* DMA_ALLOC : sous 1 Go (DMA 30 bits des périphériques du SoC, VideoCore), non cachée sauf DMA_CACHED */
+uint64_t arch_dma_limit(void)
+{
+	return MEM_LOW_LIMIT;
+}
+
+int arch_dma_coherent(void)
+{
+	return 0;
+}
+
+void arch_dma_clean(void *va, uint64_t size)
+{
+	dcache_clean_inval(va, size);
 }
 
 int arch_irq_line_valid(unsigned line)
@@ -466,11 +502,68 @@ uint64_t arch_rtc_seconds(void)
 	return 0; /* pas d'horloge sauvegardée : netd règle l'heure (CLOCK_SET) */
 }
 
+/* RNG200 (random.asm) : essayé une fois les options lues (BOOT_READY), sauf avec l'option no_rng200 (dans Onyx, un
+ * accès figeait le bus ; sur le PocketTerm, il répond) et sous QEMU (pas émulé : firmware < 0x50000000) ; ensuite,
+ * chaque appel prend un mot de sa FIFO s'il y en a un */
+#define RNG_CTRL 0x00
+#define RNG_SOFT_RESET 0x04
+#define RBG_SOFT_RESET 0x08
+#define RNG_INT_STATUS 0x18
+#define RNG_FIFO_DATA 0x20
+#define RNG_FIFO_COUNT 0x24
+
+static volatile int rng200_ok;
+
+static inline volatile uint32_t *rng_reg(unsigned off)
+{
+	return (volatile uint32_t *)(PHYS_MAP + RNG200_BASE + off);
+}
+
+static void rng200_thread(void *arg)
+{
+	(void)arg;
+	boot_wait_ready(120000);
+	if (kernel_option("no_rng200")) {
+		kprintf("Aléa : gigue, interruptions, commutations ; RNG200 non essayé (option no_rng200)\n");
+		return;
+	}
+	if (fw_rev < 0x50000000) {
+		kprintf("Aléa : RNG200 absent (émulateur)\n");
+		return;
+	}
+	kprintf("Aléa : essai du RNG200 (no_rng200 pour l'éviter)...\n");
+	*rng_reg(RNG_CTRL) &= 0xFFFFE000; /* arrêt, remise à zéro, mise en route */
+	*rng_reg(RNG_INT_STATUS) = 0xFFFFFFFF;
+	*rng_reg(RNG_SOFT_RESET) = 1;
+	*rng_reg(RBG_SOFT_RESET) = 1;
+	*rng_reg(RNG_SOFT_RESET) = 0;
+	*rng_reg(RBG_SOFT_RESET) = 0;
+	*rng_reg(RNG_CTRL) = (*rng_reg(RNG_CTRL) & 0xFFFFE000) | 1;
+	uint64_t end = arch_ticks_ms() + 200, words = 0;
+	uint32_t last = 0;
+	while (words < 64 && arch_ticks_ms() < end) {
+		if (!(*rng_reg(RNG_FIFO_COUNT) & 0xFF)) {
+			sched_sleep(1);
+			continue;
+		}
+		last = *rng_reg(RNG_FIFO_DATA);
+		random_mix(last);
+		words++;
+	}
+	if (!words) {
+		kprintf("Aléa : RNG200 muet (FIFO vide après 200 ms)\n");
+		return;
+	}
+	rng200_ok = 1;
+	kprintf("Aléa : RNG200 répond, %lu mots lus, dernier %x\n", words, last);
+}
+
 int arch_hw_random(uint64_t *v)
 {
-	/* RNG200 (random.asm) : plus tard ; l'aléa vient de la gigue du compteur */
-	(void)v;
-	return 0;
+	if (!rng200_ok || !(*rng_reg(RNG_FIFO_COUNT) & 0xFF))
+		return 0;
+	*v = *rng_reg(RNG_FIFO_DATA);
+	return 1;
 }
 
 __attribute__((unused)) static void psci(uint64_t fn)
@@ -610,14 +703,7 @@ void arch_boot(uint64_t dtb)
 	mmu_init(mr, n);
 
 	if (fb.phys) {
-		struct fb_info fi = {
-			.base = arch_phys_to_virt(fb.phys),
-			.width = fb.w,
-			.height = fb.h,
-			.pitch = fb.pitch / 4,
-			.bgr = 1,
-		};
-		console_init(&fi);
+		console_on_fb();
 	}
 	console_color(CON_ACCENT);
 	kprintf("Korin OS pour %s : noyau commun en C\n", BOARD_NAME);
@@ -659,6 +745,9 @@ void arch_boot(uint64_t dtb)
 	struct thread *alarms = thread_create(&kernel_process, "alarmes", signal_alarm_thread, 0);
 	if (alarms)
 		thread_start(alarms);
+	struct thread *rng = thread_create(&kernel_process, "rng200", rng200_thread, 0);
+	if (rng)
+		thread_start(rng);
 	if (monitor) {
 		struct thread *mon = thread_create(&kernel_process, "moniteur", monitor_run, 0);
 		if (mon)
@@ -669,6 +758,8 @@ void arch_boot(uint64_t dtb)
 		int pid = proc_spawn(first, img, size);
 		if (pid < 0)
 			kprintf("%s : erreur %d\n", first, pid);
+		else if (!monitor) /* (marqueur de tools/ci/boot_test.py) */
+			kprintf("Init : services de démarrage (initramfs), pid %d\n", pid);
 	}
 
 	/* thread inactif : libère ce qui est fini, attend la prochaine interruption */

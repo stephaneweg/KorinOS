@@ -24,6 +24,8 @@ int64_t sys_lib_open(uint64_t name, uint64_t vmin);
  * cet uid (sinon un compte scelle un faux /bin/sudo que lance un autre) */
 struct image *image_get(const char *path, uint64_t fsize, int need_sys, int uid);
 void image_put(struct image *im);
+/* phys est-elle une page de l'image ? */
+int image_has_page(const struct image *im, uint64_t phys);
 /* une référence de plus sur une image déjà tenue (fork : le fils garde ses pages de code) */
 void image_hold(struct image *im);
 /* mappe l'image dans un espace : pages partagées, copie sur écriture, .bss paresseux */

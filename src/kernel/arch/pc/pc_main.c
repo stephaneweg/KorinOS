@@ -6,6 +6,8 @@
 #include <korin/arch.h>
 #include <korin/boot.h>
 #include <korin/console.h>
+#include <korin/errno.h>
+#include <korin/hw.h>
 #include <korin/lib.h>
 #include <korin/initrd.h>
 #include <korin/pmm.h>
@@ -118,6 +120,44 @@ int arch_phys_is_ram(uint64_t phys, uint64_t size)
 			return 1;
 	}
 	return 0; /* (le framebuffer GOP n'est pas dans la carte : il se mappe) */
+}
+
+/* (DEV_MAP) tout ce qui n'est pas de la RAM (arch_phys_is_ram) ; DMA_ALLOC : partout, cohérent avec les caches ;
+ * pas de FW_CALL (le Pi) */
+int64_t arch_fb_set_mode(uint32_t w, uint32_t h)
+{
+	(void)w;
+	(void)h;
+	return E_NOSYS; /* (le mode GOP de l'UEFI) */
+}
+
+int arch_dev_map_allowed(uint64_t phys, uint64_t size)
+{
+	(void)phys;
+	(void)size;
+	return 1;
+}
+
+uint64_t arch_dma_limit(void)
+{
+	return 0;
+}
+
+int arch_dma_coherent(void)
+{
+	return 1;
+}
+
+void arch_dma_clean(void *va, uint64_t size)
+{
+	(void)va;
+	(void)size;
+}
+
+int64_t arch_fw_call(uint64_t msg)
+{
+	(void)msg;
+	return E_NOSYS;
 }
 
 /* (DEV_MAP) toute la plage dans des régions ACPI récupérable (9), ACPI NVS (10) ou des services

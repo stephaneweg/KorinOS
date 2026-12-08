@@ -124,7 +124,47 @@ pas sûr pour des objets relogeables AArch64). Le jour du selfhost, le GCC de l'
   * Essais périmés corrigés au passage (ils échouaient aussi sur le PC) : la liste de `BOOT_FILE` dans `btest`
     (`/etc/options.txt`, plus `SD0:`), l'image épinglée de `mtest` (uid 0 avec droits, dans `/apps`, décision
     du 25/11/2026 ; ce que `run` ou `urun` ne permet pas est sauté et dit).
-  * Reste pour le jalon 3 : `FW_CALL` (écrit dans `pi_main.c`, pas encore dans `core/syscall.c`),
-    `DMA_ALLOC` sous 1 Go non caché, `DEV_MAP` par zones (`arch_dev_map_ok`), `RNG200` pour
-    `arch_hw_random`, `WS_MODE`, les marqueurs de `tools/ci/boot_test.py`, `stest` (les services en C pour
-    AArch64), la sémantique de `membarrier` (IPI) sur ARM.
+* 08/12/2026, **jalon 3** : le vrai système du Pi démarre sur le noyau C sous QEMU `raspi4b` (modules de
+  `boot/config.txt`, `init`, vfs, Elegant avec le DMA 2D, panel, bureau, clavier et tablette USB, usbnet en DHCP,
+  telnetd, ftpd, vncd, rdpd) ; `tools/ci/boot_test.py --kernel build/pi/kernel8.img` passe, en 6 à 7 s comme
+  l'asm (mesure à la seconde ; l'asm précharge en plus trois images de `/bin`, environ 1 s, que le C refuse).
+  * Appels propres au Pi, par des crochets de l'architecture (`include/korin/hw.h`, `ws.h`) : `FW_CALL`
+    (`arch_fw_call`, droit `RU_DEV_MAP` dans `core/hw.c`), `DEV_MAP` par zones (`arch_dev_map_allowed`, les zones
+    de `board.inc` du Pi 4 et du Pi 5), `DMA_ALLOC` (`arch_dma_limit` : sous 1 Go ; `arch_dma_coherent` : non sur
+    le Pi, donc non caché et nettoyé, `arch_dma_clean` ; `pmm_alloc_contig_below`), `WS_MODE` (`arch_fb_set_mode` :
+    le framebuffer est redemandé au firmware puis remappé à la même adresse ; essayé par Elegant, 800x600 puis
+    1024x768, et par `wtest`, 14/14 sur le Pi),
+    `arch_hw_random` par le RNG200 (un thread du noyau l'allume après le démarrage ; rien sous QEMU).
+    Le PC rend `E_NOSYS` ou garde son comportement (`pc_main.c`).
+  * `membarrier` (`MB_PRIVATE`) : `arch_membarrier` ; sur ARM une IPI (SGI 1) aux cœurs qui font tourner le
+    process, avec accusé de réception ; sur le PC, l'invalidation des TLB comme avant.
+  * Copie sur écriture : `VS_COWS` compte les copies (`mm->cows`), `VS_SHARED` les pages partagées projetées
+    (avant : les seuls tampons) ; `VM_PAGEINFO` dit `PI_SHARED` d'une page de données d'image pas encore copiée
+    (`image_has_page`), comme l'asm et `docs/ABI.md`. `cowtest` passe en entier (39/39 ; l'asm : 37/39).
+  * Invalidation des TLB : `vm_fork` ne fait plus de `tlbi` par page (`mm_fork` invalide l'ASID après) ;
+    `vm_unmap_page_deferred` pour les retraits en série suivis de `vm_tlb_shootdown` (vues des services, tampons,
+    `munmap`, fenêtre d'image, framebuffer) : sous QEMU, chaque `tlbi …is` arrête les quatre cœurs.
+  * Construction asm réparée au passage (elle échouait sur main) : `ui_menu_states`, `ui_frame_glyphs` et
+    `ui_elevate_system` absents de `uikit_frame.inc` (rendent `E_NOSYS`), `WS_MENU_MAX` (16384) trop grand pour un
+    immédiat dans `uikit_misc.inc`, `pipe_chemins` hors de portée d'`adr` dans `pipes.inc` de vfs.
+  * Comparaison : `tools/pi/kernel_compare.py` lance les essais des commandes de `/bin` (les `test.txt`,
+    `tools/bin/mkfixtures.py` : 112 commandes, 1987 essais) au démarrage de la même carte, sur chaque noyau, et
+    compare les sorties ; `--script tools/pi/bench.sh --serial` mesure. Écarts qui restent : `memtest` et
+    `preload` (préchargement refusé hors de `/apps`), `SHM` de `cowtest` (deux essais réussis en C, ratés en asm),
+    `svcfault` (la réponse dans une page en lecture seule : `E_FAULT` en C, le process tué en asm ; l'essai dit
+    maintenant lequel), `svctest` (service arrêté : `E_PIPE` en C comme le dit `docs/ABI.md`, `E_NOENT` en asm),
+    `threadtest` (priorité haute à 126 % au lieu de 150 %, comme sur le PC), `kittest` juste après le démarrage
+    (mémoire libre bruitée, aussi en asm), les numéros de pid et des sorties mêlées.
+  * Mesures sous QEMU (`bench.sh`, un noyau après l'autre ; asm / C) : 200 `/bin/true` 4,8 / 7,5 s ; 200 `( : )`
+    2,3 / 2,9 s ; 50 `cat | grep | wc` 12,3 / 18,1 s ; 100 `cp` + `rm` sur `/tmp` 7,4 / 11,4 s, sur `/`
+    11,1 / 14,5 s ; `forktest 500` 5,0 / 5,5 s (et 4,7 contre 9,3 s quand les deux QEMU tournent ensemble) ; une
+    boucle de calcul de bash 2,0 / 2,3 s. Le lancement d'un programme (`exec`) coûte environ 16 ms en C contre 11
+    sous l'asm. Le bruit d'une mesure à l'autre est de 20 % ; l'échantillonnage du PC par le moniteur de QEMU
+    (biaisé vers les fins de blocs traduits) montre surtout les lectures de `cntpct_el0`, les IPI de réveil et
+    l'attente des verrous. À reprendre sur le vrai Pi (jalon 4), où ces coûts propres à QEMU disparaissent.
+  * Reste : `/etc/preload.txt` du Pi précharge `/bin/fasmarm`, `/bin/memtest`, `/bin/hello`, que le noyau commun
+    refuse (images épinglées seulement dans `/apps`, décision du 25/11/2026) : `memtest` y perd deux essais
+    (images) ; la table des capacités de vfs n'a pas les services du Pi (`caps_enforce = 0` : seulement
+    journalisé) ; `stest` (services en C pour AArch64) ; le Pi 5 compile mais n'est pas essayé.
+  * Essais du jalon 2 refaits avec ces changements : Pi `ktest` 48, `ptest` 22, `itest` 29, `mtest` 9, `btest` 10,
+    `wtest` 14 ; PC `ktest` 59, `ptest` 22, `itest` 29, `mtest` 9, `btest` 10, `wtest` 12 ; tous passent.

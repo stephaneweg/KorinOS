@@ -101,6 +101,13 @@ void sched_init_cpu(unsigned cpu, uint64_t stack_top)
 	spin_unlock_irqrestore(&sched_lock, f);
 }
 
+/* membarrier (arch_membarrier) : le cœur fait-il tourner un thread de p ? (lu sans verrou) */
+int sched_cpu_runs(unsigned cpu, const struct process *p)
+{
+	struct thread *t = cpu < MAX_CPUS ? sc[cpu].current : 0;
+	return t && t->proc == p;
+}
+
 struct thread *sched_current(void)
 {
 	uint64_t f = arch_irq_save();
