@@ -962,7 +962,7 @@ stocker la mémoire ? ».
 | les boîtes « Importer dans la mémoire » (onglets Compétences et Notes d'un dossier) et « Dossiers de mémoire » ; menu Fichier (I5 à I7), Ctrl+P (et le menu ☰ de Windows) | `cortex-ui/src/views/{import,folders}.rs`, `menu.rs`, `palette.rs`, `app.rs` |
 | `--cmd COMMANDE` et `--pick TAG=DOSSIER` pour les captures | `src/main.rs` |
 | cortex 1.0.1, publiée au dépôt du PC le 07/12 |
-| **la progression de l'import** (demande : « un dialogue de progression lorsque ça importe ») : `CopyJob`, `Memory::{run_job, finish_job}` (une passe : ~60 ms, 400 fichiers ou 64 Mo au plus, au moins un fichier), `scan_notes` (dans un fil, avec un compteur ; vrai s'il y en avait plus de `MAX_NOTES`) ; l'index d'une écriture en une transaction, `write_files_uncommitted`, `commit_files` ; `Repo::commit` passe les chemins par l'entrée standard au-delà de 100 (`--pathspec-from-file`, la ligne de commande de Windows est courte) ; cortex 1.0.2 | `cortex-core/src/{import,memory,git}.rs`, `views/import.rs` | `tools/pkg/versions.ini`, `Cargo.toml` |
+| **la progression de l'import** (demande : « un dialogue de progression lorsque ça importe ») : `CopyJob`, `Memory::{run_job, finish_job}` (une passe : ~60 ms, 400 fichiers ou 64 Mo au plus, au moins un fichier), `scan_notes` (dans un fil, avec un compteur ; vrai s'il y en avait plus de `MAX_NOTES`) ; l'index d'une écriture en une transaction, `write_files_uncommitted`, `commit_files` ; `Repo::commit` passe les chemins par l'entrée standard au-delà de 100 (`--pathspec-from-file`, la ligne de commande de Windows est courte) ; cortex 1.0.2, publiée au dépôt du PC le 08/12 | `cortex-core/src/{import,memory,git}.rs`, `views/import.rs` | `tools/pkg/versions.ini`, `Cargo.toml` |
 
 | Essai | Résultat |
 |---|---|
