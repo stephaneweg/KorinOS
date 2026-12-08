@@ -44,6 +44,9 @@ for app; do
 		# tools/pc/apps.sh)
 		FLAGS="$FLAGS -I$ROOT/src/lib/acp -I$ROOT/tools/mesa/armgl -I$ROOT/prebuilt/mesa/include -I$ROOT/src/kits/gpukit/gl"
 		SSL="$ROOT/prebuilt/mesa/lib/libglkit.a" ;;
+	base)	# (la base de donnees : DBKit avec SQLite, ARCH=aarch64 sh tools/dbkit/build.sh ; comme tools/pc/apps.sh)
+		FLAGS="$FLAGS -I$ROOT/src/lib/dbkit -I$ROOT/src/lib/dbforms"
+		SSL="$ROOT/build/dbkit/lib/libdbkit.a" ;;
 	win16)	# (les programmes de Windows 3.x, docs/etude/WIN16.md : le coeur i486 de MAME, mame/, inclus par cpu.cpp)
 		FLAGS="$FLAGS -O3 -w" ;;
 	esac
