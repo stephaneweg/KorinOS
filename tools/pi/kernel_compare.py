@@ -12,7 +12,8 @@ build/sdroot : avec --c build/kernel8-asm.img, l'asm et le C d'un service sur le
 README.TXT et gros.bin de usbtest) et une carte son USB (le son joué : build/pi/cmp/out_asm.wav, out_c.wav).
 --overlay : ce dossier est copié sur la seconde carte, par-dessus (des services, des programmes de /sys, des
 fichiers de /etc : ceux du PC sur le Pi). --mods : les modules de démarrage de la seconde carte (*.mod, ceux de
-build/modules sinon). --c-only : seulement le noyau C (sa carte), sans comparaison.
+build/modules sinon). --c-only : seulement le noyau C (sa carte), sans comparaison. --session : les essais sous le compte de la session
+(startup.txt, uid 1000 : sudo, refus d'écriture) et non en root (services.txt, après l'ouverture de la session).
 --serial : un noyau après l'autre (pour les mesures : deux QEMU de 4 cœurs ensemble se prennent le temps de la
 machine, des cœurs inactifs ou non selon le noyau faussent les durées).
 Avant : la carte de pwsh build.ps1 (build/sdroot, build/modules, boot/config.txt) et le noyau C
@@ -95,6 +96,9 @@ def main():
     usb_full = "--usb-full" in sys.argv
     if usb_full:
         sys.argv.remove("--usb-full")
+    session = "--session" in sys.argv
+    if session:
+        sys.argv.remove("--session")
     serial = "--serial" in sys.argv
     if serial:
         sys.argv.remove("--serial")
@@ -117,9 +121,11 @@ def main():
     open(os.path.join(card, "bt", "root.sh"), "w", encoding="utf-8", newline="\n").write(
         "i=0\nwhile [ ! -f /tmp/session.ini ] && [ $i -lt 60 ]; do sleep 1; i=$((i+1)); done\n"
         "bash /bt/boot.sh\nexit 0\n")
-    services = open("build/sdroot/etc/services.txt", encoding="utf-8").read()
-    open(os.path.join(card, "etc", "services.txt"), "w", encoding="utf-8", newline="\n").write(
-        services.rstrip("\n") + "\n/bin/bash /bt/root.sh\n")
+    # --session : sous le compte de la session (startup.txt : les essais des comptes, sudo, refus)
+    conf = "startup.txt" if session else "services.txt"
+    lines = open(os.path.join("build/sdroot/etc", conf), encoding="utf-8").read()
+    open(os.path.join(card, "etc", conf), "w", encoding="utf-8", newline="\n").write(
+        lines.rstrip("\n") + "\n/bin/bash /bt/root.sh\n")
     def mkdisk(img, root_dir):
         mk = [sys.executable, "-I", "tools/mkdisk.py", img, "--fat32", root_dir]
         if os.path.isdir("build/exfat_root"):

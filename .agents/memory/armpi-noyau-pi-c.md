@@ -91,3 +91,8 @@ le moins de code spécifique possible » ; d'abord **sans selfhost** (le noyau s
   être opaque (noipa) ou relire une volatile. Plus un réveil perdu (op_end : broadcast à chaque fin d'écrivain).
   « fatfs ne s'est pas inscrit (3 s) » pour /media/img0 sous QEMU de temps en temps : lenteur du PIO, déjà là
   avec 1 fil.
+- **Bancs de la carte (08/12)** : avec les comptes sur la carte, startup.txt tourne en uid 1000 (plus d'écriture
+  dans /etc ni à la racine). `kernel_compare.py` lance les essais en root par services.txt (attend
+  /tmp/session.ini) ; `--session` les garde sous le compte (essais de sudo, comptes, réseau). Comparaison du
+  08/12 : 185 PASS, 4 FAIL déjà là sous l'asm, 74 lignes d'écart (préchargement -1, minutage). Les autres
+  outils par startup.txt (tools/sys/compare.sh, rg/cardtest.py, gcc/test/artest.py) tournent en uid 1000.
