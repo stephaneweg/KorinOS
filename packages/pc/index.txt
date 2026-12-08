@@ -1,11 +1,11 @@
 # index des paquets de Korin OS pour PC -- tools/pkg/mkrepo.py (docs/PAQUETS.md)
 [repo]
 name = korin-packages
-date = 2026-12-07 23:21
+date = 2026-12-08 08:08
 abi = 633
 packages = 117
 board = pc
-serial = 122
+serial = 123
 
 [avdemo]
 title = Avalonia
@@ -3082,15 +3082,15 @@ content = 5a9f5ca47eaa804456f70c44ce525cc0201e65b547a1455a94b9a16969152838
 
 [cortex]
 title = Cortex
-version = 1.0.1
+version = 1.0.2
 category = Bureautique
 author = Korin OS
 summary = Le second cerveau : une mémoire en notes Markdown partagée entre vous et vos agents (Claude Code, Vibe, claude-acp) : aperçu en direct, liens, graphe, recherche, séances d'agents avec leur briefing, ce qu'ils proposent à relire
-size = 7157466
-installed = 15385734
-sha256 = 0ff4adcf351da03c7e06cb75234e08aab2cf3454a68079d4940ce922322ea75e
-file = pkgs/cortex-1.0.1.opk
+size = 7177985
+installed = 15435462
+sha256 = dfbc3fc33f48b034d83a7d35315ac28fff9b623b7930848b3d64d366c5245cd7
+file = pkgs/cortex-1.0.2.opk
 needs = pc >= 2026.11.150, abi >= 633
 required = 0
 restart = 0
-content = ab7084d8f9c2885b4d314e973e01eb331a6506f882254fcb19589e6f132d82a8
+content = af84148b4d0e5f6b818e13e8bcb0d417e51406fba515dc1e1176cf0616fc2252
