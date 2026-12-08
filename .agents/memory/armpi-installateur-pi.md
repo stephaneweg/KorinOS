@@ -1,0 +1,27 @@
+---
+name: armpi-installateur-pi
+description: "Installateur Windows de la carte du Pi (08/12) : src/windows/piinstaller, carte FAT32 + ext4, réglages, paquets ; état et pièges"
+metadata:
+  node_type: memory
+  type: project
+  modified: 2026-12-08T20:30:00.000Z
+---
+
+Demandé par l'utilisateur : un programme Windows qui prépare la carte du Pi (FAT32 de démarrage + ext4 sur le reste),
+avec clavier, réseau, comptes, téléchargement des paquets ; disques amovibles seulement ; une carte déjà utilisée
+n'est effacée qu'après une double confirmation ; pas d'image brute .img. Étude : `docs/etude/INSTALLATEUR-PI.md`.
+
+- Source : `src/windows/piinstaller` (Rust, egui/eframe 0.37). Deux exe : `KorinPiInstaller.exe` (assistant) et
+  `korin-pi-card.exe` (ligne de commande, aussi pour Linux : `--image FICHIER --size 4G --tree build/sdroot`).
+  ext4 : `src/lib/ext4` (mkext4, ext4r, ext4w) compilé par build.rs, colle `csrc/k4.c`.
+- Construction : `sh tools/piinstaller/build.sh` (mingw-w64 + cible Rust x86_64-pc-windows-gnu) →
+  `build/windows/piinstaller/KorinPiInstaller-1.0.0-windows.zip` ; `LINUX=1` aussi korin-pi-card pour Linux.
+- Carte : MBR, p1 FAT32 KORINBOOT secteur 8192, 512 Mo (noyau, firmware, modules dont root.mod qui porte init.txt
+  `vfs / blk.sd0p2 ext4fs`) ; p2 ext4 « KORIN OS ». Module `ext4fs.mod` (src/svc/modules/ext4fs.asm) au démarrage.
+- Réglages : mêmes formats que l'étape 4 d'osinstall (users.ini, elevate.ini, shadow.ini pbkdf2, keyb=, wifi.txt).
+  À mettre en commun plus tard dans `src/lib/osconf` (TODO de l'étude).
+- Vérifié (08/12) : image 4 Go en 20 s, e2fsck et fsck.fat propres, démarrage sous QEMU (racine ext4, clavier BE,
+  session uid 1000, BOOT monté). Assistant vu sous Xvfb. **Pas essayé sous Windows ni sur une vraie carte.**
+- Piège : rd() de k4.c doit suivre fs.bs (1024 pendant la lecture du superbloc, puis la taille du volume).
+- Publication : le zip va dans la Release « packages » (branche release-upload/…, workflow « Release upload ») ;
+  pages download.html et fr/telecharger.html.
