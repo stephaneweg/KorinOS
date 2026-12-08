@@ -111,9 +111,15 @@ def main():
     subprocess.check_call([sys.executable, "-I", "tools/bin/mkfixtures.py", card] + names)
     if script:
         shutil.copy(script, os.path.join(card, "bt", "run.sh"))
-    startup = open("build/sdroot/etc/startup.txt", encoding="utf-8").read()
-    open(os.path.join(card, "etc", "startup.txt"), "w", encoding="utf-8").write(
-        startup.rstrip("\n") + "\n/bin/bash /bt/boot.sh\n")
+    # les essais en root (system, uid 0) : startup.txt tourne sous le compte de la session (uid 1000 depuis les
+    # comptes sur la carte, 08/12/2026), qui n'écrit plus /etc ni la racine ; services.txt tourne en root, mais
+    # avant la session : root.sh l'attend (/tmp/session.ini, écrit par /sys/login ; 60 s au plus)
+    open(os.path.join(card, "bt", "root.sh"), "w", encoding="utf-8", newline="\n").write(
+        "i=0\nwhile [ ! -f /tmp/session.ini ] && [ $i -lt 60 ]; do sleep 1; i=$((i+1)); done\n"
+        "bash /bt/boot.sh\nexit 0\n")
+    services = open("build/sdroot/etc/services.txt", encoding="utf-8").read()
+    open(os.path.join(card, "etc", "services.txt"), "w", encoding="utf-8", newline="\n").write(
+        services.rstrip("\n") + "\n/bin/bash /bt/root.sh\n")
     def mkdisk(img, root_dir):
         mk = [sys.executable, "-I", "tools/mkdisk.py", img, "--fat32", root_dir]
         if os.path.isdir("build/exfat_root"):
