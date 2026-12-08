@@ -25,6 +25,8 @@ if [ "${ARCH:-aarch64}" = x86_64 ]; then
 	# (EME depuis le 20/11, correctifs 0008 et 0009 : Clear Key, Widevine par cdmhost, docs/etude/WIDEVINE.md ; dit
 	# ici aussi, car un arbre configuré avant garde ENABLE_ENCRYPTED_MEDIA=OFF dans son cache malgré OptionsOnyx.cmake)
 	JITFLAGS="$JITFLAGS -DENABLE_ENCRYPTED_MEDIA=ON"
+	# (WOFF2 depuis le 27/11, correctif 0019 : de meme, un arbre configure avant garde USE_WOFF2=OFF dans son cache)
+	JITFLAGS="$JITFLAGS -DUSE_WOFF2=ON"
 fi
 if [ ! -f "$W/Source/cmake/OptionsOnyx.cmake" ]; then
 	mkdir -p "$W"

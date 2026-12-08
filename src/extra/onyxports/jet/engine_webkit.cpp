@@ -64,6 +64,14 @@
 #include <WebKit/WKWebsiteDataStoreRef.h>
 #include <WebKit/WKWebsiteDataStoreConfigurationRef.h>
 #include <WebKit/WKHTTPCookieStoreRef.h>
+#include <WebKit/WKData.h>
+#include <WebKit/WKFrame.h>
+#include "include/codec/SkCodec.h"		// (Skia: engine_decode_image)
+#include "include/codec/SkJpegDecoder.h"
+#include "include/codec/SkPngDecoder.h"
+#include "include/codec/SkWebpDecoder.h"
+#include "include/core/SkData.h"
+#include "include/core/SkImageInfo.h"
 #include <fcntl.h>
 #include <spawn.h>
 #include <stdarg.h>
@@ -381,6 +389,12 @@ void engine_hit (char *link, int linkCap, char *image, int imageCap)
 {
 	snprintf (link, (size_t) linkCap, "%s", s_cur ? s_cur->hoverLink.c_str () : "");
 	snprintf (image, (size_t) imageCap, "%s", s_cur ? s_cur->hoverImage.c_str () : "");
+}
+
+void engine_hit_urls (std::string &link, std::string &image)
+{
+	link = s_cur ? s_cur->hoverLink : "";
+	image = s_cur ? s_cur->hoverImage : "";
 }
 
 // Korin: in the account's folder (HOME, set by libposix from users.ini: /home/<name>; "/home" without accounts):
@@ -1513,6 +1527,52 @@ void engine_run_script (const char *js, void (*done) (void *, const char *), voi
 	WKStringRef s = WKStringCreateWithUTF8CString (js);
 	WKPageEvaluateJavaScriptInMainFrame (s_page, s, new ScriptCall { done, ctx }, script_done);
 	WKRelease (s);
+}
+
+// engine_resource: WebKit's copy of what the main frame has loaded (WebPageProxy::getResourceDataFromFrame)
+struct ResourceCall { void (*done) (void *, const unsigned char *, unsigned long); void *ctx; };
+
+static void resource_done (WKDataRef data, WKErrorRef, void *context)
+{
+	ResourceCall *c = (ResourceCall *) context;
+	size_t n = data ? WKDataGetSize (data) : 0;
+	c->done (c->ctx, n ? WKDataGetBytes (data) : nullptr, (unsigned long) n);
+	delete c;
+}
+
+void engine_resource (const char *url, void (*done) (void *, const unsigned char *, unsigned long), void *ctx)
+{
+	WKFrameRef f = s_page ? WKPageGetMainFrame (s_page) : nullptr;
+	if (!f) { done (ctx, nullptr, 0); return; }
+	ResourceCall *c = new ResourceCall { done, ctx };
+	if (!url || !*url) {
+		WKFrameGetMainResourceData (f, resource_done, c);
+		return;
+	}
+	WKURLRef u = WKURLCreateWithUTF8CString (url);
+	WKFrameGetResourceData (f, u, resource_done, c);
+	WKRelease (u);
+}
+
+// engine_decode_image: Skia's decoders (the build has SK_DISABLE_LEGACY_INIT_DECODERS: named one by one; no GIF here)
+unsigned *engine_decode_image (const unsigned char *data, unsigned long size, int *w, int *h)
+{
+	const SkCodecs::Decoder decoders[] = { SkPngDecoder::Decoder (), SkJpegDecoder::Decoder (), SkWebpDecoder::Decoder () };
+	std::unique_ptr<SkCodec> codec = SkCodec::MakeFromData (SkData::MakeWithCopy (data, size), SkSpan<const SkCodecs::Decoder> (decoders, 3));
+	if (!codec) return nullptr;
+	SkISize d = codec->dimensions ();
+	if (d.isEmpty () || (long long) d.width () * d.height () > (64LL << 20)) return nullptr;
+	unsigned *px = (unsigned *) malloc ((size_t) d.width () * d.height () * 4);
+	if (!px) return nullptr;
+	SkImageInfo info = SkImageInfo::Make (d, kBGRA_8888_SkColorType, kUnpremul_SkAlphaType);	// (0xAARRGGBB in memory)
+	SkCodec::Result r = codec->getPixels (info, px, (size_t) d.width () * 4);
+	if (r != SkCodec::kSuccess && r != SkCodec::kIncompleteInput && r != SkCodec::kErrorInInput) {
+		free (px);
+		return nullptr;
+	}
+	*w = d.width ();
+	*h = d.height ();
+	return px;
 }
 
 // engine_give_files: the files built in the page from base64 (a File each, in a DataTransfer), then the events a

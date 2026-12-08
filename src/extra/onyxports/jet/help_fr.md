@@ -113,6 +113,21 @@ Les liens relatifs, les images et les feuilles de style rangés à côté du fic
 - Une liste déroulante d'un formulaire s'ouvre en menu sous le champ : choisissez une ligne, ou cliquez ailleurs pour la refermer sans rien changer.
 - Les messages d'une page (`alert`) et ses questions (`confirm`) s'affichent dans une boîte de dialogue **OK** ou **OK / Annuler**.
 
+## Le menu du clic droit
+
+Un clic droit dans la page ouvre un menu selon ce qui est sous le pointeur :
+
+- **un lien** : l'ouvrir dans un nouvel onglet (il reste derrière), copier son adresse, l'enregistrer sous… ;
+- **une image** : l'ouvrir dans un nouvel onglet, la copier (PNG, JPEG et WebP ; une image transparente est copiée sur
+  du blanc), copier son adresse, l'enregistrer sous… ;
+- **du texte choisi** : le copier ; dans un champ de saisie, aussi couper et coller ;
+- **le fond de la page** : précédent, suivant, recharger, enregistrer la page sous…, copier son adresse, tout
+  sélectionner.
+
+« Enregistrer la page sous… » écrit le HTML de la page tel que le site l'a envoyé, sans ses images ni ses feuilles de
+style. Le dialogue s'ouvre dans le dossier des téléchargements. Une page qui a son propre menu du clic droit (un
+éditeur en ligne, une carte) ne le montre pas dans Jet : c'est celui de Jet qui s'ouvre.
+
 ## Télécharger un fichier
 
 Quand un lien mène à un fichier que Jet ne sait pas afficher (une archive, un programme d'installation...) ou que le site l'envoie comme pièce jointe, Jet le télécharge tout seul :

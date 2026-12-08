@@ -28,6 +28,7 @@
 #include "downloads.h"
 #include <uikit.h>
 #include <openssl/crypto.h>
+#include <ctype.h>
 #include <dirent.h>
 #include <fcntl.h>
 #include <pwd.h>
@@ -569,8 +570,11 @@ static void show_pending_popup ()
 	engine_popup_select (r >= 0 && r < (long) g_popItems.size () ? (int) r : -1);
 }
 
+static bool cx_download_event (int id, int event, const char *text);
+
 static void cb_download (int id, int event, const char *text, long long done, long long total)
 {
+	if (cx_download_event (id, event, text)) return;	// (le telechargement cache du menu du clic droit)
 	dl_engine (id, event, text, done, total);	// (la fenêtre des téléchargements : downloads.h)
 	char b[512];
 	if (event == ENGINE_DL_FINISHED) snprintf (b, sizeof b, "Téléchargé : %s", text ? text : "");
@@ -748,6 +752,326 @@ static void choose_search ()
 		set_engine ((int) r);
 	else if (r == N_ENGINES + 1)
 		clear_site_data ();
+}
+
+// ---- le menu du clic droit dans la page (08/12/2026) ---------------------------------------------------------------
+// WebKit est construit sans le sien (ENABLE_CONTEXT_MENUS 0) : Jet fait le menu d'apres ce qui est sous le pointeur, le
+// lien et l'image (engine_hit_urls, que WebKit tient a jour au survol), et d'apres la page : du texte choisi, un champ
+// de saisie sous le pointeur (un script). Le clic relache, le script part de la boucle (apres engine_cycle : le dernier
+// survol arrive) ; sa reponse ouvre le menu, de la boucle aussi (ui_popup_local attend le choix).
+// Les octets d'une image ou de la page : ceux que WebKit garde (engine_resource), pas un second chargement ; sinon
+// (l'image d'un cadre, sortie du cache) un telechargement cache dans HOME:/jet/cache.
+enum { CX_OPEN_LINK, CX_COPY_LINK, CX_SAVE_LINK, CX_OPEN_IMAGE, CX_COPY_IMAGE, CX_COPY_IMAGE_URL, CX_SAVE_IMAGE, CX_CUT,
+       CX_COPY, CX_PASTE, CX_SELECT_ALL, CX_BACK, CX_FWD, CX_RELOAD, CX_SAVE_PAGE, CX_COPY_PAGE_URL };
+
+static bool g_cxWant, g_cxReady;
+static int g_cxX, g_cxY, g_cxPx, g_cxPy, g_cxTab;
+static std::string g_cxLink, g_cxImage, g_cxInfo;
+
+static std::string home_path (const char *sub)
+{
+	const char *h = getenv ("HOME");
+	std::string d = h && *h ? h : "/home";
+	if (sub && *sub) { d += '/'; d += sub; }
+	return d;
+}
+
+// Le nom de fichier d'une adresse : son dernier segment, sans ?..., #..., %xx decode ; dflt sans nom
+static std::string url_file_name (const std::string &url, const char *dflt)
+{
+	if (!url.compare (0, 5, "data:")) return dflt;
+	size_t end = url.find_first_of ("?#");
+	std::string p = url.substr (0, end);
+	size_t s = p.find ("://");
+	if (s != std::string::npos && p.find ('/', s + 3) == std::string::npos) return dflt;	// (le site seul)
+	std::string n = p.substr (p.rfind ('/') + 1), r;
+	for (size_t i = 0; i < n.size (); i++)
+		if (n[i] == '%' && i + 2 < n.size () && isxdigit ((unsigned char) n[i + 1]) && isxdigit ((unsigned char) n[i + 2]))
+		{
+			r += (char) strtol (n.substr (i + 1, 2).c_str (), nullptr, 16);
+			i += 2;
+		}
+		else
+			r += n[i];
+	for (char &c : r)
+		if (c == '/' || c == '\\' || c == ':' || c == '*' || c == '?' || c == '"' || c == '<' || c == '>' || c == '|') c = '_';
+	return r.empty () ? dflt : r;
+}
+
+// Le nom propose pour une page : son titre (coupe sur un caractere entier), .html
+static std::string page_file_name ()
+{
+	std::string t = g_cur >= 0 ? g_tabs[(size_t) g_cur].title : "";
+	std::string r;
+	for (char c : t)
+		r += (c == '/' || c == '\\' || c == ':' || c == '*' || c == '?' || c == '"' || c == '<' || c == '>' || c == '|'
+		      || (unsigned char) c < 32) ? '_' : c;
+	if (r.size () > 80)
+	{
+		size_t n = 80;
+		while (n > 0 && ((unsigned char) r[n] & 0xC0) == 0x80) n--;
+		r.resize (n);
+	}
+	while (!r.empty () && (r.back () == ' ' || r.back () == '.')) r.pop_back ();
+	return (r.empty () ? std::string ("page") : r) + ".html";
+}
+
+// Une adresse data: -> ses octets (base64 ou %xx)
+static bool data_url_bytes (const std::string &url, std::string &out)
+{
+	size_t comma = url.find (',');
+	if (url.compare (0, 5, "data:") || comma == std::string::npos) return false;
+	std::string head = url.substr (5, comma - 5), body = url.substr (comma + 1);
+	out.clear ();
+	if (head.size () >= 7 && !head.compare (head.size () - 7, 7, ";base64"))
+	{
+		unsigned v = 0;
+		int bits = 0;
+		for (char c : body)
+		{
+			int d = c >= 'A' && c <= 'Z' ? c - 'A' : c >= 'a' && c <= 'z' ? c - 'a' + 26 : c >= '0' && c <= '9' ? c - '0' + 52
+				: c == '+' || c == '-' ? 62 : c == '/' || c == '_' ? 63 : -1;
+			if (d < 0) continue;
+			v = v << 6 | (unsigned) d;
+			bits += 6;
+			if (bits >= 8) { bits -= 8; out += (char) (v >> bits & 0xFF); }
+		}
+		return !out.empty ();
+	}
+	for (size_t i = 0; i < body.size (); i++)
+		if (body[i] == '%' && i + 2 < body.size ()) { out += (char) strtol (body.substr (i + 1, 2).c_str (), nullptr, 16); i += 2; }
+		else out += body[i];
+	return true;
+}
+
+static bool write_file (const std::string &path, const unsigned char *d, unsigned long n)
+{
+	FILE *f = fopen (path.c_str (), "wb");
+	if (!f) return false;
+	bool ok = fwrite (d, 1, n, f) == n;
+	return fclose (f) == 0 && ok;
+}
+
+// L'image decodee -> le presse-papiers (sur du blanc : la transparence n'y a pas de sens)
+static void copy_image_bytes (const unsigned char *d, unsigned long n)
+{
+	int w = 0, h = 0;
+	unsigned *px = d && n ? engine_decode_image (d, n, &w, &h) : nullptr;
+	if (!px) { status ("Copier l'image : format pas pris en charge (PNG, JPEG et WebP seulement)."); return; }
+	for (long i = 0, k = (long) w * h; i < k; i++)
+	{
+		unsigned p = px[i], a = p >> 24;
+		unsigned r = (p >> 16 & 255) * a / 255 + 255 - a, g = (p >> 8 & 255) * a / 255 + 255 - a, b = (p & 255) * a / 255 + 255 - a;
+		px[i] = r << 16 | g << 8 | b;
+	}
+	long ok = ui_clip_set_image ((long) px, w, h);
+	free (px);
+	char m[96];
+	if (ok) snprintf (m, sizeof m, "Image copiée (%d × %d).", w, h);
+	else snprintf (m, sizeof m, "Copier l'image : refusée par le presse-papiers (%d × %d, trop grande ?).", w, h);
+	status (m);
+}
+
+// Ce qu'on attend des octets d'une adresse : la copie de l'image, ou un fichier a ecrire
+struct CxJob { bool copy; std::string url, path; };
+
+// Le telechargement cache (l'image d'un cadre, ou sortie du cache de la page) : un a la fois
+static std::string g_cxDlPath;
+static int g_cxDlId = -1;
+static CxJob g_cxDlJob;
+
+static void cx_hidden_download (const CxJob &j)
+{
+	if (!g_cxDlPath.empty ()) { status ("Une copie d'image est déjà en cours."); return; }
+	std::string dir = home_path ("jet/cache");
+	mkdir (dir.c_str (), 0755);
+	char n[64];
+	snprintf (n, sizeof n, "/context-%d.part", (int) getpid ());
+	g_cxDlPath = dir + n;
+	g_cxDlId = -1;
+	g_cxDlJob = j;
+	engine_download_url (j.url.c_str (), g_cxDlPath.c_str ());
+	status ("Chargement de l'image…");
+}
+
+static void cx_job_bytes (const CxJob &j, const unsigned char *d, unsigned long n)
+{
+	if (j.copy) { copy_image_bytes (d, n); return; }
+	std::string m = write_file (j.path, d, n) ? "Enregistré : " + j.path : "Impossible d'écrire " + j.path;
+	status (m.c_str ());
+}
+
+// cb_download d'abord : le telechargement cache ne va ni a la fenetre des telechargements ni a la barre d'etat
+static bool cx_download_event (int id, int event, const char *text)
+{
+	if (g_cxDlPath.empty ()) return false;
+	if (event == ENGINE_DL_STARTED && text && g_cxDlPath == text) { g_cxDlId = id; return true; }
+	if (id != g_cxDlId) return false;
+	if (event == ENGINE_DL_PROGRESS) return true;
+	std::string path = g_cxDlPath;
+	g_cxDlPath.clear ();
+	g_cxDlId = -1;
+	if (event == ENGINE_DL_FINISHED)
+	{
+		std::string b;
+		if (FILE *f = fopen (path.c_str (), "rb"))
+		{
+			char buf[65536];
+			size_t k;
+			while ((k = fread (buf, 1, sizeof buf, f)) > 0) b.append (buf, k);
+			fclose (f);
+		}
+		cx_job_bytes (g_cxDlJob, (const unsigned char *) b.data (), (unsigned long) b.size ());
+	}
+	else
+		status ("Chargement de l'image échoué.");
+	unlink (path.c_str ());
+	return true;
+}
+
+// Les demandes a engine_resource en cours (leur rang : le contexte ; pas de new ici, le prefixe de WebKit l'interdit
+// hors de config.h)
+static std::vector<CxJob> g_cxJobs;
+
+static void cx_resource_done (void *ctx, const unsigned char *d, unsigned long n)
+{
+	size_t i = (size_t) (long) ctx;
+	if (i >= g_cxJobs.size ()) return;
+	CxJob j = g_cxJobs[i];
+	g_cxJobs[i] = CxJob ();
+	while (!g_cxJobs.empty () && g_cxJobs.back ().url.empty () && g_cxJobs.back ().path.empty () && !g_cxJobs.back ().copy)
+		g_cxJobs.pop_back ();
+	if (d && n) cx_job_bytes (j, d, n);
+	else if (j.copy) cx_hidden_download (j);
+	else engine_download_url (j.url.c_str (), j.path.c_str ());	// (dans la fenetre des telechargements)
+}
+
+// Les octets d'une adresse (une image de la page, "" : la page) pour la copier ou l'ecrire dans path
+static void cx_fetch (const std::string &url, bool copy, const std::string &path)
+{
+	std::string b;
+	if (data_url_bytes (url, b)) { cx_job_bytes ({ copy, url, path }, (const unsigned char *) b.data (), (unsigned long) b.size ()); return; }
+	g_cxJobs.push_back ({ copy, url, path });
+	engine_resource (url.c_str (), cx_resource_done, (void *) (long) (g_cxJobs.size () - 1));
+}
+
+// Le dialogue « Enregistrer sous » (dans HOME:/downloads) -> le chemin choisi ("" : annule)
+static std::string cx_save_dialog (const std::string &name)
+{
+	std::string dir = home_path ("downloads");
+	mkdir (dir.c_str (), 0755);
+	char path[1024] = "";
+	if (ui_file_save ((long) dir.c_str (), (long) name.c_str (), (long) path, (long) sizeof path) != 1 || !path[0]) return "";
+	return path;
+}
+
+static void cx_copy_text (const std::string &s, const char *what)
+{
+	ui_clip_set ((long) s.c_str (), (long) s.size ());
+	status (what);
+}
+
+static void cx_script_done (void *, const char *r)
+{
+	g_cxInfo = r ? r : "";
+	g_cxReady = true;
+}
+
+// Le clic droit relache (de la boucle) : ce qui est sous le pointeur, puis le script de la page
+static void cx_start ()
+{
+	g_cxWant = false;
+	if (g_cur < 0) return;
+	g_cxTab = g_tabs[(size_t) g_cur].id;
+	engine_hit_urls (g_cxLink, g_cxImage);
+	double z = engine_zoom_factor ();
+	char js[1024];
+	snprintf (js, sizeof js,
+		"(function(x,y){var e=document.elementFromPoint(x,y),a=document.activeElement,r='';"
+		"function ed(n){if(!n)return false;if(n.isContentEditable)return true;var t=n.tagName;"
+		"if(t=='TEXTAREA')return!n.readOnly&&!n.disabled;"
+		"if(t=='INPUT')return!n.readOnly&&!n.disabled&&/^(text|search|url|email|tel|password|number)$/i.test(n.type);"
+		"return false}"
+		"try{if(a&&(a.tagName=='INPUT'||a.tagName=='TEXTAREA')&&a.selectionEnd>a.selectionStart)r='s'}catch(_){}"
+		"if(!r&&String(getSelection()))r='s';if(ed(e))r+='e';return r})(%.1f,%.1f)",
+		g_cxPx / z, g_cxPy / z);
+	engine_run_script (js, cx_script_done, nullptr);
+}
+
+static void cx_menu ()
+{
+	g_cxReady = false;
+	if (g_cur < 0 || g_tabs[(size_t) g_cur].id != g_cxTab) return;	// (l'onglet a change entre-temps)
+	const ChromeTab &t = g_tabs[(size_t) g_cur];
+	bool sel = g_cxInfo.find ('s') != std::string::npos, edit = g_cxInfo.find ('e') != std::string::npos;
+	std::vector<int> acts;
+	std::string labels;
+	auto add = [&] (int a, const char *l) { acts.push_back (a); labels += l; labels += '\0'; };
+	auto sep = [&] () { if (!acts.empty () && acts.back () >= 0) { acts.push_back (-1); labels += "-"; labels += '\0'; } };
+	if (!g_cxLink.empty ())
+	{
+		add (CX_OPEN_LINK, "Ouvrir le lien dans un nouvel onglet");
+		add (CX_COPY_LINK, "Copier l'adresse du lien");
+		add (CX_SAVE_LINK, "Enregistrer le lien sous…");
+	}
+	if (!g_cxImage.empty ())
+	{
+		sep ();
+		add (CX_OPEN_IMAGE, "Ouvrir l'image dans un nouvel onglet");
+		add (CX_COPY_IMAGE, "Copier l'image");
+		add (CX_COPY_IMAGE_URL, "Copier l'adresse de l'image");
+		add (CX_SAVE_IMAGE, "Enregistrer l'image sous…");
+	}
+	if (sel || edit)
+	{
+		sep ();
+		if (edit && sel) add (CX_CUT, "Couper");
+		if (sel) add (CX_COPY, "Copier");
+		if (edit) add (CX_PASTE, "Coller");
+		add (CX_SELECT_ALL, "Tout sélectionner");
+	}
+	if (g_cxLink.empty () && g_cxImage.empty () && !sel && !edit)
+	{
+		if (t.back) add (CX_BACK, "Précédent");
+		if (t.fwd) add (CX_FWD, "Suivant");
+		add (CX_RELOAD, "Recharger");
+		sep ();
+		add (CX_SAVE_PAGE, "Enregistrer la page sous…");
+		add (CX_COPY_PAGE_URL, "Copier l'adresse de la page");
+		add (CX_SELECT_ALL, "Tout sélectionner");
+	}
+	labels += '\0';
+	long r = ui_popup_local (g_cxX, g_cxY, (long) labels.data (), 330);
+	if (r < 0 || r >= (long) acts.size () || acts[(size_t) r] < 0) return;
+	std::string path;
+	switch (acts[(size_t) r])
+	{
+	case CX_OPEN_LINK: open_tab (g_cxLink.c_str (), g_cur + 1, false); break;
+	case CX_COPY_LINK: cx_copy_text (g_cxLink, "Adresse du lien copiée."); break;
+	case CX_SAVE_LINK:
+		path = cx_save_dialog (url_file_name (g_cxLink, "page.html"));
+		if (!path.empty ()) engine_download_url (g_cxLink.c_str (), path.c_str ());
+		break;
+	case CX_OPEN_IMAGE: open_tab (g_cxImage.c_str (), g_cur + 1, false); break;
+	case CX_COPY_IMAGE: cx_fetch (g_cxImage, true, ""); break;
+	case CX_COPY_IMAGE_URL: cx_copy_text (g_cxImage, "Adresse de l'image copiée."); break;
+	case CX_SAVE_IMAGE:
+		path = cx_save_dialog (url_file_name (g_cxImage, "image"));
+		if (!path.empty ()) cx_fetch (g_cxImage, false, path);
+		break;
+	case CX_CUT: engine_command ("Cut"); break;
+	case CX_COPY: engine_command ("Copy"); break;
+	case CX_PASTE: engine_command ("Paste"); break;
+	case CX_SELECT_ALL: engine_command ("SelectAll"); break;
+	case CX_BACK: engine_back (); break;
+	case CX_FWD: engine_forward (); break;
+	case CX_RELOAD: engine_reload (); break;
+	case CX_SAVE_PAGE:
+		path = cx_save_dialog (page_file_name ());
+		if (!path.empty ()) cx_fetch ("", false, path);
+		break;
+	case CX_COPY_PAGE_URL: cx_copy_text (t.url, "Adresse de la page copiée."); break;
+	}
 }
 
 // ---- Widevine : la case des réglages (docs/etude/WIDEVINE.md, étape 7 ; widevine.h) ------------------------------
@@ -1205,6 +1529,12 @@ static void page_mouse (int kind, int x, int y, int code, unsigned mods)
 		{
 			g_buttons ^= bit;
 			engine_mouse (px, py, g_buttons & 7, bit, mods);
+			// le bouton droit relache dans la page : son menu (de la boucle : cx_start)
+			if (bit == 2 && kind != 1 && px >= 0 && px < g_pw && py >= 0 && py < g_ph)
+			{
+				g_cxWant = true;
+				g_cxX = x; g_cxY = y; g_cxPx = px; g_cxPy = py;
+			}
 		}
 	if (g_buttons == 0) g_capture = false;
 }
@@ -1602,6 +1932,8 @@ int main (int argc, char **argv)
 			choose_search ();
 		}
 		show_pending_popup ();
+		if (g_cxWant) cx_start ();
+		if (g_cxReady) cx_menu ();
 		wv_poll ();
 		flush_paint ();
 		// l'indicateur de chargement tourne (un pas toutes les ~80 ms)
