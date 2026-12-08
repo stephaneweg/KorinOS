@@ -138,12 +138,20 @@ static void trace_signal (int s, const siginfo_t *ksi, const void *uc)
 	}
 	if (!mode || (mode == 2 && s != 11 && s != 7 && s != 4 && s != 8))
 		return;
-	const long long *g = (const long long *) ((const char *) uc + 40);
 	char line[512];
+#if defined(__aarch64__)
+	const long long *x = (const long long *) ((const char *) uc + 184);	/* x0..x30, sp, pc */
+	int n = snprintf (line, sizeof line, "liblinux : signal %d, adresse %p, pc %#llx, sp %#llx, x29 %#llx, x30 %#llx,"
+			  " x0 %#llx, x1 %#llx, cadres :", s, ksi ? *(void *const *) ((const char *) ksi + 16) : 0,
+			  x[32], x[31], x[29], x[30], x[0], x[1]);
+	const unsigned long long *fp = (const unsigned long long *) (uintptr_t) x[29];
+#else
+	const long long *g = (const long long *) ((const char *) uc + 40);
 	int n = snprintf (line, sizeof line, "liblinux : signal %d, adresse %p, rip %#llx, rsp %#llx, rbp %#llx, rax %#llx,"
 			  " rdi %#llx, rsi %#llx, cadres :", s, ksi ? *(void *const *) ((const char *) ksi + 16) : 0,
 			  g[16], g[15], g[10], g[13], g[8], g[9]);
 	const unsigned long long *fp = (const unsigned long long *) (uintptr_t) g[10];
+#endif
 	for (int i = 0; i < 12 && fp && ((uintptr_t) fp & 7) == 0 && (uintptr_t) fp > 0x10000 && n < (int) sizeof line - 24; i++)
 	{
 		n += snprintf (line + n, sizeof line - (size_t) n, " %#llx", fp[1]);
@@ -459,9 +467,16 @@ char *lx_proc_more (const char *path, size_t *len)
 	{
 		n = 0;
 		for (long i = 0; i < ncpu && n < 7000; i++)
+#if defined(__aarch64__)
+			/* (le Cortex-A72 du Pi 4, comme le rend Linux ; AT_HWCAP d'exec.c) */
+			n += snprintf (b + n, 8192 - (size_t) n, "processor\t: %ld\nBogoMIPS\t: 108.00\nFeatures\t: fp asimd crc32\n"
+				       "CPU implementer\t: 0x41\nCPU architecture: 8\nCPU variant\t: 0x0\nCPU part\t: 0xd08\n"
+				       "CPU revision\t: 3\n\n", i);
+#else
 			n += snprintf (b + n, 8192 - (size_t) n, "processor\t: %ld\nvendor_id\t: GenuineIntel\n"
 				       "model name\t: x86-64 (Korin)\ncpu MHz\t\t: 2000.000\nflags\t\t: fpu sse sse2 ssse3 sse4_1"
 				       " sse4_2 popcnt avx avx2\n\n", i);
+#endif
 	}
 	else if (!strcmp (path, "/proc/stat"))
 	{
@@ -587,16 +602,26 @@ static long do_statx (long dfd, const char *path, long flags, long mask, unsigne
 	if (r < 0)
 		return r;
 	const uint64_t *q = (const uint64_t *) ls;
-	const uint32_t *w = (const uint32_t *) (q + 3);
 	memset (out, 0, 256);
 	uint32_t u32;
 	uint16_t u16;
 	u32 = 0x7ff; memcpy (out + 0, &u32, 4);			/* STATX_BASIC_STATS */
+#if defined(__aarch64__)
+	/* (la struct stat d'arm64 : lx_stat_out) */
+	const uint32_t *w = (const uint32_t *) ls;
+	memcpy (out + 4, &w[14], 4);					/* blksize */
+	memcpy (out + 16, &w[5], 4);					/* nlink */
+	memcpy (out + 20, &w[6], 4);					/* uid */
+	memcpy (out + 24, &w[7], 4);					/* gid */
+	u16 = (uint16_t) w[4]; memcpy (out + 28, &u16, 2);		/* mode */
+#else
+	const uint32_t *w = (const uint32_t *) (q + 3);
 	u32 = (uint32_t) q[7]; memcpy (out + 4, &u32, 4);		/* blksize */
 	u32 = (uint32_t) q[2]; memcpy (out + 16, &u32, 4);		/* nlink */
 	memcpy (out + 20, &w[1], 4);					/* uid */
 	memcpy (out + 24, &w[2], 4);					/* gid */
 	u16 = (uint16_t) w[0]; memcpy (out + 28, &u16, 2);		/* mode */
+#endif
 	memcpy (out + 32, &q[1], 8);					/* ino */
 	memcpy (out + 40, &q[6], 8);					/* size */
 	memcpy (out + 48, &q[8], 8);					/* blocks */
@@ -766,7 +791,11 @@ static int ms_of (const struct timespec *t)
 }
 
 /* ---- epoll : epoll_event de Linux, 12 octets (packed) ---- */
+#if defined(__aarch64__)
+struct lx_epev { uint32_t events; uint64_t data; };	/* (arm64 : 16 octets, pas de packed) */
+#else
 struct __attribute__ ((packed)) lx_epev { uint32_t events; uint64_t data; };
+#endif
 
 static long do_epoll_ctl (int ep, int op, int fd, const struct lx_epev *ev)
 {
@@ -1406,8 +1435,10 @@ int lx_syscall2 (long nr, long a, long b, long c, long d, long e, long f, long *
 	case 158:		/* arch_prctl : ARCH_GET_FS */
 		if (a == 0x1003)
 		{
-			unsigned long fs;
+			unsigned long fs = 0;
+#if defined(__x86_64__)
 			__asm__ ("mov %%fs:0, %0" : "=r" (fs));
+#endif
 			*(unsigned long *) b = fs;
 			VAL (0);
 		}

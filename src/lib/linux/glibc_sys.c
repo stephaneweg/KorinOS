@@ -233,7 +233,7 @@ struct lx_dir
 
 static void *lx_opendir (const char *path)
 {
-	long fd = linux_syscall (257, -100, (long) path, 0x10000 | 0x80000, 0, 0, 0);	/* O_DIRECTORY|O_CLOEXEC */
+	long fd = linux_syscall (257, -100, (long) path, LX_O_DIRECTORY | 0x80000, 0, 0, 0);	/* O_DIRECTORY|O_CLOEXEC */
 	if (fd < 0)
 	{
 		lx_ret (fd);

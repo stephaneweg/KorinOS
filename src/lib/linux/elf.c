@@ -1,5 +1,6 @@
 /*
- * elf.c -- liblinux : le chargeur des .so de Linux x86-64 (linux.h, docs/etude/WIDEVINE.md § 4.2).
+ * elf.c -- liblinux : le chargeur des .so de Linux x86-64 (linux.h, docs/etude/WIDEVINE.md § 4.2), et
+ * AArch64 sur le Pi (docs/etude/LINUX-HOST.md, « Le Pi »).
  *
  * Ce que fait ld-linux-x86-64.so.2 pour une seule bibliothèque, sans ld-linux : les segments
  * PT_LOAD dans une réservation d'un seul tenant (les écarts entre segments gardés), les relocations
@@ -68,6 +69,7 @@ typedef struct
 #define ET_EXEC		2
 #define ET_DYN		3
 #define EM_X86_64	62
+#define EM_AARCH64	183
 #define PT_LOAD		1
 #define PT_DYNAMIC	2
 #define PT_INTERP	3
@@ -115,6 +117,43 @@ typedef struct
 #define R_X86_64_TPOFF64	18
 #define R_X86_64_IRELATIVE	37
 
+/* les relocations de l'architecture de l'hôte : un .so de Linux x86-64 sur le PC, AArch64 sur le Pi
+   (R_AARCH64_*, « ELF for the Arm 64-bit Architecture ») ; R_TLSDESC : AArch64 seulement (le modèle
+   TLS par défaut de sa gcc en -fPIC) */
+#if defined(__aarch64__)
+#define LX_EM		EM_AARCH64
+#define LX_EM_NAME	"AArch64 (183)"
+#define LX_ARCH		"AArch64"
+#define LX_LIBC_PATH	"/usr/lib/aarch64-linux-gnu/libc.so.6"
+#define R_NONE		0
+#define R_ABS64		257
+#define R_COPY		1024
+#define R_GLOB_DAT	1025
+#define R_JUMP_SLOT	1026
+#define R_RELATIVE	1027
+#define R_DTPMOD64	1028
+#define R_DTPOFF64	1029
+#define R_TPOFF64	1030
+#define R_TLSDESC	1031
+#define R_IRELATIVE	1032
+#else
+#define LX_EM		EM_X86_64
+#define LX_EM_NAME	"x86-64 (62)"
+#define LX_ARCH		"x86-64"
+#define LX_LIBC_PATH	"/usr/lib/x86_64-linux-gnu/libc.so.6"
+#define R_NONE		R_X86_64_NONE
+#define R_ABS64		R_X86_64_64
+#define R_COPY		R_X86_64_COPY
+#define R_GLOB_DAT	R_X86_64_GLOB_DAT
+#define R_JUMP_SLOT	R_X86_64_JUMP_SLOT
+#define R_RELATIVE	R_X86_64_RELATIVE
+#define R_DTPMOD64	R_X86_64_DTPMOD64
+#define R_DTPOFF64	R_X86_64_DTPOFF64
+#define R_TPOFF64	R_X86_64_TPOFF64
+#define R_TLSDESC	0x7fffffff	/* (n'existe pas sur x86-64 ici) */
+#define R_IRELATIVE	R_X86_64_IRELATIVE
+#endif
+
 #define PAGE		4096UL
 #define PAGE_DOWN(x)	((x) & ~(PAGE - 1))
 #define PAGE_UP(x)	(((x) + PAGE - 1) & ~(PAGE - 1))
@@ -148,6 +187,7 @@ struct linux_module
 	uint64_t stack_size;		/* (exécutable) PT_GNU_STACK, 0 : rien demandé */
 	const void *tls_init;		/* (exécutable) PT_TLS : image, tailles, alignement */
 	uint64_t tls_filesz, tls_memsz, tls_align, tls_span;
+	uint64_t tls_off;		/* (exécutable, AArch64) le bloc à TP + tls_off (variante I) */
 	unsigned char *stubs;		/* les fonctions des imports absents (LINUX_LOAD_STUBS) */
 	size_t stubs_size;
 	struct linux_atexit *atexit;
@@ -192,8 +232,8 @@ static int parse_image_part (struct lx_image *im, const void *image, size_t avai
 	im->eh = image;
 	if (im->eh->e_ident[4] != 2 || im->eh->e_ident[5] != 1)
 		return set_err (err, errlen, "ELF 64 bits petit-boutiste attendu"), -1;
-	if (im->eh->e_machine != EM_X86_64)
-		return set_err (err, errlen, "machine %u : x86-64 (62) attendu", im->eh->e_machine), -1;
+	if (im->eh->e_machine != LX_EM)
+		return set_err (err, errlen, "machine %u : " LX_EM_NAME " attendu", im->eh->e_machine), -1;
 	if (im->eh->e_type != ET_DYN && im->eh->e_type != ET_EXEC)
 		return set_err (err, errlen, "type %u : une bibliothèque partagée (ET_DYN) ou un exécutable attendu",
 				im->eh->e_type), -1;
@@ -325,6 +365,25 @@ static const void *xlate_loaded (void *ctx, uint64_t vaddr)
 }
 
 /* ---- les imports absents : une petite fonction par nom, qui appelle linux_missing (nom) ---- */
+#if defined(__aarch64__)
+/*   58000080           ldr x0, +16 (nom)
+ *   580000b0           ldr x16, +20 (linux_missing)
+ *   d61f0200           br x16
+ *   d4200000           brk #0
+ *   <nom:8> <fn:8>                                                                           */
+#define STUB_SIZE	32
+
+static void *make_stub (struct linux_module *m, unsigned idx, const char *name)
+{
+	unsigned char *s = m->stubs + (size_t) idx * STUB_SIZE;
+	uint64_t n = (uint64_t) (uintptr_t) name, f = (uint64_t) (uintptr_t) linux_missing;
+	static const uint32_t code[4] = { 0x58000080, 0x580000b0, 0xd61f0200, 0xd4200000 };
+	memcpy (s, code, sizeof code);
+	memcpy (s + 16, &n, 8);
+	memcpy (s + 24, &f, 8);
+	return s;
+}
+#else
 /*   48 bf <nom:8>      mov rdi, nom
  *   48 b8 <fn:8>       mov rax, linux_missing
  *   ff e0              jmp rax                                                              */
@@ -342,6 +401,54 @@ static void *make_stub (struct linux_module *m, unsigned idx, const char *name)
 	s[22] = 0xcc; s[23] = 0xcc;
 	return s;
 }
+#endif
+
+#if defined(__aarch64__)
+/* ---- descripteurs TLS (R_AARCH64_TLSDESC) : deux mots, la fonction et son argument ; la fonction rend
+   dans x0 le décalage de la variable depuis TPIDR_EL0 et ne touche à aucun autre registre ----
+   lx_tlsdesc_static : l'argument est ce décalage (une variable de l'exécutable) ;
+   lx_tlsdesc_dynamic : l'argument montre un {numéro de module, décalage} (linux_tls_get_addr), comme
+   __tls_get_addr, puis TP est retranché. */
+uint64_t lx_tlsdesc_static (void *);
+uint64_t lx_tlsdesc_dynamic (void *);
+__asm__ (".text\n\t.p2align 4\n"
+	 ".globl lx_tlsdesc_static\n"
+	 "lx_tlsdesc_static:\n"
+	 "\tldr x0, [x0, #8]\n"
+	 "\tret\n"
+	 "\t.p2align 4\n"
+	 ".globl lx_tlsdesc_dynamic\n"
+	 "lx_tlsdesc_dynamic:\n"
+	 /* x1-x18, x29, x30, q0-q31 et nzcv sauvés : l'appelant ne sauve rien d'autre que x0 */
+	 "\tsub sp, sp, #736\n\tstp x29, x30, [sp]\n"
+	 "\tmov x29, sp\n"
+	 "\tstp x1, x2, [sp, #16]\n\tstp x3, x4, [sp, #32]\n\tstp x5, x6, [sp, #48]\n"
+	 "\tstp x7, x8, [sp, #64]\n\tstp x9, x10, [sp, #80]\n\tstp x11, x12, [sp, #96]\n"
+	 "\tstp x13, x14, [sp, #112]\n\tstp x15, x16, [sp, #128]\n\tstp x17, x18, [sp, #144]\n"
+	 "\tmrs x1, nzcv\n\tstr x1, [sp, #160]\n"
+	 "\tstp q0, q1, [sp, #192]\n\tstp q2, q3, [sp, #224]\n\tstp q4, q5, [sp, #256]\n"
+	 "\tstp q6, q7, [sp, #288]\n\tstp q8, q9, [sp, #320]\n\tstp q10, q11, [sp, #352]\n"
+	 "\tstp q12, q13, [sp, #384]\n\tstp q14, q15, [sp, #416]\n\tstp q16, q17, [sp, #448]\n"
+	 "\tstp q18, q19, [sp, #480]\n\tstp q20, q21, [sp, #512]\n\tstp q22, q23, [sp, #544]\n"
+	 "\tstp q24, q25, [sp, #576]\n\tstp q26, q27, [sp, #608]\n\tstp q28, q29, [sp, #640]\n"
+	 "\tstp q30, q31, [sp, #672]\n"
+	 "\tldr x0, [x0, #8]\n"
+	 "\tbl linux_tls_get_addr\n"
+	 "\tmrs x1, tpidr_el0\n"
+	 "\tsub x0, x0, x1\n"
+	 "\tldp q0, q1, [sp, #192]\n\tldp q2, q3, [sp, #224]\n\tldp q4, q5, [sp, #256]\n"
+	 "\tldp q6, q7, [sp, #288]\n\tldp q8, q9, [sp, #320]\n\tldp q10, q11, [sp, #352]\n"
+	 "\tldp q12, q13, [sp, #384]\n\tldp q14, q15, [sp, #416]\n\tldp q16, q17, [sp, #448]\n"
+	 "\tldp q18, q19, [sp, #480]\n\tldp q20, q21, [sp, #512]\n\tldp q22, q23, [sp, #544]\n"
+	 "\tldp q24, q25, [sp, #576]\n\tldp q26, q27, [sp, #608]\n\tldp q28, q29, [sp, #640]\n"
+	 "\tldp q30, q31, [sp, #672]\n"
+	 "\tldr x1, [sp, #160]\n\tmsr nzcv, x1\n"
+	 "\tldp x1, x2, [sp, #16]\n\tldp x3, x4, [sp, #32]\n\tldp x5, x6, [sp, #48]\n"
+	 "\tldp x7, x8, [sp, #64]\n\tldp x9, x10, [sp, #80]\n\tldp x11, x12, [sp, #96]\n"
+	 "\tldp x13, x14, [sp, #112]\n\tldp x15, x16, [sp, #128]\n\tldp x17, x18, [sp, #144]\n"
+	 "\tldp x29, x30, [sp]\n\tadd sp, sp, #736\n"
+	 "\tret\n");
+#endif
 
 /* ---- relocations ---- */
 struct reloc_state
@@ -397,25 +504,29 @@ static int apply (struct reloc_state *st, const lx_rela *r, uint64_t bytes)
 			return set_err (st->err, st->errlen, "relocation hors du module"), -1;
 		switch (type)
 		{
-		case R_X86_64_NONE:
+		case R_NONE:
 			break;
-		case R_X86_64_RELATIVE:
+		case R_RELATIVE:
 			*where = (uint64_t) (uintptr_t) base + r[i].r_addend;
 			break;
-		case R_X86_64_64:
-		case R_X86_64_GLOB_DAT:
-		case R_X86_64_JUMP_SLOT:
+		case R_ABS64:
+		case R_GLOB_DAT:
+		case R_JUMP_SLOT:
 			if (resolve (st, symi, &s))
 				break;
-			*where = s + (type == R_X86_64_64 ? r[i].r_addend : 0);
+#if defined(__aarch64__)
+			*where = s + r[i].r_addend;		/* (AArch64 : l'addend compte pour les trois) */
+#else
+			*where = s + (type == R_ABS64 ? r[i].r_addend : 0);
+#endif
 			break;
-		case R_X86_64_IRELATIVE:
+		case R_IRELATIVE:
 		{
 			uint64_t (*resolver) (void) = (uint64_t (*) (void)) (base + r[i].r_addend);
 			*where = resolver ();
 			break;
 		}
-		case R_X86_64_DTPMOD64:
+		case R_DTPMOD64:
 			/* (le module lui-même : ses variables de thread ; un symbole d'un autre module : pas servi) */
 			if (symi && st->d->symtab[symi].st_shndx == SHN_UNDEF)
 			{
@@ -424,20 +535,56 @@ static int apply (struct reloc_state *st, const lx_rela *r, uint64_t bytes)
 			}
 			*where = (uint64_t) st->m->tls_id;
 			break;
-		case R_X86_64_DTPOFF64:
+		case R_DTPOFF64:
 			*where = (symi ? st->d->symtab[symi].st_value : 0) + r[i].r_addend;
 			break;
-		case R_X86_64_TPOFF64:
-			/* « initial exec » : un décalage fixe sous %fs ; servi pour les variables d'un exécutable
-			   (son bloc finit à %fs : exec.c), pas pour un module */
+		case R_TPOFF64:
+			/* « initial exec » : un décalage fixe depuis TP ; servi pour les variables d'un exécutable
+			   (son bloc finit à %fs sur x86-64, commence à TP + tls_off sur AArch64 : exec.c), pas pour
+			   un module */
 			if (st->m->exe && st->m->tls_span && (!symi || st->d->symtab[symi].st_shndx != SHN_UNDEF))
 			{
-				*where = (symi ? st->d->symtab[symi].st_value : 0) + (uint64_t) r[i].r_addend - st->m->tls_span;
+				uint64_t v = (symi ? st->d->symtab[symi].st_value : 0) + (uint64_t) r[i].r_addend;
+#if defined(__aarch64__)
+				*where = v + st->m->tls_off;
+#else
+				*where = v - st->m->tls_span;
+#endif
 				break;
 			}
 			st->tls++;
 			break;
-		case R_X86_64_COPY:
+#if defined(__aarch64__)
+		case R_TLSDESC:
+		{
+			/* un module : {fonction, argument} ; l'argument d'un module montre {numéro, décalage} */
+			uint64_t off = (symi ? st->d->symtab[symi].st_value : 0) + (uint64_t) r[i].r_addend;
+			if (symi && st->d->symtab[symi].st_shndx == SHN_UNDEF)
+			{
+				st->tls++;
+				break;
+			}
+			if (st->m->exe && st->m->tls_span)
+			{
+				where[0] = (uint64_t) (uintptr_t) lx_tlsdesc_static;
+				where[1] = off + st->m->tls_off;
+				break;
+			}
+			uint64_t *ti = malloc (16);
+			if (!ti || !st->m->tls_id)
+			{
+				free (ti);
+				st->tls++;
+				break;
+			}
+			ti[0] = (uint64_t) st->m->tls_id;
+			ti[1] = off;
+			where[0] = (uint64_t) (uintptr_t) lx_tlsdesc_dynamic;
+			where[1] = (uint64_t) (uintptr_t) ti;
+			break;
+		}
+#endif
+		case R_COPY:
 		{
 			/* une donnée de la libc recopiée dans l'exécutable (stdout, environ…) : sa valeur, prise dans
 			   la glibc de compatibilité (le symbole de l'exécutable est la copie elle-même) */
@@ -637,6 +784,7 @@ static struct linux_module *load_common (struct lx_image *im_, int fd, const cha
 			m->tls_memsz = im.tlsph->p_memsz;
 			m->tls_align = a;
 			m->tls_span = (im.tlsph->p_memsz + a - 1) & ~(a - 1);	/* (variante II : le bloc finit à %fs) */
+			m->tls_off = (16 + a - 1) & ~(a - 1);	/* (AArch64, variante I : TP + 16 arrondi) */
 		}
 	}
 	else if (im.tlsph && im.tlsph->p_memsz)
@@ -705,7 +853,16 @@ static struct linux_module *load_common (struct lx_image *im_, int fd, const cha
 		goto fail;
 	}
 	if (m->stubs)
+	{
+		__builtin___clear_cache ((char *) m->stubs, (char *) m->stubs + m->stubs_size);
 		mprotect (m->stubs, m->stubs_size, PROT_READ | PROT_EXEC);
+	}
+	/* le code écrit par les données (lu, relogé) : vu par le cache d'instructions (AArch64 : DC CVAU,
+	   IC IVAU, permis en EL0 par SCTLR_EL1.UCI ; rien sur x86-64) */
+	for (int i = 0; i < im.eh->e_phnum; i++)
+		if (im.ph[i].p_type == PT_LOAD && (im.ph[i].p_flags & PF_X))
+			__builtin___clear_cache ((char *) m->base + im.ph[i].p_vaddr,
+						 (char *) m->base + im.ph[i].p_vaddr + im.ph[i].p_memsz);
 	/* les protections des segments (le code n'est plus inscriptible) */
 	for (int i = 0; i < im.eh->e_phnum; i++)
 	{
@@ -815,6 +972,7 @@ void linux_exe_info (struct linux_module *m, struct linux_exe_info *x)
 	x->tls_memsz = m->tls_memsz;
 	x->tls_align = m->tls_align;
 	x->tls_span = m->tls_span;
+	x->tls_off = m->tls_off;
 }
 
 static struct linux_module *s_exe;	/* l'exécutable lancé (linux_exe_start) */
@@ -1057,7 +1215,7 @@ static int maps_host (struct dl_phdr_info *in, size_t size, void *arg)
 			continue;
 		uint64_t lo = PAGE_DOWN (in->dlpi_addr + p->p_vaddr), hi = PAGE_UP (in->dlpi_addr + p->p_vaddr + p->p_memsz);
 		maps_line (o, lo, hi, (int) p->p_flags, PAGE_DOWN (p->p_offset), 1, 3940652,
-			   "/usr/lib/x86_64-linux-gnu/libc.so.6");
+			   LX_LIBC_PATH);
 	}
 	return 1;
 }
@@ -1101,9 +1259,15 @@ static int raw_syscalls (const struct lx_image *im)
 		if (p->p_type != PT_LOAD || !(p->p_flags & PF_X))
 			continue;
 		const unsigned char *c = im->file + p->p_offset;
+#if defined(__aarch64__)
+		for (uint64_t j = 0; j + 4 <= p->p_filesz; j += 4)
+			if (c[j] == 0x01 && c[j + 1] == 0x00 && c[j + 2] == 0x00 && c[j + 3] == 0xd4)	/* svc #0 */
+				n++;
+#else
 		for (uint64_t j = 0; j + 1 < p->p_filesz; j++)
 			if (c[j] == 0x0f && c[j + 1] == 0x05)	/* (octets 0f 05 : syscall, ou hasard des données) */
 				n++;
+#endif
 	}
 	return n;
 }
@@ -1114,10 +1278,10 @@ static void check_relocs (const struct lx_dynamic *d, const lx_rela *r, uint64_t
 	for (uint64_t i = 0; r && i < bytes / sizeof (lx_rela); i++)
 	{
 		uint32_t type = (uint32_t) r[i].r_info, symi = (uint32_t) (r[i].r_info >> 32);
-		if (type == R_X86_64_DTPMOD64 || type == R_X86_64_DTPOFF64 || type == R_X86_64_TPOFF64)
+		if (type == R_DTPMOD64 || type == R_DTPOFF64 || type == R_TPOFF64 || type == R_TLSDESC)
 			(*tls)++;
-		else if (type != R_X86_64_NONE && type != R_X86_64_RELATIVE && type != R_X86_64_64 && type != R_X86_64_GLOB_DAT
-			 && type != R_X86_64_JUMP_SLOT && type != R_X86_64_IRELATIVE && type != R_X86_64_COPY)
+		else if (type != R_NONE && type != R_RELATIVE && type != R_ABS64 && type != R_GLOB_DAT
+			 && type != R_JUMP_SLOT && type != R_IRELATIVE && type != R_COPY)
 			(*other)++;
 		if (!symi || d->symtab[symi].st_shndx != SHN_UNDEF)
 			continue;
@@ -1149,7 +1313,7 @@ int linux_check (const void *image, size_t size, FILE *out, int verbose)
 		fprintf (out, "refusé : tables dynamiques incomplètes\n");
 		return -1;
 	}
-	fprintf (out, "ELF64 x86-64 %s, [%#llx, %#llx), %llu Ko en mémoire, %lu symboles\n",
+	fprintf (out, "ELF64 " LX_ARCH " %s, [%#llx, %#llx), %llu Ko en mémoire, %lu symboles\n",
 		 im.eh->e_type == ET_EXEC ? "ET_EXEC (exécutable à adresse fixe)" : im.interp ? "ET_DYN (exécutable PIE)" : "ET_DYN",
 		 (unsigned long long) im.lo, (unsigned long long) im.hi, (unsigned long long) ((im.hi - im.lo) / 1024), d.nsyms);
 	if (im.tlsph)
@@ -1256,7 +1420,7 @@ static int lx_dladdr (const void *addr, struct lx_dlinfo *info)
 	memset (info, 0, sizeof *info);
 	if (!m)
 	{
-		info->fname = "/usr/lib/x86_64-linux-gnu/libc.so.6";
+		info->fname = LX_LIBC_PATH;
 		info->fbase = (void *) 0x40000000;
 		return 1;
 	}
@@ -1314,8 +1478,39 @@ static int lx_dl_iterate_phdr (int (*cb) (struct lx_phdr_info *, size_t, void *)
 	return 0;
 }
 
+/* glibc 2.35 et après : _dl_find_object, que le dérouleur de libgcc (celui lié dans le programme : -static-libgcc,
+   ou libgcc_s) appelle pour chaque cadre ; il ne se rabat PAS sur dl_iterate_phdr (unwind-dw2-fde-dip.c) : sans
+   lui, aucune exception C++ n'est attrapée. struct dl_find_object de Linux x86-64 et arm64 (pas de dlfo_eh_dbase) */
+struct lx_dl_find_object
+{
+	unsigned long long flags;
+	void *map_start, *map_end, *link_map, *eh_frame;
+	unsigned long long reserved[7];
+};
+
+static int lx_dl_find_object (void *pc, struct lx_dl_find_object *o)
+{
+	unsigned char *a = pc;
+	for (int i = 0; i < MAX_MODULES; i++)
+	{
+		struct linux_module *m = s_modules[i];
+		if (!m || a < m->area || a >= m->area + m->span)
+			continue;
+		memset (o, 0, sizeof *o);
+		o->map_start = m->area;
+		o->map_end = m->area + m->span;
+		o->link_map = m;	/* (une valeur non nulle : le dérouleur ne la lit pas) */
+		for (int k = 0; k < m->phnum; k++)
+			if (m->ph[k].p_type == PT_GNU_EH_FRAME)
+				o->eh_frame = m->base + m->ph[k].p_vaddr;
+		return 0;
+	}
+	return -1;
+}
+
 const struct lx_entry lx_table_dl[] =
 {
+	LX_W ("_dl_find_object", lx_dl_find_object),
 	LX_W ("dlopen", lx_dlopen), LX_W ("dlsym", lx_dlsym), LX_W ("dlclose", lx_dlclose), LX_W ("dlerror", lx_dlerror),
 	LX_W ("dladdr", lx_dladdr), LX_W ("dl_iterate_phdr", lx_dl_iterate_phdr), LX_W ("dlvsym", lx_dlsym),
 };

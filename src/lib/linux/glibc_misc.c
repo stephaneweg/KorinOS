@@ -235,8 +235,13 @@ static unsigned long lx_getauxval (unsigned long type)
 	case 12: return (unsigned long) geteuid ();		/* AT_EUID */
 	case 13: return (unsigned long) getgid ();		/* AT_GID */
 	case 14: return (unsigned long) getegid ();		/* AT_EGID */
+#if defined(__aarch64__)
+	case 15: return (unsigned long) "aarch64";		/* AT_PLATFORM */
+	case 16: return 1 | 2 | 0x80;				/* AT_HWCAP : FP, ASIMD, CRC32 (exec.c) */
+#else
 	case 15: return (unsigned long) "x86_64";		/* AT_PLATFORM */
 	case 16: return 0;					/* AT_HWCAP */
+#endif
 	case 17: return 100;					/* AT_CLKTCK */
 	case 23: return 0;					/* AT_SECURE */
 	case 25:						/* AT_RANDOM */
@@ -265,6 +270,39 @@ static void *lx_libc_stack_end;
 
 /* ---- dl ---- */
 
+
+/* __libc_single_threaded (une donnée, glibc 2.32) : 0, le programme peut avoir des threads (libstdc++ garde
+   alors ses compteurs atomiques) */
+static char lx_libc_single_threaded;
+static uint32_t lx_arc4random (void)
+{
+	uint32_t v;
+	if (getentropy (&v, sizeof v) != 0)
+		v = (uint32_t) rand () ^ ((uint32_t) rand () << 16);
+	return v;
+}
+static void lx_arc4random_buf (void *p, size_t n)
+{
+	if (getentropy (p, n) != 0)
+		for (size_t i = 0; i < n; i++)
+			((unsigned char *) p)[i] = (unsigned char) (rand () >> 3);
+}
+static uint32_t lx_arc4random_uniform (uint32_t n)
+{
+	if (n < 2)
+		return 0;
+	uint32_t min = -n % n, r;
+	do r = lx_arc4random (); while (r < min);
+	return r % n;
+}
+static int lx_wmemcmp (const wchar_t *a, const wchar_t *b, size_t n)
+{
+	for (size_t i = 0; i < n; i++)
+		if (a[i] != b[i])
+			return a[i] < b[i] ? -1 : 1;
+	return 0;
+}
+static char *lx_bindtextdomain (const char *d, const char *dir) { (void) d; return (char *) (dir ? dir : "/usr/share/locale"); }
 
 const struct lx_entry lx_table_misc[] =
 {
@@ -297,7 +335,15 @@ const struct lx_entry lx_table_misc[] =
 	LX_W ("__strncat_chk", lx_strncat_chk), LX_W ("strerror", lx_strerror), LX_F (rint),
 	LX_W ("__udivti3", __udivti3),
 	/* système */
-	LX_W ("getauxval", lx_getauxval), LX_W ("__libc_start_main", linux_libc_start_main), LX_W ("prctl", lx_prctl), LX_W ("uname", lx_uname),
+	LX_W ("getauxval", lx_getauxval), LX_W ("__getauxval", lx_getauxval), LX_W ("__libc_start_main", linux_libc_start_main),
+	LX_W ("__libc_single_threaded", &lx_libc_single_threaded),
+	LX_W ("arc4random", lx_arc4random), LX_W ("arc4random_buf", lx_arc4random_buf),
+	LX_W ("arc4random_uniform", lx_arc4random_uniform), LX_W ("wmemcmp", lx_wmemcmp),
+	LX_W ("bindtextdomain", lx_bindtextdomain),
+	/* glibc 2.38 : les variantes C23 (préfixe 0b de plus : rare) */
+	LX_W ("__isoc23_strtol", strtol), LX_W ("__isoc23_strtoul", strtoul), LX_W ("__isoc23_strtoll", strtoll),
+	LX_W ("__isoc23_strtoull", strtoull), LX_W ("__isoc23_sscanf", lx_isoc99_sscanf),
+	LX_W ("__isoc23_vsscanf", lx_isoc99_vsscanf), LX_W ("prctl", lx_prctl), LX_W ("uname", lx_uname),
 	LX_W ("getrlimit64", lx_getrlimit64), LX_W ("getrlimit", lx_getrlimit64), LX_W ("madvise", lx_madvise),
 	LX_W ("geteuid", lx_geteuid), LX_W ("__libc_stack_end", &lx_libc_stack_end),
 	LX_W ("getpagesize", lx_getpagesize), LX_W ("sigfillset", lx_sigfillset),

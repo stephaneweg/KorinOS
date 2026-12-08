@@ -241,10 +241,9 @@ pas sûr pour des objets relogeables AArch64). Le jour du selfhost, le GCC de l'
   `while (readers) ft_cond_wait();` sans relire `readers` (son analyse entre fonctions ignore les autres fils :
   `ft_cond_wait` est maintenant `noipa`). `build.ps1` refuse
   des services en C sans le noyau C. Restent, après le jalon 4 : les sources de `src/kernel/*.asm`.
-* **Hôte Linux** (`liblinux`, `linuxhost` ; [LINUX-HOST.md](LINUX-HOST.md)) : sur le Pi, des programmes Linux **arm64**.
-  Le noyau C capture déjà les `svc` (`arch/aarch64/traps.c`, `SYS_SYSCALL_CAPTURE`) ; reste à porter `liblinux` :
-  numéros d'appels et structures de l'ABI générique d'arm64 (`stat`, `epoll_event`…), TLS par `TPIDR_EL0`,
-  relogements AArch64, chargeur `ld-linux-aarch64.so.1`.
+* **Hôte Linux** (`liblinux`, `linuxhost` ; [LINUX-HOST.md](LINUX-HOST.md) § 4quater) : sur le Pi, des programmes
+  Linux **arm64** : fait le 08/12/2026 sous QEMU (`sh tools/linux/exectest/pi.sh`, tous les essais du PC plus TLS
+  des modules et C++) ; paquet `linuxhost` du Pi.
 * **Win16** ([WIN16.md](WIN16.md)) : déjà interprété (cœur i486 de MAME) ; sur le Pi, surtout une construction
   AArch64 de `win16.app` (et de FreeCOM, qui est du code x86 exécuté par l'interpréteur : inchangé).
 

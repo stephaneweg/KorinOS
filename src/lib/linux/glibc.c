@@ -71,7 +71,7 @@ static long lx_syscall (long nr, ...)
 	long a = va_arg (ap, long), b = va_arg (ap, long), c = va_arg (ap, long);
 	long d = va_arg (ap, long), e = va_arg (ap, long), f = va_arg (ap, long);
 	va_end (ap);
-	return lx_ret (linux_syscall (nr, a, b, c, d, e, f));
+	return lx_ret (linux_syscall_native (nr, a, b, c, d, e, f));
 }
 
 static long lx_read (int fd, void *p, size_t n) { return lx_ret (linux_syscall (0, fd, (long) p, (long) n, 0, 0, 0)); }
@@ -256,10 +256,19 @@ static char *lx_strcat_chk (char *d, const char *s, size_t dn)
 }
 
 /* ---- arrêts ---- */
+#if defined(__aarch64__)
+/* le canari de la pile d'arm64 : une donnée de ld-linux-aarch64.so.1 (x86-64 : %fs:0x28, dans le TCB) */
+static uintptr_t lx_stack_chk_guard = (uintptr_t) 0x2f8a5c31d07e9b00ull;
+#endif
+
 static void lx_stack_chk_fail (void) __attribute__ ((noreturn));
 static void lx_stack_chk_fail (void)
 {
+#if defined(__aarch64__)
+	fprintf (stderr, "liblinux : *** pile écrasée (canari __stack_chk_guard) ***\n");
+#else
 	fprintf (stderr, "liblinux : *** pile écrasée (canari de %%fs:0x28) ***\n");
+#endif
 	abort ();
 }
 
@@ -361,6 +370,9 @@ static const struct lx_entry s_table[] =
 	W ("__strcat_chk", lx_strcat_chk), W ("__chk_fail", lx_chk_fail),
 	/* errno, arrêts, C++ */
 	W ("__errno_location", lx_errno_location), W ("__stack_chk_fail", lx_stack_chk_fail),
+#if defined(__aarch64__)
+	W ("__stack_chk_guard", &lx_stack_chk_guard),
+#endif
 	W ("__assert_fail", lx_assert_fail), W ("__cxa_atexit", lx_cxa_atexit),
 	W ("__cxa_finalize", lx_cxa_finalize),
 	/* ctype */

@@ -217,9 +217,12 @@ static long synth_io (int si, long nr, long b, long c, long d)
 	}
 	else if (nr == LNR_fstat)
 	{
-		memset ((void *) b, 0, 144);
-		((uint32_t *) b)[6] = 0100444;		/* st_mode : fichier ordinaire en lecture, taille 0 (comme /proc) */
-		((uint64_t *) b)[7] = 4096;		/* st_blksize */
+		struct stat st;
+		memset (&st, 0, sizeof st);
+		st.st_mode = S_IFREG | 0444;		/* fichier ordinaire en lecture, taille 0 (comme /proc) */
+		st.st_blksize = 4096;
+		st.st_nlink = 1;
+		lx_stat_out ((void *) b, &st);
 	}
 	else	/* close */
 	{
@@ -240,10 +243,10 @@ int lx_open_flags (long f)
 	if (f & 0x400) r |= O_APPEND;
 	if (f & 0x800) r |= O_NONBLOCK;
 #ifdef O_DIRECTORY
-	if (f & 0x10000) r |= O_DIRECTORY;
+	if (f & LX_O_DIRECTORY) r |= O_DIRECTORY;
 #endif
 #ifdef O_NOFOLLOW
-	if (f & 0x20000) r |= O_NOFOLLOW;
+	if (f & LX_O_NOFOLLOW) r |= O_NOFOLLOW;
 #endif
 #ifdef O_CLOEXEC
 	if (f & 0x80000) r |= O_CLOEXEC;
@@ -261,9 +264,27 @@ static long do_open (const char *path, long flags, long mode)
 	return fd < 0 ? -linux_errno (errno) : fd;
 }
 
-/* struct stat de Linux x86-64 (144 octets) depuis celle de libposix */
+/* struct stat de Linux x86-64 (144 octets) depuis celle de libposix ; arm64 : celle d'asm-generic (128) */
 void lx_stat_out (void *out, const struct stat *st)
 {
+#if defined(__aarch64__)
+	uint64_t *q = out;
+	uint32_t *w = out;
+	memset (out, 0, 128);
+	q[0] = (uint64_t) st->st_dev;
+	q[1] = (uint64_t) st->st_ino;
+	w[4] = (uint32_t) st->st_mode;
+	w[5] = (uint32_t) st->st_nlink;
+	w[6] = (uint32_t) st->st_uid;
+	w[7] = (uint32_t) st->st_gid;
+	q[4] = (uint64_t) st->st_rdev;
+	q[6] = (uint64_t) st->st_size;
+	w[14] = (uint32_t) st->st_blksize;
+	q[8] = (uint64_t) st->st_blocks;
+	q[9] = (uint64_t) st->st_atime;
+	q[11] = (uint64_t) st->st_mtime;
+	q[13] = (uint64_t) st->st_ctime;
+#else
 	uint64_t *q = out;
 	memset (out, 0, 144);
 	q[0] = (uint64_t) st->st_dev;
@@ -280,6 +301,7 @@ void lx_stat_out (void *out, const struct stat *st)
 	q[9] = (uint64_t) st->st_atime;
 	q[11] = (uint64_t) st->st_mtime;
 	q[13] = (uint64_t) st->st_ctime;
+#endif
 }
 
 /* rt_sigaction : ce que le module pose est gardé, pas installé ; il relit ce qu'il a posé, sinon
@@ -303,7 +325,13 @@ static long do_sigaction (long sig, const uint64_t *act, uint64_t *old)
 /* struct utsname de Linux : 6 champs de 65 octets */
 static long do_uname (char *u)
 {
-	static const char *f[6] = { "Linux", "korin", "6.8.0-korin", "#1 SMP PREEMPT_DYNAMIC", "x86_64", "(none)" };
+	static const char *f[6] = { "Linux", "korin", "6.8.0-korin", "#1 SMP PREEMPT_DYNAMIC",
+#if defined(__aarch64__)
+		"aarch64",
+#else
+		"x86_64",
+#endif
+		"(none)" };
 	memset (u, 0, 6 * 65);
 	for (int i = 0; i < 6; i++)
 		strncpy (u + i * 65, f[i], 64);
@@ -592,6 +620,80 @@ long linux_syscall (long nr, long a, long b, long c, long d, long e, long f)
 	write (tfd, line, (size_t) n);
 	return r;
 }
+
+#if defined(__aarch64__)
+/* numéros d'appels de Linux arm64 (include/uapi/asm-generic/unistd.h) -> ceux de x86-64, la numérotation de
+   ce fichier et de syscall2.c (+ 1 : 0 = pas d'équivalent) ; à partir de 424 (pidfd_send_signal, clone3,
+   epoll_pwait2…), les mêmes numéros. Les appels absents d'arm64 (open, stat, fork, pipe, poll…) n'arrivent
+   jamais d'un programme, seulement de la glibc de compatibilité (ses numéros de x86-64). */
+static const unsigned short s_a64_x86[295] = {
+	[0] = 206 + 1, [1] = 207 + 1, [2] = 209 + 1, [3] = 210 + 1, [4] = 208 + 1, [5] = 188 + 1, [6] = 189 + 1,
+	[7] = 190 + 1, [8] = 191 + 1, [9] = 192 + 1, [10] = 193 + 1, [11] = 194 + 1, [12] = 195 + 1, [13] = 196 + 1,
+	[14] = 197 + 1, [15] = 198 + 1, [16] = 199 + 1, [17] = 79 + 1, [18] = 212 + 1, [19] = 290 + 1,
+	[20] = 291 + 1, [21] = 233 + 1, [22] = 281 + 1, [23] = 32 + 1, [24] = 292 + 1, [25] = 72 + 1, [26] = 294 + 1,
+	[27] = 254 + 1, [28] = 255 + 1, [29] = 16 + 1, [30] = 251 + 1, [31] = 252 + 1, [32] = 73 + 1, [33] = 259 + 1,
+	[34] = 258 + 1, [35] = 263 + 1, [36] = 266 + 1, [37] = 265 + 1, [38] = 264 + 1, [39] = 166 + 1,
+	[40] = 165 + 1, [41] = 155 + 1, [42] = 180 + 1, [43] = 137 + 1, [44] = 138 + 1, [45] = 76 + 1, [46] = 77 + 1,
+	[47] = 285 + 1, [48] = 269 + 1, [49] = 80 + 1, [50] = 81 + 1, [51] = 161 + 1, [52] = 91 + 1, [53] = 268 + 1,
+	[54] = 260 + 1, [55] = 93 + 1, [56] = 257 + 1, [57] = 3 + 1, [58] = 153 + 1, [59] = 293 + 1, [60] = 179 + 1,
+	[61] = 217 + 1, [62] = 8 + 1, [63] = 0 + 1, [64] = 1 + 1, [65] = 19 + 1, [66] = 20 + 1, [67] = 17 + 1,
+	[68] = 18 + 1, [69] = 295 + 1, [70] = 296 + 1, [71] = 40 + 1, [72] = 270 + 1, [73] = 271 + 1, [74] = 289 + 1,
+	[75] = 278 + 1, [76] = 275 + 1, [77] = 276 + 1, [78] = 267 + 1, [79] = 262 + 1, [80] = 5 + 1, [81] = 162 + 1,
+	[82] = 74 + 1, [83] = 75 + 1, [84] = 277 + 1, [85] = 283 + 1, [86] = 286 + 1, [87] = 287 + 1, [88] = 280 + 1,
+	[89] = 163 + 1, [90] = 125 + 1, [91] = 126 + 1, [92] = 135 + 1, [93] = 60 + 1, [94] = 231 + 1,
+	[95] = 247 + 1, [96] = 218 + 1, [97] = 272 + 1, [98] = 202 + 1, [99] = 273 + 1, [100] = 274 + 1,
+	[101] = 35 + 1, [102] = 36 + 1, [103] = 38 + 1, [104] = 246 + 1, [105] = 175 + 1, [106] = 176 + 1,
+	[107] = 222 + 1, [108] = 224 + 1, [109] = 225 + 1, [110] = 223 + 1, [111] = 226 + 1, [112] = 227 + 1,
+	[113] = 228 + 1, [114] = 229 + 1, [115] = 230 + 1, [116] = 103 + 1, [117] = 101 + 1, [118] = 142 + 1,
+	[119] = 144 + 1, [120] = 145 + 1, [121] = 143 + 1, [122] = 203 + 1, [123] = 204 + 1, [124] = 24 + 1,
+	[125] = 146 + 1, [126] = 147 + 1, [127] = 148 + 1, [128] = 219 + 1, [129] = 62 + 1, [130] = 200 + 1,
+	[131] = 234 + 1, [132] = 131 + 1, [133] = 130 + 1, [134] = 13 + 1, [135] = 14 + 1, [136] = 127 + 1,
+	[137] = 128 + 1, [138] = 129 + 1, [139] = 15 + 1, [140] = 141 + 1, [141] = 140 + 1, [142] = 169 + 1,
+	[143] = 114 + 1, [144] = 106 + 1, [145] = 113 + 1, [146] = 105 + 1, [147] = 117 + 1, [148] = 118 + 1,
+	[149] = 119 + 1, [150] = 120 + 1, [151] = 122 + 1, [152] = 123 + 1, [153] = 100 + 1, [154] = 109 + 1,
+	[155] = 121 + 1, [156] = 124 + 1, [157] = 112 + 1, [158] = 115 + 1, [159] = 116 + 1, [160] = 63 + 1,
+	[161] = 170 + 1, [162] = 171 + 1, [163] = 97 + 1, [164] = 160 + 1, [165] = 98 + 1, [166] = 95 + 1,
+	[167] = 157 + 1, [168] = 309 + 1, [169] = 96 + 1, [170] = 164 + 1, [171] = 159 + 1, [172] = 39 + 1,
+	[173] = 110 + 1, [174] = 102 + 1, [175] = 107 + 1, [176] = 104 + 1, [177] = 108 + 1, [178] = 186 + 1,
+	[179] = 99 + 1, [180] = 240 + 1, [181] = 241 + 1, [182] = 242 + 1, [183] = 243 + 1, [184] = 244 + 1,
+	[185] = 245 + 1, [186] = 68 + 1, [187] = 71 + 1, [188] = 70 + 1, [189] = 69 + 1, [190] = 64 + 1,
+	[191] = 66 + 1, [192] = 220 + 1, [193] = 65 + 1, [194] = 29 + 1, [195] = 31 + 1, [196] = 30 + 1,
+	[197] = 67 + 1, [198] = 41 + 1, [199] = 53 + 1, [200] = 49 + 1, [201] = 50 + 1, [202] = 43 + 1,
+	[203] = 42 + 1, [204] = 51 + 1, [205] = 52 + 1, [206] = 44 + 1, [207] = 45 + 1, [208] = 54 + 1,
+	[209] = 55 + 1, [210] = 48 + 1, [211] = 46 + 1, [212] = 47 + 1, [213] = 187 + 1, [214] = 12 + 1,
+	[215] = 11 + 1, [216] = 25 + 1, [217] = 248 + 1, [218] = 249 + 1, [219] = 250 + 1, [220] = 56 + 1,
+	[221] = 59 + 1, [222] = 9 + 1, [223] = 221 + 1, [224] = 167 + 1, [225] = 168 + 1, [226] = 10 + 1,
+	[227] = 26 + 1, [228] = 149 + 1, [229] = 150 + 1, [230] = 151 + 1, [231] = 152 + 1, [232] = 27 + 1,
+	[233] = 28 + 1, [234] = 216 + 1, [235] = 237 + 1, [236] = 239 + 1, [237] = 238 + 1, [238] = 256 + 1,
+	[239] = 279 + 1, [240] = 297 + 1, [241] = 298 + 1, [242] = 288 + 1, [243] = 299 + 1, [260] = 61 + 1,
+	[261] = 302 + 1, [262] = 300 + 1, [263] = 301 + 1, [264] = 303 + 1, [265] = 304 + 1, [266] = 305 + 1,
+	[267] = 306 + 1, [268] = 308 + 1, [269] = 307 + 1, [270] = 310 + 1, [271] = 311 + 1, [272] = 312 + 1,
+	[273] = 313 + 1, [274] = 314 + 1, [275] = 315 + 1, [276] = 316 + 1, [277] = 317 + 1, [278] = 318 + 1,
+	[279] = 319 + 1, [280] = 321 + 1, [281] = 322 + 1, [282] = 323 + 1, [283] = 324 + 1, [284] = 325 + 1,
+	[285] = 326 + 1, [286] = 327 + 1, [287] = 328 + 1, [288] = 329 + 1, [289] = 330 + 1, [290] = 331 + 1,
+	[291] = 332 + 1, [292] = 333 + 1, [293] = 334 + 1, [294] = 320 + 1,
+};
+
+long linux_syscall_native (long nr, long a, long b, long c, long d, long e, long f)
+{
+	if (nr >= 0 && nr < (long) (sizeof s_a64_x86 / sizeof s_a64_x86[0]) && s_a64_x86[nr])
+		return linux_syscall (s_a64_x86[nr] - 1, a, b, c, d, e, f);
+	if (nr >= 424 && nr < 512)
+		return linux_syscall (nr, a, b, c, d, e, f);
+	static unsigned char said[512];
+	if (nr >= 0 && nr < 512 && !said[nr])
+	{
+		said[nr] = 1;
+		fprintf (stderr, "liblinux : appel %ld d'arm64 sans équivalent : ENOSYS\n", nr);
+	}
+	return -38;	/* ENOSYS */
+}
+#else
+long linux_syscall_native (long nr, long a, long b, long c, long d, long e, long f)
+{
+	return linux_syscall (nr, a, b, c, d, e, f);
+}
+#endif
 
 static long linux_syscall_ (long nr, long a, long b, long c, long d, long e, long f)
 {

@@ -360,6 +360,8 @@ void lx_libc_set_progname (const char *argv0)
 	s_prog_short = (char *) (b ? b + 1 : argv0);
 }
 
+extern char **environ;
+
 const struct lx_entry lx_table_libc[] =
 {
 	/* maths (libm) : les mêmes */
@@ -395,7 +397,9 @@ const struct lx_entry lx_table_libc[] =
 	LX_F (memrchr), LX_W ("strsignal", lx_strsignal), LX_W ("__libc_current_sigrtmin", lx_sigrtmin),
 	LX_W ("__libc_current_sigrtmax", lx_sigrtmax), LX_W ("fnmatch", lx_fnmatch), LX_F (strtok_r), LX_F (stpcpy),
 	LX_F (strchrnul), LX_F (strcasestr), LX_F (memmem), LX_F (strsep),
-	/* environnement, sortie */
+	/* environnement, sortie ; environ (une donnée) : celui de l'hôte, que getenv et setenv tiennent à jour (un
+	   exécutable PIE d'arm64 le lit par sa GOT ; x86-64 en fait une copie, posée par __libc_start_main) */
+	LX_W ("environ", &environ), LX_W ("__environ", &environ), LX_W ("_environ", &environ),
 	LX_W ("exit", lx_exit), LX_W ("_Exit", lx__exit), LX_W ("_exit", lx__exit), LX_W ("__cxa_at_quick_exit", lx_at_quick_exit), LX_W ("at_quick_exit", lx_at_quick_exit2),
 	LX_W ("quick_exit", lx_quick_exit), LX_W ("secure_getenv", lx_secure_getenv),
 	LX_W ("setenv", lx_setenv), LX_W ("unsetenv", lx_unsetenv), LX_F (system), LX_W ("mkdtemp", lx_mkdtemp),

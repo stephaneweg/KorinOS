@@ -36,6 +36,27 @@ int linux_capture_set (const uint64_t *ranges, int n)
 #define STR2(x) #x
 #define STR(x) STR2 (x)
 
+#if defined(__aarch64__)
+/* AArch64 (le Pi) : svc #0, numéro dans x8, arguments x0..x5, résultat dans x0 ; x0..x30 de l'ucontext à
+   +184 (comme Linux arm64, src/kernel/arch/aarch64/sigframe.c) */
+#define UC_REGS 184
+
+void linux_capture_restorer (void);
+__asm__ (".text\n\t.p2align 4\n"
+	 "linux_capture_restorer:\n"
+	 "\tmov x8, #" STR (SYS_SIG_RETURN) "\n\tsvc #0\n\tbrk #0\n");
+
+unsigned long linux_capture_count;
+
+static void capture_entry (int sig, void *si, void *uc)
+{
+	(void) sig;
+	(void) si;
+	int64_t *x = (int64_t *) ((char *) uc + UC_REGS);
+	linux_capture_count++;
+	x[0] = linux_syscall_native (x[8], x[0], x[1], x[2], x[3], x[4], x[5]);
+}
+#else
 /* les registres de l'ucontext (ordre de Linux, src/kernel/arch/x86_64/sigframe.c) */
 #define UC_GREGS 40
 enum { G_R8, G_R9, G_R10, G_R11, G_R12, G_R13, G_R14, G_R15, G_RDI, G_RSI, G_RBP, G_RBX, G_RDX, G_RAX,
@@ -57,6 +78,7 @@ static void capture_entry (int sig, void *si, void *uc)
 	g[G_RAX] = linux_syscall (g[G_RAX], g[G_RDI], g[G_RSI], g[G_RDX], g[G_R10], g[G_R8], g[G_R9]);
 	/* (comme le noyau de Linux : rcx et r11 sont écrasés par syscall ; on les laisse tels quels) */
 }
+#endif
 
 int linux_capture_set (const uint64_t *ranges, int n)
 {
