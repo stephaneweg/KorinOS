@@ -11,7 +11,7 @@
 # Korin n'a pas de liens symboliques : ils sont recopiés (cp -L).
 set -e
 . "$(dirname "$0")/env.sh"
-DEST=$ROOT/build/pc/devtools
+DEST=$DEVDIR	# (PC : build/pc/devtools ; Pi : build/pi/devtools)
 STAGE=${PREFIX%$QT_KORIN_PREFIX}	# la racine de l'arbre installé ($OUT/stage)
 for m in ${*:-$QT_MODULES}; do
 	man=$OBJ/$m/install_manifest.txt

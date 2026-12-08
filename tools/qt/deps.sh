@@ -10,6 +10,14 @@ PK=$ROOT/packages/pc/pkgs
 rm -rf "$DEVSYS"
 mkdir -p "$DEVSYS"
 for n in zlib-dev libpng-dev brotli-dev freetype-dev harfbuzz-dev openssl-dev; do
+	# (le Pi : pas encore de paquets -dev publiés ; les arbres de ARCH=aarch64 sh tools/devtools/stage-dev.sh, faits
+	# depuis le sysroot de tools/webkit/build-deps.sh)
+	if [ "$ARCH" = aarch64 ]; then
+		[ -d "$DEVDIR/$n/devtools" ] || { echo "deps.sh : pas de $DEVDIR/$n (ARCH=aarch64 sh tools/devtools/stage-dev.sh)" >&2; exit 1; }
+		cp -R "$DEVDIR/$n/devtools" "$DEVSYS/"
+		echo "$n : $DEVDIR/$n"
+		continue
+	fi
 	f=$(ls "$PK"/$n-[0-9]*.opk 2>/dev/null | sort -V | tail -1)
 	[ -f "$f" ] || { echo "deps.sh : pas de paquet $n dans $PK" >&2; exit 1; }
 	python3 -I -c 'import sys, zipfile

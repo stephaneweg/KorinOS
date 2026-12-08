@@ -12,7 +12,7 @@ QT_HOSTONLY="qttools qttranslations"	# (MuseScore : lrelease et les traductions 
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 QTT=$ROOT/tools/qt
-ARCH=${ARCH:-x86_64}			# Korin PC d'abord
+ARCH=${ARCH:-x86_64}			# Korin PC d'abord ; ARCH=aarch64 : le Pi (08/12/2026)
 K=${KORIN_QT:-$HOME/korin-qt}
 DL=$K/dl
 SRC=$K/src
@@ -23,17 +23,25 @@ OUT=$K/$ARCH				# obj/<module>, qt/ (le préfixe installé pour Korin)
 QT_KORIN_PREFIX=/devtools/qt
 PREFIX=$OUT/stage$QT_KORIN_PREFIX
 DEVSYS=$OUT/devsys			# les paquets <nom>-dev dont Qt dépend, dépaquetés (deps.sh)
-UIKIT_LIBDIR=$ROOT/build/pc/gcc/lib	# libuikit.a (tools/pc/apps.sh) ; dans Korin : /devtools/gcc/lib
+# libuikit.a et ses en-têtes (PC : tools/pc/apps.sh ; Pi : tools/gcc/kits.sh) ; dans Korin : /devtools/gcc/lib
+if [ "$ARCH" = aarch64 ]; then KITS=$ROOT/build/gcc/sdroot/gcc; else KITS=$ROOT/build/pc/gcc; fi
+UIKIT_LIBDIR=$KITS/lib
+UIKIT_INCDIR=$KITS/include/kits
+# les paquets <nom>-dev (PC : packages/pc/pkgs ; Pi : build/pi/devtools, tools/devtools/stage-dev.sh, ARCH=aarch64)
+DEVDIR=$ROOT/build/$([ "$ARCH" = aarch64 ] && echo pi || echo pc)/devtools
 OBJ=$OUT/obj
 TOOL=${KORIN_TOOLCHAINS:-/opt/toolchains}/$ARCH-onyx-elf-14.2
 TC=$TOOL/bin/$ARCH-onyx-elf-
-POSIX=${POSIX:-$ROOT/build/pc/posix}
+POSIX=${POSIX:-$ROOT/build/$([ "$ARCH" = aarch64 ] || echo pc/)posix}
 n=$(nproc 2>/dev/null || echo 4)
 [ "$n" -le 6 ] || n=6
 JOBS=${JOBS:-$n}
 # Processeur : Tiger Lake sans AVX-512 de base, mais pas « -mno-avx512f » (celui de Jet et de Blender) : Qt compile
 # ses chemins AVX-512 à part et les choisit à l'exécution (qCpuHasFeature) ; son test x86intrin les demande.
-export KORIN_CPU=${KORIN_CPU:-"-march=x86-64-v3 -mtune=tigerlake"}
+# Le Pi : le Cortex-A72 du Pi 4 (comme les apps, tools/office/build.sh).
+if [ "$ARCH" = aarch64 ]; then export KORIN_CPU=${KORIN_CPU:-"-mcpu=cortex-a72"}
+else export KORIN_CPU=${KORIN_CPU:-"-march=x86-64-v3 -mtune=tigerlake"}; fi
+export KORIN_ARCH=$ARCH			# (korin.cmake : la chaîne et le processeur)
 mkdir -p "$DL" "$SRC" "$OBJ"
 
 # qt_src <module> : le dossier des sources dépaquetées

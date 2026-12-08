@@ -7,7 +7,7 @@
 set -e
 . "$(dirname "$0")/env.sh"
 [ -x "$MINST/bin/mscore" ] || { echo "stage.sh : pas de $MINST/bin/mscore (sh tools/musescore/build.sh)" >&2; exit 1; }
-T=$ROOT/build/pc/musescore-pkg
+T=$ROOT/build/$([ "$ARCH" = aarch64 ] && echo pi || echo pc)/musescore-pkg
 A=$T/apps/musescore.app
 rm -rf "$T"
 mkdir -p "$A"
