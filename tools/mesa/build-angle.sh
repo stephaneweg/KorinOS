@@ -18,7 +18,9 @@ fi
 git -C "$W" checkout -q .
 git -C "$W" apply "$M/angle/armpi.patch"
 B=$OUT/angle
-mkdir -p "$B/gen"
+mkdir -p "$B/gen" "$OUT/zlib"
+# (zlib.h du sysroot de WebKit, comme configure.sh : ANGLE seul ne demande pas Mesa)
+ln -sf "$WK/include/zlib.h" "$WK/include/zconf.h" "$OUT/zlib/"
 cat > "$OUT/angle-toolchain.cmake" <<TC
 set(CMAKE_SYSTEM_NAME Generic)
 set(CMAKE_SYSTEM_PROCESSOR aarch64)
