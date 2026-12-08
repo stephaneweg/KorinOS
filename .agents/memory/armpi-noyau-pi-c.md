@@ -96,3 +96,12 @@ le moins de code spécifique possible » ; d'abord **sans selfhost** (le noyau s
   /tmp/session.ini) ; `--session` les garde sous le compte (essais de sudo, comptes, réseau). Comparaison du
   08/12 : 185 PASS, 4 FAIL déjà là sous l'asm, 74 lignes d'écart (préchargement -1, minutage). Les autres
   outils par startup.txt (tools/sys/compare.sh, rg/cardtest.py, gcc/test/artest.py) tournent en uid 1000.
+- **Binaires périmés (08/12)** : ce qui a été lié avec une libposix d'avant l'arbre unique renvoie /tmp vers
+  « RAM0:/tmp » (création de fichiers dans /tmp en échec) : prebuilt/bash et prebuilt/rg reconstruits (15c6b4b) ;
+  50 paquets publiés du Pi contiennent la chaîne (apps refaites à la republication ; hors arbre : freebasic,
+  dotnet, make, gcc, python, git, pkgman…). Vérifier par `grep -c 'RAM0:/tmp' binaire`. Les essais sous QEMU :
+  `. ~/korin-cloud/env.sh` d'abord (sinon « PAS FINI en 2 s »), `--bin build/pi/tools` pour le bash neuf.
+- **Délai des appels de service : 30 s** (SVC_CALL_MS). Sous QEMU, lancer Jet (110 Mo) pendant l'ouverture de la
+  session sature le pilote sd : init2 met plus de 30 s à répondre et menubar, clockd sortent en « kit absent ou
+  trop ancien : /lib/audiokit » (f_kit_load par init2 hors délai). Pas une panne : lancer les gros programmes
+  après l'ouverture de la session.
