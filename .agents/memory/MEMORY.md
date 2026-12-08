@@ -9,7 +9,7 @@
 - [Pas de sécurité attaquant](armpi-pas-de-securite-attaquant.md) — plus que résistance aux bugs et perf (29/10/2026)
 - [GCC sur ARMPI](armpi-gcc-sur-armpi.md) — décisions du 30/10 : pile 64 Mo, chemins virtuels, dates, rename, shell, outils, signaux, /gcc/lib
 - [POSIX par nécessité](armpi-posix-par-necessite.md) — sert seulement à porter apps et libs au fur et à mesure, pas un but de conformité
-- [WebKit sur ARMPI](armpi-webkit.md) — scripts tools/webkit, IPC du noyau 0x70-0x7D (fait 30/10), WebKit2 tourne, Jet commencé
+- [WebKit sur ARMPI](armpi-webkit.md) — scripts tools/webkit, IPC du noyau, Jet ; menu du clic droit (1.4.23, 08/12) ; construire Jet dans WSL : pièges du 08/12
 - [Chantier perf](armpi-chantier-perf.md) — remplace docs/IPC.md : points 0 à 6 dans main ; netd sans sondage, IRQ Wi-Fi, pages mmap, SIGCHLD, boucle locale sur claude/perf-suite ; reste l'écriture lente
 - [Ports et thème](armpi-ports-theme.md) — tout portage suit le thème du bureau (Givre compris) : jetons de UIKit, pas les mots de theme.txt
 - [Ports : UIKit de l'OS](armpi-ports-uikit-os.md) — tout port depuis Onyx utilise les ui_* de notre OS, jamais l'uikit C++ d'Onyx ; ce qui manque s'ajoute à UIKit

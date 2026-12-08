@@ -86,3 +86,17 @@ Claude (claude.ai) dans Jet : le process de l'**interface** (pas le process web)
 une adresse nulle (« process 65 (jet) arrêté : exception 14 … à 571b01a9ab, cr2 0 ») ; les autres process de Jet
 finissent proprement. Adresse dans la zone des kits et bibliothèques (ASLR) : à reproduire sous QEMU (glisser-déposer
 de Fichiers vers une zone de saisie de fichiers d'une page) pour la rattacher à une fonction.
+
+**08/12/2026, menu du clic droit (jet 1.4.23, fe9f38d3, publié 8f21992a)** : demande de l'utilisateur (copier texte
+et image, ouvrir dans un nouvel onglet, enregistrer sous). WebKit a ENABLE_CONTEXT_MENUS 0 : le menu est fait dans
+main.cpp (cx_*), d'après engine_hit_urls et un script (texte choisi, champ) ; octets par engine_resource
+(WKFrameGetResourceData), images décodées par Skia (engine_decode_image : PNG, JPEG, WebP ; pas de GIF), repli :
+téléchargement caché dans HOME:/jet/cache. main.cpp est compilé avec le préfixe de WebKit : pas de new/delete hors
+de config.h. Essayé sous QEMU (`tools/llamacpp/pctest.py prep --app … --home …`, spawn2:, rclick:), pas sur le ZBook.
+**Construire Jet dans WSL (ce PC), pièges du 08/12** : l'arbre local datait du 20/11. (1) les patchs vont dans
+`~/korin-webkit-x86_64/webkit` (fetch.sh), webkit-gl n'est qu'une copie faite si absente (puis enable-webgl.py) :
+appliquer à la base et refaire la copie ; (2) le cache de CMake garde USE_WOFF2=OFF et les drapeaux sans Tiger Lake
+(build-webkit.sh passe maintenant -DUSE_WOFF2=ON ; les drapeaux : CMAKE_C/CXX_FLAGS du cache) ; (3) `build-deps.sh`
+complet avant (Skia : polices dans /res/fonts, sinon pages sans texte) ; (4) FFmpeg de Jet vit dans
+/tmp/korin-ffmpeg-jet-x86_64 (perdu au redémarrage de WSL : build-media.sh). Reconstruction complète : ≈ 2 h à -j6
+(11 Go de mémoire dans WSL).
