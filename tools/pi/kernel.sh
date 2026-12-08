@@ -6,7 +6,10 @@
 # KORIN_TEST=1 : build d'essai, avec le moniteur du noyau, et build/pi/initrd.mod : les programmes d'essai
 # du PC (src/kernel/arch/pc/initrd/*.c) construits pour AArch64, en module de démarrage
 # (tools/pi/qemu_kernel.py --modules build/pi/initrd.mod).
-# SCREEN_W / SCREEN_H : taille de l'écran demandée au firmware (1024 x 768 par défaut).
+# SCREEN_W / SCREEN_H : taille de l'écran demandée au firmware (1024 x 768 par défaut, celle des essais sous QEMU).
+# Sans KORIN_TEST, aussi les noyaux de la carte, à 800 x 600 (comme Onyx sur le PocketTerm) : build/pi/card/,
+# que build.ps1 (sd, min) et tools/pkg/publish.sh mettent sur la carte et dans le paquet armpi ; une autre taille
+# vient de « ecran=LxH » dans /etc/options.txt (lu à BOOT_READY, le volet Écran de Réglages l'écrit).
 set -e
 cd "$(dirname "$0")/../.."
 
@@ -40,17 +43,16 @@ CORE="console lib pmm kheap sched proc thread mm svc hw sys signal ipc image kit
 A64="cpu traps gic vm mmu sigframe fdt"
 CFLAGS="-std=gnu11 -O2 -g0 -Wall -Wextra -Werror -ffreestanding -fno-stack-protector -fno-pic -fno-pie
 -march=armv8-a -mgeneral-regs-only -mno-outline-atomics -fno-asynchronous-unwind-tables
--fno-tree-loop-distribute-patterns -fno-omit-frame-pointer -Isrc/kernel/include -I$OUT/gen
--DSCREEN_W=$SCREEN_W -DSCREEN_H=$SCREEN_H"
+-fno-tree-loop-distribute-patterns -fno-omit-frame-pointer -Isrc/kernel/include -I$OUT/gen"
 if [ -n "$KORIN_TEST" ]; then
 	CORE="$CORE monitor"
 	CFLAGS="$CFLAGS -DKORIN_MONITOR"
 fi
 
-build() { # $1 = pi4 | pi5
-	obj=$OUT/obj/$1
+build() { # $1 = pi4 | pi5, $2 = image, $3 = dossier (OUT), $4 = options en plus
+	obj=$3/obj/$1
 	mkdir -p "$obj"
-	flags="$CFLAGS"
+	flags="$CFLAGS $4"
 	[ "$1" = pi5 ] && flags="$flags -DBOARD_PI5"
 	objs=""
 	for f in $CORE; do
@@ -70,14 +72,20 @@ build() { # $1 = pi4 | pi5
 	objs="$objs $obj/font.o $obj/pi_main.o"
 	$CC -nostdlib -static -Wl,--no-warn-rwx-segments -Wl,-z,max-page-size=4096 -T src/kernel/arch/pi/kernel.ld \
 		-o "$obj/kernel.elf" $objs -lgcc
-	$OBJCOPY -O binary "$obj/kernel.elf" "$OUT/$2"
+	$OBJCOPY -O binary "$obj/kernel.elf" "$3/$2"
 }
 
-build pi4 kernel8.img
-build pi5 kernel_2712.img
+build pi4 kernel8.img "$OUT" "-DSCREEN_W=$SCREEN_W -DSCREEN_H=$SCREEN_H"
+build pi5 kernel_2712.img "$OUT" "-DSCREEN_W=$SCREEN_W -DSCREEN_H=$SCREEN_H"
 ls -l "$OUT/kernel8.img" "$OUT/kernel_2712.img"
 
-[ -n "$KORIN_TEST" ] || exit 0
+if [ -z "$KORIN_TEST" ]; then
+	mkdir -p "$OUT/card"
+	build pi4 kernel8.img "$OUT/card" "-DSCREEN_W=800 -DSCREEN_H=600"
+	build pi5 kernel_2712.img "$OUT/card" "-DSCREEN_W=800 -DSCREEN_H=600"
+	ls -l "$OUT/card/kernel8.img" "$OUT/card/kernel_2712.img"
+	exit 0
+fi
 # programmes d'essai en C, sans bibliothèque (svc direct, src/kernel/arch/pc/initrd/lib/sc.h)
 TESTS="ktest ptest itest mtest btest wtest stest"
 INITRD=$OUT/initrd

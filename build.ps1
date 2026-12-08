@@ -2,8 +2,9 @@
 #   .\build.ps1          assemble
 #   .\build.ps1 run      assemble puis lance QEMU raspi4b (UART sur la console)
 #   .\build.ps1 sd X:    assemble puis copie firmware + noyau sur la carte SD X:
-#                        (ecran 800x600 par defaut, comme Onyx sur le PocketTerm ;
-#                         -Ecran 640x480 ou 1024x768 sinon)
+#                        (le noyau commun en C de build\pi\card, wsl sh tools/pi/kernel.sh ; ecran 800x600
+#                         par defaut, comme Onyx sur le PocketTerm ; -Ecran 640x480 ou 1024x768 sinon :
+#                         la ligne ecran= de etc\options.txt)
 #   .\build.ps1 min D   assemble puis prepare dans le dossier D la carte minimale (tools/mincard.py)
 #   .\build.ps1 test     assemble puis demarre QEMU sans affichage et attend sur l'UART les marqueurs
 #                        d'un bon demarrage (tools/ci/boot_test.py, comme la CI : docs/CI.md)
@@ -108,6 +109,13 @@ $sys_c += @("shutdown")
 $sys_c += @("soundmenu", "wifimenu")
 # les reglages rapides de la zone d'etat de la barre (src/sys/quickmenu, 23/11/2026 : vue d'ensemble, DESIGN-ELEGANT.md 19)
 $sys_c += @("quickmenu")
+# les comptes (docs/etude/MULTI-UTILISATEUR.md ; 08/12/2026, NOYAU-PI-C.md 7) : authd (l'elevation, lance par init2),
+# auditd (le journal d'audit, services.txt), l'ecran de connexion et la carte d'elevation ; comme sur le PC, essayes
+# sous QEMU raspi4b sur le noyau C seulement (le noyau asm n'a ni uid ni SYS_PROC_UID) : avec lui seulement
+if ((Test-Path (Join-Path $root "build\pi\card\kernel8.img"))) {
+  $svc_c += @("authd", "auditd")
+  $sys_c += @("login", "authcard")
+}
 if ((Test-Path (Join-Path $root "build\svc\aarch64\vfs")) -and (Test-Path (Join-Path $root "build\svc\aarch64\fatfs"))) { $defmod += @("-d", "FILES_C=1") }
 Push-Location (Join-Path $root "src\svc\modules")
 try {
@@ -363,7 +371,15 @@ $exroot = Join-Path $root "build\exfat_root"
 if ($LASTEXITCODE -ne 0) { throw "echec : tools\mkdisk.py (build\sd.img)" }
 
 # noyaux de la carte : resolution choisie (QEMU garde 1024x768)
+# Noyaux de la carte : le noyau commun en C (docs/etude/NOYAU-PI-C.md ; 08/12/2026 : le noyau asm sera retire),
+# construit dans WSL a 800 x 600 par tools/pi/kernel.sh (build\pi\card) ; une autre taille (-Ecran) devient la ligne
+# « ecran=LxH » de /etc/options.txt, lue par le noyau au demarrage. Sans build\pi\card (la CI, sans chaine
+# aarch64) : le noyau asm, a la taille de -Ecran, comme avant
 function Noyaux-Carte {
+  $kc = Join-Path $root "build\pi\card\kernel8.img"
+  $kc5 = Join-Path $root "build\pi\card\kernel_2712.img"
+  if ((Test-Path $kc) -and (Test-Path $kc5)) { return @($kc, $kc5) }
+  Write-Warning "build\pi\card absent (wsl sh tools/pi/kernel.sh) : noyau asm sur la carte"
   $w, $h = $Ecran -split "x"
   $sdk = Join-Path $root "build\kernel8_sd.img"
   $sdk5 = Join-Path $root "build\kernel_2712_sd.img"
@@ -376,17 +392,33 @@ function Noyaux-Carte {
   return @($sdk, $sdk5)
 }
 
+# -Ecran donne (autre que 800x600, la taille du noyau C de la carte) : « ecran=LxH » dans etc\options.txt de la carte, s'il n'y a pas deja une ligne
+# ecran= (celle du volet Ecran de Reglages reste)
+function Ecran-Option($dir) {
+  if ($Ecran -eq "800x600" -or -not $script:EcranDonne) { return }
+  $o = Join-Path $dir "etc\options.txt"
+  New-Item -ItemType Directory -Force (Join-Path $dir "etc") | Out-Null
+  if ((Test-Path $o) -and (Select-String -Path $o -Pattern '^\s*ecran=' -Quiet)) { return }
+  Add-Content -Path $o -Value "ecran=$Ecran" -Encoding ascii
+}
+$script:EcranDonne = $PSBoundParameters.ContainsKey("Ecran")
+
 switch ($Action) {
   "run" {
+    # le noyau commun en C (tools/pi/kernel.sh, 1024 x 768) s'il est construit, l'asm sinon
+    $k = Join-Path $root "build\pi\kernel8.img"
+    if (-not (Test-Path $k)) { $k = $out }
     & $qemu -M raspi4b `
-      -kernel $out -dtb (Join-Path $root "firmware\bcm2711-rpi-4-b.dtb") -serial stdio `
+      -kernel $k -dtb (Join-Path $root "firmware\bcm2711-rpi-4-b.dtb") -serial stdio `
       -drive "file=$(Join-Path $root 'build\sd.img'),if=sd,format=raw" -device usb-kbd -device usb-tablet `
       -device usb-net,netdev=n0 -netdev "user,id=n0,hostfwd=tcp:127.0.0.1:8080-:80" `
       -device usb-audio,audiodev=snd0 -audiodev "dsound,id=snd0"
   }
   "test" {
     $env:ARMPI_QEMU = $qemu
-    & python -I (Join-Path $root "tools\ci\boot_test.py")
+    $k = Join-Path $root "build\pi\kernel8.img"
+    if (-not (Test-Path $k)) { $k = $out }
+    & python -I (Join-Path $root "tools\ci\boot_test.py") --kernel $k
     if ($LASTEXITCODE -ne 0) { throw "echec : demarrage sous QEMU (build\ci-uart.log)" }
   }
   "min" {
@@ -397,6 +429,7 @@ switch ($Action) {
     if (-not (Test-Path $off)) { $off = Join-Path ($root -replace '[\\/]\.claude[\\/]worktrees[\\/].*$', '') "build\office\sdroot" }
     & python -I (Join-Path $root "tools\mincard.py") --sd $sdroot --out $Drive --kernels "$sdk,$sdk5" --overlay $off
     if ($LASTEXITCODE -ne 0) { throw "echec : tools\mincard.py" }
+    Ecran-Option $Drive
   }
   "sd" {
     if (-not $Drive) { throw "Usage : .\build.ps1 sd E: [-Ecran 640x480]" }
@@ -543,6 +576,7 @@ switch ($Action) {
       $lignes = [IO.File]::ReadAllLines($o) | ForEach-Object { $_ -replace '^(\s*)pas_', '$1no_' }
       [IO.File]::WriteAllLines($o, [string[]]$lignes)
     }
+    Ecran-Option $Drive
     # wifi.txt : cles en anglais (reseau= -> ssid=, cle= -> key=, pays= -> country=)
     $w = "$Drive\etc\wifi.txt"
     if (Test-Path $w) {

@@ -68,8 +68,8 @@ for d in DIRS:
             plan.append((p, "/" + r))
 for p in sorted(glob.glob("build/modules/*.mod")):
     plan.append((p, "/" + os.path.basename(p)))
-plan.append(("build/kernel_2712_sd.img", "/kernel_2712.img"))
-plan.append(("build/kernel8_sd.img", "/kernel8.img"))
+plan.append(("build/pi/card/kernel_2712.img", "/kernel_2712.img"))
+plan.append(("build/pi/card/kernel8.img", "/kernel8.img"))
 say("fichiers", len(plan), "octets", sum(os.path.getsize(p) for p, r in plan))
 
 conn()

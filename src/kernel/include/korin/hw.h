@@ -38,6 +38,8 @@ void hw_irq_fired(unsigned line);
 
 /* fournis par l'architecture */
 int arch_irq_line_valid(unsigned line);
+/* la ligne du lecteur de carte SD (option no_sd_dma : son attente par IRQ_BIND est refusée) ; 0 sans */
+int arch_irq_is_sd(unsigned line);
 void arch_irq_line_enable(unsigned line, int on); /* démasque / masque */
 int arch_phys_is_ram(uint64_t phys, uint64_t size);
 /* mémoire du micrologiciel (PC : ACPI récupérable, ACPI NVS de la carte de l'UEFI) qui couvre toute la

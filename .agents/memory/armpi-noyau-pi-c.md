@@ -72,5 +72,12 @@ le moins de code spécifique possible » ; d'abord **sans selfhost** (le noyau s
   seulement sinon. vfs : 6 threads sur le noyau C du Pi (1 sur l'asm) : avec 1, smbfs sur le smbd local bloquait
   vfs 30 s. Essai : `kernel_compare.py --c-only --bin build/pi/tools --overlay DOSSIER --mods build/pi/cmp/mods_c`
   (modules refaits avec -d APPKIT_C=1 -d INIT_C=1 -d FILES_C=1). Sans `--bin build/pi/tools`, le bash périmé
-  n'écrit pas dans /tmp. Reste : décider si login/authd/auditd vont sur la carte du noyau asm (à essayer), puis
-  l'installateur.
+  n'écrit pas dans /tmp. Le noyau asm n'ouvre pas de session (pas d'uid) : sans objet, voir plus bas.
+- **Retrait du noyau asm (décision de l'utilisateur, 08/12)** : « on retirera le noyau asm, qui ne servira plus ».
+  La carte prend le noyau C : `tools/pi/kernel.sh` construit aussi build/pi/card (800x600) ; build.ps1 sd/min,
+  run/test, publish.sh (paquet armpi) l'utilisent ; `ecran=LxH` dans options.txt (boot.c screen_option),
+  `no_sd_dma` porté (arch_irq_is_sd), `no_highmem` abandonné. Les comptes (authd, auditd, login, authcard) sur la
+  carte avec le noyau C seulement. build.ps1 garde l'asm en repli sans build/pi/card (la CI Windows n'a pas de
+  chaîne AArch64). Ensuite : retirer les replis asm du C (catégorie 3 : E_NOSYS de SYS_PROC_UID dans vfs, pids,
+  path ; PIPE_RINGS 0 du Pi ; FT_N 1 et petits caches de fatfs) ; les sources asm du noyau seulement après le
+  jalon 4 (vrai Pi, à confirmer avec l'utilisateur).

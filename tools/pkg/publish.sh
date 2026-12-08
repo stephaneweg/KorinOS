@@ -84,10 +84,10 @@ cp build/pc/esp/korin/kernel.elf build/pc/esp/korin/initrd.tar "$BOOT/korin/"
 else
 BOOT=build/pkgboot
 rm -rf "$BOOT"; mkdir -p "$BOOT"
-ABS=$(pwd)
-( cd src/kernel
-  "$ABS/tools/fasmarm/fasmarm.exe" -d ECRAN_W=800 -d ECRAN_H=600 kernel.asm ../../$BOOT/kernel8.img | tail -1
-  "$ABS/tools/fasmarm/fasmarm.exe" -d ARCH=pi5 -d ECRAN_W=800 -d ECRAN_H=600 kernel.asm ../../$BOOT/kernel_2712.img | tail -1 )
+# le noyau commun en C, à 800 x 600 (build/pi/card, comme build.ps1 sd ; docs/etude/NOYAU-PI-C.md : le noyau asm
+# sera retiré) ; une autre taille vient de « ecran= » dans /etc/options.txt
+sh tools/pi/kernel.sh >/dev/null
+cp build/pi/card/kernel8.img build/pi/card/kernel_2712.img "$BOOT/"
 cp build/modules/*.mod "$BOOT/"
 cp firmware/start4.elf firmware/fixup4.dat firmware/*.dtb boot/config.txt "$BOOT/"
 mkdir -p "$BOOT/overlays"; cp firmware/overlays/* "$BOOT/overlays/"	# Pi 5 (firmware de l'EEPROM)

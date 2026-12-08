@@ -7,7 +7,9 @@
  *     attend (/etc/options.txt) ; nom = 0 : la liste attendue ;
  *   BOOT_READY () : init lève le verrou du démarrage (/ est servi) ;
  *     le noyau applique alors les options.
- * Options connues : no_irq (IRQ_BIND : E_NOSYS), no_preload (images : E_NOSYS).
+ * Options connues : no_irq (IRQ_BIND : E_NOSYS), no_sd_dma (la carte SD en PIO),
+ * no_preload (images : E_NOSYS), no_rng200 (Pi), caps=enforce (Pi), ecran=LxH (Pi).
+ * no_highmem (noyau asm du Pi) n'a plus de sens : le noyau C prend toute la RAM au démarrage.
  * Portable. */
 #include <korin/arch.h>
 #include <korin/boot.h>
@@ -18,6 +20,7 @@
 #include <korin/mm.h>
 #include <korin/sched.h>
 #include <korin/spinlock.h>
+#include <korin/ws.h>
 
 #define NAME 48
 #define ARGS 1024
@@ -163,6 +166,36 @@ int kernel_option(const char *word)
 	return 0;
 }
 
+/* « ecran=LxH » de /etc/options.txt (le volet Écran de Réglages l'écrit quand une résolution est gardée ; comme
+ * screen_option du noyau asm du Pi) : la taille d'écran demandée au firmware avant init2 et Elegant, de 640 x 480 à
+ * 2560 x 1600 ; la taille de la construction (SCREEN_W, SCREEN_H du Pi) sinon. Le PC : E_NOSYS (le mode GOP) */
+static void screen_option(void)
+{
+	for (const char *p = options; *p; p++) {
+		if (*p != ' ' || strncmp(p + 1, "ecran=", 6))
+			continue;
+		const char *c = p + 7;
+		uint64_t w = 0, h = 0;
+		while (*c >= '0' && *c <= '9' && w < 100000)
+			w = w * 10 + (uint64_t)(*c++ - '0');
+		if ((*c | 0x20) != 'x')
+			return;
+		c++;
+		while (*c >= '0' && *c <= '9' && h < 100000)
+			h = h * 10 + (uint64_t)(*c++ - '0');
+		if (*c != ' ' || w < 640 || h < 480 || w > 2560 || h > 1600 || (w & 1))
+			return;
+		struct fb_desc d;
+		arch_fb_info(&d);
+		if (d.width == w && d.height == h)
+			return;
+		int64_t r = arch_fb_set_mode((uint32_t)w, (uint32_t)h);
+		if (r != E_NOSYS)
+			kprintf("Écran : %ux%u (options.txt)%s\n", (unsigned)w, (unsigned)h, r ? " refusé" : "");
+		return;
+	}
+}
+
 int64_t sys_demarrage_pret(void)
 {
 	if (!rights_used(sched_current()->proc, RU_BOOT_READY, "BOOT_READY"))
@@ -174,6 +207,7 @@ int64_t sys_demarrage_pret(void)
 	 * options.txt l'applique (aux process lancés avant d'ici aussi : la règle vaut à chaque usage d'un droit) */
 	if (kernel_option("caps=enforce"))
 		caps_enforce = 1;
+	screen_option();
 	sched_wake_all(&ready_key);
 	kprintf("Démarrage prêt : / est servi%s%s\n", options[1] ? ", options :" : "", options[1] ? options : "");
 	return 0;

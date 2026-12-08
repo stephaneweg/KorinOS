@@ -35,6 +35,10 @@ machine (`KORIN_TOOLCHAINS`, `KORIN_FASM`, `KORIN_FASMARM`, `KORIN_QEMU_X86`…)
 .\build.ps1 min sdcard    # la carte minimale
 ```
 
+Le noyau de la carte est le noyau commun en C ([etude/NOYAU-PI-C.md](etude/NOYAU-PI-C.md)) : `wsl sh tools/pi/kernel.sh`
+avant `build.ps1` (`build/pi/kernel8.img` à 1024 x 768 pour QEMU, `build/pi/card/` à 800 x 600 pour la carte ;
+`-Ecran` ajoute `ecran=LxH` à `etc/options.txt`). Sans eux, `build.ps1` assemble encore le noyau asm.
+
 `build.ps1 min` et le gestionnaire de paquets demandent `pkg`, `pkgd` et `pkgman`, construits dans WSL
 (`tools/pkg/build.sh`, voir plus bas).
 

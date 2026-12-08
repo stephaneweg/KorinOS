@@ -433,6 +433,11 @@ int arch_irq_line_valid(unsigned line)
 	return line >= 32 && line < IRQ_MAX;
 }
 
+int arch_irq_is_sd(unsigned line)
+{
+	return line == IRQ_SD;
+}
+
 void arch_irq_line_enable(unsigned line, int on)
 {
 	if (arch_irq_line_valid(line))

@@ -63,6 +63,8 @@ int64_t sys_irq_bind(uint64_t line, int64_t chan, uint64_t bits)
 		return E_PERM;
 	if (kernel_option("no_irq"))
 		return E_NOSYS; /* les pilotes sondent */
+	if (chan == -1 && arch_irq_is_sd((unsigned)line) && kernel_option("no_sd_dma"))
+		return E_NOSYS; /* la carte SD reste en PIO (le Wi-Fi, qui partage la ligne, garde la sienne) */
 	if (line >= IRQ_LINES || !arch_irq_line_valid((unsigned)line))
 		return E_INVAL;
 	if (line >= IRQ_MSI_BASE && arch_irq_msi_owner((unsigned)line) != p->pid)

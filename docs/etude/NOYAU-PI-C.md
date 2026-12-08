@@ -219,6 +219,19 @@ pas sûr pour des objets relogeables AArch64). Le jour du selfhost, le GCC de l'
   pour noter) jusqu'à l'essai sur le vrai Pi, où `genet`, `wifi`, `gt911`, `hdmiaudio`, `i2smic`, `gpiowatch` et le
   vrai V3D servent : `caps=enforce` dans `/etc/options.txt` l'applique (lu à `BOOT_READY`, `core/boot.c`). Au
   jalon 4 : démarrer, chercher « capacités : » dans le journal du noyau, compléter la table, puis `caps=enforce`.
+* **Le noyau asm est retiré** (« on retirera le noyau asm, qui ne servira plus », 08/12/2026). La carte prend le
+  noyau C : `tools/pi/kernel.sh` construit aussi, sans `KORIN_TEST`, les noyaux de la carte à 800 x 600 dans
+  `build/pi/card` (ceux des essais, `build/pi`, restent à 1024 x 768) ; `build.ps1 sd` et `min` les posent, `run` et
+  `test` démarrent `build/pi/kernel8.img`, `tools/pkg/publish.sh` les met dans le paquet `armpi`. Une autre taille :
+  la ligne `ecran=LxH` de `/etc/options.txt` (le volet Écran de Réglages l'écrit ; `build.ps1 -Ecran` l'ajoute s'il
+  n'y en a pas), appliquée à `BOOT_READY` comme `screen_option` de l'asm. Les options de l'asm : `no_irq`,
+  `no_preload`, `no_rng200`, `ecran=` et maintenant `no_sd_dma` (l'attente de la ligne de la carte refusée,
+  `arch_irq_is_sd`) ; `no_highmem` n'a plus d'objet (le noyau C prend toute la RAM dès le démarrage). Les comptes
+  vont sur la carte avec lui (`authd`, `auditd`, `login`, `authcard` ; `auditd` dans `services.txt`) : la carte
+  construite démarre sous QEMU jusqu'au bureau, session ouverte (compte `user` sans mot de passe). Sans
+  `build/pi/card` (la CI de Windows, sans chaîne AArch64), `build.ps1` assemble encore l'asm, sans les comptes.
+  Restent : retirer du C ce qui ne servait qu'au noyau asm (repli `E_NOSYS` de `SYS_PROC_UID`, tubes sans anneaux,
+  caches réduits de fatfs), puis, après le jalon 4, les sources de `src/kernel/*.asm`.
 * **Hôte Linux** (`liblinux`, `linuxhost` ; [LINUX-HOST.md](LINUX-HOST.md)) : sur le Pi, des programmes Linux **arm64**.
   Le noyau C capture déjà les `svc` (`arch/aarch64/traps.c`, `SYS_SYSCALL_CAPTURE`) ; reste à porter `liblinux` :
   numéros d'appels et structures de l'ABI générique d'arm64 (`stat`, `epoll_event`…), TLS par `TPIDR_EL0`,
