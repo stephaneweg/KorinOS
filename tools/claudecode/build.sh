@@ -11,10 +11,20 @@
 set -e
 cd "$(dirname "$0")/../.."
 ROOT=$(pwd)
-K=${KORIN_RUST:-$HOME/.cache/korin-rust-x86_64}
-TC=${KORIN_TOOLCHAINS:-/opt/toolchains}/x86_64-onyx-elf-14.2/bin/x86_64-onyx-elf-
-[ -f "$K/env.sh" ] || { echo "claudecode : pas de chaîne Rust du PC (ARCH=x86_64 bash tools/rust/build.sh)" >&2; exit 1; }
-[ -f "$ROOT/build/pc/gcc/lib/libuikit.a" ] || { echo "claudecode : build/pc/gcc/lib/libuikit.a absent (sh tools/pc/apps.sh)" >&2; exit 1; }
+# ARCH=aarch64 : le Pi (la chaîne Rust de bash tools/rust/build.sh, les relais de UIKit de tools/gcc/kits.sh par
+# KORIN_KITS ; l'app dans build/pi/apps/sdroot, que build.ps1 met sur la carte)
+ARCH=${ARCH:-x86_64}
+if [ "$ARCH" = aarch64 ]; then
+	K=${KORIN_RUST:-$HOME/.cache/korin-rust}
+	KITS=$ROOT/build/gcc/sdroot/gcc
+	export KORIN_KITS=$KITS
+else
+	K=${KORIN_RUST:-$HOME/.cache/korin-rust-x86_64}
+	KITS=$ROOT/build/pc/gcc
+fi
+TC=${KORIN_TOOLCHAINS:-/opt/toolchains}/$ARCH-onyx-elf-14.2/bin/$ARCH-onyx-elf-
+[ -f "$K/env.sh" ] || { echo "claudecode : pas de chaîne Rust ($K : ARCH=$ARCH bash tools/rust/build.sh)" >&2; exit 1; }
+[ -f "$KITS/lib/libuikit.a" ] || { echo "claudecode : $KITS/lib/libuikit.a absent (PC : sh tools/pc/apps.sh ; Pi : sh tools/gcc/kits.sh)" >&2; exit 1; }
 W=${KORIN_CRAFT:-$HOME/korin-craft}
 S=src/apps/claudecode
 # Deux verrous : Cargo.lock (celui de l'hôte : cargo test, l'hôte de développement eframe) et Cargo.korin.lock (celui
@@ -25,7 +35,7 @@ if [ -n "${TEST:-}" ]; then
 	(cd $S && CARGO_TARGET_DIR=$W/target-claudecode-host cargo test --workspace --quiet)
 fi
 . "$K/env.sh"
-export CARGO_TARGET_DIR=$W/target-claudecode
+export CARGO_TARGET_DIR=$W/target-claudecode$([ "$ARCH" = x86_64 ] || echo "-$ARCH")
 # le rendu par le CPU avec le correctif de Korin (tools/craft/patches/hdrshot-egui-backend-0.2.0.patch), comme egui.sh
 C=hdrshot-egui-backend-0.2.0
 P=$ROOT/tools/craft/patches/$C.patch
@@ -53,9 +63,9 @@ set -e
 cp $S/Cargo.lock $S/Cargo.korin.lock
 cp "$W/claudecode.host.lock" $S/Cargo.lock
 [ $rc = 0 ] || exit $rc
-D=$ROOT/build/pc/apps/sdroot/apps/claudecode.app
+D=$ROOT/build/$([ "$ARCH" = x86_64 ] && echo pc || echo pi)/apps/sdroot/apps/claudecode.app
 mkdir -p "$D"
-"${TC}strip" -o "$D/main" "$CARGO_TARGET_DIR/x86_64-unknown-korin/release/claudecode"
+"${TC}strip" -o "$D/main" "$CARGO_TARGET_DIR/$ARCH-unknown-korin/release/claudecode"
 cp src/apps/claudecode/app.txt "$D/"
 python3 -E -P tools/claudecode/icon.py "$W/claudecode-icon.png" && python3 -E -P tools/craft/icon_rgba.py "$W/claudecode-icon.png" "$D/icon.rgba"
 echo "claudecode : $D/main ($(stat -c %s "$D/main") octets)"

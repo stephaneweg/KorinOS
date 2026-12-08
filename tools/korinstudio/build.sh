@@ -9,13 +9,23 @@
 set -e
 cd "$(dirname "$0")/../.."
 ROOT=$(pwd)
-K=${KORIN_RUST:-$HOME/.cache/korin-rust-x86_64}
-TC=${KORIN_TOOLCHAINS:-/opt/toolchains}/x86_64-onyx-elf-14.2/bin/x86_64-onyx-elf-
-[ -f "$K/env.sh" ] || { echo "korinstudio : pas de chaîne Rust du PC (ARCH=x86_64 bash tools/rust/build.sh)" >&2; exit 1; }
-[ -f "$ROOT/build/pc/gcc/lib/libuikit.a" ] || { echo "korinstudio : build/pc/gcc/lib/libuikit.a absent (wsl sh tools/pc/apps.sh)" >&2; exit 1; }
+# ARCH=aarch64 : le Pi (la chaîne Rust de bash tools/rust/build.sh, les relais de UIKit de tools/gcc/kits.sh par
+# KORIN_KITS ; l'app dans build/pi/apps/sdroot, que build.ps1 met sur la carte)
+ARCH=${ARCH:-x86_64}
+if [ "$ARCH" = aarch64 ]; then
+	K=${KORIN_RUST:-$HOME/.cache/korin-rust}
+	KITS=$ROOT/build/gcc/sdroot/gcc
+	export KORIN_KITS=$KITS
+else
+	K=${KORIN_RUST:-$HOME/.cache/korin-rust-x86_64}
+	KITS=$ROOT/build/pc/gcc
+fi
+TC=${KORIN_TOOLCHAINS:-/opt/toolchains}/$ARCH-onyx-elf-14.2/bin/$ARCH-onyx-elf-
+[ -f "$K/env.sh" ] || { echo "korinstudio : pas de chaîne Rust ($K : ARCH=$ARCH bash tools/rust/build.sh)" >&2; exit 1; }
+[ -f "$KITS/lib/libuikit.a" ] || { echo "korinstudio : $KITS/lib/libuikit.a absent (PC : sh tools/pc/apps.sh ; Pi : sh tools/gcc/kits.sh)" >&2; exit 1; }
 . "$K/env.sh"
 W=${KORIN_CRAFT:-$HOME/korin-craft}
-export CARGO_TARGET_DIR=$W/target-korinstudio
+export CARGO_TARGET_DIR=$W/target-korinstudio$([ "$ARCH" = x86_64 ] || echo "-$ARCH")
 C=hdrshot-egui-backend-0.2.0
 P=$ROOT/tools/craft/patches/$C.patch
 if [ ! -f "$W/vendor/$C/.korin" ] || [ "$P" -nt "$W/vendor/$C/.korin" ]; then
@@ -39,9 +49,10 @@ if grep -A1 '^\[\[patch.unused\]\]' "$S/Cargo.lock" | grep -q hdrshot; then echo
 cp "$S/Cargo.lock" "$CARGO_TARGET_DIR.korin.lock"
 [ -f "$CARGO_TARGET_DIR.host.lock" ] && cp "$CARGO_TARGET_DIR.host.lock" "$S/Cargo.lock"
 [ $rc = 0 ] || exit $rc
-D=$ROOT/build/korinstudio/x86_64/apps/korinstudio.app
+D=$ROOT/build/korinstudio/$ARCH/apps/korinstudio.app
+[ "$ARCH" = x86_64 ] || D=$ROOT/build/pi/apps/sdroot/apps/korinstudio.app
 mkdir -p "$D"
-"${TC}strip" -o "$D/main" "$CARGO_TARGET_DIR/x86_64-unknown-korin/release/korinstudio"
+"${TC}strip" -o "$D/main" "$CARGO_TARGET_DIR/$ARCH-unknown-korin/release/korinstudio"
 cp "$S/app.txt" "$D/"
 python3 -E -P "$ROOT/tools/korinstudio/icon.py" "$D/icon.rgba"
 echo "korinstudio : $D/main ($(stat -c %s "$D/main") octets)"
