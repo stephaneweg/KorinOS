@@ -31,7 +31,13 @@ struct mm;
 #define IMG_WIN_END (IMG_WIN_BASE + IMG_WIN_MAX * IMG_WIN_SIZE)
 #define HEAP_LIMIT 0x5000000000ULL
 #define VM_LOW_BASE 0x10000ULL       /* VM_FIXED sous l'image du programme (hôte Linux) */
+/* sommet de la pile du thread principal (ARMPI_USER_STACK_TOP de src/lib/posix/armpi.h) : le Pi garde celui du
+ * noyau asm, sous 512 Go */
+#if defined(__aarch64__)
+#define USER_STACK_TOP 0x0000007FFFFF0000ULL
+#else
 #define USER_STACK_TOP 0x00007FFFFFFF0000ULL
+#endif
 #define USER_STACK_SIZE (64ULL << 20) /* paresseuse, sauf les 16 Ko du haut (64 Mo, comme le Pi) */
 /* ASLR (étape 1 de docs/etude/DURCISSEMENT-N3-N5.md) : l'arène commence ses recherches jusqu'à 8 Go plus haut ; les
  * kits sont décalés ensemble jusqu'à 30 Go dans leur zone (KIT_BASE 0x5000000000, 16 x 64 Mo, sous l'arène) ; le

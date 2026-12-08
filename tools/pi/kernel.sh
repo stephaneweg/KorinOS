@@ -3,7 +3,9 @@
 #   build/pi/kernel8.img        Pi 4 (BCM2711)
 #   build/pi/kernel_2712.img    Pi 5 (BCM2712, jamais essayé)
 # avec la chaîne aarch64-onyx-elf (C et .S) ; le noyau asm (build.ps1) n'est pas touché.
-# KORIN_TEST=1 : build d'essai, avec le moniteur du noyau.
+# KORIN_TEST=1 : build d'essai, avec le moniteur du noyau, et build/pi/initrd.mod : les programmes d'essai
+# du PC (src/kernel/arch/pc/initrd/*.c) construits pour AArch64, en module de démarrage
+# (tools/pi/qemu_kernel.py --modules build/pi/initrd.mod).
 # SCREEN_W / SCREEN_H : taille de l'écran demandée au firmware (1024 x 768 par défaut).
 set -e
 cd "$(dirname "$0")/../.."
@@ -74,3 +76,24 @@ build() { # $1 = pi4 | pi5
 build pi4 kernel8.img
 build pi5 kernel_2712.img
 ls -l "$OUT/kernel8.img" "$OUT/kernel_2712.img"
+
+[ -n "$KORIN_TEST" ] || exit 0
+# programmes d'essai en C, sans bibliothèque (svc direct, src/kernel/arch/pc/initrd/lib/sc.h)
+TESTS="ktest ptest itest mtest btest wtest stest"
+INITRD=$OUT/initrd
+rm -rf "$INITRD"
+mkdir -p "$INITRD"
+UCFLAGS="-std=gnu11 -O2 -ffreestanding -nostdlib -static -fno-pie -no-pie -fno-stack-protector
+-fno-asynchronous-unwind-tables -mgeneral-regs-only -mno-outline-atomics -Wall -Wextra -Werror -I$OUT/gen
+-Wl,-Ttext-segment=0x400000 -Wl,-e,_start -Wl,-z,max-page-size=4096 -Wl,-z,noexecstack"
+$CC $UCFLAGS -fno-tree-loop-distribute-patterns -c src/kernel/arch/pc/initrd/lib/mem.c -o "$OUT/obj/initrd_mem.o"
+for n in $TESTS; do
+	$CC $UCFLAGS src/kernel/arch/pc/initrd/$n.c "$OUT/obj/initrd_mem.o" -lgcc -o "$INITRD/$n"
+done
+# ce que le PC a en FASM x86 : hello (premier process du moniteur, MOD_LAUNCH de btest), testkit.so (LIB_OPEN)
+$CC $UCFLAGS src/kernel/arch/pi/initrd/hello.c -o "$INITRD/hello"
+$CC -nostdlib -static -Wl,-Ttext=0 -Wl,-e,table -Wl,-z,max-page-size=4096 -Wl,-z,noexecstack \
+	src/kernel/arch/pi/initrd/testkit.S -o "$INITRD/testkit.so"
+tar --format=ustar -C "$INITRD" -cf "$OUT/initrd.tar" $TESTS hello testkit.so
+python3 -I tools/pi/mkmod.py initrd.tar "$OUT/initrd.tar" "$OUT/initrd.mod"
+ls -l "$OUT/initrd.mod"

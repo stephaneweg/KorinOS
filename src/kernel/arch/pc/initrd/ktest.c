@@ -1,24 +1,18 @@
-/* ktest : essais des appels système du noyau x86-64 (mémoire, threads,
+/* ktest : essais des appels système du noyau en C, x86-64 et AArch64 (mémoire, threads,
  * futex, services, système), en C sans bibliothèque. Écrit une ligne par
  * essai (ok / ÉCHEC) puis le bilan ; code de sortie = nombre d'échecs. */
 #include <stdint.h>
 
 #include <korin/syscall_nr.h>
 
+#include "lib/sc.h"
+
 typedef uint64_t u64;
 typedef int64_t i64;
 
 static inline i64 sc(u64 n, u64 a, u64 b, u64 c, u64 d, u64 e, u64 f)
 {
-	register u64 r10 __asm__("r10") = d;
-	register u64 r8 __asm__("r8") = e;
-	register u64 r9 __asm__("r9") = f;
-	i64 ret;
-	__asm__ volatile("syscall"
-			 : "=a"(ret)
-			 : "a"(n), "D"(a), "S"(b), "d"(c), "r"(r10), "r"(r8), "r"(r9)
-			 : "rcx", "r11", "memory");
-	return ret;
+	return korin_syscall(n, a, b, c, d, e, f);
 }
 #define S0(n) sc(n, 0, 0, 0, 0, 0, 0)
 #define S1(n, a) sc(n, (u64)(a), 0, 0, 0, 0, 0)
@@ -141,9 +135,13 @@ static u64 *thread_stack(void)
 	return (u64 *)(a + 65536);
 }
 
-__attribute__((force_align_arg_pointer, noreturn)) void _start(void)
+ENTRY_ATTR void _start(void)
 {
+	#if defined(__aarch64__)
+	put("ktest : essais du noyau en C (AArch64)\n");
+#else
 	put("ktest : essais du noyau x86-64\n");
+#endif
 
 	/* tas */
 	i64 b0 = S1(SYS_SBRK, 0);
@@ -243,7 +241,9 @@ __attribute__((force_align_arg_pointer, noreturn)) void _start(void)
 	check("getrandom pas nul", nz > 32, nz);
 	u64 si[10];
 	check("sysinfo", S1(SYS_SYSINFO, si) == 0 && si[0] >= 1 && si[1] > 0 && si[4] >= 2, (i64)si[0]);
+#if defined(__x86_64__) /* (le Pi n'a pas d'horloge RTC : l'heure vient du réseau) */
 	check("clock_get", S1(SYS_CLOCK_GET, 0) > 1700000000, S1(SYS_CLOCK_GET, 0));
+#endif
 	char klog[256];
 	check("klog", S2(SYS_KLOG, klog, sizeof klog) > 10 && klog[0] == '[', 0);
 	u64 pi[8];
@@ -254,7 +254,8 @@ __attribute__((force_align_arg_pointer, noreturn)) void _start(void)
 	check("appel inconnu", S0(0xFF) == -38, 0);	/* (0x7F est POWER depuis cf6ac505) */
 	check("adresse fausse", S2(SYS_PRINT, 0x10, 5) == -14, 0);
 
-	/* matériel : ACPI_TABLE, IRQ_MSI (docs/etude/PC-PILOTES.md) */
+#if defined(__x86_64__)
+	/* matériel du PC : ACPI_TABLE, IRQ_MSI (docs/etude/PC-PILOTES.md) */
 	uint8_t tab[64];
 	i64 tn = S4(SYS_ACPI_TABLE, "APIC", 0, tab, sizeof tab);
 	check("acpi_table APIC", tn > 44 && tab[0] == 'A' && tab[3] == 'C', tn);
@@ -270,6 +271,7 @@ __attribute__((force_align_arg_pointer, noreturn)) void _start(void)
 	check("irq_unbind msi", S1(SYS_IRQ_UNBIND, ml) == 0, 0);
 	check("irq_msi rendue", S3(SYS_IRQ_BIND, ml, -1, 0) == -22, 0);
 	check("irq_msi 0", S2(SYS_IRQ_MSI, 0, ad) == -22, 0);
+#endif
 
 	/* identité (docs/etude/MULTI-UTILISATEUR.md §2.2) : en dernier, le setuid ne revient pas */
 	i64 me = S0(SYS_GETPID);
@@ -283,8 +285,10 @@ __attribute__((force_align_arg_pointer, noreturn)) void _start(void)
 	check("setuid 0 refusé", S1(SYS_SETUID, 0) == -1, 0);
 	check("proc_setuid refusé (uid 1000)", S2(SYS_PROC_SETUID, me, 0) == -1, 0);
 	check("setuid au même uid", S1(SYS_SETUID, 1000) == 0, 0);
-	check("kill d'un service refusé", S1(SYS_KILL, 1) == -1 || S1(SYS_PROC_UID, 1) == -3, 0);
-	check("signal à un service refusé", S3(SYS_SIG_SEND, 1, 0, 0) == -1 || S1(SYS_PROC_UID, 1) == -3, 0);
+	if (me != 1) { /* (lancé seul par le moniteur, ktest est le process 1 : il se tuerait) */
+		check("kill d'un service refusé", S1(SYS_KILL, 1) == -1 || S1(SYS_PROC_UID, 1) == -3, 0);
+		check("signal à un service refusé", S3(SYS_SIG_SEND, 1, 0, 0) == -1 || S1(SYS_PROC_UID, 1) == -3, 0);
+	}
 
 	put("ktest : ");
 	putn(passes);

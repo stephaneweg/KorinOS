@@ -4,15 +4,15 @@
 
 #include <korin/syscall_nr.h>
 
+#include "lib/sc.h"
+
 typedef uint64_t u64;
 typedef int64_t i64;
 typedef uint32_t u32;
 
 static inline i64 sc(u64 n, u64 a, u64 b, u64 c)
 {
-	i64 ret;
-	__asm__ volatile("syscall" : "=a"(ret) : "a"(n), "D"(a), "S"(b), "d"(c) : "rcx", "r11", "memory");
-	return ret;
+	return korin_syscall(n, a, b, c, 0, 0, 0);
 }
 #define S0(n) sc(n, 0, 0, 0)
 #define S1(n, a) sc(n, (u64)(a), 0, 0)
@@ -75,27 +75,49 @@ static void phdr(int i, u32 flags, u64 off, u64 va, u64 fsz, u64 msz)
 static void build_elf(void)
 {
 	elf[0] = 0x7f, elf[1] = 'E', elf[2] = 'L', elf[3] = 'F', elf[4] = 2, elf[5] = 1, elf[6] = 1;
+#if defined(__aarch64__)
+	w16(16, 2), w16(18, 0xB7), w32(20, 1), w64(24, 0x401000), w64(32, 64);
+#else
 	w16(16, 2), w16(18, 0x3E), w32(20, 1), w64(24, 0x401000), w64(32, 64);
+#endif
 	w16(52, 64), w16(54, 56), w16(56, 3);
 	phdr(0, 5, 0, 0x400000, 8192, 8192);         /* en-têtes + code */
 	phdr(1, 6, 8192, 0x602000, 4096, 4096);      /* données */
 	phdr(2, 6, 0, 0x700000, 0, 8192);            /* .bss seul : paresseux */
 	/* code : rax = [0x602000] + [0x700000] (0) ; exit(rax) */
 	static const uint8_t code[] = {
+#if defined(__aarch64__)
+		0x01, 0x00, 0x84, 0xD2, 0x01, 0x0C, 0xA0, 0xF2,  /* x1 = 0x602000 */
+		0x20, 0x00, 0x40, 0xF9,                          /* ldr x0, [x1] */
+		0x02, 0x0E, 0xA0, 0xD2, 0x43, 0x00, 0x40, 0xF9,  /* x2 = 0x700000 ; ldr x3, [x2] */
+		0x00, 0x00, 0x03, 0x8B,                          /* add x0, x0, x3 */
+		0x08, 0x02, 0x80, 0xD2, 0x01, 0x00, 0x00, 0xD4,  /* mov x8, SYS_EXIT ; svc 0 */
+#else
 		0x48, 0x8B, 0x04, 0x25, 0x00, 0x20, 0x60, 0x00,  /* mov rax, [0x602000] */
 		0x48, 0x03, 0x04, 0x25, 0x00, 0x00, 0x70, 0x00,  /* add rax, [0x700000] */
 		0x48, 0x89, 0xC7,                                /* mov rdi, rax */
 		0xB8, 0x10, 0x00, 0x00, 0x00,                    /* mov eax, SYS_EXIT */
 		0x0F, 0x05,                                      /* syscall */
+#endif
 	};
 	for (u64 i = 0; i < sizeof code; i++)
 		elf[4096 + i] = code[i];
 	w64(8192, 42); /* la donnée */
 }
 
-#define PATH "/bin/essai"
+/* une image épinglée : seulement par uid 0 avec droits, pour une app de /apps (décision du 25/11/2026,
+ * src/kernel/core/image.c) ; un process avec droits n'a pas de fork : « urun mtest » essaie les kits et
+ * fork, « run mtest » les kits et les images, chacun sautant ce qu'il ne peut pas faire */
+#define PATH "/apps/essai"
 
-__attribute__((force_align_arg_pointer, noreturn)) void _start(void)
+static void skipped(const char *what)
+{
+	put("mtest : sauté, ");
+	put(what);
+	put("\n");
+}
+
+ENTRY_ATTR void _start(void)
 {
 	put("mtest : essais des kits et des images\n");
 
@@ -116,12 +138,19 @@ __attribute__((force_align_arg_pointer, noreturn)) void _start(void)
 	i64 pid = S0(SYS_FORK);
 	if (pid == 0)
 		S1(SYS_EXIT, (i64)bump()); /* copie du fils : 103 */
-	check("variables par process (fork)", S3(SYS_WAIT, pid, 0, 0) == 103 && bump() == 103, 0);
+	if (pid == -1)
+		skipped("fork (process avec droits : urun mtest)");
+	else
+		check("variables par process (fork)", S3(SYS_WAIT, pid, 0, 0) == 103 && bump() == 103, 0);
 
 	/* image : fenêtre, lecture, scellement */
 	build_elf();
 	i64 win = S3(SYS_IMAGE_CREATE, PATH, sizeof elf, 1); /* épinglée : gardée après ses process */
-	check("image_create : fenêtre", win >= 0x6C00000000LL, win);
+	if (win == -1) {
+		skipped("images (épinglées : uid 0 avec droits, run mtest)");
+		goto done;
+	}
+	check("image_create : fenêtre", win >= 0x7000000000LL, win); /* (IMG_WIN_BASE) */
 	uint8_t *w = (uint8_t *)win;
 	for (u64 i = 0; i < sizeof elf; i++)
 		w[i] = elf[i];
@@ -130,7 +159,7 @@ __attribute__((force_align_arg_pointer, noreturn)) void _start(void)
 	i64 n = S2(SYS_IMAGE_LIST, list, 16);
 	check("image_list", n == 1 && list[0] == sizeof elf && list[1] == 3, n);
 	u64 params[6] = {0};
-	i64 p1 = S3(SYS_SPAWN_PRELOADED, "/BIN/essai", sizeof elf, params);
+	i64 p1 = S3(SYS_SPAWN_PRELOADED, "/APPS/essai", sizeof elf, params);
 	i64 p2 = S3(SYS_SPAWN_PRELOADED, PATH, sizeof elf, params);
 	check("spawn_preloaded (majuscules près), deux fois", p1 > 0 && p2 > 0, p1);
 	check("le programme de l'image tourne", S3(SYS_WAIT, p1, 0, 0) == 42 && S3(SYS_WAIT, p2, 0, 0) == 42, 0);
@@ -143,12 +172,16 @@ __attribute__((force_align_arg_pointer, noreturn)) void _start(void)
 		S3(SYS_EXEC, PATH, sizeof elf, ep);
 		S1(SYS_EXIT, 1);
 	}
-	check("exec par chemin", S3(SYS_WAIT, pid, 0, 0) == 42, 0);
+	if (pid == -1)
+		skipped("exec par chemin (fork)");
+	else
+		check("exec par chemin", S3(SYS_WAIT, pid, 0, 0) == 42, 0);
 
 	check("image_forget", S1(SYS_IMAGE_FORGET, PATH) == 1, 0);
 	check("oubliée : E_NOENT", S3(SYS_SPAWN_PRELOADED, PATH, sizeof elf, params) == -2, 0);
 	check("fenêtre inconnue", S2(SYS_IMAGE_SEAL, 0x6C00000000ULL, 0) == -22, 0);
 
+done:
 	put("mtest : ");
 	putn(passes);
 	put(" ok, ");

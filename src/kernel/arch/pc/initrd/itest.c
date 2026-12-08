@@ -5,19 +5,15 @@
 
 #include <korin/syscall_nr.h>
 
+#include "lib/sc.h"
+
 typedef uint64_t u64;
 typedef int64_t i64;
 typedef uint32_t u32;
 
 static inline i64 sc(u64 n, u64 a, u64 b, u64 c, u64 d, u64 e, u64 f)
 {
-	register u64 r10 __asm__("r10") = d;
-	register u64 r8 __asm__("r8") = e;
-	register u64 r9 __asm__("r9") = f;
-	i64 ret;
-	__asm__ volatile("syscall" : "=a"(ret) : "a"(n), "D"(a), "S"(b), "d"(c), "r"(r10), "r"(r8), "r"(r9)
-			 : "rcx", "r11", "memory");
-	return ret;
+	return korin_syscall(n, a, b, c, d, e, f);
 }
 #define S0(n) sc(n, 0, 0, 0, 0, 0, 0)
 #define S1(n, a) sc(n, (u64)(a), 0, 0, 0, 0, 0)
@@ -98,7 +94,7 @@ static int eq(const char *a, const char *b, u64 n)
 	return 1;
 }
 
-__attribute__((force_align_arg_pointer, noreturn)) void _start(void)
+ENTRY_ATTR void _start(void)
 {
 	put("itest : essais de l'IPC entre process\n");
 	char buf[256];

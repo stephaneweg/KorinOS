@@ -105,3 +105,26 @@ pas sûr pour des objets relogeables AArch64). Le jour du selfhost, le GCC de l'
 ## 6. État
 
 * 07/12/2026 : étude ; inventaire de l'interface (§ 3) ; `core/` compile pour AArch64.
+* 07/12/2026, **jalon 1** : le noyau commun démarre sous QEMU `raspi4b` (4 cœurs, 2 Go pris du numéro de
+  carte, GIC-400, minuterie à 1000 Hz, console sur le framebuffer, moniteur). Commit `ec2f7cd`.
+* 08/12/2026, **jalon 2** : process EL0 sous QEMU `raspi4b` (4 cœurs ; QEMU n'en permet pas moins) :
+  `ktest` 48/48 (sans les essais ACPI, MSI et horloge RTC du PC), `ptest` 22/22, `itest` 29/29, `mtest` 9/9
+  (`urun`) et 17/17 (`run`), `btest` 10/10, `wtest` 12/12. Le PC, avec les mêmes sources : `ktest` 59/59 et le
+  reste inchangé.
+  * Les programmes d'essai de `src/kernel/arch/pc/initrd` sont communs : l'appel système est dans `lib/sc.h`
+    (`syscall` ou `svc 0`), le reste en `#if` (ELF minuscules de `ptest` et `mtest`, pc de l'ucontext).
+    `hello` et `testkit.so` (en FASM x86 sur le PC) ont leur version AArch64 dans `src/kernel/arch/pi/initrd`.
+  * `KORIN_TEST=1 sh tools/pi/kernel.sh` les construit dans `build/pi/initrd.mod` : un module `ARMPIMOD`
+    (`tools/pi/mkmod.py`) nommé `initrd.tar`. Le noyau en C lit les modules (`modules_scan`, `pi_main.c`) :
+    un nom en `.tar` est l'initrd, les autres des fichiers nommés (`initrd_add_file`, `core/initrd.c`).
+    Essai : `python3 -I tools/pi/qemu_kernel.py --modules build/pi/initrd.mod --type "run ktest" --after 10
+    --type "urun ptest"…`.
+  * Propre à l'architecture dans `core` : `USER_STACK_TOP` (`0x7F_FFFF_0000` sur le Pi, comme
+    `ARMPI_USER_STACK_TOP`) et `IRQ_MSI_BASE` (`0x200` sur le Pi : le GIC du Pi 5 a 512 lignes).
+  * Essais périmés corrigés au passage (ils échouaient aussi sur le PC) : la liste de `BOOT_FILE` dans `btest`
+    (`/etc/options.txt`, plus `SD0:`), l'image épinglée de `mtest` (uid 0 avec droits, dans `/apps`, décision
+    du 25/11/2026 ; ce que `run` ou `urun` ne permet pas est sauté et dit).
+  * Reste pour le jalon 3 : `FW_CALL` (écrit dans `pi_main.c`, pas encore dans `core/syscall.c`),
+    `DMA_ALLOC` sous 1 Go non caché, `DEV_MAP` par zones (`arch_dev_map_ok`), `RNG200` pour
+    `arch_hw_random`, `WS_MODE`, les marqueurs de `tools/ci/boot_test.py`, `stest` (les services en C pour
+    AArch64), la sémantique de `membarrier` (IPI) sur ARM.

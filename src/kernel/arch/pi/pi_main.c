@@ -259,25 +259,41 @@ static void add_free(uint64_t base, uint64_t end, const uint64_t *rs, const uint
 	add_region(base, end);
 }
 
-static uint64_t modules_end(void)
+#define MOD_MAGIC 0x444F4D49504D5241ULL /* « ARMPIMOD » */
+#define MOD_HDR 64
+
+/* les modules de démarrage mis bout à bout à MOD_BASE par le firmware (modules.asm, svc/inc/module.inc) :
+ * +0 « ARMPIMOD », +8 taille en-tête compris, +16 nom (48 octets), +64 contenu. load : chacun devient un
+ * fichier nommé de l'initrd (un nom en « .tar » : l'archive initrd elle-même), et sa signature est effacée
+ * (un redémarrage à chaud sans initramfs n'en trouve plus). Rend la fin du dernier. */
+static uint64_t modules_scan(int load)
 {
-	/* les modules ARMPIMOD mis bout à bout à MOD_BASE (modules.asm) : en-tête de 64 octets, taille à +8 */
-	const uint8_t *p = arch_phys_to_virt(MOD_BASE);
 	uint64_t at = MOD_BASE;
 	for (int k = 0; k < 16; k++) {
-		const uint8_t *h = arch_phys_to_virt(at);
+		uint8_t *h = arch_phys_to_virt(at);
 		uint64_t magic, size;
 		memcpy(&magic, h, 8);
 		memcpy(&size, h + 8, 8);
-		if (magic != 0x444F4D49504D5241ULL || size < 64 || size > (64ULL << 20))
+		if (magic != MOD_MAGIC || size < MOD_HDR || size > (64ULL << 20))
 			break;
+		if (load) {
+			char *name = (char *)h + 16;
+			name[47] = 0;
+			uint64_t l = strlen(name);
+			if (l > 4 && !strcmp(name + l - 4, ".tar"))
+				initrd_init(h + MOD_HDR, size - MOD_HDR);
+			else
+				initrd_add_file(name, h + MOD_HDR, size - MOD_HDR);
+			kprintf("Module : %s (%lu Ko)\n", name, (size - MOD_HDR) >> 10);
+		}
 		at += size;
 		/* (le suivant : juste après, ou à la page suivante) */
 		memcpy(&magic, arch_phys_to_virt(at), 8);
-		if (magic != 0x444F4D49504D5241ULL)
+		if (magic != MOD_MAGIC)
 			at = ALIGN_UP(at, 4096);
+		if (load)
+			memset(h, 0, 8);
 	}
-	(void)p;
 	return at;
 }
 
@@ -286,7 +302,7 @@ static void build_regions(void)
 	uint64_t rs[16], re[16];
 	int n = 0;
 	rs[n] = 0, re[n] = (uint64_t)virt_to_phys(__kernel_end), n++; /* spin table, noyau, BSS */
-	uint64_t me = modules_end();
+	uint64_t me = modules_scan(0);
 	rs[n] = MOD_BASE, re[n] = me, n++;
 	uint32_t dsz = fdt_total_size(dtb_phys ? arch_phys_to_virt(dtb_phys) : 0);
 	if (dsz)
@@ -610,6 +626,7 @@ void arch_boot(uint64_t dtb)
 	console_color(CON_NORMAL);
 
 	pmm_init(regions, region_count);
+	modules_scan(1);
 	kprintf("Mémoire : %lu Mo libres en %d régions (RAM jusqu'à %lu Mo)\n", pmm_free_pages() * PAGE_SIZE >> 20,
 		region_count, ram_top >> 20);
 

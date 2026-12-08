@@ -5,6 +5,8 @@
 
 #include <korin/syscall_nr.h>
 
+#include "lib/sc.h"
+
 typedef uint64_t u64;
 typedef int64_t i64;
 typedef uint32_t u32;
@@ -12,9 +14,7 @@ typedef uint8_t u8;
 
 static inline i64 sc(u64 n, u64 a, u64 b, u64 c)
 {
-	i64 ret;
-	__asm__ volatile("syscall" : "=a"(ret) : "a"(n), "D"(a), "S"(b), "d"(c) : "rcx", "r11", "memory");
-	return ret;
+	return korin_syscall(n, a, b, c, 0, 0, 0);
 }
 #define S0(n) sc(n, 0, 0, 0)
 #define S1(n, a) sc(n, (u64)(a), 0, 0)
@@ -141,7 +141,7 @@ static int eq(const char *a, const char *b)
 	return *a == *b;
 }
 
-__attribute__((force_align_arg_pointer, noreturn)) void _start(void)
+ENTRY_ATTR void _start(void)
 {
 	put("nktest : NetKit en C sur x86-64\n");
 	i64 t = S2(SYS_LIB_OPEN, "netkit", 33);

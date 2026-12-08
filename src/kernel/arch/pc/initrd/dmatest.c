@@ -7,14 +7,14 @@
 
 #include <korin/syscall_nr.h>
 
+#include "lib/sc.h"
+
 typedef uint64_t u64;
 typedef int64_t i64;
 
 static inline i64 sc(u64 n, u64 a, u64 b, u64 c)
 {
-	i64 ret;
-	__asm__ volatile("syscall" : "=a"(ret) : "a"(n), "D"(a), "S"(b), "d"(c) : "rcx", "r11", "memory");
-	return ret;
+	return korin_syscall(n, a, b, c, 0, 0, 0);
 }
 
 static void put(const char *s)
@@ -39,7 +39,7 @@ static void putn(i64 v)
 	put(b + i);
 }
 
-__attribute__((force_align_arg_pointer, noreturn)) void _start(const char *line)
+ENTRY_ATTR void _start(const char *line)
 {
 	if (line && line[0] == 'r') { /* « release N » */
 		const char *p = line;

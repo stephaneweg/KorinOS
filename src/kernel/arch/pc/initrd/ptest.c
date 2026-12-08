@@ -4,17 +4,14 @@
 
 #include <korin/syscall_nr.h>
 
+#include "lib/sc.h"
+
 typedef uint64_t u64;
 typedef int64_t i64;
 
 static inline i64 sc(u64 n, u64 a, u64 b, u64 c, u64 d, u64 e)
 {
-	register u64 r10 __asm__("r10") = d;
-	register u64 r8 __asm__("r8") = e;
-	i64 ret;
-	__asm__ volatile("syscall" : "=a"(ret) : "a"(n), "D"(a), "S"(b), "d"(c), "r"(r10), "r"(r8)
-			 : "rcx", "r11", "memory");
-	return ret;
+	return korin_syscall(n, a, b, c, d, e, 0);
 }
 #define S0(n) sc(n, 0, 0, 0, 0, 0)
 #define S1(n, a) sc(n, (u64)(a), 0, 0, 0, 0)
@@ -24,7 +21,11 @@ static inline i64 sc(u64 n, u64 a, u64 b, u64 c, u64 d, u64 e)
 #define S5(n, a, b, c, d, e) sc(n, (u64)(a), (u64)(b), (u64)(c), (u64)(d), (u64)(e))
 
 /* retour d'un gestionnaire : SIG_RETURN (0x2D) */
+#if defined(__aarch64__)
+__asm__(".globl sig_restorer\nsig_restorer:\n\tmov x8, #0x2D\n\tsvc #0\n");
+#else
 __asm__(".globl sig_restorer\nsig_restorer:\n\tmov $0x2D, %eax\n\tsyscall\n");
+#endif
 void sig_restorer(void);
 
 static void put(const char *s)
@@ -99,8 +100,12 @@ static void on_segv(int sig, void *si, void *uc)
 	(void)sig;
 	got_segv++;
 	seen_addr = *(u64 *)((char *)si + 16);
-	/* reprendre ailleurs : rip de l'ucontext (gregs[16]) */
+	/* reprendre ailleurs : le pc de l'ucontext (x86-64 : rip, gregs[16] ; AArch64 : pc, +440) */
+#if defined(__aarch64__)
+	*(u64 *)((char *)uc + 440) = (u64)after_fault;
+#else
 	*(u64 *)((char *)uc + 40 + 16 * 8) = (u64)after_fault;
+#endif
 }
 
 static void handle(int sig, void (*h)(int, void *, void *))
@@ -111,17 +116,25 @@ static void handle(int sig, void (*h)(int, void *, void *))
 /* un ELF minuscule : exit(42) */
 static const uint8_t tiny_elf[132] = {
 	0x7f, 'E', 'L', 'F', 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+#if defined(__aarch64__)
+	2, 0, 0xB7, 0, 1, 0, 0, 0, 0x78, 0, 0x40, 0, 0, 0, 0, 0,  /* type, machine, version, entrée */
+#else
 	2, 0, 0x3E, 0, 1, 0, 0, 0, 0x78, 0, 0x40, 0, 0, 0, 0, 0,  /* type, machine, version, entrée */
+#endif
 	64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,          /* phoff, shoff */
 	0, 0, 0, 0, 64, 0, 56, 0, 1, 0, 0, 0, 0, 0, 0, 0,          /* flags, ehsize, phentsize, phnum */
 	1, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,            /* PT_LOAD, R|X, offset 0 */
 	0, 0, 0x40, 0, 0, 0, 0, 0, 0, 0, 0x40, 0, 0, 0, 0, 0,     /* vaddr, paddr */
 	132, 0, 0, 0, 0, 0, 0, 0, 132, 0, 0, 0, 0, 0, 0, 0,        /* filesz, memsz */
 	0, 0x10, 0, 0, 0, 0, 0, 0,                                 /* align */
+#if defined(__aarch64__)
+	0x40, 0x05, 0x80, 0xD2, 0x08, 0x02, 0x80, 0xD2, 0x01, 0x00, 0x00, 0xD4, /* mov x0,42 ; mov x8,0x10 ; svc 0 */
+#else
 	0xBF, 42, 0, 0, 0, 0xB8, 0x10, 0, 0, 0, 0x0F, 0x05,       /* mov edi,42 ; mov eax,0x10 ; syscall */
+#endif
 };
 
-__attribute__((force_align_arg_pointer, noreturn)) void _start(void)
+ENTRY_ATTR void _start(void)
 {
 	put("ptest : essais des process\n");
 

@@ -4,15 +4,15 @@
 
 #include <korin/syscall_nr.h>
 
+#include "lib/sc.h"
+
 typedef uint64_t u64;
 typedef int64_t i64;
 typedef uint32_t u32;
 
 static inline i64 sc(u64 n, u64 a, u64 b, u64 c)
 {
-	i64 ret;
-	__asm__ volatile("syscall" : "=a"(ret) : "a"(n), "D"(a), "S"(b), "d"(c) : "rcx", "r11", "memory");
-	return ret;
+	return korin_syscall(n, a, b, c, 0, 0, 0);
 }
 #define S0(n) sc(n, 0, 0, 0)
 #define S1(n, a) sc(n, (u64)(a), 0, 0)
@@ -90,7 +90,7 @@ static void server(u64 arg)
 
 static u64 stack[2048] __attribute__((aligned(16)));
 
-__attribute__((force_align_arg_pointer, noreturn)) void _start(void)
+ENTRY_ATTR void _start(void)
 {
 	put("wtest : canal du serveur graphique\n");
 	static u64 msg[64];

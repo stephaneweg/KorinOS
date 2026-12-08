@@ -1,7 +1,8 @@
 /* Pilotes en espace utilisateur (core/hw.c) : registres et interruptions
  * (docs/ABI.md, 0x40). Sur PC, une ligne 0..IRQ_MSI_BASE-1 est un GSI de
  * l'IOAPIC ; les lignes IRQ_MSI_BASE.. sont des vecteurs MSI/MSI-X donnés par
- * IRQ_MSI (un vecteur d'un APIC local, docs/etude/PC-PILOTES.md). */
+ * IRQ_MSI (un vecteur d'un APIC local, docs/etude/PC-PILOTES.md). Sur le Pi,
+ * une ligne est un INTID du GIC (jusqu'à 512 sur le Pi 5) ; pas de MSI. */
 #ifndef KORIN_HW_H
 #define KORIN_HW_H
 
@@ -9,7 +10,11 @@
 
 struct process;
 
+#if defined(__aarch64__)
+#define IRQ_MSI_BASE 0x200
+#else
 #define IRQ_MSI_BASE 0x100
+#endif
 #define IRQ_MSI_LINES 128
 #define IRQ_MSI_MAX 32 /* vecteurs par appel d'IRQ_MSI */
 #define IRQ_LINES (IRQ_MSI_BASE + IRQ_MSI_LINES)

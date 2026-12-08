@@ -1,6 +1,7 @@
 /* Archive ustar des premiers programmes (initrd.tar), et ce qui passe avant :
- * une seconde archive propre à la machine (local.tar) et des modules texte du
- * noyau (« bootpart »). Portable. */
+ * une seconde archive propre à la machine (local.tar), des modules texte du
+ * noyau (« bootpart ») et des fichiers nommés (les modules de démarrage du Pi,
+ * arch/pi). Portable. */
 #include <korin/initrd.h>
 #include <korin/lib.h>
 
@@ -11,10 +12,13 @@ struct archive {
 
 static struct archive initrd, local;
 
-#define TEXTS_MAX 4
+#define FILES_MAX 24
 static struct {
-	const char *name, *text;
-} texts[TEXTS_MAX];
+	const char *name;
+	const void *data;
+	uint64_t size;
+	int text;
+} files[FILES_MAX];
 
 void initrd_init(const void *data, uint64_t size)
 {
@@ -28,14 +32,26 @@ void initrd_init_local(const void *data, uint64_t size)
 	local.total = size;
 }
 
-void initrd_set_text(const char *name, const char *text)
+static void add(const char *name, const void *data, uint64_t size, int text)
 {
-	for (int i = 0; i < TEXTS_MAX; i++)
-		if (!texts[i].name || !strcmp(texts[i].name, name)) {
-			texts[i].name = name;
-			texts[i].text = text;
+	for (int i = 0; i < FILES_MAX; i++)
+		if (!files[i].name || !strcmp(files[i].name, name)) {
+			files[i].name = name;
+			files[i].data = data;
+			files[i].size = size;
+			files[i].text = text;
 			return;
 		}
+}
+
+void initrd_set_text(const char *name, const char *text)
+{
+	add(name, text, strlen(text), 1);
+}
+
+void initrd_add_file(const char *name, const void *data, uint64_t size)
+{
+	add(name, data, size, 0);
 }
 
 static uint64_t octal(const char *s, int n)
@@ -89,10 +105,10 @@ static int find_cb(const char *n, const void *d, uint64_t s, void *c)
 
 int initrd_find(const char *name, const void **data, uint64_t *size)
 {
-	for (int i = 0; i < TEXTS_MAX && texts[i].name; i++)
-		if (!strcmp(texts[i].name, name)) {
-			*data = texts[i].text;
-			*size = strlen(texts[i].text);
+	for (int i = 0; i < FILES_MAX && files[i].name; i++)
+		if (!strcmp(files[i].name, name)) {
+			*data = files[i].data;
+			*size = files[i].size;
 			return 0;
 		}
 	struct find_ctx f = {name, data, size};
@@ -113,8 +129,11 @@ static int list_cb(const char *n, const void *d, uint64_t s, void *c)
 
 void initrd_list(void)
 {
-	for (int i = 0; i < TEXTS_MAX && texts[i].name; i++)
-		kprintf("  %-16s (noyau) %s\n", texts[i].name, texts[i].text);
+	for (int i = 0; i < FILES_MAX && files[i].name; i++)
+		if (files[i].text)
+			kprintf("  %-16s (noyau) %s\n", files[i].name, (const char *)files[i].data);
+		else
+			kprintf("  %-16s %lu octets (module)\n", files[i].name, files[i].size);
 	if (local.base) {
 		kprintf("  local.tar :\n");
 		walk(&local, list_cb, 0);

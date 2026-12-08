@@ -1,13 +1,14 @@
 """Essai du noyau commun en C du Pi sous QEMU raspi4b (docs/etude/NOYAU-PI-C.md).
 
 Usage : python3 -I tools/pi/qemu_kernel.py [--kernel build/pi/kernel8.img] [--wait 6]
-        [--type "commande"]... [--after 3] [--modules a.mod,b.mod] [--sd image] [--smp 4]
+        [--type "commande"]... [--after 3] [--modules a.mod,b.mod] [--sd image]
         [--shot build/pi/screen.png] [--log build/pi/uart.log] [--until texte] [--timeout 60]
 La console série (UART PL011) est lue et affichée ; chaque --type est tapé au moniteur du
 noyau (build d'essai : KORIN_TEST=1 sh tools/pi/kernel.sh), --wait secondes après le
 démarrage, puis --after secondes entre deux commandes. --until : s'arrête dès que le texte
 paraît sur l'UART (sinon au bout de --timeout). Les modules sont mis bout à bout à
-0x02000000, comme la ligne « initramfs » de config.txt. Code de sortie : 0, ou 1 si
+0x02000000, comme la ligne « initramfs » de config.txt (build/pi/initrd.mod : les programmes
+d'essai, « run ktest », « urun ptest »…). QEMU raspi4b a toujours 4 cœurs. Code de sortie : 0, ou 1 si
 --until n'est pas venu ou si une exception du noyau paraît.
 """
 import codecs
@@ -45,9 +46,8 @@ def main():
     log = arg("--log", "build/pi/uart.log")
     until = arg("--until", "")
     timeout = float(arg("--timeout", "60"))
-    smp = arg("--smp", "4")
     port = 47000 + os.getpid() % 1000
-    cmd = [QEMU, "-M", "raspi4b", "-smp", smp, "-kernel", kernel, "-dtb", "firmware/bcm2711-rpi-4-b.dtb",
+    cmd = [QEMU, "-M", "raspi4b", "-kernel", kernel, "-dtb", "firmware/bcm2711-rpi-4-b.dtb",
            "-serial", "stdio", "-display", "none", "-monitor", "none",
            "-qmp", "tcp:127.0.0.1:%d,server=on,wait=off" % port]
     mods = arg("--modules", "")
