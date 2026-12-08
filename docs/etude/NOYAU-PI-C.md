@@ -200,3 +200,15 @@ pas sûr pour des objets relogeables AArch64). Le jour du selfhost, le GCC de l'
   AArch64 de `win16.app` (et de FreeCOM, qui est du code x86 exécuté par l'interpréteur : inchangé).
 
 Ordre proposé : les services nouveaux et la table des capacités, win16, puis l'hôte Linux arm64.
+
+Ajouts de l'utilisateur (08/12/2026) :
+
+* **GCC, Python, Rust** au niveau du PC sur le Pi (le Pi les a eus en premier ; le PC a pris de l'avance : GCC,
+  paquet `python`, `rustc` et `cargo` dans l'OS).
+* **Carte SD** : partition de démarrage en FAT32 (le micrologiciel du Pi n'en lit pas d'autre), le reste en ext4
+  (propriétaires et droits : indispensables aux comptes ; c'est déjà le cas du PC installé), agrandi
+  automatiquement au premier démarrage après l'écriture de l'image. Deux façons :
+  1. racine ext4 de taille fixe dans l'image, et au premier démarrage une partition `/home` créée dans le reste de
+     la carte et formatée (`mkext4.c` existe) : rien à agrandir ;
+  2. une seule racine ext4 agrandie jusqu'à la fin de la carte (table MBR, puis groupes de blocs ajoutés : à
+     écrire dans `src/lib/ext4`, l'image faite avec des blocs de descripteurs réservés).

@@ -48,3 +48,11 @@ le moins de code spécifique possible » ; d'abord **sans selfhost** (le noyau s
   traps.c ; reste liblinux en AArch64 : numéros d'appels et structures génériques d'arm64, TLS par TPIDR_EL0,
   relogements AArch64) et **peut-être win16** (déjà interprété : cœur i486 de MAME ; surtout une affaire de
   construction aarch64).
+- **Propositions de l'utilisateur (08/12, à faire)** : GCC, Python et Rust remis à niveau sur le Pi (le Pi a eu
+  GCC et Python d'abord, puis le PC a pris de l'avance : gcc Pi 1.0.10 / PC 1.0.16, paquet python et rustc/cargo
+  dans l'OS : PC seulement) ; **carte SD : boot en FAT32, le reste en ext4, agrandi automatiquement** après
+  l'écriture de l'image (au premier démarrage). Le FAT32 reste obligatoire pour le micrologiciel du Pi
+  (config.txt, start4.elf, kernel8.img, modules) ; ext4 est ce qui donne propriétaires et droits (FAT n'en a pas) :
+  nécessaire aux comptes et aux droits sur le Pi. ext4fs écrit sans journal (src/lib/ext4/ext4w.c) ; mkext4.c
+  formate ; pas d'agrandissement d'ext4 encore. Ne jamais toucher /media/sd1 de la carte actuelle (exFAT de
+  l'utilisateur) : la nouvelle disposition vaut pour les cartes neuves.
