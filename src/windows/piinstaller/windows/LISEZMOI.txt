@@ -1,0 +1,24 @@
+Installer Korin OS — la carte du Raspberry Pi 4 et du Raspberry Pi 5
+====================================================================
+
+KorinPiInstaller.exe prépare une carte microSD pour Korin OS :
+
+  1. La carte : mettez la carte dans le lecteur de cartes (ou un adaptateur USB). Seuls les disques
+     amovibles sont proposés, jamais le disque de Windows. Une carte qui contient déjà quelque chose
+     demande deux confirmations : tout ce qu'elle contient est effacé.
+  2. Les réglages : la langue, le clavier, le nom de l'appareil, votre compte et son mot de passe, le
+     Wi-Fi (facultatif).
+  3. Les logiciels : le système de base est toujours installé ; cochez ce que vous voulez en plus.
+  4. L'installation : le système et les logiciels sont téléchargés depuis le dépôt de Korin OS
+     (https://stephaneweg.github.io/KorinOS/packages), vérifiés (l'index est signé, chaque archive a
+     son empreinte SHA-256), puis écrits sur la carte : une partition de démarrage en FAT32 (512 Mo)
+     et le système en ext4 sur tout le reste de la carte.
+
+Windows demande l'accord de l'administrateur au lancement : écrire un disque entier l'exige.
+Il faut une carte de 4 Go au moins (16 Go ou plus conseillés).
+
+Ensuite : mettez la carte dans le Raspberry Pi et allumez-le. Les mises à jour et d'autres logiciels
+s'installent dans Korin avec Logiciels.
+
+korin-pi-card.exe fait la même chose en ligne de commande, dans une invite de commandes lancée en
+administrateur : « korin-pi-card --help ».

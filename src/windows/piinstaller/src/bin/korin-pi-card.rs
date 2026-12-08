@@ -12,6 +12,17 @@ use korin_pi_installer::dev::{BlockDev, FileDev};
 use korin_pi_installer::pkg::{Repo, REPO};
 use korin_pi_installer::settings::Settings;
 
+const USAGE: &str = "korin-pi-card : la carte du Raspberry Pi pour Korin OS, en ligne de commande
+
+  korin-pi-card --list [--repo URL|DOSSIER]                  les paquets du dépôt
+  korin-pi-card --disk N --yes [--pkg nom,nom] [réglages]    Windows : le disque amovible N (tout est effacé)
+  korin-pi-card --image carte.img --size 8G [--pkg …] [réglages]   une image (essais)
+  korin-pi-card --image carte.img --tree build/sdroot --boot build/pkgboot   une carte construite (essais)
+
+Réglages : --user NOM --fullname \"Nom\" --password MDP (ou KORIN_PW) --root-password MDP --host NOM
+           --lang fr|en --keyb BE|BE-COMMA|FR|US --no-autologin --standard
+           --wifi SSID --wifi-key CLE --wifi-country BE";
+
 fn parse_size(s: &str) -> Option<u64> {
     let (n, m) = match s.chars().last()? {
         'G' | 'g' => (&s[..s.len() - 1], 1u64 << 30),
@@ -25,6 +36,10 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let get = |k: &str| args.iter().position(|a| a == k).and_then(|i| args.get(i + 1)).cloned();
     let has = |k: &str| args.iter().any(|a| a == k);
+    if has("--help") || args.is_empty() {
+        println!("{}", USAGE);
+        return;
+    }
     let repo = Repo::new(&get("--repo").unwrap_or_else(|| REPO.to_string()));
     if has("--list") {
         match card::load_index(&repo) {
