@@ -68,8 +68,13 @@ if (Test-Path (Join-Path $root "build\kits\aarch64\appkit.so")) { $defmod = @("-
 # build\svc\aarch64 : usbd (C du Pi jamais essaye), pcid (PC)...
 $svc_c = @("echo", "mapsvc", "busd", "hwmanager", "hidmanager", "init2", "init")
 # pilotes de classe USB en C (src/svc/usbhid, usbstorage, usbnet, usbaudio ; PC-PILOTES.md) :
-# compares a l'asm sous QEMU raspi4b (touches, souris, cle, reseau, son) ; usbd reste en asm
+# compares a l'asm sous QEMU raspi4b (touches, souris, cle, reseau, son)
 $svc_c += @("usbkeyboard", "usbmouse", "usbgamepad", "usbstorage", "usbnet", "usbaudio")
+# le bus USB en C (src/svc/usbd : DWC2 du port USB-C dans dwc2_aarch64.c, xHCI du VL805 ; 08/12/2026, NOYAU-PI-C.md
+# 7) : compare a l'asm sous QEMU raspi4b sur les deux noyaux (tools/pi/kernel_compare.py --usb-full --script
+# tools/pi/usbcheck.sh --svc-c usbd : hub, clavier, tablette, usb-net, cle, carte son USB) ; le xHCI du Pi n'est
+# essaye que sur le vrai Pi (pas de PCIe sous QEMU)
+$svc_c += @("usbd")
 # reseau et acces distant en C (src/svc/netd, vterm, telnetd, ftpd, vncd, rdpd ; PC-PILOTES.md,
 # « Reseau et acces distant en C ») : compares a l'asm sous QEMU raspi4b (lot reseau de /bin,
 # telnet, FTP, VNC, RDP) ; genet et wifi (pilotes du Pi) restent en asm

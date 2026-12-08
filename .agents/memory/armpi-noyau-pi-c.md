@@ -36,7 +36,10 @@ le moins de code spécifique possible » ; d'abord **sans selfhost** (le noyau s
 - **Décisions de l'utilisateur (08/12)** : les pilotes propres au Pi restent en asm (sd, genet, wifi, gpio,
   gpiowatch, gt911, pwmaudio, hdmiaudio, i2smic, v3d) ; les services déjà écrits en C mais encore en asm sur le Pi
   passent en C : **sound** (vérifié identique sous QEMU, sur les deux noyaux ; seul le compteur de génération
-  diffère, ordre du démarrage) et **usbd** (manque DWC2 en C : dwc2.inc et la partie DWC2 d'iso.inc).
+  diffère, ordre du démarrage) et **usbd** (08/12 : DWC2 en C, dwc2_aarch64.c + iso.c ; identique à l'asm sous
+  QEMU, `--usb-full --script tools/pi/usbcheck.sh --serial` ; xHCI du VL805 = vrai Pi seulement).
+  Piège du cloud : `export ARMPI_QEMU=/root/korin-cloud/qemu/bin/qemu-system-aarch64` (le QEMU du système n'a
+  pas raspi4b : « unsupported machine type », QEMU sort en 2 s).
   Comparer : `python3 -I tools/pi/kernel_compare.py --svc-c "sound usbd" [--c build/kernel8-asm.img]`.
 - **But fixé par l'utilisateur (08/12) : « sur papier ce doivent être les mêmes OS »** : tous les nouveaux services
   du PC qui ne dépendent pas du matériel tournent aussi sur le Pi (login, authd, auditd, keyvault, pkgd, oauthd,

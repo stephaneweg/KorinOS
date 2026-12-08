@@ -3,10 +3,13 @@ sous QEMU raspi4b : les essais des commandes de /bin (les test.txt de src/bin, t
 démarrage, sur chaque noyau ; leurs sorties sont comparées.
 
 Usage : python3 -I tools/pi/kernel_compare.py [--asm build/kernel8-asm.img] [--c build/pi/kernel8.img]
-        [--timeout 1500] [--bin dossier] [--script run.sh] [--serial] [--svc-c "sound usbd"] [commande...]
+        [--timeout 1500] [--bin dossier] [--script run.sh] [--serial] [--svc-c "sound usbd"] [--usb-full]
+        [commande...]
 --script : ce fichier sert de /bt/run.sh à la place des test.txt (des mesures : tools/pi/bench.sh).
 --svc-c : la seconde carte prend ces services en C (build/svc/aarch64, tools/svc/build_c.sh) à la place de ceux de
 build/sdroot : avec --c build/kernel8-asm.img, l'asm et le C d'un service sur le même noyau.
+--usb-full : en plus du clavier, de la tablette et de usb-net, une clé USB (build/pi/cmp/key.img, 8 Mo, FAT32 :
+README.TXT et gros.bin de usbtest) et une carte son USB (le son joué : build/pi/cmp/out_asm.wav, out_c.wav).
 --serial : un noyau après l'autre (pour les mesures : deux QEMU de 4 cœurs ensemble se prennent le temps de la
 machine, des cœurs inactifs ou non selon le noyau faussent les durées).
 Avant : la carte de pwsh build.ps1 (build/sdroot, build/modules, boot/config.txt) et le noyau C
@@ -39,13 +42,13 @@ def arg(name, default):
 KERNEL_LINE = re.compile(r"^(\[pid \d+ [^]]*\] |\[process \d+ \(.*\) fini, code |image /|capacités : |droits : )")
 
 
-def run(kernel, card, modules, uart, timeout, result):
+def run(kernel, card, modules, uart, timeout, result, extra=()):
     cmd = [QEMU, "-M", "raspi4b", "-kernel", kernel, "-dtb", "firmware/bcm2711-rpi-4-b.dtb",
            "-serial", "file:" + uart, "-display", "none", "-monitor", "none",
            "-drive", "file=%s,if=sd,format=raw,snapshot=on" % card,
            "-device", "usb-kbd", "-device", "usb-tablet",
            "-device", "usb-net,netdev=n0", "-netdev", "user,id=n0",
-           "-device", "loader,file=%s,addr=0x02000000,force-raw=on" % modules]
+           "-device", "loader,file=%s,addr=0x02000000,force-raw=on" % modules] + list(extra)
     if os.path.exists(uart):
         os.remove(uart)
     start = time.time()
@@ -81,6 +84,9 @@ def main():
     extra = arg("--bin", "")
     script = arg("--script", "")
     svc_c = arg("--svc-c", "").split()
+    usb_full = "--usb-full" in sys.argv
+    if usb_full:
+        sys.argv.remove("--usb-full")
     serial = "--serial" in sys.argv
     if serial:
         sys.argv.remove("--serial")
@@ -123,8 +129,26 @@ def main():
             with open(mods, "wb") as f:
                 for n in l.split()[1].split(","):
                     f.write(open(os.path.join("build", "modules", n), "rb").read())
+    def usb_extra(n):
+        if not usb_full:
+            return []
+        return ["-drive", "if=none,id=key,format=raw,snapshot=on,file=" + key,
+                "-device", "usb-storage,drive=key",
+                "-device", "usb-audio,audiodev=snd0",
+                "-audiodev", "wav,id=snd0,out.frequency=48000,path=" + os.path.join(out, "out_%s.wav" % n)]
+    if usb_full:  # la clé : README.TXT et gros.bin (300 000 octets, octet[i] = i*7), comme le test.txt de usbtest
+        kd = os.path.join(out, "key")
+        shutil.rmtree(kd, ignore_errors=True)
+        os.makedirs(kd)
+        shutil.copy(os.path.join(card, "bt", "a.txt") if os.path.exists(os.path.join(card, "bt", "a.txt"))
+                    else "README.md", os.path.join(kd, "README.TXT"))
+        open(os.path.join(kd, "gros.bin"), "wb").write(bytes(i * 7 & 255 for i in range(300000)))
+        key = os.path.join(out, "key.img")
+        subprocess.check_call([sys.executable, "-I", "tools/mkdisk.py", key, "--fat32", kd, "--taille", "8"],
+                              stdout=subprocess.DEVNULL)
     res = {"asm": {}, "c": {}}
-    th = [threading.Thread(target=run, args=(k, im, mods, os.path.join(out, "uart_%s.log" % n), timeout, res[n]))
+    th = [threading.Thread(target=run, args=(k, im, mods, os.path.join(out, "uart_%s.log" % n), timeout, res[n],
+                                             usb_extra(n)))
           for n, k, im in (("asm", k_asm, img), ("c", k_c, img_c))]
     for t in th:
         t.start()

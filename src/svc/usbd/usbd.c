@@ -15,8 +15,9 @@
  * boucle sonde toutes les 2 ms comme l'asm.
  *  * isochrone (iso.c, cartes son et casques USB : usbaudio) : un anneau
  *    partagé par tuyau, ISO_XQ TRB Isoch en file, servis à chaque tour.
- * Pas encore en C : le DWC2 (port USB-C du Pi, et son isochrone d'iso.inc) ;
- * sur le Pi, la carte garde donc usbd.asm.
+ *  * le DWC2 du Pi (dwc2_aarch64.c : port USB-C du Pi 4, le seul contrôleur
+ *    de QEMU raspi4b) à côté du xHCI : ses poignées portent DW_HANDLE, les
+ *    hc_* ci-dessous choisissent ; son isochrone a un thread (iso.c).
  *
  * Plusieurs xHCI (PC : le ZBook en a deux) : un seul usbd les sert tous ;
  * hwmanager lance un usbd par contrôleur, le second trouve « usb » pris et
@@ -99,6 +100,62 @@ static struct sbuf *buf_of(int pid)
 		if (bufs[i].pid == pid)
 			return &bufs[i];
 	return 0;
+}
+
+/* ---- le contrôleur d'un périphérique : DWC2 (Pi, poignées marquées DW_HANDLE) ou xHCI */
+#if defined(__aarch64__)
+#define DW(h) (((h) & DW_HANDLE) != 0)
+#define ROUTE(h, dwcall, xhcall) return DW(h) ? dwcall : xhcall
+#define ROUTE_V(h, dwcall, xhcall)                                                                                \
+	do {                                                                                                       \
+		if (DW(h))                                                                                         \
+			dwcall;                                                                                    \
+		else                                                                                               \
+			xhcall;                                                                                    \
+	} while (0)
+#else
+#define ROUTE(h, dwcall, xhcall) return xhcall
+#define ROUTE_V(h, dwcall, xhcall) xhcall
+#endif
+
+static long hc_control(long h, uint64_t setup, void *data, unsigned len)
+{
+	ROUTE(h, dw_control(h, setup, data, len), xh_control(h, setup, data, len));
+}
+
+static long hc_intr_open(long h, unsigned ep, unsigned mps, unsigned ms)
+{
+	ROUTE(h, dw_intr_open(h, ep, mps, ms), xh_intr_open(h, ep, mps, ms));
+}
+
+static long hc_intr_read(long pipe, const uint8_t **data)
+{
+	ROUTE(pipe, dw_intr_read(pipe, data), xh_intr_read(pipe, data));
+}
+
+static void hc_intr_close(long pipe)
+{
+	ROUTE_V(pipe, dw_intr_close(pipe), xh_intr_close(pipe));
+}
+
+static long hc_bulk(long h, unsigned ep, unsigned mps, void *data, unsigned len)
+{
+	ROUTE(h, dw_bulk(h, ep, mps, data, len), xh_bulk(h, ep, mps, data, len));
+}
+
+static long hc_bulk_nb(long h, unsigned ep, unsigned mps, void *data, unsigned len)
+{
+	ROUTE(h, dw_bulk_nb(h, ep, mps, data, len), xh_bulk_nb(h, ep, mps, data, len));
+}
+
+static void hc_bulk_nb_stop(long h)
+{
+	ROUTE_V(h, dw_bulk_nb_stop(h), xh_bulk_nb_stop(h));
+}
+
+static long hc_bulk_reset(long h, unsigned ep)
+{
+	ROUTE(h, dw_bulk_reset(h, ep), xh_bulk_reset(h, ep));
 }
 
 /* ---- bus (busd), sans BusKit comme l'asm (buspub.inc) */
@@ -229,7 +286,7 @@ void usbd_detach(long n)
 		return;
 	d->used = 0;
 	if (nb_pid && nb_dev == n) {
-		xh_bulk_nb_stop(nb_handle);
+		hc_bulk_nb_stop(nb_handle);
 		nb_pid = 0;
 	}
 	say("usbd : périphérique %ld retiré\n", n);
@@ -239,7 +296,7 @@ void usbd_detach(long n)
 		if (!p->pid || p->dev != n)
 			continue;
 		p->pid = 0;
-		xh_intr_close(p->handle);
+		hc_intr_close(p->handle);
 		if (p->req) { /* le pilote reçoit E_NODEV : il s'arrête */
 			reply(p->req - 1, E_NODEV, 0, 0);
 			p->req = 0;
@@ -278,7 +335,7 @@ static void driver_ended(int pid)
 			}
 	iso_close_pid(pid);
 	if (nb_pid == pid) {
-		xh_bulk_nb_stop(nb_handle);
+		hc_bulk_nb_stop(nb_handle);
 		nb_pid = 0;
 	}
 	for (int i = 0; i < PIPE_MAX; i++) {
@@ -286,7 +343,7 @@ static void driver_ended(int pid)
 		if (p->pid != pid)
 			continue;
 		p->pid = 0;
-		xh_intr_close(p->handle);
+		hc_intr_close(p->handle);
 		if (p->req) {
 			reply(p->req - 1, 0, 0, 0);
 			p->req = 0;
@@ -375,11 +432,11 @@ static int request(long req)
 		if (M(3) > CFG_MAX)
 			break;
 		uint64_t setup = M(2);
-		r = xh_control(d->handle, setup, msg + 48, (unsigned)M(3));
+		r = hc_control(d->handle, setup, msg + 48, (unsigned)M(3));
 		/* CLEAR_FEATURE(ENDPOINT_HALT) réussi : le contrôleur remet son
 		 * extrémité (bascule, anneau) à zéro */
 		if (r >= 0 && (setup & 0xFFFFFFFF) == 0x00000102)
-			xh_bulk_reset(d->handle, (unsigned)(setup >> 32) & 0xFF);
+			hc_bulk_reset(d->handle, (unsigned)(setup >> 32) & 0xFF);
 		break;
 	}
 	case USB_OP_INTR_OPEN: {
@@ -394,7 +451,7 @@ static int request(long req)
 			r = E_NOMEM;
 			break;
 		}
-		r = xh_intr_open(d->handle, (unsigned)M(2), (unsigned)M(3), (unsigned)M(4));
+		r = hc_intr_open(d->handle, (unsigned)M(2), (unsigned)M(3), (unsigned)M(4));
 		if (r < 0)
 			break;
 		upipes[i].handle = r;
@@ -432,9 +489,9 @@ static int request(long req)
 			break;
 		}
 		if (op == USB_OP_BULK)
-			r = xh_bulk(d->handle, (unsigned)M(2), (unsigned)M(3), b->va + off, (unsigned)len);
+			r = hc_bulk(d->handle, (unsigned)M(2), (unsigned)M(3), b->va + off, (unsigned)len);
 		else {
-			r = xh_bulk_nb(d->handle, (unsigned)M(2), (unsigned)M(3), b->va + off, (unsigned)len);
+			r = hc_bulk_nb(d->handle, (unsigned)M(2), (unsigned)M(3), b->va + off, (unsigned)len);
 			if (r >= 0) {
 				nb_pid = pid;
 				nb_dev = (long)M(1);
@@ -480,7 +537,7 @@ static void serve_reads(void)
 		if (!p->pid || !p->req)
 			continue;
 		const uint8_t *data = 0;
-		long n = xh_intr_read(p->handle, &data);
+		long n = hc_intr_read(p->handle, &data);
 		if (n == 0)
 			continue;
 		long req = p->req - 1;
@@ -548,13 +605,21 @@ int main(int argc, char **argv)
 		return 1;
 	}
 	say("usbd : en service\n");
+#if defined(__aarch64__)
+	/* le Pi : port USB-C (DWC2) puis ports USB-A (xHCI derrière PCIe) ; comme l'asm, usbd reste
+	 * même sans contrôleur (QEMU : pas de PCIe) */
+	int dw = dw_init() >= 0;
+	add_controller(arg);
+#else
+	const int dw = 0;
 	if (add_controller(arg) < 0)
 		return 1; /* (sur une erreur : init2 relance) */
+#endif
 	for (;;) {
 		serve_reads();
 		/* sondage : 2 ms ; interruptions : les ports au plus tard toutes les
 		 * secondes (un changement de port lève aussi l'interruption) */
-		int polling = xh_polling();
+		int polling = xh_polling() || dw;
 		long wait = polling ? 2 : 1000;
 		long req = korin_sys3(SYS_SVC_NEXT, chan, msg, wait);
 		if (req < 0)
@@ -566,6 +631,10 @@ int main(int argc, char **argv)
 			else
 				request(req);
 		}
+#if defined(__aarch64__)
+		if (dw)
+			dw_poll();
+#endif
 		xh_poll(irq || polling);
 		iso_service();
 	}

@@ -177,8 +177,17 @@ pas sûr pour des objets relogeables AArch64). Le jour du selfhost, le GCC de l'
   `pwmaudio`, `hdmiaudio`, `i2smic`, `v3d`). Les services déjà écrits en C pour le PC mais encore en asm sur le Pi
   passent en C :
   * `sound` : fait (comparé sous QEMU sur les deux noyaux ; [PC-PILOTES.md](PC-PILOTES.md), « Son du PC ») ;
-  * `usbd` : le C n'a que xHCI (VL805 du Pi 4, RP1 du Pi 5) ; il manque le contrôleur **DWC2** (`dwc2.inc`, le seul
-    que QEMU `raspi4b` émule, et le port USB-C du Pi 4) et son isochrone (`iso.inc`).
+  * `usbd` : fait. Le DWC2 (port USB-C du Pi 4, le seul contrôleur de QEMU `raspi4b`) est repris pas à pas de
+    `dwc2.inc` dans `src/svc/usbd/dwc2_aarch64.c` ; ses poignées portent `DW_HANDLE` (bit 40) et `usbd.c` choisit
+    le contrôleur de chaque appel (`hc_*`) ; son isochrone est dans `iso.c`, avec un thread comme l'asm (canaux 3
+    et 4, toutes les ms, ISO_LEAD = 4 ms). Comparé à l'asm sous QEMU, sur le noyau asm puis sur le noyau C
+    (`tools/pi/kernel_compare.py --usb-full --script tools/pi/usbcheck.sh --svc-c usbd --serial`) : hub de QEMU,
+    clavier, tablette, usb-net (`ping` 4 sur 4), clé de 8 Mo (`usbtest` sans erreur, copie identique, 300 000
+    octets relus), carte son USB (`play` : 38 403 trames jouées, RMS 3 033, aucun trou, comme l'asm) ; sorties
+    identiques. Sans `--serial`, les deux QEMU sur 4 cœurs font des trous de quelques ms dans le son (le
+    thread isochrone n'a pas son tour). Pas essayé : des touches tapées (les pilotes s'attachent, lisent leurs
+    tuyaux d'interruption, mais le script n'envoie rien), le xHCI du VL805 (ports USB-A : vrai Pi seulement),
+    l'option `usb_noyau` d'`options.txt` (la pile USB du noyau asm ; le noyau C n'en a pas : le C l'ignore).
 * **Services nouveaux du PC** qui ne dépendent pas du matériel, à construire pour AArch64 et à mettre sur la carte :
   `login`, `authd`, `auditd`, `keyvault`, `pkgd`, `oauthd`, `smbd`, `webd`, `mcp`, `setup`, `printd`, `quickmenu`,
   `ext4fs` (disques USB), avec la même configuration (`etc/services.txt`, `drivers.txt`) partagée autant que possible.
@@ -190,4 +199,4 @@ pas sûr pour des objets relogeables AArch64). Le jour du selfhost, le GCC de l'
 * **Win16** ([WIN16.md](WIN16.md)) : déjà interprété (cœur i486 de MAME) ; sur le Pi, surtout une construction
   AArch64 de `win16.app` (et de FreeCOM, qui est du code x86 exécuté par l'interpréteur : inchangé).
 
-Ordre proposé : `usbd` (DWC2), les services nouveaux et la table des capacités, win16, puis l'hôte Linux arm64.
+Ordre proposé : les services nouveaux et la table des capacités, win16, puis l'hôte Linux arm64.
