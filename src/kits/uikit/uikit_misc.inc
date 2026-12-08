@@ -584,7 +584,8 @@ uk_menu_tr:
 	bl	uk_alloc
 	cbz	x0,.out
 	mov	x21,x0
-	add	x22,x21,WS_MENU_MAX-480		; (une ligne de plus tient toujours)
+	mov	x22,WS_MENU_MAX-480		; (une ligne de plus tient toujours ; WS_MENU_MAX passe 4095)
+	add	x22,x21,x22
 	adr	x1,uk_menu_tr_d
 	stp	x19,x21,[x1]
 	mov	x20,x21
@@ -713,7 +714,8 @@ uk_menu_send:
 	bl	uk_menu_base
 	mov	x20,x1
 	mov	x21,x20
-	add	x22,x20,WS_MENU_MAX-4
+	mov	x22,WS_MENU_MAX-4		; (WS_MENU_MAX passe 4095)
+	add	x22,x20,x22
 .c:	cmp	x21,x22
 	b.hs	.end
 	ldrb	w0,[x19],1

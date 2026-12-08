@@ -1187,6 +1187,14 @@ ui_window_pos:
 .ret:
 	epilogue
 
+; ui_menu_states, ui_frame_glyphs, ui_elevate_system : seulement dans le UIKit en C (src/kits/uikit/*.c),
+; celui de la carte ; l'asm (selfhost) rend E_NOSYS
+ui_menu_states:
+ui_frame_glyphs:
+ui_elevate_system:
+	movn	x0,37				; -38 (E_NOSYS)
+	ret
+
 ; x0 = pixels 0x00RRGGBB, x1 = largeur, x2 = hauteur (ui_screen : celles de
 ; l'ecran) : l'ecran compose, tel qu'il est montre (op WS_OP_SNAPSHOT
 ; d'Elegant, celle de bin/screenshot), recopie depuis son coin en haut a
