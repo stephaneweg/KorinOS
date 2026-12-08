@@ -188,10 +188,37 @@ pas sûr pour des objets relogeables AArch64). Le jour du selfhost, le GCC de l'
     thread isochrone n'a pas son tour). Pas essayé : des touches tapées (les pilotes s'attachent, lisent leurs
     tuyaux d'interruption, mais le script n'envoie rien), le xHCI du VL805 (ports USB-A : vrai Pi seulement),
     l'option `usb_noyau` d'`options.txt` (la pile USB du noyau asm ; le noyau C n'en a pas : le C l'ignore).
-* **Services nouveaux du PC** qui ne dépendent pas du matériel, à construire pour AArch64 et à mettre sur la carte :
-  `login`, `authd`, `auditd`, `keyvault`, `pkgd`, `oauthd`, `smbd`, `webd`, `mcp`, `setup`, `printd`, `quickmenu`,
-  `ext4fs` (disques USB), avec la même configuration (`etc/services.txt`, `drivers.txt`) partagée autant que possible.
-* **Capacités** : la table de vfs connaît les services du Pi, puis `caps_enforce = 1` sur le Pi comme sur le PC.
+* **Services nouveaux du PC** qui ne dépendent pas du matériel : construits pour AArch64 et essayés sous QEMU avec
+  le noyau C (08/12/2026) :
+  * `login`, `authcard` (`tools/sys/build_c.sh`), `authd`, `auditd` (`tools/svc/build_c.sh`) : leur `arch = x86_64`
+    retiré ; les comptes (`users.ini`, `elevate.ini`), le coffre (`keyvault/`) et les fournisseurs OAuth (`oauth/`)
+    passent de `skel/pc/etc` à `skel/sd0/etc`, communs aux deux (`tools/pc/sysroot.sh` les copie pour le PC ;
+    `build.ps1` remplit `providers.ini` par `tools/secrets.py`) ;
+  * `keyvault`, `oauthd`, `smbfs`, `gdrivefs`, `smbd`, `webd`, leurs commandes (`secret`, `oauth`) et leurs volets de
+    Réglages : `ARCH=aarch64 sh tools/pc/apps.sh` (défaut : ces six ; libposix, OpenSSL et libsmb2 du Pi) →
+    `build/pi/apps/sdroot`, que `build.ps1` pose sur la carte ; `webd` et `smbd` sont des paquets à part, comme sur
+    le PC (`tools/pkg/packages.ini`) ;
+  * `ext4fs` (disques USB en ext4) dans `$svc_c` ; `quickmenu`, `pkgd`, `setup` et `printd` y étaient déjà ;
+    `korin-mcp` se construit pour le Pi (`ARCH=aarch64 sh tools/mcp/build.sh`) mais va avec Claude Code (paquet
+    `claude-code` du PC) : sur le Pi, avec l'hôte Linux arm64.
+
+  Essai (`tools/pi/kernel_compare.py --c-only --overlay … --mods …`, noyau C, `--bin build/pi/tools` pour le bash
+  reconstruit) : `/sys/login` ouvre la session (connexion automatique, uid 1000, `TMPDIR=/tmp/1000`) ; authd,
+  keyvault, auditd tournent ; `sudo` accordé avec le bon mot de passe, refusé avec un mauvais (trois essais, puis
+  le compte bloqué 30 s : voulu) ; `useradd`, `userdel` ; l'écriture de `/etc` par l'uid 1000 refusée ; auditd écrit
+  `/var/log/auth.log` ; `secret status`, `secret set` ; `webd --dev` sert une page (`wget`) ; `smbd` partage `/bt`,
+  `smbfs` le monte (`//127.0.0.1:4450/Pub`) : `ls`, glob, `wc`, copie identique de 99 000 octets ; `oauth`.
+  **Correction** au passage : vfs n'avait qu'**un thread sur le Pi** (`VFS_THREADS 1`, le noyau asm n'a pas été
+  essayé avec plusieurs) : smbfs monté sur le smbd de la même machine bloquait tout vfs (smbd attendait vfs, qui
+  attendait smbfs) jusqu'au délai de 30 s de `SVC_CALL`. vfs prend maintenant 6 threads, comme le PC, sur le noyau
+  C, et un seul sur le noyau asm (`SYS_PROC_UID` : `E_NOSYS`). Jamais vu sur le PC : smbfs n'y a été essayé que
+  contre un smbd extérieur.
+* **Capacités** : `table_caps_pi` (vfs, `path.c`) ajoute ce que les services du Pi demandent de plus (`FW_CALL`
+  compté comme `DEV_MAP` : `G_MMIO` ; ses pilotes asm : relevé des sources). Sous QEMU, plus aucune ligne
+  « hors de sa table » (bureau, USB, réseau, son, v3d, gpio). Le Pi **note seulement** (le PC applique, `caps=log`
+  pour noter) jusqu'à l'essai sur le vrai Pi, où `genet`, `wifi`, `gt911`, `hdmiaudio`, `i2smic`, `gpiowatch` et le
+  vrai V3D servent : `caps=enforce` dans `/etc/options.txt` l'applique (lu à `BOOT_READY`, `core/boot.c`). Au
+  jalon 4 : démarrer, chercher « capacités : » dans le journal du noyau, compléter la table, puis `caps=enforce`.
 * **Hôte Linux** (`liblinux`, `linuxhost` ; [LINUX-HOST.md](LINUX-HOST.md)) : sur le Pi, des programmes Linux **arm64**.
   Le noyau C capture déjà les `svc` (`arch/aarch64/traps.c`, `SYS_SYSCALL_CAPTURE`) ; reste à porter `liblinux` :
   numéros d'appels et structures de l'ABI générique d'arm64 (`stat`, `epoll_event`…), TLS par `TPIDR_EL0`,

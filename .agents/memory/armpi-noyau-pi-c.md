@@ -61,4 +61,16 @@ le moins de code spécifique possible » ; d'abord **sans selfhost** (le noyau s
   configure comme Setup (clavier, réseau, utilisateurs), télécharge les paquets choisis et les installe sur la carte.
   Proposé en réponse : réutiliser le PLAN d'osinstall (src/bin/osinstall : [system], [user] avec empreintes
   pbkdf2, [packages]) et src/lib/ext4 + pkglib compilés pour Windows ; la configuration appliquée au premier
-  démarrage par le code d'osinstall (une seule implémentation) ; disques amovibles seulement. En attente de son avis.
+  démarrage par le code d'osinstall (une seule implémentation) ; disques amovibles seulement. **Réponse (08/12)** : d'accord, à faire APRÈS les services du PC sur le Pi ; pas
+  d'image brute (.img) : la carte n'est construite que par l'installateur (pas d'agrandissement au démarrage).
+  Aussi pour des cartes **déjà utilisées** (08/12) : effacement après une **double confirmation** de l'utilisateur
+  (montrer modèle, taille et partitions trouvées). Toujours seulement des disques amovibles.
+- **Services du PC sur le Pi (08/12, tâche en cours)** : login, authcard, authd, auditd construits pour AArch64 ;
+  users.ini, elevate.ini, keyvault/, oauth/ passés de skel/pc/etc à skel/sd0/etc ; `ARCH=aarch64 sh tools/pc/apps.sh`
+  (webd smbd smbfs oauthd keyvault gdrivefs) → build/pi/apps/sdroot, posé par build.ps1 ; paquets webd et smbd du
+  Pi ; ext4fs dans $svc_c ; table_caps_pi dans vfs ; `caps=enforce` (options.txt) l'applique sur le Pi, journal
+  seulement sinon. vfs : 6 threads sur le noyau C du Pi (1 sur l'asm) : avec 1, smbfs sur le smbd local bloquait
+  vfs 30 s. Essai : `kernel_compare.py --c-only --bin build/pi/tools --overlay DOSSIER --mods build/pi/cmp/mods_c`
+  (modules refaits avec -d APPKIT_C=1 -d INIT_C=1 -d FILES_C=1). Sans `--bin build/pi/tools`, le bash périmé
+  n'écrit pas dans /tmp. Reste : décider si login/authd/auditd vont sur la carte du noyau asm (à essayer), puis
+  l'installateur.

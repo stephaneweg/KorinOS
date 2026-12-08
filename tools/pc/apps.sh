@@ -6,6 +6,12 @@
 #   sh tools/pc/apps.sh                  les kits depuis le C, puis toutes les apps de la liste
 #   sh tools/pc/apps.sh letters sheet    seulement celles-ci
 #   KEEP_GOING=1 sh tools/pc/apps.sh     une app qui ne se construit pas est notée, les autres continuent
+#   ARCH=aarch64 sh tools/pc/apps.sh     le Pi (« les mêmes OS », docs/etude/NOYAU-PI-C.md § 7) : la chaîne
+#                                        aarch64-onyx-elf, libposix du Pi (sh tools/posix/build.sh), OpenSSL de
+#                                        tools/openssl/build.sh (build/openssl), libsmb2 de tools/libsmb2/build.sh
+#                                        (build/libsmb2) ; sortie dans build/pi/apps (build.ps1 la met sur la carte),
+#                                        les interfaces des kits dans build/pi/gcc ; sans nom : les services du PC
+#                                        que le Pi n'a pas encore (les apps du Pi viennent de tools/office/build.sh)
 #
 # Produit :
 #   build/pc/gcc/include/kits, build/pc/gcc/lib   les interfaces C des kits (comme /devtools/gcc du Pi, tools/gcc/kits.sh) :
@@ -16,15 +22,32 @@
 # Les bibliothèques tierces (OpenSSL, MuPDF) : tools/pc/thirdparty.sh, dans build/pc/thirdparty.
 set -eu
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
-TOOL=${TOOL:-${KORIN_TOOLCHAINS:-/opt/toolchains}/x86_64-onyx-elf-14.2}
-TC=$TOOL/bin/x86_64-onyx-elf-
-POSIX=$ROOT/build/pc/posix
-GCC=$ROOT/build/pc/gcc
-OUT=$ROOT/build/pc/apps
+ARCH=${ARCH:-x86_64}
+if [ "$ARCH" = aarch64 ]; then
+	TOOL=${TOOL:-${KORIN_TOOLCHAINS:-/opt/toolchains}/aarch64-onyx-elf-14.2}
+	TC=$TOOL/bin/aarch64-onyx-elf-
+	POSIX=$ROOT/build/posix
+	GCC=$ROOT/build/pi/gcc
+	OUT=$ROOT/build/pi/apps
+	OSSL=$ROOT/build/openssl
+	SMB2=$ROOT/build/libsmb2
+	CPUFLAGS="-mcpu=cortex-a72"
+	TPHINT="sh tools/openssl/build.sh, sh tools/libsmb2/build.sh"
+else
+	TOOL=${TOOL:-${KORIN_TOOLCHAINS:-/opt/toolchains}/x86_64-onyx-elf-14.2}
+	TC=$TOOL/bin/x86_64-onyx-elf-
+	POSIX=$ROOT/build/pc/posix
+	GCC=$ROOT/build/pc/gcc
+	OUT=$ROOT/build/pc/apps
+	OSSL=$ROOT/build/pc/thirdparty/openssl
+	SMB2=$ROOT/build/pc/thirdparty/libsmb2
+	CPUFLAGS=""
+	TPHINT="tools/pc/thirdparty.sh openssl, ARCH=x86_64 sh tools/libsmb2/build.sh"
+fi
 TP=$ROOT/build/pc/thirdparty
 JOBS=${JOBS:-$(nproc)}
 KEEP_GOING=${KEEP_GOING:-0}
-[ -f "$POSIX/lib/posix.specs" ] || { echo "apps : d'abord ARCH=x86_64 sh tools/posix/build.sh" >&2; exit 1; }
+[ -f "$POSIX/lib/posix.specs" ] || { echo "apps : d'abord ARCH=$ARCH sh tools/posix/build.sh" >&2; exit 1; }
 # (la liste de tools/office/build.sh, avec les apps passées de l'asm au C ; printd est un service de src/sys, vector
 # demande Skia : à part ; pkgman vient de tools/pkg/build.sh sur le Pi)
 ALL="letters sheet slides folio diagram base cardfile media circuits basic qbasic qbstudio gpiolab turtle cosmozoom irc mail telegram
@@ -32,6 +55,8 @@ courier calendar notes paint pdf photos printd archiver iconedit disks pinball c
 screenshot budget ndsemu nesemu gbemu gbaemu snesemu n64emu gcemu n3dsemu terminal files welcome editor viewer calculator uidemo builder mediaplayer mixer music piano
 recorder targets bubbles arkanoid pkgman pkg pkgd webd smbd smbfs oauthd keyvault gdrivefs taskd webstudio koton llm vibe claude mai forge
 2048 clock control fmtracker freecell gamelib invaders mandelbrot pipes same snake solitaire taskman vmmanager tetris installer weather asteroids parkingjam jamendo spotify netflix disneyplus tf1plus primevideo terracube relics undervault win16 morpho drums imgmount"
+# (le Pi : les services du PC qu'il n'a pas encore)
+[ "$ARCH" = x86_64 ] || ALL="webd smbd smbfs oauthd keyvault gdrivefs"
 [ $# -gt 0 ] || set -- $ALL
 mkdir -p "$OUT" "$GCC/include/kits" "$GCC/lib"
 : > "$OUT/status.new"
@@ -45,7 +70,7 @@ kit () { # nom, puis les .inc des constantes
 	n=$1
 	shift
 	[ -f "$K/$n/$n.abi" ] || return 0
-	python3 -I "$ROOT/tools/kits/abi2c.py" "$K/$n/$n.abi" "$W" --arch x86_64 --const "$@" >/dev/null
+	python3 -I "$ROOT/tools/kits/abi2c.py" "$K/$n/$n.abi" "$W" --arch "$ARCH" --const "$@" >/dev/null
 	${TC}gcc -c "$W/${n}_abi.S" -o "$W/${n}_abi.o"
 	${TC}gcc -O2 -g0 -specs="$POSIX/lib/posix.specs" -c "$W/${n}_abi_open.c" -o "$W/${n}_abi_open.o"
 	rm -f "$GCC/lib/lib$n.a"
@@ -67,7 +92,7 @@ cp "$K/uikit/include/uikit.h" "$K/mediakit/mediakit.h" "$K/emukit/include/emukit
 	"$K/printerkit/include/pdfprint.h" "$GCC/include/kits/"
 
 SPECS=$POSIX/lib/posix.specs
-BASEFLAGS="-specs=$SPECS -O2 -g0 -ffunction-sections -fdata-sections -MMD -MP -I. -I$GCC/include/kits -I$ROOT/src/kits/uikit/include"
+BASEFLAGS="$CPUFLAGS -specs=$SPECS -O2 -g0 -ffunction-sections -fdata-sections -MMD -MP -I. -I$GCC/include/kits -I$ROOT/src/kits/uikit/include"
 note () { printf '%s\n' "$*" >> "$OUT/status.new"; }
 
 # KotonStudio (src/apps/koton, README.md du dossier) : options de tools/webkit/build-koton.sh (le Pi) ; un programme
@@ -133,16 +158,16 @@ glkit_extra () { # [gk] : avec GpuKit par GlKit (gkgl.o, gk_gl_attach)
 # le serveur web (src/sys/webd -> sys/webd) et son volet de Réglages, un module que Réglages charge
 # (sys/applets/webd.so : src/apps/control/control.h, « les applets installées » ; docs/WEB.md)
 build_webd () {
-	[ -f "$TP/openssl/lib/libssl.a" ] || { note "webd : pas construit (OpenSSL x86-64 absent : tools/pc/thirdparty.sh openssl)"; return 0; }
+	[ -f "$OSSL/lib/libssl.a" ] || { note "webd : pas construit (OpenSSL $ARCH absent : $TPHINT)"; return 0; }
 	S=$ROOT/src/sys/webd
 	O=$OUT/obj/webd
 	mkdir -p "$O" "$OUT/sdroot/sys/applets"
-	F="-specs=$SPECS -O2 -g0 -std=gnu11 -Wall -ffunction-sections -fdata-sections -I$TP/openssl/include"
+	F="-specs=$SPECS -O2 -g0 -std=gnu11 -Wall -ffunction-sections -fdata-sections -I$OSSL/include"
 	for f in main conf server tls util fcgic auth authcall; do
 		${TC}gcc $F -c "$S/$f.c" -o "$O/$f.o" || { note "webd : ECHEC de compilation ($f.c)"; return 1; }
 	done
 	${TC}gcc -specs="$SPECS" -Wl,--gc-sections "$O/main.o" "$O/conf.o" "$O/server.o" "$O/tls.o" "$O/util.o" "$O/fcgic.o" \
-		"$O/auth.o" "$O/authcall.o" -L"$TP/openssl/lib" -lssl -lcrypto -lm -o "$O/webd" || { note "webd : ECHEC de l'édition de liens"; return 1; }
+		"$O/auth.o" "$O/authcall.o" -L"$OSSL/lib" -lssl -lcrypto -lm -o "$O/webd" || { note "webd : ECHEC de l'édition de liens"; return 1; }
 	${TC}strip -o "$OUT/sdroot/sys/webd" "$O/webd"
 	# les exécutables natifs des sites (src/lib/fcgi) : la bibliothèque et l'exemple dans /devtools/fcgi
 	# (gcc -I/devtools/fcgi page.c /devtools/fcgi/libfcgi.a -o page.fcgi), et pour les apps construites ici
@@ -160,7 +185,7 @@ build_webd () {
 	cp "$OUT/sdroot/sys/webd" "$OUT/sdroot/bin/webd"
 	# (le module : sans libc ni libstdc++, il prend celles de Réglages, relié en hôte : -rdynamic)
 	M="-specs=$SPECS -O2 -g0 -fPIC -ffunction-sections -fdata-sections -I$ROOT/src/apps/control -I$GCC/include/kits \
-		-I$ROOT/src/kits/uikit/include -I$TP/openssl/include"
+		-I$ROOT/src/kits/uikit/include -I$OSSL/include"
 	${TC}gcc $M -std=gnu11 -c "$S/conf.c" -o "$O/m_conf.o" && ${TC}gcc $M -std=gnu11 -c "$S/util.c" -o "$O/m_util.o" &&
 	${TC}g++ $M -std=gnu++17 -fno-exceptions -fno-rtti -Wno-write-strings -c "$S/applet/applet.cpp" -o "$O/m_applet.o" &&
 	${TC}g++ -specs="$SPECS" -fPIC -shared -nostdlib++ -Wl,--gc-sections "$O/m_applet.o" "$O/m_conf.o" "$O/m_util.o" \
@@ -173,13 +198,13 @@ build_webd () {
 # le service de fichiers smbfs que vfs lance au montage (src/svc/smbfs -> sys/svc/smbfs) ; sur libsmb2
 # (ARCH=x86_64 sh tools/libsmb2/build.sh)
 build_smb () { # smbd | smbfs
-	[ -f "$TP/libsmb2/lib/libsmb2.a" ] || { note "$1 : pas construit (libsmb2 x86-64 absente : ARCH=x86_64 sh tools/libsmb2/build.sh)"; return 0; }
+	[ -f "$SMB2/lib/libsmb2.a" ] || { note "$1 : pas construit (libsmb2 $ARCH absente : $TPHINT)"; return 0; }
 	O=$OUT/obj/$1
 	mkdir -p "$O" "$OUT/sdroot/sys/svc" "$OUT/sdroot/bin"
-	F="-specs=$SPECS -O2 -g0 -std=gnu11 -Wall -ffunction-sections -fdata-sections -I$TP/libsmb2/include"
+	F="-specs=$SPECS -O2 -g0 -std=gnu11 -Wall -ffunction-sections -fdata-sections -I$SMB2/include"
 	if [ "$1" = smbd ]; then
 		S=$ROOT/src/sys/smbd
-		${TC}gcc $F -Wl,--gc-sections "$S/main.c" "$S/fs.c" "$S/shares.c" -L"$TP/libsmb2/lib" -lsmb2 -o "$O/smbd" ||
+		${TC}gcc $F -Wl,--gc-sections "$S/main.c" "$S/fs.c" "$S/shares.c" -L"$SMB2/lib" -lsmb2 -o "$O/smbd" ||
 			{ note "smbd : ECHEC de la construction"; return 1; }
 		${TC}strip -o "$OUT/sdroot/sys/smbd" "$O/smbd"
 		cp "$OUT/sdroot/sys/smbd" "$OUT/sdroot/bin/smbd"	# (lancé par bash : il écrit au Terminal, comme webd)
@@ -195,7 +220,7 @@ build_smb () { # smbd | smbfs
 		note "smbd : construit ($(stat -c %s "$OUT/sdroot/sys/smbd") octets, sys/smbd ; volet sys/applets/shares.so)"
 	else
 		S=$ROOT/src/svc/smbfs
-		${TC}gcc $F -Wl,--gc-sections "$S/smbfs.c" -L"$TP/libsmb2/lib" -lsmb2 -o "$O/smbfs" ||
+		${TC}gcc $F -Wl,--gc-sections "$S/smbfs.c" -L"$SMB2/lib" -lsmb2 -o "$O/smbfs" ||
 			{ note "smbfs : ECHEC de la construction"; return 1; }
 		${TC}strip -o "$OUT/sdroot/sys/svc/smbfs" "$O/smbfs"
 		note "smbfs : construit ($(stat -c %s "$OUT/sdroot/sys/svc/smbfs") octets, sys/svc/smbfs)"
@@ -205,12 +230,12 @@ build_smb () { # smbd | smbfs
 # les comptes OAuth 2.0 (docs/OAUTH.md) : le service oauthd (src/svc/oauthd -> sys/svc/oauthd), lancé par NetKit au
 # premier appel d'une fonction oauth_*, et la commande bin/oauth ; sur OpenSSL (tools/pc/thirdparty.sh openssl)
 build_oauth () {
-	[ -f "$TP/openssl/lib/libssl.a" ] || { note "oauthd : pas construit (OpenSSL x86-64 absent : tools/pc/thirdparty.sh openssl)"; return 0; }
+	[ -f "$OSSL/lib/libssl.a" ] || { note "oauthd : pas construit (OpenSSL $ARCH absent : $TPHINT)"; return 0; }
 	O=$OUT/obj/oauthd
 	S=$ROOT/src/svc/oauthd
 	mkdir -p "$O" "$OUT/sdroot/sys/svc" "$OUT/sdroot/bin"
 	F="-specs=$SPECS -O2 -g0 -std=gnu11 -Wall -ffunction-sections -fdata-sections"
-	${TC}gcc $F -I"$TP/openssl/include" -Wl,--gc-sections "$S/oauthd.c" -L"$TP/openssl/lib" -lssl -lcrypto -o "$O/oauthd" ||
+	${TC}gcc $F -I"$OSSL/include" -Wl,--gc-sections "$S/oauthd.c" -L"$OSSL/lib" -lssl -lcrypto -o "$O/oauthd" ||
 		{ note "oauthd : ECHEC de la construction"; return 1; }
 	${TC}gcc $F -I"$GCC/include/kits" -Wl,--gc-sections "$S/oauth.c" -L"$GCC/lib" -lnetkit -o "$O/oauth" ||
 		{ note "oauth : ECHEC de la construction"; return 1; }
@@ -231,12 +256,12 @@ build_oauth () {
 # le coffre à secrets (docs/KEYVAULT.md) : le service keyvault (src/svc/keyvault -> sys/svc/keyvault), lancé par
 # init2, et la commande bin/secret ; sur OpenSSL (Argon2id, HKDF, AES-GCM)
 build_keyvault () {
-	[ -f "$TP/openssl/lib/libssl.a" ] || { note "keyvault : pas construit (OpenSSL x86-64 absent : tools/pc/thirdparty.sh openssl)"; return 0; }
+	[ -f "$OSSL/lib/libssl.a" ] || { note "keyvault : pas construit (OpenSSL $ARCH absent : $TPHINT)"; return 0; }
 	O=$OUT/obj/keyvault
 	S=$ROOT/src/svc/keyvault
 	mkdir -p "$O" "$OUT/sdroot/sys/svc" "$OUT/sdroot/bin"
 	F="-specs=$SPECS -O2 -g0 -std=gnu11 -Wall -ffunction-sections -fdata-sections"
-	${TC}gcc $F -I"$TP/openssl/include" -Wl,--gc-sections "$S/keyvault.c" "$S/tpm.c" -L"$TP/openssl/lib" -lcrypto -o "$O/keyvault" ||
+	${TC}gcc $F -I"$OSSL/include" -Wl,--gc-sections "$S/keyvault.c" "$S/tpm.c" -L"$OSSL/lib" -lcrypto -o "$O/keyvault" ||
 		{ note "keyvault : ECHEC de la construction"; return 1; }
 	${TC}gcc $F -Wl,--gc-sections "$S/secret.c" -o "$O/secret" ||
 		{ note "secret : ECHEC de la construction"; return 1; }
@@ -256,13 +281,13 @@ build_keyvault () {
 # Google Drive en lecture seule et en flux (docs/etude/GDRIVE.md) : le service de fichiers gdrivefs que vfs lance au
 # montage (src/svc/gdrivefs -> sys/svc/gdrivefs) ; sur OpenSSL et NetKit (oauth_token : le jeton vient d'oauthd)
 build_gdrive () {
-	[ -f "$TP/openssl/lib/libssl.a" ] || { note "gdrivefs : pas construit (OpenSSL x86-64 absent : tools/pc/thirdparty.sh openssl)"; return 0; }
+	[ -f "$OSSL/lib/libssl.a" ] || { note "gdrivefs : pas construit (OpenSSL $ARCH absent : $TPHINT)"; return 0; }
 	O=$OUT/obj/gdrivefs
 	S=$ROOT/src/svc/gdrivefs
 	mkdir -p "$O" "$OUT/sdroot/sys/svc"
 	F="-specs=$SPECS -O2 -g0 -std=gnu11 -Wall -ffunction-sections -fdata-sections"
-	${TC}gcc $F -I"$TP/openssl/include" -I"$GCC/include/kits" -Wl,--gc-sections "$S/gdrivefs.c" \
-		-L"$TP/openssl/lib" -L"$GCC/lib" -lssl -lcrypto -lnetkit -o "$O/gdrivefs" ||
+	${TC}gcc $F -I"$OSSL/include" -I"$GCC/include/kits" -Wl,--gc-sections "$S/gdrivefs.c" \
+		-L"$OSSL/lib" -L"$GCC/lib" -lssl -lcrypto -lnetkit -o "$O/gdrivefs" ||
 		{ note "gdrivefs : ECHEC de la construction"; return 1; }
 	${TC}strip -o "$OUT/sdroot/sys/svc/gdrivefs" "$O/gdrivefs"
 	note "gdrivefs : construit ($(stat -c %s "$OUT/sdroot/sys/svc/gdrivefs") octets, sys/svc/gdrivefs)"
@@ -319,11 +344,11 @@ build_one () { # nom
 	control)	# (hôte de dlopen : les volets installés par des paquets, sys/applets/*.so, prennent son cadre et ses relais)
 		LINKX=-rdynamic ;;
 	mail|telegram|courier|pocketqi|budget|pkg|pkgd|llm|jamendo|folio)	# (OpenSSL : tools/pc/thirdparty.sh openssl ; pkgman passe par pkg)
-		[ -f "$TP/openssl/lib/libssl.a" ] || { note "$app : pas construite (OpenSSL x86-64 absent : tools/pc/thirdparty.sh openssl)"; return 0; }
-		FLAGS="$FLAGS -I$TP/openssl/include"
+		[ -f "$OSSL/lib/libssl.a" ] || { note "$app : pas construite (OpenSSL $ARCH absent : $TPHINT)"; return 0; }
+		FLAGS="$FLAGS -I$OSSL/include"
 		case $app in pkg*) FLAGS="$FLAGS -I$ROOT/src/lib/pkg" ;; esac	# (pkglib.h, comme tools/pkg/build.sh)
 		[ "$app" != llm ] || FLAGS="$FLAGS -I$ROOT/src/apps/koton/ui"	# (json.hpp, le même que celui de Koton)
-		EXTRA="-L$TP/openssl/lib -lssl -lcrypto" ;;
+		EXTRA="-L$OSSL/lib -lssl -lcrypto" ;;
 	pdf)	# (MuPDF : tools/pc/thirdparty.sh mupdf)
 		[ -f "$TP/mupdf/libmupdf.a" ] || { note "pdf : pas construite (MuPDF x86-64 absent : tools/pc/thirdparty.sh mupdf)"; return 0; }
 		FLAGS="$FLAGS -I$TP/mupdf/include -DHAVE_SIGSETJMP=0"

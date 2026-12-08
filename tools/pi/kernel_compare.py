@@ -4,12 +4,15 @@ démarrage, sur chaque noyau ; leurs sorties sont comparées.
 
 Usage : python3 -I tools/pi/kernel_compare.py [--asm build/kernel8-asm.img] [--c build/pi/kernel8.img]
         [--timeout 1500] [--bin dossier] [--script run.sh] [--serial] [--svc-c "sound usbd"] [--usb-full]
-        [commande...]
+        [--overlay dossier] [--mods dossier] [--c-only] [commande...]
 --script : ce fichier sert de /bt/run.sh à la place des test.txt (des mesures : tools/pi/bench.sh).
 --svc-c : la seconde carte prend ces services en C (build/svc/aarch64, tools/svc/build_c.sh) à la place de ceux de
 build/sdroot : avec --c build/kernel8-asm.img, l'asm et le C d'un service sur le même noyau.
 --usb-full : en plus du clavier, de la tablette et de usb-net, une clé USB (build/pi/cmp/key.img, 8 Mo, FAT32 :
 README.TXT et gros.bin de usbtest) et une carte son USB (le son joué : build/pi/cmp/out_asm.wav, out_c.wav).
+--overlay : ce dossier est copié sur la seconde carte, par-dessus (des services, des programmes de /sys, des
+fichiers de /etc : ceux du PC sur le Pi). --mods : les modules de démarrage de la seconde carte (*.mod, ceux de
+build/modules sinon). --c-only : seulement le noyau C (sa carte), sans comparaison.
 --serial : un noyau après l'autre (pour les mesures : deux QEMU de 4 cœurs ensemble se prennent le temps de la
 machine, des cœurs inactifs ou non selon le noyau faussent les durées).
 Avant : la carte de pwsh build.ps1 (build/sdroot, build/modules, boot/config.txt) et le noyau C
@@ -84,6 +87,11 @@ def main():
     extra = arg("--bin", "")
     script = arg("--script", "")
     svc_c = arg("--svc-c", "").split()
+    overlay = arg("--overlay", "")
+    mods_c_dir = arg("--mods", "build/modules")
+    c_only = "--c-only" in sys.argv
+    if c_only:
+        sys.argv.remove("--c-only")
     usb_full = "--usb-full" in sys.argv
     if usb_full:
         sys.argv.remove("--usb-full")
@@ -114,21 +122,27 @@ def main():
     img = os.path.join(out, "sd.img")
     mkdisk(img, card)
     img_c = img
-    if svc_c:  # la seconde carte : ces services en C
+    if svc_c or overlay:  # la seconde carte : ces services en C, ce dossier par-dessus
         card_c = os.path.join(out, "root_c")
         shutil.rmtree(card_c, ignore_errors=True)
         shutil.copytree(card, card_c)
         for n in svc_c:
             shutil.copy(os.path.join("build", "svc", "aarch64", n), os.path.join(card_c, "sys", "svc", n))
+        if overlay:
+            shutil.copytree(overlay, card_c, dirs_exist_ok=True)
         img_c = os.path.join(out, "sd_c.img")
         mkdisk(img_c, card_c)
     # modules de démarrage : la ligne initramfs de boot/config.txt
+    def initramfs(path, d):
+        for l in open("boot/config.txt", encoding="utf-8"):
+            if l.startswith("initramfs "):
+                with open(path, "wb") as f:
+                    for n in l.split()[1].split(","):
+                        f.write(open(os.path.join(d, n), "rb").read())
     mods = os.path.join(out, "initramfs.bin")
-    for l in open("boot/config.txt", encoding="utf-8"):
-        if l.startswith("initramfs "):
-            with open(mods, "wb") as f:
-                for n in l.split()[1].split(","):
-                    f.write(open(os.path.join("build", "modules", n), "rb").read())
+    initramfs(mods, os.path.join("build", "modules"))
+    mods_c = os.path.join(out, "initramfs_c.bin")
+    initramfs(mods_c, mods_c_dir)
     def usb_extra(n):
         if not usb_full:
             return []
@@ -147,15 +161,20 @@ def main():
         subprocess.check_call([sys.executable, "-I", "tools/mkdisk.py", key, "--fat32", kd, "--taille", "8"],
                               stdout=subprocess.DEVNULL)
     res = {"asm": {}, "c": {}}
-    th = [threading.Thread(target=run, args=(k, im, mods, os.path.join(out, "uart_%s.log" % n), timeout, res[n],
+    th = [threading.Thread(target=run, args=(k, im, mods if n == "asm" else mods_c, os.path.join(out, "uart_%s.log" % n), timeout, res[n],
                                              usb_extra(n)))
-          for n, k, im in (("asm", k_asm, img), ("c", k_c, img_c))]
+          for n, k, im in (("asm", k_asm, img), ("c", k_c, img_c)) if not (c_only and n == "asm")]
     for t in th:
         t.start()
         if serial:
             t.join()
     for t in th:
         t.join()
+    if c_only:
+        r = res["c"]
+        open(os.path.join(out, "out_c.txt"), "w", encoding="utf-8").write("\n".join(r["out"]) + "\n")
+        print("c : %s en %.0f s (%s)" % ("fini" if r["done"] else "PAS FINI", r["time"], os.path.join(out, "out_c.txt")))
+        return 0 if r["done"] else 1
     for n in ("asm", "c"):
         open(os.path.join(out, "out_%s.txt" % n), "w", encoding="utf-8").write("\n".join(res[n]["out"]) + "\n")
         print("%-3s : %s en %.0f s, %d essais" % (n, "fini" if res[n]["done"] else "PAS FINI", res[n]["time"],

@@ -136,7 +136,7 @@ Ce que l'éditeur fait une fois, sur la console Google Cloud (logo : `assets/kor
    vérifiée, le jeton dure, au prix de l'écran « application non validée » à la première connexion (à confirmer au
    moment du port, c'est ce que décrit la documentation de rclone) ;
 4. créer un identifiant OAuth de type **« Application de bureau »** et mettre le `client_id` et le
-   `client_secret` dans la section `[google]` de `skel/pc/etc/oauth/providers.ini`. Pour une application de
+   `client_secret` dans la section `[google]` de `skel/sd0/etc/oauth/providers.ini`. Pour une application de
    bureau, Google demande le secret, mais celui-ci ne protège rien.
 
 ### 7.2 Le flux pour se connecter

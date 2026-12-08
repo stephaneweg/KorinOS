@@ -945,11 +945,11 @@ static void oublier_pid(long pid)
 
 /* ---- threads : verrou global (futex, 0 libre, 1 pris, 2 pris et attendu) */
 
-#if defined(__x86_64__)
-#define VFS_THREADS 6 /* PC : un service lent n'arrête que les threads qui l'attendent */
-#else
-#define VFS_THREADS 1 /* Pi : un seul (le noyau asm n'a pas été essayé avec plusieurs threads par service) */
-#endif
+/* un service lent n'arrête que les threads qui l'attendent ; le Pi sur le noyau asm (SYS_PROC_UID : E_NOSYS) : un seul
+ * thread (ce noyau n'a pas été essayé avec plusieurs threads par service). Le noyau C du Pi est celui du PC : 6, comme
+ * lui (08/12/2026 : avec un seul, smbfs monté sur le smbd de la même machine bloquait tout vfs, smbd attendant vfs
+ * pendant que vfs attendait smbfs, jusqu'au délai de 30 s de SVC_CALL) */
+#define VFS_THREADS 6
 
 static volatile u32 big;  /* l'état de vfs */
 static volatile u32 recv; /* un seul thread à la fois prend la requête suivante (l'ordre des avis) */
@@ -1019,7 +1019,12 @@ static THREAD_ENTRY void demarrer(void *arg)
 				     un volume que vfs doit servir) ; il ne prend pas le verrou */
 	if (stack)
 		korin_sys3(SYS_THREAD_CREATE, montages_thread, stack, 0);
-	for (int i = 1; i < VFS_THREADS; i++) {
+	int threads = VFS_THREADS;
+#if !defined(__x86_64__)
+	if (korin_sys1(SYS_PROC_UID, korin_sys0(SYS_GETPID)) == E_NOSYS)
+		threads = 1;
+#endif
+	for (int i = 1; i < threads; i++) {
 		u8 *s = pile_neuve();
 		if (s)
 			korin_sys3(SYS_THREAD_CREATE, servir, s, 0);

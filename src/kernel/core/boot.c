@@ -169,6 +169,11 @@ int64_t sys_demarrage_pret(void)
 		return E_PERM;
 	apply_options();
 	ready = 1;
+	/* la table des capacités de vfs (proc.c) : le PC l'applique d'office (pc_main, « caps=log » pour la noter
+	 * seulement) ; le Pi la note seulement, jusqu'à l'essai sur le vrai Pi (NOYAU-PI-C.md 7) : « caps=enforce » dans
+	 * options.txt l'applique (aux process lancés avant d'ici aussi : la règle vaut à chaque usage d'un droit) */
+	if (kernel_option("caps=enforce"))
+		caps_enforce = 1;
 	sched_wake_all(&ready_key);
 	kprintf("Démarrage prêt : / est servi%s%s\n", options[1] ? ", options :" : "", options[1] ? options : "");
 	return 0;

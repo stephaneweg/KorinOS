@@ -87,6 +87,9 @@ $svc_c += @("vfs", "fatfs", "ramfs", "imgblk")
 # le service des disques optiques (src/svc/isofs : ISO 9660, Joliet, Rock Ridge, UDF ; 29/11/2026) : C seulement, monte
 # par vfs pour Images disque et imgmount
 $svc_c += @("isofs")
+# ext4 (src/svc/ext4fs, comme sur le PC ; 08/12/2026, NOYAU-PI-C.md 7) : C seulement, monte par vfs pour un disque
+# USB en ext4 (et la racine de la future carte ext4, construite par l'installateur)
+$svc_c += @("ext4fs")
 # les taches planifiees (src/svc/taskd, docs/TACHES.md) : C seulement, pas d'asm a remplacer ; lance par init2
 $svc_c += @("taskd")
 # le service du son en C (src/svc/sound, 08/12/2026 : passage au noyau C, NOYAU-PI-C.md) : compare a l'asm sous QEMU
@@ -127,6 +130,10 @@ $sdroot = Join-Path $root "build\sdroot"
 # (le modele suivi, skel\sd0 ; tout le reste de build\sdroot est refait ici)
 Remove-Item $sdroot -Recurse -Force -ErrorAction SilentlyContinue
 Copy-Item (Join-Path $root "skel\sd0") $sdroot -Recurse -Force
+# les identifiants des fournisseurs OAuth livres (docs/OAUTH.md) : hors du depot (..\korin-secrets.ini ou
+# KORIN_SECRETS), les marques @...@ de la copie remplies ici, comme tools/pc/sysroot.sh pour le PC
+& python -I (Join-Path $root "tools\secrets.py") (Join-Path $sdroot "etc\oauth\providers.ini")
+if ($LASTEXITCODE -ne 0) { throw "echec : tools\secrets.py (etc\oauth\providers.ini)" }
 New-Item -ItemType Directory -Force (Join-Path $sdroot "fonts") | Out-Null
 # Les executables n'ont pas d'extension sur la carte :
 #   programmes en ligne de commande -> /sd/bin/<nom>
@@ -215,6 +222,11 @@ if (Test-Path $wk) { Copy-Item (Join-Path $wk "*") $sdroot -Recurse -Force }
 # et du selfhost
 $os = Join-Path $root "build\openssl\sdroot"
 if (Test-Path $os) { Copy-Item (Join-Path $os "*") $sdroot -Recurse -Force }
+# les services et programmes POSIX du PC, construits pour le Pi (08/12/2026, « les memes OS », NOYAU-PI-C.md 7) :
+# ARCH=aarch64 sh tools/pc/apps.sh (webd, smbd, smbfs, oauthd, keyvault, gdrivefs, leurs commandes et volets de
+# Reglages) -> build\pi\apps\sdroot
+$pa = Join-Path $root "build\pi\apps\sdroot"
+if (Test-Path $pa) { Copy-Item (Join-Path $pa "*") $sdroot -Recurse -Force }
 # git (docs/GIT.md) : construit dans WSL par tools/git/build.sh, hors du depot et du selfhost
 # (bin\git, bin\git-core, etc\gitconfig, etc\git-core)
 $gt = Join-Path $root "build\git\sdroot"

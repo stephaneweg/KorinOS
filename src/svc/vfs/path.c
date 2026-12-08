@@ -498,8 +498,10 @@ static int svc_seul(const char *rest)
  * 27/11/2026). AppKit les passe au noyau (SPAWN_CAPS) ; une opération hors de la table est notée au journal du noyau
  * (« capacités : ... hors de sa table »), refusée (« caps=log » au démarrage : seulement notée). Un service de /sys/svc absent de la
  * table : SVC et MAPC seulement. Les modules de l'initramfs (init, vfs, pcid, nvme...) lancés par MOD_LAUNCH n'en ont
- * pas (tout). Une table dans vfs plutôt qu'un fichier : vfs la lit en lançant les services qui le servent. PC
- * seulement (le noyau du Pi ne connaît pas SPAWN_CAPS). */
+ * pas (tout). Une table dans vfs plutôt qu'un fichier : vfs la lit en lançant les services qui le servent. Le noyau asm
+ * du Pi ne connaît pas SPAWN_CAPS (caps_de rend 0) ; le noyau C du Pi, oui : table_caps_pi ajoute ce que le Pi
+ * demande de plus (FW_CALL, le micrologiciel, compte comme DEV_MAP : G_MMIO) et ses pilotes (relevé des sources,
+ * 08/12/2026, docs/etude/NOYAU-PI-C.md § 7). */
 enum { G_MMIO = 1, G_PORT = 2, G_DMA = 4, G_IRQ = 8, G_ACPI = 16, G_SVC = 32, G_MAPC = 64, G_BOOT = 128, G_SYS = 256,
        G_WS = 512, G_IMAGE = 1024, G_PROCINFO = 2048, G_SPAWN = 4096, G_BUFPHYS = 8192 };
 #define G_PCI (G_MMIO | G_DMA | G_IRQ | G_SVC)
@@ -553,15 +555,44 @@ static const struct {
 	{0, 0},
 };
 
+#if defined(__aarch64__)
+/* le Pi : ajouté aux groupes de table_caps (ou seul, pour ses pilotes) */
+static const struct {
+	const char *nom;
+	unsigned groupes;
+} table_caps_pi[] = {
+	{"svc/init2", G_MMIO},     /* (FW_CALL : l'horloge, l'extinction) */
+	{"svc/hwmanager", G_MMIO}, /* (FW_CALL : le modèle de la carte) */
+	{"svc/sound", G_MMIO},     /* (FW_CALL) */
+	{"svc/genet", G_MMIO | G_DMA | G_IRQ | G_SVC},
+	{"svc/wifi", G_MMIO | G_IRQ | G_SVC},
+	{"svc/gpio", G_MMIO | G_SVC},
+	{"svc/gpiowatch", G_MMIO},
+	{"svc/gt911", G_IRQ},
+	{"svc/pwmaudio", G_MMIO | G_DMA},
+	{"svc/hdmiaudio", G_MMIO | G_DMA},
+	{"svc/i2smic", G_MMIO | G_DMA},
+	{"svc/v3d", G_MMIO | G_DMA | G_IRQ | G_SVC},
+	{"elegant", G_MMIO | G_DMA | G_IRQ}, /* (present_aarch64.c, screen_aarch64.c : l'affichage du Pi) */
+	{0, 0},
+};
+#endif
+
 /* les groupes de capacités d'un programme de /sys à droits (rest : le chemin sous /sys/) -> groupes, 0 : le Pi */
 static unsigned caps_de(const char *rest)
 {
 	if (korin_sys1(SYS_PROC_UID, korin_sys0(SYS_GETPID)) == E_NOSYS)
 		return 0;
-	for (int i = 0; table_caps[i].nom; i++)
+	unsigned g = 0;
+	for (int i = 0; table_caps[i].nom && !g; i++)
 		if (!strcmp(rest, table_caps[i].nom))
-			return table_caps[i].groupes;
-	return G_SVC | G_MAPC; /* (un service hors de la table : le journal dira ce qu'il demande) */
+			g = table_caps[i].groupes;
+#if defined(__aarch64__)
+	for (int i = 0; table_caps_pi[i].nom; i++)
+		if (!strcmp(rest, table_caps_pi[i].nom))
+			g |= table_caps_pi[i].groupes;
+#endif
+	return g ? g : G_SVC | G_MAPC; /* (un service hors de la table : le journal dira ce qu'il demande) */
 }
 
 /* chemin interne -> attributs qu'il donne : sous /root/sys/ ATTR_SYS (les droits au lancement : /sys/svc/ et la
