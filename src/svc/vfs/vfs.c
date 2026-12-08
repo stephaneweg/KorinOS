@@ -782,7 +782,7 @@ static long boot_prendre(long pid)
 static long boot_begin(long pid)
 {
 	/* /boot (le noyau, l'initrd, le chargeur, l'ESP) : l'uid 0 seulement (pkg élevé, mkinitramfs) ;
-	 * pkglib ne retombe plus sur la racine quand c'est refusé (E25) ; le Pi : uid 0 (E_NOSYS) */
+	 * pkglib ne retombe plus sur la racine quand c'est refusé (E25) */
 	if (pid_uid(pid) != 0)
 		return E_PERM;
 	struct volume *v = volume_de("boot", 0);
@@ -945,9 +945,8 @@ static void oublier_pid(long pid)
 
 /* ---- threads : verrou global (futex, 0 libre, 1 pris, 2 pris et attendu) */
 
-/* un service lent n'arrête que les threads qui l'attendent ; le Pi sur le noyau asm (SYS_PROC_UID : E_NOSYS) : un seul
- * thread (ce noyau n'a pas été essayé avec plusieurs threads par service). Le noyau C du Pi est celui du PC : 6, comme
- * lui (08/12/2026 : avec un seul, smbfs monté sur le smbd de la même machine bloquait tout vfs, smbd attendant vfs
+/* un service lent n'arrête que les threads qui l'attendent ; le Pi comme le PC (08/12/2026 : avec un seul, le Pi du
+ * noyau asm, smbfs monté sur le smbd de la même machine bloquait tout vfs, smbd attendant vfs
  * pendant que vfs attendait smbfs, jusqu'au délai de 30 s de SVC_CALL) */
 #define VFS_THREADS 6
 
@@ -1019,12 +1018,7 @@ static THREAD_ENTRY void demarrer(void *arg)
 				     un volume que vfs doit servir) ; il ne prend pas le verrou */
 	if (stack)
 		korin_sys3(SYS_THREAD_CREATE, montages_thread, stack, 0);
-	int threads = VFS_THREADS;
-#if !defined(__x86_64__)
-	if (korin_sys1(SYS_PROC_UID, korin_sys0(SYS_GETPID)) == E_NOSYS)
-		threads = 1;
-#endif
-	for (int i = 1; i < threads; i++) {
+	for (int i = 1; i < VFS_THREADS; i++) {
 		u8 *s = pile_neuve();
 		if (s)
 			korin_sys3(SYS_THREAD_CREATE, servir, s, 0);

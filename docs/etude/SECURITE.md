@@ -33,6 +33,7 @@ ce qui lui est interdit (`sectest`), et par Jet sur des sites réels (Gmail, You
 
 ## 3. Hors de ce plan
 
-* Le Pi : son noyau en asm n'a pas d'uid ; rien de ce plan ne s'y applique avant le noyau commun en C.
+* Le Pi : son noyau en asm n'avait pas d'uid ; depuis le noyau commun en C (08/12/2026, [NOYAU-PI-C.md](NOYAU-PI-C.md)
+  § 7), le plan s'y applique comme au PC (les services ont perdu leurs replis « `E_NOSYS` : permis »).
 * L'intégrité des données (journal ext4 : SYSTEME-FICHIERS.md, étape 4) : au plan à part.
 * Signatures des programmes, démarrage sécurisé (Secure Boot) : non demandés.

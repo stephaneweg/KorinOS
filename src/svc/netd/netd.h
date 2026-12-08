@@ -28,11 +28,7 @@
 /* anneaux de réception partagés (docs/etude/ANNEAUX.md ; le PC : ses futex de pages partagées ont pour clé
  * l'adresse physique, netd réveille le process directement) : après les zones de NetKit, une page d'en-têtes
  * (la sonnette du process, puis un en-tête de 64 octets par anneau), puis NET_RINGS anneaux de NET_RING_SZ */
-#ifdef __x86_64__
 #define NET_RINGS 8
-#else
-#define NET_RINGS 0 /* (le Pi : pas de futex partagés entre process ; NetKit passe par les messages) */
-#endif
 #define NET_RING_SZ 65536
 #define NET_RING_HDR NET_CLI_BUF                  /* la page des en-têtes */
 #define NET_RING_DATA (NET_CLI_BUF + 4096)        /* le premier anneau */
@@ -126,14 +122,9 @@ struct ring_hdr {                 /* 64 octets, à NET_RING_HDR + 64 x (anneau +
 /* tampons des sockets (puissance de 2) et décalage de la fenêtre annoncée (RFC 7323 : 65535 << décalage doit
  * couvrir l'anneau). Le PC : 1 Mo, la fenêtre de réception d'une connexion TCP limite son débit à anneau / aller-
  * retour (256 Ko et 60 ms en Wi-Fi jusqu'à Google : 4 Mo/s pour gdrivefs, pkg, Jet) ; alloués à l'ouverture d'une
- * socket et gardés pour resservir (64 sockets au plus). Le Pi garde 256 Ko. */
-#ifdef __x86_64__
+ * socket et gardés pour resservir (64 sockets au plus). */
 #define SK_RING 1048576
 #define TCP_WS_SHIFT 5
-#else
-#define SK_RING 262144
-#define TCP_WS_SHIFT 3
-#endif
 #define SK_RING_PAGES (SK_RING / 4096)
 #define TCP_MSS 1460
 #define TCP_RTO_MIN 1000

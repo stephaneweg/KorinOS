@@ -463,7 +463,7 @@ long chemins_lister(void)
  * pkgd et les trois « services déguisés » de la session (notifyd, clipd : SVC_MAP_CALLER, printd), qui gardent un nom
  * du système. Les autres sont lancés sans droits (étapes 0 et 1 : panel, menubar, shutdown, voronoy, dock, login,
  * authcard, webd, smbd, mcp, setup...) ; les singletons de la session (agenda, clockd, stickies, quickmenu, soundmenu,
- * wifimenu) prennent leur nom à leur compte (étape 2, le noyau : note A). Le Pi (sans uid) : tout /sys, comme avant. */
+ * wifimenu) prennent leur nom à leur compte (étape 2, le noyau : note A). Le Pi aussi (le noyau commun). */
 static const char *const sys_rights[] = {"elegant", "pkgd", "notifyd", "clipd", "printd", 0};
 static int sys_droits(const char *rest)
 {
@@ -472,21 +472,16 @@ static int sys_droits(const char *rest)
 	for (int i = 0; sys_rights[i]; i++)
 		if (!strcmp(rest, sys_rights[i]))
 			return 1;
-	static int pi = -1; /* le Pi (pas d'uid : SYS_PROC_UID rend E_NOSYS) : tout /sys, comme avant (pas essayé là) */
-	if (pi < 0)
-		pi = korin_sys1(SYS_PROC_UID, korin_sys0(SYS_GETPID)) == E_NOSYS;
-	return pi;
+	return 0;
 }
 
 /* les services de /sys/svc qui ne font que servir sous un nom du système, sans matériel ni disque brut : lancés avec
  * les seuls droits de service (ATTR_SVC -> SPAWN_SVC : SVC_REGISTER, SVC_MAP_CALLER). Ils tournent sous l'uid d'un
  * compte et lisent des données de serveurs distants (HTTP, JSON) : une faille n'y donne plus le matériel (N3,
- * étape 0 de docs/etude/DURCISSEMENT-N3-N5.md). Pas sur le Pi (son noyau ne connaît pas SPAWN_SVC). */
+ * étape 0 de docs/etude/DURCISSEMENT-N3-N5.md). */
 static const char *const svc_seuls[] = {"svc/oauthd", "svc/gdrivefs", 0};
 static int svc_seul(const char *rest)
 {
-	if (korin_sys1(SYS_PROC_UID, korin_sys0(SYS_GETPID)) == E_NOSYS)
-		return 0;
 	for (int i = 0; svc_seuls[i]; i++)
 		if (!strcmp(rest, svc_seuls[i]))
 			return 1;
@@ -498,9 +493,8 @@ static int svc_seul(const char *rest)
  * 27/11/2026). AppKit les passe au noyau (SPAWN_CAPS) ; une opération hors de la table est notée au journal du noyau
  * (« capacités : ... hors de sa table »), refusée (« caps=log » au démarrage : seulement notée). Un service de /sys/svc absent de la
  * table : SVC et MAPC seulement. Les modules de l'initramfs (init, vfs, pcid, nvme...) lancés par MOD_LAUNCH n'en ont
- * pas (tout). Une table dans vfs plutôt qu'un fichier : vfs la lit en lançant les services qui le servent. Le noyau asm
- * du Pi ne connaît pas SPAWN_CAPS (caps_de rend 0) ; le noyau C du Pi, oui : table_caps_pi ajoute ce que le Pi
- * demande de plus (FW_CALL, le micrologiciel, compte comme DEV_MAP : G_MMIO) et ses pilotes (relevé des sources,
+ * pas (tout). Une table dans vfs plutôt qu'un fichier : vfs la lit en lançant les services qui le servent. Le Pi :
+ * table_caps_pi ajoute ce que le Pi demande de plus (FW_CALL, le micrologiciel, compte comme DEV_MAP : G_MMIO) et ses pilotes (relevé des sources,
  * 08/12/2026, docs/etude/NOYAU-PI-C.md § 7). */
 enum { G_MMIO = 1, G_PORT = 2, G_DMA = 4, G_IRQ = 8, G_ACPI = 16, G_SVC = 32, G_MAPC = 64, G_BOOT = 128, G_SYS = 256,
        G_WS = 512, G_IMAGE = 1024, G_PROCINFO = 2048, G_SPAWN = 4096, G_BUFPHYS = 8192 };
@@ -578,11 +572,9 @@ static const struct {
 };
 #endif
 
-/* les groupes de capacités d'un programme de /sys à droits (rest : le chemin sous /sys/) -> groupes, 0 : le Pi */
+/* les groupes de capacités d'un programme de /sys à droits (rest : le chemin sous /sys/) -> groupes */
 static unsigned caps_de(const char *rest)
 {
-	if (korin_sys1(SYS_PROC_UID, korin_sys0(SYS_GETPID)) == E_NOSYS)
-		return 0;
 	unsigned g = 0;
 	for (int i = 0; table_caps[i].nom && !g; i++)
 		if (!strcmp(rest, table_caps[i].nom))

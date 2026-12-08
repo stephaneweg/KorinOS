@@ -68,6 +68,11 @@ if (Test-Path (Join-Path $root "build\kits\aarch64\appkit.so")) { $defmod = @("-
 # l'asm sur la carte, et init dans le module init.mod (INIT_C). Pas les autres services en C de
 # build\svc\aarch64 : usbd (C du Pi jamais essaye), pcid (PC)...
 $svc_c = @("echo", "mapsvc", "busd", "hwmanager", "hidmanager", "init2", "init")
+# les services en C supposent le noyau commun en C (uid, identite des programmes, futex partages, plusieurs threads
+# par service : leurs replis pour le noyau asm sont retires le 08/12/2026, NOYAU-PI-C.md 7) : pas l'un sans l'autre
+if ((Test-Path (Join-Path $root "build\svc\aarch64\vfs")) -and -not (Test-Path (Join-Path $root "build\pi\card\kernel8.img"))) {
+  throw "services en C (build\svc\aarch64) sans le noyau C de la carte : wsl sh tools/pi/kernel.sh"
+}
 # pilotes de classe USB en C (src/svc/usbhid, usbstorage, usbnet, usbaudio ; PC-PILOTES.md) :
 # compares a l'asm sous QEMU raspi4b (touches, souris, cle, reseau, son)
 $svc_c += @("usbkeyboard", "usbmouse", "usbgamepad", "usbstorage", "usbnet", "usbaudio")

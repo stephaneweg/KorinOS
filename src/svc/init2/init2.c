@@ -498,14 +498,14 @@ static long launch_request(void)
 	u64 who = M32(msg, 44);
 	const char *name = name_of_pid(who);
 	long r = E_PERM;
-	long uid = korin_sys1(SYS_PROC_UID, (long)who); /* (le Pi : E_NOSYS, uid 0) */
+	long uid = korin_sys1(SYS_PROC_UID, (long)who);
 	/* l'uid voulu par un demandeur d'uid 0 (SYS_SPAWN_AS d'AppKit : c = INIT_LAUNCH_UID_TAG | uid) : pkg élevé qui relance
 	 * le panneau sous le compte de la session (refresh_desktop) ; le noyau a la même règle pour SPAWN_AS */
 	u64 want = M64(msg, 24);
 	if (uid == 0 && (want >> 32) == (INIT_LAUNCH_UID_TAG >> 32))
 		uid = (long)(u32)want;
 	long real = korin_sys1(SYS_PROC_UID, (long)who);
-	if (uid < 0 && uid != E_NOSYS)
+	if (uid < 0)
 		r = -3; /* E_SRCH (demandeur disparu, ou erreur : jamais lancé en uid 0 à sa place, E18) */
 	else if (real > 0 && (real & 0x40000000))
 		r = E_PERM; /* un bac à sable (process web de Jet) : rien de /sys (ni oauthd, ni le reste), étape 2 */
@@ -661,7 +661,7 @@ static void logout_request(long req)
 }
 
 /* INIT_OP_SVC_STOP, INIT_OP_SVC_START (le volet Démarrage de Réglages) : données = la ligne de services.txt ;
- * l'appelant doit être en uid 0 (Réglages élevé ; le Pi, sans comptes : E_NOSYS, permis) ;
+ * l'appelant doit être en uid 0 (Réglages élevé) ;
  * « init2 : svc_stop par 12 control : /sys/svc/telnetd -> 0 » */
 static long service_request(u64 op)
 {
@@ -670,7 +670,7 @@ static long service_request(u64 op)
 	u64 who = M32(msg, 44);
 	long uid = korin_sys1(SYS_PROC_UID, (long)who);
 	long r = E_PERM;
-	if (uid == 0 || uid == E_NOSYS) { /* (uid 0, ou le Pi ; E_SRCH : refusé) */
+	if (uid == 0) { /* (E_SRCH : refusé) */
 		struct surv *found = 0; /* la place de cette ligne qui tourne */
 		for (int i = 0; i < SURV_MAX; i++)
 			if (surv[i].pid && same_line(surv[i].ligne, launch_path)) {

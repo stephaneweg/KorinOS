@@ -230,8 +230,17 @@ pas sûr pour des objets relogeables AArch64). Le jour du selfhost, le GCC de l'
   vont sur la carte avec lui (`authd`, `auditd`, `login`, `authcard` ; `auditd` dans `services.txt`) : la carte
   construite démarre sous QEMU jusqu'au bureau, session ouverte (compte `user` sans mot de passe). Sans
   `build/pi/card` (la CI de Windows, sans chaîne AArch64), `build.ps1` assemble encore l'asm, sans les comptes.
-  Restent : retirer du C ce qui ne servait qu'au noyau asm (repli `E_NOSYS` de `SYS_PROC_UID`, tubes sans anneaux,
-  caches réduits de fatfs), puis, après le jalon 4, les sources de `src/kernel/*.asm`.
+  Ce qui ne servait qu'au noyau asm est retiré des services en C : les replis « `E_NOSYS` : uid 0, permis » de
+  `SYS_PROC_UID` et `SYS_PROC_EXE` (vfs, `caller.h`, `fsowner.c`, init2, authd, vterm, notifyd, Elegant : ils
+  refusent maintenant), le thread unique de vfs, le fil unique de fatfs (`FT_N` 8, comme le PC) et les tubes sans
+  anneau partagé (`PIPE_RINGS` 24 : le noyau commun a les futex partagés), les anneaux de netd réduits. fatfs est
+  le même que sur le PC, ses caches aussi (`BC_N`, `CC_*`, l'index des dossiers ; demande du 08/12/2026, qui
+  remplace la décision mémoire du 01/11/2026 : le cache rend sa mémoire quand elle manque). Passer à 8 fils a
+  montré deux défauts de fatfs : un lecteur endormi derrière un écrivain n'était réveillé que si un autre écrivain
+  attendait (aussi sur le PC), et le GCC d'AArch64, qui n'insère pas `ft_cond_wait` en ligne, compilait
+  `while (readers) ft_cond_wait();` sans relire `readers` (son analyse entre fonctions ignore les autres fils :
+  `ft_cond_wait` est maintenant `noipa`). `build.ps1` refuse
+  des services en C sans le noyau C. Restent, après le jalon 4 : les sources de `src/kernel/*.asm`.
 * **Hôte Linux** (`liblinux`, `linuxhost` ; [LINUX-HOST.md](LINUX-HOST.md)) : sur le Pi, des programmes Linux **arm64**.
   Le noyau C capture déjà les `svc` (`arch/aarch64/traps.c`, `SYS_SYSCALL_CAPTURE`) ; reste à porter `liblinux` :
   numéros d'appels et structures de l'ABI générique d'arm64 (`stat`, `epoll_event`…), TLS par `TPIDR_EL0`,

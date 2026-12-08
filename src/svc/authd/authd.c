@@ -804,14 +804,12 @@ static int exe_alias(const char *e, const char *c)
 /* le programme du process pid, vérifié : le chemin déclaré par son chargeur ET l'empreinte de son contenu,
  * comparée au fichier à ce chemin (une image créée par un programme peut déclarer n'importe quel chemin) -> 1 et
  * le chemin dans out (*script : 1 si c'est un interprète qui a déclaré un script) ; 0 : pas d'image, ou pas le
- * contenu du fichier ; E_NOSYS : pas d'identité des programmes (le Pi) */
+ * contenu du fichier */
 static u8 pex[296] __attribute__((aligned(8)));
 static u8 exe_buf[65536];
 static long exe_verifie(long pid, char *out, u64 cap, int *script)
 {
 	long r = korin_sys2(SYS_PROC_EXE, pid, pex);
-	if (r == E_NOSYS)
-		return E_NOSYS;
 	if (r < 0 || !(*(u32 *)pex & 1))
 		return 0;
 	pex[40 + 127] = 0;
@@ -851,8 +849,6 @@ static int vrai_sudo(long pid)
 	char e[128];
 	int script = 0;
 	long r = exe_verifie(pid, e, sizeof e, &script);
-	if (r == E_NOSYS)
-		return 1; /* (le Pi : pas d'identité des programmes) */
 	return r == 1 && !script && str_eq(e, "/bin/sudo");
 }
 

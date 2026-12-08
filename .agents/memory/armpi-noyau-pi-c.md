@@ -81,3 +81,13 @@ le moins de code spécifique possible » ; d'abord **sans selfhost** (le noyau s
   chaîne AArch64). Ensuite : retirer les replis asm du C (catégorie 3 : E_NOSYS de SYS_PROC_UID dans vfs, pids,
   path ; PIPE_RINGS 0 du Pi ; FT_N 1 et petits caches de fatfs) ; les sources asm du noyau seulement après le
   jalon 4 (vrai Pi, à confirmer avec l'utilisateur).
+- **Replis asm retirés du C (08/12)** : E_NOSYS de SYS_PROC_UID/EXE (vfs, caller.h, fsowner, init2, authd, vterm,
+  notifyd, Elegant : refusent), vfs sans repli 1 thread, PIPE_RINGS 24, anneaux de netd comme le PC, fatfs
+  identique au PC (FT_N 8, caches ; demande « fatfs doit être identique sur le pi que sur le pc »). build.ps1
+  refuse des services C sans build/pi/card. **Piège GCC** : `while (readers) ft_cond_wait();` compilé sans
+  relecture (ipa-reference, GCC AArch64 qui n'insère pas ft_cond_wait ; le x86 l'insère : pas touché ; les atomiques et
+  le clobber « memory » n'y changent rien) → fatfs du / bloqué au démarrage du Pi, recv tenu. `ft_cond_wait`
+  est `noipa`. Toute attente de condition sur une statique, appelée dans la même unité de compilation, doit
+  être opaque (noipa) ou relire une volatile. Plus un réveil perdu (op_end : broadcast à chaque fin d'écrivain).
+  « fatfs ne s'est pas inscrit (3 s) » pour /media/img0 sous QEMU de temps en temps : lenteur du PIO, déjà là
+  avec 1 fil.

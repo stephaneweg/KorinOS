@@ -4,8 +4,8 @@
  * fonctions décident d'un droit à partir de lui :
  *   - svc_from_kernel : un avis du noyau (fin, naissance, fork, exec, setuid, signal) a le pid 0 ;
  *     depuis le 25/11/2026 le noyau du PC refuse aussi à un process toute op >= 0xFFF0 ;
- *   - caller_uid : l'uid de l'appelant ; le noyau du Pi n'a pas d'uid (E_NOSYS) : 0, comme
- *     vfs/pids.c ; un appelant qui a disparu (E_SRCH), ou toute autre erreur : -1, c'est-à-dire un refus ;
+ *   - caller_uid : l'uid de l'appelant ; un appelant qui a disparu (E_SRCH), ou toute autre erreur : -1,
+ *     c'est-à-dire un refus (08/12/2026 : plus de repli pour le noyau asm du Pi, sans uid) ;
  *   - caller_rights : 1 si l'appelant a les droits de /sys ;
  *   - caller_admin : droits de /sys ou uid 0 (les outils lancés par sudo : mkfs, gpt, osinstall).
  * Avec le numéro de la requête (req), l'uid est lu par SVC_REQ_INFO pendant que l'appelant attend sa
@@ -41,8 +41,6 @@ static inline long caller_uid_req(long pid, long req)
 			return -1;
 	}
 	long u = korin_sys1(SYS_PROC_UID, pid);
-	if (u == CALLER_E_NOSYS)
-		return 0; /* le Pi : pas d'uid */
 	return u < 0 ? -1 : u;
 }
 

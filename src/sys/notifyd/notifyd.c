@@ -163,7 +163,7 @@ static int app_from_sender(const char *app, long pid)
 	if (korin_sys1(SYS_PROC_UID, pid) == 0)
 		return 1;
 	if (korin_sys2(SYS_PROC_EXE, pid, pex) < 0)
-		return korin_sys1(SYS_PROC_UID, pid) == -38; /* (le Pi : ni uid ni identité) */
+		return 0;
 	pex[40 + 127] = 0;
 	const char *e = (const char *)pex + 40, *c = e;
 	while (*c && *c != ':' && c - e < 8)

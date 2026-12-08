@@ -18,13 +18,8 @@
  *    jamais un en construction. */
 #include "fatfs.h"
 
-#if defined(__x86_64__)
 #define DI_MAX 1024
 #define DI_BYTES (96ULL << 20)
-#else
-#define DI_MAX 256
-#define DI_BYTES (8ULL << 20)
-#endif
 #define DI_FREE 0
 #define DI_BUILDING 1
 #define DI_READY 2
