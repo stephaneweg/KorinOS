@@ -153,7 +153,7 @@ local qui est un clone prend son `origin` dans `git =` (donc synchronisé) ; une
 `Memory::add_folder`. Captures : `--cmd import|import-notes|folders`, `--pick TAG=DOSSIER`. Publié le 07/12 : cortex
 1.0.1 (`pub.py cortex --tree build/pc/apps/sdroot`). Puis la progression de l'import (`CopyJob`, `Memory::run_job` à chaque image,
 « Arrêter » ; recherche des notes dans un fil ; `git commit --pathspec-from-file` au-delà de 100 chemins) : cortex
-1.0.2, pas encore publiée.
+1.0.2, publiée le 08/12.
 
 **How to apply:** suivre les étapes du §14 ; faire valider avant de passer aux écrans (étape 5). Correction faite en
 discussion : korin-mcp est en **stdio**, pas en HTTP.
