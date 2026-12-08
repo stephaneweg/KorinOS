@@ -218,7 +218,7 @@ pub fn dialog(ctx: &egui::Context, cx: &mut Cx, d: &mut Folders) {
         widgets::hline(ui, &t);
         Frame::new().fill(t.face).inner_margin(Margin::symmetric(16, 10)).corner_radius(CornerRadius { nw: 0, ne: 0, sw: 12, se: 12 }).show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            ui.allocate_ui_with_layout(vec2(ui.available_width(), theme::CONTROL), Layout::right_to_left(Align::Center), |ui| {
                 let ready = !busy
                     && !d.name.trim().is_empty()
                     && match d.mode {

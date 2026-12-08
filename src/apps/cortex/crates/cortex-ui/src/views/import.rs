@@ -5,12 +5,19 @@
 //!   cochées vont dans `skills/<catégorie>/<nom>/` avec tous leurs fichiers, en un commit.
 //! - Notes : toutes les notes (`.md`) sous un dossier de recherche, copiées telles quelles (et les images qu'elles
 //!   lient) dans une catégorie, en gardant leurs sous-dossiers. Une note changée n'est remplacée que si on le demande.
+//!
+//! La recherche des notes tourne dans un fil (le nombre de notes vues s'affiche) ; l'import avance par morceaux, une
+//! passe à chaque image (`Memory::run_job`), sous une barre de progression qu'on peut arrêter : ce qui est copié est
+//! enregistré.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use egui::{vec2, Align, CornerRadius, Frame, Key, Layout, Margin, Ui};
 
-use cortex_core::import::{Found, FoundNote, FoundSkill};
+use cortex_core::import::{scan_notes, CopyJob, Found, FoundNote, FoundSkill};
 use cortex_core::Memory;
 
 use crate::app::Cx;
@@ -46,7 +53,55 @@ pub struct Import {
     notes: Vec<(FoundNote, bool)>,
     /// la recherche est à refaire (au prochain affichage)
     stale: bool,
+    /// la recherche des notes en cours, dans un fil
+    scan: Option<NotesScan>,
+    /// l'import en cours
+    job: Option<Running>,
+    /// le bilan du dernier import
+    done: Option<String>,
+    /// le dossier a plus de `MAX_NOTES` notes : les premières seulement
+    truncated: bool,
     error: Option<String>,
+}
+
+/// Ce que rend la recherche des notes : la liste, et s'il y en avait trop.
+type Scanned = (Vec<FoundNote>, bool);
+
+/// La recherche des notes dans un fil : les notes vues, puis la liste.
+struct NotesScan {
+    seen: Arc<AtomicUsize>,
+    out: Arc<Mutex<Option<Scanned>>>,
+}
+
+/// Un import en cours.
+struct Running {
+    job: CopyJob,
+    tab: Tab,
+    /// où vont les notes (le bilan le dit)
+    dest: String,
+    start: Instant,
+}
+
+impl Running {
+    fn summary(&self, stopped: bool) -> String {
+        let r = &self.job.rep;
+        let mut s = match self.tab {
+            Tab::Skills => format!("Importé : {}", plural(r.notes, "compétence", "compétences")),
+            Tab::Notes => format!("Importé dans {} : {}", self.dest, plural(r.notes, "note", "notes")),
+        };
+        let extra = r.files.saturating_sub(if self.tab == Tab::Notes { r.notes } else { 0 });
+        if self.tab == Tab::Notes && extra > 0 {
+            s.push_str(&format!(" et {}", plural(extra, "pièce jointe", "pièces jointes")));
+        }
+        if stopped {
+            s.push_str(" (arrêté)");
+        }
+        if !r.skipped.is_empty() {
+            let what = if self.tab == Tab::Notes && !stopped { "changées gardées" } else { "passées" };
+            s.push_str(&format!(" ; {} {what}", r.skipped.len()));
+        }
+        s
+    }
 }
 
 impl Import {
@@ -68,6 +123,7 @@ impl Import {
         let cat = Some(self.category.trim()).filter(|c| !c.is_empty());
         self.skills = mem.found_skills(&self.folder, &roots, cat).into_iter().map(|s| { let on = s.state != Found::Same; (s, on) }).collect();
         self.notes.clear();
+        self.scan = None;
         let root = self.notes_root.trim();
         if !root.is_empty() {
             let dir = mem.places.expand(root);
@@ -75,7 +131,16 @@ impl Import {
                 if self.notes_dest.trim().is_empty() {
                     self.notes_dest = default_dest(&dir);
                 }
-                self.notes = mem.found_notes(&self.folder, &dir, self.notes_dest.trim()).into_iter().map(|n| { let on = n.state != Found::Same; (n, on) }).collect();
+                // dans un fil : un grand dossier prend du temps (l'état de chaque note se lit dans la mémoire)
+                let mine = mem.folders.iter().find(|f| f.cfg.name == self.folder).map(|f| f.root.clone());
+                let dest = self.notes_dest.trim().to_string();
+                let scan = NotesScan { seen: Arc::new(AtomicUsize::new(0)), out: Arc::new(Mutex::new(None)) };
+                let (seen, out) = (scan.seen.clone(), scan.out.clone());
+                std::thread::spawn(move || {
+                    let found = scan_notes(&dir, &dest, mine.as_deref(), Some(&seen));
+                    *out.lock().unwrap() = Some(found);
+                });
+                self.scan = Some(scan);
             } else {
                 self.error = Some(format!("{root} n'est pas un dossier"));
             }
@@ -127,8 +192,25 @@ pub fn dialog(ctx: &egui::Context, cx: &mut Cx, d: &mut Import) {
         d.error = None;
         d.stale = true;
     }
-    if d.stale {
+    if d.stale && d.job.is_none() {
         d.scan(cx.mem);
+    }
+    // la recherche des notes finie
+    let found = d.scan.as_ref().and_then(|sc| sc.out.lock().unwrap().take());
+    if let Some((list, truncated)) = found {
+        d.truncated = truncated;
+        d.notes = list.into_iter().map(|n| { let on = n.state != Found::Same; (n, on) }).collect();
+        d.scan = None;
+    } else if d.scan.is_some() {
+        ctx.request_repaint_after(Duration::from_millis(100));
+    }
+    // l'import en cours : une passe par image
+    let mut stop = false;
+    if let Some(r) = d.job.as_mut() {
+        if let Err(e) = cx.mem.run_job(&mut r.job, Some(Duration::from_millis(60))) {
+            d.error = Some(e.to_string());
+        }
+        ctx.request_repaint();
     }
     let mut run = false;
     let mut close = false;
@@ -172,9 +254,19 @@ pub fn dialog(ctx: &egui::Context, cx: &mut Cx, d: &mut Import) {
                     }
                 });
             });
-            match d.tab {
-                Tab::Skills => skills_tab(ui, &t, d),
-                Tab::Notes => notes_tab(ui, &t, d),
+            if let Some(r) = &d.job {
+                progress(ui, &t, r);
+            } else {
+                if let Some(msg) = &d.done {
+                    ui.horizontal(|ui| {
+                        widgets::icon(ui, Icon::Check, t.success_text, 14.0);
+                        widgets::wrapped(ui, msg, theme::body(theme::SMALL), t.success_text);
+                    });
+                }
+                match d.tab {
+                    Tab::Skills => skills_tab(ui, &t, d),
+                    Tab::Notes => notes_tab(ui, &t, d),
+                }
             }
             if let Some(e) = &d.error {
                 widgets::wrapped(ui, e, theme::body(theme::SMALL), t.danger_text);
@@ -183,12 +275,20 @@ pub fn dialog(ctx: &egui::Context, cx: &mut Cx, d: &mut Import) {
         widgets::hline(ui, &t);
         Frame::new().fill(t.face).inner_margin(Margin::symmetric(16, 10)).corner_radius(CornerRadius { nw: 0, ne: 0, sw: 12, se: 12 }).show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            // une hauteur fixe : la boîte change de taille (la progression est plus courte que la liste)
+            ui.allocate_ui_with_layout(vec2(ui.available_width(), theme::CONTROL), Layout::right_to_left(Align::Center), |ui| {
+                if d.job.is_some() {
+                    if widgets::button(ui, &t, Some(Icon::Stop), "Arrêter", Kind::Secondary, true).on_hover_text("Ce qui est déjà copié est gardé").clicked() {
+                        stop = true;
+                    }
+                    widgets::text(ui, "Ne ferme pas Cortex pendant l'import", theme::body(theme::CAPTION), t.text2);
+                    return;
+                }
                 let (n, what) = match d.tab {
                     Tab::Skills => (d.skills.iter().filter(|(_, on)| *on).count(), plural(d.skills.iter().filter(|(_, on)| *on).count(), "compétence", "compétences")),
                     Tab::Notes => (d.notes.iter().filter(|(_, on)| *on).count(), plural(d.notes.iter().filter(|(_, on)| *on).count(), "note", "notes")),
                 };
-                if widgets::button(ui, &t, None, &format!("Importer {what}"), Kind::Primary, n > 0 && !d.folder.is_empty()).clicked() {
+                if widgets::button(ui, &t, None, &format!("Importer {what}"), Kind::Primary, n > 0 && !d.folder.is_empty() && d.scan.is_none()).clicked() {
                     run = true;
                 }
                 if widgets::button(ui, &t, None, "Fermer", Kind::Secondary, true).clicked() {
@@ -206,37 +306,42 @@ pub fn dialog(ctx: &egui::Context, cx: &mut Cx, d: &mut Import) {
             });
         });
     });
-    if ctx.input(|i| i.key_pressed(Key::Escape)) || resp.should_close() && !run {
+    // pendant l'import, Échap ne ferme pas : « Arrêter »
+    if d.job.is_none() && (ctx.input(|i| i.key_pressed(Key::Escape)) || resp.should_close() && !run) {
         close = true;
     }
+    if stop {
+        if let Some(r) = d.job.as_mut() {
+            if let Err(e) = cx.mem.finish_job(&mut r.job) {
+                d.error = Some(e.to_string());
+            }
+        }
+    }
+    // l'import fini (au bout, arrêté ou sur une erreur)
+    if d.job.as_ref().is_some_and(|r| r.job.finished()) {
+        let r = d.job.take().unwrap();
+        let msg = r.summary(r.job.done() < r.job.total());
+        crate::trace(|| format!("import : {msg} en {:.1} s", r.start.elapsed().as_secs_f32()));
+        cx.say(msg.clone());
+        d.done = Some(msg);
+        *cx.reload = true;
+        d.stale = true;
+    }
     if run {
-        let res = match d.tab {
+        d.error = None;
+        d.done = None;
+        let (job, dest) = match d.tab {
             Tab::Skills => {
                 let list: Vec<FoundSkill> = d.skills.iter().filter(|(_, on)| *on).map(|(s, _)| s.clone()).collect();
-                cx.mem.import_found_skills(&d.folder, &list).map(|r| format!("Importé : {}", plural(r.notes, "compétence", "compétences")))
+                (CopyJob::skills(&d.folder, &list), String::new())
             }
             Tab::Notes => {
                 let list: Vec<FoundNote> = d.notes.iter().filter(|(_, on)| *on).map(|(n, _)| n.clone()).collect();
-                let dest = d.notes_dest.trim().to_string();
-                cx.mem.import_found_notes(&d.folder, &list, d.replace).map(|r| {
-                    let mut s = format!("Importé dans {dest} : {}", plural(r.notes, "note", "notes"));
-                    if !r.skipped.is_empty() {
-                        s.push_str(&format!(" ({} changées gardées)", r.skipped.len()));
-                    }
-                    s
-                })
+                (CopyJob::notes(&d.folder, &list, d.replace), d.notes_dest.trim().to_string())
             }
         };
-        match res {
-            Ok(msg) => {
-                crate::trace(|| format!("import : {msg}"));
-                cx.say(msg);
-                *cx.reload = true;
-                d.error = None;
-                d.stale = true;
-            }
-            Err(e) => d.error = Some(e.to_string()),
-        }
+        d.job = Some(Running { job, tab: d.tab, dest, start: Instant::now() });
+        ctx.request_repaint();
     }
     if close {
         d.open = false;
@@ -327,24 +432,88 @@ fn notes_tab(ui: &mut Ui, t: &Tokens, d: &mut Import) {
         ui.add_space(12.0);
         ui.checkbox(&mut d.replace, egui::RichText::new("Remplacer les notes changées").font(theme::body(theme::SMALL)).color(t.text1));
     });
-    select_links(ui, t, &mut d.notes, |n| n.state != Found::Same);
-    list_frame(ui, t, |ui| {
-        if d.notes_root.trim().is_empty() {
-            widgets::text(ui, "Choisis un dossier : ses notes (.md) et leurs sous-dossiers seront copiés.", theme::body(theme::SMALL), t.text2);
-        } else if d.notes.is_empty() {
-            widgets::text(ui, "Aucune note (.md) trouvée.", theme::body(theme::SMALL), t.text2);
-        }
-        if d.notes.len() >= cortex_core::import::MAX_NOTES {
-            widgets::text(ui, &format!("Les {} premières seulement.", cortex_core::import::MAX_NOTES), theme::body(theme::CAPTION), t.warning_text);
-        }
-        for (n, on) in d.notes.iter_mut() {
+    if let Some(sc) = &d.scan {
+        list_frame(ui, t, |ui| {
             ui.horizontal(|ui| {
-                ui.add_enabled(n.state != Found::Same, egui::Checkbox::without_text(on));
-                widgets::text(ui, &n.title, theme::body(theme::SMALL), t.text1).on_hover_text(n.file.display().to_string());
-                state_pill(ui, t, n.state, true);
-                widgets::text(ui, &n.rel, theme::mono(theme::CAPTION), t.text3);
+                ui.spinner();
+                let n = sc.seen.load(Ordering::Relaxed);
+                widgets::text(ui, &format!("Recherche des notes… {}", plural(n, "trouvée", "trouvées")), theme::body(theme::SMALL), t.text2);
             });
+        });
+        return;
+    }
+    select_links(ui, t, &mut d.notes, |n| n.state != Found::Same);
+    let empty = if d.notes_root.trim().is_empty() {
+        Some("Choisis un dossier : ses notes (.md) et leurs sous-dossiers seront copiés.")
+    } else if d.notes.is_empty() {
+        Some("Aucune note (.md) trouvée.")
+    } else {
+        None
+    };
+    if d.truncated {
+        widgets::text(ui, &format!("Les {} premières seulement.", cortex_core::import::MAX_NOTES), theme::body(theme::CAPTION), t.warning_text);
+    }
+    // des milliers de lignes : seules celles qu'on voit sont dessinées
+    let row = 30.0;
+    Frame::new().fill(t.surface).stroke(egui::Stroke::new(1.0, t.line)).corner_radius(CornerRadius::same(8)).inner_margin(Margin::same(10)).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        if let Some(e) = empty {
+            ui.set_min_height(340.0);
+            widgets::text(ui, e, theme::body(theme::SMALL), t.text2);
+            return;
         }
+        ui.spacing_mut().item_spacing.y = 0.0;
+        egui::ScrollArea::vertical().id_salt("import-notes").max_height(340.0).min_scrolled_height(340.0).auto_shrink([false, false]).show_rows(ui, row, d.notes.len(), |ui, range| {
+            for (n, on) in &mut d.notes[range] {
+                ui.allocate_ui_with_layout(vec2(ui.available_width(), row), Layout::left_to_right(Align::Center), |ui| {
+                    ui.add_enabled(n.state != Found::Same, egui::Checkbox::without_text(on));
+                    widgets::text(ui, &n.title, theme::body(theme::SMALL), t.text1).on_hover_text(n.file.display().to_string());
+                    state_pill(ui, t, n.state, true);
+                    widgets::text(ui, &n.rel, theme::mono(theme::CAPTION), t.text3);
+                });
+            }
+        });
+    });
+}
+
+/// La progression d'un import : la barre, combien, le fichier en cours, le temps qui reste.
+fn progress(ui: &mut Ui, t: &Tokens, r: &Running) {
+    let (done, total) = (r.job.done(), r.job.total().max(1));
+    let frac = done as f32 / total as f32;
+    let what = match r.tab {
+        Tab::Skills => "Importation des compétences".to_string(),
+        Tab::Notes => format!("Importation des notes dans {}", r.dest),
+    };
+    Frame::new().inner_margin(Margin::symmetric(4, 24)).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.set_min_height(200.0);
+        ui.spacing_mut().item_spacing.y = 10.0;
+        ui.horizontal(|ui| {
+            ui.spinner();
+            widgets::text(ui, &what, theme::bold(theme::TEXT), t.text1);
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                widgets::text(ui, &format!("{} %", (frac * 100.0).floor() as u32), theme::bold(theme::TEXT), t.text1);
+            });
+        });
+        // la barre
+        let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 10.0), egui::Sense::hover());
+        let p = ui.painter();
+        p.rect_filled(rect, 5.0, t.sunken);
+        let mut fill = rect;
+        fill.max.x = rect.min.x + (rect.width() * frac).max(10.0);
+        p.rect_filled(fill, 5.0, t.accent);
+        ui.horizontal(|ui| {
+            widgets::text(ui, &format!("{done} sur {} fichiers", r.job.total()), theme::body(theme::SMALL), t.text2);
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let secs = r.start.elapsed().as_secs_f32();
+                if done > 0 && secs > 1.0 {
+                    let left = secs / done as f32 * (r.job.total() - done) as f32;
+                    let left = if left < 60.0 { format!("environ {} s restantes", left.ceil() as u32) } else { format!("environ {} min restantes", (left / 60.0).ceil() as u32) };
+                    widgets::text(ui, &left, theme::body(theme::SMALL), t.text2);
+                }
+            });
+        });
+        widgets::text(ui, r.job.current(), theme::mono(theme::CAPTION), t.text3);
     });
 }
 

@@ -79,6 +79,24 @@ fn run(mut c: Command, what: &str) -> Result<Output> {
     }
 }
 
+/// `run`, avec `input` sur l'entrée standard.
+fn run_input(mut c: Command, what: &str, input: &[u8]) -> Result<Output> {
+    use std::io::Write;
+    c.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut child = c.spawn().map_err(|e| GitError(format!("{what} : {e}")))?;
+    if let Some(mut w) = child.stdin.take() {
+        // une erreur d'écriture (git sorti tôt) se voit dans son code de sortie
+        let _ = w.write_all(input);
+    }
+    let out = child.wait_with_output().map_err(|e| GitError(format!("{what} : {e}")))?;
+    if out.status.success() {
+        Ok(out)
+    } else {
+        let msg = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        Err(GitError(format!("{what} : {msg}")))
+    }
+}
+
 fn text(out: Output) -> String {
     String::from_utf8_lossy(&out.stdout).trim_end().to_string()
 }
@@ -222,21 +240,37 @@ impl Repo {
         if paths.is_empty() {
             return Ok(Committed::Nothing);
         }
+        // beaucoup de chemins (un import) : par l'entrée standard, la ligne de commande de Windows est courte
+        let many = paths.len() > 100 || paths.iter().map(|p| p.len() + 1).sum::<usize>() > 8000;
+        let list: Vec<u8> = paths.iter().flat_map(|p| p.bytes().chain([0])).collect();
+        let with_paths = |c: &mut Command| {
+            if many {
+                c.args(["--pathspec-from-file=-", "--pathspec-file-nul"]);
+            } else {
+                c.arg("--").args(paths);
+            }
+        };
+        let go = |c: Command, what: &str| if many { run_input(c, what, &list) } else { run(c, what) };
         let mut c = self.cmd();
-        c.args(["add", "-A", "--"]).args(paths);
-        run(c, "add")?;
+        c.args(["add", "-A"]);
+        with_paths(&mut c);
+        go(c, "add")?;
         if self.merging() {
             return Ok(Committed::Deferred);
         }
         let mut q = self.cmd();
-        q.args(["diff", "--cached", "--quiet", "--"]).args(paths);
+        q.args(["diff", "--cached", "--quiet"]);
+        if !many {
+            q.arg("--").args(paths);
+        }
         if q.status().map(|s| s.success()).unwrap_or(false) && !self.unborn() {
             return Ok(Committed::Nothing);
         }
         let mut c = self.cmd();
         self.identity(&mut c);
-        c.args(["commit", "--quiet", "--no-verify", "-m", message, "--"]).args(paths);
-        match run(c, "commit") {
+        c.args(["commit", "--quiet", "--no-verify", "-m", message]);
+        with_paths(&mut c);
+        match go(c, "commit") {
             Ok(_) => Ok(Committed::Done),
             Err(e) if e.0.contains("nothing to commit") || e.0.contains("no changes added") => Ok(Committed::Nothing),
             Err(e) => Err(e),
