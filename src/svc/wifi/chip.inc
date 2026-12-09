@@ -540,6 +540,7 @@ wl_bringup:
 	movl	w0,CC_BASE
 	bl	wl_sb_r32
 	mov	w19,w0
+	bl	stamp
 	adr	x0,wl_msg_chip
 	bl	kputs
 	and	w0,w19,0xFFFF
@@ -586,6 +587,7 @@ wl_bringup:
 	cbz	x0,.fail_fw
 	mov	x21,x0				; pages
 	mov	x22,x1				; taille
+	bl	stamp				; (l'heure : les durees de la mise en route)
 	adr	x0,wl_msg_fw
 	bl	kputs
 	mov	x0,x22
@@ -1453,6 +1455,7 @@ wl_setup:
 	bl	wl_ioctl
 	cbnz	x0,.fail
 
+	bl	stamp
 	adr	x0,wl_msg_up			; version et adresse
 	bl	kputs
 	adr	x0,wl_str_ver
@@ -1593,6 +1596,7 @@ wl_update_net:
 .st:	adr	x2,wl_state
 	str	w0,[x2]
 	str	w1,[sp,-16]!
+	bl	stamp
 	adr	x0,wl_msg_link
 	cbnz	w1,.msg
 	adr	x0,wl_msg_unlink
@@ -1790,7 +1794,36 @@ wl_do_scan:
 
 ; x0 = SSID (chaine), x1 = phrase secrete (chaine, vide : reseau ouvert)
 ; -> x0 = 0 si connecte, < 0 sinon
+; Un essai en 5 GHz force (wl_band, la premiere connexion) qui ne trouve rien
+; (delai depasse, reseau absent : un reseau en 2,4 GHz seulement, ou trop loin
+; en 5 GHz) est repris tout de suite sur toutes les bandes : avant le 09/12, la
+; reprise attendait le tour suivant, apres 20 s et un balayage (erreur -110
+; au journal, connexion lente au demarrage)
 wl_join:
+	prologue
+	stp	x19,x20,[sp,-16]!
+	str	x21,[sp,-16]!
+	mov	x19,x0
+	mov	x20,x1
+	adr	x0,wl_band
+	ldr	w21,[x0]			; bande forcee pour ce premier essai ?
+	bl	wl_join_once
+	cbz	x0,.out
+	cbz	w21,.out			; (toutes les bandes deja : rien de plus)
+	cmn	x0,110				; E_TIMEDOUT
+	b.eq	.again
+	cmn	x0,2				; E_NOENT
+	b.ne	.out
+.again:	adr	x0,wl_msg_allband
+	bl	kputs
+	mov	x0,x19
+	mov	x1,x20
+	bl	wl_join_once
+.out:	ldr	x21,[sp],16
+	ldp	x19,x20,[sp],16
+	epilogue
+
+wl_join_once:
 	prologue
 	stp	x19,x20,[sp,-16]!
 	stp	x21,x22,[sp,-16]!
@@ -1923,9 +1956,16 @@ wl_join:
 	cbnz	x21,.ioerr
 
 	; --- attente du resultat (le thread "wifi" traite les evenements) ----------------
-	bl	time_ms
+	; (20 s ; 8 s en 5 GHz force : une connexion se fait en 1 a 3 s, le reste
+	; est repris sur toutes les bandes par wl_join)
+	adr	x0,wl_band
+	ldr	w0,[x0]
 	movl	x1,20000
-	add	x21,x0,x1
+	mov	x2,8000
+	cmp	w0,0
+	csel	x21,x1,x2,eq
+	bl	time_ms
+	add	x21,x0,x21
 .w:	adr	x0,wl_net_on
 	ldr	w0,[x0]
 	cbnz	w0,.ok
@@ -1940,20 +1980,24 @@ wl_join:
 	mov	x0,20
 	bl	thread_sleep
 	b	.w
-.ok:	adr	x0,wl_band			; (la bande qui a marche)
-	mov	w1,WLC_BAND_5G
-	str	w1,[x0]
-	adr	x0,wl_mutex
+.ok:	adr	x0,wl_mutex
 	bl	mutex_lock
 	mov	w0,WLC_SET_PM			; (redit : la connexion peut la remettre)
 	mov	w1,0
 	bl	wl_ioctl_u32
+	str	wzr,[sp]			; (canal 0 si la lecture echoue)
 	adr	x0,wl_str_chanspec
 	mov	x1,sp
 	mov	x2,4
 	bl	wl_iovar_get
 	adr	x0,wl_mutex
 	bl	mutex_unlock
+	ldrb	w0,[sp]				; la bande qui a marche, pour la
+	mov	w1,WLC_BAND_5G			; prochaine fois : 5 GHz (canal > 14),
+	cmp	w0,14				; sinon toutes (la puce choisit ; un
+	csel	w1,w1,wzr,hi			; 5 GHz force echouerait ici)
+	adr	x0,wl_band
+	str	w1,[x0]
 	adr	x0,wl_msg_chan
 	bl	puts
 	ldrb	w0,[sp]
@@ -2070,6 +2114,7 @@ wl_msg_fw	db 'WIFI : firmware ',0
 wl_msg_bytes	db ' octets',10,0
 wl_msg_up	db 'WIFI : ',0
 wl_msg_mac	db 10,'WIFI : MAC ',0
+wl_msg_allband	db 'WIFI : rien en 5 GHz, essai sur toutes les bandes',10,0
 wl_msg_link	db 'WIFI : connect',0xC3,0xA9,10,0
 wl_msg_unlink	db 'WIFI : d',0xC3,0xA9,'connect',0xC3,0xA9,10,0
 wl_msg_fail	db 'WIFI : indisponible',10,0

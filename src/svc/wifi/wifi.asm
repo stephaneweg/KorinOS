@@ -825,6 +825,7 @@ log_result:
 	str	x19,[sp,-16]!
 	mov	x19,x0
 	cbz	x19,.out
+	bl	stamp
 	adr	x0,m_echec
 	bl	puts
 	neg	x0,x19
@@ -1104,6 +1105,7 @@ try_known:
 	prologue
 	stp	x19,x20,[sp,-16]!
 	mov	x19,x0
+	bl	stamp
 	adr	x0,m_auto			; "wifi : connexion automatique a X"
 	bl	puts
 	mov	x0,x19
@@ -1740,6 +1742,22 @@ kputc:
 	restore_caller
 	ret
 
+; "[t=N ms] " : l'heure depuis le demarrage, devant un message du journal (les
+; durees de la mise en route et de la connexion, mesurees sur le Pi : firmware,
+; puce prete, essais, connecte)
+stamp:
+	save_caller
+	sys	SYS_TIME_MS
+	str	x0,[sp,-16]!
+	adr	x0,m_t1
+	bl	puts
+	ldr	x0,[sp],16
+	bl	print_dec
+	adr	x0,m_t2
+	bl	puts
+	restore_caller
+	ret
+
 kput_dec:
 	save_caller
 	bl	print_dec
@@ -2155,6 +2173,8 @@ m_echec		db 'wifi : connexion impossible, erreur -',0
 m_perdu		db 'wifi : lien perdu',10,0
 m_aucun		db 'wifi : aucun r',0xC3,0xA9,'seau connu visible',10,0
 m_nl		db 10,0
+m_t1		db '[t=',0
+m_t2		db ' ms] ',0
 		align 8
 
 segment readable writeable
