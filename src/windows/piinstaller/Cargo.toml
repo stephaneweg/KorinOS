@@ -1,6 +1,6 @@
 [package]
 name = "korin-pi-installer"
-version = "1.2.0"
+version = "1.3.0"
 edition = "2021"
 description = "L'installateur de Korin OS pour Windows : la carte du Raspberry Pi (partitions, système, réglages, logiciels) ou la clé USB d'installation du PC"
 license = "MIT"

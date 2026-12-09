@@ -23,9 +23,10 @@ Un Raspberry Pi : la carte microSD
      demande deux confirmations : tout ce qu'elle contient est effacé.
   2. Les réglages : la langue, le clavier, le nom de l'appareil, votre compte et son mot de passe, le
      Wi-Fi (facultatif).
-  3. Les logiciels : le système de base est toujours installé ; cochez ce que vous voulez en plus.
+  3. Les logiciels : le système de base est toujours installé ; cochez ce que vous voulez en plus
+     (« Tout sélectionner » / « Tout désélectionner », ou par catégorie ; le filtre cherche un nom).
   4. L'installation : le système et les logiciels sont téléchargés depuis le dépôt de Korin OS
-     (https://stephaneweg.github.io/KorinOS/packages), vérifiés (l'index est signé, chaque archive a
+     (https://stephaneweg.github.io/korin-package, l'index du Pi 4 ou du Pi 5), vérifiés (l'index est signé, chaque archive a
      son empreinte SHA-256), puis écrits sur la carte : une partition de démarrage en FAT32 (512 Mo)
      et le système en ext4 sur tout le reste de la carte.
 
