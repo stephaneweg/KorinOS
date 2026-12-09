@@ -254,6 +254,9 @@ static unsigned long lx_getauxval (unsigned long type)
 	return 0;
 }
 
+/* (elf.c : les résolveurs des IRELATIVE d'arm64 reçoivent AT_HWCAP et AT_HWCAP2) */
+unsigned long linux_getauxval (unsigned long type) { return lx_getauxval (type); }
+
 static int lx_prctl (int op, unsigned long a, unsigned long b, unsigned long c, unsigned long d)
 {
 	return (int) lx_ret (linux_syscall (157, op, (long) a, (long) b, (long) c, (long) d, 0));

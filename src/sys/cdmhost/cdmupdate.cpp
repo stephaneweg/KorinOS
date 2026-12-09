@@ -1,7 +1,8 @@
 // cdmupdate.cpp -- installe ou met à jour le module Widevine de Google pour Jet (docs/etude/WIDEVINE.md, étape 7),
 // par le canal de Chrome : le serveur de mise à jour de composants de Google (protocole Omaha 3.1, composant
 // « WidevineCdm », oimompecagnajdejgnnjijobebaeigek) donne la version courante, ses adresses chez Google, sa taille et
-// son SHA-256 ; l'archive .crx3 est téléchargée chez Google, vérifiée, et son module Linux x86-64 installé.
+// son SHA-256 ; l'archive .crx3 est téléchargée chez Google, vérifiée, et son module Linux installé (x86-64 sur le
+// PC, arm64 sur le Pi).
 //
 //   cdmupdate [--dir DOSSIER] [--check | --remove]
 //
@@ -36,7 +37,16 @@
 
 static const char *APPID = "oimompecagnajdejgnnjijobebaeigek";
 static const char *SERVER = "https://update.googleapis.com/service/update2/json";
+#if defined(__aarch64__)
+// (le Pi : le module de Linux arm64 ; le serveur le donne à arch « arm64 », comme à Chrome pour Linux arm64)
+static const char *MODULE_IN_ZIP = "_platform_specific/linux_arm64/libwidevinecdm.so";
+#define CHROME_ARCH "\"arch\":\"arm64\",\"dedup\":\"cr\",\"ismachine\":false,\"nacl_arch\":\"arm64\"," \
+	"\"os\":{\"arch\":\"aarch64\",\"platform\":\"Linux\",\"version\":\"6.8.0\"},"
+#else
 static const char *MODULE_IN_ZIP = "_platform_specific/linux_x64/libwidevinecdm.so";
+#define CHROME_ARCH "\"arch\":\"x64\",\"dedup\":\"cr\",\"ismachine\":false,\"nacl_arch\":\"x86-64\"," \
+	"\"os\":{\"arch\":\"x86_64\",\"platform\":\"Linux\",\"version\":\"6.8.0\"},"
+#endif
 
 // ---- un peu de JSON : la valeur texte ou nombre d'une clé, à partir d'une position ----
 static std::string json_value (const std::string &j, const char *key, size_t from = 0, size_t *at = nullptr)
@@ -218,12 +228,11 @@ int main (int argc, char **argv)
 	struct stat st;
 	bool present = stat ((dir + "/libwidevinecdm.so").c_str (), &st) == 0;
 
-	// 1. la version courante, chez Google (comme Chrome sous Linux x86-64)
+	// 1. la version courante, chez Google (comme Chrome sous Linux x86-64, ou arm64 sur le Pi)
 	std::string q = std::string ("{\"request\":{\"@os\":\"linux\",\"@updater\":\"chromecrx\",\"acceptformat\":\"crx3\",") +
 		"\"app\":[{\"appid\":\"" + APPID + "\",\"enabled\":true,\"installsource\":\"ondemand\",\"ping\":{\"r\":-2},"
 		"\"updatecheck\":{},\"version\":\"" + (present && !installed.empty () ? installed : "0.0.0.0") + "\"}],"
-		"\"arch\":\"x64\",\"dedup\":\"cr\",\"ismachine\":false,\"nacl_arch\":\"x86-64\","
-		"\"os\":{\"arch\":\"x86_64\",\"platform\":\"Linux\",\"version\":\"6.8.0\"},\"prodchannel\":\"stable\","
+		CHROME_ARCH "\"prodchannel\":\"stable\","
 		"\"prodversion\":\"142.0.7444.59\",\"protocol\":\"3.1\",\"updaterchannel\":\"stable\",\"updaterversion\":\"142.0.7444.59\"}}";
 	std::vector<uint8_t> resp;
 	int status = 0;

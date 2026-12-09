@@ -522,8 +522,22 @@ static int apply (struct reloc_state *st, const lx_rela *r, uint64_t bytes)
 			break;
 		case R_IRELATIVE:
 		{
+#if defined(__aarch64__)
+			/* (comme la glibc d'arm64 : x0 = AT_HWCAP | _IFUNC_ARG_HWCAP (1 << 62), x1 = {taille, AT_HWCAP,
+			   AT_HWCAP2} ; sans eux, le résolveur lirait des registres au hasard : les variantes MTE du module
+			   Widevine testent AT_HWCAP2 par x1) */
+			extern unsigned long linux_getauxval (unsigned long type);
+			static uint64_t arg[3];
+			arg[0] = sizeof arg;
+			arg[1] = linux_getauxval (16);
+			arg[2] = linux_getauxval (26);
+			uint64_t (*resolver) (uint64_t, const uint64_t *) =
+				(uint64_t (*) (uint64_t, const uint64_t *)) (base + r[i].r_addend);
+			*where = resolver (arg[1] | (1ULL << 62), arg);
+#else
 			uint64_t (*resolver) (void) = (uint64_t (*) (void)) (base + r[i].r_addend);
 			*where = resolver ();
+#endif
 			break;
 		}
 		case R_DTPMOD64:

@@ -616,12 +616,18 @@ static const char MOBILE_UA[] = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)
 static const char MOBILE_UA[] = "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36";
 #define SITE_UA_KIND "a phone's"
 #endif
-#if defined(__x86_64__)
+#if defined(__x86_64__) || defined(__aarch64__)
 // The sites of protected content (EME Widevine, docs/etude/WIDEVINE.md, step 6): they play only for the browsers
 // they know with Widevine -- Safari is given FairPlay, which this engine has not. To them Jet is Chrome on Linux
 // (the platform of the module it runs, L3), once the module is installed (CDMWidevineOnyx:
 // /res/widevine/libwidevinecdm.so, the system's since E60); without it, nothing changes.
+#if defined(__aarch64__)
+// The Pi (the module of Linux arm64): Netflix and others turn Chrome on Linux ARM away by its user agent; Chrome OS
+// on ARM, which runs the same module, they serve -- what Raspberry Pi OS's Chromium and others do.
+static const char WIDEVINE_UA[] = "Mozilla/5.0 (X11; CrOS aarch64 16433.66.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36";
+#else
 static const char WIDEVINE_UA[] = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36";
+#endif
 static const char *const WIDEVINE_SITES[] = { "netflix.com", "spotify.com", "disneyplus.com", "primevideo.com",
 	"amazon.com", "amazon.fr", "deezer.com", "max.com", "hulu.com", "canalplus.com", "mycanal.fr", "tf1.fr", "france.tv",
 	"bitmovin.com", "shaka-player-demo.appspot.com", nullptr };
@@ -657,7 +663,7 @@ static const char *site_user_agent (const std::string &url)
 	if (off < 0) off = access ("/etc/web-desktop-ua", F_OK) == 0;
 	if (off) return nullptr;
 	if (url.compare (0, 7, "http://") != 0 && url.compare (0, 8, "https://") != 0) return nullptr;
-#if defined(__x86_64__)
+#if defined(__x86_64__) || defined(__aarch64__)
 	if (widevine_site (url) && widevine_installed ()) return WIDEVINE_UA;
 #endif
 	return MOBILE_UA;
@@ -1042,7 +1048,7 @@ static void cleared (void *)
 
 bool engine_protected_content ()
 {
-#if ENABLE(ENCRYPTED_MEDIA) && defined(__x86_64__)
+#if ENABLE(ENCRYPTED_MEDIA) && (defined(__x86_64__) || defined(__aarch64__))
 	return access ("/apps/jet.app/libexec/cdmhost", X_OK) == 0 && access ("/apps/jet.app/libexec/cdmupdate", X_OK) == 0;
 #else
 	return false;

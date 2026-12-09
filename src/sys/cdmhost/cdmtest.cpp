@@ -235,6 +235,12 @@ static bool load_stream (const char *path, const char *what, Stream &s)
 		say ("cdmtest : %s illisible\n", path);
 		return false;
 	}
+	{
+		// (l'empreinte du fichier lu : le même flux sous Linux et dans Korin ?)
+		uint64_t hf = 0xcbf29ce484222325ULL;
+		fnv (hf, s.data.data (), s.data.size ());
+		say ("cdmtest : %s : %zu octets, empreinte %016llx\n", what, s.data.size (), (unsigned long long) hf);
+	}
 	char fc[5], fc2[5];
 	bool ok = cenc_parse_init (s.data.data (), s.data.size (), s.t);
 	say ("cdmtest : %s : schéma %s, codec %s, KID %s, IV de %d octets, pssh de %zu octets\n", what,
@@ -348,6 +354,9 @@ static void decrypt_pass (CdmHost &host, Stream &st, bool expect_refusal, bool v
 }
 
 // la vidéo comme Chrome : le module déchiffre et décode lui-même (DecryptAndDecodeFrame), rend des images I420
+static bool s_frames;	// -f : l'empreinte de chaque image, plan par plan (trouver la première qui diffère)
+static int s_mbframe = -1;	// -m N : l'empreinte de chaque macrobloc (16x16) de la luminance de l'image N
+
 static void decode_pass (CdmHost &host, Stream &st, bool verbose)
 {
 	cdm::VideoDecoderConfig_2 vc = {};
@@ -372,12 +381,55 @@ static void decode_pass (CdmHost &host, Stream &st, bool verbose)
 		w = f.Size ().width, h = f.Size ().height, fmt = f.Format ();
 		if (!f.FrameBuffer () || fmt != cdm::kI420)
 			return;
+		uint64_t ph3[3];
 		for (int pl = 0; pl < 3; pl++)
 		{
 			int pw = pl ? (w + 1) / 2 : w, ph = pl ? (h + 1) / 2 : h;
 			const uint8_t *base = f.FrameBuffer ()->Data () + f.PlaneOffset ((cdm::VideoPlane) pl);
+			ph3[pl] = 0xcbf29ce484222325ULL;
 			for (int y = 0; y < ph; y++)
+			{
 				fnv (vdigest, base + (size_t) y * f.Stride ((cdm::VideoPlane) pl), (size_t) pw);
+				fnv (ph3[pl], base + (size_t) y * f.Stride ((cdm::VideoPlane) pl), (size_t) pw);
+			}
+		}
+		if (images - 1 == s_mbframe)
+		{
+			const uint8_t *y0 = f.FrameBuffer ()->Data () + f.PlaneOffset (cdm::kYPlane);
+			int stride = (int) f.Stride (cdm::kYPlane);
+			for (int my = 0; my < (h + 15) / 16; my++)
+			{
+				std::string line;
+				for (int mx = 0; mx < (w + 15) / 16; mx++)
+				{
+					uint64_t hm = 0xcbf29ce484222325ULL;
+					for (int y = my * 16; y < my * 16 + 16 && y < h; y++)
+						fnv (hm, y0 + (size_t) y * stride + mx * 16, (size_t) std::min (16, w - mx * 16));
+					char b[8];
+					snprintf (b, sizeof b, " %04x", (unsigned) (hm & 0xffff));
+					line += b;
+				}
+				say ("mb %d :%s\n", my, line.c_str ());
+			}
+		}
+		if (s_frames)
+		{
+			say ("image %d : t %lld Y %016llx U %016llx V %016llx\n", images - 1, (long long) f.Timestamp (),
+			     (unsigned long long) ph3[0], (unsigned long long) ph3[1], (unsigned long long) ph3[2]);
+#if !defined(__linux__)
+			// (dans Korin : les appels de Linux faits depuis l'image précédente, numéros de x86-64 de liblinux)
+			static unsigned long prev[512];
+			char line[1024];
+			int n = 0;
+			for (int k = 0; k < 512 && n < 900; k++)
+				if (linux_syscall_count[k] != prev[k])
+				{
+					n += snprintf (line + n, sizeof line - (size_t) n, " %d:%lu", k, linux_syscall_count[k] - prev[k]);
+					prev[k] = linux_syscall_count[k];
+				}
+			if (n)
+				say ("  appels%s\n", line);
+#endif
 		}
 	};
 	for (size_t i = 0; init == cdm::kSuccess && i < st.samples.size (); i++)
@@ -424,6 +476,10 @@ int main (int argc, char **argv)
 	{
 		if (!strcmp (argv[i], "-v"))
 			verbose = true;
+		else if (!strcmp (argv[i], "-f"))
+			s_frames = true;
+		else if (!strcmp (argv[i], "-m") && i + 1 < argc)
+			s_mbframe = atoi (argv[++i]);
 		else if (!strcmp (argv[i], "--storage") && i + 1 < argc)
 			storage = argv[++i];
 		else if (na < 5)

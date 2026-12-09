@@ -11,7 +11,8 @@
 # ARCH=aarch64 : le même hôte pour le Pi (programmes de Linux arm64 ; docs/etude/LINUX-HOST.md, « Le Pi ») :
 #   build/pi/linux/{lxtest.so,liblinux.a,linuxhost}, le module d'essai fait par aarch64-linux-gnu-gcc
 #   (apt install gcc-aarch64-linux-gnu) ; l'hôte garde l'adresse des programmes du Pi (0x40_0000_0000, déjà
-#   au-dessus des exécutables de Linux) ; ni Widevine ni cdmhost (x86-64 seulement).
+#   au-dessus des exécutables de Linux) ; cdmtest, cdmhost et ipctest aussi (le module Widevine de Google pour
+#   Linux arm64, OpenSSL du Pi : build/openssl).
 set -eu
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 ARCH=${ARCH:-x86_64}
@@ -86,7 +87,6 @@ if [ "$ARCH" = aarch64 ]; then
 	mkdir -p "$ROOT/build/pi/apps/sdroot/bin"
 	${TC}strip -o "$ROOT/build/pi/apps/sdroot/bin/linuxhost" "$OUT/linuxhost"
 	cp "$HOST/xdg-open" "$ROOT/build/pi/apps/sdroot/bin/xdg-open"
-	exit 0	# (Widevine et cdmhost : x86-64 seulement)
 fi
 
 # 4. (facultatif) la sonde du module Widevine pour Korin, WIDEVINE_SO=…/libwidevinecdm.so : le module de
@@ -111,6 +111,7 @@ fi
 #    build/pc/linux/cdmtest ; le module et le flux ne sont pas embarqués (lus dans /widevine sous QEMU,
 #    tools/linux/test_cdm_pc.sh). L'en-tête de l'interface CDM est téléchargé s'il manque.
 TP=$ROOT/build/pc/thirdparty/openssl
+[ "$ARCH" = aarch64 ] && TP=$ROOT/build/openssl
 INC=$OUT/cdm
 if [ -f "$TP/lib/libssl.a" ]; then
 	mkdir -p "$INC"
@@ -127,5 +128,5 @@ if [ -f "$TP/lib/libssl.a" ]; then
 		-L"$TP/lib" -lssl -lcrypto -lm -o "$OUT/ipctest"
 	ls -l "$OUT/cdmtest" "$OUT/cdmhost" "$OUT/ipctest"
 else
-	echo "linux : cdmtest pas construit (OpenSSL du PC absent : tools/pc/thirdparty.sh openssl)"
+	echo "linux : cdmtest pas construit (OpenSSL absent : $TP ; PC : tools/pc/thirdparty.sh openssl)"
 fi
