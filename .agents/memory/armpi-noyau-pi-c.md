@@ -98,8 +98,8 @@ le moins de code spécifique possible » ; d'abord **sans selfhost** (le noyau s
   outils par startup.txt (tools/sys/compare.sh, rg/cardtest.py, gcc/test/artest.py) tournent en uid 1000.
 - **Binaires périmés (08/12)** : ce qui a été lié avec une libposix d'avant l'arbre unique renvoie /tmp vers
   « RAM0:/tmp » (création de fichiers dans /tmp en échec) : prebuilt/bash et prebuilt/rg reconstruits (15c6b4b) ;
-  50 paquets publiés du Pi contiennent la chaîne (apps refaites à la republication ; hors arbre : freebasic,
-  dotnet, make, gcc, python, git, pkgman…). Vérifier par `grep -c 'RAM0:/tmp' binaire`. Les essais sous QEMU :
+  50 paquets publiés du Pi contenaient la chaîne ; après la publication du 09/12, plus que testing_prep_nodejs
+  (posixtest) et le texte d'une compétence de vibe. Vérifier par `grep -c 'RAM0:/tmp' binaire`. Les essais sous QEMU :
   `. ~/korin-cloud/env.sh` d'abord (sinon « PAS FINI en 2 s »), `--bin build/pi/tools` pour le bash neuf.
 - **Délai des appels de service : 30 s** (SVC_CALL_MS). Sous QEMU, lancer Jet (110 Mo) pendant l'ouverture de la
   session sature le pilote sd : init2 met plus de 30 s à répondre et menubar, clockd sortent en « kit absent ou
@@ -111,3 +111,13 @@ le moins de code spécifique possible » ; d'abord **sans selfhost** (le noyau s
   et les projets C# (avdemo, xamlload, studio) compilés ici par le SDK x64 (`~/armpi-dotnet/sdk/dotnet build …
   --artifacts-path build/avalonia/<nom>-art`), puis `tools/avalonia/stage.sh` : le même contenu que dotnet 1.0.3 publié
   (qui était dans /dotnet, liée à l'ancienne libposix), sous /devtools/dotnet. Rust pour le Pi : pas encore (place disque).
+- **Publication du 09/12** : `MKREPO_EXTRA=--keep-unbuilt sh tools/pkg/publish.sh` (armpi 2026.11.46, noyau C de
+  build/pi/card, 137 paquets ; main 34d2c91d), puis les -dev, Qt et MuseScore (165 paquets ; armpi-musescore.md).
+  Avant : un contrôle des fichiers publiés absents de l'arbre (gcc/ dotnet/ python/ passés sous devtools/, les
+  exemples sous home/public/ : attendus) a trouvé libgcc_mod.a perdu du GCC du Pi (tools/gcc/build.sh ne le copiait
+  que pour x86_64 ; corrigé, 6cb7f121). Pièges : checkrepo s'arrête sur les archives de la Release gardées telles
+  quelles mais absentes de build/pkg-release (supertux…) après un redémarrage du conteneur : publish.sh ne commite
+  pas, finir à la main (git add packages versions.ini). vibe : pas de section [vibe] dans packages.ini, l'app seule
+  (apps/vibe.app) ferait un paquet automatique de 2 fichiers à la place du publié (34 fichiers, .vibe/) : sortie de
+  l'arbre le temps de la publication ; à régler (section [vibe] du Pi, compétences dans res/agents comme le PC).
+  Les 163 fichiers de site-packages en plus (cffi, yaml, tree_sitter, watchfiles) restent sans paquet.

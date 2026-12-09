@@ -23,5 +23,9 @@ n'est effacée qu'après une double confirmation ; pas d'image brute .img. Étud
 - Vérifié (08/12) : image 4 Go en 20 s, e2fsck et fsck.fat propres, démarrage sous QEMU (racine ext4, clavier BE,
   session uid 1000, BOOT monté). Assistant vu sous Xvfb. **Pas essayé sous Windows ni sur une vraie carte.**
 - Piège : rd() de k4.c doit suivre fs.bs (1024 pendant la lecture du superbloc, puis la taille du volume).
-- Publication : le zip va dans la Release « packages » (branche release-upload/…, workflow « Release upload ») ;
-  pages download.html et fr/telecharger.html.
+- **Publié le 09/12** : KorinPiInstaller-1.0.0-windows.zip dans la Release « packages » (branche
+  release-upload/pi-musescore, workflow « Release upload ») ; pages download.html et fr/telecharger.html (main 3edb9ca0).
+- **Essai en mode paquets (09/12)** : `korin-pi-card --image … --size 4G --repo …/packages --pkg python,clock` (dépôt
+  local : armpi, pi-firmware, pkgman, python, clock) ; sous QEMU (modules de la ligne initramfs de la FAT, offset
+  8192 secteurs, lus par mcopy), / en ext4, session ouverte, bureau. Une carte n'a que les paquets obligatoires et
+  choisis.

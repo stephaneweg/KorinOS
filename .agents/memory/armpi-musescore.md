@@ -60,4 +60,9 @@ tools/musescore/build.sh, stage.sh -> build/pi/musescore-pkg). Essayé sous QEMU
 Qt font ~17 Go (quota du conteneur ~69 Go) : `QTMOD_EXTRA=-DBUILD_WITH_PCH=OFF` ; ne pas effacer obj/<module> avant
 stage.sh (il lit install_manifest.txt ; copies dans ~/korin-qt/aarch64/manifests) ; Opus de MuseScore sans intrinsèques sur
 aarch64 (sa détection du processeur ne connaît pas Korin : build.sh). Sections [*-dev], [qt*-dev], [musescore] dans
-packages.ini ; à publier par `pub.py --pi --new --tree …` dans l'ordre des besoins (zlib-dev d'abord). Pas encore publiés.
+packages.ini. **Publiés le 09/12** (dépôt du Pi, 165 paquets, main 8aedf0c7) : les 13 -dev sans split par
+`pub.py NOM --pi --new --tree build/pi/devtools/NOM --api --manual-upload --no-push` (puis amend des trailers, push),
+dans l'ordre des besoins ; pub.py ne sait pas faire `split` : qtbase-dev, qtshadertools-dev, qtsvg-dev,
+qtdeclarative-dev et musescore par `mkrepo.py --sd build/pi/pubtree` (build/sdroot + les arbres, en liens durs : la
+carte reste sans Qt) `--keep-unbuilt --bump --release-dir …`, les archives release dans la Release par des branches
+release-upload/pi-* et le workflow, vérifiées (taille + digest) avant de pousser l'index.
