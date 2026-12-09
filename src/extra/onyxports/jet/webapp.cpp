@@ -28,6 +28,7 @@
 #include "present.h"
 #include "widevine.h"
 #include "pagefiles.h"
+#include "jit.h"
 #include <uikit.h>
 #include <fcntl.h>
 #include <sys/wait.h>
@@ -238,6 +239,11 @@ static void read_config (const char *name, std::string &title, std::string &url,
 		else if (k == "url") url = v;
 		else if (k == "player") player = v;
 		else if (k == "maximize") g_maximize = v == "1" || v == "oui" || v == "yes";
+		else if (k == "javascript")	// (complet|reduit|sans, jit.h : le JIT de l'app, quel que soit le réglage de Jet ;
+		{				// avant le lancement des process web, qui héritent de l'environnement ; 09/12/2026)
+			for (int i = 0; i < 3; i++)
+				if (v == jit_keys[i]) jit_apply (i);
+		}
 		else if (k == "sites")
 		{
 			size_t i = 0;

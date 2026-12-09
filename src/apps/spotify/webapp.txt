@@ -3,3 +3,5 @@ title  = Spotify
 url    = https://open.spotify.com/
 sites  = spotify.com
 player = spotify
+# le JIT complet de JavaScriptCore (FTL, OMG) pour ce site connu, quel que soit le réglage de Jet (jit.h)
+javascript = complet

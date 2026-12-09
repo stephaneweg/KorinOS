@@ -4,7 +4,7 @@
 #     sh tools/mesa/build-webkit.sh           (apres build-angle.sh et build-armgl.sh)
 # Korin PC (docs/etude/PC-PILOTES.md, "Jet pour le PC") : ARCH=x86_64 sh tools/mesa/build-webkit.sh, apres
 # ARCH=x86_64 sh tools/webkit/build-deps.sh et tools/mesa/build-iris.sh (GlKit du PC) : la copie et l'arbre dans
-# ~/korin-webkit-x86_64 (webkit-gl, webcore), avec le JIT de JSC (de base, DFG, FTL).
+# ~/korin-webkit-x86_64 (webkit-gl, webcore), avec le JIT de JSC (de base, DFG, FTL). Le Pi aussi (09/12/2026).
 set -eu
 . "$(dirname "$0")/env.sh"
 M=$ARMPI_ROOT/tools/mesa
@@ -27,6 +27,11 @@ if [ "${ARCH:-aarch64}" = x86_64 ]; then
 	JITFLAGS="$JITFLAGS -DENABLE_ENCRYPTED_MEDIA=ON"
 	# (WOFF2 depuis le 27/11, correctif 0019 : de meme, un arbre configure avant garde USE_WOFF2=OFF dans son cache)
 	JITFLAGS="$JITFLAGS -DUSE_WOFF2=ON"
+else
+	# (le Pi : le JIT de JSC aussi depuis le 09/12/2026, tous les étages, comme le PC ; OptionsOnyx.cmake les coupait
+	# (Onyx : pas de mémoire exécutable) ; le noyau C du Pi accepte une page inscriptible et exécutable (W^X en journal)
+	# et laisse EL0 vider le cache d'instructions (SCTLR.UCI) ; dit ici car un arbre configuré garde ses options)
+	JITFLAGS="-DENABLE_JIT=ON -DENABLE_DFG_JIT=ON -DENABLE_FTL_JIT=ON -DENABLE_C_LOOP=OFF -DENABLE_WEBASSEMBLY_BBQJIT=ON -DENABLE_WEBASSEMBLY_OMGJIT=ON"
 fi
 if [ ! -f "$W/Source/cmake/OptionsOnyx.cmake" ]; then
 	mkdir -p "$W"

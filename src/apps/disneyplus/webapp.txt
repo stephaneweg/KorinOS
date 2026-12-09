@@ -7,3 +7,5 @@ url.fr   = https://www.disneyplus.com/fr-fr/home
 sites    = disneyplus.com
 # (fenêtre normale au départ, demande de l'utilisateur du 22/11 ; Agrandir ou F11 pour le plein écran)
 maximize = 0
+# le JIT complet de JavaScriptCore (FTL, OMG) pour ce site connu, quel que soit le réglage de Jet (jit.h)
+javascript = complet
