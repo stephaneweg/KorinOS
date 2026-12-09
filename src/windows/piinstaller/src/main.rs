@@ -1,10 +1,12 @@
-//! Installer Korin OS — la carte du Raspberry Pi, depuis Windows (docs/etude/INSTALLATEUR-PI.md). Une fenêtre en
-//! étapes : la carte, les réglages, les logiciels, la confirmation (deux fois pour une carte qui a déjà quelque chose),
-//! puis l'écriture (card.rs), dans un thread à part.
+//! Installer Korin OS, depuis Windows (docs/etude/INSTALLATEUR-PI.md) : d'abord l'appareil. Raspberry Pi : une fenêtre
+//! en étapes, la carte, les réglages, les logiciels, la confirmation (deux fois pour une carte qui a déjà quelque
+//! chose), puis l'écriture (card.rs). PC : la clé USB, la confirmation, puis l'image de la clé d'installation écrite
+//! telle quelle et relue (pckey.rs). L'écriture se fait dans un thread à part.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 use eframe::egui;
 use korin_pi_installer::card::{self, Event, Source};
+use korin_pi_installer::pckey::{self, KeyInfo};
 use korin_pi_installer::pkg::{Index, Repo, REPO};
 use korin_pi_installer::settings::{Settings, KEYBOARDS, LANGS};
 use std::collections::BTreeSet;
@@ -20,6 +22,7 @@ mod disk {
     pub struct Disk {
         pub number: u32,
         pub size: u64,
+        pub bus: &'static str,
     }
     impl Disk {
         pub fn used(&self) -> bool {
@@ -30,14 +33,22 @@ mod disk {
         }
     }
     pub fn list() -> Vec<Disk> {
-        vec![Disk { number: 9, size: 8 << 30 }]
+        vec![Disk { number: 9, size: 8 << 30, bus: "USB" }]
     }
 }
 #[cfg(not(windows))]
 use disk::Disk;
 
 #[derive(PartialEq, Clone, Copy)]
+enum Target {
+    Pc,
+    Pi,
+}
+
+#[derive(PartialEq, Clone, Copy)]
 enum Page {
+    Choice,
+    PcKey,
     Welcome,
     Card,
     Settings,
@@ -49,12 +60,16 @@ enum Page {
 
 enum Msg {
     Index(Result<Index, String>),
+    Key(Result<KeyInfo, String>),
     Ev(Event),
     End(Result<(), String>),
 }
 
 struct App {
     page: Page,
+    target: Target,
+    key: Option<KeyInfo>,
+    key_err: Option<String>,
     rx: mpsc::Receiver<Msg>,
     tx: mpsc::Sender<Msg>,
     index: Option<Index>,
@@ -86,18 +101,28 @@ impl App {
             let repo = Repo::new(&repo_base());
             let _ = t.send(Msg::Index(card::load_index(&repo)));
         });
-        // (KORIN_PI_PAGE : ouvrir une page, la carte 1 choisie ; les captures des essais)
-        let page = match std::env::var("KORIN_PI_PAGE").as_deref() {
-            Ok("card") => Page::Card,
-            Ok("settings") => Page::Settings,
-            Ok("software") => Page::Software,
-            Ok("confirm") => Page::Confirm,
-            _ => Page::Welcome,
+        let t = tx.clone();
+        std::thread::spawn(move || {
+            let _ = t.send(Msg::Key(pckey::load(&Repo::new(&repo_base()))));
+        });
+        // (KORIN_PI_PAGE : ouvrir une page, le disque 1 choisi ; les captures des essais)
+        let (page, target) = match std::env::var("KORIN_PI_PAGE").as_deref() {
+            Ok("welcome") => (Page::Welcome, Target::Pi),
+            Ok("card") => (Page::Card, Target::Pi),
+            Ok("settings") => (Page::Settings, Target::Pi),
+            Ok("software") => (Page::Software, Target::Pi),
+            Ok("confirm") => (Page::Confirm, Target::Pi),
+            Ok("pckey") => (Page::PcKey, Target::Pc),
+            Ok("pcconfirm") => (Page::Confirm, Target::Pc),
+            _ => (Page::Choice, Target::Pi),
         };
         let disks = disk::list();
-        let disk = if page != Page::Welcome && !disks.is_empty() { Some(0) } else { None };
+        let disk = if !matches!(page, Page::Choice | Page::Welcome) && !disks.is_empty() { Some(0) } else { None };
         App {
             page,
+            target,
+            key: None,
+            key_err: None,
             rx,
             tx,
             index: None,
@@ -141,7 +166,46 @@ impl App {
         ix.closure(&chosen).map(|l| l.iter().map(|e| e.get("installed").parse::<u64>().unwrap_or(0)).sum()).unwrap_or(0)
     }
 
+    /// la clé du PC : l'image de la fiche signée, écrite telle quelle puis relue
+    fn start_pc(&mut self) {
+        let Some(i) = self.disk else { return };
+        let d = self.disks[i].clone();
+        let Some(info) = self.key.clone() else { return };
+        let tx = self.tx.clone();
+        self.page = Page::Writing;
+        self.log.clear();
+        std::thread::spawn(move || {
+            let r = (|| -> Result<(), String> {
+                #[cfg(windows)]
+                let mut dev = disk::open_removable(d.number)?;
+                #[cfg(not(windows))]
+                let mut dev = korin_pi_installer::dev::FileDev::create(&std::env::var("KORIN_PI_IMAGE").unwrap_or_else(|_| "cle.img".into()), d.size)
+                    .map_err(|e| e.to_string())?;
+                pckey::write(&mut dev, &Repo::new(&repo_base()), &info, None, &mut |e| {
+                    let _ = tx.send(Msg::Ev(e));
+                })
+            })();
+            let _ = tx.send(Msg::End(r));
+        });
+    }
+
+    /// les disques proposés : pour le PC, les clés USB seulement (le firmware démarre une clé)
+    fn shown(&self) -> Vec<(usize, Disk)> {
+        self.disks.iter().cloned().enumerate().filter(|(_, d)| self.target == Target::Pi || d.bus == "USB").collect()
+    }
+
+    fn noun(&self) -> &'static str {
+        if self.target == Target::Pc {
+            "clé"
+        } else {
+            "carte"
+        }
+    }
+
     fn start(&mut self) {
+        if self.target == Target::Pc {
+            return self.start_pc();
+        }
         let Some(i) = self.disk else { return };
         let d = self.disks[i].clone();
         let Some(ix) = self.index.take() else { return };
@@ -193,6 +257,8 @@ impl eframe::App for App {
             match m {
                 Msg::Index(Ok(i)) => self.index = Some(i),
                 Msg::Index(Err(e)) => self.index_err = Some(e),
+                Msg::Key(Ok(k)) => self.key = Some(k),
+                Msg::Key(Err(e)) => self.key_err = Some(e),
                 Msg::Ev(Event::Step(n, t)) => {
                     self.log.push(format!("— {t}"));
                     self.step = (n, t);
@@ -205,16 +271,18 @@ impl eframe::App for App {
                 }
             }
         }
-        if self.page == Page::Writing || self.index.is_none() {
+        if self.page == Page::Writing || self.index.is_none() || self.key.is_none() {
             ctx.request_repaint_after(std::time::Duration::from_millis(150));
         }
 
         // la barre du bas : Précédent, Suivant
-        if !matches!(self.page, Page::Writing | Page::Done) {
+        if !matches!(self.page, Page::Choice | Page::Writing | Page::Done) {
             egui::Panel::bottom("nav").show(ui, |ui| {
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
                     let prev = match self.page {
+                        Page::Welcome | Page::PcKey => Some(Page::Choice),
+                        Page::Confirm if self.target == Target::Pc => Some(Page::PcKey),
                         Page::Card => Some(Page::Welcome),
                         Page::Settings => Some(Page::Card),
                         Page::Software => Some(Page::Settings),
@@ -223,6 +291,9 @@ impl eframe::App for App {
                     };
                     if let Some(p) = prev {
                         if ui.button("‹  Précédent").clicked() {
+                            if p == Page::Choice {
+                                self.disk = None;
+                            }
                             self.page = p;
                             self.confirm1 = false;
                             self.confirm2 = false;
@@ -231,6 +302,13 @@ impl eframe::App for App {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let (label, next, ok) = match self.page {
                             Page::Welcome => ("Commencer  ›", Page::Card, self.index.is_some()),
+                            Page::PcKey => {
+                                let fits = match (self.disk, &self.key) {
+                                    (Some(i), Some(k)) => self.disks[i].size >= k.image_size && (self.disks[i].bus == "USB"),
+                                    _ => false,
+                                };
+                                ("Suivant  ›", Page::Confirm, fits)
+                            }
                             Page::Card => ("Suivant  ›", Page::Settings, self.disk.is_some()),
                             Page::Settings => ("Suivant  ›", Page::Software, self.st.check().is_empty() && self.st.password == self.pw2),
                             Page::Software => {
@@ -249,6 +327,91 @@ impl eframe::App for App {
         }
 
         egui::CentralPanel::default().show(ui, |ui| match self.page {
+            Page::Choice => {
+                title(ui, "Installer Korin OS", "Pour quel appareil ?");
+                let w = ui.available_width().min(560.0);
+                // (un gros bouton : le titre en gras, puis le texte, sur toute la largeur)
+                let big = |ui: &mut egui::Ui, head: &str, text: &str| {
+                    let mut job = egui::text::LayoutJob::default();
+                    let strong = ui.visuals().strong_text_color();
+                    let normal = ui.visuals().text_color();
+                    job.append(head, 0.0, egui::TextFormat { font_id: egui::FontId::proportional(19.0), color: strong, ..Default::default() });
+                    job.append("\n", 0.0, egui::TextFormat::default());
+                    job.append(text, 0.0, egui::TextFormat { font_id: egui::FontId::proportional(14.5), color: normal, ..Default::default() });
+                    job.wrap.max_width = w - 28.0;
+                    job.halign = egui::Align::LEFT;
+                    ui.add_sized([w, 92.0], egui::Button::new(job)).clicked()
+                };
+                if big(ui, "Un PC", "Une clé USB d'installation : branchée sur le PC, elle démarre Korin et l'installe sur son disque, à côté de Windows ou à sa place.") {
+                    self.target = Target::Pc;
+                    self.disks = disk::list();
+                    self.disk = None;
+                    self.page = Page::PcKey;
+                }
+                ui.add_space(8.0);
+                if big(ui, "Un Raspberry Pi 4 ou 5", "La carte microSD : le système, vos réglages et les logiciels choisis, prêts à démarrer.") {
+                    self.target = Target::Pi;
+                    self.disks = disk::list();
+                    self.disk = None;
+                    self.page = Page::Welcome;
+                }
+            }
+            Page::PcKey => {
+                title(ui, "La clé USB", "Seules les clés USB sont proposées ; jamais le disque de Windows. Tout ce qui est sur la clé sera effacé.");
+                match (&self.key, &self.key_err) {
+                    (Some(k), _) => {
+                        ui.label(format!("Image vérifiée : Korin OS {} pour PC — {} Mo sur la clé ({} Mo à télécharger).", k.version, k.image_size >> 20, k.size >> 20));
+                    }
+                    (None, Some(e)) => {
+                        ui.colored_label(ui.visuals().error_fg_color, format!("La fiche de la clé ne se lit pas : {e}"));
+                        if ui.button("Réessayer").clicked() {
+                            self.key_err = None;
+                            let t = self.tx.clone();
+                            std::thread::spawn(move || {
+                                let _ = t.send(Msg::Key(pckey::load(&Repo::new(&repo_base()))));
+                            });
+                        }
+                    }
+                    _ => {
+                        ui.horizontal(|ui| {
+                            ui.spinner();
+                            ui.label("Lecture de la fiche de la clé…");
+                        });
+                    }
+                }
+                ui.add_space(6.0);
+                if ui.button("Actualiser").clicked() {
+                    self.disks = disk::list();
+                    self.disk = None;
+                }
+                ui.add_space(6.0);
+                let shown = self.shown();
+                if shown.is_empty() {
+                    ui.label("Aucune clé USB trouvée. Branchez la clé, puis Actualiser.");
+                }
+                let need = self.key.as_ref().map(|k| k.image_size).unwrap_or(0);
+                for (i, d) in shown {
+                    let small = d.size < need;
+                    let mut t = d.describe();
+                    if small {
+                        t += &format!(" — trop petite ({} Mo au moins)", need >> 20);
+                    }
+                    ui.add_enabled_ui(!small, |ui| {
+                        if ui.radio(self.disk == Some(i), t).clicked() {
+                            self.disk = Some(i);
+                        }
+                    });
+                    #[cfg(windows)]
+                    if d.used() {
+                        ui.indent(i, |ui| {
+                            for v in &d.volumes {
+                                ui.label(egui::RichText::new(format!("{}:  {}  ({})", v.letter, if v.label.is_empty() { "sans nom" } else { &v.label }, v.fs)).weak());
+                            }
+                            ui.label(egui::RichText::new(format!("{} partition(s)", d.parts.len())).weak());
+                        });
+                    }
+                }
+            }
             Page::Welcome => {
                 title(ui, "Installer Korin OS", "sur une carte SD pour Raspberry Pi 4 et Raspberry Pi 5");
                 ui.label("L'installateur prépare la carte entière : une partition de démarrage (FAT32) et le système (ext4) sur tout le reste de la carte. Il règle la langue, le clavier, le Wi-Fi et votre compte, puis télécharge le système et les logiciels choisis depuis le dépôt de Korin OS.");
@@ -396,35 +559,46 @@ impl eframe::App for App {
             Page::Confirm => {
                 let Some(i) = self.disk else { return };
                 let d = self.disks[i].clone();
-                title(ui, "Prêt à installer", "");
-                ui.label(format!("Carte : {}", d.describe()));
-                ui.label(format!("Korin OS {} et {} logiciel(s) choisi(s)", self.system_version(), self.chosen.len()));
-                ui.label(format!("Compte : {} ({}), appareil : {}", self.st.user, if self.st.admin { "administrateur" } else { "standard" }, self.st.hostname));
+                let n = self.noun();
+                if self.target == Target::Pc {
+                    title(ui, "Prêt à écrire la clé", "");
+                    ui.label(format!("Clé : {}", d.describe()));
+                    if let Some(k) = &self.key {
+                        ui.label(format!("La clé d'installation de Korin OS {} pour PC ({} Mo à télécharger, vérifiés avant d'écrire)", k.version, k.size >> 20));
+                    }
+                } else {
+                    title(ui, "Prêt à installer", "");
+                    ui.label(format!("Carte : {}", d.describe()));
+                    ui.label(format!("Korin OS {} et {} logiciel(s) choisi(s)", self.system_version(), self.chosen.len()));
+                    ui.label(format!("Compte : {} ({}), appareil : {}", self.st.user, if self.st.admin { "administrateur" } else { "standard" }, self.st.hostname));
+                }
                 ui.add_space(10.0);
                 let warn = ui.visuals().warn_fg_color;
                 if d.used() {
-                    ui.colored_label(warn, "Cette carte n'est pas vide : tout ce qu'elle contient sera effacé.");
+                    ui.colored_label(warn, format!("Cette {n} n'est pas vide : tout ce qu'elle contient sera effacé."));
                     #[cfg(windows)]
                     for v in &d.volumes {
                         ui.label(format!("    {}:  {}  ({})", v.letter, if v.label.is_empty() { "sans nom" } else { &v.label }, v.fs));
                     }
-                    ui.checkbox(&mut self.confirm1, "Oui, effacer cette carte.");
+                    ui.checkbox(&mut self.confirm1, format!("Oui, effacer cette {n}."));
                     ui.add_enabled_ui(self.confirm1, |ui| {
                         ui.checkbox(&mut self.confirm2, format!("Je confirme encore : ses fichiers ({}) seront perdus.", d.describe()));
                     });
                 } else {
-                    ui.colored_label(warn, "Tout ce qui est sur cette carte sera effacé.");
-                    ui.checkbox(&mut self.confirm1, "Oui, effacer cette carte.");
+                    ui.colored_label(warn, format!("Tout ce qui est sur cette {n} sera effacé."));
+                    ui.checkbox(&mut self.confirm1, format!("Oui, effacer cette {n}."));
                     self.confirm2 = self.confirm1;
                 }
                 ui.add_space(14.0);
-                if ui.add_enabled(self.confirm1 && self.confirm2, egui::Button::new(egui::RichText::new("Effacer et installer").strong().size(18.0))).clicked() {
+                let go = if self.target == Target::Pc { "Effacer et écrire la clé" } else { "Effacer et installer" };
+                if ui.add_enabled(self.confirm1 && self.confirm2, egui::Button::new(egui::RichText::new(go).strong().size(18.0))).clicked() {
                     self.start();
                 }
             }
             Page::Writing => {
-                title(ui, "Installation", "Ne retirez pas la carte.");
-                ui.label(egui::RichText::new(format!("Étape {} sur 5 : {}", self.step.0, self.step.1)).strong());
+                let steps = if self.target == Target::Pc { pckey::STEPS } else { 5 };
+                title(ui, if self.target == Target::Pc { "Écriture de la clé" } else { "Installation" }, &format!("Ne retirez pas la {}.", self.noun()));
+                ui.label(egui::RichText::new(format!("Étape {} sur {} : {}", self.step.0, steps, self.step.1)).strong());
                 ui.add(egui::ProgressBar::new(self.progress.0).text(self.progress.1.clone()).animate(true));
                 ui.separator();
                 egui::ScrollArea::vertical().stick_to_bottom(true).show(ui, |ui| {
@@ -435,12 +609,16 @@ impl eframe::App for App {
             }
             Page::Done => {
                 match &self.result {
+                    Some(Ok(())) if self.target == Target::Pc => {
+                        title(ui, "La clé est prête", "");
+                        ui.label("Retirez la clé et branchez-la sur le PC à installer. Démarrez-le sur la clé (Secure Boot désactivé ; F9 ouvre le menu de démarrage des portables HP), puis suivez l'installateur de Korin.");
+                    }
                     Some(Ok(())) => {
                         title(ui, "La carte est prête", "");
                         ui.label("Retirez la carte, mettez-la dans le Raspberry Pi, puis allumez-le.");
                     }
                     Some(Err(e)) => {
-                        title(ui, "L'installation a échoué", "");
+                        title(ui, if self.target == Target::Pc { "L'écriture de la clé a échoué" } else { "L'installation a échoué" }, "");
                         ui.colored_label(ui.visuals().error_fg_color, e);
                     }
                     None => {}
@@ -467,7 +645,7 @@ fn main() -> eframe::Result<()> {
         }
     }
     let opts = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_inner_size([760.0, 600.0]).with_min_inner_size([600.0, 480.0]).with_title("Installer Korin OS — Raspberry Pi"),
+        viewport: egui::ViewportBuilder::default().with_inner_size([760.0, 600.0]).with_min_inner_size([600.0, 480.0]).with_title("Installer Korin OS"),
         ..Default::default()
     };
     eframe::run_native("Installer Korin OS", opts, Box::new(|cc| Ok(Box::new(App::new(cc)))))

@@ -51,12 +51,28 @@ fn unhex(s: &str) -> Option<Vec<u8>> {
 
 /// la signature de l'index, avec la clé des cartes
 pub fn verify_index(index: &[u8], sig_hex: &str) -> Result<(), String> {
+    verify_sig(index, sig_hex, "l'index").map_err(|e| e + " : dépôt refusé")
+}
+
+/// une signature des paquets (ECDSA P-256 sur SHA-256, en hexadécimal) : l'index, la fiche de la clé du PC
+pub fn verify_sig(data: &[u8], sig_hex: &str, what: &str) -> Result<(), String> {
     use p256::ecdsa::signature::Verifier;
     use p256::pkcs8::DecodePublicKey;
     let key = p256::ecdsa::VerifyingKey::from_public_key_pem(KEY).map_err(|e| format!("clé : {e}"))?;
     let der = unhex(sig_hex).ok_or("signature illisible")?;
     let sig = p256::ecdsa::Signature::from_der(&der).map_err(|e| format!("signature : {e}"))?;
-    key.verify(index, &sig).map_err(|_| "la signature de l'index est fausse : dépôt refusé".to_string())
+    key.verify(data, &sig).map_err(|_| format!("la signature de {what} est fausse"))
+}
+
+/// le client HTTPS : les certificats du système (Windows : son magasin ; un proxy d'entreprise qui signe le HTTPS
+/// est ainsi accepté s'il l'est par Windows), 10 minutes au plus par fichier
+fn agent() -> ureq::Agent {
+    use ureq::tls::{RootCerts, TlsConfig};
+    ureq::Agent::config_builder()
+        .timeout_global(Some(std::time::Duration::from_secs(600)))
+        .tls_config(TlsConfig::builder().root_certs(RootCerts::PlatformVerifier).build())
+        .build()
+        .into()
 }
 
 /// où lire : une adresse (https://…) ou un dossier local (un clone du dépôt, pour les essais)
@@ -67,11 +83,7 @@ pub struct Repo {
 
 impl Repo {
     pub fn new(base: &str) -> Repo {
-        let agent = if base.starts_with("http") {
-            Some(ureq::Agent::config_builder().timeout_global(Some(std::time::Duration::from_secs(600))).build().into())
-        } else {
-            None
-        };
+        let agent = if base.starts_with("http") { Some(agent()) } else { None };
         Repo { base: base.trim_end_matches('/').to_string(), agent }
     }
 
@@ -81,7 +93,7 @@ impl Repo {
         if url.starts_with("http") {
             let agent = match &self.agent {
                 Some(a) => a.clone(),
-                None => ureq::Agent::new_with_defaults(),
+                None => agent(),
             };
             let resp = agent.get(&url).call().map_err(|e| format!("{url} : {e}"))?;
             let total: u64 = resp.headers().get("content-length").and_then(|v| v.to_str().ok()).and_then(|v| v.parse().ok()).unwrap_or(0);

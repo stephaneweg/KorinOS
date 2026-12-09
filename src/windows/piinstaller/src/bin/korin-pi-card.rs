@@ -3,11 +3,13 @@
 //!   korin-pi-card --image carte.img --size 8G --tree build/sdroot --boot build/pkgboot [réglages]
 //!   korin-pi-card --image carte.img --size 8G [--repo URL|DOSSIER] [--pkg nom,nom] [réglages]
 //!   korin-pi-card --list [--repo URL|DOSSIER]         les paquets du dépôt
+//!   korin-pi-card --pc-key --image cle.img --size 512M [--repo …] [--zip FICHIER]   la clé d'installation du PC
 //! Réglages : --user NOM --fullname "Nom" --password MDP (ou KORIN_PW) --host NOM --lang fr --keyb BE
 //!            --no-autologin --standard --wifi SSID --wifi-key CLE --wifi-country BE
 //! Sous Windows, --disk N écrit le disque \\.\PhysicalDriveN (amovible seulement ; tout y est effacé, --yes).
 
 use korin_pi_installer::card::{self, Event, Source};
+use korin_pi_installer::pckey;
 use korin_pi_installer::dev::{BlockDev, FileDev};
 use korin_pi_installer::pkg::{Repo, REPO};
 use korin_pi_installer::settings::Settings;
@@ -18,6 +20,9 @@ const USAGE: &str = "korin-pi-card : la carte du Raspberry Pi pour Korin OS, en 
   korin-pi-card --disk N --yes [--pkg nom,nom] [réglages]    Windows : le disque amovible N (tout est effacé)
   korin-pi-card --image carte.img --size 8G [--pkg …] [réglages]   une image (essais)
   korin-pi-card --image carte.img --tree build/sdroot --boot build/pkgboot   une carte construite (essais)
+  korin-pi-card --pc-key --disk N --yes | --image cle.img --size 512M [--zip FICHIER]
+                                     la clé USB d'installation du PC (l'image de la fiche signée pc/installkey.txt ;
+                                     --zip : ce zip-là au lieu du téléchargement, vérifié de même)
 
 Réglages : --user NOM --fullname \"Nom\" --password MDP (ou KORIN_PW) --root-password MDP --host NOM
            --lang fr|en --keyb BE|BE-COMMA|FR|US --no-autologin --standard
@@ -30,6 +35,60 @@ fn parse_size(s: &str) -> Option<u64> {
         _ => (s, 1),
     };
     n.parse::<u64>().ok().map(|v| v * m)
+}
+
+/// le support : --image FICHIER (--size) ou, sous Windows, --disk N --yes (amovible seulement)
+fn open_dev(get: &dyn Fn(&str) -> Option<String>, has: &dyn Fn(&str) -> bool) -> Box<dyn BlockDev> {
+    if let Some(img) = get("--image") {
+        let size = get("--size").and_then(|s| parse_size(&s)).unwrap_or(8 << 30);
+        return match FileDev::create(&img, size) {
+            Ok(d) => Box::new(d),
+            Err(e) => {
+                eprintln!("korin-pi-card : {img} : {e}");
+                std::process::exit(1);
+            }
+        };
+    }
+    #[cfg(windows)]
+    {
+        let n: u32 = get("--disk").and_then(|s| s.parse().ok()).unwrap_or_else(|| {
+            eprintln!("korin-pi-card : --image FICHIER ou --disk N");
+            std::process::exit(2)
+        });
+        if !has("--yes") {
+            eprintln!("korin-pi-card : --disk efface tout le disque : ajouter --yes");
+            std::process::exit(2);
+        }
+        match korin_pi_installer::disk::open_removable(n) {
+            Ok(d) => Box::new(d),
+            Err(e) => {
+                eprintln!("korin-pi-card : {e}");
+                std::process::exit(1);
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = has;
+        eprintln!("korin-pi-card : --image FICHIER");
+        std::process::exit(2);
+    }
+}
+
+/// les étapes, en texte
+fn report(steps: u32) -> impl FnMut(Event) {
+    let mut last = 0u32;
+    move |e| match e {
+        Event::Step(n, t) => println!("[{n}/{steps}] {t}"),
+        Event::Log(t) => println!("    {t}"),
+        Event::Progress(p, _) => {
+            let pc = (p * 100.0) as u32;
+            if pc / 10 != last / 10 {
+                println!("    {pc} %");
+                last = pc;
+            }
+        }
+    }
 }
 
 fn main() {
@@ -53,6 +112,21 @@ fn main() {
                 eprintln!("korin-pi-card : {e}");
                 std::process::exit(1);
             }
+        }
+        return;
+    }
+    if has("--pc-key") {
+        let r = pckey::load(&repo).and_then(|info| {
+            println!("clé d'installation du PC : Korin OS {} ({} Mo)", info.version, info.image_size >> 20);
+            let mut dev = open_dev(&get, &has);
+            let t0 = std::time::Instant::now();
+            pckey::write(&mut *dev, &repo, &info, get("--zip").map(Into::into), &mut report(pckey::STEPS))?;
+            println!("OK ({} s)", t0.elapsed().as_secs());
+            Ok(())
+        });
+        if let Err(e) = r {
+            eprintln!("korin-pi-card : {e}");
+            std::process::exit(1);
         }
         return;
     }
@@ -96,53 +170,9 @@ fn main() {
             Source::Packages { repo, index, chosen }
         }
     };
-    let mut dev: Box<dyn BlockDev> = if let Some(img) = get("--image") {
-        let size = get("--size").and_then(|s| parse_size(&s)).unwrap_or(8 << 30);
-        match FileDev::create(&img, size) {
-            Ok(d) => Box::new(d),
-            Err(e) => {
-                eprintln!("korin-pi-card : {img} : {e}");
-                std::process::exit(1);
-            }
-        }
-    } else {
-        #[cfg(windows)]
-        {
-            let n: u32 = get("--disk").and_then(|s| s.parse().ok()).unwrap_or_else(|| {
-                eprintln!("korin-pi-card : --image FICHIER ou --disk N");
-                std::process::exit(2)
-            });
-            if !has("--yes") {
-                eprintln!("korin-pi-card : --disk efface tout le disque : ajouter --yes");
-                std::process::exit(2);
-            }
-            match korin_pi_installer::disk::open_removable(n) {
-                Ok(d) => Box::new(d),
-                Err(e) => {
-                    eprintln!("korin-pi-card : {e}");
-                    std::process::exit(1);
-                }
-            }
-        }
-        #[cfg(not(windows))]
-        {
-            eprintln!("korin-pi-card : --image FICHIER");
-            std::process::exit(2);
-        }
-    };
+    let mut dev = open_dev(&get, &has);
     let t0 = std::time::Instant::now();
-    let mut last = 0u32;
-    let r = card::write(&mut *dev, src, &st, &mut |e| match e {
-        Event::Step(n, t) => println!("[{n}/5] {t}"),
-        Event::Log(t) => println!("    {t}"),
-        Event::Progress(p, _) => {
-            let pc = (p * 100.0) as u32;
-            if pc / 10 != last / 10 {
-                println!("    {pc} %");
-                last = pc;
-            }
-        }
-    });
+    let r = card::write(&mut *dev, src, &st, &mut report(5));
     match r {
         Ok(()) => println!("OK ({} s)", t0.elapsed().as_secs()),
         Err(e) => {

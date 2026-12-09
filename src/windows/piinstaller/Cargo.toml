@@ -1,8 +1,8 @@
 [package]
 name = "korin-pi-installer"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2021"
-description = "L'installateur de la carte du Raspberry Pi pour Korin OS (Windows) : partitions, système, réglages, logiciels"
+description = "L'installateur de Korin OS pour Windows : la carte du Raspberry Pi (partitions, système, réglages, logiciels) ou la clé USB d'installation du PC"
 license = "MIT"
 publish = false
 
@@ -11,7 +11,7 @@ name = "korin-pi-card"
 path = "src/bin/korin-pi-card.rs"
 
 [[bin]]
-name = "KorinPiInstaller"
+name = "KorinInstaller"
 path = "src/main.rs"
 required-features = ["gui"]
 
@@ -26,7 +26,7 @@ pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
 p256 = { version = "0.13", features = ["ecdsa", "pem"] }
 zip = { version = "2", default-features = false, features = ["deflate"] }
 getrandom = "0.2"
-ureq = { version = "3", default-features = false, features = ["rustls", "gzip"] }
+ureq = { version = "3", default-features = false, features = ["rustls", "gzip", "platform-verifier"] }
 eframe = { version = "0.37", optional = true, default-features = false, features = ["default_fonts", "glow"] }
 
 [target.'cfg(windows)'.dependencies]

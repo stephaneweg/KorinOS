@@ -1,7 +1,22 @@
-Installer Korin OS — la carte du Raspberry Pi 4 et du Raspberry Pi 5
-====================================================================
+Installer Korin OS — un PC ou un Raspberry Pi 4 / 5
+===================================================
 
-KorinPiInstaller.exe prépare une carte microSD pour Korin OS :
+KorinInstaller.exe demande d'abord pour quel appareil.
+
+Un PC : la clé USB d'installation
+---------------------------------
+
+  1. La clé : branchez une clé USB (310 Mo au moins). Seules les clés USB sont proposées, jamais le
+     disque de Windows. Une clé qui contient déjà quelque chose demande deux confirmations : tout ce
+     qu'elle contient est effacé.
+  2. L'écriture : l'image de la clé est téléchargée depuis la Release de Korin OS, vérifiée (sa fiche
+     est signée, l'image a son empreinte SHA-256), écrite sur la clé, puis relue.
+
+Ensuite : branchez la clé sur le PC à installer (UEFI, Secure Boot désactivé) et démarrez-le dessus
+(F9 sur les portables HP). L'installateur de Korin prépare le disque, à côté de Windows ou à sa place.
+
+Un Raspberry Pi : la carte microSD
+----------------------------------
 
   1. La carte : mettez la carte dans le lecteur de cartes (ou un adaptateur USB). Seuls les disques
      amovibles sont proposés, jamais le disque de Windows. Une carte qui contient déjà quelque chose
@@ -14,11 +29,11 @@ KorinPiInstaller.exe prépare une carte microSD pour Korin OS :
      son empreinte SHA-256), puis écrits sur la carte : une partition de démarrage en FAT32 (512 Mo)
      et le système en ext4 sur tout le reste de la carte.
 
-Windows demande l'accord de l'administrateur au lancement : écrire un disque entier l'exige.
-Il faut une carte de 4 Go au moins (16 Go ou plus conseillés).
+Il faut une carte de 4 Go au moins (16 Go ou plus conseillés). Ensuite : mettez la carte dans le
+Raspberry Pi et allumez-le. Les mises à jour et d'autres logiciels s'installent dans Korin avec
+Logiciels.
 
-Ensuite : mettez la carte dans le Raspberry Pi et allumez-le. Les mises à jour et d'autres logiciels
-s'installent dans Korin avec Logiciels.
+Windows demande l'accord de l'administrateur au lancement : écrire un disque entier l'exige.
 
 korin-pi-card.exe fait la même chose en ligne de commande, dans une invite de commandes lancée en
-administrateur : « korin-pi-card --help ».
+administrateur : « korin-pi-card --help » (la clé du PC : --pc-key).
