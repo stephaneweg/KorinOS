@@ -39,3 +39,8 @@ n'est effacée qu'après une double confirmation ; pas d'image brute .img. Étud
   ureq : `RootCerts::PlatformVerifier` (le proxy du cloud et les magasins de Windows). Vérifié : CLI sur image
   identique à la source, fiche altérée refusée, clé trop petite refusée, clé écrite démarre l'installateur sous QEMU ;
   écrans vus sous Xvfb. **Pas essayé sous Windows.**
+- **1.1.1 (09/12)** : l'utilisateur sous Windows : « l'app ne détecte pas la carte sd ». Cause : IOCTL_DISK_GET_LENGTH_INFO
+  (FILE_READ_ACCESS) sur un handle ouvert avec l'accès 0 → refusé → tout disque écarté. Taille par
+  IOCTL_DISK_GET_DRIVE_GEOMETRY_EX (FILE_ANY_ACCESS), sinon handle GENERIC_READ. Liste « Disques vus mais pas
+  proposés » (raison) et `korin-pi-card --disks`. Piège : la fenêtre est derrière `--features gui` (un cargo check
+  sans elle ne la compile pas). Vérifier les droits d'accès de chaque IOCTL (bits 14-15 du code).
