@@ -1,11 +1,11 @@
 # index des paquets d'ARMPI -- tools/pkg/mkrepo.py (docs/PAQUETS.md)
 [repo]
 name = korin-packages
-date = 2026-12-09 12:50
+date = 2026-12-09 12:53
 abi = 633
 packages = 165
 board = armpi
-serial = 17
+serial = 18
 
 [gpudemo]
 title = GPU
@@ -1715,18 +1715,18 @@ content = 21513facb5d6c647de9ae9d647d0fdc483776b7a6324ab981be400486e7a004f
 
 [jet]
 title = Jet
-version = 1.3.4
+version = 1.3.5
 category = Internet
 author = Korin OS
 summary = Le navigateur, sur WebKit
-size = 46698321
-installed = 111120232
-sha256 = a1dedcccb5ec8c650bd853c72e2ed96b60776d448d8804542ddafdbde10a68cd
-file = pkgs/jet-1.3.4.opk
+size = 49373410
+installed = 116299544
+sha256 = 2befa3035700c4c091a1a7f4e61964edf86f35f15c3adda8e098168b817906c0
+file = pkgs/jet-1.3.5.opk
 needs = abi >= 633
 required = 0
 restart = 0
-content = 3260fb7a0a4a28cba71910584addc28be8b24ddc8dfe746e72a7ac765acf68c2
+content = b05cb9c73fc425c24dccec61cf982a21013c093d35bdae240b696034d56fa5a6
 
 [korinstudio]
 title = KorinStudio
