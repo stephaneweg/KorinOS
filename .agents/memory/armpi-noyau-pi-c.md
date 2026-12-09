@@ -126,6 +126,10 @@ le moins de code spécifique possible » ; d'abord **sans selfhost** (le noyau s
 - Pages de Jet blanches : le noyau C effaçait `BUF_LOW` et `BUF_NOCACHE` de BUF_CREATE (ws.asm les respectait) ; le
   GPU compose « straight into the surface » sur le Pi (QEMU : par le CPU, rien ne se voit). Corrigé dans mm.c
   (pages sous arch_dma_limit, vue VM_WC), armpi 2026.11.49 ; pas encore confirmé sur le Pi.
+  Seconde cause (journal du Pi : « compositing failed (-4) ») : BUF_INFO ne rendait l'adresse physique qu'aux
+  pilotes (RU_BUF_PHYS) ; GpuKit (asm, dans l'app) n'en avait aucune, gk_render rendait GK_E_NOMEM. Le créateur
+  d'un tampon BUF_LOW la reçoit de nouveau (champ `low` de struct buf), GpuKit prend 0 pour un refus : armpi
+  2026.11.50 (651acd33). Les accords E47 n'y étaient pour rien (« target: surface » au journal = surface mappée).
 - Démarrage arrêté après « init fini » : la mise à jour d'armpi avait remplacé le config.txt de la carte ext4 de
   l'installateur par celui du paquet (list.mod, fatfs : / sur la partition de démarrage). Réparé à la main depuis
   Windows (ligne initramfs de INSTALLATEUR-PI.md). pkg garde maintenant, au commit, un réglage de démarrage changé
