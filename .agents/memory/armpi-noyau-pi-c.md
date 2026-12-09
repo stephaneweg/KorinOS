@@ -121,3 +121,12 @@ le moins de code spécifique possible » ; d'abord **sans selfhost** (le noyau s
   (apps/vibe.app) ferait un paquet automatique de 2 fichiers à la place du publié (34 fichiers, .vibe/) : sortie de
   l'arbre le temps de la publication ; à régler (section [vibe] du Pi, compétences dans res/agents comme le PC).
   Les 163 fichiers de site-packages en plus (cffi, yaml, tree_sitter, watchfiles) restent sans paquet.
+
+**09/12/2026 (après la publication), deux pannes sur le vrai Pi (8 Go, PocketTerm) :**
+- Pages de Jet blanches : le noyau C effaçait `BUF_LOW` et `BUF_NOCACHE` de BUF_CREATE (ws.asm les respectait) ; le
+  GPU compose « straight into the surface » sur le Pi (QEMU : par le CPU, rien ne se voit). Corrigé dans mm.c
+  (pages sous arch_dma_limit, vue VM_WC), armpi 2026.11.49 ; pas encore confirmé sur le Pi.
+- Démarrage arrêté après « init fini » : la mise à jour d'armpi avait remplacé le config.txt de la carte ext4 de
+  l'installateur par celui du paquet (list.mod, fatfs : / sur la partition de démarrage). Réparé à la main depuis
+  Windows (ligne initramfs de INSTALLATEUR-PI.md). pkg garde maintenant, au commit, un réglage de démarrage changé
+  (.new à côté) : pkgman 1.0.12. Cause exacte à l'étage pas trouvée (lecture de /boot avant le redémarrage ?).
