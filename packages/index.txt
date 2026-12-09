@@ -5,7 +5,7 @@ date = 2026-12-09 08:45
 abi = 633
 packages = 137
 board = armpi
-serial = 4
+serial = 5
 
 [gpudemo]
 title = GPU
@@ -2107,3 +2107,18 @@ needs = zlib-dev, abi >= 633
 required = 0
 restart = 0
 content = 9a8ed231437c99557acf09e101639e89990fb46bf9c2b0690e375c42832f4c7d
+
+[libwebp-dev]
+title = libwebp (développement)
+version = 1.4.0
+category = Développement
+author = Korin OS
+summary = libwebp 1.4.0 : libwebp, libwebpdemux, libwebpmux, libwebpdecoder, libsharpyuv (licence BSD)
+size = 561986
+installed = 1547944
+sha256 = e70318dd4c5d7021d51fe5cfc5166bfbf3b27f1c54406058b1c759e18b63a317
+file = pkgs/libwebp-dev-1.4.0.opk
+needs = abi >= 633
+required = 0
+restart = 0
+content = 864aa078450f03d73847012178e0eab2ea06bbc0ca636ffe078d8c94a8689e23
