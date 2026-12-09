@@ -145,6 +145,7 @@ int w16_from_utf8 (const char *s, uint8_t *out, int cap);
 const uint8_t *kernel_resource (uint16_t hinst, uint32_t type, uint32_t name, uint32_t *size);
 int ne_find_name (struct ne_module *m, const char *name);
 int ne_find_file (const char *dir, const char *name, char *out, size_t cap);
+int ne_find_file_next (const char *dir, const char *name, const char *next, char *out, size_t cap);
 int kernel_find_short (const char *dir, const char *name, char *out, size_t cap);
 void kernel_short_name (const char *dir, const char *name, char *out);
 uint32_t ne_resource_find_ex (struct ne_module *m, uint32_t type, uint32_t name, uint32_t *off, uint32_t *size);
