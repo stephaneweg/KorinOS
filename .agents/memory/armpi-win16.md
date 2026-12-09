@@ -51,3 +51,12 @@ QEMU effacée après l'essai. Dans les commits : « QuickBASIC 4.5, copie de l'u
 **How to apply:** code dans src/apps/win16 (cœur de MAME copié de vm86/mame, mémoire émulée à part, sélecteur réservé
 aux points d'entrée de l'API) ; sources de winevdm dans WSL ~/win16/winevdm. Même code pour le Pi. Voir
 [[armpi-emulateurs]], [[armpi-uikit-fenetres]].
+
+**09/12 : win16 1.0.8 (PC) et 1.0.1 (Pi) publiés dans korin-package** : sur ext4 (Pi, PC), un `c/windows` créé par
+l'utilisateur côtoyait le `c/WINDOWS` de win16 et VBRUN300.DLL n'était cherché que dans le premier (SETUP d'Art Song
+s'arrêtait sur le Pi). dos_to_host départage les noms de casse différente par le composant suivant
+(ne_find_file_next). Essai d'AArch64 sans le Pi : host.sh recopié avec aarch64-linux-gnu-gcc/g++ (build/win16/host-a64),
+`qemu-aarch64 -L /usr/aarch64-linux-gnu` ; WinExec n'y relance pas SETUP1 (lancer setup1.exe à la main,
+`--drive D=<source>`). Sur l'hôte (x86 comme a64, code d'avant aussi), SETUP1 d'Art Song répond ensuite « Error While
+Attempting to Create Directories » après le clic scripté sur Continue (INT 21h 0Eh avec DL=3, D:) : pas tranché
+(artefact du script ou non ; sur le PC de l'utilisateur, l'installation marche).
