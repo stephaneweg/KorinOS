@@ -141,6 +141,7 @@ pub fn needs_of(s: &str) -> Vec<String> {
         .collect()
 }
 
+#[derive(Clone)]
 pub struct Index {
     pub repo: Section,
     pub pkgs: Vec<Entry>,

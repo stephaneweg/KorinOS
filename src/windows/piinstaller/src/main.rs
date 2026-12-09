@@ -242,7 +242,7 @@ impl App {
         }
         let Some(i) = self.disk else { return };
         let d = self.disks[i].clone();
-        let Some(ix) = self.index.take() else { return };
+        let Some(ix) = self.index.clone() else { return };	// (gardé : Réessayer)
         let st = self.st.clone();
         let chosen: Vec<String> = self.chosen.iter().cloned().collect();
         let tx = self.tx.clone();
@@ -661,9 +661,27 @@ impl eframe::App for App {
                         ui.label(egui::RichText::new(l).monospace().weak());
                     }
                 });
-                if ui.button("Fermer").clicked() {
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-                }
+                ui.horizontal(|ui| {
+                    // (après un échec : la même carte, la même configuration ; une autre carte : Choisir…)
+                    if matches!(self.result, Some(Err(_))) {
+                        if ui.button(egui::RichText::new("Réessayer").strong()).clicked() {
+                            self.result = None;
+                            self.step = (0, String::new());
+                            self.progress = (0.0, String::new());
+                            self.start();
+                        }
+                        if ui.button(format!("Choisir une autre {}", self.noun())).clicked() {
+                            self.result = None;
+                            self.confirm1 = false;
+                            self.confirm2 = false;
+                            self.rescan();
+                            self.page = if self.target == Target::Pc { Page::PcKey } else { Page::Card };
+                        }
+                    }
+                    if ui.button("Fermer").clicked() {
+                        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                    }
+                });
             }
         });
     }

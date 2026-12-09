@@ -39,5 +39,9 @@ La carte ou la clé n'apparaît pas ? Cliquez sur Actualiser. Sous la liste, « 
 proposés » dit pourquoi un disque est écarté (lecteur vide, disque fixe, disque de Windows…).
 « korin-pi-card --disks » donne la même liste.
 
+« Reste en usage » au moment d'écrire : une fenêtre de l'Explorateur ou un programme garde un fichier
+de la carte ouvert. L'installateur attend et démonte la carte lui-même ; si cela ne suffit pas,
+fermez ce qui l'utilise et cliquez sur Réessayer (la même carte, les mêmes réglages).
+
 korin-pi-card.exe fait la même chose en ligne de commande, dans une invite de commandes lancée en
 administrateur : « korin-pi-card --help » (la clé du PC : --pc-key).

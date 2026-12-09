@@ -7,7 +7,7 @@ use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::os::windows::io::FromRawHandle;
 use windows_sys::Win32::Foundation::{CloseHandle, GENERIC_READ, GENERIC_WRITE, HANDLE, INVALID_HANDLE_VALUE};
-use windows_sys::Win32::Storage::FileSystem::{CreateFileW, GetVolumeInformationW, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING};
+use windows_sys::Win32::Storage::FileSystem::{CreateFileW, FindFirstVolumeW, FindNextVolumeW, FindVolumeClose, GetVolumeInformationW, GetVolumeNameForVolumeMountPointW, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING};
 use windows_sys::Win32::System::IO::DeviceIoControl;
 
 const IOCTL_STORAGE_QUERY_PROPERTY: u32 = 0x002D_1400;
@@ -250,18 +250,102 @@ pub struct RawDisk {
     _locks: Vec<Handle>,
 }
 
+/// un volume du disque verrouillé et démonté : Windows refuse d'écrire sur le disque entier là où un volume est monté.
+/// Le verrou échoue tant qu'un fichier du volume est ouvert (l'Explorateur qui vient de l'afficher, l'antivirus ou
+/// l'indexation qui le parcourt juste après l'insertion) : on réessaie quelques secondes, puis on le démonte de force
+/// (les handles des autres deviennent invalides : la carte va être effacée, l'utilisateur l'a confirmé deux fois)
+/// et on réessaie le verrou, comme Rufus.
+fn lock_volume(path: &str, letter: &str) -> Result<Handle, String> {
+    let mut h = None;
+    for _ in 0..10 {
+        h = open(path, GENERIC_READ | GENERIC_WRITE);
+        if h.is_some() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(300));
+    }
+    let h = h.ok_or_else(|| format!("{letter} ne s'ouvre pas ({})", last_error()))?;
+    for i in 0..40 {
+        if ioctl(&h, FSCTL_LOCK_VOLUME, &[], &mut []).is_some() {
+            ioctl(&h, FSCTL_DISMOUNT_VOLUME, &[], &mut []);
+            return Ok(h);
+        }
+        if i == 15 {
+            // (démontage forcé : sans verrou, Windows ferme le volume pour tous)
+            ioctl(&h, FSCTL_DISMOUNT_VOLUME, &[], &mut []);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(250));
+    }
+    Err(format!(
+        "{letter} reste en usage ({}) : fermez les fenêtres de l'Explorateur et les programmes qui l'ouvrent, puis Réessayer",
+        last_error()
+    ))
+}
+
+/// le chemin \\?\Volume{…} du volume de la lettre c
+fn volume_name_of(c: char) -> Option<String> {
+    let root = wide(&format!("{c}:\\"));
+    let mut name = [0u16; 64];
+    if unsafe { GetVolumeNameForVolumeMountPointW(root.as_ptr(), name.as_mut_ptr(), 64) } == 0 {
+        return None;
+    }
+    let s = String::from_utf16_lossy(&name[..name.iter().position(|&x| x == 0).unwrap_or(0)]);
+    Some(s.trim_end_matches('\\').to_string())
+}
+
+/// tous les volumes du disque n, ceux sans lettre aussi (une partition que Windows a montée sans lui en donner) :
+/// leurs chemins \\?\Volume{…} (sans la barre de la fin : le volume lui-même)
+fn volume_paths_of(n: u32) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut name = [0u16; 64];
+    let f = unsafe { FindFirstVolumeW(name.as_mut_ptr(), 64) };
+    if f == INVALID_HANDLE_VALUE {
+        return out;
+    }
+    loop {
+        let s = String::from_utf16_lossy(&name[..name.iter().position(|&x| x == 0).unwrap_or(0)]);
+        let path = s.trim_end_matches('\\').to_string();
+        if let Some(h) = open(&path, 0) {
+            let mut buf = vec![0u8; 8 + 24 * 8];
+            if ioctl(&h, IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS, &[], &mut buf).is_some() {
+                let count = u32_at(&buf, 0) as usize;
+                if (0..count.min(8)).any(|i| u32_at(&buf, 8 + i * 24) == n) {
+                    out.push(path);
+                }
+            }
+        }
+        if unsafe { FindNextVolumeW(f, name.as_mut_ptr(), 64) } == 0 {
+            break;
+        }
+    }
+    unsafe { FindVolumeClose(f) };
+    out
+}
+
+/// la dernière erreur de Windows, avec son numéro (5 : accès refusé, 32 : partagé ailleurs…)
+fn last_error() -> String {
+    let e = io::Error::last_os_error();
+    format!("erreur Windows {} : {}", e.raw_os_error().unwrap_or(0), e.to_string().trim_end())
+}
+
 pub fn open_removable(n: u32) -> Result<RawDisk, String> {
     let d = probe(n, &system_disks()).map_err(|e| format!("le disque {n} est refusé : {e}"))?;
+    let lettered: Vec<String> = d.volumes.iter().filter_map(|v| volume_name_of(v.letter)).collect();
     let mut locks = Vec::new();
     for v in &d.volumes {
-        let h = open(&format!("\\\\.\\{}:", v.letter), GENERIC_READ | GENERIC_WRITE).ok_or(format!("{}: ne s'ouvre pas (en usage ?)", v.letter))?;
-        if ioctl(&h, FSCTL_LOCK_VOLUME, &[], &mut []).is_none() {
-            return Err(format!("{}: est en usage (un fichier ouvert, l'Explorateur ?) : fermez-le et recommencez", v.letter));
-        }
-        ioctl(&h, FSCTL_DISMOUNT_VOLUME, &[], &mut []);
-        locks.push(h);
+        locks.push(lock_volume(&format!("\\\\.\\{}:", v.letter), &format!("{}:", v.letter))?);
     }
-    let h = open(&format!("\\\\.\\PhysicalDrive{n}"), GENERIC_READ | GENERIC_WRITE).ok_or("le disque ne s'ouvre pas en écriture (administrateur ?)")?;
+    // puis ceux sans lettre (au mieux : un volume déjà verrouillé par sa lettre et mal reconnu refuserait un second
+    // verrou ; s'il reste monté, l'écriture le dira)
+    for p in volume_paths_of(n) {
+        if !lettered.iter().any(|l| l.eq_ignore_ascii_case(&p)) {
+            if let Ok(h) = lock_volume(&p, "un volume sans lettre") {
+                locks.push(h);
+            }
+        }
+    }
+    let h = open(&format!("\\\\.\\PhysicalDrive{n}"), GENERIC_READ | GENERIC_WRITE)
+        .ok_or_else(|| format!("le disque ne s'ouvre pas en écriture ({})", last_error()))?;
     let raw = h.0;
     std::mem::forget(h);
     let f = unsafe { File::from_raw_handle(raw as _) };
