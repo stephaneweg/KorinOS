@@ -26,7 +26,7 @@ aarch64)
 	PX=$ROOT/build/posix
 	CPUFLAG=-mcpu=cortex-a72
 	WITHCPU=--with-cpu=cortex-a72
-	PXEXTRA=""
+	PXEXTRA="libgcc_mod.a"			# (gcc -shared : libgcc des modules, docs/POSIX.md)
 	;;
 x86_64)
 	TARGET=x86_64-onyx-elf
