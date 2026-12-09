@@ -5,7 +5,7 @@ date = 2026-12-09 08:46
 abi = 633
 packages = 137
 board = armpi
-serial = 8
+serial = 9
 
 [gpudemo]
 title = GPU
@@ -2167,3 +2167,18 @@ needs = abi >= 633
 required = 0
 restart = 0
 content = 0b50c3f551c35be02035b5dc81cb4131f9f086e19349ef37461d4a99ca937eee
+
+[libxml2-dev]
+title = libxml2 (développement)
+version = 2.13.8
+category = Développement
+author = Korin OS
+summary = libxml2 2.13.8 : libxml2.a, libxml2/ (licence MIT)
+size = 925516
+installed = 3367087
+sha256 = 9efc66dbabb6110ce572c3082f42185e7d6ecd2a27bbc368cfa18f311e6b5b22
+file = pkgs/libxml2-dev-2.13.8.opk
+needs = zlib-dev, icu-dev, abi >= 633
+required = 0
+restart = 0
+content = 8be76c88bf311916fa7e792d4528ac44d15acccaef633855756009d1e5077451
