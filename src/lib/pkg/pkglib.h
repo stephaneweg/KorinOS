@@ -1683,6 +1683,23 @@ public:
 						else { unlink (nw); failed++; abFailed++; r.sayf (TR ("%s : écrit dans l'emplacement %c mais empreinte fausse ou écriture impossible"), f, abTarget); }
 						continue;
 					}
+					// un réglage de démarrage (config.txt) changé sur la carte : gardé, celui du paquet posé à côté (.new).
+					// L'étage le décide d'habitude, mais il lit /boot avant le redémarrage et a pu le manquer (09/12/2026 :
+					// le config.txt d'une carte ext4 de l'installateur -- root.mod, ext4fs.mod -- remplacé par celui du
+					// paquet, le Pi ne démarrait plus) ; ici /boot est là et la base garde encore l'ancienne empreinte
+					if (in_patterns (bootPats, f) && exists (to))
+					{
+						const Inst *was = db.find (names[k]);
+						const char *wh = was && was->is_config (f) ? was->hash (f) : 0;
+						char hh[65];
+						if (wh && sha_file (to, hh) && !eq (hh, wh))
+						{
+							char nw[340]; snprintf (nw, sizeof nw, "%s.new", to);
+							if (move (from, nw)) { moved++; r.sayf (TR ("%s : vos réglages gardés, ceux du paquet dans %s.new"), to, f); }
+							else failed++;
+							continue;
+						}
+					}
 					if (boot_file (f, bootPats))
 					{
 						kernelChanged = true;
