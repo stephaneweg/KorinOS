@@ -43,8 +43,9 @@
         <div class="card"><div class="k">Noyau</div><h3>PC : C et FASM</h3><p>Un cœur en C portable et le code
           x86-64. Chargeur UEFI écrit en FASM. Ordonnanceur préemptif à 1000 Hz, SMP sur tous les cœurs annoncés par
           l'ACPI (jusqu'à 256 ; essayé avec 1, 4 et 16 cœurs).</p></div>
-        <div class="card"><div class="k">Noyau</div><h3>Pi : assembleur AArch64</h3><p>Le noyau du Raspberry Pi est
-          encore en assembleur FASMARM, sur quatre cœurs. Son passage au cœur commun en C est prévu.</p></div>
+        <div class="card"><div class="k">Noyau</div><h3>Pi : le même cœur en C</h3><p>Depuis décembre 2026, le Raspberry
+          Pi tourne lui aussi sur le cœur commun en C, avec le code AArch64 de sa mémoire, de ses interruptions et de
+          ses périphériques. L'ancien noyau en FASMARM est retiré peu à peu.</p></div>
         <div class="card"><div class="k">Process</div><h3>Programmes ELF isolés</h3><p>Un espace d'adressage par
           process, threads, futex, <code>fork</code> avec copie à l'écriture, signaux, bibliothèques partagées et
           <code>dlopen</code>, identifiants d'utilisateur.</p></div>

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Télécharger · Korin OS</title>
-<meta name="description" content="Installer Korin OS sur un PC depuis une clé USB, ou sur un Raspberry Pi 4 depuis une image de carte microSD.">
+<meta name="description" content="Installer Korin OS sur un PC depuis une clé USB, ou sur un Raspberry Pi 4 avec l'installateur de carte pour Windows.">
 <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
 <link rel="alternate" hreflang="en" href="../download.html">
 <link rel="stylesheet" href="../assets/site.css">
@@ -72,23 +72,36 @@ python -I tools/pc/installkey.py build --sysroot build/pc/keyroot/root `
 
   <section>
     <div class="wrap">
-      <h2>Raspberry Pi 4 : images de carte</h2>
-      <p class="intro">Deux images de 4 Go avec une partition FAT32, compressées en xz.</p>
+      <h2>Raspberry Pi 4 et 5 : l'installateur de la carte</h2>
+      <p class="intro">Un programme pour Windows prépare la carte microSD : une partition de démarrage en FAT32, et le
+        système en ext4 sur le reste de la carte. Il règle la langue, le clavier, le Wi-Fi et votre compte, puis
+        télécharge le système et les logiciels choisis depuis le dépôt signé du Pi.</p>
       <div class="grid two">
-        <div class="card"><h3>Korin OS (lite)</h3><p>Le système de base ; les apps s'ajoutent ensuite par Logiciels.
-          12 Mo à télécharger.</p>
-          <div class="actions"><a class="btn" href="../img/korin_lite.img.xz">korin_lite.img.xz</a></div></div>
-        <div class="card"><h3>Korin OS (full)</h3><p>La plupart des paquets déjà installés (sauf GCC, .NET et les jeux
-          SDL). 89 Mo à télécharger.</p>
-          <div class="actions"><a class="btn" href="../img/korin_full.img.xz">korin_full.img.xz</a></div></div>
+        <div class="card"><h3>Ce qu'il faut</h3><ul class="plain">
+          <li>Windows 10 ou 11 (l'installateur demande les droits d'administrateur : il écrit un disque entier)</li>
+          <li>Une carte microSD de 4 Go ou plus (16 Go ou plus conseillés) dans un lecteur de cartes ou un adaptateur
+            USB</li>
+          <li>Une connexion à Internet pendant l'installation</li>
+          <li>Un Raspberry Pi 4 (le noyau du Raspberry Pi 5 n'est pas encore essayé)</li>
+        </ul></div>
+        <div class="card"><h3>Télécharger</h3><p>L'installateur de la carte pour Windows, 6,8 Mo (zip :
+          <code>KorinPiInstaller.exe</code>, la commande <code>korin-pi-card.exe</code>, un LISEZMOI).</p>
+          <div class="actions"><a class="btn" href="https://github.com/stephaneweg/KorinOS/releases/download/packages/KorinPiInstaller-1.0.0-windows.zip">KorinPiInstaller-1.0.0-windows.zip</a></div></div>
       </div>
-      <p style="margin-top:20px">Avec <b>Raspberry Pi Imager</b>, ajouter ce dépôt dans ses options (« Content
-        repository », adresse personnalisée) pour voir Korin dans la liste, avec les sommes de contrôle :</p>
-<pre><code>https://stephaneweg.github.io/KorinOS/img/os-list.json</code></pre>
-      <p>Ou choisir « Use custom » et prendre le <code>.img.xz</code> téléchargé.</p>
-      <p class="note warn">Ces images datent du 7 novembre 2026. Elles précèdent l'arbre de fichiers unique et les
-        comptes d'utilisateurs. Après le premier démarrage, ouvrez Logiciels et installez les mises à jour du dépôt du
-        Pi.</p>
+      <h3 style="margin-top:28px">Installer</h3>
+      <ol class="steps">
+        <li>Mettez la carte dans le lecteur et lancez <code>KorinPiInstaller.exe</code>. Seuls les disques amovibles
+          sont proposés, jamais celui de Windows.</li>
+        <li>Choisissez la langue, le clavier, le nom de l'appareil, votre compte et son mot de passe, et le Wi-Fi si
+          vous le voulez.</li>
+        <li>Cochez les logiciels voulus en plus du système de base.</li>
+        <li>Confirmez. Une carte qui contient déjà quelque chose demande deux confirmations : tout ce qu'elle contient
+          est effacé.</li>
+        <li>Mettez la carte dans le Pi et allumez-le.</li>
+      </ol>
+      <p class="note warn">L'installateur est neuf (décembre 2026) : il est essayé sur des images disque et sous QEMU,
+        pas encore sur beaucoup de lecteurs de cartes. Les anciennes images de carte (novembre 2026) sont retirées :
+        elles précèdent l'arbre de fichiers unique, les comptes et le noyau commun en C.</p>
     </div>
   </section>
 
@@ -100,7 +113,7 @@ python -I tools/pc/installkey.py build --sysroot build/pc/keyroot/root `
         <thead><tr><th>Machine</th><th>Dépôt</th><th>Contenu</th></tr></thead>
         <tbody>
           <tr><td>PC</td><td><code>https://stephaneweg.github.io/KorinOS/packages/pc</code></td><td>113 paquets</td></tr>
-          <tr><td>Raspberry Pi</td><td><code>https://stephaneweg.github.io/KorinOS/packages</code></td><td>108 paquets</td></tr>
+          <tr><td>Raspberry Pi</td><td><code>https://stephaneweg.github.io/KorinOS/packages</code></td><td>165 paquets</td></tr>
         </tbody>
       </table></div>
     </div>

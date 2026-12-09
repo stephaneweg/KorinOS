@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Download · Korin OS</title>
-<meta name="description" content="Install Korin OS on a PC from a USB key, or on a Raspberry Pi 4 from a microSD card image.">
+<meta name="description" content="Install Korin OS on a PC from a USB key, or on a Raspberry Pi 4 with the Windows card installer.">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="alternate" hreflang="fr" href="fr/telecharger.html">
 <link rel="stylesheet" href="assets/site.css">
@@ -71,20 +71,33 @@ python -I tools/pc/installkey.py build --sysroot build/pc/keyroot/root `
 
   <section>
     <div class="wrap">
-      <h2>Raspberry Pi 4: card images</h2>
-      <p class="intro">Two images, both 4 GB with one FAT32 partition, compressed with xz.</p>
+      <h2>Raspberry Pi 4 and 5: the card installer</h2>
+      <p class="intro">A Windows program prepares the microSD card: a FAT32 boot partition, and the system in ext4 on
+        the rest of the card. It sets the language, the keyboard, Wi-Fi and your account, then downloads the system
+        and the software you pick from the signed Pi repository.</p>
       <div class="grid two">
-        <div class="card"><h3>Korin OS (lite)</h3><p>The base system; add apps later with Software. 12 MB to download.</p>
-          <div class="actions"><a class="btn" href="img/korin_lite.img.xz">korin_lite.img.xz</a></div></div>
-        <div class="card"><h3>Korin OS (full)</h3><p>Most packages already installed (not GCC, .NET or the SDL games). 89 MB to download.</p>
-          <div class="actions"><a class="btn" href="img/korin_full.img.xz">korin_full.img.xz</a></div></div>
+        <div class="card"><h3>What you need</h3><ul class="plain">
+          <li>Windows 10 or 11 (the installer asks for administrator rights: it writes a whole disk)</li>
+          <li>A microSD card of 4 GB or more (16 GB or more recommended) in a card reader or a USB adapter</li>
+          <li>An Internet connection during the installation</li>
+          <li>A Raspberry Pi 4 (the Raspberry Pi 5 kernel is not tested yet)</li>
+        </ul></div>
+        <div class="card"><h3>Download</h3><p>Korin OS card installer for Windows, 6.8 MB (zip:
+          <code>KorinPiInstaller.exe</code>, the command-line <code>korin-pi-card.exe</code>, a readme).</p>
+          <div class="actions"><a class="btn" href="https://github.com/stephaneweg/KorinOS/releases/download/packages/KorinPiInstaller-1.0.0-windows.zip">KorinPiInstaller-1.0.0-windows.zip</a></div></div>
       </div>
-      <p style="margin-top:20px">With <b>Raspberry Pi Imager</b>, add this repository in its options (“Content
-        repository”, custom URL) to see Korin in the list, with checksums:</p>
-<pre><code>https://stephaneweg.github.io/KorinOS/img/os-list.json</code></pre>
-      <p>Or choose “Use custom” and pick the downloaded <code>.img.xz</code>.</p>
-      <p class="note warn">These images date from 7 November 2026. They predate the single file tree and user
-        accounts. After the first start, open Software and install the updates from the Pi repository.</p>
+      <h3 style="margin-top:28px">Installing</h3>
+      <ol class="steps">
+        <li>Put the card in the reader and start <code>KorinPiInstaller.exe</code>. Only removable disks are offered,
+          never the Windows disk.</li>
+        <li>Choose the language, keyboard, device name, your account and its password, and Wi-Fi if you want it.</li>
+        <li>Tick the software you want in addition to the base system.</li>
+        <li>Confirm. A card that already holds something asks twice: everything on it is erased.</li>
+        <li>Put the card in the Pi and switch it on.</li>
+      </ol>
+      <p class="note warn">The installer is new (December 2026) and has been tested on disk images and in QEMU, not yet
+        on many card readers. The old card images (November 2026) are retired: they predate the single file tree,
+        user accounts and the common C kernel.</p>
     </div>
   </section>
 
@@ -96,7 +109,7 @@ python -I tools/pc/installkey.py build --sysroot build/pc/keyroot/root `
         <thead><tr><th>Machine</th><th>Repository</th><th>Contents</th></tr></thead>
         <tbody>
           <tr><td>PC</td><td><code>https://stephaneweg.github.io/KorinOS/packages/pc</code></td><td>113 packages</td></tr>
-          <tr><td>Raspberry Pi</td><td><code>https://stephaneweg.github.io/KorinOS/packages</code></td><td>108 packages</td></tr>
+          <tr><td>Raspberry Pi</td><td><code>https://stephaneweg.github.io/KorinOS/packages</code></td><td>165 packages</td></tr>
         </tbody>
       </table></div>
     </div>

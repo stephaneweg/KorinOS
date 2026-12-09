@@ -48,14 +48,15 @@
       <h2>One system, two kinds of machine</h2>
       <p class="intro">Korin started on the Raspberry Pi 4 in AArch64 assembly. Since November 2026 it also runs on
         x86-64 PCs, and most of the system has been rewritten in C so the two machines share the same kits, services,
-        commands and desktop.</p>
+        commands and desktop. Since December 2026 the Pi also runs
+        the PC's C kernel.</p>
       <div class="grid">
         <div class="card"><div class="k">PC</div><h3>x86-64 with UEFI</h3>
           <p>Developed on an HP ZBook Fury 17 G8: NVMe, USB, Wi-Fi (Intel AX201), HD audio, Intel graphics through
             Mesa, touchpad and battery. It installs from a USB key.</p></div>
         <div class="card"><div class="k">Raspberry Pi</div><h3>Raspberry Pi 4</h3>
           <p>The original target: USB, Ethernet, Wi-Fi, sound, the V3D GPU through Mesa, the 40-pin header. Runs from a
-            microSD card.</p></div>
+            microSD card prepared by an installer for Windows.</p></div>
         <div class="card"><div class="k">Shared</div><h3>Same apps on both</h3>
           <p>Apps, kits and services are written once in C or C++. Only what depends on the machine stays apart.</p></div>
       </div>
@@ -113,7 +114,7 @@
         <a class="card" href="features.html"><h3>Features</h3><p>The desktop, accounts, software and the apps.</p></a>
         <a class="card" href="developers.html"><h3>Developers</h3><p>Languages, kits, the POSIX layer and packages.</p></a>
         <a class="card" href="technical.html"><h3>Technical</h3><p>Kernel, services, drivers and file systems.</p></a>
-        <a class="card" href="download.html"><h3>Download</h3><p>The PC install key and the Raspberry Pi images.</p></a>
+        <a class="card" href="download.html"><h3>Download</h3><p>The PC install key and the Raspberry Pi card installer.</p></a>
       </div>
       <p class="note" style="margin-top:24px">Korin OS is a personal project. On PC it is developed and tested on a
         single laptop, so other machines may lack drivers. Status labels on these pages say what was checked on real
