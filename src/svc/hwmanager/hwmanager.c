@@ -164,6 +164,24 @@ static char *hexa(char *d, u64 v, int n)
 	return d + n;
 }
 
+/* une fois, à l'ouverture du bus : toutes les adresses qui répondent sur l'I2C 1, au journal
+ * (comme i2cdetect -r : une lecture d'un octet), pour reconnaître les puces d'une carte (la
+ * jauge de batterie d'un boîtier : PocketTerm35, 09/12/2026) */
+static void scan_i2c(void)
+{
+	char line[8];
+	int n = 0;
+	say("hwmanager : i2c1 :");
+	for (u64 a = 0x08; a <= 0x77; a++)
+		if (plat_i2c_present(a)) {
+			line[0] = ' ';
+			*hexa(line + 1, a, 2) = 0;
+			say(line);
+			n++;
+		}
+	say(n ? "\n" : " aucune adresse ne répond\n");
+}
+
 /* classe/sous-classe/protocole, vendeur/produit -> « vvvv:pppp », « cc/ss/pp »,
  * « cc/ss », « cc » */
 static void make_keys(u64 cls, u64 vp)
@@ -417,6 +435,7 @@ int main(int argc, char **argv)
 					goto idle;
 				}
 				i2c = 1;
+				scan_i2c();
 			}
 			if (probe_i2c() || !--probes) { /* un pilote a le bus */
 				i2c = 2;
