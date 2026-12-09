@@ -68,7 +68,8 @@ enum Page {
 }
 
 enum Msg {
-    Index(Result<Index, String>),
+    /// l'index d'un modèle du Pi (« pi4 », « pi5 »)
+    Index(String, Result<Index, String>),
     Key(Result<KeyInfo, String>),
     Ev(Event),
     End(Result<(), String>),
@@ -91,6 +92,8 @@ struct App {
     /// les réseaux Wi-Fi connus de Windows (lus à la première ouverture des réglages)
     known_wifi: Option<Vec<korin_pi_installer::wlan::KnownWifi>>,
     chosen: BTreeSet<String>,
+    /// le filtre de la page Logiciels (nom, titre, résumé)
+    filter: String,
     confirm1: bool,
     confirm2: bool,
     step: (u32, String),
@@ -108,11 +111,7 @@ impl App {
             }
         });
         let (tx, rx) = mpsc::channel();
-        let t = tx.clone();
-        std::thread::spawn(move || {
-            let repo = Repo::new(&repo_base());
-            let _ = t.send(Msg::Index(card::load_index(&repo)));
-        });
+        load_index(&tx, "pi4");
         let t = tx.clone();
         std::thread::spawn(move || {
             let _ = t.send(Msg::Key(pckey::load(&Repo::new(&repo_base()))));
@@ -146,6 +145,7 @@ impl App {
             pw2: String::new(),
             known_wifi: None,
             chosen: BTreeSet::new(),
+            filter: std::env::var("KORIN_PI_FILTER").unwrap_or_default(), // (KORIN_PI_FILTER : les captures des essais)
             confirm1: false,
             confirm2: false,
             step: (0, String::new()),
@@ -153,6 +153,17 @@ impl App {
             log: Vec::new(),
             result: None,
         }
+    }
+
+    /// le modèle du Pi : son index (rechargé s'il change ; les choix gardés)
+    fn set_model(&mut self, model: &str) {
+        if self.st.model == model {
+            return;
+        }
+        self.st.model = model.to_string();
+        self.index = None;
+        self.index_err = None;
+        load_index(&self.tx, model);
     }
 
     fn system_version(&self) -> String {
@@ -170,7 +181,10 @@ impl App {
             let c = if e.get("category").is_empty() { "Autres".to_string() } else { e.get("category").to_string() };
             cats.entry(c).or_default().push(e.clone());
         }
-        cats.into_iter().collect()
+        // (l'ordre de l'alphabet : « Émulateurs » avec les E, pas après « Système »)
+        let mut v: Vec<_> = cats.into_iter().collect();
+        v.sort_by_key(|(c, _)| fold(c));
+        v
     }
 
     /// la place prise par le système et les logiciels choisis (octets installés)
@@ -269,6 +283,16 @@ impl App {
     }
 }
 
+/// l'index du dépôt pour ce modèle, lu dans un thread (Msg::Index)
+fn load_index(tx: &mpsc::Sender<Msg>, model: &str) {
+    let t = tx.clone();
+    let m = model.to_string();
+    std::thread::spawn(move || {
+        let r = card::load_index(&Repo::new(&repo_base()), &m);
+        let _ = t.send(Msg::Index(m, r));
+    });
+}
+
 /// le dépôt : celui de Korin OS, ou KORIN_PI_REPO (un dossier ou une adresse : les essais)
 fn repo_base() -> String {
     std::env::var("KORIN_PI_REPO").unwrap_or_else(|_| REPO.to_string())
@@ -287,13 +311,42 @@ fn gb(b: u64) -> String {
     format!("{:.1} Go", b as f64 / 1e9)
 }
 
+/// une clé de tri sans accents ni majuscules
+fn fold(s: &str) -> String {
+    s.to_lowercase()
+        .chars()
+        .map(|c| match c {
+            'à' | 'â' | 'ä' => 'a',
+            'é' | 'è' | 'ê' | 'ë' => 'e',
+            'î' | 'ï' => 'i',
+            'ô' | 'ö' => 'o',
+            'ù' | 'û' | 'ü' => 'u',
+            'ç' => 'c',
+            c => c,
+        })
+        .collect()
+}
+
+fn mb(b: u64) -> String {
+    if b >= 1_000_000_000 {
+        gb(b)
+    } else if b >= 1_000_000 {
+        format!("{} Mo", (b + 500_000) / 1_000_000)
+    } else {
+        format!("{} Ko", (b + 999) / 1000)
+    }
+}
+
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         while let Ok(m) = self.rx.try_recv() {
             match m {
-                Msg::Index(Ok(i)) => self.index = Some(i),
-                Msg::Index(Err(e)) => self.index_err = Some(e),
+                Msg::Index(m, r) if m == self.st.model => match r {
+                    Ok(i) => self.index = Some(i),
+                    Err(e) => self.index_err = Some(e),
+                },
+                Msg::Index(..) => {}
                 Msg::Key(Ok(k)) => self.key = Some(k),
                 Msg::Key(Err(e)) => self.key_err = Some(e),
                 Msg::Ev(Event::Step(n, t)) => {
@@ -384,11 +437,14 @@ impl eframe::App for App {
                     self.rescan();
                     self.page = Page::PcKey;
                 }
-                ui.add_space(8.0);
-                if big(ui, "Un Raspberry Pi 4 ou 5", "La carte microSD : le système, vos réglages et les logiciels choisis, prêts à démarrer.") {
-                    self.target = Target::Pi;
-                    self.rescan();
-                    self.page = Page::Welcome;
+                for (model, head) in [("pi4", "Un Raspberry Pi 4"), ("pi5", "Un Raspberry Pi 5")] {
+                    ui.add_space(8.0);
+                    if big(ui, head, "La carte microSD : le système, vos réglages et les logiciels choisis, prêts à démarrer.") {
+                        self.target = Target::Pi;
+                        self.set_model(model);
+                        self.rescan();
+                        self.page = Page::Welcome;
+                    }
                 }
             }
             Page::PcKey => {
@@ -448,7 +504,7 @@ impl eframe::App for App {
                 }
             }
             Page::Welcome => {
-                title(ui, "Installer Korin OS", "sur une carte SD pour Raspberry Pi 4 et Raspberry Pi 5");
+                title(ui, "Installer Korin OS", if self.st.model == "pi5" { "sur une carte SD pour Raspberry Pi 5" } else { "sur une carte SD pour Raspberry Pi 4" });
                 ui.label("L'installateur prépare la carte entière : une partition de démarrage (FAT32) et le système (ext4) sur tout le reste de la carte. Il règle la langue, le clavier, le Wi-Fi et votre compte, puis télécharge le système et les logiciels choisis depuis le dépôt de Korin OS.");
                 ui.add_space(10.0);
                 match (&self.index, &self.index_err) {
@@ -459,10 +515,7 @@ impl eframe::App for App {
                         ui.colored_label(ui.visuals().error_fg_color, format!("Le dépôt ne répond pas : {e}"));
                         if ui.button("Réessayer").clicked() {
                             self.index_err = None;
-                            let t = self.tx.clone();
-                            std::thread::spawn(move || {
-                                let _ = t.send(Msg::Index(card::load_index(&Repo::new(&repo_base()))));
-                            });
+                            load_index(&self.tx, &self.st.model);
                         }
                     }
                     _ => {
@@ -593,26 +646,105 @@ impl eframe::App for App {
                 title(ui, "Logiciels", "Le système de base est toujours installé ; cochez ce que vous voulez en plus (aussi possible plus tard, avec Logiciels).");
                 let need = self.needed();
                 let cap = self.disk.map(|i| self.disks[i].size).unwrap_or(0);
-                ui.label(format!("Place prise : {} sur {}", gb(need), gb(cap)));
+                let offered = self.offered();
+                let total: usize = offered.iter().map(|(_, l)| l.len()).sum();
+                ui.horizontal(|ui| {
+                    ui.label(format!("{} logiciel(s) choisi(s) sur {total} — place prise : {} sur {}", self.chosen.len(), gb(need), gb(cap)));
+                });
                 if need + (1 << 30) >= cap {
                     ui.colored_label(ui.visuals().error_fg_color, "La carte est trop petite pour ce choix.");
                 }
+                // tout choisir, ne rien choisir, filtrer
+                ui.horizontal(|ui| {
+                    if ui.button("Tout sélectionner").clicked() {
+                        for (_, l) in &offered {
+                            for e in l {
+                                self.chosen.insert(e.name.clone());
+                            }
+                        }
+                    }
+                    if ui.button("Tout désélectionner").clicked() {
+                        self.chosen.clear();
+                    }
+                    ui.separator();
+                    ui.label("Filtrer :");
+                    ui.add(egui::TextEdit::singleline(&mut self.filter).hint_text("nom ou description").desired_width(220.0));
+                    if !self.filter.is_empty() && ui.small_button("Effacer").clicked() {
+                        self.filter.clear();
+                    }
+                });
                 ui.separator();
-                egui::ScrollArea::vertical().show(ui, |ui| {
-                    for (cat, list) in self.offered() {
-                        egui::CollapsingHeader::new(egui::RichText::new(&cat).strong()).default_open(false).show(ui, |ui| {
-                            for e in list {
-                                let mut on = self.chosen.contains(&e.name);
-                                let t = format!("{} — {}", if e.get("title").is_empty() { &e.name } else { e.get("title") }, e.get("summary"));
-                                if ui.checkbox(&mut on, t).changed() {
-                                    if on {
+                let f = self.filter.to_lowercase();
+                let shown = |e: &korin_pi_installer::pkg::Entry| {
+                    f.is_empty()
+                        || e.name.to_lowercase().contains(&f)
+                        || e.get("title").to_lowercase().contains(&f)
+                        || e.get("summary").to_lowercase().contains(&f)
+                };
+                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+                    for (cat, list) in &offered {
+                        let list: Vec<_> = list.iter().filter(|e| shown(e)).collect();
+                        if list.is_empty() {
+                            continue;
+                        }
+                        let on = list.iter().filter(|e| self.chosen.contains(&e.name)).count();
+                        let size: u64 = list.iter().filter(|e| self.chosen.contains(&e.name)).map(|e| e.get("installed").parse::<u64>().unwrap_or(0)).sum();
+                        let id = ui.make_persistent_id(("cat", cat.as_str()));
+                        let open = !f.is_empty();
+                        let mut state = egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, false);
+                        if open {
+                            state.set_open(true);
+                        }
+                        state
+                            .show_header(ui, |ui| {
+                                // la case de la catégorie : cochée (tout), vide (rien), à moitié (une partie)
+                                let mut all = on == list.len();
+                                let r = ui.add(egui::Checkbox::new(&mut all, egui::RichText::new(cat).strong()).indeterminate(on > 0 && on < list.len()));
+                                if r.changed() {
+                                    for e in &list {
+                                        if all {
+                                            self.chosen.insert(e.name.clone());
+                                        } else {
+                                            self.chosen.remove(&e.name);
+                                        }
+                                    }
+                                }
+                                ui.label(egui::RichText::new(format!("{on} / {}{}", list.len(), if size > 0 { format!(" — {}", mb(size)) } else { String::new() })).weak());
+                                if ui.small_button("Tout").on_hover_text("Tout sélectionner dans cette catégorie").clicked() {
+                                    for e in &list {
                                         self.chosen.insert(e.name.clone());
-                                    } else {
+                                    }
+                                }
+                                if ui.small_button("Aucun").on_hover_text("Tout désélectionner dans cette catégorie").clicked() {
+                                    for e in &list {
                                         self.chosen.remove(&e.name);
                                     }
                                 }
-                            }
-                        });
+                            })
+                            .body(|ui| {
+                                for e in &list {
+                                    let mut on = self.chosen.contains(&e.name);
+                                    let name = if e.get("title").is_empty() { e.name.as_str() } else { e.get("title") };
+                                    let sz = e.get("installed").parse::<u64>().unwrap_or(0);
+                                    let mut job = egui::text::LayoutJob::default();
+                                    let strong = ui.visuals().strong_text_color();
+                                    let weak = ui.visuals().weak_text_color();
+                                    let body = egui::TextStyle::Body.resolve(ui.style());
+                                    job.append(name, 0.0, egui::TextFormat { font_id: body.clone(), color: strong, ..Default::default() });
+                                    job.append(&format!("  {}", mb(sz)), 0.0, egui::TextFormat { font_id: body.clone(), color: weak, ..Default::default() });
+                                    if !e.get("summary").is_empty() {
+                                        job.append(&format!("\n{}", e.get("summary")), 0.0, egui::TextFormat { font_id: egui::FontId::proportional(body.size * 0.9), color: ui.visuals().text_color(), ..Default::default() });
+                                    }
+                                    job.wrap.max_width = ui.available_width() - 30.0;
+                                    if ui.checkbox(&mut on, job).changed() {
+                                        if on {
+                                            self.chosen.insert(e.name.clone());
+                                        } else {
+                                            self.chosen.remove(&e.name);
+                                        }
+                                    }
+                                }
+                            });
                     }
                 });
             }

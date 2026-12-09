@@ -1,4 +1,6 @@
-//! Le dépôt des paquets de Korin pour le Pi (docs/PAQUETS.md) : l'index signé (index.txt, index.sig : ECDSA P-256
+//! Le dépôt des paquets de Korin pour le Pi (docs/PAQUETS.md) : korin-package, l'index signé de chaque modèle à sa
+//! racine (index-pi4.txt et index-pi4.sig, index-pi5…), les archives dans pi/ (pi/pi4/, pi/pi5/ : celles d'un seul
+//! modèle) ; un dossier local des essais peut garder l'ancienne forme (index.txt, index.sig : ECDSA P-256
 //! sur SHA-256, la clé des cartes etc/pkg/onyx.pub), les archives .opk (ZIP : PKG/manifest.ini et les fichiers), et
 //! la fiche de chaque paquet installé (var/pkg/db/<nom>.ini, comme mkrepo.py --db et pkg).
 
@@ -6,7 +8,21 @@ use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::io::Read;
 
-pub const REPO: &str = "https://stephaneweg.github.io/KorinOS/packages";
+pub const REPO: &str = "https://stephaneweg.github.io/korin-package";
+
+/// l'index d'un modèle du Pi (« pi4 », « pi5 ») à la racine du dépôt
+pub fn index_name(model: &str) -> String {
+    format!("index-{model}.txt")
+}
+
+/// le modèle du Pi : « pi4 » ou « pi5 » (sinon pi4)
+pub fn model_or_default(m: &str) -> &'static str {
+    if m == "pi5" {
+        "pi5"
+    } else {
+        "pi4"
+    }
+}
 pub const KEY: &str = include_str!("../../../../skel/sd0/etc/pkg/onyx.pub");
 
 /// une section d'un fichier « clé = valeur »

@@ -31,10 +31,15 @@ pub enum Source {
     Packages { repo: Repo, index: Index, chosen: Vec<String> },
 }
 
-/// l'index du dépôt, vérifié
-pub fn load_index(repo: &Repo) -> Result<Index, String> {
-    let idx = repo.fetch("index.txt", &mut |_, _| {})?;
-    let sig = repo.fetch("index.sig", &mut |_, _| {})?;
+/// l'index du dépôt pour ce modèle (« pi4 », « pi5 »), vérifié ; un dossier local sans index-<modèle>.txt : son
+/// index.txt (l'ancienne forme, les essais)
+pub fn load_index(repo: &Repo, model: &str) -> Result<Index, String> {
+    let name = pkg::index_name(pkg::model_or_default(model));
+    let (idx, sig) = match repo.fetch(&name, &mut |_, _| {}) {
+        Ok(i) => (i, repo.fetch(&name.replace(".txt", ".sig"), &mut |_, _| {})?),
+        Err(e) if repo.base.starts_with("http") => return Err(e),
+        Err(_) => (repo.fetch("index.txt", &mut |_, _| {})?, repo.fetch("index.sig", &mut |_, _| {})?),
+    };
     pkg::verify_index(&idx, &String::from_utf8_lossy(&sig))?;
     let ix = Index::parse(&String::from_utf8_lossy(&idx));
     if ix.repo.get("board").map(|s| s.as_str()) != Some("armpi") {

@@ -27,7 +27,8 @@ const USAGE: &str = "korin-pi-card : la carte du Raspberry Pi pour Korin OS, en 
 
 Réglages : --user NOM --fullname \"Nom\" --password MDP (ou KORIN_PW) --root-password MDP --host NOM
            --lang fr|en --keyb BE|BE-COMMA|FR|US --no-autologin --standard
-           --wifi SSID --wifi-key CLE --wifi-country BE";
+           --wifi SSID --wifi-key CLE --wifi-country BE
+           --model pi4|pi5 (l'index des paquets du modèle, pi4 par défaut)";
 
 fn parse_size(s: &str) -> Option<u64> {
     let (n, m) = match s.chars().last()? {
@@ -101,6 +102,7 @@ fn main() {
         return;
     }
     let repo = Repo::new(&get("--repo").unwrap_or_else(|| REPO.to_string()));
+    let model = korin_pi_installer::pkg::model_or_default(&get("--model").unwrap_or_default()).to_string();
     if has("--disks") {
         #[cfg(windows)]
         {
@@ -116,7 +118,7 @@ fn main() {
         return;
     }
     if has("--list") {
-        match card::load_index(&repo) {
+        match card::load_index(&repo, &model) {
             Ok(ix) => {
                 println!("dépôt : abi {}, {} paquets", ix.repo.get("abi").cloned().unwrap_or_default(), ix.pkgs.len());
                 for e in &ix.pkgs {
@@ -170,11 +172,12 @@ fn main() {
     st.wifi_ssid = get("--wifi").unwrap_or_default();
     st.wifi_key = get("--wifi-key").unwrap_or_default();
     st.wifi_country = get("--wifi-country").unwrap_or_else(korin_pi_installer::settings::default_country);
+    st.model = model.clone();
 
     let src = match (get("--tree"), get("--boot")) {
         (Some(t), Some(b)) => Source::Tree { root: t.into(), boot: b.into() },
         _ => {
-            let index = match card::load_index(&repo) {
+            let index = match card::load_index(&repo, &model) {
                 Ok(i) => i,
                 Err(e) => {
                     eprintln!("korin-pi-card : {e}");

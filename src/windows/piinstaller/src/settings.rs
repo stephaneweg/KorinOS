@@ -19,6 +19,8 @@ pub struct Settings {
     pub wifi_ssid: String,
     pub wifi_key: String,
     pub wifi_country: String,
+    /// le modèle du Pi : « pi4 » ou « pi5 » (l'index des paquets de la carte, etc/pkg/pkg.ini)
+    pub model: String,
 }
 
 impl Default for Settings {
@@ -36,6 +38,7 @@ impl Default for Settings {
             wifi_ssid: String::new(),
             wifi_key: String::new(),
             wifi_country: default_country(),
+            model: "pi4".into(),
         }
     }
 }
@@ -113,6 +116,15 @@ pub fn pw_hash(pw: &str) -> String {
 pub fn files(st: &Settings, system_ini: &str) -> Vec<(String, String)> {
     let u = &st.user;
     let mut out = Vec::new();
+    // le dépôt des paquets : korin-package, l'index du modèle (pkg le lirait de toute façon ; le Pi 5 a le sien)
+    out.push((
+        "etc/pkg/pkg.ini".into(),
+        format!(
+            "# Le depot des paquets (docs/PAQUETS.md), ecrit par l'installateur. repo = une URL ou un dossier (/...),\n# index = l'index de ce modele, key = la cle publique, check = daily (pkgd regarde chaque jour) ou never\nrepo  = {}\nindex = {}\nkey   = /etc/pkg/onyx.pub\ncheck = daily\n",
+            crate::pkg::REPO,
+            crate::pkg::index_name(crate::pkg::model_or_default(&st.model))
+        ),
+    ));
     out.push((
         "etc/users.ini".into(),
         format!(
