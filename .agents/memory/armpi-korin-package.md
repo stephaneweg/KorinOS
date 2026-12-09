@@ -45,3 +45,8 @@ index n'est pas effacée) ; publish.sh lui-même pas encore lancé de bout en bo
 
 **Si la taille pose à nouveau problème, l'utilisateur scindera en deux dépôts (un pour le Pi, un pour le PC)**
 (09/12).
+
+Publier depuis le PC Windows (09/12) : pub.py dans WSL (le Python de Windows n'a pas cryptography), --key
+/mnt/c/Projects/onyx_pkg-key.pem.txt --no-push, puis git push depuis Windows (WSL n'a pas d'accès GitHub) ; un seul
+paquet non poussé à la fois (pub.py refuse un HEAD en avance). Le clone C:\Projects\korin-package doit avoir
+core.autocrlf=false (sinon WSL voit tous les index changés) et user.name/email dans sa config locale.
