@@ -193,7 +193,28 @@ Essai : `sh tools/linux/exectest/pi.sh` (gcc d'Ubuntu pour aarch64, QEMU raspi4b
 `epolltest`, `spawntest` (`posix_spawnp`, `fork` + `execlp`), `sigchldtest`, `pintest`, `bashtooltest pipe`,
 `cxxtest` (C++ : exception, `std::thread`, `std::mutex`) : **tous réussis** (08/12/2026). `bashtooltest socket`
 échoue comme sur le PC. Le PC se construit toujours (`sh tools/linux/build.sh`) ; pas réessayé sous QEMU PC.
-Pas encore : Claude Code pour linux-arm64 sur le Pi, le vrai Pi.
+**Claude Code sur le Pi (09/12/2026)** : le binaire officiel 2.1.330 pour linux-arm64 (380 Mo, ET_EXEC à
+`0x200000`, SHA-256 `6016f90c…`), non modifié : `tools/linux/imports.py` le trouve servi (517 imports, 9 faibles
+absents). Sous QEMU raspi4b, noyau C : `--version` et `--help` passent du premier coup ; `auth status` et `-p`
+s'arrêtaient sur une assertion de libstdc++ (`std::array<unsigned long, 1>::operator[]`, l'ensemble de 64 registres
+de l'allocateur de registres de JavaScriptCore). **Le JIT optimisant (DFG, FTL) en est la cause** :
+`BUN_JSC_useDFGJIT=0 BUN_JSC_useFTLJIT=0` (et `useJIT=0`) le font disparaître ; l'interpréteur et le JIT de base
+suffisent. `/bin/claude` les pose sur aarch64 (une valeur de l'utilisateur est gardée). Avec eux, `auth status`
+répond (`loggedIn: false`) et `-p bonjour`, sous le compte de la session, fait l'aller-retour HTTPS (« Not logged
+in · Please run /login »), comme le PC au même jalon. Cause exacte pas cherchée (piste : ce que liblinux annonce du
+processeur, `AT_HWCAP`, ou la trame de signal de la capture).
+
+Pièges vus : lancé en root, `-p` refuse `/tmp/claude-0` (« owned by uid 1000, expected 0 ») : le propriétaire rendu
+pour ce dossier n'est pas celui qui l'a créé (à voir ; sans effet sous le compte de l'utilisateur) ;
+`LINUX_TRACE_EXIT=1` donne maintenant aussi la chaîne des cadres d'un `abort` (une assertion de libstdc++ liée dans le
+programme finit là ; le binaire n'a que ~1 250 symboles : désassembler autour des adresses).
+
+Paquet `claude-code` du Pi (`tools/pkg/packages.ini`, comme celui du PC : `fetch` du binaire à l'installation) ;
+`ARCH=aarch64 sh tools/linux/build.sh` assemble `build/pi/linux/sdroot` (linuxhost, claude, xdg-open, korin-mcp si
+`ARCH=aarch64 sh tools/mcp/build.sh` est passé, `etc/claude-code`), que `build.ps1` pose sur la carte. L'app (le
+frontal) est le paquet `claudecode`. Essai : le script `tools/linux/exectest/pi.sh` pour l'hôte ; la CLI : le binaire
+dans un recouvrement de `tools/pi/kernel_compare.py --c-only [--session]`. Pas encore : le vrai Pi (connexion par
+l'abonnement, l'interface dans le Terminal).
 
 ## 5. Jalons suivants
 

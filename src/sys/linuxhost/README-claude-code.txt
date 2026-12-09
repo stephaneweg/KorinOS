@@ -1,6 +1,6 @@
-Claude Code sur Korin PC (paquet claude-code)
+Claude Code sur Korin (paquet claude-code)
 
-claude                  le binaire officiel de Claude Code pour Linux x86-64 (glibc), tel qu'Anthropic le publie
+claude                  le binaire officiel de Claude Code pour Linux (glibc ; x86-64 sur le PC, arm64 sur le Pi), tel qu'Anthropic le publie
                         sur downloads.claude.ai : téléchargé à l'installation du paquet, vérifié (taille et SHA-256
                         donnés par le paquet), jamais modifié ni redistribué par Korin.
 

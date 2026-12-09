@@ -244,6 +244,10 @@ if (Test-Path $os) { Copy-Item (Join-Path $os "*") $sdroot -Recurse -Force }
 # Reglages) -> build\pi\apps\sdroot
 $pa = Join-Path $root "build\pi\apps\sdroot"
 if (Test-Path $pa) { Copy-Item (Join-Path $pa "*") $sdroot -Recurse -Force }
+# l'hote Linux du Pi et Claude Code (ARCH=aarch64 sh tools/linux/build.sh, docs/etude/LINUX-HOST.md) : bin\linuxhost,
+# bin\claude, etc\claude-code (le binaire de Claude Code n'y est jamais : le paquet claude-code le telecharge)
+$lx = Join-Path $root "build\pi\linux\sdroot"
+if (Test-Path $lx) { Copy-Item (Join-Path $lx "*") $sdroot -Recurse -Force }
 # git (docs/GIT.md) : construit dans WSL par tools/git/build.sh, hors du depot et du selfhost
 # (bin\git, bin\git-core, etc\gitconfig, etc\git-core)
 $gt = Join-Path $root "build\git\sdroot"

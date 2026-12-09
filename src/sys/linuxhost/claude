@@ -1,6 +1,6 @@
 #!/bin/bash
-# claude -- Claude Code, la CLI officielle d'Anthropic, sur Korin PC (paquet claude-code ; docs/etude/LINUX-HOST.md).
-# Le binaire officiel pour Linux x86-64, non modifié, téléchargé chez Anthropic à l'installation du paquet
+# claude -- Claude Code, la CLI officielle d'Anthropic, sur Korin (paquet claude-code ; docs/etude/LINUX-HOST.md).
+# Le binaire officiel pour Linux (x86-64 sur le PC, arm64 sur le Pi), non modifié, téléchargé chez Anthropic à l'installation du paquet
 # (/devtools/claude-code/claude, version et SHA-256 épinglés par le paquet), lancé par l'hôte Linux de Korin. On s'y
 # connecte avec son compte Claude (abonnement) : la page de connexion s'ouvre dans Jet. C'est aussi la commande que
 # Craft Anything trouve dans le PATH.
@@ -12,6 +12,12 @@ if [ ! -f "$B" ]; then
 	exit 127
 fi
 export DISABLE_AUTOUPDATER=1
+# le Pi (arm64) : le JIT optimisant de JavaScriptCore (DFG, FTL) s'arrête sur une assertion de libstdc++ (un registre
+# hors de son ensemble de 64, dans l'allocateur de registres) sous l'hôte Linux ; l'interpréteur et le JIT de base
+# suffisent (vérifié sous QEMU raspi4b : auth status, -p). Une valeur posée par l'utilisateur est gardée
+if [ "$(uname -m 2>/dev/null)" = aarch64 ]; then
+	export BUN_JSC_useDFGJIT="${BUN_JSC_useDFGJIT:-0}" BUN_JSC_useFTLJIT="${BUN_JSC_useFTLJIT:-0}"
+fi
 # les commandes de Linux avec leurs options (paquet unixtools, BusyBox : env, awk, xargs, sed -E, sort -k...) devant
 # celles de /bin, pour Claude seulement : il écrit ses commandes comme sous Linux
 [ ! -x /devtools/bin/busybox ] || case ":$PATH:" in *:/devtools/bin:*) ;; *) export PATH="/devtools/bin:$PATH" ;; esac
