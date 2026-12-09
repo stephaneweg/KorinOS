@@ -4,7 +4,7 @@ description: "Installateur Windows de la carte du Pi (08/12) : src/windows/piins
 metadata:
   node_type: memory
   type: project
-  modified: 2026-12-09T10:20:00.000Z
+  modified: 2026-12-09T16:10:00.000Z
 ---
 
 Demandé par l'utilisateur : un programme Windows qui prépare la carte du Pi (FAT32 de démarrage + ext4 sur le reste),
@@ -64,3 +64,10 @@ n'est effacée qu'après une double confirmation ; pas d'image brute .img. Étud
   (addr2line). Rien de publié n'avait changé ; seul wifi.txt diffère (réseau de Windows, country=).
   Ensuite (l'utilisateur) : « et le wifi arrive plus rapidement » : le pays (country=) suffisait, avec le pilote publié
   (sans le correctif 7f9ae1eb, pas encore publié).
+
+**09/12 (main, pas encore publié en zip)** : les paquets viennent de korin-package (`index-<modèle>.txt`, repli sur
+index.txt pour un dépôt local), choix « Raspberry Pi 4 / Pi 5 » sur la page Choix (`Settings.model`, `--model` de
+korin-pi-card), `etc/pkg/pkg.ini` écrit (repo, index, clé, check = daily). Page Logiciels refaite : tout
+sélectionner / désélectionner, filtre (bouton « Effacer » : le glyphe ✕ manque aux polices d'egui), catégories
+repliables avec case à trois états et boutons Tout / Aucun, tailles. Reste : version 1.3.0 dans Cargo.toml,
+tools/piinstaller/build.sh, zip dans la Release, pages de téléchargement.
