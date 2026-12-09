@@ -104,10 +104,20 @@ Les sources sont dans `src/windows/piinstaller`, en Rust :
 | `pkg.rs` | l'index, la signature, les archives, les fiches |
 | `settings.rs` | les réglages et les fichiers de la racine ext4 |
 | `disk.rs` | les disques de Windows |
+| `pckey.rs` | la clé d'installation du PC : fiche signée, téléchargement, écriture, relecture |
 | `main.rs` | l'app egui |
 | `bin/korin-pi-card.rs` | la même chose en ligne de commande |
 
-L'app egui a cinq pages :
+Depuis la version 1.1 (09/12/2026), c'est l'installateur unique, `KorinInstaller.exe`. Sa première page demande
+PC ou Raspberry Pi.
+
+Pour le PC, une seule page choisit la clé USB (disques USB seulement, assez grands), puis vient la confirmation.
+L'app lit la fiche `packages/pc/installkey.txt`, signée dans `installkey.sig` avec la clé de l'index ; c'est
+`tools/pc/keyinfo.py ZIP --url URL` qui l'écrit à partir du zip publié. L'écriture a trois étapes :
+télécharger le zip et vérifier sa taille et son SHA-256 ; écrire l'image qu'il contient ; la relire.
+`korin-pi-card --pc-key --disk N --yes` fait de même en ligne de commande.
+
+Pour le Pi, l'app a cinq pages :
 
 1. l'accueil, qui lit et vérifie le dépôt ;
 2. la carte ;
@@ -121,9 +131,9 @@ Viennent ensuite l'écriture, dans un thread, avec ses cinq étapes et son journ
 bash tools/piinstaller/build.sh
 ```
 
-Il produit `build/windows/piinstaller/KorinPiInstaller-<version>-windows.zip` :
+Il produit `build/windows/piinstaller/KorinInstaller-<version>-windows.zip` :
 
-- `KorinPiInstaller.exe` ;
+- `KorinInstaller.exe` (jusqu'à la 1.0 : `KorinPiInstaller.exe`) ;
 - `korin-pi-card.exe` ;
 - `LISEZMOI.txt`.
 

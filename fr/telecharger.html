@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Télécharger · Korin OS</title>
-<meta name="description" content="Installer Korin OS sur un PC depuis une clé USB, ou sur un Raspberry Pi 4 avec l'installateur de carte pour Windows.">
+<meta name="description" content="Installer Korin OS sur un PC depuis une clé USB, ou sur un Raspberry Pi 4 avec l'installateur de Korin pour Windows.">
 <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
 <link rel="alternate" hreflang="en" href="../download.html">
 <link rel="stylesheet" href="../assets/site.css">
@@ -46,17 +46,21 @@
           <li>Une clé USB plus grande que l'image, environ 310 Mo (elle est effacée)</li>
           <li>Pour l'instant, un matériel proche du ZBook Fury 17 G8 : Wi-Fi Intel AX201, graphisme Intel, HD Audio</li>
         </ul></div>
-        <div class="card"><h3>Télécharger</h3><p>La clé d'installation du PC (système pc 2026.11.150), 108 Mo
-          (zip : l'image <code>installkey.img</code> de 302 Mo, <code>installkey.ps1</code> qui l'écrit sur une clé
-          USB, un LISEZMOI).</p>
+        <div class="card"><h3>Télécharger</h3><p>L'installateur de Korin OS pour Windows, 6,8 Mo (zip :
+          <code>KorinInstaller.exe</code>, la commande <code>korin-pi-card.exe</code>, un LISEZMOI). Lancez-le et
+          choisissez <em>PC</em> : il télécharge la clé d'installation (système pc 2026.11.150, 108 Mo), vérifie sa
+          signature et son SHA-256, l'écrit sur la clé USB choisie et la relit. Seuls les disques USB sont proposés,
+          jamais celui de Windows.</p>
+          <div class="actions"><a class="btn" href="https://github.com/stephaneweg/KorinOS/releases/download/packages/KorinInstaller-1.1.0-windows.zip">KorinInstaller-1.1.0-windows.zip</a></div>
+          <p>Sans l'installateur : le zip de la clé contient l'image <code>installkey.img</code> de 302 Mo,
+            <code>installkey.ps1</code> qui l'écrit, et un LISEZMOI. Rufus (mode DD) ou balenaEtcher conviennent aussi.</p>
           <div class="actions"><a class="btn" href="https://github.com/stephaneweg/KorinOS/releases/download/packages/KorinInstallKey-pc-2026.11.150.zip">KorinInstallKey-pc-2026.11.150.zip</a></div>
 <pre><code>.\installkey.ps1 list
-.\installkey.ps1 write -Disk N   # en administrateur</code></pre>
-          <p><code>installkey.ps1</code> refuse tout disque qui n'est pas sur l'USB, le disque système de Windows et les
-            disques plus petits que l'image. Rufus (mode DD) ou balenaEtcher conviennent aussi.</p></div>
+.\installkey.ps1 write -Disk N   # en administrateur</code></pre></div>
       </div>
       <h3 style="margin-top:28px">Installer</h3>
       <ol class="steps">
+        <li>Écrire la clé avec <code>KorinInstaller.exe</code> (choisir <em>PC</em>), ou avec le zip de la clé.</li>
         <li>Brancher la clé et démarrer le PC dessus (F9 ouvre le menu de démarrage des portables HP).</li>
         <li>Setup démarre. Choisir le plan du disque : Korin a ses propres partitions ext4 (/ et /home) ; les partitions existantes
           ne sont touchées que si vous le demandez.</li>
@@ -82,13 +86,14 @@
           <li>Une connexion à Internet pendant l'installation</li>
           <li>Un Raspberry Pi 4 (le noyau du Raspberry Pi 5 n'est pas encore essayé)</li>
         </ul></div>
-        <div class="card"><h3>Télécharger</h3><p>L'installateur de la carte pour Windows, 6,8 Mo (zip :
-          <code>KorinPiInstaller.exe</code>, la commande <code>korin-pi-card.exe</code>, un LISEZMOI).</p>
-          <div class="actions"><a class="btn" href="https://github.com/stephaneweg/KorinOS/releases/download/packages/KorinPiInstaller-1.0.0-windows.zip">KorinPiInstaller-1.0.0-windows.zip</a></div></div>
+        <div class="card"><h3>Télécharger</h3><p>Le même installateur de Korin OS pour Windows, 6,8 Mo (zip :
+          <code>KorinInstaller.exe</code>, la commande <code>korin-pi-card.exe</code>, un LISEZMOI). Lancez-le et
+          choisissez <em>Raspberry Pi</em>.</p>
+          <div class="actions"><a class="btn" href="https://github.com/stephaneweg/KorinOS/releases/download/packages/KorinInstaller-1.1.0-windows.zip">KorinInstaller-1.1.0-windows.zip</a></div></div>
       </div>
       <h3 style="margin-top:28px">Installer</h3>
       <ol class="steps">
-        <li>Mettez la carte dans le lecteur et lancez <code>KorinPiInstaller.exe</code>. Seuls les disques amovibles
+        <li>Mettez la carte dans le lecteur et lancez <code>KorinInstaller.exe</code>, puis choisissez <em>Raspberry Pi</em>. Seuls les disques amovibles
           sont proposés, jamais celui de Windows.</li>
         <li>Choisissez la langue, le clavier, le nom de l'appareil, votre compte et son mot de passe, et le Wi-Fi si
           vous le voulez.</li>

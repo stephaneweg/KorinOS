@@ -4,7 +4,7 @@ description: "Installateur Windows de la carte du Pi (08/12) : src/windows/piins
 metadata:
   node_type: memory
   type: project
-  modified: 2026-12-08T20:30:00.000Z
+  modified: 2026-12-09T10:20:00.000Z
 ---
 
 Demandé par l'utilisateur : un programme Windows qui prépare la carte du Pi (FAT32 de démarrage + ext4 sur le reste),
@@ -29,3 +29,13 @@ n'est effacée qu'après une double confirmation ; pas d'image brute .img. Étud
   local : armpi, pi-firmware, pkgman, python, clock) ; sous QEMU (modules de la ligne initramfs de la FAT, offset
   8192 secteurs, lus par mcopy), / en ext4, session ouverte, bureau. Une carte n'a que les paquets obligatoires et
   choisis.
+- **Installateur unique (09/12)**, demandé par l'utilisateur : « un installateur unique, qui demandera si c'est pour
+  pc ou pour le pi » ; Pi = comme avant, PC = écrit juste l'image. `KorinInstaller.exe` 1.1.0 (bin renommé, zip
+  `KorinInstaller-1.1.0-windows.zip` dans la Release, site PC et Pi ; l'ancien zip 1.0.0 reste dans la Release).
+  PC : `src/pckey.rs`, fiche signée `packages/pc/installkey.txt` + `.sig` (écrite par `tools/pc/keyinfo.py ZIP
+  --url URL`, clé du dépôt), lue sur stephaneweg.github.io/KorinOS/packages ; disques USB seulement ; 3 étapes
+  (télécharger + SHA-256 du zip, écrire l'image du zip, relire). CLI : `korin-pi-card --pc-key [--zip Z]`.
+  À refaire à chaque nouvelle clé : publier le zip, puis keyinfo.py, puis commit de la fiche.
+  ureq : `RootCerts::PlatformVerifier` (le proxy du cloud et les magasins de Windows). Vérifié : CLI sur image
+  identique à la source, fiche altérée refusée, clé trop petite refusée, clé écrite démarre l'installateur sous QEMU ;
+  écrans vus sous Xvfb. **Pas essayé sous Windows.**
