@@ -69,3 +69,9 @@ l'installation va au bout (x86 et a64 ; tout le chemin SETUP.EXE -> WinExec -> S
 `qemu-aarch64 -0 enveloppe.sh`). Sous QEMU raspi4b (kernel_compare.py --c-only --session puis qemu_drive.py sur
 build/pi/cmp/sd_c.img refait par mkdisk.py), SETUP1 montre « Install To » au bout de ~2 min. Sur le vrai Pi,
 l'utilisateur voyait « rien » après SETUP1 : pas tranché (instance précédente ? fenêtre derrière ?).
+**09/12 (fin) : win16 1.0.3 (Pi) et 1.0.10 (PC)** : le « rien » après Continue sur le Pi était un clic perdu :
+be_uikit.c mettait l'adresse du widget de UIKit (64 bits) dans `ev->key` (int), ctrl_native_event ne retrouvait pas le
+widget. struct be_event a maintenant `long wd`. Vérifié sous QEMU raspi4b : Continue lance la copie (« Installing ART
+SONG », D:\SPIRAL.IF_ -> C:\ARTSNG20\SPIRAL.IFS). Le harnais de l'hôte n'a pas de widgets natifs : ces bogues ne se
+voient que sous Korin (trace W16_EVLOG=1). La petite fenêtre « SETUP1 » est la fenêtre cachée 0×0 de VB, ouverte à la
+taille minimale par be_window_open (cosmétique, pas corrigé).
