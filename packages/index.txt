@@ -5,7 +5,7 @@ date = 2026-12-09 08:45
 abi = 633
 packages = 137
 board = armpi
-serial = 3
+serial = 4
 
 [gpudemo]
 title = GPU
@@ -2092,3 +2092,18 @@ needs = abi >= 633
 required = 0
 restart = 0
 content = 3ceeafe5b19d410d7c7cb5f183aee47201561669507cce1d84484c7e0e3075ee
+
+[libpng-dev]
+title = libpng (développement)
+version = 1.6.44
+category = Développement
+author = Korin OS
+summary = libpng 1.6.44 : libpng16.a (et libpng.a), png.h, libpng16/ (licence libpng)
+size = 421175
+installed = 1288695
+sha256 = 478ae0aa21b17c96448a536e52e17e3b4defadc4be2513547a3b535533db7031
+file = pkgs/libpng-dev-1.6.44.opk
+needs = zlib-dev, abi >= 633
+required = 0
+restart = 0
+content = 9a8ed231437c99557acf09e101639e89990fb46bf9c2b0690e375c42832f4c7d
