@@ -241,7 +241,7 @@ int be_wait (int ms, struct be_event *ev)
 		if (wd && code)
 		{
 			ev->type = BE_WIDGET;
-			ev->key = (int) wd;
+			ev->wd = wd;
 			ev->x = (int) code;
 			return 1;
 		}
