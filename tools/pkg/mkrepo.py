@@ -1,8 +1,16 @@
 #!/usr/bin/env python3
 """mkrepo.py -- le depot de paquets d'ARMPI depuis build/sdroot/ (docs/PAQUETS.md), port du mkrepo.py d'Onyx.
 
-    python3 tools/pkg/mkrepo.py --out packages --key CLE.pem --boot build/pkgboot [--bump] [--db]
+    python3 tools/pkg/mkrepo.py --pkgrepo ../korin-package --key CLE.pem --boot build/pkgboot [--bump] [--db]
+    python3 tools/pkg/mkrepo.py --out DOSSIER --key CLE.pem ...   (un depot a l'ancienne : essais)
     python3 tools/pkg/mkrepo.py --db-only          (build.ps1 : build/sdroot/var/pkg/db et etc/pkg/abi, rien d'autre)
+
+--pkgrepo : le clone de stephaneweg/korin-package (le depot des paquets depuis le 09/12/2026, publish.sh) : le Pi
+ecrit index-pi4.txt et index-pi5.txt (.sig a cote ; « [repo] model = pi4 » ou « pi5 »), ses archives dans pi/, celles
+d'un paquet « model = pi4 » (ou pi5) de packages.ini dans pi/pi4/ (pi/pi5/) et dans le seul index de ce modele ; le PC
+ecrit index-pc.txt et pc/, et cite les paquets du Pi de meme contenu (index-pi4.txt : file = pi/..., arch = any).
+Un paquet deja dans la Release et inchange y reste cite. Une archive que cite encore un index (un autre aussi : le PC
+cite pi/) n'est pas effacee. Sans --pkgrepo, --out DOSSIER : index.txt, index.sig, pkgs/, icons/ (le reste ci-dessous).
 
 tools/pkg/packages.ini dit quels fichiers font chaque paquet, tools/pkg/versions.ini leurs versions. Pour chaque
 paquet : un .opk (un ZIP de ses fichiers, l'arborescence de la carte, plus PKG/manifest.ini) dans <out>/pkgs/, son
@@ -25,9 +33,9 @@ Une archive de plus de 100 Mo (GitHub refuse le fichier) est retiree de l'index 
 Le PC (ARCH=x86_64 ou BOARD=pc dans l'environnement ; docs/PAQUETS.md, « Le PC ») : board = pc, la carte est
 build/pc/sysroot, les paquets tools/pkg/packages-pc.ini, les versions de versions.ini ([versions], sauf celles de la
 section [pc], ou vont les versions propres au PC), les archives release = 1 dans build/pkg-release-pc et nommees
-pc-<nom>-<version>.opk dans la Release. --any INDEX (l'index du Pi, packages/index.txt) : un paquet dont le contenu est
-celui d'un paquet publie pour le Pi (meme nom, meme `content` : memes fichiers, memes besoins) n'est pas refait, l'index
-du PC cite l'archive du Pi (file = ../pkgs/..., arch = any). Sans la variable : le Pi, rien ne change.
+pc-<nom>-<version>.opk dans la Release. --any INDEX (l'index du Pi ; --pkgrepo : index-pi4.txt par defaut) : un paquet
+dont le contenu est celui d'un paquet publie pour le Pi (meme nom, meme `content` : memes fichiers, memes besoins) n'est
+pas refait, l'index du PC cite l'archive du Pi (file = pi/... ; --out : ../pkgs/..., arch = any). Sans la variable : le Pi.
 """
 import argparse, configparser, fnmatch, glob, hashlib, os, re, sys, zipfile, datetime
 
@@ -127,7 +135,8 @@ def plan (sd, boot, ini, known = ()):
 		      "publish": sec.get ("publish", "1"), "release": sec.get ("release", "0"),
 		      "config_pats": split (sec.get ("config", "")), "merge_pats": split (sec.get ("merge", "")), "boot_pats": split (sec.get ("boot", "")), "part": "",
 		      "replaces": [n.strip () for n in sec.get ("replaces", "").split (",") if n.strip ()],
-		      "fetch": " ".join (sec.get ("fetch", "").split ()) }
+		      "fetch": " ".join (sec.get ("fetch", "").split ()),
+		      "model": sec.get ("model", "").strip () }	# (korin-package : pi4, pi5 ; vide : tous les modeles)
 		p["files"] = take (name, pats)
 		p["src"] = src
 		# root = DOSSIER : les fichiers sont la s'ils ne sont pas sur la carte (build/gcc/sdroot)
@@ -165,7 +174,7 @@ def plan (sd, boot, ini, known = ()):
 				pkgs.append ({ "name": pn, "title": "%s (%d/%d)" % (p["title"], i, len (chunks)), "category": p["category"],
 				               "summary": "Les données de %s, partie %d sur %d" % (p["title"], i, len (chunks)),
 				               "author": p["author"], "needs": [], "required": "0", "restart": "0", "publish": p["publish"], "release": p["release"],
-				               "config_pats": [], "boot_pats": [], "replaces": [], "files": c, "src": p["src"], "part": name })	# (part : jamais seul)
+				               "config_pats": [], "boot_pats": [], "replaces": [], "files": c, "src": p["src"], "part": name, "model": p["model"] })	# (part : jamais seul)
 				p["needs"].append (pn)
 		if p["files"]: pkgs.append (p)
 		else: print ("mkrepo: [%s] : aucun fichier (pas construit ?), paquet saute" % name, file = sys.stderr)
@@ -267,11 +276,13 @@ def mo (n): return "%.1f Mo" % (n / 1e6)
 
 def main ():
 	ap = argparse.ArgumentParser ()
-	ap.add_argument ("--out"); ap.add_argument ("--key"); ap.add_argument ("--bump", action = "store_true")
+	ap.add_argument ("--out", help = "un depot a l'ancienne : index.txt, index.sig, pkgs/ (essais : tools/cortex/pkgtest.py)")
+	ap.add_argument ("--pkgrepo", help = "le clone de korin-package : index-pi4/pi5.txt (Pi) ou index-pc.txt (PC), pi/, pc/")
+	ap.add_argument ("--key"); ap.add_argument ("--bump", action = "store_true")
 	ap.add_argument ("--db", action = "store_true"); ap.add_argument ("--db-only", action = "store_true")
 	ap.add_argument ("--sd", default = os.path.join (ROOT, "build", "pc", "sysroot") if PC else os.path.join (ROOT, "build", "sdroot")); ap.add_argument ("--boot")
 	ap.add_argument ("--ini", default = os.path.join (HERE, "packages-pc.ini" if PC else "packages.ini"))
-	ap.add_argument ("--any", help = "l'index du Pi (packages/index.txt) : ses paquets de meme contenu sont cites (../pkgs/, arch = any)")
+	ap.add_argument ("--any", help = "l'index du Pi : ses paquets de meme contenu sont cites (arch = any ; --pkgrepo : index-pi4.txt par defaut)")
 	ap.add_argument ("--release-dir", default = os.path.join (ROOT, "build", "pkg-release-pc" if PC else "pkg-release"),
 	                 help = "les archives des paquets release = 1, a envoyer dans la Release « packages » (publish.sh)")
 	ap.add_argument ("--versions", default = os.path.join (HERE, "versions.ini"))
@@ -279,8 +290,10 @@ def main ():
 	ap.add_argument ("--keep-unbuilt", action = "store_true", help = "garder tels quels les paquets publies mais pas construits ici")
 	ap.add_argument ("--drop", default = "", help = "paquets a retirer de l'index, meme avec --keep-unbuilt (NOM,NOM...)")
 	a = ap.parse_args ()
+	if a.pkgrepo and a.out: sys.exit ("mkrepo: --pkgrepo ou --out, pas les deux")
+	if a.pkgrepo: a.out = a.pkgrepo
 	if a.db_only: a.db = True
-	elif not a.out: sys.exit ("mkrepo: --out DOSSIER (ou --db-only)")
+	elif not a.out: sys.exit ("mkrepo: --pkgrepo CLONE_DE_KORIN-PACKAGE (ou --out DOSSIER, ou --db-only)")
 	elif not a.no_sign and not a.key: sys.exit ("mkrepo: --key CLE.pem ou --no-sign")
 	abi = abi_level ()
 	os.makedirs (os.path.join (a.sd, "etc", "pkg"), exist_ok = True)
@@ -304,9 +317,29 @@ def main ():
 				if self.base.get (k) == v: self.own.pop (k, None)
 				else: self.own[k] = v
 		V = PcVersions (vcfg["versions"], vcfg[VSECTION])
+	# ---- ou vont les archives et les index ----
+	# korin-package (--pkgrepo) : a la racine index-pi4.txt et index-pi5.txt (le Pi : un paquet « model = pi4 » ou « pi5 »
+	# de packages.ini n'est que dans l'index de son modele, ses archives dans pi/pi4/ ou pi/pi5/, les autres dans pi/),
+	# ou index-pc.txt (le PC, archives dans pc/) ; « [repo] model = ... » en tete. Sinon (--out) : index.txt et pkgs/.
+	if a.pkgrepo:
+		targets = [("pc", "index-pc.txt", "PC")] if PC else [("pi4", "index-pi4.txt", "Raspberry Pi 4"), ("pi5", "index-pi5.txt", "Raspberry Pi 5")]
+		for p in pkgs:
+			if p["model"] and (PC or p["model"] not in ("pi4", "pi5")):
+				sys.exit ("mkrepo: [%s] : model = %s (pi4 ou pi5, le Pi seulement)" % (p["name"], p["model"]))
+		adir = lambda p: "pc" if PC else ("pi/" + p["model"] if p["model"] else "pi")
+		if PC and not a.any and os.path.exists (os.path.join (a.out, "index-pi4.txt")):
+			a.any = os.path.join (a.out, "index-pi4.txt")	# (les archives du Pi de meme contenu, citees : pi/...)
+	else:
+		targets = [(None, "index.txt", None)]
+		adir = lambda p: "pkgs"
+	in_target = lambda p, t: t is None or PC or not p["model"] or p["model"] == t
 	anyidx = read_index (a.any) if a.any else None
-	old = read_index (os.path.join (a.out, "index.txt")) if a.out else read_index ("")
-	if a.out: os.makedirs (os.path.join (a.out, "pkgs"), exist_ok = True)
+	olds = { t: read_index (os.path.join (a.out, f)) if a.out else read_index ("") for t, f, _ in targets }
+	def old_of (p):
+		"""la section publiee du paquet : dans l'index de son modele, sinon le premier qui l'a"""
+		for t, f, _ in targets:
+			if in_target (p, t) and olds[t].has_section (p["name"]): return olds[t][p["name"]]
+		return None
 	errors, changed = [], []
 	for p in pkgs:
 		hashes = [(f, sha256_file (os.path.join (p["src"][f], f))) for f in p["files"]]
@@ -328,8 +361,9 @@ def main ():
 		# (PC : le meme paquet publie pour le Pi, au meme contenu : sa version et son archive, arch = any)
 		if anyidx is not None and anyidx.has_section (p["name"]) and anyidx[p["name"]].get ("content") == p["content"] and p["publish"] != "0":
 			p["any"] = anyidx[p["name"]]; ver = p["any"]["version"]
-		if old.has_section (p["name"]) and old[p["name"]].get ("content") != p["content"] and vkey (ver) <= vkey (old[p["name"]].get ("version", "0")):
-			if a.bump: ver = bump (old[p["name"]]["version"]); changed.append ("%s -> %s" % (p["name"], ver))
+		o = old_of (p)
+		if o is not None and o.get ("content") != p["content"] and vkey (ver) <= vkey (o.get ("version", "0")):
+			if a.bump: ver = bump (o["version"]); changed.append ("%s -> %s" % (p["name"], ver))
 			else: errors.append ("%s %s : ses fichiers ont change (--bump, ou la monter dans versions.ini)" % (p["name"], ver))
 		V[p["name"]] = ver; p["version"] = ver
 	if errors: sys.exit ("mkrepo:\n  " + "\n  ".join (errors))
@@ -344,83 +378,122 @@ def main ():
 	with open (a.versions, "w", encoding = "utf-8", newline = "\n") as f:
 		f.write ("# tools/pkg/versions.ini -- la version de chaque paquet (mkrepo.py --bump les monte)\n")
 		vcfg.write (f)
-	head = "# index des paquets de Korin OS pour PC" if PC else "# index des paquets d'ARMPI"
-	idx = [head + " -- tools/pkg/mkrepo.py (docs/PAQUETS.md)", "[repo]", "name = " + a.repo_name,
-	       "date = " + datetime.datetime.now (datetime.timezone.utc).strftime ("%Y-%m-%d %H:%M"), "abi = %d" % abi,
-	       "packages = %d", "board = " + BOARD, "serial = %d", ""]		# (serial : idx[7], posé plus bas, K2)
-	sizes, excluded, total = [], [], 0
-	kept = set ()
-	if a.keep_unbuilt:				# (les paquets publies mais pas construits ici : l'entree publiee, telle quelle)
-		built = set (p["name"] for p in pkgs)
-		drop = set (x for x in a.drop.split (",") if x)
-		for n in old.sections ():
-			if n == "repo" or n in built or n in drop: continue
-			o = old[n]
-			idx += ["[%s]" % n] + ["%s = %s" % kv for kv in o.items ()] + [""]
-			kept.add (os.path.basename (o.get ("file", "")))
-			sizes.append ((n, o.get ("version", "?") + " (garde)", int (o.get ("size", "0")), int (o.get ("installed", "0"))))
-			total += int (o.get ("size", "0"))
+	# ---- les archives (une fois, meme pour deux index) et la section de chaque paquet ----
+	excluded = []
 	for p in pkgs:
 		if p["publish"] == "0":			# (publish = 0 : sur la carte, jamais sur le depot public)
 			p["gone"] = True
 			continue
 		if "any" in p:				# (l'archive du Pi, publiee une seule fois : citee telle quelle)
 			o = p["any"]; f = o["file"]
-			if "://" not in f: f = "../" + f
-			up = lambda k, v: f if k == "file" else ("../" + v if k == "icon" and "://" not in v else v)	# (relatifs au Pi)
-			idx += ["[%s]" % p["name"]] + ["%s = %s" % (k, up (k, v)) for k, v in o.items () if k != "arch"] + ["arch = any", ""]
-			sizes.append ((p["name"], p["version"] + " (any)", int (o.get ("size", "0")), int (o.get ("installed", "0"))))
-			total += int (o.get ("size", "0"))
+			# (--out : relatifs au dossier du Pi, ../ ; korin-package : les deux index a la racine, pi/... tel quel)
+			up = (lambda k, v: v) if a.pkgrepo else (lambda k, v: ("../" + v) if k in ("file", "icon") and "://" not in v else v)
+			p["section"] = ["[%s]" % p["name"]] + ["%s = %s" % (k, up (k, v)) for k, v in o.items () if k != "arch"] + ["arch = any", ""]
+			p["row"] = (p["name"], p["version"] + " (any)", int (o.get ("size", "0")), int (o.get ("installed", "0")))
 			continue
-		fn = "pkgs/%s-%s.opk" % (p["name"], p["version"])
-		path = os.path.join (a.out, fn)
-		if p["release"] == "1":			# (release = 1 : dans la Release « packages », hors de GitHub Pages)
+		fn = "%s/%s-%s.opk" % (adir (p), p["name"], p["version"])
+		path = os.path.join (a.out, *fn.split ("/"))
+		o = old_of (p)
+		same = o is not None and o.get ("content") == p["content"] and o.get ("version") == p["version"]
+		if same and "://" in o.get ("file", ""):	# (deja dans la Release, inchange : cite tel quel, sans l'archive ici)
+			p["section"] = ["[%s]" % p["name"]] + ["%s = %s" % kv for kv in o.items ()] + [""]
+			p["row"] = (p["name"], p["version"] + " (Release)", int (o.get ("size", "0")), p["bytes"])
+			continue
+		if p["release"] == "1":			# (release = 1 : dans la Release « packages », hors du depot git)
 			os.makedirs (a.release_dir, exist_ok = True)
 			fn = "%s/%s%s-%s.opk" % (RELEASE_URL, RELEASE_PREFIX, p["name"], p["version"])
 			path = os.path.join (a.release_dir, os.path.basename (fn))
-		o = old[p["name"]] if old.has_section (p["name"]) else None
-		if not (o and o.get ("content") == p["content"] and o.get ("version") == p["version"] and os.path.exists (path)):
+		os.makedirs (os.path.dirname (path), exist_ok = True)
+		if not (same and os.path.exists (path)):
 			write_opk (path, p, p["man"])
 		size = os.path.getsize (path)
 		if size >= GITHUB_MAX:				# GitHub refuse un fichier de plus de 100 Mo
 			excluded.append ((p["name"], size)); os.remove (path); p["gone"] = True
 			continue
-		sizes.append ((p["name"], p["version"], size, p["bytes"])); total += size
+		p["row"] = (p["name"], p["version"], size, p["bytes"])
 		icon = os.path.join (p["src"].get ("apps/%s.app/icon.bmp" % p["name"], a.sd), "apps/%s.app/icon.bmp" % p["name"])
 		has_icon = os.path.exists (icon)
+		irel = "%s/%s.bmp" % ("icons" if not a.pkgrepo else adir (p) + "/icons", p["name"])
 		if has_icon:
-			os.makedirs (os.path.join (a.out, "icons"), exist_ok = True)
-			with open (icon, "rb") as s, open (os.path.join (a.out, "icons", p["name"] + ".bmp"), "wb") as d: d.write (s.read ())
-		idx += ["[%s]" % p["name"], "title = " + p["title"], "version = " + p["version"], "category = " + p["category"],
+			os.makedirs (os.path.dirname (os.path.join (a.out, *irel.split ("/"))), exist_ok = True)
+			with open (icon, "rb") as s, open (os.path.join (a.out, *irel.split ("/")), "wb") as d: d.write (s.read ())
+		p["section"] = ["[%s]" % p["name"], "title = " + p["title"], "version = " + p["version"], "category = " + p["category"],
 			"author = " + p["author"], "summary = " + p["summary"], "size = %d" % size,
 			"installed = %d" % p["bytes"], "sha256 = " + sha256_file (path), "file = " + fn] \
-		    + (["icon = icons/%s.bmp" % p["name"]] if has_icon else []) \
+		    + (["icon = " + irel] if has_icon else []) \
 		    + ["needs = " + ", ".join (p["needs_all"]), "required = " + p["required"], "restart = " + p["restart"]] \
-		    + (["replaces = " + ", ".join (p["replaces"])] if p["replaces"] else []) 		    + (["part = " + p["part"]] if p["part"] else []) + ["content = " + p["content"], ""]
-	keep = set ("%s-%s.opk" % (p["name"], p["version"]) for p in pkgs if "gone" not in p) | kept	# les archives des anciennes versions
+		    + (["replaces = " + ", ".join (p["replaces"])] if p["replaces"] else []) \
+		    + (["part = " + p["part"]] if p["part"] else []) + ["content = " + p["content"], ""]
+	# ---- chaque index ----
+	cited = set ()				# (les archives que citent les index ecrits : korin-package, pour le menage)
+	allkept = set ()
+	for t, iname, label in targets:
+		old = olds[t]
+		head = ("# index des paquets de Korin OS (%s)" % label if label else
+			"# index des paquets de Korin OS pour PC" if PC else "# index des paquets d'ARMPI") \
+		       + " -- tools/pkg/mkrepo.py (docs/PAQUETS.md)" + (", depot korin-package" if a.pkgrepo else "")
+		idx = [head, "[repo]"] + (["model = " + t] if t else []) + ["name = " + a.repo_name,
+		       "date = " + datetime.datetime.now (datetime.timezone.utc).strftime ("%Y-%m-%d %H:%M"), "abi = %d" % abi,
+		       "packages = %d", "board = " + BOARD, "serial = %d", ""]
+		i_pk = idx.index ("packages = %d"); i_ser = idx.index ("serial = %d")
+		sizes, total, kept = [], 0, set ()
+		if a.keep_unbuilt:			# (les paquets publies mais pas construits ici : l'entree publiee, telle quelle)
+			built = set (p["name"] for p in pkgs)
+			drop = set (x for x in a.drop.split (",") if x)
+			for n in old.sections ():
+				if n == "repo" or n in built or n in drop: continue
+				o = old[n]
+				idx += ["[%s]" % n] + ["%s = %s" % kv for kv in o.items ()] + [""]
+				kept.add (os.path.basename (o.get ("file", "")))
+				sizes.append ((n, o.get ("version", "?") + " (garde)", int (o.get ("size", "0")), int (o.get ("installed", "0"))))
+				total += int (o.get ("size", "0"))
+		allkept |= kept
+		for p in pkgs:
+			if "gone" in p or "section" not in p or not in_target (p, t): continue
+			idx += p["section"]
+			sizes.append (p["row"]); total += p["row"][2]
+		idx[i_pk] = "packages = %d" % sum (1 for l in idx[i_ser:] if l.startswith ("["))
+		ip = os.path.join (a.out, iname)
+		sp = ip[:-4] + ".sig"
+		oldtext = open (ip, "rb").read () if os.path.exists (ip) else b""
+		# le numéro de série de l'index (K2, E50) : celui de l'ancien + 1, signé avec lui ; pkg refuse un index plus
+		# ancien que le dernier vu (un vieil index signé gelait les mises à jour). Hors de la comparaison
+		m = re.search (rb"\nserial = (\d+)", oldtext)
+		idx[i_ser] = "serial = %d" % ((int (m.group (1)) if m else 0) + 1)
+		data = ("\n".join (idx)).encode ("utf-8")
+		strip = lambda x: re.sub (rb"\n(date|serial) = [^\n]*", b"", x)
+		if strip (oldtext) == strip (data) and os.path.exists (sp):
+			print ("mkrepo: %s : aucun paquet n'a change : index garde" % iname)
+			data = oldtext
+		else:
+			open (ip, "wb").write (data)
+			if not a.no_sign:
+				open (sp, "w", newline = "\n").write (sign (data, a.key) + "\n")
+		for l in data.decode ("utf-8").split ("\n"):
+			if l.startswith ("file = ") and "://" not in l: cited.add (l[7:])
+		print ("%s :" % iname)
+		print ("%-22s %-13s %12s %12s" % ("paquet", "version", "archive", "installe"))
+		for n, v, s, b in sorted (sizes, key = lambda x: -x[2]): print ("%-22s %-13s %12s %12s" % (n, v, mo (s), mo (b)))
+		print ("mkrepo: %d paquets -> %s, total %s (GitHub : aucun fichier de plus de 100 Mo)" % (len (sizes), ip, mo (total)))
+	# ---- le menage : les archives des anciennes versions ----
+	keep = set ("%s-%s.opk" % (p["name"], p["version"]) for p in pkgs if "gone" not in p) | allkept
 	keep |= set (RELEASE_PREFIX + k for k in keep)
-	for d in (os.path.join (a.out, "pkgs"), a.release_dir):
+	if a.pkgrepo:
+		# (korin-package : une archive que cite encore un index, le sien ou un autre, reste ; le PC cite pi/)
+		for t, f in (("pi4", "index-pi4.txt"), ("pi5", "index-pi5.txt"), ("pc", "index-pc.txt")):
+			if f in [x[1] for x in targets] or not os.path.exists (os.path.join (a.out, f)): continue
+			for l in open (os.path.join (a.out, f), encoding = "utf-8"):
+				if l.startswith ("file = ") and "://" not in l: cited.add (l[7:].strip ())
+		for d in (["pc"] if PC else ["pi", "pi/pi4", "pi/pi5"]):
+			for f in os.listdir (os.path.join (a.out, d)) if os.path.isdir (os.path.join (a.out, d)) else []:
+				if f.endswith (".opk") and "%s/%s" % (d, f) not in cited: os.remove (os.path.join (a.out, d, f))
+		dirs = [a.release_dir]
+	else:
+		dirs = [os.path.join (a.out, "pkgs"), a.release_dir]
+	for d in dirs:
 		for f in os.listdir (d) if os.path.isdir (d) else []:
 			if f.endswith (".opk") and f not in keep: os.remove (os.path.join (d, f))
-	idx[5] = "packages = %d" % sum (1 for l in idx[7:] if l.startswith ("["))
-	data = ("\n".join (idx)).encode ("utf-8")
-	ip = os.path.join (a.out, "index.txt")
-	oldtext = open (ip, "rb").read () if os.path.exists (ip) else b""
-	# le numéro de série de l'index (K2, E50) : celui de l'ancien + 1, signé avec lui ; pkg refuse un index plus
-	# ancien que le dernier vu (un vieil index signé gelait les mises à jour). Hors de la comparaison
-	m = re.search (rb"\nserial = (\d+)", oldtext)
-	idx[7] = "serial = %d" % ((int (m.group (1)) if m else 0) + 1)
-	data = ("\n".join (idx)).encode ("utf-8")
-	strip = lambda t: re.sub (rb"\n(date|serial) = [^\n]*", b"", t)
-	if strip (oldtext) == strip (data) and os.path.exists (os.path.join (a.out, "index.sig")):
-		print ("mkrepo: aucun paquet n'a change : index garde")
-	else:
-		open (ip, "wb").write (data)
-		if not a.no_sign:
-			open (os.path.join (a.out, "index.sig"), "w", newline = "\n").write (sign (data, a.key) + "\n")
-	print ("%-22s %-13s %12s %12s" % ("paquet", "version", "archive", "installe"))
-	for n, v, s, b in sorted (sizes, key = lambda x: -x[2]): print ("%-22s %-13s %12s %12s" % (n, v, mo (s), mo (b)))
-	print ("mkrepo: %d paquets -> %s, total %s (GitHub : aucun fichier de plus de 100 Mo)%s" % (len (sizes), a.out, mo (total), ("; montes : " + ", ".join (changed)) if changed else ""))
+	if changed: print ("mkrepo: montes : " + ", ".join (changed))
 	for n, s in excluded:
 		print ("mkrepo: ATTENTION : %s fait %s : plus de 100 Mo, EXCLU de l'index (a decouper ou a alleger)" % (n, mo (s)), file = sys.stderr)
 

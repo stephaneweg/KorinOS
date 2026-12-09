@@ -1,31 +1,36 @@
 #!/bin/sh
-# tools/pkg/publish.sh -- publier les paquets d'ARMPI (docs/PAQUETS.md). Depuis build/sdroot/ tel que build.ps1 l'a construit :
+# tools/pkg/publish.sh -- publier tous les paquets d'un systeme (docs/PAQUETS.md) dans le depot des paquets,
+# stephaneweg/korin-package (depuis le 09/12/2026). Depuis build/sdroot/ tel que build.ps1 l'a construit (le Pi) :
 #
 #   1. la cle privee : $ONYX_PKG_KEY_FILE (un chemin ; jamais dans un depot, jamais dans le chat), sinon $OnyxPkgKey ou
 #      $ONYX_PKG_KEY (la cle PEM elle-meme, agents du cloud : selon l'environnement, l'une ou l'autre ; une ligne acceptee : remise en PEM dans un fichier temporaire 600, efface a la fin),
 #      sinon rien n'est publie ;
-#   2. le depot ou vont les paquets : celui-ci par defaut (son dossier packages/, servi par GitHub Pages) ; un autre clone
-#      de stephaneweg/KorinOS : $KORIN_REPO_DIR, mis a jour ;
+#   2. le clone de korin-package : $KORIN_PKG_REPO_DIR, sinon ../korin-package (a cote de KorinOS) ; clone s'il manque,
+#      mis a jour (main d'origin, en avance rapide seulement) ;
 #   3. build/pkgboot : ce qui va a la racine de la carte (noyaux 800x600 comme `build.ps1 sd`, modules, firmware) ;
-#   4. tools/pkg/mkrepo.py --bump --db : les paquets dont les fichiers ont change prennent une nouvelle version
-#      (tools/pkg/versions.ini), le dossier packages/ et son index signe, build/sdroot/var/pkg/db ;
-#   5. tools/pkg/checkrepo.py : la signature verifiee avec la cle des cartes (build/sdroot/etc/pkg/onyx.pub) : une mauvaise
-#      cle s'arrete ici (toutes les cartes refuseraient l'index), puis chaque archive ;
-#   6. le dossier packages/ commite (et tools/pkg/versions.ini quand c'est ce depot) ;
-#   7. pousse seulement avec --push (GitHub Pages sert sa branche main).
-#   Les paquets release = 1 (build/pkg-release) vont, avec --push, dans la Release « packages » (gh) : GitHub Pages refuse
-#   un site de plus de 1 Go.
+#   4. tools/pkg/mkrepo.py --pkgrepo --bump --db : les paquets dont les fichiers ont change prennent une nouvelle version
+#      (tools/pkg/versions.ini), leurs archives dans pi/ (pi/pi4/, pi/pi5/ : « model = » de packages.ini),
+#      index-pi4.txt et index-pi5.txt signes, build/sdroot/var/pkg/db ;
+#   5. tools/pkg/checkrepo.py sur chaque index : la signature verifiee avec la cle des cartes (etc/pkg/onyx.pub) : une
+#      mauvaise cle s'arrete ici (toutes les cartes refuseraient l'index), puis chaque archive ;
+#   6. un commit dans korin-package (les index, leurs .sig, pi/ ou pc/), un autre dans KorinOS (tools/pkg/versions.ini) ;
+#   7. pousses seulement avec --push (korin-package puis KorinOS, sur main).
+#   Les paquets release = 1 (build/pkg-release) vont, avec --push, dans la Release « packages » de KorinOS (gh) ; un
+#   paquet deja dans la Release et inchange y reste cite, sans etre refait.
 #
 #   ONYX_PKG_KEY_FILE=/chemin/cle.pem sh tools/pkg/publish.sh [--push]
 #
-# Rien n'a change : rien n'est publie.
+# Rien n'a change : rien n'est publie. MKREPO_EXTRA=--keep-unbuilt : les paquets publies mais pas construits ici
+# (WebKit, .NET, bureautique...) gardent leur entree.
 #
 # Le PC (ARCH=x86_64 ou BOARD=pc ; docs/PAQUETS.md, « Le PC ») : depuis build/pc/sysroot (tools/pc/sysroot*.sh), le
-# demarrage de build/pc/esp (korin.efi, noyau, initrd), dans packages/pc/ (board = pc) ; les paquets de meme contenu que
-# ceux du Pi sont cites (../pkgs/), les gros vont dans la Release sous le nom pc-<nom>-<version>.opk. Seul packages/pc/
-# est commite (l'index du Pi n'est pas touche).
+# demarrage de build/pc/esp (korin.efi, noyau, initrd), dans pc/ et index-pc.txt (board = pc) ; les paquets de meme
+# contenu que ceux du Pi (index-pi4.txt) sont cites (pi/..., arch = any), les gros vont dans la Release sous le nom
+# pc-<nom>-<version>.opk. Les index du Pi ne sont pas touches.
 #
-#   ARCH=x86_64 KORIN_REPO_DIR=../clone-de-main ONYX_PKG_KEY_FILE=/chemin/cle.pem sh tools/pkg/publish.sh [--push]
+#   ARCH=x86_64 ONYX_PKG_KEY_FILE=/chemin/cle.pem sh tools/pkg/publish.sh [--push]
+#
+# Un seul paquet, depuis son archive publiee : tools/pkg/pub.py (le chemin ordinaire).
 set -e
 cd "$(dirname "$0")/../.."
 PUSH=0
@@ -36,12 +41,12 @@ while [ $# -gt 0 ]; do
 	esac
 	shift
 done
-REPO=${KORIN_REPO_DIR:-.}
+PKG=${KORIN_PKG_REPO_DIR:-../korin-package}
 PY=python3; command -v python3 >/dev/null 2>&1 && python3 -c "import cryptography" 2>/dev/null || PY=python
 PC=0; { [ "${ARCH:-}" = x86_64 ] || [ "${BOARD:-}" = pc ]; } && PC=1
 export ARCH BOARD
-SD=build/sdroot; OUT=packages; REL=build/pkg-release; SYS=armpi
-[ $PC = 0 ] || { SD=build/pc/sysroot; OUT=packages/pc; REL=build/pkg-release-pc; SYS=pc; }
+SD=build/sdroot; REL=build/pkg-release; SYS=armpi; IDX="index-pi4.txt index-pi5.txt"; QUOI="index-pi4.txt index-pi4.sig index-pi5.txt index-pi5.sig pi"
+[ $PC = 0 ] || { SD=build/pc/sysroot; REL=build/pkg-release-pc; SYS=pc; IDX=index-pc.txt; QUOI="index-pc.txt index-pc.sig pc"; }
 [ -d $SD/sys ] || { echo "publish : pas de $SD construit (build.ps1 ; PC : tools/pc/sysroot*.sh)" >&2; exit 1; }
 [ -f $SD/etc/pkg/onyx.pub ] || { echo "publish : pas de cle publique des cartes ($SD/etc/pkg/onyx.pub)" >&2; exit 2; }
 
@@ -62,17 +67,13 @@ if [ -z "$ONYX_PKG_KEY_FILE" ] || [ ! -f "$ONYX_PKG_KEY_FILE" ]; then
 	exit 2
 fi
 
-# ---- le depot ----
-ICI=0; [ "$(cd "$REPO" && pwd -P)" = "$(pwd -P)" ] && ICI=1	# (les paquets vont dans ce depot-ci)
-if [ $ICI = 0 ]; then
-	if [ ! -e "$REPO/.git" ]; then git clone -q https://github.com/stephaneweg/KorinOS "$REPO"; fi
-	git -C "$REPO" fetch -q origin 2>/dev/null || true
-	if git -C "$REPO" rev-parse -q --verify origin/main >/dev/null; then
-		git -C "$REPO" checkout -q main 2>/dev/null || git -C "$REPO" checkout -q -b main origin/main
-		git -C "$REPO" merge -q --ff-only origin/main
-	fi
-fi
-git -C "$REPO" config core.autocrlf false		# (Windows : l'index signe ne doit pas changer d'un octet)
+# ---- le depot des paquets : korin-package ----
+if [ ! -e "$PKG/.git" ]; then git clone -q https://github.com/stephaneweg/korin-package "$PKG"; fi
+git -C "$PKG" config core.autocrlf false		# (Windows : l'index signe ne doit pas changer d'un octet)
+git -C "$PKG" fetch -q origin
+git -C "$PKG" checkout -q main 2>/dev/null || git -C "$PKG" checkout -q -b main origin/main
+git -C "$PKG" merge -q --ff-only origin/main || { echo "publish : $PKG a diverge d'origin/main : a regler d'abord" >&2; exit 1; }
+[ -z "$(git -C "$PKG" status --porcelain)" ] || { echo "publish : $PKG a des changements non commites : a regler d'abord" >&2; exit 1; }
 
 # ---- ce que lit le firmware : noyaux 800x600 (comme build.ps1 sd), modules, firmware, config.txt ----
 # (PC : le chargeur, le noyau et l'initrd de build/pc/esp, aux places de korin.ps1 install ; jamais boot.cfg)
@@ -94,16 +95,14 @@ mkdir -p "$BOOT/overlays"; cp firmware/overlays/* "$BOOT/overlays/"	# Pi 5 (firm
 fi
 
 # ---- les paquets ----
-mkdir -p "$REPO/$OUT"
-ANY=; [ $PC = 0 ] || ANY="--any $REPO/packages/index.txt"	# (PC : les paquets du Pi de meme contenu, cites)
-$PY tools/pkg/mkrepo.py --boot "$BOOT" --out "$REPO/$OUT" --key "$ONYX_PKG_KEY_FILE" --db --bump $ANY ${MKREPO_EXTRA:-}	# (MKREPO_EXTRA=--keep-unbuilt : les paquets publiés pas construits ici gardent leur entrée)
+$PY tools/pkg/mkrepo.py --boot "$BOOT" --pkgrepo "$PKG" --key "$ONYX_PKG_KEY_FILE" --db --bump ${MKREPO_EXTRA:-}
 
-# ---- la signature avec la cle des cartes, puis l'essai des archives ----
-$PY tools/pkg/checkrepo.py "$REPO/$OUT" $SD/etc/pkg/onyx.pub
+# ---- la signature avec la cle des cartes, puis l'essai des archives (chaque index) ----
+for i in $IDX; do $PY tools/pkg/checkrepo.py "$PKG" $SD/etc/pkg/onyx.pub $i --release-absent-ok; done
 
 # ---- les gros paquets (release = 1) : dans la Release « packages », avant l'index qui les nomme ----
 if [ $PUSH = 1 ] && ls "$REL"/*.opk >/dev/null 2>&1; then
-	gh release view packages -R stephaneweg/KorinOS >/dev/null 2>&1 || 		gh release create packages -R stephaneweg/KorinOS --title "Paquets" --notes "Les gros paquets de Korin OS (packages.ini : release = 1), nommés par l'index signé de packages/." >/dev/null
+	gh release view packages -R stephaneweg/KorinOS >/dev/null 2>&1 || 		gh release create packages -R stephaneweg/KorinOS --title "Paquets" --notes "Les gros paquets de Korin OS (packages.ini : release = 1), nommés par les index signés de stephaneweg/korin-package." >/dev/null
 	# (nom et empreinte : une archive refaite sans changer de version garde son nom ; une autre empreinte la remplace,
 	#  sinon l'index signe nomme un fichier que pkg refuse : « archive differente de l'index »)
 	DEJA=$(gh release view packages -R stephaneweg/KorinOS --json assets -q '.assets[] | .name + " " + (.digest // "")')
@@ -119,18 +118,24 @@ if [ $PUSH = 1 ] && ls "$REL"/*.opk >/dev/null 2>&1; then
 	echo "publish : gros paquets dans la Release packages"
 fi
 
-# ---- la sortie ----
+# ---- la sortie : un commit dans korin-package, un autre dans KorinOS (versions.ini) ----
 HEAD=$(git rev-parse --short HEAD)
-ME=$(git config user.name || echo ARMPI); MAIL=$(git config user.email || echo armpi@localhost)
-cd "$REPO"
-if [ -n "$(git status --porcelain -- $OUT)" ]; then
-	QUOI=$OUT; [ $ICI = 1 ] && QUOI="$OUT tools/pkg/versions.ini"
-	git add -A -- $QUOI
-	V=$(grep -A2 "^\[$SYS\]" $OUT/index.txt | sed -n 's/^version = //p')
+ME=$(git config user.name || echo Korin); MAIL=$(git config user.email || echo korin@localhost)
+FIRST=$(echo $IDX | cut -d' ' -f1)
+if [ -n "$(git -C "$PKG" status --porcelain -- $QUOI)" ]; then
+	V=$(grep -A2 "^\[$SYS\]" "$PKG/$FIRST" | sed -n 's/^version = //p')
 	T="Paquets"; [ $PC = 0 ] || T="Paquets PC"
-	git -c user.name="$ME" -c user.email="$MAIL" commit -q -m "$T : $SYS $V ($(grep -c '^file = ' $OUT/index.txt) paquets), depuis $HEAD" -- $QUOI
-	if [ $PUSH = 1 ]; then git push -q origin HEAD:main && echo "publish : pousse sur stephaneweg/KorinOS (GitHub Pages : une minute ou deux)"
-	else echo "publish : commite dans $REPO, PAS pousse (--push pour pousser)"; fi
+	(cd "$PKG" && git add -A -- $QUOI &&
+	 git -c user.name="$ME" -c user.email="$MAIL" commit -q -m "$T : $SYS $V ($(grep -c '^file = ' $FIRST) paquets), depuis KorinOS $HEAD" -- $QUOI)
+	KP=$(git -C "$PKG" rev-parse --short HEAD)
+	if [ -n "$(git status --porcelain -- tools/pkg/versions.ini)" ]; then
+		git -c user.name="$ME" -c user.email="$MAIL" commit -q -m "Paquets : versions de $SYS $V (korin-package $KP)" -- tools/pkg/versions.ini
+	fi
+	if [ $PUSH = 1 ]; then
+		git -C "$PKG" push -q origin HEAD:main && echo "publish : pousse sur stephaneweg/korin-package ($KP)"
+		git push -q origin HEAD:main && echo "publish : versions.ini pousse sur stephaneweg/KorinOS" ||
+			echo "publish : versions.ini commite mais PAS pousse (main a avance ? git fetch, fusion, git push origin HEAD:main)" >&2
+	else echo "publish : commite dans $PKG et ici, PAS pousse (--push pour pousser)"; fi
 else
-	echo "publish : rien n'a change dans le depot"
+	echo "publish : rien n'a change dans le depot des paquets"
 fi
