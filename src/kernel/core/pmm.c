@@ -120,9 +120,13 @@ static int is_heap(uint64_t page)
 static __attribute__((noinline)) void misuse(const char *what, uint64_t phys)
 {
 	uint64_t *fp = __builtin_frame_address(0);
+	uint64_t lo = (uint64_t)fp, prev = 0;
 	kprintf("\npmm : %s (%lx), pile :", what, phys);
-	for (int i = 0; i < 8 && fp && ((uint64_t)fp >> 47) && !((uint64_t)fp & 7); i++) {
+	/* (comme trace_here de kheap.c : chaque cadre au-dessus du précédent, dans la même pile) */
+	for (int i = 0; i < 8 && fp && ((uint64_t)fp >> 48) == 0xffff && !((uint64_t)fp & 7) && (uint64_t)fp > prev &&
+	     (uint64_t)fp - lo < 16384; i++) {
 		kprintf(" %lx", fp[1]);
+		prev = (uint64_t)fp;
 		fp = (uint64_t *)fp[0];
 	}
 	kprintf("\n");
