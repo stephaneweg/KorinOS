@@ -1,11 +1,11 @@
 # index des paquets d'ARMPI -- tools/pkg/mkrepo.py (docs/PAQUETS.md)
 [repo]
 name = korin-packages
-date = 2026-12-09 14:53
+date = 2026-12-09 16:01
 abi = 633
 packages = 165
 board = armpi
-serial = 22
+serial = 23
 
 [gpudemo]
 title = GPU
@@ -339,18 +339,18 @@ content = 6323dec095198f6fcdfe6ccaefdf3869d1ebb7d001f4a2a8e871aed0e0d56207
 
 [pkgman]
 title = Logiciels
-version = 1.0.12
+version = 1.0.13
 category = Système
 author = Korin OS
 summary = Les paquets : la commande pkg, le gestionnaire Logiciels, le service pkgd
-size = 4900954
+size = 4902026
 installed = 9486275
-sha256 = 87c7ec9b613228b684db595d9ececc2a123de7ce062c4d6b30ee92e429aeb106
-file = pkgs/pkgman-1.0.12.opk
+sha256 = 555893f1322ec1642d2d9503f0ada08b18e293aca4eefb10c3514a9e55a8fd7f
+file = pkgs/pkgman-1.0.13.opk
 needs = abi >= 633
 required = 1
 restart = 0
-content = 74bde06a2c84f06ceed7d0e9cb4c4c93dc7985d90982ac3428d90c12e016e38e
+content = 07f06e173039986f774f6632750d5e7e70d56e77073be831708dff6061b8a74e
 
 [pi-firmware]
 title = Firmware du Raspberry Pi

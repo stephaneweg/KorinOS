@@ -1,11 +1,11 @@
 # index des paquets de Korin OS pour PC -- tools/pkg/mkrepo.py (docs/PAQUETS.md)
 [repo]
 name = korin-packages
-date = 2026-12-08 15:55
+date = 2026-12-09 16:01
 abi = 633
 packages = 117
 board = pc
-serial = 124
+serial = 125
 
 [avdemo]
 title = Avalonia
@@ -175,18 +175,18 @@ content = 1ed897c3c1436c173dc1585ff0f13199a42ffae587eca0515ab9e2e50688aede
 
 [pkgman]
 title = Logiciels
-version = 1.0.30
+version = 1.0.31
 category = Système
 author = Korin OS
 summary = Les paquets : la commande pkg, le gestionnaire Logiciels (et son volet dans Réglages), le service pkgd
-size = 4623611
-installed = 11810555
-sha256 = 6a008cbad985cb1226cfb36b3a1f32082b10f5cab13ef820e32147429d39686e
-file = pkgs/pkgman-1.0.30.opk
+size = 4627034
+installed = 11818747
+sha256 = a160a20d43eaf79995ad4e351f671d9eb9b150c48cb29e5b4d9619cb2444c04d
+file = pkgs/pkgman-1.0.31.opk
 needs = abi >= 626
 required = 1
 restart = 0
-content = da14f1b038eee3abaee2f2cd6dec8c37f5be06c7a558a0431bad3742bb992cb6
+content = 24df1b4774382a78bc2d212443f63cf6e01d2ced25d9931f5d14906c0e854fb5
 
 [soundfonts]
 title = Banque de sons General MIDI
