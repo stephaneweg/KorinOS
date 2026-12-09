@@ -43,3 +43,11 @@ lui renvoie sans savoir quelle personnalité il imite (d'autres personnalités p
 (`sh -c`) perdaient leur sortie avec le sh de Korin en asm (pas POSIX, pas de printf). Essai : tools/cortex/claudetest.py --pc.
 Claude Code 2.1.337 ne démarre pas sous linuxhost (12 imports manquent, dont sincos) : rester sur 2.1.330.
 **08/12 : liblinux pour Linux arm64 sur le Pi (noyau commun en C)** : `ARCH=aarch64 sh tools/linux/build.sh` (sortie build/pi/linux, paquet [linuxhost] de packages.ini) ; essais `sh tools/linux/exectest/pi.sh` (QEMU raspi4b, build/pi/linux/exectest/out.txt) : hello, TLS (PIE ou non, TLSDESC et traditionnel dans un .so), epoll, spawn, SIGCHLD, bash, C++ (exceptions) passent ; le socket de bashtooltest échoue comme sur le PC. Choix : numérotation x86-64 gardée en interne, `linux_syscall_native` traduit les numéros asm-generic (table s_a64_x86) ; TLS variante I (réserve de 64 Ko en tête de .tdata, alignée sur 64 : hôte à TP+64, exe à TP+align_up(16,a)) ; stat de 128 octets, epoll_event non packée, O_DIRECTORY 0x4000 / O_NOFOLLOW 0x8000 ; `_dl_find_object` réel obligatoire (libgcc arm64 n'a pas de repli sur dl_iterate_phdr : sans lui, toute exception C++ = abort) ; `environ` exporté en donnée. Le PC (x86-64) se construit toujours sans avertissement.
+**09/12 : Claude Code sur le Pi, publié** (claude-code 2.1.330 et linuxhost 1.0.1 dans index-pi4/pi5, 5f391f43) : binaire
+officiel linux-arm64 sous liblinux ; QEMU raspi4b : --version, --help, auth status, -p (« Not logged in », sous le compte
+de la session). Le JIT optimisant de JavaScriptCore (DFG, FTL) s'arrête sur une assertion de libstdc++ (ensemble de 64
+registres) : /bin/claude pose BUN_JSC_useDFGJIT=0 BUN_JSC_useFTLJIT=0 sur aarch64 ; cause pas cherchée. Pas essayé :
+pkg add avec le téléchargement (sous QEMU, nslookup et pkg ne résolvaient pas les noms : QEMU ou leur résolveur ?),
+le vrai Pi (l'utilisateur essaie). Pièges : en root, -p refuse /tmp/claude-0 « owned by uid 1000 » ; un fetch raté laisse
+les fichiers du paquet (README) sans l'enregistrer ; LINUX_TRACE_EXIT=1 montre la chaîne des cadres d'un abort.
+PC : claude-code 2.1.330.12 et linuxhost 1.0.11 montés (lanceur, README, trace d'abort), pas publiés (l'utilisateur vérifie).
