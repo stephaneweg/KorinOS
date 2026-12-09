@@ -38,7 +38,9 @@ add_repo). Un paquet du Pi va dans les deux index du Pi sauf `model = pi4|pi5` d
 Installateur Windows du Pi (1.3.x) : lit `index-<modèle>.txt` de korin-package, choix Pi 4 / Pi 5, écrit
 `etc/pkg/pkg.ini` avec l'index du modèle.
 
-Reste (09/12) : publish.sh/mkrepo.py (reconstruction complète) pas encore adaptés, tools/pc/keyinfo.py, docs
+publish.sh/mkrepo.py --pkgrepo/checkrepo.py adaptés le 09/12 (c20b75cb ; essais sur une copie du dépôt : mêmes
+sections, archives attendues ; un paquet déjà en Release et inchangé y reste cité ; une archive citée par un autre
+index n'est pas effacée) ; publish.sh lui-même pas encore lancé de bout en bout. Reste : tools/pc/keyinfo.py, docs
 (PAQUETS.md, INSTALLATEUR-PI.md, pages de téléchargement).
 
 **Si la taille pose à nouveau problème, l'utilisateur scindera en deux dépôts (un pour le Pi, un pour le PC)**
