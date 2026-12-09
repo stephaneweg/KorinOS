@@ -58,3 +58,7 @@ n'est effacée qu'après une double confirmation ; pas d'image brute .img. Étud
   (seul sys/svc/wifi remplacé, dry-run bon) : publication refusée par le contrôle des permissions, à faire avec
   l'accord de l'utilisateur (`pub.py armpi --pi --tree ARBRE --only sys/svc/wifi`). Le armpi Pi publié (2026.11.46)
   a déjà le noyau C (kernel8.img de 142 792 octets) ; son wifi = l'ancien source à l'octet.
+- **09/12, carte de la 1.2.0** : « ça boot plus, le noyau tombe en exception (classe 25) », puis « et après ça boot
+  bien » : une seule fois (le premier démarrage ?). Classe 0x25 = faute de données du noyau (traps.c, el1_sync_c).
+  Pas de relevé ESR/ELR/FAR. Le noyau publié = build/pi/obj/pi4/kernel.elf à 2 octets près : un ELR s'y retrouve
+  (addr2line). Rien de publié n'avait changé ; seul wifi.txt diffère (réseau de Windows, country=).

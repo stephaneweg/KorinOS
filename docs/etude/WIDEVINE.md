@@ -276,8 +276,8 @@ distribué à d'autres ne l'active jamais d'office.
   module peut se mettre à demander ce que la compatibilité ne sert pas encore. Peut casser sans recours.
 * **Droit** : zone grise tolérable pour un usage personnel (module téléchargé chez Google par l'utilisateur, pas
   modifié, pas redistribué) ; pas de contournement du DRM : on l'exécute tel quel.
-* **Le Pi** : pas de module pour Linux ARM64 hors de ChromeOS ; possible plus tard par la voie d'Asahi (glibc et
-  ELF de ChromeOS), hors du plan.
+* **Le Pi** : ~~pas de module pour Linux ARM64 hors de ChromeOS~~ ; le serveur de composants de Google donne un
+  module pour Linux arm64 (09/12/2026) : § 15.
 
 ## 5. Étapes chiffrées
 
@@ -605,6 +605,53 @@ l'essai sur le ZBook ; les images passent par la socket (pas encore de mémoire 
   * Essai : `eme-shaka.html?switch=1` (`QUERY=?switch=1 KS=shaka`) : 144p puis 576p à 8 s, la vidéo continue en
     768×576, image nette (captures), « EME-SHAKA : RÉUSSI ».
 * Reste : le WebM chiffré (§ 13) ; la lecture qui avance sans la vidéo pendant l'attente d'une clé ; `fread` lent.
+
+## 15. Le Pi (09/12/2026)
+
+**Le module.** Le serveur de composants de Google (Omaha 3.1, `oimompecagnajdejgnnjijobebaeigek`) répond à une
+demande `arch` / `nacl_arch` `arm64`, `os.arch` `aarch64` par `…_linux_arm64_….crx3`, qui porte
+`_platform_specific/linux_arm64/libwidevinecdm.so` (4.10.3112.0, interface 10, hôte 10 et 11). `cdmupdate` le demande sur le Pi (`#if defined(__aarch64__)` : `CHROME_ARCH`,
+`MODULE_IN_ZIP`). Sous Linux arm64 (`ARCH=aarch64 sh tools/linux/cdmtest.sh MODULE`, qemu-aarch64) : licence
+réelle, audio 85bba6b1d46b3472 et vidéo 967a04bdc5ec8b46, **les mêmes empreintes que le module x86-64**.
+
+**Ce qu'il demande de plus que celui du PC.** Relocations TLSDESC (18 : servies par `src/lib/linux/elf.c`,
+comme le PC) et 4 `R_AARCH64_IRELATIVE` : les résolveurs des variantes MTE et BTI lisent `hwcap` dans `x0` et
+`__ifunc_arg_t` (taille, `hwcap`, `hwcap2`) dans `x1` ; `elf.c` les leur passe (`linux_getauxval`, `glibc_misc.c`)
+avec `_IFUNC_ARG_HWCAP` (bit 62). `.bss` de 59 Mo, `BIND_NOW`, 76 instructions `svc` (les mêmes appels directs
+que sur le PC : `/proc/self/maps`, `/proc/net/unix`, `rt_sigaction`, `prctl PR_SET_VMA`, servis par la capture
+des syscall de liblinux).
+
+**Construction.** `ARCH=aarch64 sh tools/linux/build.sh` fait aussi `cdmtest`, `cdmhost` et `ipctest` pour le Pi
+(OpenSSL du Pi : `build/openssl`) ; `tools/webkit/build-jet.sh` (le Jet du Pi) met `cdmhost` (de
+`build/pi/linux`) et `cdmupdate` (OpenSSL et zlib du sysroot de Jet) dans `jet.app/libexec`. Le WebKit du Pi a
+déjà `ENABLE_ENCRYPTED_MEDIA` et les correctifs 0008 et 0009 (`CDMWidevineOnyx`). `engine_webkit.cpp` : les
+sites Widevine reçoivent sur le Pi l'agent de Chrome OS arm64 (`X11; CrOS aarch64 16433.66.0 … Chrome/142`) :
+Netflix refuse les autres navigateurs de Linux ARM, comme le font Vivaldi et les guides d'Armbian et de Radxa.
+
+**Essais sous QEMU raspi4b** (noyau C, réseau usb-net ; `CA=/root/.ccr/ca-bundle.crt` dans le nuage) :
+
+* `WIDEVINE_SO=… sh tools/linux/test_cdm_pi.sh` (`cdmtest`, le module appelé directement) et `ESSAI=ipctest`
+  (par `cdmhost`, le chemin de Jet) : licence réelle de Shaka, 5 clés, **audio 85bba6b1d46b3472** comme sous
+  Linux, vidéo décodée jusqu'au bout.
+* `WIDEVINE_SO=… sh tools/linux/test_eme_jet_pi.sh` : Jet sur `eme-widevine.html` (module dans `/res/widevine`
+  de la carte d'essai, comme le pose la case des réglages) ; `KS=update` : `cdmupdate` le télécharge.
+  Jet lancé en app web (`--app=emetest`) : le DRM est permis sans la question « … veut lire des contenus protégés.
+  Permettre ? » (une boîte modale, sans réponse sous QEMU). Le `version.txt` du module est posé aussi : sans lui, la
+  vérification du jour annonce une mise à jour et sa boîte bloque la page. Résultat : en cours (09/12).
+* L'émulateur lit la carte SD lentement : le module (20 Mo) en ~30 s (`ipctest` attend 90 s l'INIT de
+  `cdmhost`), Jet (110 Mo) en plusieurs minutes ; sur le Pi, ~1 s pour le module.
+
+**Écart ouvert : l'empreinte vidéo dans Korin.** Sous QEMU raspi4b, la vidéo décodée DANS Korin donne
+1b94bc79cd571665 au lieu de 967a04bdc5ec8b46 (Linux, qemu-aarch64 sur la même machine). Seul le plan Y diffère,
+sur les images 158 à 199 (`cdmtest -f`), et seulement 3 macroblocs 16×16 (`cdmtest -m N`) : une erreur de
+prédiction qui se propage jusqu'à l'image clé suivante, pas un défaut de déchiffrement (l'audio est juste, la
+licence aussi). Déterministe, indépendant de la charge, du nombre de fils et de la version de QEMU (10.2.1).
+Écartés un à un : HWCAP annoncés, mémoire non initialisée ou hors limites de malloc, `memcpy` qui se chevauche,
+`qsort`, `exp` de libm, la sémantique de `madvise`, l'usage du SIMD par le noyau (contexte FP/SIMD sauvé),
+le cadre des signaux, le résolveur TLSDESC, le fichier lu. Pistes restantes : un appel de libm ou de la
+compatibilité dont l'arrondi diffère d'avec la glibc arm64 (le décodeur du module calcule-t-il en flottant ?),
+ou l'émulation des instructions sous le système complet. **À vérifier sur un vrai Pi** (l'image à l'œil et
+`cdmtest -f`) avant d'y passer plus de temps.
 
 ## Sources (19/11/2026)
 
