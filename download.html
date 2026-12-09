@@ -40,26 +40,24 @@
       <div class="grid two">
         <div class="card"><h3>What you need</h3><ul class="plain">
           <li>An x86-64 PC with UEFI, Secure Boot turned off</li>
-          <li>An internal NVMe disk with free space for a Korin partition (Windows can stay; its EFI partition is
-            never written)</li>
-          <li>A USB key larger than the image, about 320 MB (it is erased)</li>
+          <li>An internal NVMe disk with free space for a Korin partition (Windows can stay: on its EFI partition,
+            Korin only adds its own <code>\EFI\Korin</code> and <code>\korin</code> folders)</li>
+          <li>A USB key larger than the image, about 310 MB (it is erased)</li>
           <li>Hardware close to the ZBook Fury 17 G8 for now: Intel Wi-Fi AX201, Intel graphics, HD Audio</li>
         </ul></div>
-        <div class="card"><h3>Download</h3>
-          <p>The install key image is <b>not published yet</b>. Until it is, build it from the source tree on Windows
-            (the published packages are used for its content):</p>
-<pre><code>python -I tools/pc/keyroot.py
-python -I tools/pc/installkey.py build --sysroot build/pc/keyroot/root `
-    --esp build/pc/keyroot/esp --repo build/pc/keyroot/repo
-.\tools\pc\installkey.ps1 list
-.\tools\pc\installkey.ps1 write -Disk N   # as administrator</code></pre>
+        <div class="card"><h3>Download</h3><p>The PC install key (system pc 2026.11.150), 108 MB (zip: the
+          302 MB image <code>installkey.img</code>, <code>installkey.ps1</code> to write it to a USB key, a
+          readme).</p>
+          <div class="actions"><a class="btn" href="https://github.com/stephaneweg/KorinOS/releases/download/packages/KorinInstallKey-pc-2026.11.150.zip">KorinInstallKey-pc-2026.11.150.zip</a></div>
+<pre><code>.\installkey.ps1 list
+.\installkey.ps1 write -Disk N   # as administrator</code></pre>
           <p><code>installkey.ps1</code> refuses any disk that is not on USB, the Windows system disk, and disks
-            smaller than the image.</p></div>
+            smaller than the image. Rufus (DD mode) or balenaEtcher work too.</p></div>
       </div>
       <h3 style="margin-top:28px">Installing</h3>
       <ol class="steps">
         <li>Plug in the key and start the PC from it (F9 on HP laptops opens the boot menu).</li>
-        <li>Setup starts. Pick the disk plan: Korin gets its own FAT32 partition; existing partitions are only
+        <li>Setup starts. Pick the disk plan: Korin gets its own ext4 partitions (/ and /home); existing partitions are only
           touched if you say so.</li>
         <li>Choose the components, connect to Wi-Fi if you want the online packages, and create your account.</li>
         <li>Korin adds itself to the UEFI boot menu. Its own menu also offers Windows when it is on the disk.</li>

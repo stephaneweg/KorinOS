@@ -41,26 +41,24 @@
       <div class="grid two">
         <div class="card"><h3>Ce qu'il faut</h3><ul class="plain">
           <li>Un PC x86-64 avec UEFI, Secure Boot désactivé</li>
-          <li>Un disque NVMe interne avec de la place pour une partition Korin (Windows peut rester ; sa partition EFI
-            n'est jamais écrite)</li>
-          <li>Une clé USB plus grande que l'image, environ 320 Mo (elle est effacée)</li>
+          <li>Un disque NVMe interne avec de la place pour une partition Korin (Windows peut rester : sur sa partition
+            EFI, Korin n'ajoute que ses dossiers <code>\EFI\Korin</code> et <code>\korin</code>)</li>
+          <li>Une clé USB plus grande que l'image, environ 310 Mo (elle est effacée)</li>
           <li>Pour l'instant, un matériel proche du ZBook Fury 17 G8 : Wi-Fi Intel AX201, graphisme Intel, HD Audio</li>
         </ul></div>
-        <div class="card"><h3>Télécharger</h3>
-          <p>L'image de la clé d'installation n'est <b>pas encore publiée</b>. En attendant, on la construit depuis les
-            sources, sous Windows (son contenu vient des paquets publiés) :</p>
-<pre><code>python -I tools/pc/keyroot.py
-python -I tools/pc/installkey.py build --sysroot build/pc/keyroot/root `
-    --esp build/pc/keyroot/esp --repo build/pc/keyroot/repo
-.\tools\pc\installkey.ps1 list
-.\tools\pc\installkey.ps1 write -Disk N   # en administrateur</code></pre>
+        <div class="card"><h3>Télécharger</h3><p>La clé d'installation du PC (système pc 2026.11.150), 108 Mo
+          (zip : l'image <code>installkey.img</code> de 302 Mo, <code>installkey.ps1</code> qui l'écrit sur une clé
+          USB, un LISEZMOI).</p>
+          <div class="actions"><a class="btn" href="https://github.com/stephaneweg/KorinOS/releases/download/packages/KorinInstallKey-pc-2026.11.150.zip">KorinInstallKey-pc-2026.11.150.zip</a></div>
+<pre><code>.\installkey.ps1 list
+.\installkey.ps1 write -Disk N   # en administrateur</code></pre>
           <p><code>installkey.ps1</code> refuse tout disque qui n'est pas sur l'USB, le disque système de Windows et les
-            disques plus petits que l'image.</p></div>
+            disques plus petits que l'image. Rufus (mode DD) ou balenaEtcher conviennent aussi.</p></div>
       </div>
       <h3 style="margin-top:28px">Installer</h3>
       <ol class="steps">
         <li>Brancher la clé et démarrer le PC dessus (F9 ouvre le menu de démarrage des portables HP).</li>
-        <li>Setup démarre. Choisir le plan du disque : Korin a sa propre partition FAT32 ; les partitions existantes
+        <li>Setup démarre. Choisir le plan du disque : Korin a ses propres partitions ext4 (/ et /home) ; les partitions existantes
           ne sont touchées que si vous le demandez.</li>
         <li>Choisir les composants, se connecter au Wi-Fi pour les paquets en ligne, et créer son compte.</li>
         <li>Korin s'ajoute au menu de démarrage UEFI. Son propre menu propose aussi Windows s'il est sur le disque.</li>
