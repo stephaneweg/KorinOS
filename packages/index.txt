@@ -5,7 +5,7 @@ date = 2026-12-09 08:47
 abi = 633
 packages = 137
 board = armpi
-serial = 11
+serial = 12
 
 [gpudemo]
 title = GPU
@@ -2212,3 +2212,18 @@ needs = abi >= 633
 required = 0
 restart = 0
 content = 5ee55e8b4dc2513693f6414cd9119b1019ea7617e2dfb60f539018405f0e8402
+
+[openssl-dev]
+title = OpenSSL (développement)
+version = 3.5.9
+category = Développement
+author = Korin OS
+summary = OpenSSL 3.5.9 : libssl.a, libcrypto.a, openssl/ (licence Apache 2.0)
+size = 4742906
+installed = 18800707
+sha256 = c047c60cd34e4bb1454698798e978575b53387e1fd77cd2ac89df4ca2e5f30f3
+file = pkgs/openssl-dev-3.5.9.opk
+needs = abi >= 633
+required = 0
+restart = 0
+content = 8575680d185d81410bdbf512187e9208fdace14261fe7a710d3187f04e16034f
