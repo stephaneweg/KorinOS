@@ -5,7 +5,7 @@ date = 2026-12-09 08:47
 abi = 633
 packages = 137
 board = armpi
-serial = 12
+serial = 13
 
 [gpudemo]
 title = GPU
@@ -2227,3 +2227,18 @@ needs = abi >= 633
 required = 0
 restart = 0
 content = 8575680d185d81410bdbf512187e9208fdace14261fe7a710d3187f04e16034f
+
+[curl-dev]
+title = curl (développement)
+version = 8.16.0
+category = Développement
+author = Korin OS
+summary = libcurl 8.16.0 (sur OpenSSL, nghttp2, brotli, zlib) : libcurl.a, curl/ (licence curl)
+size = 652185
+installed = 2303823
+sha256 = d1e4298afb5dfb65d6af3f621a55692c1f453fb5074e2784a2e3202928a0c087
+file = pkgs/curl-dev-8.16.0.opk
+needs = openssl-dev, nghttp2-dev, brotli-dev, zlib-dev, abi >= 633
+required = 0
+restart = 0
+content = 470a674228a18232c0baf339bb344adbd9e5ad712fd2df7aa1049746d505894e
