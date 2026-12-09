@@ -105,3 +105,9 @@ le moins de code spécifique possible » ; d'abord **sans selfhost** (le noyau s
   session sature le pilote sd : init2 met plus de 30 s à répondre et menubar, clockd sortent en « kit absent ou
   trop ancien : /lib/audiokit » (f_kit_load par init2 hors délai). Pas une panne : lancer les gros programmes
   après l'ouverture de la session.
+- **Outils du Pi refaits (08-09/12)** : Python 3.14.10 dans /devtools/python (section [python] de packages.ini, 1.1.0 ;
+  le 1.0.0 publié était dans /python) ; .NET : `sh tools/dotnet/setup.sh`, `build.sh -j 3`, `stage.sh`, `kits.sh`, puis
+  Skia (`tools/avalonia/build-skia.sh`, `tools/mesa/build-skia.sh`), `tools/avalonia/build-desktop.sh`, `build-host.sh`,
+  et les projets C# (avdemo, xamlload, studio) compilés ici par le SDK x64 (`~/armpi-dotnet/sdk/dotnet build …
+  --artifacts-path build/avalonia/<nom>-art`), puis `tools/avalonia/stage.sh` : le même contenu que dotnet 1.0.3 publié
+  (qui était dans /dotnet, liée à l'ancienne libposix), sous /devtools/dotnet. Rust pour le Pi : pas encore (place disque).
