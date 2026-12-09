@@ -75,3 +75,4 @@ widget. struct be_event a maintenant `long wd`. Vérifié sous QEMU raspi4b : Co
 SONG », D:\SPIRAL.IF_ -> C:\ARTSNG20\SPIRAL.IFS). Le harnais de l'hôte n'a pas de widgets natifs : ces bogues ne se
 voient que sous Korin (trace W16_EVLOG=1). La petite fenêtre « SETUP1 » est la fenêtre cachée 0×0 de VB, ouverte à la
 taille minimale par be_window_open (cosmétique, pas corrigé).
+**09/12 : confirmé par l'utilisateur sur le vrai Pi** : avec win16 1.0.3, l'installation d'Art Song va au bout.
