@@ -24,3 +24,7 @@ canal 42 à -66 dBm. Correctif (chip.inc, 40465541, publié dans armpi Pi 2026.1
 (wl_join_params, BSSID + chanspec 20 MHz d11ac, wl_ctl_chanspec), table du balayage : 5 GHz > -78 dBm d'abord
 (wl_bss_score), SE_CSPEC à l'octet 44. Pas essayable sous QEMU (pas de puce) : à confirmer par l'utilisateur avec
 `journal` (« point d'accès visé, canal … ») et tcpbench. Piège : `journal` écrit dans le dossier courant (sudo à /).
+Retour de l'utilisateur sur armpi .54 : « point d'accès visé, canal 42 », connecté canal 42 (5 GHz). Mais l'essai
+sans cible du démarrage a attendu ses 10 s (2,3 → 12,3 s) : wl_join balaie maintenant d'abord quand le réseau n'est
+pas dans la table (connecté vers 3 s attendu) ; essai visé raté sur une table ancienne : nouveau balayage, puis toutes
+les bandes ; réseau absent du balayage (caché) : la puce cherche (wl_band), puis toutes les bandes.

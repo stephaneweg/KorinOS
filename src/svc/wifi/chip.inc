@@ -1880,45 +1880,51 @@ wl_do_scan:
 
 ; x0 = SSID (chaine), x1 = phrase secrete (chaine, vide : reseau ouvert)
 ; -> x0 = 0 si connecte, < 0 sinon
-; Le reseau vu au dernier balayage : connexion visee, sur son meilleur point
-; d'acces (BSSID et canal, wl_bss_score : le 5 GHz s'il passe -78 dBm). Sinon
-; (premier essai au demarrage, sans balayage) : la bande wl_band (5 GHz force),
-; et s'il ne trouve rien, un balayage puis la connexion visee. Une connexion
-; visee qui echoue (table ancienne, point d'acces parti) est reprise sur toutes
-; les bandes, la puce choisit.
-; Le 09/12 : le 5 GHz force sans cible echouait en 2 s chez l'utilisateur
-; (reseau visible a -66 dBm sur le canal 42), la reprise sur toutes les bandes
-; prenait le 2,4 GHz (canal 11, -71 dBm) : 0,3 Mo/s.
+; Le reseau vu au dernier balayage (sinon : un balayage d'abord, 2 s) :
+; connexion visee, sur son meilleur point d'acces (BSSID et canal,
+; wl_bss_score : le 5 GHz s'il passe -78 dBm). Une connexion visee qui echoue
+; sur une table ancienne est reprise apres un nouveau balayage, puis sur toutes
+; les bandes (la puce choisit). Un reseau absent du balayage (cache) : la puce
+; le cherche, sur la bande wl_band (5 GHz force la premiere fois), puis sur
+; toutes.
+; Le 09/12 : le 5 GHz force sans cible echouait chez l'utilisateur (en 2 s,
+; ou au bout des 10 s), le reseau visible a -66 dBm sur le canal 42 ; la reprise
+; sur toutes les bandes prenait le 2,4 GHz (canal 11, -71 dBm) : 0,3 Mo/s.
 wl_join:
 	prologue
 	stp	x19,x20,[sp,-16]!
 	stp	x21,x22,[sp,-16]!
+	str	x23,[sp,-16]!
 	mov	x19,x0
 	mov	x20,x1
 	adr	x0,wl_band
 	ldr	w21,[x0]			; bande forcee pour un essai sans cible ?
+	mov	x23,0				; (balayage fait ici)
 	mov	x0,x19
 	bl	wl_scan_find			; vu au dernier balayage ?
 	mov	x22,x0
 	cbnz	x22,.vise
+.scan:	bl	wl_do_scan
+	mov	x23,1
 	mov	x0,x19
+	bl	wl_scan_find
+	mov	x22,x0
+	cbnz	x22,.vise
+	adr	x0,wl_band			; (un essai vise rate l'a remise a 0)
+	ldr	w21,[x0]
+	mov	x0,x19				; absent du balayage : la puce cherche
 	mov	x1,x20
 	mov	x2,0
 	bl	wl_join_once
 	cbz	x0,.out
 	cbz	w21,.out			; (toutes les bandes deja : rien de plus)
 	cmn	x0,110				; E_TIMEDOUT
-	b.eq	.scan
+	b.eq	.all
 	cmn	x0,2				; E_NOENT
 	b.ne	.out
-.scan:	adr	x0,wl_msg_allband
+.all:	adr	x0,wl_msg_allband
 	bl	kputs
-	bl	wl_do_scan
 	mov	x0,x19
-	bl	wl_scan_find
-	mov	x22,x0
-	cbnz	x22,.vise
-	mov	x0,x19				; pas dans le balayage : toutes les bandes
 	mov	x1,x20
 	mov	x2,0
 	bl	wl_join_once
@@ -1932,13 +1938,20 @@ wl_join:
 	b.eq	.out
 	cmn	x0,22				; E_INVAL
 	b.eq	.out
+	adr	x0,wl_msg_rescan
+	cbz	x23,.rescan			; table d'un balayage plus ancien
 	adr	x0,wl_msg_untarget
 	bl	kputs
 	mov	x0,x19
 	mov	x1,x20
 	mov	x2,0
 	bl	wl_join_once
-.out:	ldp	x21,x22,[sp],16
+	b	.out
+.rescan:
+	bl	kputs
+	b	.scan
+.out:	ldr	x23,[sp],16
+	ldp	x21,x22,[sp],16
 	ldp	x19,x20,[sp],16
 	epilogue
 
@@ -2273,7 +2286,8 @@ wl_msg_fw	db 'WIFI : firmware ',0
 wl_msg_bytes	db ' octets',10,0
 wl_msg_up	db 'WIFI : ',0
 wl_msg_mac	db 10,'WIFI : MAC ',0
-wl_msg_allband	db 'WIFI : rien en 5 GHz sans cible, balayage puis essai vis',0xC3,0xA9,10,0
+wl_msg_allband	db 'WIFI : rien en 5 GHz, essai sur toutes les bandes',10,0
+wl_msg_rescan	db 'WIFI : rien sur le point d',39,'acc',0xC3,0xA8,'s vis',0xC3,0xA9,', nouveau balayage',10,0
 wl_msg_untarget	db 'WIFI : rien sur le point d',39,'acc',0xC3,0xA8,'s vis',0xC3,0xA9,', essai sur toutes les bandes',10,0
 wl_msg_target	db 'WIFI : point d',39,'acc',0xC3,0xA8,'s vis',0xC3,0xA9,', canal ',0
 wl_msg_target2	db ', -',0

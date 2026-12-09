@@ -1044,8 +1044,9 @@ conn_thread:
 	b	.loop
 
 ; Premier tour, au demarrage : le reseau connu de plus haute priorite,
-; directement, sans balayer tous les canaux (2,5 s) : la puce le cherche
-; elle-meme -> x0 = 0 connecte (sinon le tour normal suit tout de suite)
+; directement (wl_join balaie d'abord, 2 s, puis vise son point d'acces :
+; depuis le 09/12, la puce qui cherchait seule prenait le 2,4 GHz) -> x0 = 0
+; connecte (sinon le tour normal suit tout de suite)
 quick_round:
 	prologue
 	bl	mark_all
