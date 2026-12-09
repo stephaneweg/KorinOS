@@ -1,11 +1,11 @@
 # index des paquets d'ARMPI -- tools/pkg/mkrepo.py (docs/PAQUETS.md)
 [repo]
 name = korin-packages
-date = 2026-12-09 08:48
+date = 2026-12-09 08:49
 abi = 633
-packages = 137
+packages = 165
 board = armpi
-serial = 15
+serial = 16
 
 [gpudemo]
 title = GPU
@@ -517,6 +517,436 @@ needs = gcc, abi >= 633
 required = 0
 restart = 0
 content = e558514e47ce1748574098bf18100964bd33615d2e38d3017787ffd980f3b5ac
+
+[zlib-dev]
+title = zlib (développement)
+version = 1.3.1
+category = Développement
+author = Korin OS
+summary = zlib 1.3.1 : libz.a, zlib.h, zconf.h, zlib.pc (licence zlib)
+size = 78065
+installed = 245284
+sha256 = 2e995ab90dd36ddf4c9015158601d21cc68f781452055dea9765cce0903e2bf7
+file = pkgs/zlib-dev-1.3.1.opk
+needs = abi >= 633
+required = 0
+restart = 0
+content = 3ceeafe5b19d410d7c7cb5f183aee47201561669507cce1d84484c7e0e3075ee
+
+[libpng-dev]
+title = libpng (développement)
+version = 1.6.44
+category = Développement
+author = Korin OS
+summary = libpng 1.6.44 : libpng16.a (et libpng.a), png.h, libpng16/ (licence libpng)
+size = 421175
+installed = 1288695
+sha256 = 478ae0aa21b17c96448a536e52e17e3b4defadc4be2513547a3b535533db7031
+file = pkgs/libpng-dev-1.6.44.opk
+needs = zlib-dev, abi >= 633
+required = 0
+restart = 0
+content = 9a8ed231437c99557acf09e101639e89990fb46bf9c2b0690e375c42832f4c7d
+
+[libwebp-dev]
+title = libwebp (développement)
+version = 1.4.0
+category = Développement
+author = Korin OS
+summary = libwebp 1.4.0 : libwebp, libwebpdemux, libwebpmux, libwebpdecoder, libsharpyuv (licence BSD)
+size = 561986
+installed = 1547944
+sha256 = e70318dd4c5d7021d51fe5cfc5166bfbf3b27f1c54406058b1c759e18b63a317
+file = pkgs/libwebp-dev-1.4.0.opk
+needs = abi >= 633
+required = 0
+restart = 0
+content = 864aa078450f03d73847012178e0eab2ea06bbc0ca636ffe078d8c94a8689e23
+
+[freetype-dev]
+title = FreeType (développement)
+version = 2.14.3-1
+category = Développement
+author = Korin OS
+summary = FreeType 2.14.3 : libfreetype.a, freetype2/ (licence FreeType)
+size = 682381
+installed = 2240542
+sha256 = 54b9d7b931c2f1196dfa0f9a7cce606b7d67932f44ae38b8fe18bba8ea3fec8c
+file = pkgs/freetype-dev-2.14.3-1.opk
+needs = zlib-dev, libpng-dev, abi >= 633
+required = 0
+restart = 0
+content = 2984a24e904ae823ecd85e6ad2a9711972c3278ff1378d79cf108c153ab54571
+
+[harfbuzz-dev]
+title = HarfBuzz (développement)
+version = 14.5.1
+category = Développement
+author = Korin OS
+summary = HarfBuzz 14.5.1 : libharfbuzz.a, libharfbuzz-icu.a, harfbuzz/ (licence MIT)
+size = 1144130
+installed = 3409251
+sha256 = d55b344adf93545a21fe4570a5990b3d2008b67538373f68f0d2dd5c0d3913bc
+file = pkgs/harfbuzz-dev-14.5.1.opk
+needs = freetype-dev, icu-dev, abi >= 633
+required = 0
+restart = 0
+content = 464c394dde483f757883ba6412359be6a7c9f303e1fac3bf00f7abca5e5290c3
+
+[icu-dev]
+title = ICU (développement)
+version = 78.3.0
+category = Développement
+author = Korin OS
+summary = ICU 78.3 : libicuuc.a, libicui18n.a, libicudata.a (les données), unicode/ (licence Unicode)
+size = 11713191
+installed = 35957357
+sha256 = e8111a1463642504f23b958bf2ab27ac37cb7a3eaaf09138b4a200a3beafc8bf
+file = pkgs/icu-dev-78.3.0.opk
+needs = abi >= 633
+required = 0
+restart = 0
+content = 722050d712f5dc838c2fb976ad71da45325a9846c213b03d3a1784d6e3cfc6ee
+
+[skia-dev]
+title = Skia (développement)
+version = 154.0.1
+category = Développement
+author = Korin OS
+summary = Skia m154 (celui de Jet) : libskia.a, skia/include, skia/modules (licence BSD)
+size = 4756750
+installed = 17825050
+sha256 = dcd28e22e1f6b89a3dfa5345fda2c94264ac1bb5f8a88ee25e6a617b27c33749
+file = pkgs/skia-dev-154.0.1.opk
+needs = freetype-dev, harfbuzz-dev, libpng-dev, libwebp-dev, zlib-dev, abi >= 633
+required = 0
+restart = 0
+content = 0242c0c12864705684eb2ea990b50275c69e03771aca2cbd36ec76f8a2c7d2e3
+
+[sqlite-dev]
+title = SQLite (développement)
+version = 3.50.4
+category = Développement
+author = Korin OS
+summary = SQLite 3.50.4 : libsqlite3.a, sqlite3.h (domaine public)
+size = 954632
+installed = 2872018
+sha256 = 2d20b985476d05bf1e92da87934e689560c831bf91264d3b579a49fa0bd1dce4
+file = pkgs/sqlite-dev-3.50.4.opk
+needs = abi >= 633
+required = 0
+restart = 0
+content = 0b50c3f551c35be02035b5dc81cb4131f9f086e19349ef37461d4a99ca937eee
+
+[libxml2-dev]
+title = libxml2 (développement)
+version = 2.13.8
+category = Développement
+author = Korin OS
+summary = libxml2 2.13.8 : libxml2.a, libxml2/ (licence MIT)
+size = 925516
+installed = 3367087
+sha256 = 9efc66dbabb6110ce572c3082f42185e7d6ecd2a27bbc368cfa18f311e6b5b22
+file = pkgs/libxml2-dev-2.13.8.opk
+needs = zlib-dev, icu-dev, abi >= 633
+required = 0
+restart = 0
+content = 8be76c88bf311916fa7e792d4528ac44d15acccaef633855756009d1e5077451
+
+[brotli-dev]
+title = Brotli (développement)
+version = 1.1.0
+category = Développement
+author = Korin OS
+summary = Brotli 1.1.0, le décodeur : libbrotlidec.a, brotli/ (licence MIT)
+size = 97024
+installed = 228914
+sha256 = a45b14febbdde9c70fce746bed2df4ccca92c6ade822fb9887a10e2a36eb5bea
+file = pkgs/brotli-dev-1.1.0.opk
+needs = abi >= 633
+required = 0
+restart = 0
+content = 3b75f0d491bde9a5931e420e91f59fa3534e08f4e6c00a15c614309e30023073
+
+[nghttp2-dev]
+title = nghttp2 (développement)
+version = 1.70.0
+category = Développement
+author = Korin OS
+summary = nghttp2 1.70.0 (HTTP/2) : libnghttp2.a, nghttp2/ (licence MIT)
+size = 145717
+installed = 631459
+sha256 = 6b78df35f88d5a0984ae385f6d561d55ecf0b070591eb3746e58f0ba90a69456
+file = pkgs/nghttp2-dev-1.70.0.opk
+needs = abi >= 633
+required = 0
+restart = 0
+content = 5ee55e8b4dc2513693f6414cd9119b1019ea7617e2dfb60f539018405f0e8402
+
+[openssl-dev]
+title = OpenSSL (développement)
+version = 3.5.9
+category = Développement
+author = Korin OS
+summary = OpenSSL 3.5.9 : libssl.a, libcrypto.a, openssl/ (licence Apache 2.0)
+size = 4742906
+installed = 18800707
+sha256 = c047c60cd34e4bb1454698798e978575b53387e1fd77cd2ac89df4ca2e5f30f3
+file = pkgs/openssl-dev-3.5.9.opk
+needs = abi >= 633
+required = 0
+restart = 0
+content = 8575680d185d81410bdbf512187e9208fdace14261fe7a710d3187f04e16034f
+
+[curl-dev]
+title = curl (développement)
+version = 8.16.0
+category = Développement
+author = Korin OS
+summary = libcurl 8.16.0 (sur OpenSSL, nghttp2, brotli, zlib) : libcurl.a, curl/ (licence curl)
+size = 652185
+installed = 2303823
+sha256 = d1e4298afb5dfb65d6af3f621a55692c1f453fb5074e2784a2e3202928a0c087
+file = pkgs/curl-dev-8.16.0.opk
+needs = openssl-dev, nghttp2-dev, brotli-dev, zlib-dev, abi >= 633
+required = 0
+restart = 0
+content = 470a674228a18232c0baf339bb344adbd9e5ad712fd2df7aa1049746d505894e
+
+[qtshadertools-dev]
+title = Qt Shader Tools (développement)
+version = 6.10.2
+category = Développement
+author = Korin OS
+summary = Qt 6.10.2 pour le GCC de l'OS : QtShaderTools (qsb, glslang, SPIRV-Cross), statique, dans /devtools/qt (licences LGPL-3 / GPL)
+size = 11274523
+installed = 35176655
+sha256 = 1ad4790f4121507002d61d541d7f454d53f28e25ce8ff8d60b558e526f3a69cb
+file = pkgs/qtshadertools-dev-6.10.2.opk
+needs = qtbase-dev, abi >= 633
+required = 0
+restart = 0
+content = 51b7d4107b1458f5e50a82135676bde29ec77f1b9179c96064d836e473ae7079
+
+[qtsvg-dev]
+title = Qt SVG (développement)
+version = 6.10.2
+category = Développement
+author = Korin OS
+summary = Qt 6.10.2 pour le GCC de l'OS : QtSvg, QtSvgWidgets, plugins d'images et d'icônes SVG, statiques, dans /devtools/qt (licences LGPL-3 / GPL)
+size = 544855
+installed = 1969324
+sha256 = 48213c417401561ccd65a4566f7d8fb4faf9e6d8bf4bb3fbceba09b3d54caeee
+file = pkgs/qtsvg-dev-6.10.2.opk
+needs = qtbase-dev, abi >= 633
+required = 0
+restart = 0
+content = 9eb4064856bce460cbef8521cf59b1f144e9c9476e2e50a0e70c21da4b4e86f7
+
+[qtdeclarative-dev-data-1]
+title = Qt Quick et QML (développement) (1/7)
+version = 1.0.0
+category = Développement
+author = Korin OS
+summary = Les données de Qt Quick et QML (développement), partie 1 sur 7
+size = 38956921
+installed = 86512752
+sha256 = 4315a21836addec612d507b3c4ad8ab06334d99075c667a877da594e33198af9
+file = https://github.com/stephaneweg/KorinOS/releases/download/packages/qtdeclarative-dev-data-1-1.0.0.opk
+needs = abi >= 633
+required = 0
+restart = 0
+part = qtdeclarative-dev
+content = 14e02cbb9d9d47c47dd22ec74d3ad6692e686d7bf07deec402d1870b8f9af517
+
+[qtdeclarative-dev-data-2]
+title = Qt Quick et QML (développement) (2/7)
+version = 1.0.0
+category = Développement
+author = Korin OS
+summary = Les données de Qt Quick et QML (développement), partie 2 sur 7
+size = 28303448
+installed = 67667520
+sha256 = ee5ff834c035455c908f97fa0803d35371c7f439972967c0cb846391d3eba4aa
+file = https://github.com/stephaneweg/KorinOS/releases/download/packages/qtdeclarative-dev-data-2-1.0.0.opk
+needs = abi >= 633
+required = 0
+restart = 0
+part = qtdeclarative-dev
+content = d3822cec4b18e105bcdb5593986a53c9821f52f36a240753824df141a2b26e89
+
+[qtdeclarative-dev-data-3]
+title = Qt Quick et QML (développement) (3/7)
+version = 1.0.0
+category = Développement
+author = Korin OS
+summary = Les données de Qt Quick et QML (développement), partie 3 sur 7
+size = 38723022
+installed = 87541236
+sha256 = 399c4df3c84bc3af4d9bae9532ffd502b20be04c90940ef427207da4b4d897a9
+file = https://github.com/stephaneweg/KorinOS/releases/download/packages/qtdeclarative-dev-data-3-1.0.0.opk
+needs = abi >= 633
+required = 0
+restart = 0
+part = qtdeclarative-dev
+content = 507d374da47887523790117b3cd252d64dc88b979f9dae88eb4b192dbef24a45
+
+[qtdeclarative-dev-data-4]
+title = Qt Quick et QML (développement) (4/7)
+version = 1.0.0
+category = Développement
+author = Korin OS
+summary = Les données de Qt Quick et QML (développement), partie 4 sur 7
+size = 15400478
+installed = 85328815
+sha256 = e29997d340ee26e4f6b0c8db7d7af6d0409dcf3e0d2c28862d909b34f018d3bf
+file = https://github.com/stephaneweg/KorinOS/releases/download/packages/qtdeclarative-dev-data-4-1.0.0.opk
+needs = abi >= 633
+required = 0
+restart = 0
+part = qtdeclarative-dev
+content = 92c9cdb7fdfd30f3fd49b2b1b41310ea514be2fa2304154a6d5fc48441ac9ed0
+
+[qtdeclarative-dev-data-5]
+title = Qt Quick et QML (développement) (5/7)
+version = 1.0.0
+category = Développement
+author = Korin OS
+summary = Les données de Qt Quick et QML (développement), partie 5 sur 7
+size = 8236302
+installed = 78978619
+sha256 = b3301f37c102311cbea5fd9d56532441d194303470deec6b3dcd86d16ecf9110
+file = https://github.com/stephaneweg/KorinOS/releases/download/packages/qtdeclarative-dev-data-5-1.0.0.opk
+needs = abi >= 633
+required = 0
+restart = 0
+part = qtdeclarative-dev
+content = e74f1bc6b1ddecbbe7a7a1f148b8323c90860bf6962c3ff85ef8ac7464426840
+
+[qtdeclarative-dev-data-6]
+title = Qt Quick et QML (développement) (6/7)
+version = 1.0.0
+category = Développement
+author = Korin OS
+summary = Les données de Qt Quick et QML (développement), partie 6 sur 7
+size = 21779878
+installed = 82002003
+sha256 = 5b4abc1ab37d873f89daf109f1a4420196d481148a3b835d2affae8c98f82e8a
+file = https://github.com/stephaneweg/KorinOS/releases/download/packages/qtdeclarative-dev-data-6-1.0.0.opk
+needs = abi >= 633
+required = 0
+restart = 0
+part = qtdeclarative-dev
+content = 2b055c280ef7986ae781b7792735c32b04c58fbef9636444a70a898c6b7b8fbc
+
+[qtdeclarative-dev-data-7]
+title = Qt Quick et QML (développement) (7/7)
+version = 1.0.0
+category = Développement
+author = Korin OS
+summary = Les données de Qt Quick et QML (développement), partie 7 sur 7
+size = 27789726
+installed = 63469528
+sha256 = 096cf8908c0c506950f0128a55974f0949580cf6a2331a2c6d3175f2e6e86288
+file = https://github.com/stephaneweg/KorinOS/releases/download/packages/qtdeclarative-dev-data-7-1.0.0.opk
+needs = abi >= 633
+required = 0
+restart = 0
+part = qtdeclarative-dev
+content = 0e32f185d8f2c93a48c755b560372fbec6c764b58dfbb13c570b70a9a46e8440
+
+[qtdeclarative-dev]
+title = Qt Quick et QML (développement)
+version = 6.10.2
+category = Développement
+author = Korin OS
+summary = Qt 6.10.2 pour le GCC de l'OS : QtQml (sans JIT), QtQuick, Qt Quick Controls, Layouts, Shapes, Dialogs… et leurs outils pour Korin (qmlcachegen, qmltyperegistrar, qmlimportscanner, qml), statiques, dans /devtools/qt (licences LGPL-3 / GPL)
+size = 6574559
+installed = 33862093
+sha256 = aa47151748a86f69eef771010a2d1a970a0561d9794a2c7469ce8eabfb4b4b5b
+file = https://github.com/stephaneweg/KorinOS/releases/download/packages/qtdeclarative-dev-6.10.2.opk
+needs = qtbase-dev, qtshadertools-dev, qtsvg-dev, qtdeclarative-dev-data-1, qtdeclarative-dev-data-2, qtdeclarative-dev-data-3, qtdeclarative-dev-data-4, qtdeclarative-dev-data-5, qtdeclarative-dev-data-6, qtdeclarative-dev-data-7, abi >= 633
+required = 0
+restart = 0
+content = 787a3793f0be3d4572a14370ef1be4bd667a3752af6076dc975570bbff9badea
+
+[qtbase-dev-data-1]
+title = Qt (développement) (1/2)
+version = 1.0.0
+category = Développement
+author = Korin OS
+summary = Les données de Qt (développement), partie 1 sur 2
+size = 26049076
+installed = 88049149
+sha256 = 0477f9a19757d69d3863609e115dbf1ac82b7156bcb0deb036b1c92dd5c03370
+file = https://github.com/stephaneweg/KorinOS/releases/download/packages/qtbase-dev-data-1-1.0.0.opk
+needs = abi >= 633
+required = 0
+restart = 0
+part = qtbase-dev
+content = b5d1844af3a93b5a328dcb8c6f943aa12f1a5212c19bc2fe516e826464484355
+
+[qtbase-dev-data-2]
+title = Qt (développement) (2/2)
+version = 1.0.0
+category = Développement
+author = Korin OS
+summary = Les données de Qt (développement), partie 2 sur 2
+size = 19623969
+installed = 62769091
+sha256 = d0a7d6ca6dfbcbf0a241143688e925c72eaf1e540528150480c13395b46c7cdf
+file = https://github.com/stephaneweg/KorinOS/releases/download/packages/qtbase-dev-data-2-1.0.0.opk
+needs = abi >= 633
+required = 0
+restart = 0
+part = qtbase-dev
+content = e291d771c948fc812b4995f0d99c276b41b6090d8a3b9cd985a10328dd1e0f52
+
+[qtbase-dev]
+title = Qt (développement)
+version = 6.10.2
+category = Développement
+author = Korin OS
+summary = Qt 6.10.2 pour le GCC de l'OS : QtCore, QtGui, QtWidgets, QtNetwork (OpenSSL), la plateforme korin (UIKit, barre de menus globale) et le style korin, statiques, avec moc, rcc, uic, qmake, qt-cmake pour Korin, dans /devtools/qt (licences LGPL-3 / GPL)
+size = 4339540
+installed = 15654283
+sha256 = e8ac45a9916463506d9544a77b1e95e983c88a93bd2477f1e9830b9e4870f2f3
+file = https://github.com/stephaneweg/KorinOS/releases/download/packages/qtbase-dev-6.10.2.opk
+needs = zlib-dev, libpng-dev, brotli-dev, freetype-dev, harfbuzz-dev, openssl-dev, qtbase-dev-data-1, qtbase-dev-data-2, abi >= 633
+required = 0
+restart = 0
+content = c9a3fe032c04ff523b32112d034d1714beb13de75adbea125db0b832e567df6f
+
+[musescore-data-1]
+title = MuseScore Studio (1/1)
+version = 1.0.0
+category = Musique
+author = Korin OS
+summary = Les données de MuseScore Studio, partie 1 sur 1
+size = 19785091
+installed = 76054165
+sha256 = cc137cf735bc5d151f2619c36ce09a4691ac787a65cea1b30c122fcbe3dd392c
+file = https://github.com/stephaneweg/KorinOS/releases/download/packages/musescore-data-1-1.0.0.opk
+needs = abi >= 633
+required = 0
+restart = 0
+part = musescore
+content = bfe82bff7f7bdeaff8dedb972fa9de589a59e7ecf13f5e1a130841d71440500c
+
+[musescore]
+title = MuseScore Studio
+version = 4.7.7
+category = Musique
+author = Korin OS
+summary = MuseScore Studio 4.7 (essai) : écrire, mettre en page, écouter et imprimer des partitions
+size = 55953384
+installed = 128864697
+sha256 = 498d56afb48a5f84477dadd11de13458acfa08718b9eb55666eb0c14c93e0978
+file = https://github.com/stephaneweg/KorinOS/releases/download/packages/musescore-4.7.7.opk
+needs = soundfonts, musescore-data-1, abi >= 633
+required = 0
+restart = 0
+content = 1a77ee8d0d742bb5ff07a43d4d9a55bf881a951843370767633130bfbeb74ac3
 
 [gcc]
 title = GCC et G++
@@ -2077,198 +2507,3 @@ needs = dotnet, abi >= 633
 required = 0
 restart = 0
 content = 73ab2b570ac9d585e7ab6b123a76686b7f53dd645984138c037593626d3b4ee7
-
-[zlib-dev]
-title = zlib (développement)
-version = 1.3.1
-category = Développement
-author = Korin OS
-summary = zlib 1.3.1 : libz.a, zlib.h, zconf.h, zlib.pc (licence zlib)
-size = 78065
-installed = 245284
-sha256 = 2e995ab90dd36ddf4c9015158601d21cc68f781452055dea9765cce0903e2bf7
-file = pkgs/zlib-dev-1.3.1.opk
-needs = abi >= 633
-required = 0
-restart = 0
-content = 3ceeafe5b19d410d7c7cb5f183aee47201561669507cce1d84484c7e0e3075ee
-
-[libpng-dev]
-title = libpng (développement)
-version = 1.6.44
-category = Développement
-author = Korin OS
-summary = libpng 1.6.44 : libpng16.a (et libpng.a), png.h, libpng16/ (licence libpng)
-size = 421175
-installed = 1288695
-sha256 = 478ae0aa21b17c96448a536e52e17e3b4defadc4be2513547a3b535533db7031
-file = pkgs/libpng-dev-1.6.44.opk
-needs = zlib-dev, abi >= 633
-required = 0
-restart = 0
-content = 9a8ed231437c99557acf09e101639e89990fb46bf9c2b0690e375c42832f4c7d
-
-[libwebp-dev]
-title = libwebp (développement)
-version = 1.4.0
-category = Développement
-author = Korin OS
-summary = libwebp 1.4.0 : libwebp, libwebpdemux, libwebpmux, libwebpdecoder, libsharpyuv (licence BSD)
-size = 561986
-installed = 1547944
-sha256 = e70318dd4c5d7021d51fe5cfc5166bfbf3b27f1c54406058b1c759e18b63a317
-file = pkgs/libwebp-dev-1.4.0.opk
-needs = abi >= 633
-required = 0
-restart = 0
-content = 864aa078450f03d73847012178e0eab2ea06bbc0ca636ffe078d8c94a8689e23
-
-[freetype-dev]
-title = FreeType (développement)
-version = 2.14.3-1
-category = Développement
-author = Korin OS
-summary = FreeType 2.14.3 : libfreetype.a, freetype2/ (licence FreeType)
-size = 682381
-installed = 2240542
-sha256 = 54b9d7b931c2f1196dfa0f9a7cce606b7d67932f44ae38b8fe18bba8ea3fec8c
-file = pkgs/freetype-dev-2.14.3-1.opk
-needs = zlib-dev, libpng-dev, abi >= 633
-required = 0
-restart = 0
-content = 2984a24e904ae823ecd85e6ad2a9711972c3278ff1378d79cf108c153ab54571
-
-[icu-dev]
-title = ICU (développement)
-version = 78.3.0
-category = Développement
-author = Korin OS
-summary = ICU 78.3 : libicuuc.a, libicui18n.a, libicudata.a (les données), unicode/ (licence Unicode)
-size = 11713191
-installed = 35957357
-sha256 = e8111a1463642504f23b958bf2ab27ac37cb7a3eaaf09138b4a200a3beafc8bf
-file = pkgs/icu-dev-78.3.0.opk
-needs = abi >= 633
-required = 0
-restart = 0
-content = 722050d712f5dc838c2fb976ad71da45325a9846c213b03d3a1784d6e3cfc6ee
-
-[sqlite-dev]
-title = SQLite (développement)
-version = 3.50.4
-category = Développement
-author = Korin OS
-summary = SQLite 3.50.4 : libsqlite3.a, sqlite3.h (domaine public)
-size = 954632
-installed = 2872018
-sha256 = 2d20b985476d05bf1e92da87934e689560c831bf91264d3b579a49fa0bd1dce4
-file = pkgs/sqlite-dev-3.50.4.opk
-needs = abi >= 633
-required = 0
-restart = 0
-content = 0b50c3f551c35be02035b5dc81cb4131f9f086e19349ef37461d4a99ca937eee
-
-[libxml2-dev]
-title = libxml2 (développement)
-version = 2.13.8
-category = Développement
-author = Korin OS
-summary = libxml2 2.13.8 : libxml2.a, libxml2/ (licence MIT)
-size = 925516
-installed = 3367087
-sha256 = 9efc66dbabb6110ce572c3082f42185e7d6ecd2a27bbc368cfa18f311e6b5b22
-file = pkgs/libxml2-dev-2.13.8.opk
-needs = zlib-dev, icu-dev, abi >= 633
-required = 0
-restart = 0
-content = 8be76c88bf311916fa7e792d4528ac44d15acccaef633855756009d1e5077451
-
-[brotli-dev]
-title = Brotli (développement)
-version = 1.1.0
-category = Développement
-author = Korin OS
-summary = Brotli 1.1.0, le décodeur : libbrotlidec.a, brotli/ (licence MIT)
-size = 97024
-installed = 228914
-sha256 = a45b14febbdde9c70fce746bed2df4ccca92c6ade822fb9887a10e2a36eb5bea
-file = pkgs/brotli-dev-1.1.0.opk
-needs = abi >= 633
-required = 0
-restart = 0
-content = 3b75f0d491bde9a5931e420e91f59fa3534e08f4e6c00a15c614309e30023073
-
-[nghttp2-dev]
-title = nghttp2 (développement)
-version = 1.70.0
-category = Développement
-author = Korin OS
-summary = nghttp2 1.70.0 (HTTP/2) : libnghttp2.a, nghttp2/ (licence MIT)
-size = 145717
-installed = 631459
-sha256 = 6b78df35f88d5a0984ae385f6d561d55ecf0b070591eb3746e58f0ba90a69456
-file = pkgs/nghttp2-dev-1.70.0.opk
-needs = abi >= 633
-required = 0
-restart = 0
-content = 5ee55e8b4dc2513693f6414cd9119b1019ea7617e2dfb60f539018405f0e8402
-
-[openssl-dev]
-title = OpenSSL (développement)
-version = 3.5.9
-category = Développement
-author = Korin OS
-summary = OpenSSL 3.5.9 : libssl.a, libcrypto.a, openssl/ (licence Apache 2.0)
-size = 4742906
-installed = 18800707
-sha256 = c047c60cd34e4bb1454698798e978575b53387e1fd77cd2ac89df4ca2e5f30f3
-file = pkgs/openssl-dev-3.5.9.opk
-needs = abi >= 633
-required = 0
-restart = 0
-content = 8575680d185d81410bdbf512187e9208fdace14261fe7a710d3187f04e16034f
-
-[curl-dev]
-title = curl (développement)
-version = 8.16.0
-category = Développement
-author = Korin OS
-summary = libcurl 8.16.0 (sur OpenSSL, nghttp2, brotli, zlib) : libcurl.a, curl/ (licence curl)
-size = 652185
-installed = 2303823
-sha256 = d1e4298afb5dfb65d6af3f621a55692c1f453fb5074e2784a2e3202928a0c087
-file = pkgs/curl-dev-8.16.0.opk
-needs = openssl-dev, nghttp2-dev, brotli-dev, zlib-dev, abi >= 633
-required = 0
-restart = 0
-content = 470a674228a18232c0baf339bb344adbd9e5ad712fd2df7aa1049746d505894e
-
-[harfbuzz-dev]
-title = HarfBuzz (développement)
-version = 14.5.1
-category = Développement
-author = Korin OS
-summary = HarfBuzz 14.5.1 : libharfbuzz.a, libharfbuzz-icu.a, harfbuzz/ (licence MIT)
-size = 1144130
-installed = 3409251
-sha256 = d55b344adf93545a21fe4570a5990b3d2008b67538373f68f0d2dd5c0d3913bc
-file = pkgs/harfbuzz-dev-14.5.1.opk
-needs = freetype-dev, icu-dev, abi >= 633
-required = 0
-restart = 0
-content = 464c394dde483f757883ba6412359be6a7c9f303e1fac3bf00f7abca5e5290c3
-
-[skia-dev]
-title = Skia (développement)
-version = 154.0.1
-category = Développement
-author = Korin OS
-summary = Skia m154 (celui de Jet) : libskia.a, skia/include, skia/modules (licence BSD)
-size = 4756750
-installed = 17825050
-sha256 = dcd28e22e1f6b89a3dfa5345fda2c94264ac1bb5f8a88ee25e6a617b27c33749
-file = pkgs/skia-dev-154.0.1.opk
-needs = freetype-dev, harfbuzz-dev, libpng-dev, libwebp-dev, zlib-dev, abi >= 633
-required = 0
-restart = 0
-content = 0242c0c12864705684eb2ea990b50275c69e03771aca2cbd36ec76f8a2c7d2e3
