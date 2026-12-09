@@ -5,7 +5,7 @@ date = 2026-12-09 08:46
 abi = 633
 packages = 137
 board = armpi
-serial = 7
+serial = 8
 
 [gpudemo]
 title = GPU
@@ -2152,3 +2152,18 @@ needs = abi >= 633
 required = 0
 restart = 0
 content = 722050d712f5dc838c2fb976ad71da45325a9846c213b03d3a1784d6e3cfc6ee
+
+[sqlite-dev]
+title = SQLite (développement)
+version = 3.50.4
+category = Développement
+author = Korin OS
+summary = SQLite 3.50.4 : libsqlite3.a, sqlite3.h (domaine public)
+size = 954632
+installed = 2872018
+sha256 = 2d20b985476d05bf1e92da87934e689560c831bf91264d3b579a49fa0bd1dce4
+file = pkgs/sqlite-dev-3.50.4.opk
+needs = abi >= 633
+required = 0
+restart = 0
+content = 0b50c3f551c35be02035b5dc81cb4131f9f086e19349ef37461d4a99ca937eee
