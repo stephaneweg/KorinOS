@@ -28,3 +28,5 @@ Retour de l'utilisateur sur armpi .54 : « point d'accès visé, canal 42 », co
 sans cible du démarrage a attendu ses 10 s (2,3 → 12,3 s) : wl_join balaie maintenant d'abord quand le réseau n'est
 pas dans la table (connecté vers 3 s attendu) ; essai visé raté sur une table ancienne : nouveau balayage, puis toutes
 les bandes ; réseau absent du balayage (caché) : la puce cherche (wl_band), puis toutes les bandes.
+tcpbench après .54 (5 GHz, canal 42) : PHY 175 à 234 Mb/s, aller-retour 1,9-2,0 ms, le Pi envoie 4,57 puis 7,06,
+reçoit 5,12 puis 3,82 Mo/s : retour aux chiffres du 31/10. a456fa2c (balayage d'abord) commité, publication à demander.
