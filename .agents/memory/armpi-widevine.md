@@ -107,5 +107,4 @@ puis **Jet du Pi joue Widevine sous QEMU raspi4b** (tools/linux/test_eme_jet_pi.
 hwcap et __ifunc_arg_t. Pièges des essais : sans /res/widevine/version.txt, la vérification du jour ouvre une boîte
 modale (« plus récente disponible ») qui bloque la page ; la question du DRM aussi (Jet lancé en --app= l'évite) ;
 le noyau asm ne démarre plus la carte actuelle (droits des comptes). Ouvert : 3 macroblocs de luminance (images
-158-199) diffèrent de Linux sous QEMU, à voir sur le vrai Pi. Le armpi Pi publié a déjà le noyau C. **Pas publié** :
-le paquet jet du Pi (versions.ini [versions] jet = 1.3.4), à faire avec l'accord de l'utilisateur.
+158-199) diffèrent de Linux sous QEMU, à voir sur le vrai Pi. Le armpi Pi publié a déjà le noyau C. **Publié le 09/12/2026** : jet 1.3.5 du Pi (main + libexec/cdmhost, libexec/cdmupdate ; pub.py --only apps/jet.app/main "apps/jet.app/libexec/*" --add-new : --only filtre aussi les ajouts).
