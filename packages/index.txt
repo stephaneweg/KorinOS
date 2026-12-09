@@ -1,11 +1,11 @@
 # index des paquets d'ARMPI -- tools/pkg/mkrepo.py (docs/PAQUETS.md)
 [repo]
 name = korin-packages
-date = 2026-12-09 14:23
+date = 2026-12-09 14:53
 abi = 633
 packages = 165
 board = armpi
-serial = 21
+serial = 22
 
 [gpudemo]
 title = GPU
@@ -1100,18 +1100,18 @@ content = cbcb17ba454ab2570914ee100eb72f169b954417344dd95ada3291f85f280890
 
 [armpi]
 title = Système Korin OS
-version = 2026.11.49
+version = 2026.11.50
 category = Système
 author = Korin OS
 summary = Le noyau, les services, les kits, Elegant, les commandes de /bin et les apps de base
-size = 27828359
-installed = 88164057
-sha256 = 8d6e70b86e093384616fec08ef594c9dbd1e90af12ae6eac8e3f67b762e776cd
-file = pkgs/armpi-2026.11.49.opk
+size = 27828497
+installed = 88164073
+sha256 = 904cfb6532f80c099ed105599e32f79a86997d701781b3c310c3cf97db737af9
+file = pkgs/armpi-2026.11.50.opk
 needs = 
 required = 1
 restart = 1
-content = 1c0df17d30d9ecc40a799a83a50852a4cc95fcb065615aebdafd3a01260545da
+content = 096628843b6029b521216d740d4ef2922a2a234d7af7cc8ca486ddb75efc1b2c
 
 [2048]
 title = 2048
