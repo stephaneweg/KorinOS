@@ -20,7 +20,7 @@ Reseau de la maison : .1 box, .2 second PC, .3/.5 sans doute les smartphones, .6
 **09/12/2026 soir, lenteur du Wi-Fi du Pi (0,25 Mo/s)** : tcpbench : réception 0,3 Mo/s, débits PHY 5,5 à 21,5 Mb/s
 (5,5 = 802.11b : 2,4 GHz). Journal de l'utilisateur : pays BE (options.txt et wifi.txt), « rien en 5 GHz » 1,9 s après
 l'essai forcé (statut 3 de SET_SSID, E_NOENT), puis toutes les bandes : canal 11, -71 dBm ; `wifi scan` : Wegener_Wifi
-canal 42 à -66 dBm. Correctif (chip.inc, non publié à la rédaction) : connexion visée sur le point d'accès du balayage
+canal 42 à -66 dBm. Correctif (chip.inc, 40465541, publié dans armpi Pi 2026.11.54) : connexion visée sur le point d'accès du balayage
 (wl_join_params, BSSID + chanspec 20 MHz d11ac, wl_ctl_chanspec), table du balayage : 5 GHz > -78 dBm d'abord
 (wl_bss_score), SE_CSPEC à l'octet 44. Pas essayable sous QEMU (pas de puce) : à confirmer par l'utilisateur avec
 `journal` (« point d'accès visé, canal … ») et tcpbench. Piège : `journal` écrit dans le dossier courant (sudo à /).
