@@ -373,6 +373,7 @@ static void point_preparer(const char *point)
  * une partition) ; main = 1 : appelé par le thread principal (lancement local) -> 0
  * ou erreur (rootpath absent : E_NOENT, pas un dossier : E_NOTDIR, « .. » : E_INVAL) */
 static long mount_uid; /* (VFS_MOUNT) le compte qui demande le montage ; 0 : le système, mounts.txt */
+static int source_reseau(const char *src); /* (plus bas) */
 
 static long monter(const char *vol, const char *src, const char *svc, const char *rootp, struct volume *share,
 		   int main_thread)
@@ -468,6 +469,7 @@ static long monter(const char *vol, const char *src, const char *svc, const char
 	v->idxn = 0;
 	strcpy(v->root, root);
 	strcpy(v->name, nom_vol);
+	v->owner = share ? share->owner : source_reseau(bsrc) ? mount_uid : 0; /* (une clé reste à tous, comme avant) */
 	strcpy(v->src, bsrc); /* source et service (pour VFS_VOLUMES) */
 	strcpy(v->fs, bsvc);
 	point_preparer(point); /* son dossier dans l'arbre, puis l'entrée de la table */
@@ -501,13 +503,32 @@ static int source_amovible(const char *src)
 	       !strncmp(src, "smb:", 4) || !strncmp(src, "gdrive:", 7);
 }
 
-/* MOUNT d'un process d'uid autre que 0 : point sous /media/ ou /net/, source amovible ou du réseau, pas déjà
- * servie par un autre volume -> 0 ou E_PERM */
-static long monter_permis(long pid, const char *vol, const char *src)
+/* une source d'un compte (le réseau) : Google Drive, partage SMB ; deux comptes peuvent avoir chacun la leur sous le
+ * même nom (« gdrive:perso ») */
+static int source_reseau(const char *src)
 {
-	if (pid_uid(pid) == 0)
+	return (src[0] == '/' && src[1] == '/') || !strncmp(src, "smb:", 4) || !strncmp(src, "gdrive:", 7);
+}
+
+/* un point (normalisé) dans le dossier personnel du compte : « /home/a/GDrive/perso », jamais le dossier lui-même
+ * ni celui d'un autre (un compte dont le dossier est /home, images de développement, ne monte pas chez les autres) */
+static int point_chez_soi(long uid, const char *pt)
+{
+	const char *h = home_compte(uid);
+	if (!h || h[0] != '/' || !h[1])
 		return 0;
-	if (pid_uid(pid) & 0x40000000)
+	u64 n = strlen(h);
+	return !strncmp(pt, h, n) && pt[n] == '/' && pt[n + 1] && !home_autre(pt, uid);
+}
+
+/* MOUNT d'un compte (uid autre que 0) : point sous /media/ ou /net/ (source amovible ou du réseau), ou dans son
+ * propre dossier (source du réseau : /home/a/GDrive/perso, 09/12/2026) ; source pas déjà servie par un autre
+ * volume (une source du réseau : pas déjà servie pour ce compte) -> 0 ou E_PERM */
+static long monter_permis_uid(long uid, const char *vol, const char *src)
+{
+	if (uid == 0)
+		return 0;
+	if (uid & 0x40000000)
 		return E_PERM; /* (un bac à sable : aucun montage) */
 	/* le point tel que point_choisir le prendra (normalisé) : « /media/../sys » passait le test du texte
 	 * brut et montait la source d'un compte sur /sys ou /etc */
@@ -517,6 +538,14 @@ static long monter_permis(long pid, const char *vol, const char *src)
 			return E_PERM;
 	if (vol[0] == '/' && (!path_normalize("/", vol, pt) || strchr(pt, '\\')))
 		return E_PERM;
+	if (vol[0] == '/' && point_chez_soi(uid, pt)) {
+		if (!source_reseau(src))
+			return E_PERM; /* (jamais une clé ni une partition dans un dossier personnel) */
+		for (int i = 0; i < VOL_MAX; i++)
+			if (volumes[i].name[0] && volumes[i].owner == uid && !strcmp(volumes[i].src, src))
+				return E_PERM;
+		return 0;
+	}
 	if (vol[0] == '/' ? strncmp(pt, "/media/", 7) && strncmp(pt, "/net/", 5)
 			  : !strncmp(vol, "boot", 4) || !strncmp(vol, "root", 4) || !strncmp(vol, "tmp", 3))
 		return E_PERM;
@@ -525,15 +554,29 @@ static long monter_permis(long pid, const char *vol, const char *src)
 	if (!source_amovible(src))
 		return E_PERM;
 	for (int i = 0; i < VOL_MAX; i++)
-		if (volumes[i].name[0] && !strcmp(volumes[i].src, src))
+		if (volumes[i].name[0] && !strcmp(volumes[i].src, src) &&
+		    (!source_reseau(src) || !volumes[i].owner || volumes[i].owner == uid))
 			return E_PERM;
 	return 0;
 }
 
-/* UNMOUNT d'un process d'uid autre que 0 : un volume amovible ou du réseau seulement */
+static long monter_permis(long pid, const char *vol, const char *src)
+{
+	return monter_permis_uid(pid_uid(pid), vol, src);
+}
+
+/* UNMOUNT d'un process d'uid autre que 0 : un volume amovible ou du réseau seulement, et pas celui d'un autre
+ * compte */
 static int demonter_permis(long pid, struct volume *v)
 {
-	return pid_uid(pid) == 0 || source_amovible(v->src);
+	long uid = pid_uid(pid);
+	return uid == 0 || (source_amovible(v->src) && (!v->owner || v->owner == uid));
+}
+
+/* un volume que ce compte ne voit pas dans les listes : celui d'un autre compte (l'uid 0 voit tout) */
+static int volume_cache(struct volume *v, long uid)
+{
+	return uid != 0 && v->owner && v->owner != uid;
 }
 
 /* « volume source service [rootpath] » (modifiée) -> 0 ou erreur */
@@ -867,11 +910,13 @@ static THREAD_ENTRY void montages_thread(void *arg)
 static long lister_volumes(void)
 {
 	u8 *o = msg.data;
-	long n = 0;
+	long n = 0, uid = pid_uid(msg.pid);
 	for (int i = 0; i < VOL_MAX; i++) {
 		struct volume *v = &volumes[i];
-		if (!v->name[0])
+		if (!v->name[0] || volume_cache(v, uid))
 			continue;
+		if ((u64)(o - msg.data) + VE_TAILLE > sizeof msg.data)
+			break; /* (8 entrées au plus par réponse) */
 		memcpy(o, v->name, 16);
 		memcpy(o + 16, v->src, 24);
 		memcpy(o + 40, v->fs, 16);
@@ -904,10 +949,10 @@ static struct volume *volume_par_nom_ou_point(const char *p)
 static long lister_points(void)
 {
 	u8 *o = msg.data;
-	long n = 0;
+	long n = 0, uid = pid_uid(msg.pid);
 	for (int i = 0; i < VOL_MAX; i++) {
 		struct volume *v = &volumes[i];
-		if (!v->name[0])
+		if (!v->name[0] || volume_cache(v, uid))
 			continue;
 		const char *pt = point_de(v->name);
 		u64 ln = strlen(v->name) + 1, lp = pt ? strlen(pt) + 1 : 1;
@@ -941,6 +986,140 @@ static void oublier_pid(long pid)
 		v->idxfail = 0;
 		v->name[0] = 0;
 	}
+}
+
+/* ---- sessions des comptes (docs/etude/MONTAGES-PAR-COMPTE.md, 09/12/2026) : VFS_SESSION, de l'uid 0 seulement
+ * (init2 pour le bureau, telnetd, la console) : a = le compte, b = 1 ouverte / 0 fermée, c = le pid qui la porte
+ * (le shell d'une connexion à distance : sa fin la ferme ; 0 : fermée par b = 0). La première session d'un compte
+ * monte, sous son uid, les lignes de HOME:/etc/mounts.txt (« /home/a/GDrive/perso = gdrive:perso, gdrivefs »,
+ * points dans son dossier seulement) ; la fermeture de la dernière démonte les volumes du compte. */
+#define SESS_MAX 32
+static struct {
+	long uid, pid;
+} sessions[SESS_MAX];
+static char sess_buf[INI_MAX];
+
+static int sessions_compte(long uid)
+{
+	int n = 0;
+	for (int i = 0; i < SESS_MAX; i++)
+		n += sessions[i].uid == uid;
+	return n;
+}
+
+static void session_monter(long uid)
+{
+	const char *h = home_compte(uid);
+	static const char fic[] = "/etc/mounts.txt";
+	char p[PATH_MAX], in[PATH_MAX], line[PATH_MAX + 128];
+	u64 hl = h ? strlen(h) : 0;
+	if (!hl || hl + sizeof fic >= PATH_MAX)
+		return;
+	memcpy(p, h, hl);
+	memcpy(p + hl, fic, sizeof fic);
+	const char *rest;
+	struct volume *sv;
+	if (resoudre(0, p, in) || !(sv = volume_de(in + 1, &rest)))
+		return;
+	long n = vol_lire(sv, rest, sess_buf, INI_MAX - 1);
+	if (n <= 0)
+		return;
+	sess_buf[n] = 0;
+	for (char *l = sess_buf; *l;) {
+		char *e = l;
+		while (*e && *e != 10)
+			e++;
+		char last = *e;
+		*e = 0;
+		for (char *c = l; *c; c++)
+			if (*c == '#')
+				*c = 0;
+		char *eq = l;
+		while (*eq && *eq != '=')
+			eq++;
+		if (*eq) {
+			*eq = 0;
+			char *key = ini_trim(l), *nx;
+			char *src = ini_field(eq + 1, &nx);
+			char *svc = nx ? ini_field(nx, &nx) : 0;
+			char *root = nx ? ini_field(nx, &nx) : 0;
+			char pt[PATH_MAX];
+			long rr = E_INVAL;
+			if (key[0] == '/' && *src && svc && *svc && path_normalize("/", key, pt) && point_chez_soi(uid, pt) &&
+			    strlen(pt) + strlen(src) + strlen(svc) + (root ? strlen(root) : 0) + 4 < sizeof line &&
+			    !monter_permis_uid(uid, pt, src)) {
+				char *o = line;
+				const char *parts[4] = {pt, src, svc, root && *root ? root : 0};
+				for (int k = 0; k < 4 && parts[k]; k++) {
+					u64 m = strlen(parts[k]);
+					if (k)
+						*o++ = ' ';
+					memcpy(o, parts[k], m);
+					o += m;
+				}
+				*o = 0;
+				mount_uid = uid;
+				rr = monter_ligne(line);
+				mount_uid = 0;
+			}
+			journal(key, rr);
+		}
+		if (!last)
+			break;
+		l = e + 1;
+	}
+}
+
+static void session_demonter(long uid)
+{
+	for (int i = 0; i < VOL_MAX; i++) {
+		struct volume *v = &volumes[i];
+		if (!v->name[0] || v->owner != uid)
+			continue;
+		ak_puts("vfs : fin de la session, démonté : ");
+		ak_puts(v->name);
+		ak_puts("\n");
+		demonter(v, 0);
+	}
+}
+
+static long session_op(long uid, int open, long pid)
+{
+	if (uid <= 0)
+		return E_INVAL;
+	if (open) {
+		int k = -1;
+		for (int i = 0; i < SESS_MAX && k < 0; i++)
+			if (!sessions[i].uid)
+				k = i;
+		if (k < 0)
+			return E_NOMEM;
+		int first = !sessions_compte(uid);
+		sessions[k].uid = uid;
+		sessions[k].pid = pid;
+		if (first)
+			session_monter(uid);
+		return 0;
+	}
+	int k = -1;
+	for (int i = 0; i < SESS_MAX && k < 0; i++)
+		if (sessions[i].uid == uid && sessions[i].pid == pid)
+			k = i;
+	if (k < 0)
+		return E_NOENT;
+	sessions[k].uid = 0;
+	sessions[k].pid = 0;
+	if (!sessions_compte(uid))
+		session_demonter(uid);
+	return 0;
+}
+
+/* pid terminé : les sessions qu'il portait sont fermées */
+static void sessions_pid_fini(long pid)
+{
+	for (int i = 0; i < SESS_MAX; i++)
+		if (sessions[i].uid && sessions[i].pid == pid)
+			session_op(sessions[i].uid, 0, pid);
 }
 
 /* ---- threads : verrou global (futex, 0 libre, 1 pris, 2 pris et attendu) */
@@ -1082,6 +1261,7 @@ static void traiter(long req)
 		if (op == SVC_OP_END) { /* un process terminé */
 			boot_end(msg.a, 1); /* un écrivain de /boot : sa demande est rendue */
 			oublier_pid(msg.a); /* un service de fichiers ? son volume disparaît */
+			sessions_pid_fini(msg.a); /* le shell d'une session : elle est fermée */
 			oublier_dossier(msg.a); /* son dossier courant est oublié */
 			ends_pid_gone(msg.a); /* ses bouts de tubes sont fermés */
 			pid_forget(msg.a); /* sa fiche est rendue */
@@ -1164,6 +1344,8 @@ static void traiter(long req)
 				demonter(v, 0);
 				r = 0;
 			}
+		} else if (op == VFS_SESSION) { /* ouverture, fermeture de la session d'un compte : ses montages */
+			r = pid_uid(msg.pid) == 0 ? session_op((long)msg.a, msg.b != 0, (long)msg.c) : E_PERM;
 		} else if (op == VFS_BOOT_BEGIN) {
 			r = boot_begin(msg.pid);
 		} else if (op == VFS_BOOT_END) {

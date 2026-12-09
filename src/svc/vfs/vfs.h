@@ -10,7 +10,7 @@
 typedef struct msg vmsg; /* (msg est une macro : le message du thread, vctx) */
 
 #define PATH_MAX 256
-#define VOL_MAX 8
+#define VOL_MAX 16 /* (8 avant le 09/12/2026 : les volumes des comptes connectés en plus) */
 #define VT_TAG 0x40000000 /* bit des poignées de vterm (src/inc/vterm.inc) */
 #define ROOT_MAX 64       /* dossier racine d'un volume (rootpath), sans « / » au bord */
 
@@ -24,6 +24,8 @@ struct volume {
 	char root[ROOT_MAX]; /* rootpath : dossier de la source qui sert de racine (« korinARM » ;
 				vide : la racine de la source). Les chemins rendus aux programmes ne
 				le montrent jamais : il n'est ajouté qu'en envoyant au service */
+	long owner;          /* le compte qui l'a monté (0 : le système) : à lui seul dans les listes, démonté à la
+				fin de sa session (docs/etude/MONTAGES-PAR-COMPTE.md) */
 	char svcvol[16];     /* le volume qui a lancé le service (« fs.<svcvol> ») ; un second
 				volume sur la même partition (/boot) partage chan, pid et cache */
 	char *idx;    /* index des exécutables (exec.c) : tampon */
