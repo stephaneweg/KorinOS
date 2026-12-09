@@ -5,7 +5,7 @@ date = 2026-12-09 08:46
 abi = 633
 packages = 137
 board = armpi
-serial = 6
+serial = 7
 
 [gpudemo]
 title = GPU
@@ -2137,3 +2137,18 @@ needs = zlib-dev, libpng-dev, abi >= 633
 required = 0
 restart = 0
 content = 2984a24e904ae823ecd85e6ad2a9711972c3278ff1378d79cf108c153ab54571
+
+[icu-dev]
+title = ICU (développement)
+version = 78.3.0
+category = Développement
+author = Korin OS
+summary = ICU 78.3 : libicuuc.a, libicui18n.a, libicudata.a (les données), unicode/ (licence Unicode)
+size = 11713191
+installed = 35957357
+sha256 = e8111a1463642504f23b958bf2ab27ac37cb7a3eaaf09138b4a200a3beafc8bf
+file = pkgs/icu-dev-78.3.0.opk
+needs = abi >= 633
+required = 0
+restart = 0
+content = 722050d712f5dc838c2fb976ad71da45325a9846c213b03d3a1784d6e3cfc6ee
