@@ -19,8 +19,11 @@ réseau (`gdrive:`, `smb:`, `//`) ou amovible sous `/media/` ou `/net/`.
 
 ## 2. Ce qui est proposé (étape 1) : le Drive dans le dossier du compte
 
-**Point de montage : `/home/<compte>/GDrive`** (le `home =` du compte dans `/etc/users.ini` ; `HOME:/GDrive`). Un
-deuxième Drive du même compte : `GDrive-<nom>`.
+**Point de montage : `/home/<compte>/GDrive/<nom>`** (décision de l'utilisateur, 09/12 : le `home =` du compte dans
+`/etc/users.ini`, puis `GDrive/`, puis le nom du Drive, `perso` par défaut ; plusieurs Drives possibles :
+`GDrive/perso`, `GDrive/travail`…). `<nom>` est celui du compte OAuth `gdrive/<nom>` et de la source `gdrive:<nom>`.
+`GDrive` est un dossier ordinaire du compte, créé au premier montage ; chaque `<nom>` dessous est un point de montage.
+**Montage par session** : monté à l'ouverture de la session du compte, démonté à sa fermeture (2.3).
 
 L'isolation vient des règles qui existent déjà : access.c refuse à un compte le dossier d'un autre
 (`home_autre`, sauf une règle accordée par `/etc/access.ini`). Un volume monté dans `/home/A/` est donc à A seul,
@@ -29,9 +32,9 @@ la lecture et l'écriture.
 
 ### 2.1 vfs
 
-- `monter_permis` : accepter aussi pour un compte un point **dans son propre dossier**, un seul composant sous
-  `home_compte(uid)` (`/home/A/GDrive`, pas `/home/A/x/y`, jamais le dossier d'un autre), et seulement une source du
-  réseau (`gdrive:`, `smb:`, `//`), pas une partition (C4, E26).
+- `monter_permis` : accepter aussi pour un compte un point **dans son propre dossier** (sous `home_compte(uid)`,
+  jamais le dossier d'un autre, jamais `..`), et seulement une source du réseau (`gdrive:`, `smb:`, `//`), pas une
+  partition (C4, E26). Pour `gdrive:<nom>`, le point attendu est `<home>/GDrive/<nom>` ;
 - Le volume retient **son compte** (`struct volume` : `u32 owner`, l'uid qui l'a monté ; 0 : le système). Sert au
   démontage de la session (2.3), à la liste des volumes (un compte ne voit pas dans Fichiers les volumes des autres)
   et à `VFS_UNMOUNT` (seuls le compte et l'uid 0 démontent).
@@ -41,7 +44,7 @@ la lecture et l'écriture.
 
 ### 2.2 La liste des montages du compte
 
-**`HOME:/etc/mounts.txt`**, le même format que `/etc/mounts.txt` (« `gdrive = gdrive:perso, gdrivefs, /home/A/GDrive` »),
+**`HOME:/etc/mounts.txt`**, le même format que `/etc/mounts.txt` (« `/home/A/GDrive/perso = gdrive:perso, gdrivefs` »),
 au même endroit que les autres réglages personnels (`conf_path_uid`, comme `startup.txt`, `session.off`). Fichiers
 l'écrit sous l'uid du compte : **plus d'élévation**. `/etc/mounts.txt` garde les montages du système (partitions,
 `/media/sd1`…).
@@ -72,7 +75,8 @@ quand on ouvre le dossier (aujourd'hui : le journal dit « oauth browser gdrive/
 
 ### 2.4 Fichiers
 
-- « Se connecter à Google Drive… » monte sur `HOME:/GDrive` et écrit `HOME:/etc/mounts.txt` : plus d'élévation.
+- « Se connecter à Google Drive… » demande le nom (`perso` proposé), monte sur `HOME:/GDrive/<nom>` et écrit
+  `HOME:/etc/mounts.txt` : plus d'élévation.
 - Le Drive apparaît dans les emplacements (barre de gauche) du compte ; la liste des volumes ne montre pas ceux des
   autres comptes.
 - Démonter retire la ligne de `HOME:/etc/mounts.txt` ; le compte OAuth reste.
@@ -85,9 +89,9 @@ quand on ouvre le dossier (aujourd'hui : le journal dit « oauth browser gdrive/
 |---|---|
 | Pas d'élévation | oui : tout se passe dans le dossier du compte |
 | Monté à l'ouverture, démonté à la fermeture | oui (2.3) |
-| A et B ne voient chacun que leur Drive | oui : `/home/A/GDrive` et `/home/B/GDrive`, chacun refusé à l'autre |
+| A et B ne voient chacun que leur Drive | oui : `/home/A/GDrive/perso` et `/home/B/GDrive/perso`, chacun refusé à l'autre |
 | Deux sessions telnet sous deux comptes | oui : même règle, l'identité vient du noyau |
-| Le même chemin pour tous (`/net/net0`) | non : chacun a le sien, `HOME:/GDrive` (le même texte, pas le même dossier) |
+| Le même chemin pour tous (`/net/net0`) | non : chacun a le sien, `HOME:/GDrive/perso` (le même texte, pas le même dossier) |
 
 ## 3. Étape 2 (si on la veut) : un point de montage « virtuel » par compte
 
@@ -113,7 +117,7 @@ n'apporte que le même chemin pour tous. À décider après l'étape 1.
 
 1. vfs : `owner` des volumes, `monter_permis` dans le dossier du compte, `VOL_MAX` 16, `VFS_SESSION` avec compteur.
 2. init2 (ouverture, fermeture, arrêt), telnetd et la console : `VFS_SESSION`.
-3. Fichiers : `HOME:/GDrive`, `HOME:/etc/mounts.txt`, plus d'élévation, liste des volumes par compte ; migration de
+3. Fichiers : `HOME:/GDrive/<nom>`, `HOME:/etc/mounts.txt`, plus d'élévation, liste des volumes par compte ; migration de
    l'ancienne ligne.
 4. smbfs : comptes et montages dans le dossier du compte (même mécanique).
 5. Essais QEMU (PC) : deux comptes, le bureau et un telnet, le faux Drive (`tools/nettest/gdrivesrv.py`) : A ne voit
