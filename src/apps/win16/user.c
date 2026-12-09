@@ -1315,6 +1315,8 @@ static void translate_event (const struct be_event *e)
 			menu_command (top->hwnd, e->key);
 		break;
 	case BE_WIDGET:
+		if (getenv ("W16_EVLOG"))
+			fprintf (stderr, "win16 : widget %d de %04x%s\n", e->key, top->hwnd, blocked (top) ? " (bloquée)" : "");
 		if (!blocked (top))
 			ctrl_native_event (e->key, e->x);
 		break;

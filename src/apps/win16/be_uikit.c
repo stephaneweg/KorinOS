@@ -236,6 +236,8 @@ int be_wait (int ms, struct be_event *ev)
 			use (bw->h);
 		long code = 0, taken = 0;
 		long wd = uikit_w_event (&code, &taken);
+		if ((wd || taken) && getenv ("W16_EVLOG"))
+			fprintf (stderr, "win16 : widget %ld, code %ld, pris %ld (fenêtre %ld, événement %ld)\n", wd, code, taken, ev->win, t);
 		if (wd && code)
 		{
 			ev->type = BE_WIDGET;

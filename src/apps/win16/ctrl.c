@@ -2133,6 +2133,8 @@ void ctrl_native_event (long wd, int code)
 	for (int i = 0; i < MAX_NAT && !n; i++)
 		if (nats[i].hwnd && nats[i].wd == wd)
 			n = &nats[i];
+	if (getenv ("W16_EVLOG"))
+		fprintf (stderr, "win16 : widget %ld -> %04x, sorte %d, code %d\n", wd, n ? n->hwnd : 0, n ? n->kind : -1, code);
 	if (!n)
 		return;
 	uint16_t hwnd = n->hwnd;
