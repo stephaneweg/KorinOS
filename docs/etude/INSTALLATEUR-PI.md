@@ -62,7 +62,7 @@ l'installateur, afin qu'il n'y en ait qu'une implémentation.
 
 ## 3. Les paquets
 
-- L'index du dépôt du Pi (`https://stephaneweg.github.io/KorinOS/packages`, `board = armpi`) est vérifié avec la clé
+- L'index du dépôt du Pi (`https://stephaneweg.github.io/korin-package`, `index-pi4.txt` ou `index-pi5.txt` selon le modèle choisi, `board = armpi`) est vérifié avec la clé
   des cartes (`skel/sd0/etc/pkg/onyx.pub`, ECDSA P-256 sur SHA-256), comme pkg.
 - Les paquets installés sont :
   - les obligatoires (`required = 1` : armpi, pi-firmware) ;

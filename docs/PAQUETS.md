@@ -21,7 +21,28 @@ l'OS), **ArchiveKit** pour les ZIP, `ui_*` pour la fenêtre. Pas d'onyxcompat.
 
 ## Le dépôt
 
-`https://stephaneweg.github.io/KorinOS/packages` : le dossier `packages` de `stephaneweg/KorinOS`,
+**Depuis le 09/12/2026 : `https://stephaneweg.github.io/korin-package`**, le dépôt `stephaneweg/korin-package`
+(GitHub Pages, site limité à 1 Go ; s'il redevient trop gros, il sera scindé en un dépôt pour le Pi et un pour le PC) :
+
+```
+index-pi4.txt, .sig    le Pi 4 ([repo] model = pi4, board = armpi)
+index-pi5.txt, .sig    le Pi 5 (model = pi5, board = armpi)
+index-pc.txt, .sig     le PC (model = pc, board = pc)
+pi/<nom>-<version>.opk          archives du Pi, communes aux deux modèles
+pi/pi4/…, pi/pi5/…              propres à un modèle (packages.ini : model = pi4 ou pi5)
+pc/<nom>-<version>.opk          archives du PC ; l'index du PC cite les archives arch = any du Pi par pi/…
+<dossier>/icons/<nom>.bmp
+```
+
+`pkg.ini` donne `repo =` et `index =` (`index-pi4.txt`…) ; la signature a le nom de l'index avec `.sig`. Sans
+`index =`, korin-package prend l'index de la machine, un autre dépôt (un dossier, la clé d'installation du PC)
+`index.txt`. Les gros paquets (`release = 1`) restent dans la Release « packages » de KorinOS (adresse complète dans
+l'index). Publier : `tools/pkg/pub.py` (clone de korin-package dans `KORIN_PKG_REPO_DIR` ou `../korin-package`).
+
+**Migration** : pkgman 1.0.13 (Pi) et 1.0.31 (PC), publiés aussi dans l'ancien dépôt, réécrivent un `pkg.ini` qui
+pointe encore sur l'ancienne adresse ; l'ancien dépôt n'est plus mis à jour.
+
+Avant le 09/12, `https://stephaneweg.github.io/KorinOS/packages` : le dossier `packages` de `stephaneweg/KorinOS`,
 mêmes formats qu'Onyx :
 
 ```
@@ -34,7 +55,7 @@ icons/<nom>.bmp        (si l'app en a une ; Logiciels dessine les icônes par ui
 `pkg` refuse un index sans bonne signature, ou dont le `board` n'est pas `armpi`. Le dépôt peut aussi être **un
 dossier** (`repo = /repo`, ou `pkg -r /repo ...`) : les essais, une carte sans réseau.
 
-`/etc/pkg/` : `onyx.pub` (la clé publique), `pkg.ini` (`repo =`, `key =`, `check = daily|never`), `abi` (ci-dessous).
+`/etc/pkg/` : `onyx.pub` (la clé publique), `pkg.ini` (`repo =`, `index =`, `key =`, `check = daily|never`), `abi` (ci-dessous).
 
 **La confiance** : l'index est signé par une clé gardée hors des dépôts ; chaque archive a sa taille et son SHA-256
 dans l'index signé. L'archive est téléchargée dans `/tmp/pkg` (à défaut `/var/pkg/dl`), vérifiée, et seulement
