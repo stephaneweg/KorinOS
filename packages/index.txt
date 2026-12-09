@@ -1,11 +1,11 @@
 # index des paquets d'ARMPI -- tools/pkg/mkrepo.py (docs/PAQUETS.md)
 [repo]
 name = korin-packages
-date = 2026-12-09 08:47
+date = 2026-12-09 08:48
 abi = 633
 packages = 137
 board = armpi
-serial = 13
+serial = 14
 
 [gpudemo]
 title = GPU
@@ -2242,3 +2242,18 @@ needs = openssl-dev, nghttp2-dev, brotli-dev, zlib-dev, abi >= 633
 required = 0
 restart = 0
 content = 470a674228a18232c0baf339bb344adbd9e5ad712fd2df7aa1049746d505894e
+
+[harfbuzz-dev]
+title = HarfBuzz (développement)
+version = 14.5.1
+category = Développement
+author = Korin OS
+summary = HarfBuzz 14.5.1 : libharfbuzz.a, libharfbuzz-icu.a, harfbuzz/ (licence MIT)
+size = 1144130
+installed = 3409251
+sha256 = d55b344adf93545a21fe4570a5990b3d2008b67538373f68f0d2dd5c0d3913bc
+file = pkgs/harfbuzz-dev-14.5.1.opk
+needs = freetype-dev, icu-dev, abi >= 633
+required = 0
+restart = 0
+content = 464c394dde483f757883ba6412359be6a7c9f303e1fac3bf00f7abca5e5290c3
