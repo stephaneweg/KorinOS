@@ -190,6 +190,8 @@ static void trace_exit (const char *how, int code)
 }
 static void lx_exit (int c) { trace_exit ("exit", c); exit (c); }
 static void lx__exit (int c) { trace_exit ("_exit", c); _exit (c); }
+/* abort : la chaîne des cadres aussi (LINUX_TRACE_EXIT) ; une assertion de libstdc++ liée dans le programme finit ici */
+static void lx_abort (void) { trace_exit ("abort", 134); abort (); }
 
 /* quick_exit : les fonctions de at_quick_exit (à rebours), puis _exit, sans atexit */
 static void (*s_quick[32]) (void);
@@ -400,7 +402,7 @@ const struct lx_entry lx_table_libc[] =
 	/* environnement, sortie ; environ (une donnée) : celui de l'hôte, que getenv et setenv tiennent à jour (un
 	   exécutable PIE d'arm64 le lit par sa GOT ; x86-64 en fait une copie, posée par __libc_start_main) */
 	LX_W ("environ", &environ), LX_W ("__environ", &environ), LX_W ("_environ", &environ),
-	LX_W ("exit", lx_exit), LX_W ("_Exit", lx__exit), LX_W ("_exit", lx__exit), LX_W ("__cxa_at_quick_exit", lx_at_quick_exit), LX_W ("at_quick_exit", lx_at_quick_exit2),
+	LX_W ("exit", lx_exit), LX_W ("abort", lx_abort), LX_W ("_Exit", lx__exit), LX_W ("_exit", lx__exit), LX_W ("__cxa_at_quick_exit", lx_at_quick_exit), LX_W ("at_quick_exit", lx_at_quick_exit2),
 	LX_W ("quick_exit", lx_quick_exit), LX_W ("secure_getenv", lx_secure_getenv),
 	LX_W ("setenv", lx_setenv), LX_W ("unsetenv", lx_unsetenv), LX_F (system), LX_W ("mkdtemp", lx_mkdtemp),
 	LX_W ("mkostemp", lx_mkostemp), LX_W ("realpath", lx_realpath), LX_F (atexit), LX_F (atoll), LX_F (llabs),

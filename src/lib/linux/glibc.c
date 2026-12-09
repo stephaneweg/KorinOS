@@ -353,7 +353,7 @@ static const struct lx_entry s_table[] =
 	F (strdup), F (strndup), F (strspn), F (strcspn), F (strpbrk), F (strcasecmp), F (strncasecmp),
 	F (malloc), F (free), F (calloc), F (realloc), F (posix_memalign), F (aligned_alloc),
 	F (qsort), F (bsearch), F (strtol), F (strtoul), F (strtoll), F (strtoull), F (strtod), F (atoi),
-	F (atol), F (abs), F (labs), F (getenv), F (abort), F (rand), F (srand),
+	F (atol), F (abs), F (labs), F (getenv), F (rand), F (srand),
 	F (snprintf), F (vsnprintf), F (sprintf), F (vsprintf), F (sscanf),
 	F (printf), F (vprintf), F (fprintf), F (vfprintf), F (puts), F (putchar), F (fputs), F (fputc),
 	F (fwrite), F (fflush),

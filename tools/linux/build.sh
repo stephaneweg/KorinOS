@@ -130,3 +130,22 @@ if [ -f "$TP/lib/libssl.a" ]; then
 else
 	echo "linux : cdmtest pas construit (OpenSSL absent : $TP ; PC : tools/pc/thirdparty.sh openssl)"
 fi
+
+# 6. le Pi : ce que build.ps1 pose sur la carte (build/pi/linux/sdroot), comme tools/pc/sysroot.sh pour le PC :
+#    l'hôte (paquet linuxhost), la commande claude et ce que Claude Code sait de Korin (paquet claude-code ; son
+#    binaire n'est jamais ici, le paquet le télécharge chez Anthropic), korin-mcp s'il est construit
+#    (ARCH=aarch64 sh tools/mcp/build.sh)
+if [ "$ARCH" = aarch64 ]; then
+	SD=$OUT/sdroot
+	rm -rf "$SD"
+	mkdir -p "$SD/bin" "$SD/devtools/claude-code"
+	${TC}strip -o "$SD/bin/linuxhost" "$OUT/linuxhost"
+	cp "$HOST/xdg-open" "$HOST/claude" "$SD/bin/"
+	cp "$HOST/README-claude-code.txt" "$SD/devtools/claude-code/README.txt"
+	( cd "$ROOT" && python3 -I tools/claude/home.py "$SD" etc/claude-code/.claude >/dev/null )
+	cat "$HOST/CLAUDE-korin.md" "$SD/etc/claude-code/.claude/AGENTS.md" >"$SD/etc/claude-code/CLAUDE.md"
+	rm "$SD/etc/claude-code/.claude/AGENTS.md"
+	[ ! -f "$ROOT/src/sys/mcp/mcp.json" ] || cp "$ROOT/src/sys/mcp/mcp.json" "$SD/etc/claude-code/mcp.json"
+	[ ! -f "$ROOT/build/mcp/aarch64/korin-mcp" ] || cp "$ROOT/build/mcp/aarch64/korin-mcp" "$SD/bin/korin-mcp"
+	echo "linux : $SD (bin/linuxhost, bin/claude, etc/claude-code)"
+fi
