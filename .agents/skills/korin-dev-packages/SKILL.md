@@ -7,6 +7,23 @@ description: Faire et publier des paquets de Korin OS depuis le dépôt (sur le 
 
 Référence : `docs/PAQUETS.md`, et l'en-tête de `tools/pkg/packages.ini`.
 
+## Où publier : le dépôt `stephaneweg/korin-package` (depuis le 09/12/2026)
+
+**Les paquets se publient dans `stephaneweg/korin-package`** (GitHub Pages :
+`https://stephaneweg.github.io/korin-package`), **plus dans `packages/` de KorinOS** : cet ancien dépôt ne sert plus
+qu'à faire migrer les systèmes installés ; n'y publiez rien.
+
+- À la racine : `index-pi4.txt`, `index-pi5.txt`, `index-pc.txt` et leurs `.sig` (même clé).
+- Archives : `pi/` (Pi 4 et Pi 5), `pi/pi4/` ou `pi/pi5/` (un paquet propre à un modèle : `model = pi4|pi5` dans
+  `packages.ini`), `pc/` (le PC). Les gros paquets (`release = 1`) restent dans la Release `packages` de KorinOS.
+- L'outil : **`tools/pkg/pub.py`**, sur un clone de korin-package (`KORIN_PKG_REPO_DIR`, sinon `../korin-package`) :
+  `python3 tools/pkg/pub.py NOM [--pi] [--tree DOSSIER] [--only FICHIERS…] [--add-new] --dry-run`, puis sans
+  `--dry-run` avec `--yes`. Il signe, vérifie (checkrepo), committe et pousse korin-package, puis `versions.ini`
+  dans KorinOS. Avant : `git fetch origin main` et fusionner.
+- `publish.sh` et `mkrepo.py` (reconstruction complète) visent encore l'ancien `packages/` : ne pas s'en servir pour
+  publier tant qu'ils ne sont pas adaptés.
+- Si le dépôt redevient trop gros (GitHub Pages : 1 Go), l'utilisateur le scindera en deux (Pi, PC).
+
 ## Ce qui fait un paquet
 
 - **`tools/pkg/packages.ini` :** une section `[nom]` par paquet, qui prend des fichiers de `build/sdroot/`.
@@ -25,7 +42,7 @@ Référence : `docs/PAQUETS.md`, et l'en-tête de `tools/pkg/packages.ini`.
   nouveau paquet. **Changer les fichiers d'un paquet sans augmenter sa version est une erreur** de `mkrepo.py` ;
   `--bump` augmente le dernier nombre.
 
-## Publier (PC)
+## Ancienne publication complète (PC, packages/ de KorinOS : à adapter à korin-package)
 
 1. `wsl sh tools/pkg/build.sh` : pkg, pkgd et pkgman.
 2. Construire ce qui a changé : `wsl sh tools/office/build.sh <app>` pour une app en C ou C++.
