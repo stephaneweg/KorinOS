@@ -68,14 +68,21 @@ typedef unsigned char u8;
 #define PKG_KEY		"/etc/pkg/onyx.pub"
 #define PKG_ABI		"/etc/pkg/abi"			// la somme des tables des kits (tools/pkg/mkrepo.py)
 #define PKG_PRELOAD	"/etc/preload.txt"
-// Le depot et la carte : un index par plateforme, signe par la meme cle (docs/PAQUETS.md, « Le PC ») : le Pi a la
-// racine de packages/ (board = armpi, paquet systeme armpi), le PC dans packages/pc/ (board = pc, paquet systeme pc).
+// Le depot et la carte : un index par plateforme, signe par la meme cle (docs/PAQUETS.md, « Le PC »). Depuis le
+// 09/12/2026, le depot korin-package : a sa racine index-pi4.txt, index-pi5.txt et index-pc.txt (et leurs .sig), les
+// archives dans pi/ (pi/pi4/, pi/pi5/ : celles d'un seul modele) et pc/. pkg.ini : repo = l'adresse, index = le nom
+// de l'index (index.txt par defaut pour un autre depot : un dossier local, la cle d'installation du PC). L'ancien
+// depot, packages/ de KorinOS (PKG_OLD_REPO), est reecrit dans pkg.ini a la premiere lecture (migrate_conf).
+#define PKG_NEW_REPO	"https://stephaneweg.github.io/korin-package"
+#define PKG_REPO	PKG_NEW_REPO
 #if defined (__x86_64__)
-#define PKG_REPO	"https://stephaneweg.github.io/KorinOS/packages/pc"
+#define PKG_INDEX	"index-pc.txt"
+#define PKG_OLD_REPO	"https://stephaneweg.github.io/KorinOS/packages/pc"
 #define PKG_BOARD	"pc"
 #define PKG_SYSTEM	"pc"
 #else
-#define PKG_REPO	"https://stephaneweg.github.io/KorinOS/packages"
+#define PKG_INDEX	"index-pi4.txt"			// (le Pi 5 : index-pi5.txt, ecrit par son installation)
+#define PKG_OLD_REPO	"https://stephaneweg.github.io/KorinOS/packages"
 #define PKG_BOARD	"armpi"
 #define PKG_SYSTEM	"armpi"
 #endif
@@ -1101,7 +1108,7 @@ static inline void reboot_now ()
 class Manager
 {
 public:
-	char repo[300], key[200];
+	char repo[300], key[200], indexName[64];
 	Index index; bool haveIndex, verified;
 	Db db;
 	bool kernelChanged;				// (un commit a touche le demarrage : redemarrer)
@@ -1110,9 +1117,55 @@ public:
 	Manager () : haveIndex (false), verified (false), kernelChanged (false), appsChanged (false)
 	{
 		Ini c; c.load (RP (PKG_CONF));
-		cpy (repo, c.get ("", "repo", PKG_REPO), sizeof repo);
+		set_repo (c.get ("", "repo", PKG_REPO), c.get ("", "index", ""));
+		if (same_repo (repo, PKG_OLD_REPO))	// l'ancien depot : korin-package, et pkg.ini reecrit (root)
+		{
+			set_repo (PKG_NEW_REPO, PKG_INDEX);
+			migrate_conf ();
+		}
 		cpy (key, RP (c.get ("", "key", PKG_KEY)), sizeof key);
 		db.load ();
+	}
+
+	// le depot (pkg.ini, ou -r DEPOT) et le nom de son index : sans nom, celui de la plateforme pour korin-package,
+	// index.txt ailleurs
+	void set_repo (const char *url, const char *idx = "")
+	{
+		cpy (repo, url, sizeof repo);
+		cpy (indexName, idx && *idx ? idx : same_repo (url, PKG_NEW_REPO) ? PKG_INDEX : "index.txt", sizeof indexName);
+		if (strchr (indexName, '/') || strstr (indexName, "..")) cpy (indexName, "index.txt", sizeof indexName);
+	}
+	static bool same_repo (const char *a, const char *b)
+	{
+		size_t la = strlen (a), lb = strlen (b);
+		while (la && a[la - 1] == '/') la--;
+		while (lb && b[lb - 1] == '/') lb--;
+		return la == lb && !strncmp (a, b, la);
+	}
+	// /etc/pkg/pkg.ini : la ligne « repo = <ancien depot> » devient celle de korin-package, suivie de « index = … »
+	// (les autres lignes gardees) ; seulement par root, ou pour une racine (--root)
+	void migrate_conf ()
+	{
+		if (getuid () != 0 && !g_pkgroot[0]) return;
+		u64 n = 0;
+		char *t = read_file (RP (PKG_CONF), &n);
+		if (!t) return;
+		char *out = (char *) malloc (n + 400); size_t k = 0;
+		for (char *l = t; out && l && *l; )
+		{
+			char *e = strchr (l, '\n'); if (e) *e = 0;
+			const char *p = l; while (*p == ' ' || *p == '\t') p++;
+			if (starts (p, "index") && (p[5] == ' ' || p[5] == '=' || p[5] == '\t')) { l = e ? e + 1 : 0; continue; }
+			if (starts (p, "repo") && (p[4] == ' ' || p[4] == '=' || p[4] == '\t'))
+				k += (size_t) snprintf (out + k, 380, "repo  = %s\nindex = %s\n", PKG_NEW_REPO, PKG_INDEX);
+			else { size_t m = strlen (l); memcpy (out + k, l, m); k += m; out[k++] = '\n'; }
+			l = e ? e + 1 : 0;
+		}
+		free (t);
+		if (!out) return;
+		char tmp[220]; snprintf (tmp, sizeof tmp, "%s.new", RP (PKG_CONF));
+		if (write_file (tmp, out, k)) rename (tmp, RP (PKG_CONF));
+		free (out);
 	}
 
 	bool local_repo () const { return !starts (repo, "http://") && !starts (repo, "https://"); }
@@ -1163,8 +1216,11 @@ public:
 	int refresh (Report &r)
 	{
 		MemSink ti, si;
-		if (!fetch ("index.txt", ti, 0, r) || !ti.n) return load_cached (r) ? OK : E_NET;
-		if (!fetch ("index.sig", si, 0, r) || !si.n) { r.say (TR ("l'index n'a pas de signature : refusé")); return E_SIG; }
+		char sigName[72]; cpy (sigName, indexName, sizeof sigName);
+		{ char *dot = strrchr (sigName, '.'); if (dot && eq (dot, ".txt")) *dot = 0; }
+		strncat (sigName, ".sig", sizeof sigName - strlen (sigName) - 1);
+		if (!fetch (indexName, ti, 0, r) || !ti.n) return load_cached (r) ? OK : E_NET;
+		if (!fetch (sigName, si, 0, r) || !si.n) { r.say (TR ("l'index n'a pas de signature : refusé")); return E_SIG; }
 		char *pem = read_file (key);
 		if (!pem) { r.sayf ("pas de clé publique (%s) : index refusé", key); return E_SIG; }
 		bool good = sig_ok (ti.b, ti.n, si.b, pem);
@@ -1179,7 +1235,9 @@ public:
 			// un ancien index signé (un miroir, un dépôt local périmé) gelait les mises à jour de sécurité. Sans
 			// numéro : 0 (les index d'avant)
 			unsigned long long ser = strtoull (ii.get ("repo", "serial", "0"), 0, 10), last = 0;
-			char line[700]; snprintf (line, sizeof line, "%s = ", repo);
+			char line[700];			// (le numero, par depot et par index : korin-package en a trois)
+			if (eq (indexName, "index.txt")) snprintf (line, sizeof line, "%s = ", repo);
+			else snprintf (line, sizeof line, "%s/%s = ", repo, indexName);
 			char *seen = read_file (RP (PKG_VAR "/serial.txt"));
 			for (char *l = seen; l && *l; )
 			{
