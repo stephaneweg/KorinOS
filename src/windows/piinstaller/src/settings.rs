@@ -35,9 +35,27 @@ impl Default for Settings {
             admin: true,
             wifi_ssid: String::new(),
             wifi_key: String::new(),
-            wifi_country: String::new(),
+            wifi_country: default_country(),
         }
     }
+}
+
+/// le pays du Wi-Fi par défaut : la région de Windows (« BE », « FR »…). Sans pays, la puce du Pi garde son réglage
+/// « monde » : la plupart des canaux 5 GHz (52 à 140, ceux que choisissent souvent les box) y sont interdits ou en
+/// écoute seule, et la connexion en 5 GHz échoue (09/12/2026 : « erreur -110 », connexion lente au démarrage)
+pub fn default_country() -> String {
+    #[cfg(windows)]
+    {
+        let mut b = [0u16; 16];
+        let n = unsafe { windows_sys::Win32::Globalization::GetUserDefaultGeoName(b.as_mut_ptr(), b.len() as i32) };
+        if n > 1 {
+            let c = String::from_utf16_lossy(&b[..(n - 1) as usize]);
+            if c.len() == 2 && c.chars().all(|x| x.is_ascii_alphabetic()) {
+                return c.to_ascii_uppercase();
+            }
+        }
+    }
+    String::new()
 }
 
 /// les claviers d'options.txt (keyb=) et les langues de l'interface (res/lang)

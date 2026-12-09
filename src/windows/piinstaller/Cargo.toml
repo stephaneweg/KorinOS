@@ -1,6 +1,6 @@
 [package]
 name = "korin-pi-installer"
-version = "1.1.2"
+version = "1.2.0"
 edition = "2021"
 description = "L'installateur de Korin OS pour Windows : la carte du Raspberry Pi (partitions, système, réglages, logiciels) ou la clé USB d'installation du PC"
 license = "MIT"
@@ -30,7 +30,7 @@ ureq = { version = "3", default-features = false, features = ["rustls", "gzip", 
 eframe = { version = "0.37", optional = true, default-features = false, features = ["default_fonts", "glow"] }
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Ioctl", "Win32_Security", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Globalization", "Win32_NetworkManagement_WiFi", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Ioctl", "Win32_Security", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 [build-dependencies]
 cc = "1"

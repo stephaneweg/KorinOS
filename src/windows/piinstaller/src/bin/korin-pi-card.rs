@@ -169,7 +169,7 @@ fn main() {
     st.admin = !has("--standard");
     st.wifi_ssid = get("--wifi").unwrap_or_default();
     st.wifi_key = get("--wifi-key").unwrap_or_default();
-    st.wifi_country = get("--wifi-country").unwrap_or_default();
+    st.wifi_country = get("--wifi-country").unwrap_or_else(korin_pi_installer::settings::default_country);
 
     let src = match (get("--tree"), get("--boot")) {
         (Some(t), Some(b)) => Source::Tree { root: t.into(), boot: b.into() },

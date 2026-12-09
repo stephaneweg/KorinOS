@@ -11,3 +11,4 @@ pub mod fat32;
 pub mod pckey;
 pub mod pkg;
 pub mod settings;
+pub mod wlan;

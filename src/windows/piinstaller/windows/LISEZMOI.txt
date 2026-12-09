@@ -39,6 +39,10 @@ La carte ou la clé n'apparaît pas ? Cliquez sur Actualiser. Sous la liste, « 
 proposés » dit pourquoi un disque est écarté (lecteur vide, disque fixe, disque de Windows…).
 « korin-pi-card --disks » donne la même liste.
 
+Le Wi-Fi : « Réseau de ce PC » liste les réseaux que Windows connaît ; en choisir un copie son nom et
+sa clé sur la carte. Le pays du Wi-Fi vient de la région de Windows : sans lui, la puce du Pi
+n'utilise pas la plupart des canaux 5 GHz.
+
 « Reste en usage » au moment d'écrire : une fenêtre de l'Explorateur ou un programme garde un fichier
 de la carte ouvert. L'installateur attend et démonte la carte lui-même ; si cela ne suffit pas,
 fermez ce qui l'utilise et cliquez sur Réessayer (la même carte, les mêmes réglages).

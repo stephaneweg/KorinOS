@@ -88,6 +88,8 @@ struct App {
     disk: Option<usize>,
     st: Settings,
     pw2: String,
+    /// les réseaux Wi-Fi connus de Windows (lus à la première ouverture des réglages)
+    known_wifi: Option<Vec<korin_pi_installer::wlan::KnownWifi>>,
     chosen: BTreeSet<String>,
     confirm1: bool,
     confirm2: bool,
@@ -142,6 +144,7 @@ impl App {
             disk,
             st: Settings::default(),
             pw2: String::new(),
+            known_wifi: None,
             chosen: BTreeSet::new(),
             confirm1: false,
             confirm2: false,
@@ -541,13 +544,38 @@ impl eframe::App for App {
                         ui.label("");
                         ui.checkbox(&mut self.st.autologin, "Ouvrir la session sans mot de passe au démarrage");
                         ui.end_row();
+                        // un réseau que Windows connaît : son nom et sa clé copiés (demande de l'utilisateur, 09/12)
+                        let known = self.known_wifi.get_or_insert_with(korin_pi_installer::wlan::known);
+                        if !known.is_empty() {
+                            ui.label("Réseau de ce PC");
+                            let mut pick: Option<korin_pi_installer::wlan::KnownWifi> = None;
+                            egui::ComboBox::from_id_salt("known_wifi").selected_text("Copier un réseau connu de Windows…").width(280.0).show_ui(ui, |ui| {
+                                for w in known.iter() {
+                                    match w.usable() {
+                                        Ok(()) => {
+                                            if ui.selectable_label(self.st.wifi_ssid == w.ssid, &w.ssid).clicked() {
+                                                pick = Some(w.clone());
+                                            }
+                                        }
+                                        Err(why) => {
+                                            ui.add_enabled(false, egui::Button::selectable(false, format!("{}  ({why})", w.ssid)));
+                                        }
+                                    }
+                                }
+                            });
+                            if let Some(w) = pick {
+                                self.st.wifi_ssid = w.ssid;
+                                self.st.wifi_key = w.key;
+                            }
+                            ui.end_row();
+                        }
                         ui.label("Wi-Fi (facultatif)");
                         ui.add(egui::TextEdit::singleline(&mut self.st.wifi_ssid).hint_text("nom du réseau"));
                         ui.end_row();
                         ui.label("Clé du Wi-Fi");
                         ui.add(egui::TextEdit::singleline(&mut self.st.wifi_key).password(true));
                         ui.end_row();
-                        ui.label("Pays du Wi-Fi");
+                        ui.label("Pays du Wi-Fi (le 5 GHz en dépend)");
                         ui.add(egui::TextEdit::singleline(&mut self.st.wifi_country).hint_text("BE, FR…").desired_width(60.0));
                         ui.end_row();
                     });
