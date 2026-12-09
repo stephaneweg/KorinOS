@@ -62,3 +62,5 @@ n'est effacée qu'après une double confirmation ; pas d'image brute .img. Étud
   bien » : une seule fois (le premier démarrage ?). Classe 0x25 = faute de données du noyau (traps.c, el1_sync_c).
   Pas de relevé ESR/ELR/FAR. Le noyau publié = build/pi/obj/pi4/kernel.elf à 2 octets près : un ELR s'y retrouve
   (addr2line). Rien de publié n'avait changé ; seul wifi.txt diffère (réseau de Windows, country=).
+  Ensuite (l'utilisateur) : « et le wifi arrive plus rapidement » : le pays (country=) suffisait, avec le pilote publié
+  (sans le correctif 7f9ae1eb, pas encore publié).
