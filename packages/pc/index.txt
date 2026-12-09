@@ -627,7 +627,7 @@ summary = Douze thèmes de sites pour Nouveau site de WebStudio, avec polices, p
 size = 22763620
 installed = 23261084
 sha256 = e732e8fd9469458adc90cd1350ec4a14689046b158d05c73a04e92df64076c13
-file = pkgs/webstudio-templates-3.0.1.opk
+file = https://github.com/stephaneweg/KorinOS/releases/download/packages/pc-webstudio-templates-3.0.1.opk
 needs = webstudio, abi >= 626
 required = 0
 restart = 0
@@ -2338,7 +2338,7 @@ summary = CMake 3.31.6 (/devtools/gcc/bin/cmake, ctest, cpack
 size = 21412213
 installed = 48726711
 sha256 = 24cacae577c25de3d65c6b39eae7e868e6a4b920e40eebc6bec9922c0378e75f
-file = pkgs/cmake-3.31.6.opk
+file = https://github.com/stephaneweg/KorinOS/releases/download/packages/pc-cmake-3.31.6.opk
 needs = abi >= 629
 required = 0
 restart = 0
@@ -2548,7 +2548,7 @@ summary = Les modèles de langage GGUF en local, sur le processeur et sur le GPU
 size = 61449262
 installed = 184092689
 sha256 = 35ab555429ba09685bea46588a947f041f989d3b6ba0833b814878f0ae515cae
-file = pkgs/llamacpp-1.0.3.opk
+file = https://github.com/stephaneweg/KorinOS/releases/download/packages/pc-llamacpp-1.0.3.opk
 needs = pc >= 2026.11.148, abi >= 629
 required = 0
 restart = 0

@@ -284,7 +284,7 @@ summary = Les données de Mistral Vibe, partie 1 sur 2
 size = 32245341
 installed = 89999324
 sha256 = d9b16275ed36df9df93a3dc319e3fe0c7cb9ecdec2e4e0ba96bddb091f17cdb8
-file = pkgs/vibe-data-1-1.0.0.opk
+file = https://github.com/stephaneweg/KorinOS/releases/download/packages/vibe-data-1-1.0.0.opk
 needs = abi >= 597
 required = 0
 restart = 0
@@ -331,7 +331,7 @@ summary = Onze fonds d'écran : six photos (plage, montagne, forêt et rivière,
 size = 23974302
 installed = 23990820
 sha256 = fb425def7a11e38f0575914137fc665cb007d2eb912ee21600c8064c350ae175
-file = pkgs/wallpapers-1.1.0.opk
+file = https://github.com/stephaneweg/KorinOS/releases/download/packages/wallpapers-1.1.0.opk
 needs = abi >= 597
 required = 0
 restart = 0
@@ -376,7 +376,7 @@ summary = GeneralUser GS : les instruments du synthétiseur MIDI d'AudioKit (san
 size = 29227412
 installed = 32321666
 sha256 = 513e8731e415d29573bda632449460e3c4c53577a5c8d1e7d596d79a66354960
-file = pkgs/soundfonts-1.0.0.opk
+file = https://github.com/stephaneweg/KorinOS/releases/download/packages/soundfonts-1.0.0.opk
 needs = abi >= 633
 required = 0
 restart = 0
@@ -391,7 +391,7 @@ summary = Les sources de Korin OS, assemblables sur place par fasmarm (/src, /t)
 size = 43543650
 installed = 86506475
 sha256 = c4dd12293f92072ffa777d8e9a06c24c69246684d8d0096604c32ade7ac3346d
-file = pkgs/korin-srcs-1.0.15.opk
+file = https://github.com/stephaneweg/KorinOS/releases/download/packages/korin-srcs-1.0.15.opk
 needs = abi >= 633
 required = 0
 restart = 0
@@ -957,7 +957,7 @@ summary = Le compilateur C et C++ de Korin OS, les relais des kits et les outils
 size = 49055173
 installed = 127982359
 sha256 = a263a1ba9185cb5db711e89812779fcccc4cb61f1146185e248ec782898d33cd
-file = pkgs/gcc-1.0.11.opk
+file = https://github.com/stephaneweg/KorinOS/releases/download/packages/gcc-1.0.11.opk
 needs = make, abi >= 633
 required = 0
 restart = 0
@@ -972,7 +972,7 @@ summary = Le runtime et le compilateur .NET, l'interface sur UIKit (/devtools/do
 size = 70732368
 installed = 171650641
 sha256 = c3d51a0cf54e20d00efd04c6f83a01551524e4ec28aa6827d02f0805a74c0e5a
-file = pkgs/dotnet-1.0.4.opk
+file = https://github.com/stephaneweg/KorinOS/releases/download/packages/dotnet-1.0.4.opk
 needs = abi >= 633
 required = 0
 restart = 0
@@ -987,7 +987,7 @@ summary = CPython 3.14 : l'interpréteur python3, la bibliothèque standard, pip
 size = 25004770
 installed = 48938986
 sha256 = e9ac697aa61caef62e0d1d5ed3448fd17a921a73a5e7241b731ab3f4de89eea3
-file = pkgs/python-1.1.0.opk
+file = https://github.com/stephaneweg/KorinOS/releases/download/packages/python-1.1.0.opk
 needs = abi >= 633
 required = 0
 restart = 0
@@ -2472,7 +2472,7 @@ summary =
 size = 22907155
 installed = 23553006
 sha256 = 90014da83e817054c64543c77a1173e3e377618cacee659f1e00826bc2644e56
-file = pkgs/webstudio-1.0.0.opk
+file = https://github.com/stephaneweg/KorinOS/releases/download/packages/webstudio-1.0.0.opk
 needs = abi >= 633
 required = 0
 restart = 0
