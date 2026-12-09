@@ -100,3 +100,10 @@ appliquer à la base et refaire la copie ; (2) le cache de CMake garde USE_WOFF2
 complet avant (Skia : polices dans /res/fonts, sinon pages sans texte) ; (4) FFmpeg de Jet vit dans
 /tmp/korin-ffmpeg-jet-x86_64 (perdu au redémarrage de WSL : build-media.sh). Reconstruction complète : ≈ 2 h à -j6
 (11 Go de mémoire dans WSL).
+**09/12/2026 : Jet du Pi avec le JIT de JSC** (Baseline, DFG, FTL, Wasm BBQ et OMG ; tools/mesa/build-webkit.sh,
+avant : OptionsOnyx.cmake coupait tout, LLInt seul). Construit dans le cloud (JOBS=4 : 65 min pour WebCore, ~/armpi-mesa/out/webcore),
+Jet 125,6 Mo. Sous QEMU raspi4b, page de calcul (fib, boucles, crible, mandelbrot, objets, tri) : 4028 ms sans JIT
+(javascript=sans) -> 704 ms avec (javascript=complet), mêmes résultats ; le noyau note « w^x : jet … 16392 Ko » (journal).
+Pas encore sur le vrai Pi (fautes de cache du JIT invisibles sous QEMU). webapp.txt : « javascript = complet » pour
+Spotify, Netflix, Disney+, Prime Video, TF1+ (webapp.cpp l'applique avant les process web) ; le Jet du PC l'ignore tant
+qu'il n'est pas reconstruit avec webapp.cpp du 09/12.
