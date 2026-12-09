@@ -74,6 +74,7 @@ struct buf {
 	int ng;
 	int grants[BUF_GRANTS];
 	int wc; /* BUF_NOCACHE sur une machine sans DMA cohérent (le Pi) : vue non cachée partout (VM_WC) */
+	int low; /* BUF_LOW sur une machine à limite de DMA (le Pi) : BUF_INFO rend l'adresse physique à son créateur */
 };
 
 
@@ -1003,7 +1004,7 @@ int64_t sys_buf_create(uint64_t size)
 		if (!bufs[i].used)
 			n = i;
 	if (n >= 0)
-		bufs[n] = (struct buf){1, phys, pages, p->pid, 0, 1, 0, 0, {0}, wc};
+		bufs[n] = (struct buf){1, phys, pages, p->pid, 0, 1, 0, 0, {0}, wc, low};
 	spin_unlock_irqrestore(&buf_lock, f);
 	if (n < 0) {
 		for (uint64_t i = 0; i < pages; i++)
@@ -1112,7 +1113,10 @@ int64_t sys_buf_info(uint64_t n, uint64_t out)
 	uint64_t o[4];
 	uint64_t f = spin_lock_irqsave(&buf_lock);
 	int used = bufs[n].used;
-	o[0] = rights_used(cur_proc(), RU_BUF_PHYS, "BUF_INFO (adresse physique)") ? bufs[n].phys : 0; /* l'adresse physique : aux pilotes seulement (DMA) */
+	/* l'adresse physique : aux pilotes (DMA) ; et, sur le Pi, au créateur d'un tampon BUF_LOW, que GpuKit donne au
+	 * V3D (sans MMU) comme le faisait le noyau asm (ws.asm) : sans elle, rien sur le GPU, pages de Jet blanches */
+	struct process *me = cur_proc();
+	o[0] = (bufs[n].used && bufs[n].low && bufs[n].owner == me->pid) || rights_used(me, RU_BUF_PHYS, "BUF_INFO (adresse physique)") ? bufs[n].phys : 0;
 	o[1] = bufs[n].pages * PAGE_SIZE;
 	o[2] = (uint64_t)(int64_t)bufs[n].owner;
 	o[3] = (uint64_t)(int64_t)bufs[n].grant;
