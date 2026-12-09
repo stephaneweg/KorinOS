@@ -827,8 +827,10 @@ machine : `python3 /tools/claude/acptest.py --installed` (le mode d'emploi de l'
 | Windows : `cortex-app.exe` et `cortex-etape5-windows.zip` (`essai-app.cmd` : l'app sur la mémoire de démonstration) | `WIN=1 CHECK=1 bash tools/cortex/build.sh` |
 
 L'écriture : le fichier est enregistré après 1,2 s sans frappe (`Memory::save`, sans commit) ; le commit est fait en
-quittant la note (`commit_note`), un par passage. L'index est relu toutes les 3 s : une note changée ailleurs (un
-agent, une synchronisation) est relue si on ne l'écrit pas. Dans l'aperçu en direct, une case ou un lien réagit à
+quittant la note (`commit_note`), un par passage. L'index est relu quand la sonde des dossiers (`cortex-ui/src/probe.rs`,
+la caisse `notify` : Windows, Linux) voit un changement, 250 ms après le dernier (et toutes les minutes par prudence) ;
+sous Korin, qui n'a pas de sonde, toutes les 3 s. Une note changée ailleurs (un agent, une synchronisation) est
+relue si on ne l'écrit pas. Dans l'aperçu en direct, une case ou un lien réagit à
 l'appui du bouton : au relâchement, l'éditeur a déjà mis le curseur sur la ligne, qui montre alors son Markdown. Une
 copie en conflit ne se voit que dans « À relire ».
 
@@ -963,6 +965,7 @@ stocker la mémoire ? ».
 | `--cmd COMMANDE` et `--pick TAG=DOSSIER` pour les captures | `src/main.rs` |
 | cortex 1.0.1, publiée au dépôt du PC le 07/12 |
 | **la progression de l'import** (demande : « un dialogue de progression lorsque ça importe ») : `CopyJob`, `Memory::{run_job, finish_job}` (une passe : ~60 ms, 400 fichiers ou 64 Mo au plus, au moins un fichier), `scan_notes` (dans un fil, avec un compteur ; vrai s'il y en avait plus de `MAX_NOTES`) ; l'index d'une écriture en une transaction, `write_files_uncommitted`, `commit_files` ; `Repo::commit` passe les chemins par l'entrée standard au-delà de 100 (`--pathspec-from-file`, la ligne de commande de Windows est courte) ; cortex 1.0.2, publiée au dépôt du PC le 08/12 | `cortex-core/src/{import,memory,git}.rs`, `views/import.rs` | `tools/pkg/versions.ini`, `Cargo.toml` |
+| **la lenteur sous Windows** (demande : « ne fait pas d'appel à git à chaque image, il suffirait de lire la mémoire au chargement, et une sonde qui est avertie en cas de changement ») : la boîte « Dossiers de mémoire » lançait git à chaque image (`git --version`, `remote get-url`), et chaque lancement ouvrait une console sous Windows. Maintenant : `git::available` lu une fois, `git::no_window` (CREATE_NO_WINDOW) sur tous les lancements, ce qu'est le dossier tapé lu quand le chemin change ; le texte des notes lu par les vues (résumé d'une catégorie, À relire, bouts de code) gardé jusqu'au rechargement (`Data::raw`, `Data::snippet`) ; la sonde (`probe.rs`) au lieu de parcourir les dossiers toutes les 3 s. Mesure (strace, `--bench 20`) : 0 appel système par image dans chaque vue, la boîte comprise (avant : 14 lancements de git par image) ; une note écrite de l'extérieur est relue 0,3 s après ; cortex 1.0.3 | `cortex-core/src/git.rs`, `cortex-ui/src/{probe,app}.rs`, `views/{folders,category,review,snippets}.rs` | `tools/pkg/versions.ini`, `Cargo.toml` |
 
 | Essai | Résultat |
 |---|---|

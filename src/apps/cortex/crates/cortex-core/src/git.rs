@@ -54,12 +54,30 @@ pub enum Committed {
 }
 
 /// git est-il là ?
+/// git est là (demandé une fois : l'app s'en sert pour savoir quoi proposer).
 pub fn available() -> bool {
-    Command::new("git").arg("--version").stdout(Stdio::null()).stderr(Stdio::null()).status().map(|s| s.success()).unwrap_or(false)
+    static AVAILABLE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *AVAILABLE.get_or_init(|| {
+        let mut c = Command::new("git");
+        no_window(&mut c);
+        c.arg("--version").stdout(Stdio::null()).stderr(Stdio::null()).status().map(|s| s.success()).unwrap_or(false)
+    })
+}
+
+/// Sous Windows, un programme de console lancé par l'app ouvrirait une fenêtre (et coûterait d'autant plus).
+pub fn no_window(c: &mut Command) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    #[cfg(not(windows))]
+    let _ = c;
 }
 
 fn base(dir: Option<&Path>) -> Command {
     let mut c = Command::new("git");
+    no_window(&mut c);
     if let Some(d) = dir {
         c.arg("-C").arg(d);
     }

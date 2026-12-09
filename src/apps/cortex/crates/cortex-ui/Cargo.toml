@@ -14,5 +14,9 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 toml = { workspace = true }
 
+# la sonde des dossiers de mémoire (Windows, Linux) ; Korin relit l'index de temps en temps
+[target.'cfg(not(target_os = "korin"))'.dependencies]
+notify = { version = "8", default-features = false }
+
 [lints]
 workspace = true

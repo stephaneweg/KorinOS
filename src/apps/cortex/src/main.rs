@@ -6,7 +6,8 @@
 //!   - `--size 1440x900` (défaut), `--theme dark|light`, `--desktop givre|onyx` (les jetons du bureau de Korin), `--frame app|system` (le cadre de Windows dessiné par l'app,
 //!     cadre B de docs/DESIGN-CORTEX.md §4 : par défaut sous Windows ; aussi pour la fenêtre), `--route home|review|snippets|tags[:mot]|cat:CHEMIN|note:DOSSIER:CHEMIN|sessions|session:ID|session:last` ;
 //!   - puis, dans l'ordre : `--click X,Y`, `--rclick X,Y`, `--type TEXTE`, `--key NOM` (Enter, Escape, ArrowDown,
-//!     ctrl+o, ctrl+shift+e…), `--cmd COMMANDE` (celles de Ctrl+P : import, folders…), `--pick TAG=DOSSIER` (ce que
+//!     ctrl+o, ctrl+shift+e…), `--cmd COMMANDE` (celles de Ctrl+P : import, folders…), `--bench N` (N
+//!     images : leur temps), `--pick TAG=DOSSIER` (ce que
 //!     la boîte de choix d'un dossier rendrait), `--sleep S`, `--shot-also FICHIER.png` (une capture en route) ;
 //! - sous Korin : l'hôte egui-korin, dans le cadre d'Elegant, avec la barre de menus de Korin et les couleurs des
 //!   jetons du bureau (étape 6 de docs/etude/SECOND-CERVEAU.md §14).
@@ -97,7 +98,11 @@ mod desktop {
     /// Ouvrir une adresse ou un fichier avec l'app du système.
     fn open(target: &str) {
         #[cfg(windows)]
-        let r = std::process::Command::new("cmd").args(["/C", "start", ""]).arg(target).spawn();
+        let r = {
+            let mut c = std::process::Command::new("cmd");
+            cortex_core::git::no_window(&mut c);
+            c.args(["/C", "start", ""]).arg(target).spawn()
+        };
         #[cfg(target_os = "macos")]
         let r = std::process::Command::new("open").arg(target).spawn();
         #[cfg(not(any(windows, target_os = "macos")))]
@@ -385,6 +390,23 @@ mod desktop {
                     let (tag, dir) = v.split_once('=').ok_or("--pick TAG=DOSSIER")?;
                     host::deliver(tag, dir);
                     settle(&mut app, &mut frame, 0.3);
+                    i += 2;
+                }
+                "--bench" => {
+                    // N images de suite : le temps de chacune (ms), en moyenne et au pire, et celui de la relecture
+                    let n: usize = v.parse().unwrap_or(30);
+                    // des repères pour strace (ce que font les images, entre les deux)
+                    let _ = std::fs::File::open("/cortex-bench-start");
+                    let mut times = Vec::new();
+                    for _ in 0..n {
+                        let t0 = Instant::now();
+                        frame(&mut app, vec![Event::PointerMoved(pointer)], Modifiers::NONE);
+                        times.push(t0.elapsed().as_secs_f64() * 1000.0);
+                    }
+                    let _ = std::fs::File::open("/cortex-bench-end");
+                    let avg = times.iter().sum::<f64>() / n.max(1) as f64;
+                    let max = times.iter().cloned().fold(0.0, f64::max);
+                    println!("bench : {n} images, {avg:.1} ms en moyenne, {max:.1} ms au pire");
                     i += 2;
                 }
                 "--sleep" => {

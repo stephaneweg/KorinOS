@@ -4,7 +4,7 @@
 use egui::text::{LayoutJob, TextFormat};
 use egui::{CornerRadius, Frame, Margin, Stroke, Ui};
 
-use cortex_core::{Meta, Viewer};
+use cortex_core::Meta;
 
 use crate::app::{Cx, Route};
 use crate::code::{self, Kind};
@@ -111,8 +111,8 @@ impl View {
         egui::CentralPanel::default().frame(Frame::new().fill(t.surface)).show(ui, |ui| {
             let Some((folder, path)) = self.selected.clone() else { return };
             let Some(meta) = cx.data.meta(&folder, &path).cloned() else { return };
-            let snippet = cx.mem.snippet(&format!("{folder}:{path}"), &Viewer::User);
-            let note = cx.mem.read_raw(&folder, &path).map(|r| cortex_core::Note::parse(&r)).unwrap_or_default();
+            let snippet = cx.data.snippet(cx.mem, &folder, &path);
+            let note = cx.data.raw(cx.mem, &folder, &path).map(|r| cortex_core::Note::parse(&r)).unwrap_or_default();
             egui::ScrollArea::vertical().id_salt("snippet").auto_shrink([false, false]).show(ui, |ui| {
                 ui.add_space(24.0);
                 ui.horizontal(|ui| {
@@ -124,7 +124,7 @@ impl View {
                         ui.add_space(6.0);
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = 8.0;
-                            let lang = snippet.as_ref().map(|(l, _)| l.clone()).unwrap_or_default();
+                            let lang = (*snippet).as_ref().map(|(l, _)| l.clone()).unwrap_or_default();
                             if !lang.is_empty() {
                                 widgets::pill(ui, &lang, Some(Icon::Code), t.sunken, t.text2, None);
                             }
@@ -136,7 +136,7 @@ impl View {
                             widgets::text(ui, &format!("{} · {}", model::dir_of(&path), model::day(&meta.updated, true)), theme::body(theme::SMALL), t.text2);
                         });
                         ui.add_space(14.0);
-                        match &snippet {
+                        match &*snippet {
                             Ok((lang, src)) => {
                                 Frame::new().fill(t.sunken).stroke(Stroke::new(1.0, t.line)).corner_radius(CornerRadius::same(theme::RADIUS)).inner_margin(Margin::symmetric(16, 14)).show(ui, |ui| {
                                     ui.set_width(w - 32.0);

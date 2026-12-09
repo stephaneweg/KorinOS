@@ -2,7 +2,9 @@
 //! état de l'index, À relire), le rail (la mémoire en arbre), le contenu, le panneau de droite, la barre d'état. Les
 //! écrans sont dans `views`.
 
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use egui::{pos2, vec2, Align2, CornerRadius, Frame, Key, Margin, Modifiers, Rect, Sense, Stroke, StrokeKind, Ui};
@@ -35,6 +37,11 @@ pub enum Route {
     Brief(String),
 }
 
+/// Sans sonde, l'index est relu toutes les 3 s ; avec, à chaque changement, et toutes les minutes par prudence (un
+/// partage réseau ne prévient pas toujours).
+const REFRESH_POLL: Duration = Duration::from_secs(3);
+const REFRESH_SAFETY: Duration = Duration::from_secs(60);
+
 /// Ce que l'index donne à l'interface, relu quand il change.
 #[derive(Default)]
 pub struct Data {
@@ -49,6 +56,19 @@ pub struct Data {
     pub links: Vec<(String, String, String)>,
     /// le nombre de séances qui se sont servies de chaque note
     pub usage: HashMap<(String, String), i64>,
+    /// les fichiers que les vues ont lus depuis le chargement (vidé avec `Data` : pas de lecture du disque à chaque image)
+    pub read: Read,
+}
+
+type Snippet = Rc<Result<(String, String), String>>;
+/// (dossier, chemin)
+type FileKey = (String, String);
+
+/// Ce que les vues ont lu des fichiers : le texte brut des notes, les bouts de code (langue, code, ou l'erreur).
+#[derive(Default)]
+pub struct Read {
+    raw: RefCell<HashMap<FileKey, Option<Rc<str>>>>,
+    snips: RefCell<HashMap<FileKey, Snippet>>,
 }
 
 impl Data {
@@ -63,7 +83,19 @@ impl Data {
         let facets = mem.index().facets(&Viewer::User).unwrap_or_default();
         let links = mem.index().all_links(&Viewer::User).unwrap_or_default();
         let usage = mem.index().usage_counts().unwrap_or_default();
-        Data { all, tree, review, snippets, tags, facets, links, usage }
+        Data { all, tree, review, snippets, tags, facets, links, usage, ..Data::default() }
+    }
+
+    /// Le texte brut d'une note, lu une fois par chargement.
+    pub fn raw(&self, mem: &Memory, folder: &str, path: &str) -> Option<Rc<str>> {
+        let key = (folder.to_string(), path.to_string());
+        self.read.raw.borrow_mut().entry(key).or_insert_with(|| mem.read_raw(folder, path).ok().map(Rc::from)).clone()
+    }
+
+    /// Le code d'un bout de code (`Memory::snippet`), lu une fois par chargement.
+    pub fn snippet(&self, mem: &Memory, folder: &str, path: &str) -> Snippet {
+        let key = (folder.to_string(), path.to_string());
+        self.read.snips.borrow_mut().entry(key).or_insert_with(|| Rc::new(mem.snippet(&format!("{folder}:{path}"), &Viewer::User).map_err(|e| e.to_string()))).clone()
     }
 
     pub fn meta(&self, folder: &str, path: &str) -> Option<&Meta> {
@@ -136,6 +168,9 @@ pub struct App {
     pub palette: palette::Palette,
     toast: Option<(String, f64)>,
     last_refresh: Instant,
+    /// la sonde des dossiers de mémoire, et les dossiers pour lesquels elle a été posée
+    probe: Option<crate::probe::Probe>,
+    probe_roots: Vec<std::path::PathBuf>,
     styled: Option<Tokens>,
     /// la source des jetons du bureau, et les derniers jetons lus avec les couleurs qui en ont été tirées
     desktop: Option<DesktopSource>,
@@ -203,6 +238,8 @@ impl App {
             palette: palette::Palette::default(),
             toast: None,
             last_refresh: Instant::now(),
+            probe: None,
+            probe_roots: Vec::new(),
             styled: None,
             desktop: None,
             sessions,
@@ -333,13 +370,23 @@ impl App {
         self.brief.invalidate();
     }
 
-    /// Ce que d'autres ont écrit (agents, synchronisation, un autre éditeur) : l'index relu toutes les 3 s.
-    fn refresh(&mut self) {
-        if self.last_refresh.elapsed() < Duration::from_secs(3) {
+    /// Ce que d'autres ont écrit (agents, synchronisation, un autre éditeur) : l'index relu quand la sonde voit un
+    /// changement (et toutes les minutes par prudence) ; sans sonde (Korin), toutes les 3 s.
+    fn refresh(&mut self, ctx: &egui::Context) {
+        let Some(mem) = self.mem.as_mut() else { return };
+        if !mem.folders.iter().map(|f| &f.root).eq(self.probe_roots.iter()) {
+            self.probe_roots = mem.folders.iter().map(|f| f.root.clone()).collect();
+            self.probe = crate::probe::Probe::new(self.probe_roots.clone(), vec![mem.places.index_file()], ctx);
+            crate::trace(|| format!("sonde : {}", if self.probe.is_some() { "posée" } else { "aucune" }));
+        }
+        let due = match &self.probe {
+            Some(p) => p.take(ctx) || self.last_refresh.elapsed() >= REFRESH_SAFETY,
+            None => self.last_refresh.elapsed() >= REFRESH_POLL,
+        };
+        if !due {
             return;
         }
         self.last_refresh = Instant::now();
-        let Some(mem) = self.mem.as_mut() else { return };
         let r = mem.refresh();
         if r.as_ref().map_or(true, |r| r.added + r.updated + r.removed > 0) {
             crate::trace(|| format!("index relu : {:?}", r.as_ref().map(|r| (r.added, r.updated, r.removed))));
@@ -557,12 +604,12 @@ impl App {
             crate::trace(|| format!("clic en {:?}", ctx.input(|i| i.pointer.interact_pos())));
         }
         self.style(&ctx);
-        self.refresh();
+        self.refresh(&ctx);
         self.sessions.pump();
         if !self.sessions.dialog_open() {
             self.shortcuts(&ctx);
         }
-        ctx.request_repaint_after(Duration::from_secs(3));
+        ctx.request_repaint_after(if self.probe.is_some() { REFRESH_SAFETY } else { REFRESH_POLL });
         let t = self.t;
         if self.mem.is_none() {
             egui::CentralPanel::default().frame(Frame::new().fill(t.surface)).show(ui, |ui| self.no_memory(ui));

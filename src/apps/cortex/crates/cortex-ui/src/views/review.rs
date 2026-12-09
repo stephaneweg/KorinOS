@@ -124,9 +124,9 @@ impl View {
     fn proposal(&mut self, ui: &mut Ui, cx: &mut Cx, it: &ReviewItem, w: f32) {
         let t = cx.t;
         let ReviewItem::Proposal { folder, path, title, author, replaces } = it else { return };
-        let raw = cx.mem.read_raw(folder, path).unwrap_or_default();
+        let raw = cx.data.raw(cx.mem, folder, path).unwrap_or_default();
         let note = Note::parse(&raw);
-        let old = replaces.as_ref().and_then(|r| r.split_once(':')).and_then(|(f, p)| cx.mem.read_raw(f, p).ok()).map(|r| Note::parse(&r).body);
+        let old = replaces.as_ref().and_then(|r| r.split_once(':')).and_then(|(f, p)| cx.data.raw(cx.mem, f, p)).map(|r| Note::parse(&r).body);
         widgets::text(ui, title, theme::bold(theme::H1), t.text1);
         ui.add_space(6.0);
         ui.horizontal(|ui| {

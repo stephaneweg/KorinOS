@@ -8,6 +8,7 @@ pub mod icons;
 pub mod md;
 pub mod menu;
 pub mod model;
+pub mod probe;
 pub mod session;
 pub mod theme;
 pub mod views;

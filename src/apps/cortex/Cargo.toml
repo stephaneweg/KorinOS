@@ -14,6 +14,7 @@ name = "cortex-app"
 path = "src/main.rs"
 
 [dependencies]
+cortex-core = { path = "crates/cortex-core" }
 cortex-ui = { path = "crates/cortex-ui" }
 egui = { workspace = true }
 
@@ -44,7 +45,7 @@ resolver = "2"
 members = ["crates/cortex-core", "crates/cortex-cli", "crates/cortex-ui", "crates/cortex-agents"]
 
 [workspace.package]
-version = "1.0.2"
+version = "1.0.3"
 edition = "2021"
 license = "MIT"
 publish = false

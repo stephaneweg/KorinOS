@@ -9,7 +9,7 @@
 //!
 //! Tout va dans `config.toml` (`[[folder]]`) ; retirer un dossier ne touche pas à ses fichiers.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use egui::{vec2, Align, CornerRadius, Frame, Key, Layout, Margin, Ui};
@@ -52,6 +52,16 @@ pub struct Folders {
     /// le clone en cours, et le dossier qu'il ajoutera
     job: Option<(Job, FolderConfig)>,
     error: Option<String>,
+    /// ce qu'est le dossier tapé, lu quand le chemin change (pas d'appel à git à chaque image)
+    seen: Option<(PathBuf, Seen)>,
+}
+
+/// Ce qu'est un dossier local, lu une fois.
+struct Seen {
+    exists: bool,
+    repo: bool,
+    origin: Option<String>,
+    synced: bool,
 }
 
 impl Folders {
@@ -338,9 +348,14 @@ fn local_form(ui: &mut Ui, t: &Tokens, mem: &Memory, d: &mut Folders) {
         return;
     }
     let dir = mem.places.expand(path);
-    let (repo, origin, synced) = describe(&dir);
+    if d.seen.as_ref().is_none_or(|(p, _)| *p != dir) {
+        let (repo, origin, synced) = describe(&dir);
+        d.seen = Some((dir.clone(), Seen { exists: dir.exists(), repo, origin, synced }));
+    }
+    let Some((_, Seen { exists, repo, origin, synced })) = &d.seen else { return };
+    let (exists, repo, origin, synced) = (*exists, *repo, origin.clone(), *synced);
     row(ui, t, "", |ui| {
-        if !dir.exists() {
+        if !exists {
             widgets::text(ui, "Il n'existe pas encore : il sera créé.", theme::body(theme::CAPTION), t.text2);
         }
         match (repo, origin) {
