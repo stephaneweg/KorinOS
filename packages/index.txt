@@ -1,11 +1,11 @@
 # index des paquets d'ARMPI -- tools/pkg/mkrepo.py (docs/PAQUETS.md)
 [repo]
 name = korin-packages
-date = 2026-12-09 08:46
+date = 2026-12-09 08:47
 abi = 633
 packages = 137
 board = armpi
-serial = 9
+serial = 10
 
 [gpudemo]
 title = GPU
@@ -2182,3 +2182,18 @@ needs = zlib-dev, icu-dev, abi >= 633
 required = 0
 restart = 0
 content = 8be76c88bf311916fa7e792d4528ac44d15acccaef633855756009d1e5077451
+
+[brotli-dev]
+title = Brotli (développement)
+version = 1.1.0
+category = Développement
+author = Korin OS
+summary = Brotli 1.1.0, le décodeur : libbrotlidec.a, brotli/ (licence MIT)
+size = 97024
+installed = 228914
+sha256 = a45b14febbdde9c70fce746bed2df4ccca92c6ade822fb9887a10e2a36eb5bea
+file = pkgs/brotli-dev-1.1.0.opk
+needs = abi >= 633
+required = 0
+restart = 0
+content = 3b75f0d491bde9a5931e420e91f59fa3534e08f4e6c00a15c614309e30023073
