@@ -56,7 +56,8 @@ screenshot budget ndsemu nesemu gbemu gbaemu snesemu n64emu gcemu n3dsemu termin
 recorder targets bubbles arkanoid pkgman pkg pkgd webd smbd smbfs oauthd keyvault gdrivefs taskd webstudio koton llm vibe claude mai forge
 2048 clock control fmtracker freecell gamelib invaders mandelbrot pipes same snake solitaire taskman vmmanager tetris installer weather asteroids parkingjam jamendo spotify netflix disneyplus tf1plus primevideo terracube relics undervault win16 morpho drums imgmount"
 # (le Pi : les services du PC qu'il n'a pas encore)
-[ "$ARCH" = x86_64 ] || ALL="webd smbd smbfs oauthd keyvault gdrivefs"
+# (pkgapplet : le volet Logiciels de Réglages seul, sys/applets/pkg.so ; l'app pkgman du Pi vient de tools/pkg/build.sh)
+[ "$ARCH" = x86_64 ] || ALL="webd smbd smbfs oauthd keyvault gdrivefs taskd pkgapplet"
 [ $# -gt 0 ] || set -- $ALL
 mkdir -p "$OUT" "$GCC/include/kits" "$GCC/lib"
 : > "$OUT/status.new"
@@ -337,6 +338,7 @@ build_one () { # nom
 	keyvault)	build_keyvault; return ;;
 	gdrivefs)	build_gdrive; return ;;
 	taskd)	build_tasks_applet; return ;;
+	pkgapplet)	build_pkg_applet && note "pkgman : volet sys/applets/pkg.so ($(stat -c %s "$OUT/sdroot/sys/applets/pkg.so") octets)"; return ;;
 	base)	# (la base de données : DBKit, bibliothèque statique avec SQLite, tools/dbkit/build.sh ; docs/etude/BASE-DE-DONNEES.md §2)
 		[ -f "$ROOT/build/pc/dbkit/lib/libdbkit.a" ] || { note "base : pas construite (DBKit absent : sh tools/dbkit/build.sh)"; return 0; }
 		FLAGS="$FLAGS -I$ROOT/src/lib/dbkit -I$ROOT/src/lib/dbforms"

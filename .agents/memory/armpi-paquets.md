@@ -69,7 +69,7 @@ sans `python -I` (cryptography est dans le site-packages de l'utilisateur) ; pac
 
 **Volet Logiciels de Réglages (16/11, claude/x86-64-pc e37e5f06)** : la liste de pkgman est dans
 src/apps/pkgman/pkgui.cpp, partagée par pkgman.app (gardée, l'utilisateur ne l'a pas fait retirer) et le module
-sys/applets/pkg.so (paquet pkgman, PC seulement : le Pi n'a pas Réglages relié en hôte, son entrée lance la fenêtre).
+sys/applets/pkg.so (paquet pkgman ; sur le Pi depuis le 09/12/2026 : avant, Réglages du Pi, fait par tools/office/build.sh, n'était pas relié en -rdynamic et aucun volet de sys/applets ne s'y chargeait).
 Le module prend la place du volet intégré de même nom (pkgman). Ni l'un ni l'autre n'inclut pkglib.h : le travail
 passe par `pkg ui-list` / `pkg ui-job` (format dans src/bin/pkg/main.cpp), OpenSSL reste dans pkg. Essayé sous QEMU
 avec un dépôt local signé par une clé d'essai (dossier /repo, pkg.ini repo = /repo, onyx.pub remplacée dans l'image

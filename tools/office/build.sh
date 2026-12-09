@@ -86,7 +86,11 @@ for app; do
 	[ -z "$(find . -name '*.cpp' | grep -v '^\./data/')" ] || LD=${TC}g++
 	# (comme pibuild.mk : tous les relais de kits ; ld ne prend que ce qui est appele)
 	LIBS=$(ls "$GCC"/lib/lib*.a | sed 's#.*/lib\(.*\)\.a#-l\1#' | tr '\n' ' ')
-	$LD -mcpu=cortex-a72 -specs="$OUT/posix.specs" -Wl,--gc-sections $(find "$O" -name '*.o') -L"$GCC/lib" $LIBS $SSL -lm -o "$O/main"
+	# (Réglages : hôte de dlopen, comme tools/pc/apps.sh ; les volets des paquets, sys/applets/*.so, prennent ses
+	# symboles : sans -rdynamic, aucun ne se chargeait sur le Pi, 09/12/2026)
+	LINKX=
+	[ "$app" != control ] || LINKX=-rdynamic
+	$LD -mcpu=cortex-a72 -specs="$OUT/posix.specs" $LINKX -Wl,--gc-sections $(find "$O" -name '*.o') -L"$GCC/lib" $LIBS $SSL -lm -o "$O/main"
 	if [ "$app" = basic ]; then
 		${TC}strip -o "$A/basic" "$O/main"
 		ls -l "$A/basic"
