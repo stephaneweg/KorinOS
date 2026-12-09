@@ -76,7 +76,7 @@ summary = Onze fonds d'écran : six photos (plage, montagne, forêt et rivière,
 size = 23974302
 installed = 23990820
 sha256 = fb425def7a11e38f0575914137fc665cb007d2eb912ee21600c8064c350ae175
-file = ../pkgs/wallpapers-1.1.0.opk
+file = https://github.com/stephaneweg/KorinOS/releases/download/packages/wallpapers-1.1.0.opk
 needs = abi >= 597
 required = 0
 restart = 0
@@ -197,7 +197,7 @@ summary = GeneralUser GS : les instruments du synthétiseur MIDI d'AudioKit (san
 size = 29227412
 installed = 32321666
 sha256 = 513e8731e415d29573bda632449460e3c4c53577a5c8d1e7d596d79a66354960
-file = ../pkgs/soundfonts-1.0.0.opk
+file = https://github.com/stephaneweg/KorinOS/releases/download/packages/soundfonts-1.0.0.opk
 needs = abi >= 589
 required = 0
 restart = 0
