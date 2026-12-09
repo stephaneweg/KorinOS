@@ -7,7 +7,8 @@
 #   3. ce workflow, branch = release-upload/NOM-VERSION : l'archive va dans la Release, la branche est supprimée ;
 #   4. pub.py voit l'archive, la télécharge, vérifie son SHA-256, puis commite et pousse l'index.
 # Une archive déjà dans la Release n'est jamais remplacée (sautée) ; la branche est supprimée dans tous les cas où
-# rien n'a échoué.
+# rien n'a échoué. Un fichier de plus de 100 Mo (refusé par git push sur GitHub : la clé d'installation du PC) vient en
+# morceaux upload/<nom>.part-00, .part-01... (split -b 90M -d -a 2), recollés ici dans l'ordre avant l'envoi.
 name: Release upload
 
 on:
@@ -43,6 +44,17 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.branch }}
+
+      - name: Morceaux recollés (upload/<nom>.part-NN)
+        run: |
+          set -eu
+          for first in upload/*.part-00; do
+            [ -f "$first" ] || continue
+            name=${first%.part-00}
+            cat "$name".part-[0-9][0-9] > "$name"
+            rm -f "$name".part-[0-9][0-9]
+            echo "$(basename "$name") : recollé, $(stat -c %s "$name") octets"
+          done
 
       - name: Archives -> Release packages
         run: |

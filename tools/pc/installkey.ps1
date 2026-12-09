@@ -3,15 +3,21 @@
 #   .\tools\pc\installkey.ps1 list                         les clés USB vues par Windows
 #   .\tools\pc\installkey.ps1 write -Disk N [-Image FICHIER]
 #
-# L'image vient de tools/pc/installkey.py build (build/pc/installkey.img par défaut). Refusé : un disque qui n'est pas
-# sur le bus USB, le disque de démarrage ou du système de Windows, un disque plus petit que l'image. Avant d'écrire,
-# le numéro du disque est à retaper. Tout ce qui est sur la clé est effacé. À lancer en administrateur.
+# L'image : installkey.img à côté du script (le zip du site), sinon build/pc/installkey.img (tools/pc/installkey.py
+# build). Refusé : un disque qui n'est pas sur le bus USB, le disque de démarrage ou du système de Windows, un disque
+# plus petit que l'image. Avant d'écrire, le numéro du disque est à retaper. Tout ce qui est sur la clé est effacé.
+# À lancer en administrateur.
 param(
     [Parameter(Position = 0)][ValidateSet('list', 'write')][string]$Action = 'list',
     [int]$Disk = -1,
-    [string]$Image = (Join-Path $PSScriptRoot '..\..\build\pc\installkey.img')
+    [string]$Image = ''
 )
 $ErrorActionPreference = 'Stop'
+# sans -Image : installkey.img à côté du script (le zip téléchargé depuis le site), sinon celle de build\pc
+if (-not $Image) {
+    $Image = Join-Path $PSScriptRoot 'installkey.img'
+    if (-not (Test-Path $Image)) { $Image = Join-Path $PSScriptRoot '..\..\build\pc\installkey.img' }
+}
 
 function Get-UsbDisks {
     Get-Disk | Where-Object { $_.BusType -eq 'USB' -and -not $_.IsBoot -and -not $_.IsSystem }
