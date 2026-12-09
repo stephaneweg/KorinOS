@@ -60,3 +60,12 @@ s'arrêtait sur le Pi). dos_to_host départage les noms de casse différente par
 `--drive D=<source>`). Sur l'hôte (x86 comme a64, code d'avant aussi), SETUP1 d'Art Song répond ensuite « Error While
 Attempting to Create Directories » après le clic scripté sur Continue (INT 21h 0Eh avec DL=3, D:) : pas tranché
 (artefact du script ou non ; sur le PC de l'utilisateur, l'installation marche).
+
+**09/12 (suite) : win16 1.0.2 (Pi) et 1.0.9 (PC)** : le TextBox de VB 3 est créé avec ES_PASSWORD puis EM_SETPASSWORDCHAR 0 ;
+le widget natif suivait le style (le champ « Install To » de SETUP1 d'Art Song en points) : le type suit e->pass.
+« Error While Attempting to Create Directories » sur l'hôte = artefact du script (fermer le dialogue au lieu de cliquer
+Continue) : avec `W16_SCRIPT="wait:20 win:3 click:140,125 wait:40 win:3 click:140,125 wait:200"` et `setup1.exe 'D:'`,
+l'installation va au bout (x86 et a64 ; tout le chemin SETUP.EXE -> WinExec -> SETUP1 en a64 par un enveloppeur
+`qemu-aarch64 -0 enveloppe.sh`). Sous QEMU raspi4b (kernel_compare.py --c-only --session puis qemu_drive.py sur
+build/pi/cmp/sd_c.img refait par mkdisk.py), SETUP1 montre « Install To » au bout de ~2 min. Sur le vrai Pi,
+l'utilisateur voyait « rien » après SETUP1 : pas tranché (instance précédente ? fenêtre derrière ?).
