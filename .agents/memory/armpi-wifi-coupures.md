@@ -16,3 +16,11 @@ Etabli le 31/10/2026 (fusionne dans main, 83bbb3c) : les RTO en envoi viennent d
 Taille d'ecran ecartee le 31/10/2026 : 10 tours, envoi / reception en Mo/s : 1920x1080 8,7 / 5,8 ; 640x480 6,3 / 3,8 ; 800x600 7,0 / 3,4 puis 5,1 / 5,2. Deux series a la meme taille different autant que deux tailles ; un grand ecran ne freine pas. Pas d'alternance A/B, une serie par taille grande ou petite. Aller-retour a 2,0 ou 3,0 ms selon les moments, a toutes les tailles, cause inconnue. Vus une fois chacun : tour d'envoi a 0,00 Mo/s sans RTO, reseau vivant juste avant et apres, sur un tcpbench tout juste lance ; FTP `425 Pas de connexion de donnees` apres un delai sur le port de donnees.
 
 Reseau de la maison : .1 box, .2 second PC, .3/.5 sans doute les smartphones, .6 sans doute decodeur TV, .7 sans doute le Mac, .8 Switch, .9 PC, .13 television Sony, .14 imprimante HP, .16 Pi.
+
+**09/12/2026 soir, lenteur du Wi-Fi du Pi (0,25 Mo/s)** : tcpbench : réception 0,3 Mo/s, débits PHY 5,5 à 21,5 Mb/s
+(5,5 = 802.11b : 2,4 GHz). Journal de l'utilisateur : pays BE (options.txt et wifi.txt), « rien en 5 GHz » 1,9 s après
+l'essai forcé (statut 3 de SET_SSID, E_NOENT), puis toutes les bandes : canal 11, -71 dBm ; `wifi scan` : Wegener_Wifi
+canal 42 à -66 dBm. Correctif (chip.inc, non publié à la rédaction) : connexion visée sur le point d'accès du balayage
+(wl_join_params, BSSID + chanspec 20 MHz d11ac, wl_ctl_chanspec), table du balayage : 5 GHz > -78 dBm d'abord
+(wl_bss_score), SE_CSPEC à l'octet 44. Pas essayable sous QEMU (pas de puce) : à confirmer par l'utilisateur avec
+`journal` (« point d'accès visé, canal … ») et tcpbench. Piège : `journal` écrit dans le dossier courant (sudo à /).
