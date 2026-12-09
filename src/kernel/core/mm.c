@@ -73,6 +73,7 @@ struct buf {
 	int all;
 	int ng;
 	int grants[BUF_GRANTS];
+	int wc; /* BUF_NOCACHE sur une machine sans DMA cohérent (le Pi) : vue non cachée partout (VM_WC) */
 };
 
 
@@ -957,7 +958,8 @@ static int map_buf_locked(struct process *p, int n)
 {
 	uint64_t base = BUF_BASE + (uint64_t)n * BUF_SLOT;
 	for (uint64_t i = 0; i < bufs[n].pages; i++)
-		if (vm_map_page(p->vm, base + i * PAGE_SIZE, bufs[n].phys + i * PAGE_SIZE, VM_W | VM_SHARED)) {
+		if (vm_map_page(p->vm, base + i * PAGE_SIZE, bufs[n].phys + i * PAGE_SIZE,
+				VM_W | VM_SHARED | (bufs[n].wc ? VM_WC : 0))) {
 			unmap_pages_locked(p, n, i);
 			vm_tlb_shootdown(p->vm);
 			return E_NOMEM;
@@ -979,21 +981,29 @@ static void buf_put(int n)
 int64_t sys_buf_create(uint64_t size)
 {
 	struct process *p = cur_proc();
+	/* (comme le noyau asm du Pi, ws.asm : BUF_LOW, des pages sous la limite du DMA, 1 Go, pour un tampon dont
+	 * l'adresse physique va au matériel -- le GPU y compose, Jet, GpuKit ; BUF_NOCACHE, une vue non cachée de
+	 * partout, pour un tampon que le GPU lit et écrit sans maintenance du cache, docs/MESA.md. Oubliés par le noyau
+	 * C jusqu'au 09/12/2026 : pages de Jet blanches sur le vrai Pi. Sans effet sur le PC, cohérent et sans limite) */
+	int low = (size & BUF_LOW) && arch_dma_limit();
+	int wc = (size & BUF_NOCACHE) && !arch_dma_coherent();
 	size &= ~(BUF_LOW | BUF_NOCACHE);
 	if (!p->mm || size == 0 || size > BUF_SLOT)
 		return E_INVAL;
 	uint64_t pages = ALIGN_UP(size, PAGE_SIZE) / PAGE_SIZE;
-	uint64_t phys = pmm_alloc_contig(pages);
+	uint64_t phys = low ? pmm_alloc_contig_below(pages, arch_dma_limit()) : pmm_alloc_contig(pages);
 	if (!phys)
 		return E_NOMEM;
 	memset(arch_phys_to_virt(phys), 0, pages * PAGE_SIZE);
+	if (!arch_dma_coherent())
+		arch_dma_clean(arch_phys_to_virt(phys), pages * PAGE_SIZE); /* (les zéros en mémoire, pour le matériel et la vue non cachée) */
 	uint64_t f = spin_lock_irqsave(&buf_lock);
 	int n = -1;
 	for (int i = 0; i < BUF_MAX && n < 0; i++)
 		if (!bufs[i].used)
 			n = i;
 	if (n >= 0)
-		bufs[n] = (struct buf){1, phys, pages, p->pid, 0, 1, 0, 0, {0}};
+		bufs[n] = (struct buf){1, phys, pages, p->pid, 0, 1, 0, 0, {0}, wc};
 	spin_unlock_irqrestore(&buf_lock, f);
 	if (n < 0) {
 		for (uint64_t i = 0; i < pages; i++)

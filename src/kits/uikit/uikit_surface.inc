@@ -157,8 +157,12 @@ uk_sf_attach:
 	b.ne	.out
 	subs	x20,x20,1
 	b.eq	.out
+	ldr	x0,[x19,US_SRC]			; le tampon attache : celui de ui_surface_source
+	sub	x0,x0,1				; s'il y en a un (comme uk_surface.c, corrige le
+	cmn	x0,1				; 26/11 : US_BUF accorde a sa place, pages
+	b.ne	.grant				; blanches de Jet, E47)
 	ldr	x0,[x19,US_BUF]
-	adr	x9,uk_msg
+.grant:	adr	x9,uk_msg
 	ldr	x1,[x9,WM_A]
 	sys	SYS_BUF_GRANT
 	b	.again
