@@ -861,7 +861,7 @@ static uint32_t edit_impl (uint16_t hwnd, uint16_t msg, uint16_t wp, uint32_t lp
 		return 0;
 	}
 	case EM_CANUNDO: return 0;
-	case EM_SETPASSWORDCHAR: e->pass = (char) wp; user_invalidate (hwnd, 0); return 0;
+	case EM_SETPASSWORDCHAR: e->pass = (char) wp; user_invalidate (hwnd, 0); ctrl_native_sync_tree (hwnd); return 0;
 	case EM_SETREADONLY: if (wp) w->style |= ES_READONLY; else w->style &= ~ES_READONLY; return 1;
 	case WM_GETDLGCODE:
 		return 0x80 | 0x08 | 0x01 | (ml ? 0x04 : 0);	/* WANTCHARS, HASSETSEL, WANTARROWS (, WANTALLKEYS) */
@@ -1800,8 +1800,10 @@ static int native_kind (struct wnd *w)
 		if (k == 2) return BW_LABEL_RIGHT;
 		return -1;
 	}
+	/* (le masque : celui de la zone, que EM_SETPASSWORDCHAR change ; le TextBox de VB 3 est créé avec ES_PASSWORD
+	 * et l'enlève par EM_SETPASSWORDCHAR 0 : le style seul montrait « C:\ARTSNG20 » en points) */
 	if (!strcasecmp (c, "EDIT") || w->cdata_kind == 3)
-		return (st & ES_MULTILINE) ? BW_TEXTAREA : (st & ES_PASSWORD) ? BW_PASSWORD : BW_TEXT;
+		return (st & ES_MULTILINE) ? BW_TEXTAREA : edit_of (w)->pass ? BW_PASSWORD : BW_TEXT;
 	if (!strcasecmp (c, "LISTBOX") || w->cdata_kind == 4)
 	{
 		struct listbox *l = w->cdata;
@@ -1895,6 +1897,13 @@ static int native_sync (uint16_t hwnd)
 		return 0;
 	if (n->kind == -2)
 		n->kind = native_kind (w);
+	if ((n->kind == BW_TEXT || n->kind == BW_PASSWORD) && n->kind != (edit_of (w)->pass ? BW_PASSWORD : BW_TEXT))
+	{
+		if (n->wd)
+			be_w_destroy (n->wd);	/* (le masque a changé : un autre widget) */
+		n->wd = 0;
+		n->kind = edit_of (w)->pass ? BW_PASSWORD : BW_TEXT;
+	}
 	if (n->kind < 0)
 		return 0;
 	int ox = 0, oy = 0, cw = 0, ch = 0;
