@@ -144,3 +144,8 @@ run : mcp__github__get_job_logs. Changer keep quand le SDK de Jet change de vers
 perdre son titre et sa catégorie : mkrepo les lit dans `apps/<x>.app/app.txt` de l'arbre, sinon « Autres » et le nom du
 paquet. Jet 1.4.14 à 1.4.21 étaient ainsi en « Autres », titre « jet » ; corrigé par 1.4.22 (`--meta`, app.txt dans
 l'arbre). Toujours mettre l'app.txt dans un arbre partiel.
+**09/12/2026 (soir), publiés depuis le cloud** : armpi 2026.11.53 (noyaux : trace_here de kheap.c ne suit plus un reste
+de pile ; arrêt « classe 25 » dans kfree au démarrage du Pi, une fois sur deux ou trois), jet 1.3.6 du Pi (JIT de JSC),
+spotify/netflix/disneyplus/primevideo/tf1plus 1.0.2 du Pi (javascript = complet), pc 2026.11.153 (korin/kernel.elf
+de main, ktest 59/0 sous QEMU ; l'ancien noyau publié était bien plus vieux : ce noyau apporte aussi tout ce que main a
+gagné depuis, pas encore essayé sur le ZBook).
