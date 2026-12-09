@@ -5,7 +5,7 @@ date = 2026-12-09 08:48
 abi = 633
 packages = 137
 board = armpi
-serial = 14
+serial = 15
 
 [gpudemo]
 title = GPU
@@ -2257,3 +2257,18 @@ needs = freetype-dev, icu-dev, abi >= 633
 required = 0
 restart = 0
 content = 464c394dde483f757883ba6412359be6a7c9f303e1fac3bf00f7abca5e5290c3
+
+[skia-dev]
+title = Skia (développement)
+version = 154.0.1
+category = Développement
+author = Korin OS
+summary = Skia m154 (celui de Jet) : libskia.a, skia/include, skia/modules (licence BSD)
+size = 4756750
+installed = 17825050
+sha256 = dcd28e22e1f6b89a3dfa5345fda2c94264ac1bb5f8a88ee25e6a617b27c33749
+file = pkgs/skia-dev-154.0.1.opk
+needs = freetype-dev, harfbuzz-dev, libpng-dev, libwebp-dev, zlib-dev, abi >= 633
+required = 0
+restart = 0
+content = 0242c0c12864705684eb2ea990b50275c69e03771aca2cbd36ec76f8a2c7d2e3
