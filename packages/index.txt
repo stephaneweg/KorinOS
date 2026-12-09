@@ -1,11 +1,11 @@
 # index des paquets d'ARMPI -- tools/pkg/mkrepo.py (docs/PAQUETS.md)
 [repo]
 name = korin-packages
-date = 2026-12-09 08:45
+date = 2026-12-09 08:46
 abi = 633
 packages = 137
 board = armpi
-serial = 5
+serial = 6
 
 [gpudemo]
 title = GPU
@@ -2122,3 +2122,18 @@ needs = abi >= 633
 required = 0
 restart = 0
 content = 864aa078450f03d73847012178e0eab2ea06bbc0ca636ffe078d8c94a8689e23
+
+[freetype-dev]
+title = FreeType (développement)
+version = 2.14.3-1
+category = Développement
+author = Korin OS
+summary = FreeType 2.14.3 : libfreetype.a, freetype2/ (licence FreeType)
+size = 682381
+installed = 2240542
+sha256 = 54b9d7b931c2f1196dfa0f9a7cce606b7d67932f44ae38b8fe18bba8ea3fec8c
+file = pkgs/freetype-dev-2.14.3-1.opk
+needs = zlib-dev, libpng-dev, abi >= 633
+required = 0
+restart = 0
+content = 2984a24e904ae823ecd85e6ad2a9711972c3278ff1378d79cf108c153ab54571
