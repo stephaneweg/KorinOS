@@ -637,7 +637,9 @@ Netflix refuse les autres navigateurs de Linux ARM, comme le font Vivaldi et les
   de la carte d'essai, comme le pose la case des réglages) ; `KS=update` : `cdmupdate` le télécharge.
   Jet lancé en app web (`--app=emetest`) : le DRM est permis sans la question « … veut lire des contenus protégés.
   Permettre ? » (une boîte modale, sans réponse sous QEMU). Le `version.txt` du module est posé aussi : sans lui, la
-  vérification du jour annonce une mise à jour et sa boîte bloque la page. Résultat : en cours (09/12).
+  vérification du jour annonce une mise à jour et sa boîte bloque la page. **Résultat (09/12) : « EME-WIDEVINE :
+  RÉUSSI »** : requestMediaKeySystemAccess, licence réelle de Shaka (HTTP 200, 1 228 octets, 32,8 s après le
+  chargement de la page), lecture à 20,1 s, 201 images décodées par le module arm64 dans `cdmhost`.
 * L'émulateur lit la carte SD lentement : le module (20 Mo) en ~30 s (`ipctest` attend 90 s l'INIT de
   `cdmhost`), Jet (110 Mo) en plusieurs minutes ; sur le Pi, ~1 s pour le module.
 

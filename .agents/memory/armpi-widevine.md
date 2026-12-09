@@ -99,3 +99,13 @@ Linux (%fs:0x28) tombe dans le TCB de 64 octets de libposix, stable. Le module n
 **How to apply:** suite = étapes 2 à 7 de docs/etude/WIDEVINE.md § 5 ; la capture générique des syscall dans le
 noyau sert aussi [[armpi-linux-compat]]. Voir [[armpi-webkit]],
 [[armpi-musique]].
+
+**Le Pi (09/12, cloud)** : le module de Google pour Linux arm64 (serveur de composants, arch arm64 ; 4.10.3112.0)
+tourne dans Korin sur le Pi, noyau C (capture des syscall) : cdmtest et ipctest (licence, audio identique à Linux),
+puis **Jet du Pi joue Widevine sous QEMU raspi4b** (tools/linux/test_eme_jet_pi.sh : « EME-WIDEVINE : RÉUSSI »,
+201 images). Commits cc88e5b3, 64d5d0f6, f92aa70b ; WIDEVINE.md § 15. elf.c : résolveurs IRELATIVE d'aarch64 avec
+hwcap et __ifunc_arg_t. Pièges des essais : sans /res/widevine/version.txt, la vérification du jour ouvre une boîte
+modale (« plus récente disponible ») qui bloque la page ; la question du DRM aussi (Jet lancé en --app= l'évite) ;
+le noyau asm ne démarre plus la carte actuelle (droits des comptes). Ouvert : 3 macroblocs de luminance (images
+158-199) diffèrent de Linux sous QEMU, à voir sur le vrai Pi. Le armpi Pi publié a déjà le noyau C. **Pas publié** :
+le paquet jet du Pi (versions.ini [versions] jet = 1.3.4), à faire avec l'accord de l'utilisateur.
