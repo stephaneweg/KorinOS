@@ -50,3 +50,11 @@ n'est effacée qu'après une double confirmation ; pas d'image brute .img. Étud
   forcé au 16e puis nouveaux essais (comme Rufus) ; volumes sans lettre aussi (FindFirstVolumeW, au mieux) ; erreurs
   avec le numéro de Windows ; page de fin : Réessayer (même carte, mêmes réglages ; Index est Clone, start() ne le prend
   plus) et « Choisir une autre carte ». Pas essayé sous Windows (pas de Windows dans le nuage).
+- **Retour de l'utilisateur (09/12)** : « l'installateur fonctionne. ça boot bien sur le pi », mais Wi-Fi lent,
+  « erreur -110 » (E_TIMEDOUT de wl_join : 5 GHz forcé au premier essai, 20 s). Cause probable : pas de country= dans
+  wifi.txt (case Pays vide par défaut) → canaux 5 GHz interdits ; « dans onyx ça supportait ». **1.2.0 (09/12)** :
+  pays pré-rempli par la région de Windows, « Réseau de ce PC » (profils WLAN, wlan.rs ; demande de l'utilisateur).
+  Pilote (7f9ae1eb) : 8 s en 5 GHz forcé puis toutes les bandes aussitôt, [t=N ms] au journal. armpi Pi 2026.11.47
+  (seul sys/svc/wifi remplacé, dry-run bon) : publication refusée par le contrôle des permissions, à faire avec
+  l'accord de l'utilisateur (`pub.py armpi --pi --tree ARBRE --only sys/svc/wifi`). Le armpi Pi publié (2026.11.46)
+  a déjà le noyau C (kernel8.img de 142 792 octets) ; son wifi = l'ancien source à l'octet.

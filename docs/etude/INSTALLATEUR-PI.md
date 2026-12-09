@@ -134,6 +134,12 @@ encore, le volume est démonté de force, comme le fait Rufus, puis le verrou es
 sont verrouillés aussi. En cas d'échec, la page de fin propose « Réessayer » (même carte, mêmes réglages) et
 « Choisir une autre carte ».
 
+Le Wi-Fi (1.2.0) : « Réseau de ce PC » liste les profils WLAN de Windows (`wlan.rs` : `WlanGetProfile` avec
+`WLAN_PROFILE_GET_PLAINTEXT_KEY`, la clé en clair grâce aux droits d'administrateur) ; en choisir un remplit le nom
+et la clé. WPA3 seul et l'entreprise (802.1X) sont grisés : le pilote du Pi fait WPA2 personnel. Le pays du Wi-Fi
+vient de la région de Windows (`GetUserDefaultGeoName`) : sans `country=` dans `/etc/wifi.txt`, la puce garde son
+réglage « monde », où la plupart des canaux 5 GHz sont interdits ou en écoute seule.
+
 ```bash
 bash tools/piinstaller/build.sh
 ```
