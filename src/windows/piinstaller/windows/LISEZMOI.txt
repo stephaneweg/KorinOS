@@ -35,5 +35,9 @@ Logiciels.
 
 Windows demande l'accord de l'administrateur au lancement : écrire un disque entier l'exige.
 
+La carte ou la clé n'apparaît pas ? Cliquez sur Actualiser. Sous la liste, « Disques vus mais pas
+proposés » dit pourquoi un disque est écarté (lecteur vide, disque fixe, disque de Windows…).
+« korin-pi-card --disks » donne la même liste.
+
 korin-pi-card.exe fait la même chose en ligne de commande, dans une invite de commandes lancée en
 administrateur : « korin-pi-card --help » (la clé du PC : --pc-key).

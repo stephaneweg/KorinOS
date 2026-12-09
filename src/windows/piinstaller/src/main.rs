@@ -33,7 +33,16 @@ mod disk {
         }
     }
     pub fn list() -> Vec<Disk> {
+        if std::env::var("KORIN_PI_REFUSED").is_ok() {
+            return Vec::new();
+        }
         vec![Disk { number: 9, size: 8 << 30, bus: "USB" }]
+    }
+    pub fn refused() -> Vec<(u32, String)> {
+        match std::env::var("KORIN_PI_REFUSED") {
+            Ok(r) => vec![(1, r)],
+            Err(_) => Vec::new(),
+        }
     }
 }
 #[cfg(not(windows))]
@@ -75,6 +84,7 @@ struct App {
     index: Option<Index>,
     index_err: Option<String>,
     disks: Vec<Disk>,
+    refused: Vec<(u32, String)>,
     disk: Option<usize>,
     st: Settings,
     pw2: String,
@@ -128,6 +138,7 @@ impl App {
             index: None,
             index_err: None,
             disks,
+            refused: disk::refused(),
             disk,
             st: Settings::default(),
             pw2: String::new(),
@@ -190,6 +201,29 @@ impl App {
     }
 
     /// les disques proposés : pour le PC, les clés USB seulement (le firmware démarre une clé)
+    /// relire les disques (et ceux qui ne sont pas proposés, avec la raison)
+    fn rescan(&mut self) {
+        self.disks = disk::list();
+        self.refused = disk::refused();
+        self.disk = None;
+    }
+
+    /// quand rien n'est proposé : les disques que Windows voit, et pourquoi ils ne le sont pas
+    fn refused_ui(&self, ui: &mut egui::Ui) {
+        let mut all = self.refused.clone();
+        if self.target == Target::Pc {
+            all.extend(self.disks.iter().filter(|d| d.bus != "USB").map(|d| (d.number, format!("{} : pas sur l'USB", d.describe()))));
+        }
+        if all.is_empty() {
+            return;
+        }
+        egui::CollapsingHeader::new(format!("Disques vus mais pas proposés ({})", all.len())).default_open(true).show(ui, |ui| {
+            for (n, why) in &all {
+                ui.label(egui::RichText::new(format!("Disque {n} : {why}")).weak());
+            }
+        });
+    }
+
     fn shown(&self) -> Vec<(usize, Disk)> {
         self.disks.iter().cloned().enumerate().filter(|(_, d)| self.target == Target::Pi || d.bus == "USB").collect()
     }
@@ -344,15 +378,13 @@ impl eframe::App for App {
                 };
                 if big(ui, "Un PC", "Une clé USB d'installation : branchée sur le PC, elle démarre Korin et l'installe sur son disque, à côté de Windows ou à sa place.") {
                     self.target = Target::Pc;
-                    self.disks = disk::list();
-                    self.disk = None;
+                    self.rescan();
                     self.page = Page::PcKey;
                 }
                 ui.add_space(8.0);
                 if big(ui, "Un Raspberry Pi 4 ou 5", "La carte microSD : le système, vos réglages et les logiciels choisis, prêts à démarrer.") {
                     self.target = Target::Pi;
-                    self.disks = disk::list();
-                    self.disk = None;
+                    self.rescan();
                     self.page = Page::Welcome;
                 }
             }
@@ -381,13 +413,13 @@ impl eframe::App for App {
                 }
                 ui.add_space(6.0);
                 if ui.button("Actualiser").clicked() {
-                    self.disks = disk::list();
-                    self.disk = None;
+                    self.rescan();
                 }
                 ui.add_space(6.0);
                 let shown = self.shown();
                 if shown.is_empty() {
                     ui.label("Aucune clé USB trouvée. Branchez la clé, puis Actualiser.");
+                    self.refused_ui(ui);
                 }
                 let need = self.key.as_ref().map(|k| k.image_size).unwrap_or(0);
                 for (i, d) in shown {
@@ -441,12 +473,12 @@ impl eframe::App for App {
             Page::Card => {
                 title(ui, "La carte", "Seuls les disques amovibles sont proposés (lecteur de cartes, clé USB) ; jamais le disque de Windows.");
                 if ui.button("Actualiser").clicked() {
-                    self.disks = disk::list();
-                    self.disk = None;
+                    self.rescan();
                 }
                 ui.add_space(6.0);
                 if self.disks.is_empty() {
                     ui.label("Aucune carte trouvée. Mettez la carte SD dans le lecteur, puis Actualiser.");
+                    self.refused_ui(ui);
                 }
                 for (i, d) in self.disks.clone().iter().enumerate() {
                     let small = d.size < card::MIN_BYTES;

@@ -17,6 +17,7 @@ use korin_pi_installer::settings::Settings;
 const USAGE: &str = "korin-pi-card : la carte du Raspberry Pi pour Korin OS, en ligne de commande
 
   korin-pi-card --list [--repo URL|DOSSIER]                  les paquets du dépôt
+  korin-pi-card --disks                                      Windows : les disques proposés, et les autres avec la raison
   korin-pi-card --disk N --yes [--pkg nom,nom] [réglages]    Windows : le disque amovible N (tout est effacé)
   korin-pi-card --image carte.img --size 8G [--pkg …] [réglages]   une image (essais)
   korin-pi-card --image carte.img --tree build/sdroot --boot build/pkgboot   une carte construite (essais)
@@ -100,6 +101,20 @@ fn main() {
         return;
     }
     let repo = Repo::new(&get("--repo").unwrap_or_else(|| REPO.to_string()));
+    if has("--disks") {
+        #[cfg(windows)]
+        {
+            for d in korin_pi_installer::disk::list() {
+                println!("{}", d.describe());
+            }
+            for (n, why) in korin_pi_installer::disk::refused() {
+                println!("Disque {n} : pas proposé ({why})");
+            }
+        }
+        #[cfg(not(windows))]
+        eprintln!("korin-pi-card : --disks ne sert que sous Windows");
+        return;
+    }
     if has("--list") {
         match card::load_index(&repo) {
             Ok(ix) => {

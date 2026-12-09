@@ -11,7 +11,8 @@ use windows_sys::Win32::Storage::FileSystem::{CreateFileW, GetVolumeInformationW
 use windows_sys::Win32::System::IO::DeviceIoControl;
 
 const IOCTL_STORAGE_QUERY_PROPERTY: u32 = 0x002D_1400;
-const IOCTL_DISK_GET_LENGTH_INFO: u32 = 0x0007_405C;
+const IOCTL_DISK_GET_LENGTH_INFO: u32 = 0x0007_405C; // (FILE_READ_ACCESS : un handle ouvert en lecture)
+const IOCTL_DISK_GET_DRIVE_GEOMETRY_EX: u32 = 0x0007_00A0; // (FILE_ANY_ACCESS)
 const IOCTL_DISK_GET_DRIVE_LAYOUT_EX: u32 = 0x0007_0050;
 const IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS: u32 = 0x0056_0000;
 const FSCTL_LOCK_VOLUME: u32 = 0x0009_0018;
@@ -152,32 +153,44 @@ fn system_disks() -> Vec<u32> {
     v
 }
 
-/// un disque : None s'il n'existe pas ou n'est pas amovible (ou porte Windows)
-fn probe(n: u32, sys: &[u32]) -> Option<Disk> {
-    if sys.contains(&n) {
-        return None;
+/// la taille du disque : la géométrie (sans droit d'accès), sinon la longueur (handle en lecture)
+fn disk_size(n: u32, h: &Handle) -> Option<u64> {
+    let mut g = [0u8; 256];
+    if let Some(k) = ioctl(h, IOCTL_DISK_GET_DRIVE_GEOMETRY_EX, &[], &mut g) {
+        if k >= 32 {
+            return Some(u64_at(&g, 24));
+        }
     }
-    let h = open(&format!("\\\\.\\PhysicalDrive{n}"), 0)?;
+    let r = open(&format!("\\\\.\\PhysicalDrive{n}"), GENERIC_READ)?;
+    let mut len = [0u8; 8];
+    ioctl(&r, IOCTL_DISK_GET_LENGTH_INFO, &[], &mut len)?;
+    Some(u64::from_le_bytes(len))
+}
+
+/// un disque : Err(pourquoi) s'il n'est pas proposé (absent, pas amovible, porte Windows, vide)
+fn probe(n: u32, sys: &[u32]) -> Result<Disk, String> {
+    if sys.contains(&n) {
+        return Err("porte Windows".into());
+    }
+    let h = open(&format!("\\\\.\\PhysicalDrive{n}"), 0).ok_or("absent")?;
     let q = [0u8; 12]; // STORAGE_PROPERTY_QUERY : StorageDeviceProperty, PropertyStandardQuery
     let mut d = vec![0u8; 1024];
-    ioctl(&h, IOCTL_STORAGE_QUERY_PROPERTY, &q, &mut d)?;
+    ioctl(&h, IOCTL_STORAGE_QUERY_PROPERTY, &q, &mut d).ok_or("ne répond pas à la question de son type")?;
     let removable = d[10] != 0;
     let bus = u32_at(&d, 28);
+    let vendor = cstr_at(&d, u32_at(&d, 12) as usize);
+    let product = cstr_at(&d, u32_at(&d, 16) as usize);
+    let model = format!("{vendor} {product}").trim().to_string();
     let bus_name = match bus {
         BUS_USB => "USB",
         BUS_SD => "carte SD",
         BUS_MMC => "carte MMC",
         _ if removable => "amovible",
-        _ => return None,
+        _ => return Err(format!("{model} : disque fixe (bus {bus}), pas proposé")),
     };
-    let vendor = cstr_at(&d, u32_at(&d, 12) as usize);
-    let product = cstr_at(&d, u32_at(&d, 16) as usize);
-    let model = format!("{vendor} {product}").trim().to_string();
-    let mut len = [0u8; 8];
-    ioctl(&h, IOCTL_DISK_GET_LENGTH_INFO, &[], &mut len)?;
-    let size = u64::from_le_bytes(len);
+    let size = disk_size(n, &h).ok_or(format!("{model} : taille illisible (lecteur vide ?)"))?;
     if size == 0 {
-        return None; // un lecteur de cartes vide
+        return Err(format!("{model} : lecteur vide (pas de carte ?)")); // un lecteur de cartes vide
     }
     let mut parts = Vec::new();
     let mut lay = vec![0u8; 48 + 144 * 128];
@@ -197,13 +210,22 @@ fn probe(n: u32, sys: &[u32]) -> Option<Disk> {
             parts.push(Part { number: u32_at(&lay, e + 24), size: plen, kind });
         }
     }
-    Some(Disk { number: n, model, size, bus: bus_name, parts, volumes: volumes_of(n) })
+    Ok(Disk { number: n, model, size, bus: bus_name, parts, volumes: volumes_of(n) })
 }
 
 /// les disques amovibles branchés
 pub fn list() -> Vec<Disk> {
     let sys = system_disks();
-    (0..32).filter_map(|n| probe(n, &sys)).collect()
+    (0..32).filter_map(|n| probe(n, &sys).ok()).collect()
+}
+
+/// les disques que Windows voit et qui ne sont pas proposés, avec la raison (pour comprendre une carte absente)
+pub fn refused() -> Vec<(u32, String)> {
+    let sys = system_disks();
+    (0..32).filter_map(|n| match probe(n, &sys) {
+        Err(e) if e != "absent" => Some((n, e)),
+        _ => None,
+    }).collect()
 }
 
 /// Windows lance-t-il ce programme en administrateur ? (écrire un disque entier le demande)
@@ -229,7 +251,7 @@ pub struct RawDisk {
 }
 
 pub fn open_removable(n: u32) -> Result<RawDisk, String> {
-    let d = probe(n, &system_disks()).ok_or(format!("le disque {n} n'est pas un disque amovible (ou porte Windows) : refusé"))?;
+    let d = probe(n, &system_disks()).map_err(|e| format!("le disque {n} est refusé : {e}"))?;
     let mut locks = Vec::new();
     for v in &d.volumes {
         let h = open(&format!("\\\\.\\{}:", v.letter), GENERIC_READ | GENERIC_WRITE).ok_or(format!("{}: ne s'ouvre pas (en usage ?)", v.letter))?;
