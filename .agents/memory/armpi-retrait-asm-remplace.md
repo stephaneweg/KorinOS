@@ -23,3 +23,8 @@ Ce qui ne sert qu'au Pi reste en asm et n'est pas concerné (gbemu.asm et snesem
 Voir [[armpi-x86-pc]], [[armpi-renommage-francais]].
 
 Le noyau du Pi reste en asm jusqu'au chantier « noyau du Pi sur le noyau commun en C », placé tout à la fin du plan (13/11, voir [[armpi-x86-pc]]).
+
+**09/12/2026 : l'UIKit en asm est retiré** (demande de l'utilisateur) : `uikit.asm`, `ttf.asm`, les 25 `uikit_*.inc`,
+`tools/kits/rmask.py` (il n'écrivait que `uikit_rmask.inc`) ; `uikit.inc` et `uikit.abi` restent (programmes en asm).
+selfhost n'assemble plus UIKit ; reconstruire `uikit.so` dans Korin demande un `build_c.sh` des kits dans l'OS (pas
+fait). build.ps1 avertit si `lib/uikit.so` manque (la CI sans WSL).

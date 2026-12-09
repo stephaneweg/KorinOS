@@ -210,6 +210,10 @@ Copy-Item (Join-Path $root "prebuilt\*.so") (Join-Path $sdroot "lib") -Force
 # leur version en assembleur (docs/etude/ETUDE-X86.md)
 $ckits = Join-Path $root "build\kits\aarch64"
 if (Test-Path $ckits) { Copy-Item (Join-Path $ckits "*.so") (Join-Path $sdroot "lib") -Force }
+# UIKit n'existe plus qu'en C (l'asm retire le 09/12/2026) : sans build\kits\aarch64 (la CI), pas d'interface
+if (-not (Test-Path (Join-Path $sdroot "lib\uikit.so"))) {
+  Write-Warning "lib\uikit.so absent : UIKit est en C, construire les kits dans WSL (wsl sh tools/kits/build_c.sh)"
+}
 # commandes de /bin reecrites en C, communes au Pi et au PC (tools/bin/build_c.sh, dans WSL ; docs/BIN-C.md) :
 # elles remplacent leur version en assembleur (l'asm reste assemble, pour le selfhost)
 $cbin = Join-Path $root "build\bin\aarch64"
