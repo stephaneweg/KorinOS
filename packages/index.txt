@@ -1,11 +1,11 @@
 # index des paquets d'ARMPI -- tools/pkg/mkrepo.py (docs/PAQUETS.md)
 [repo]
 name = korin-packages
-date = 2026-12-09 08:42
+date = 2026-12-09 08:45
 abi = 633
 packages = 137
 board = armpi
-serial = 2
+serial = 3
 
 [gpudemo]
 title = GPU
@@ -2077,3 +2077,18 @@ needs = dotnet, abi >= 633
 required = 0
 restart = 0
 content = 73ab2b570ac9d585e7ab6b123a76686b7f53dd645984138c037593626d3b4ee7
+
+[zlib-dev]
+title = zlib (développement)
+version = 1.3.1
+category = Développement
+author = Korin OS
+summary = zlib 1.3.1 : libz.a, zlib.h, zconf.h, zlib.pc (licence zlib)
+size = 78065
+installed = 245284
+sha256 = 2e995ab90dd36ddf4c9015158601d21cc68f781452055dea9765cce0903e2bf7
+file = pkgs/zlib-dev-1.3.1.opk
+needs = abi >= 633
+required = 0
+restart = 0
+content = 3ceeafe5b19d410d7c7cb5f183aee47201561669507cce1d84484c7e0e3075ee
