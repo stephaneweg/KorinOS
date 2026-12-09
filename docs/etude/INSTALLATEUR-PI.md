@@ -127,6 +127,13 @@ Pour le Pi, l'app a cinq pages :
 
 Viennent ensuite l'écriture, dans un thread, avec ses cinq étapes et son journal, puis la fin.
 
+Avant d'écrire, `disk::open_removable` verrouille et démonte chaque volume du disque : Windows refuse d'écrire
+sur le disque entier là où un volume est monté. Depuis la 1.1.2, le verrou est réessayé quelques secondes,
+car l'Explorateur, l'antivirus ou l'indexation ouvrent souvent la carte juste après son insertion. S'il échoue
+encore, le volume est démonté de force, comme le fait Rufus, puis le verrou est retenté. Les volumes sans lettre
+sont verrouillés aussi. En cas d'échec, la page de fin propose « Réessayer » (même carte, mêmes réglages) et
+« Choisir une autre carte ».
+
 ```bash
 bash tools/piinstaller/build.sh
 ```

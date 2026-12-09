@@ -44,3 +44,9 @@ n'est effacée qu'après une double confirmation ; pas d'image brute .img. Étud
   IOCTL_DISK_GET_DRIVE_GEOMETRY_EX (FILE_ANY_ACCESS), sinon handle GENERIC_READ. Liste « Disques vus mais pas
   proposés » (raison) et `korin-pi-card --disks`. Piège : la fenêtre est derrière `--features gui` (un cargo check
   sans elle ne la compile pas). Vérifier les droits d'accès de chaque IOCTL (bits 14-15 du code).
+- **1.1.2 (09/12)** : l'utilisateur : « arrivé à l'install proprement dit, il dit que le disque est utilisé alors qu'il
+  ne l'est pas, et propose juste le bouton fermer ». FSCTL_LOCK_VOLUME tenté une seule fois : l'Explorateur,
+  l'antivirus ou l'indexation qui viennent d'ouvrir la carte le font échouer. Maintenant : 40 essais de 250 ms, démontage
+  forcé au 16e puis nouveaux essais (comme Rufus) ; volumes sans lettre aussi (FindFirstVolumeW, au mieux) ; erreurs
+  avec le numéro de Windows ; page de fin : Réessayer (même carte, mêmes réglages ; Index est Clone, start() ne le prend
+  plus) et « Choisir une autre carte ». Pas essayé sous Windows (pas de Windows dans le nuage).
