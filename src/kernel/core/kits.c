@@ -141,7 +141,7 @@ static int64_t map_into(int i)
 			if (vm_map_page(p->vm, base + off, k->rx_phys + off, VM_X | VM_SHARED))
 				return E_NOMEM;
 		for (uint64_t off = 0; off < k->rw_size; off += PAGE_SIZE) {
-			uint64_t pg = pmm_alloc();
+			uint64_t pg = pmm_alloc_user();
 			if (!pg)
 				return E_NOMEM;
 			memcpy(arch_phys_to_virt(pg), k->rw_init + off, PAGE_SIZE);

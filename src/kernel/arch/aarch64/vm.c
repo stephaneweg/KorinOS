@@ -380,7 +380,7 @@ int vm_cow_break_keep(struct vm_space *vm, uint64_t va, uint64_t *old_out)
 		flush_page(vm, va);
 		return 0;
 	}
-	uint64_t n = pmm_alloc();
+	uint64_t n = pmm_alloc_user();
 	if (!n)
 		return -1;
 	memcpy(arch_phys_to_virt(n), arch_phys_to_virt(old), PAGE_SIZE);

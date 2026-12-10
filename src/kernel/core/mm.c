@@ -403,7 +403,7 @@ int mm_fault(struct process *p, uint64_t addr, int write, int exec)
 					}
 				}
 			} else {
-				uint64_t phys = pmm_alloc();
+				uint64_t phys = pmm_alloc_user();
 				if (phys) {
 					memset(arch_phys_to_virt(phys), 0, PAGE_SIZE);
 					if (vm_map_page(p->vm, va, phys, vm_prot(prot)) == 0) {
@@ -521,7 +521,7 @@ int64_t sys_sbrk(int64_t inc)
 	uint64_t a = ALIGN_UP(old, PAGE_SIZE), b = ALIGN_UP(nb, PAGE_SIZE);
 	if (b > a) {
 		for (uint64_t va = a; va < b; va += PAGE_SIZE) {
-			uint64_t phys = pmm_alloc();
+			uint64_t phys = pmm_alloc_user();
 			if (!phys || vm_map_page(p->vm, va, phys, VM_W)) {
 				if (phys)
 					pmm_free(phys);

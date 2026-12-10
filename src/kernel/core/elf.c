@@ -60,7 +60,7 @@ int elf_load(struct vm_space *vm, struct mm *mm, const void *image, uint64_t siz
 		for (uint64_t va = first; va < end && va < lazy; va += PAGE_SIZE) {
 			uint64_t phys = vm_translate(vm, va);
 			if (!phys) {
-				phys = pmm_alloc();
+				phys = pmm_alloc_user();
 				if (!phys)
 					return E_NOMEM;
 				memset(arch_phys_to_virt(phys), 0, PAGE_SIZE);

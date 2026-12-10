@@ -14,6 +14,9 @@ struct mem_region {
 /* regions : mémoire libre, déjà privée de ce que le noyau occupe */
 void pmm_init(const struct mem_region *regions, int count);
 uint64_t pmm_alloc(void);          /* adresse physique, 0 si plus rien */
+/* une page de programme (données, tas, copie sur écriture) : au-dessus de la limite du DMA d'abord (arch_dma_limit,
+ * le Pi : 1 Go), pour garder la mémoire basse au GPU et au DMA ; jamais donnée à un pilote pour du DMA */
+uint64_t pmm_alloc_user(void);
 uint64_t pmm_alloc_contig(uint64_t pages); /* pages contiguës, 0 si aucune place */
 uint64_t pmm_alloc_contig_below(uint64_t pages, uint64_t limit); /* sous l'adresse physique limit (0 : partout) */
 void pmm_free(uint64_t phys);      /* un détenteur de moins ; libre au dernier */

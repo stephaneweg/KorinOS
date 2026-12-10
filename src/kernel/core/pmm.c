@@ -6,6 +6,7 @@
  * a encore des détenteurs arrêtent le noyau en donnant la pile d'appel (la première erreur, pas
  * sa conséquence lointaine « page déjà libre »). */
 #include <korin/arch.h>
+#include <korin/hw.h>
 #include <korin/lib.h>
 #include <korin/spinlock.h>
 #include <korin/pmm.h>
@@ -18,6 +19,12 @@ static uint64_t *heapmap; /* pages du tas du noyau (kheap) : rendues seulement p
 static uint64_t bitmap_pages; /* pages couvertes par le bitmap */
 static uint64_t total, nfree;
 static uint64_t hint;         /* premier mot où chercher */
+/* Les pages des programmes (pmm_alloc_user) : au-dessus de la limite du DMA quand la machine en a une (le Pi : 1 Go).
+ * La mémoire basse, seule à servir au GPU (V3D sans MMU : tampons BUF_LOW contigus) et au DMA, n'est plus remplie
+ * par les données des programmes : sur un Pi de 8 Go, Claude Code et Jet la prenaient toute, GpuKit n'avait plus de
+ * bloc (« MESA: error: Failed to allocate device memory for BO ») et le process web de Jet tombait (10/12/2026). */
+static uint64_t high_first;   /* première page au-dessus de la limite (0 : pas de limite, tout est bas) */
+static uint64_t hint_high;    /* premier mot où chercher au-dessus */
 
 static void set_used(uint64_t page)
 {
@@ -164,6 +171,8 @@ static void free_one(uint64_t phys)
 	nfree++;
 	if (page / 64 < hint)
 		hint = page / 64;
+	if (high_first && page >= high_first && page / 64 < hint_high)
+		hint_high = page / 64;
 }
 
 uint64_t pmm_alloc(void)
@@ -172,6 +181,41 @@ uint64_t pmm_alloc(void)
 	uint64_t p = alloc_one();
 	if (p && extra[p / PAGE_SIZE])
 		misuse("pmm_alloc : une page libre avait encore des détenteurs", p);
+	spin_unlock_irqrestore(&pmm_lock, f);
+	return p;
+}
+
+/* une page d'un programme : au-dessus de la limite du DMA d'abord, sinon où il y en a (pmm_alloc) */
+uint64_t pmm_alloc_user(void)
+{
+	uint64_t f = spin_lock_irqsave(&pmm_lock);
+	if (!high_first) {
+		uint64_t lim = arch_dma_limit() / PAGE_SIZE;
+		high_first = lim && lim < bitmap_pages ? lim : bitmap_pages;
+		hint_high = high_first / 64;
+	}
+	uint64_t p = 0, words = (bitmap_pages + 63) / 64;
+	for (uint64_t w = hint_high; w < words && high_first < bitmap_pages; w++) {
+		uint64_t free = ~bitmap[w];
+		if (w == high_first / 64 && (high_first & 63))
+			free &= ~0ULL << (high_first & 63);
+		if (!free)
+			continue;
+		uint64_t page = w * 64 + (uint64_t)__builtin_ctzll(free);
+		if (page >= bitmap_pages)
+			break;
+		set_used(page);
+		nfree--;
+		hint_high = w;
+		p = page * PAGE_SIZE;
+		break;
+	}
+	if (!p) {
+		hint_high = words; /* plus rien en haut : jusqu'à la prochaine page rendue (free_one) */
+		p = alloc_one();
+	}
+	if (p && extra[p / PAGE_SIZE])
+		misuse("pmm_alloc_user : une page libre avait encore des détenteurs", p);
 	spin_unlock_irqrestore(&pmm_lock, f);
 	return p;
 }
