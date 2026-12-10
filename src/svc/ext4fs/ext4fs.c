@@ -97,6 +97,37 @@ static long wr(void *ctx, uint64_t block, const void *buf)
 	return 0;
 }
 
+/* écrit n blocs contigus (et leurs places du cache) : une requête par suite de places contiguës, 1 Mo au plus (la
+ * carte du Pi : CMD25) ; ext4w_set_wrn */
+static long wrn(void *ctx, uint64_t block, uint64_t n, const void *buf)
+{
+	(void)ctx;
+	u64 bs = fs.bs, spb = bs / 512, most = (1 << 20) / bs;
+	if ((block + n) * spb > secteurs)
+		return E_IO;
+	const u8 *src = buf;
+	while (n) {
+		u64 slot = block % places, k = places - slot; /* (jusqu'au bout du cache) */
+		if (k > n)
+			k = n;
+		if (k > most)
+			k = most;
+		u8 *p = cache + slot * bs;
+		memcpy(p, src, k * bs);
+		for (u64 i = 0; i < k; i++)
+			tags[slot + i] = block + i + 1;
+		if (blk_request(BLK_WRITE, block * spb, k * spb, p)) {
+			for (u64 i = 0; i < k; i++)
+				tags[slot + i] = 0;
+			return E_IO;
+		}
+		block += k;
+		src += k * bs;
+		n -= k;
+	}
+	return 0;
+}
+
 /* ---- fichiers ouverts */
 
 static long kerr(long r)
@@ -566,6 +597,7 @@ int main(int argc, char **argv)
 	}
 	if (!ro) {
 		rw = ext4w_init(&fs, wr) == 0;
+		ext4w_set_wrn(wrn);
 		if (!rw) {
 			ak_puts(nom_svc);
 			ak_puts(" : ce volume ext ne s'écrit pas ici (ext2, ext3, journal à rejouer...) : lecture seule\n");

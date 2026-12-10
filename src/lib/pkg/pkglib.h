@@ -736,17 +736,41 @@ struct MemSink : Sink
 	}
 	char *take () { char *t = b; b = 0; n = cap = 0; return t; }
 };
-struct FileSink : Sink			// un fichier, et son SHA-256 au passage
+// Un fichier, et son SHA-256 au passage. Les écritures partent par 64 Ko (une requête à vfs, FS_BUFFER_SIZE) :
+// le corps arrive par enregistrements TLS de 1,4 à 16 Ko, et chaque write() coûte sur la carte du Pi une dizaine
+// d'écritures de l'ext4 (superbloc, bitmap, inode...) : Claude Code (380 Mo) se téléchargeait à 200 Ko/s
+// (10/12/2026). flush () avant de compter le fichier comme écrit.
+struct FileSink : Sink
 {
-	int fd; Sha sha; u64 n;
-	FileSink (const char *path) : fd (open (path, O_WRONLY | O_CREAT | O_TRUNC, 0666)), n (0) {}
-	~FileSink () { if (fd >= 0) close (fd); }
+	enum { CAP = 65536 };
+	int fd; Sha sha; u64 n; char *buf; size_t bn; bool err;
+	FileSink (const char *path) : fd (open (path, O_WRONLY | O_CREAT | O_TRUNC, 0666)), n (0),
+		buf ((char *) malloc (CAP)), bn (0), err (false) {}
+	~FileSink () { flush (); if (fd >= 0) close (fd); free (buf); }
 	bool ok () const { return fd >= 0; }
+	bool out (const char *p, size_t k)
+	{
+		while (k) { ssize_t r = write (fd, p, k); if (r <= 0) return false; p += r; k -= (size_t) r; }
+		return true;
+	}
+	bool flush ()
+	{
+		if (!err && bn && !out (buf, bn)) err = true;
+		bn = 0;
+		return !err;
+	}
 	bool put (const void *d, size_t k) override
 	{
+		if (err) return false;
 		sha.add (d, k); n += k;
 		const char *p = (const char *) d;
-		while (k) { ssize_t r = write (fd, p, k); if (r <= 0) return false; p += r; k -= (size_t) r; }
+		if (!buf) { if (!out (p, k)) err = true; return !err; }	// (sans mémoire : comme avant)
+		while (k)
+		{
+			size_t c = CAP - bn; if (c > k) c = k;
+			memcpy (buf + bn, p, c); bn += c; p += c; k -= c;
+			if (bn == CAP && !flush ()) return false;
+		}
 		return true;
 	}
 };
@@ -1382,7 +1406,7 @@ public:
 		{
 			FileSink f (opk);
 			if (!f.ok ()) { r.sayf ("%s : écriture impossible de %s", p.name, opk); return E_IO; }
-			bool ok = fetch (p.file, f, p.size, r);
+			bool ok = fetch (p.file, f, p.size, r) && f.flush ();
 			f.sha.hex (h); got = f.n;
 			if (!ok) { unlink (opk); return r.cancelled () ? E_CANCEL : E_NET; }
 		}
@@ -1549,7 +1573,7 @@ public:
 				{
 					FileSink fs (tmp);
 					if (!fs.ok ()) { rc = E_IO; r.sayf ("écriture impossible : %s", tmp); break; }
-					ok = http_get (url, fs, (u64) want, strrchr (rel, '/') ? strrchr (rel, '/') + 1 : rel, r);
+					ok = http_get (url, fs, (u64) want, strrchr (rel, '/') ? strrchr (rel, '/') + 1 : rel, r) && fs.flush ();
 					fs.sha.hex (hh); got = fs.n;
 				}
 				if (!ok) { unlink (tmp); rc = r.cancelled () ? E_CANCEL : E_NET; break; }

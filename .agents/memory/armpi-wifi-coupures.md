@@ -30,3 +30,12 @@ pas dans la table (connecté vers 3 s attendu) ; essai visé raté sur une table
 les bandes ; réseau absent du balayage (caché) : la puce cherche (wl_band), puis toutes les bandes.
 tcpbench après .54 (5 GHz, canal 42) : PHY 175 à 234 Mb/s, aller-retour 1,9-2,0 ms, le Pi envoie 4,57 puis 7,06,
 reçoit 5,12 puis 3,82 Mo/s : retour aux chiffres du 31/10. a456fa2c (balayage d'abord) commité, publication à demander.
+
+**10/12, claude-code toujours à 200 Ko/s en 5 GHz** : writebench (/home, ext4 de la carte) 1,9 Mo/s par 64 Ko, 200 secteurs
+isolés en 1,4 s (7 ms par opération). Cause : l'écriture, pas le réseau (la mesure python du réseau seul n'a pas été
+rapportée). pkglib FileSink écrivait chaque enregistrement TLS (1,4 à 16 Ko) : un write() = superbloc ×3, bitmap,
+descripteur, inode, puis chaque bloc de 4 Ko en requête séparée (1,5 à 2 ms chacune). Correctifs : FileSink par 64 Ko
+(flush() vérifié avant taille et SHA) ; ext4w_set_wrn (facultatif ; ext4fs : une requête par suite de blocs, 1 Mo au
+plus, CMD25 sur le Pi) ; ext4w_write n'écrit plus le superbloc (ext4w_sync le fait après chaque opération).
+run_write.sh passe deux fois (EXT4_WRN=1) : e2fsck propre. Le superbloc « propre » après chaque opération est gardé :
+l'arrêt du Pi ne synchronise pas forcément les volumes (init2 tue les services).
