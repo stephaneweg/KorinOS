@@ -107,3 +107,10 @@ Jet 125,6 Mo. Sous QEMU raspi4b, page de calcul (fib, boucles, crible, mandelbro
 Pas encore sur le vrai Pi (fautes de cache du JIT invisibles sous QEMU). webapp.txt : « javascript = complet » pour
 Spotify, Netflix, Disney+, Prime Video, TF1+ (webapp.cpp l'applique avant les process web) ; le Jet du PC l'ignore tant
 qu'il n'est pas reconstruit avec webapp.cpp du 09/12.
+**10/12/2026 : claude.ai plante dans le Jet du Pi (JIT)** : journal « FATAL: Thread::suspend(): Onyx cannot suspend a
+thread », process web code -6, Jet revient à l'accueil. Cause : sur ARM, CalleeGroup::installOptimizedCallee (Wasm
+BBQ/OMG/OSR) appelle barrierInstructionCacheOnAllThreads -> Thread::suspend (no-op sur x86-64 : le PC n'est pas
+touché). Pas les VMTraps (HAVE(MACHINE_CONTEXT) est off pour ONYX : traps par sondage). Correctif 13cf096c : jit.h
+met JSC_useBBQJIT/useOMGJIT=false sur aarch64 (Wasm par IPInt). QEMU : page Wasm, Jet publié tué en 11 s, nouveau OK.
+Vrai correctif à faire : appel noyau type membarrier(SYNC_CORE) (IPI aux cœurs qui font tourner le process :
+sched_cpu_runs + arch_cpu_kick) et Thread::barrierInstructionCache pour OS(ONYX) dans WTF.
