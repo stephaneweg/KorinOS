@@ -43,3 +43,9 @@ l'arrêt du Pi ne synchronise pas forcément les volumes (init2 tue les services
 noyau, pkg et pkgd du PC construits mais non publiés) : à faire avec un essai sur le ZBook.
 writebench sur le Pi après armpi .56 (/home, ext4) : fichier neuf 5,1 Mo/s (1,9 avant), sur place 7,2 Mo/s (2,0),
 200 secteurs isolés 1,1 s (1,4). Vitesse du téléchargement de claude-code avec pkgman 1.0.15 : à demander.
+
+## 10/12/2026 : téléchargement de claude-code
+- Après armpi .56 + pkgman 1.0.15 : 1,5 à 4 Mo/s, mais « réception coupée » au premier essai ; le second essai
+  a installé claude. Cause de la coupure inconnue (serveur, netd TCP ou Wi-Fi).
+- Commit ed5ef941 (pkglib http_get) : reprise par Range (5 fois) et cause affichée. Essayé sur l'hôte (HTTP, TLS).
+  Pas encore publié (pkgman 1.0.16 Pi : bin/pkg, sys/pkgd ; aussi le PC à faire).
