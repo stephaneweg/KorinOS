@@ -41,3 +41,5 @@ run_write.sh passe deux fois (EXT4_WRN=1) : e2fsck propre. Le superbloc « propr
 l'arrêt du Pi ne synchronise pas forcément les volumes (init2 tue les services). Publié le 10/12 : armpi Pi
 2026.11.56 (sys/svc/ext4fs, ext4fs.mod), pkgman Pi 1.0.15 (bin/pkg, sys/pkgd). PC pas fait (ext4fs dans l'initrd du
 noyau, pkg et pkgd du PC construits mais non publiés) : à faire avec un essai sur le ZBook.
+writebench sur le Pi après armpi .56 (/home, ext4) : fichier neuf 5,1 Mo/s (1,9 avant), sur place 7,2 Mo/s (2,0),
+200 secteurs isolés 1,1 s (1,4). Vitesse du téléchargement de claude-code avec pkgman 1.0.15 : à demander.
