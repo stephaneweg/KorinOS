@@ -1,0 +1,12 @@
+[Unit]
+Description=Premier démarrage d'Aube (agrandissement du système de fichiers)
+After=local-fs.target
+Before=lightdm.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/aube-firstboot
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

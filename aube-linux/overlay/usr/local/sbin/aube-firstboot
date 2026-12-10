@@ -1,0 +1,10 @@
+#!/bin/bash
+# Agrandit la partition racine à la taille de la carte au premier démarrage.
+set -e
+ROOTDEV=$(findmnt -n -o SOURCE /)
+DISK=/dev/$(lsblk -no pkname "$ROOTDEV")
+PART=$(echo "$ROOTDEV" | grep -o '[0-9]*$')
+growpart "$DISK" "$PART" || true
+resize2fs "$ROOTDEV"
+[ -f /etc/ssh/ssh_host_ed25519_key ] || dpkg-reconfigure openssh-server
+systemctl disable aube-firstboot.service

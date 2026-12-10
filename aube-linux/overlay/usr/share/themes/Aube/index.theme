@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=X-GNOME-Metatheme
+Name=Aube
+Comment=Thème GTK clair, arrondi, inspiré d'elementary
+Encoding=UTF-8
+
+[X-GNOME-Metatheme]
+GtkTheme=Aube
+IconTheme=elementary-xfce
