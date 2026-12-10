@@ -38,4 +38,6 @@ descripteur, inode, puis chaque bloc de 4 Ko en requête séparée (1,5 à 2 ms 
 (flush() vérifié avant taille et SHA) ; ext4w_set_wrn (facultatif ; ext4fs : une requête par suite de blocs, 1 Mo au
 plus, CMD25 sur le Pi) ; ext4w_write n'écrit plus le superbloc (ext4w_sync le fait après chaque opération).
 run_write.sh passe deux fois (EXT4_WRN=1) : e2fsck propre. Le superbloc « propre » après chaque opération est gardé :
-l'arrêt du Pi ne synchronise pas forcément les volumes (init2 tue les services).
+l'arrêt du Pi ne synchronise pas forcément les volumes (init2 tue les services). Publié le 10/12 : armpi Pi
+2026.11.56 (sys/svc/ext4fs, ext4fs.mod), pkgman Pi 1.0.15 (bin/pkg, sys/pkgd). PC pas fait (ext4fs dans l'initrd du
+noyau, pkg et pkgd du PC construits mais non publiés) : à faire avec un essai sur le ZBook.
