@@ -8,6 +8,7 @@
 // pour le PC par tools/pc/apps.sh (-DN64_CPP : gl/ n'y entre pas). Le menu CPU revient a l'interprete.
 // Sur le PC (x86-64), avec le GPU Intel : les memes sommets et lots (le format de GpuKit) passent par gk_draw, que
 // libgpukit_gl.a (GlKit, Mesa iris) rend a la taille de la fenetre ; sans GPU, le rendu logiciel ci-dessous.
+// Korin Linux (linux-ports, -DN64_GPUKIT) : le meme chemin sur le Pi aussi, GpuKit et GlKit sur le Mesa du systeme (V3D).
 //
 #include <new>
 #include <stdio.h>
@@ -16,7 +17,7 @@
 #include <emukit.h>
 #include "n64/n64.h"
 #include "bas3d.h"
-#if defined(__x86_64__)
+#if defined(__x86_64__) || defined(N64_GPUKIT)
 #include <gpukit_abi.h>
 #include "gpukit_gl.h"
 static bool g_gk;					// (le PC : GpuKit rend par GlKit)
@@ -34,7 +35,7 @@ static bool sw_frame (unsigned *px, int w, int h, int stride)
 	const n64::GFrame &F = g_m->gfxFrame[g_m->gfxReady];
 	int W = F.width, H = F.height;
 	if (W <= 0 || H <= 0 || W > n64::FB_MAX_W || H > n64::FB_MAX_H) return false;
-#if defined(__x86_64__)
+#if defined(__x86_64__) || defined(N64_GPUKIT)
 	if (g_gk)
 	{
 		// GpuKit par GlKit : la cible a la taille de la sortie, les textures de la machine telles quelles
@@ -185,7 +186,7 @@ static const char *lang_text (const char *s)
 int main (int argc, char **argv)
 {
 	if (!emukit_kit_open ()) return 1;
-#if defined(__x86_64__)
+#if defined(__x86_64__) || defined(N64_GPUKIT)
 	g_gk = gpukit_kit_open () && gk_gl_attach () == 1;
 	printf ("n64emu : rendu par %s\n", g_gk ? gk_gl_describe () : "le processeur (rendu logiciel)");
 #endif
