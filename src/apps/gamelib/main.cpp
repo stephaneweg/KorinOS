@@ -615,7 +615,11 @@ static void thumb_path (const struct game *g)
 {
 	char *p = copy_n (g_tpath, d_thumbs, sizeof g_tpath);
 	*p++ = '/';
+	char *n = p;
 	p = copy_n (p, g->name, 64);
+	for (; n < p; n++)			/* (« --thumb sortie rom » se coupe aux espaces : pas d'espace dans la sortie) */
+		if (*n == ' ')
+			*n = '_';
 	copy_n (p, ".raw", 4);
 }
 
