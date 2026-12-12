@@ -72,7 +72,7 @@ static inline unsigned long gf_time_ms (void) { return gs_time_ms (); }
 /* x0 = surface -> pixels ; *pitch (octets), *w, *h : les quatre valeurs rendues par ui_surface_pixels */
 static inline uint32_t *gf_surface_pixels (long sf, long *pitch, long *w, long *h)
 {
-#if defined(__x86_64__)
+#if defined(__x86_64__) || defined(UIKIT_RET_TLS)		/* (le PC, les ports Linux : uikit__ret) */
 	long r0 = ui_surface_pixels (sf);
 	*pitch = uikit__ret[1];
 	*w = uikit__ret[2];
