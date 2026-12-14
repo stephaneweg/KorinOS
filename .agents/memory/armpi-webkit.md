@@ -114,3 +114,9 @@ touché). Pas les VMTraps (HAVE(MACHINE_CONTEXT) est off pour ONYX : traps par s
 met JSC_useBBQJIT/useOMGJIT=false sur aarch64 (Wasm par IPInt). QEMU : page Wasm, Jet publié tué en 11 s, nouveau OK.
 Vrai correctif à faire : appel noyau type membarrier(SYNC_CORE) (IPI aux cœurs qui font tourner le process :
 sched_cpu_runs + arch_cpu_kick) et Thread::barrierInstructionCache pour OS(ONYX) dans WTF.
+**10-14/12/2026 : « MESA: error: Failed to allocate device memory for BO » puis faute FAR=8 du process web** (claude.ai,
+connexion par Google). Cause : pmm_alloc rendait la page la plus basse ; les programmes remplissaient le premier Go,
+seul utilisable par GpuKit (BUF_LOW contigus, V3D sans MMU). Correctif e07b0529 : pmm_alloc_user (fautes, brk, COW,
+elf, données des kits) au-dessus de arch_dma_limit() d'abord. QEMU : essais de /bin identiques. Publié armpi
+2026.11.57 (14/12, noyaux seulement). Pas fait : Mesa (glkit) qui déréférence le BO nul après l'échec (source absente
+du cloud) ; deux Jet lancés ensemble dans le journal de l'utilisateur.
