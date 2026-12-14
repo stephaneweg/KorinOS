@@ -12,6 +12,9 @@ if [ ! -f "$B" ]; then
 	exit 127
 fi
 export DISABLE_AUTOUPDATER=1
+# le binaire (380 Mo sur le Pi) gardé en mémoire après le premier lancement (liblinux, elf.c pin_exe : machine
+# d'au moins 3 Go) : les lancements suivants ne relisent plus le fichier. LINUX_PIN= (vide) pour ne pas l'épingler
+export LINUX_PIN="${LINUX_PIN-$B}"
 # le Pi (arm64) : le JIT optimisant de JavaScriptCore (DFG, FTL) s'arrête sur une assertion de libstdc++ (un registre
 # hors de son ensemble de 64, dans l'allocateur de registres) sous l'hôte Linux ; l'interpréteur et le JIT de base
 # suffisent (vérifié sous QEMU raspi4b : auth status, -p). Une valeur posée par l'utilisateur est gardée

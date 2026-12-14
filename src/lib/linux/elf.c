@@ -166,6 +166,8 @@ struct linux_atexit
 	struct linux_atexit *next;
 };
 
+#define LX_MAX_PROJ 8
+
 struct linux_module
 {
 	char name[256];			/* le chemin donné à linux_load (celui de /proc/self/maps) */
@@ -192,6 +194,8 @@ struct linux_module
 	size_t stubs_size;
 	struct linux_atexit *atexit;
 	char *file;			/* linux_load_file : le fichier (relu par linux_refill) */
+	int nproj;			/* segments projetés depuis l'objet partagé du fichier (project_segment) : */
+	uint64_t proj[LX_MAX_PROJ][2];	/* [début, fin[ en mémoire ; linux_refill les laisse au noyau */
 };
 
 static void linux_register (struct linux_module *m);
@@ -724,6 +728,55 @@ static void *eh_frame_of (const unsigned char *hdr)
 }
 
 /* le chargement : im décrit l'image ; ses segments sont copiés de im.file (fd < 0) ou lus dans fd */
+/* Un segment lu d'un fichier, sans .bss (p_filesz == p_memsz) et d'au moins 1 Mo (Claude Code : ses trois grands
+   segments, 28, 114 et 230 Mo), projeté par mmap (MAP_PRIVATE) plutôt que lu dans la réservation : libposix le prend
+   dans l'objet partagé du fichier (ipc.c, __posix_file_share), lu une fois pour tous les process et, épinglé
+   (LINUX_PIN, linux_load_file), gardé entre deux lancements ; chaque process le voit en copie sur écriture, et
+   madvise (MADV_DONTNEED) y ramène la page de l'objet au prochain accès, comme une projection de fichier sous Linux.
+   -> 1 projeté (ou, si libposix n'a pas d'objet, lu par sa copie privée : la donnée est là aussi), 0 : pas tenté.
+   Ne touche pas aux octets hors du segment : un segment qui partage une page avec un autre n'est pas projeté. */
+#include <armpi/syscall.h>
+#include "korin_sys_nr.h"
+#define LX_PROJ_MIN	(1u << 20)
+#define LX_VMK_SHARED	4		/* (src/kernel/include/korin/mm.h) */
+
+static int project_segment (struct linux_module *m, const struct lx_image *im, int i, int fd)
+{
+	const lx_phdr *p = &im->ph[i];
+	if (p->p_filesz != p->p_memsz || p->p_filesz < LX_PROJ_MIN || ((p->p_vaddr - p->p_offset) & (PAGE - 1))
+	    || m->nproj >= LX_MAX_PROJ || getenv ("LINUX_NO_PROJECT"))
+		return 0;
+	uint64_t a = PAGE_DOWN (p->p_vaddr), b = PAGE_UP (p->p_vaddr + p->p_filesz);
+	for (int j = 0; j < im->eh->e_phnum; j++)
+	{
+		const lx_phdr *q = &im->ph[j];
+		if (j != i && q->p_type == PT_LOAD && PAGE_DOWN (q->p_vaddr) < b && PAGE_UP (q->p_vaddr + q->p_memsz) > a)
+			return 0;
+	}
+	if (p->p_offset + p->p_filesz > im->size)
+		return 0;
+	void *at = m->base + a;
+	/* (inscriptible le temps des relocations : en copie sur écriture ; les protections du segment ensuite) */
+	void *r = mmap (at, b - a, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_FIXED, fd,
+			(off_t) PAGE_DOWN (p->p_offset));
+	if (r == MAP_FAILED)
+	{
+		/* la place de nouveau réservée (le repli de libposix a pu la retirer avant d'échouer), puis lue */
+		mmap (at, b - a, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
+		return 0;
+	}
+	/* l'objet du fichier, ou la copie privée de libposix (pas de pages à ramener après madvise : linux_refill) */
+	uint64_t q[4] = { 0 };
+	if (armpi_syscall (SYS_VM_QUERY, (long) (uintptr_t) at, (long) (uintptr_t) q, 0, 0, 0, 0) == 0
+	    && (q[2] >> 32) == LX_VMK_SHARED)
+	{
+		m->proj[m->nproj][0] = (uint64_t) (uintptr_t) at;
+		m->proj[m->nproj][1] = (uint64_t) (uintptr_t) at + (b - a);
+		m->nproj++;
+	}
+	return 1;
+}
+
 static struct linux_module *load_common (struct lx_image *im_, int fd, const char *name, int flags,
 					 char *err, size_t errlen)
 {
@@ -766,6 +819,8 @@ static struct linux_module *load_common (struct lx_image *im_, int fd, const cha
 			memcpy (m->base + p->p_vaddr, im.file + p->p_offset, p->p_filesz);
 			continue;
 		}
+		if (project_segment (m, &im, i, fd))
+			continue;
 		for (uint64_t done = 0; done < p->p_filesz;)
 		{
 			uint64_t want = p->p_filesz - done;
@@ -941,6 +996,58 @@ struct linux_module *linux_load (const void *image, size_t size, const char *nam
 #include <fcntl.h>
 #include <sys/stat.h>
 
+/* LINUX_PIN=CHEMIN (posé par /bin/claude) : l'exécutable CHEMIN reste en mémoire après son process (file_pin de
+   libposix), son lancement suivant ne relit plus le fichier (Claude Code : 380 Mo, plus de 10 s depuis la carte du
+   Pi). Seulement ce chemin-là (pas les programmes qu'il lance), et sur une machine d'au moins 3 Go. L'objet d'une
+   version précédente (autre taille ou date : mise à jour du paquet) est relâché, d'après /tmp/.linuxhost-pins
+   (une ligne « taille date chemin » ; /tmp et les épingles partent ensemble au redémarrage). Épingler AVANT la
+   projection : sinon un fichier hors des tailles de libposix serait lu deux fois. */
+#define LX_PINS "/tmp/.linuxhost-pins"
+
+static void pin_exe (const char *path, const struct stat *sb)
+{
+	const char *want = getenv ("LINUX_PIN");
+	if (!want || strcmp (want, path))
+		return;
+	long pages = sysconf (_SC_PHYS_PAGES);
+	if (pages > 0 && (unsigned long long) pages * 4096ull < (3ull << 30) && !getenv ("LINUX_PIN_FORCE"))	/* (FORCE : les essais, QEMU raspi4b a 2 Go) */
+		return;
+	if (file_pinned (path))
+		return;
+	char lines[16][300];
+	int n = 0;
+	FILE *f = fopen (LX_PINS, "r");
+	if (f)
+	{
+		char l[300];
+		while (n < 16 && fgets (l, sizeof l, f))
+		{
+			long long size, mtime;
+			char p[260];
+			if (sscanf (l, "%lld %lld %259[^\n]", &size, &mtime, p) != 3)
+				continue;
+			if (!strcmp (p, path))
+			{
+				if (size != (long long) sb->st_size || mtime != (long long) sb->st_mtime)
+					file_unpin_stale (path, (long) size, mtime);
+				continue;
+			}
+			snprintf (lines[n++], sizeof lines[0], "%s", l);
+		}
+		fclose (f);
+	}
+	if (file_pin (path) != 0)
+		return;
+	f = fopen (LX_PINS, "w");
+	if (!f)
+		return;
+	for (int i = 0; i < n; i++)
+		fputs (lines[i], f);
+	fprintf (f, "%lld %lld %s\n", (long long) sb->st_size, (long long) sb->st_mtime, path);
+	fclose (f);
+	chmod (LX_PINS, 0666);
+}
+
 struct linux_module *linux_load_file (const char *path, int flags, char *err, size_t errlen)
 {
 	int fd = open (path, O_RDONLY);
@@ -964,6 +1071,8 @@ struct linux_module *linux_load_file (const char *path, int flags, char *err, si
 	struct lx_image im;
 	if (parse_image_part (&im, hdr, avail, (size_t) sb.st_size, err, errlen))
 		goto out;
+	if (flags & LINUX_LOAD_EXE)
+		pin_exe (path, &sb);
 	m = load_common (&im, fd, path, flags, err, errlen);
 	if (m)
 		m->file = strdup (path);
@@ -1552,6 +1661,16 @@ int linux_refill (void *p, size_t n)
 			uint64_t lo = a > s0 ? a : s0, hi = b < s1 ? b : s1;
 			if (lo >= hi)
 				continue;
+			/* un segment projeté depuis l'objet du fichier : le noyau y ramène déjà la page de l'objet (relire
+			   ici copierait chaque page) */
+			int proj = 0;
+			for (int j = 0; j < m->nproj && !proj; j++)
+				proj = lo >= m->proj[j][0] && hi <= m->proj[j][1];
+			if (proj)
+			{
+				done = 1;
+				continue;
+			}
 			if (fd < 0 && (fd = open (m->file, O_RDONLY)) < 0)
 				return done;
 			for (uint64_t at = lo; at < hi;)

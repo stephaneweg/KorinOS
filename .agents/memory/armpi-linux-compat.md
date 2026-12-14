@@ -51,3 +51,19 @@ pkg add avec le téléchargement (sous QEMU, nslookup et pkg ne résolvaient pas
 le vrai Pi (l'utilisateur essaie). Pièges : en root, -p refuse /tmp/claude-0 « owned by uid 1000 » ; un fetch raté laisse
 les fichiers du paquet (README) sans l'enregistrer ; LINUX_TRACE_EXIT=1 montre la chaîne des cadres d'un abort.
 PC : claude-code 2.1.330.12 et linuxhost 1.0.11 montés (lanceur, README, trace d'abort), pas publiés (l'utilisateur vérifie).
+**14/12 : l'assertion du DFG (Claude Code arm64), cherchée, pas résolue** : `std::array<unsigned long,1>::operator[]` (un
+BitSet<64> de registres) dans la fonction 0x24ea100 du binaire 2.1.330 : elle choisit un FPR libre dans une table de 23
+octets à 0x8ba033 (q0-q7, q16-q30 : valide dans le fichier) ; la voie NEON stocke un masque en [x29-16] puis le relit
+par `bfxil` des 4 bits bas (suppose x29 aligné sur 16). Sous qemu-aarch64 dans WSL (vrai glibc), `auth status` avec le
+DFG passe : c'est l'hôte. Écartés en lisant le code : pile principale et pthreads alignés (exec.c, pthread.c), trame de
+signal alignée et v0-v31/FPCR/FPSR sauvés (sigframe.c), commutation du FP (cpu.c arch_context_switch). Pistes : relire
+la table en mémoire au moment de l'abort (LINUX_TRACE_EXIT), BUN_JSC_useConcurrentJIT=0 sous QEMU raspi4b, le vrai Pi.
+**14/12 : démarrage de Claude Code (liblinux)** : les segments de plus de 1 Mo projetés sur l'objet du fichier de
+libposix (elf.c project_segment ; LINUX_NO_PROJECT=1 pour revenir à la lecture), FILE_MAX 512 Mo, épingle de
+l'exécutable si LINUX_PIN=chemin et RAM >= 3 Go (LINUX_PIN_FORCE=1 : les essais sous QEMU, 2 Go ; /tmp/.linuxhost-pins,
+file_unpin_stale pour l'ancienne version) ; /bin/claude pose LINUX_PIN. QEMU raspi4b (carte FAT, --version) : ancien
+chemin 410-430 s, projection seule 345-360 s, épinglé 0,47-0,54 s. Piège d'essai : `cmd | tail` perd la sortie d'un
+lancement de plusieurs minutes (tail finit avant). Noyau : pages des objets par pmm_alloc_user (688ef93b). Le premier
+lancement reste lent : docs/etude/LINUX-PAGER.md (Claude ne touche que ~80 Mo sur 371 au démarrage). Essai du PC
+(tools/linux/exectest/run.sh) : build/pc/esp et sysroot du 3/12, le système ne répond pas sur telnet ; KORIN_FASM
+doit être un fasm pour Linux (FASM.EXE ne lit pas les chemins de WSL : relais par wslpath).
