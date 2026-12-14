@@ -67,3 +67,13 @@ lancement de plusieurs minutes (tail finit avant). Noyau : pages des objets par 
 lancement reste lent : docs/etude/LINUX-PAGER.md (Claude ne touche que ~80 Mo sur 371 au démarrage). Essai du PC
 (tools/linux/exectest/run.sh) : build/pc/esp et sysroot du 3/12, le système ne répond pas sur telnet ; KORIN_FASM
 doit être un fasm pour Linux (FASM.EXE ne lit pas les chemins de WSL : relais par wslpath).
+
+## 14/12/2026 : pager de liblinux (46d7311a)
+
+- `LINUX_PAGER=1` (src/lib/linux/pager.c) : Claude `--version` en 40 à 43 s sous QEMU (350 s avec la projection).
+  Pas encore par défaut, pas publié ; l'épingle n'est pas faite avec le pager (étape 4 de docs/etude/LINUX-PAGER.md).
+- Pièges trouvés : Bun pose SIGSEGV avec SA_RESETHAND (le noyau retirait le gestionnaire à la 1re faute du pager) ;
+  les threads de Bun bloquent tous les signaux (SIGSEGV et SIGBUS retirés des masques par set_korin).
+- `LINUX_PAGER_STATS` n'affiche rien pour Claude (sortie par exit_group, sans atexit).
+- Défaut du noyau commun, pas corrigé : `mm_fault` (src/kernel/core/mm.c) casse une copie sur écriture sans
+  regarder les droits de la région : écrire dans le code d'un programme de Linux ne faute pas.
