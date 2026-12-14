@@ -46,6 +46,7 @@
 #include "glibc_internal.h"
 #include <armpi/syscall.h>
 #include "korin_sys_nr.h"
+#include "pager.h"
 
 const char *linux_exe_path;
 const char *linux_host_path = "/bin/linuxhost";
@@ -88,7 +89,12 @@ int lx_sig_linux (int k)
 	return 0;
 }
 
-/* sigset_t de Linux (bit n-1 : signal n, 64 bits suffisent) <-> celui de newlib (bit n) */
+/* le gestionnaire de SIGSEGV et SIGBUS posé pour le pager (pager.c, lx_pager_signals) */
+static int s_pager_sig;
+
+/* sigset_t de Linux (bit n-1 : signal n, 64 bits suffisent) <-> celui de newlib (bit n). Avec le pager, SIGSEGV et
+   SIGBUS ne sont jamais bloqués (masques des threads, de sigaction) : une faute bloquée tuerait le process au lieu
+   d'aller au pager (les threads de Bun et de JSC bloquent tous les signaux) */
 static sigset_t set_korin (const uint64_t *l)
 {
 	sigset_t k = 0;
@@ -99,6 +105,8 @@ static sigset_t set_korin (const uint64_t *l)
 			if (ks > 0 && ks < 64)
 				k |= (sigset_t) 1 << ks;
 		}
+	if (s_pager_sig)
+		k &= ~(((sigset_t) 1 << SIGSEGV) | ((sigset_t) 1 << SIGBUS));
 	return k;
 }
 
@@ -164,11 +172,21 @@ static void trace_signal (int s, const siginfo_t *ksi, const void *uc)
 static void trampoline (int ks, siginfo_t *ksi, void *uc)
 {
 	int s = lx_sig_linux (ks);
+	/* une faute dans un segment pas encore lu (pager.c) : lu, l'instruction est refaite ; le programme n'en sait rien */
+	if ((s == 11 || s == 7) && ksi && lx_pager_fault (*(void *const *) ((const char *) ksi + 16)))
+		return;
 	trace_signal (s, ksi, uc);
 	struct lx_kact *a = &s_act[s];
 	uint64_t h = a->handler;
+	if (s_pager_sig && (s == 11 || s == 7) && (a->flags & LSA_RESETHAND))
+		a->handler = 0;		/* (SA_RESETHAND, gardé hors du noyau : do_sigaction) */
 	if (h <= 1)
+	{
+		/* (une faute que le programme ne prend pas, gardée pour le pager : l'action par défaut, à la faute refaite) */
+		if ((s == 11 || s == 7) && h == 0)
+			signal (ks, SIG_DFL);
 		return;
+	}
 	if (a->flags & LSA_SIGINFO)
 	{
 		/* siginfo de Linux : celui du noyau du PC (même disposition), le numéro traduit */
@@ -182,6 +200,19 @@ static void trampoline (int ks, siginfo_t *ksi, void *uc)
 	}
 	else
 		((void (*) (int)) h) (s);
+}
+
+/* le gestionnaire de SIGSEGV et SIGBUS posé pour le pager (pager.c), avant celui du programme ; gardé même si le
+   programme y remet l'action par défaut (trampoline la reprend pour une faute qui n'est pas au pager) */
+void lx_pager_signals (void)
+{
+	struct sigaction k;
+	memset (&k, 0, sizeof k);
+	k.sa_sigaction = trampoline;
+	k.sa_flags = SA_SIGINFO | SA_NODEFER;	/* (une faute du pager dans le gestionnaire du programme) */
+	sigaction (SIGSEGV, &k, 0);
+	sigaction (SIGBUS, &k, 0);
+	s_pager_sig = 1;
 }
 
 static long do_sigaction (long s, const struct lx_kact *act, struct lx_kact *old)
@@ -200,7 +231,7 @@ static long do_sigaction (long s, const struct lx_kact *act, struct lx_kact *old
 		return 0;	/* (STKFLT, PWR, 32, 33, 64 : gardés, jamais levés) */
 	struct sigaction k;
 	memset (&k, 0, sizeof k);
-	if (act->handler <= 1)
+	if (act->handler <= 1 && !(s_pager_sig && (s == 11 || s == 7)))
 		k.sa_handler = act->handler ? SIG_IGN : SIG_DFL;
 	else
 	{
@@ -209,8 +240,10 @@ static long do_sigaction (long s, const struct lx_kact *act, struct lx_kact *old
 	}
 	if (act->flags & LSA_ONSTACK) k.sa_flags |= SA_ONSTACK;
 	if (act->flags & LSA_RESTART) k.sa_flags |= SA_RESTART;
-	if (act->flags & LSA_NODEFER) k.sa_flags |= SA_NODEFER;
-	if (act->flags & LSA_RESETHAND) k.sa_flags |= SA_RESETHAND;
+	if ((act->flags & LSA_NODEFER) || (s_pager_sig && (s == 11 || s == 7))) k.sa_flags |= SA_NODEFER;
+	/* (avec le pager, SA_RESETHAND de SIGSEGV et SIGBUS est fait par trampoline : le noyau retirerait le gestionnaire
+	   à la première faute du pager, et la suivante tuerait le process ; le gestionnaire de fautes de Bun le demande) */
+	if ((act->flags & LSA_RESETHAND) && !(s_pager_sig && (s == 11 || s == 7))) k.sa_flags |= SA_RESETHAND;
 	if (act->flags & LSA_NOCLDSTOP) k.sa_flags |= SA_NOCLDSTOP;
 	k.sa_mask = set_korin (&act->mask);
 	return sigaction (ks, &k, 0) < 0 ? fail () : 0;

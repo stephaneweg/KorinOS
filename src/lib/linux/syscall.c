@@ -32,6 +32,7 @@
 
 #include "linux.h"
 #include "glibc_internal.h"
+#include "pager.h"
 
 /* numéros d'appels de Linux x86-64 (arch/x86/entry/syscalls/syscall_64.tbl) */
 #define LNR_read		0
@@ -577,6 +578,15 @@ static void *cnt_thread (void *arg)
 }
 
 /* LINUX_TRACE_SYS=fichier : chaque appel de Linux (numéro, arguments, résultat) noté dans ce fichier */
+/* un appel rendu EFAULT parce qu'un tampon tombe dans un segment pas encore lu (pager.c) : chargé, l'appel refait */
+static long call_paged (long nr, long a, long b, long c, long d, long e, long f)
+{
+	long r = linux_syscall_ (nr, a, b, c, d, e, f);
+	for (int i = 0; i < 4 && r == -14 && lx_pager_efault (nr, a, b, c, d, e, f); i++)
+		r = linux_syscall_ (nr, a, b, c, d, e, f);
+	return r;
+}
+
 long linux_syscall (long nr, long a, long b, long c, long d, long e, long f)
 {
 	static int tfd = -2;
@@ -600,8 +610,8 @@ long linux_syscall (long nr, long a, long b, long c, long d, long e, long f)
 		tfd = p ? open (p, O_WRONLY | O_CREAT | O_TRUNC | O_APPEND, 0644) : -1;
 	}
 	if (tfd < 0)
-		return linux_syscall_ (nr, a, b, c, d, e, f);
-	long r = linux_syscall_ (nr, a, b, c, d, e, f);
+		return call_paged (nr, a, b, c, d, e, f);
+	long r = call_paged (nr, a, b, c, d, e, f);
 	char line[200];
 	int n = snprintf (line, sizeof line, "[%ld] %ld (%#lx, %#lx, %#lx, %#lx) = %ld\n", (long) syscall (SYS_gettid), nr, a, b, c, d, r);
 	if (nr == 257 || nr == 2 || nr == 262 || nr == 4 || nr == 21 || nr == 332 || nr == 59 || nr == 89)
@@ -811,7 +821,7 @@ static long linux_syscall_ (long nr, long a, long b, long c, long d, long e, lon
 		return p == MAP_FAILED ? fail () : (long) p;
 	}
 	case LNR_mprotect:
-		return mprotect ((void *) a, (size_t) b, (int) c) < 0 ? fail () : 0;
+		return lx_pager_protect ((void *) a, (size_t) b, (int) c) < 0 ? fail () : 0;	/* (pager.c : ses pages) */
 	case LNR_munmap:
 		return munmap ((void *) a, (size_t) b) < 0 ? fail () : 0;
 	case LNR_sched_yield:

@@ -28,6 +28,7 @@
 #include <unistd.h>
 
 #include "linux.h"
+#include "pager.h"
 
 /* ---- ELF64 (les seuls champs servis) ---- */
 typedef struct
@@ -777,6 +778,29 @@ static int project_segment (struct linux_module *m, const struct lx_image *im, i
 	return 1;
 }
 
+/* LINUX_PAGER=1 : un grand segment d'un exécutable lu d'un fichier (mêmes conditions que project_segment) laissé au
+   pager (pager.c) : réservé sans droits, lu par morceaux à la première faute. -> 1 confié au pager, 0 sinon */
+static int pager_segment (struct linux_module *m, const struct lx_image *im, int i, const char *path)
+{
+	const lx_phdr *p = &im->ph[i];
+	if (!m->exe || !path || p->p_filesz != p->p_memsz || p->p_filesz < LX_PROJ_MIN
+	    || ((p->p_vaddr - p->p_offset) & (PAGE - 1)) || !lx_pager_wanted ())
+		return 0;
+	uint64_t a = PAGE_DOWN (p->p_vaddr), b = PAGE_UP (p->p_vaddr + p->p_filesz);
+	for (int j = 0; j < im->eh->e_phnum; j++)
+	{
+		const lx_phdr *q = &im->ph[j];
+		if (j != i && q->p_type == PT_LOAD && PAGE_DOWN (q->p_vaddr) < b && PAGE_UP (q->p_vaddr + q->p_memsz) > a)
+			return 0;
+	}
+	if (p->p_offset + p->p_filesz > im->size)
+		return 0;
+	/* (inscriptible le temps des relocations ; les droits du segment ensuite, par lx_pager_protect) */
+	return lx_pager_add (m->base + a, b - a, path, PAGE_DOWN (p->p_offset),
+			     p->p_offset + p->p_filesz - PAGE_DOWN (p->p_offset), PROT_READ | PROT_WRITE,
+			     (p->p_flags & PF_X) != 0) == 0;
+}
+
 static struct linux_module *load_common (struct lx_image *im_, int fd, const char *name, int flags,
 					 char *err, size_t errlen)
 {
@@ -819,7 +843,7 @@ static struct linux_module *load_common (struct lx_image *im_, int fd, const cha
 			memcpy (m->base + p->p_vaddr, im.file + p->p_offset, p->p_filesz);
 			continue;
 		}
-		if (project_segment (m, &im, i, fd))
+		if (pager_segment (m, &im, i, name) || project_segment (m, &im, i, fd))
 			continue;
 		for (uint64_t done = 0; done < p->p_filesz;)
 		{
@@ -929,7 +953,7 @@ static struct linux_module *load_common (struct lx_image *im_, int fd, const cha
 	/* le code écrit par les données (lu, relogé) : vu par le cache d'instructions (AArch64 : DC CVAU,
 	   IC IVAU, permis en EL0 par SCTLR_EL1.UCI ; rien sur x86-64) */
 	for (int i = 0; i < im.eh->e_phnum; i++)
-		if (im.ph[i].p_type == PT_LOAD && (im.ph[i].p_flags & PF_X))
+		if (im.ph[i].p_type == PT_LOAD && (im.ph[i].p_flags & PF_X) && !lx_pager_owns (m->base + im.ph[i].p_vaddr))
 			__builtin___clear_cache ((char *) m->base + im.ph[i].p_vaddr,
 						 (char *) m->base + im.ph[i].p_vaddr + im.ph[i].p_memsz);
 	/* les protections des segments (le code n'est plus inscriptible) */
@@ -949,7 +973,7 @@ static struct linux_module *load_common (struct lx_image *im_, int fd, const cha
 			if (PAGE_DOWN (q->p_vaddr) < b && PAGE_UP (q->p_vaddr + q->p_memsz) > a)
 				prot |= prot_of (q->p_flags);
 		}
-		mprotect (m->base + a, b - a, prot);
+		lx_pager_protect (m->base + a, b - a, prot);	/* (pager.c : retenus pour ses morceaux pas encore lus) */
 	}
 	for (int i = 0; i < m->phnum; i++)
 		if (m->ph[i].p_type == PT_GNU_EH_FRAME)
@@ -1071,7 +1095,7 @@ struct linux_module *linux_load_file (const char *path, int flags, char *err, si
 	struct lx_image im;
 	if (parse_image_part (&im, hdr, avail, (size_t) sb.st_size, err, errlen))
 		goto out;
-	if (flags & LINUX_LOAD_EXE)
+	if ((flags & LINUX_LOAD_EXE) && !lx_pager_wanted ())	/* (le pager ne lit que ce qui sert : rien à épingler) */
 		pin_exe (path, &sb);
 	m = load_common (&im, fd, path, flags, err, errlen);
 	if (m)
@@ -1663,6 +1687,11 @@ int linux_refill (void *p, size_t n)
 				continue;
 			/* un segment projeté depuis l'objet du fichier : le noyau y ramène déjà la page de l'objet (relire
 			   ici copierait chaque page) */
+			if (lx_pager_dropped ((void *) (uintptr_t) lo, hi - lo))
+			{
+				done = 1;	/* (pager.c : absent de nouveau, ou relu) */
+				continue;
+			}
 			int proj = 0;
 			for (int j = 0; j < m->nproj && !proj; j++)
 				proj = lo >= m->proj[j][0] && hi <= m->proj[j][1];

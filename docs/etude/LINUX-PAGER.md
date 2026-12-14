@@ -94,3 +94,33 @@ Le premier lancement lit 80 Mo au lieu de 371, les suivants presque rien.
 
 Ce qu'un pager dans le noyau ferait mieux (partage naturel, appels système sans EFAULT, tous les programmes) reste
 possible plus tard ; celui de liblinux ne touche à rien d'autre que les programmes de Linux.
+
+## 7. Fait (14/12/2026) : étape 2
+
+`src/lib/linux/pager.c`, derrière `LINUX_PAGER=1` (`LINUX_PAGER_STATS=1` : morceaux lus, fautes, EFAULT repris, à la
+sortie ; `LINUX_PAGER_CHUNK` : la taille d'un morceau en Ko). Ce qui a changé par rapport au principe :
+
+- **deux vues d'un même objet** (`memfd_create`) : celle du programme, à l'adresse du segment, sans droits tant que
+  le morceau n'est pas lu, et une vue inscriptible à part, par laquelle le pager lit. Un autre thread ne voit jamais
+  un morceau à moitié lu (il faute, et attend le verrou) ;
+- **SIGSEGV et SIGBUS jamais bloqués** (`set_korin` les retire des masques posés par le programme : les threads de
+  Bun et de JSC bloquent tout) et posés avec `SA_NODEFER` (une faute du pager dans le gestionnaire du programme) ;
+- **`SA_RESETHAND` gardé hors du noyau** pour ces deux signaux : le gestionnaire de fautes de Bun le demande, et le
+  noyau le retirait à la première faute du pager (la suivante tuait le process, `ESR=82000007`).
+
+Essais : `tools/linux/exectest/pagertest.c` (8 Mo lus par quatre threads, `write` depuis une zone pas lue,
+`MADV_DONTNEED`, une vraie faute arrivée au gestionnaire du programme), dans `pi.sh`.
+
+Mesures sous QEMU raspi4b (sans épingle, cache des fichiers froid à chaque lancement) :
+
+| | lecture complète | projection | pager |
+|---|---|---|---|
+| `claude --version` | 410 à 430 s | 345 à 360 s | **40 à 43 s** |
+| `claude --help` | | | 92 s |
+
+L'épingle (deuxième lancement en 0,5 s) reste meilleure tant que le binaire est en mémoire ; avec le pager, elle
+n'est pas faite (étape 4).
+
+À noter, hors du pager : le noyau commun copie une page en copie sur écriture à l'écriture sans regarder les droits
+de la région (`mm_fault`, `src/kernel/core/mm.c`) : sans le pager, une écriture dans le code d'un programme de
+Linux ne faute pas.
