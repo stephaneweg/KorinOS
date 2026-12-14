@@ -1083,7 +1083,9 @@ uint64_t ipc_shm_page(struct ipc_obj *o, uint64_t off)
 	uint64_t i = off / PAGE_SIZE;
 	if (off < ALIGN_UP(s->size, PAGE_SIZE) && i < s->npages) {
 		if (!s->pages[i]) {
-			uint64_t pg = pmm_alloc();
+			/* (au-dessus de la limite du DMA, comme les pages des programmes : un fichier gardé en mémoire,
+			 * Claude Code épinglé par liblinux, 380 Mo, ne prend pas la mémoire basse du GPU, 14/12/2026) */
+			uint64_t pg = pmm_alloc_user();
 			if (pg) {
 				memset(arch_phys_to_virt(pg), 0, PAGE_SIZE);
 				s->pages[i] = pg;
