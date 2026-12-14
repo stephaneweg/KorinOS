@@ -14,7 +14,12 @@
  *   gk_info rend 0, gk_texture et gk_render GK_E_NOGPU, gk_draw dessine au processeur,
  *   comme le Pi sans GPU.
  * Variables par process (données du kit) ; aucun pointeur dans les données initialisées. */
+#ifdef KPORT_GPUKIT
+/* Linux (linux-ports/common/gpukit_kport.h) : le même kit dans libkorin-emukit.so, son GPU par GlKit sur Mesa */
+#include "gpukit_kport.h"
+#else
 #include "../common/korin_kit.h"
+#endif
 
 /* gpukit.inc */
 #define GKI_GPU 0
