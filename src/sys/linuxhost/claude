@@ -23,6 +23,15 @@ export LINUX_PIN="${LINUX_PIN-$B}"
 # suffisent (vérifié sous QEMU raspi4b : auth status, -p). Une valeur posée par l'utilisateur est gardée
 if [ "$(uname -m 2>/dev/null)" = aarch64 ]; then
 	export BUN_JSC_useDFGJIT="${BUN_JSC_useDFGJIT:-0}" BUN_JSC_useFTLJIT="${BUN_JSC_useFTLJIT:-0}"
+	# les réponses compressées de l'API (/v1/messages) sortent abîmées sur le Pi (des \0 : « JSON Parse error:
+	# Unrecognized token », un flux vide), pas sur le PC (15/12/2026) : l'API est priée de ne pas compresser. Les
+	# en-têtes de l'utilisateur sont gardés (une ligne chacun)
+	case "${ANTHROPIC_CUSTOM_HEADERS:-}" in
+	*[Aa]ccept-[Ee]ncoding*) ;;
+	"") export ANTHROPIC_CUSTOM_HEADERS="Accept-Encoding: identity" ;;
+	*) export ANTHROPIC_CUSTOM_HEADERS="$ANTHROPIC_CUSTOM_HEADERS
+Accept-Encoding: identity" ;;
+	esac
 fi
 # les commandes de Linux avec leurs options (paquet unixtools, BusyBox : env, awk, xargs, sed -E, sort -k...) devant
 # celles de /bin, pour Claude seulement : il écrit ses commandes comme sous Linux
