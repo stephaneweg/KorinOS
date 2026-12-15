@@ -636,7 +636,8 @@ static bool wv_offer ()
 	if (r == 1) return true;
 	if (r == -2)
 	{
-		ui_message ((long) g_title.c_str (), (long) "Autorisation refusée : la page s'ouvre, mais ne jouera pas.", UM_OK);
+		std::string m = "Autorisation refusée : la page s'ouvre, mais ne jouera pas.\n\n" + wv_elev_why ();
+		ui_message ((long) g_title.c_str (), (long) m.c_str (), UM_OK);
 		return false;
 	}
 	ui_message ((long) g_title.c_str (), (long) "Le téléchargement n'a pas pu commencer (" WV_UPDATER ").", UM_OK);

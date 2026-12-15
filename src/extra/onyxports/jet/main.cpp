@@ -1101,7 +1101,7 @@ static bool wv_start (int mode, bool quiet)
 	pid_t pid = wv_spawn (args[mode], mode != WV_CHECK, why, &out);
 	if (pid == -2)
 	{
-		if (!quiet) ui_message ((long) "Jet", (long) "Autorisation refusée : le module Widevine n'a pas été changé.", UM_OK);
+		if (!quiet) { std::string m = "Autorisation refusée : le module Widevine n'a pas été changé.\n\n" + wv_elev_why (); ui_message ((long) "Jet", (long) m.c_str (), UM_OK); }
 		return false;
 	}
 	if (pid < 0) return false;

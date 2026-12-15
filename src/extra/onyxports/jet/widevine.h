@@ -49,10 +49,25 @@ static inline bool wv_forget_old ()
 // cdmupdate (arg : 0, « --check » ou « --remove »), sa sortie (stdout et stderr) dans *out, non bloquante. elevate :
 // par la carte d'authd (reason : ce qu'elle dit) ; Jet reprend l'uid du compte aussitôt cdmupdate lancé, seul
 // cdmupdate reste en uid 0. -> son pid ; -1 : échec ; -2 : élévation refusée
+static long g_wvElevErr = 0;	// (le code que ui_elevate a rendu quand l'élévation est refusée)
+// pourquoi l'élévation a été refusée, en clair (codes de ui_elevate : authd, docs/etude/MULTI-UTILISATEUR.md)
+static inline std::string wv_elev_why ()
+{
+	const char *t = "refus à la carte d'autorisation (annulée, ou mauvais mot de passe)";
+	switch (g_wvElevErr)
+	{
+	case -1: t = "ce compte ne peut pas s'élever (absent de /etc/elevate.ini) ou n'a pas de mot de passe"; break;
+	case -16: t = "une autre carte d'autorisation est déjà ouverte"; break;
+	case -38: t = "le service d'autorisation (authd) n'est pas lancé"; break;
+	case -13: t = "mauvais mot de passe"; break;
+	default: break;
+	}
+	return std::string (t) + " [code " + std::to_string (g_wvElevErr) + "]";
+}
 static inline pid_t wv_spawn (const char *arg, bool elevate, const char *reason, int *out)
 {
 	uid_t was = getuid ();
-	if (elevate && was != 0 && ui_elevate ((long) reason) != 0)
+	if (elevate && was != 0 && (g_wvElevErr = ui_elevate ((long) reason)) != 0)
 		return -2;
 	int p[2];
 	pid_t pid = -1;
