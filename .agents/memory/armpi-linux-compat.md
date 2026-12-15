@@ -85,3 +85,12 @@ doit être un fasm pour Linux (FASM.EXE ne lit pas les chemins de WSL : relais p
   morceaux de 1 Mo : cause sous libposix (vfs ou pilote SD), pas cherchée, pas mesurée sur le Pi (injoignable le 15/12).
 - Publier : pub.py demande `cryptography` (le Python de WSL l'a, pas celui de Windows) ; dans WSL, git n'a ni identité
   (exporter GIT_AUTHOR_*/GIT_COMMITTER_*) ni identifiants (le push attend : le tuer, pousser depuis Windows).
+
+## 15/12/2026 (soir) : réponses compressées abîmées sur le Pi
+- Sur le Pi, `claude -p` échouait toujours : flux vide (« Stream ended without receiving any events »), puis
+  « JSON Parse error: Unrecognized token '\0' » sur /v1/messages ; les petites réponses (télémétrie) passaient. Pas le
+  pager (même erreur avec LINUX_PAGER=0). `ANTHROPIC_CUSTOM_HEADERS="Accept-Encoding: identity"` corrige : la
+  décompression du moteur (Bun/JSC) sur arm64 sous linuxhost rend des zéros. Le PC n'a pas le défaut.
+- Contournement dans src/sys/linuxhost/claude (aarch64 seulement), claude-code 2.1.330.3 publié pour le Pi.
+  Cause pas cherchée : tester gzip, br, zstd un par un pour trouver le décodeur (NEON ? appel système ?).
+- Claude démarre en ~20 s sur le vrai Pi avec le pager (mesure de l'utilisateur).
