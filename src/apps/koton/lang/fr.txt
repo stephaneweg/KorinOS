@@ -101,6 +101,7 @@ New key = Nouvelle clé
 My key = Ma clé
 The keys of this provider (API keys...) = Les clés de ce fournisseur (Clés d'API...)
 (no key: API keys...) = (aucune clé : Clés d'API...)
+(Claude Code's own login: no key) = (connexion propre à Claude Code : pas de clé)
 The keys are saved. = Les clés sont enregistrées.
 The request could not be built. = La requête n'a pas pu être construite.
 /bin/llm cannot be started (is the system up to date?). = /bin/llm ne peut pas être lancé (le système est-il à jour ?).

@@ -27,3 +27,11 @@ tout appel à un kit (TR = ui_tr) y saute par une table encore nulle. Corrigé e
 **How to apply:** llm essayé seulement compilé pour Linux contre un faux service local (simple, chunked, 503, téléchargement,
 -o) ; TLS réel et le dialogue dans Korin restent à essayer. Le Pi : build-koton.sh construit llm s'il trouve build/openssl, pas
 essayé. Voir [[armpi-x86-pc]], [[armpi-pocketqi]].
+
+**16/12/2026 : fournisseur « Claude Code »** (demande de l'utilisateur : utiliser claude cli plutôt qu'une clé d'API). `/bin/llm`
+accepte `provider = "claude-code"` : il lance `claude -p --output-format json --no-session-persistence --tools "" --system-prompt …
+[--model …]` (CLI = CLAUDECODE_CLI | /bin/claude | PATH, texte utilisateur sur stdin, CLAUDECODE et CLAUDE_CODE_CHILD_SESSION
+retirés de l'env) et rend `result` dans la même ligne JSON. Koton : 8e fournisseur (ai.h/ai.cpp, `aiProviderKeyless`), liste
+des clés désactivée pour lui. Essayé sur Linux avec le vrai claude 2.1.347 et un faux (erreur) ; pas essayé dans Korin (paquet
+claude-code + connexion du compte requis, `llm` à reconstruire et republier, koton à monter de version). Si on annule, llm
+est tué mais pas claude (orphelin jusqu'à sa fin).

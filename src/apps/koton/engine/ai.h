@@ -110,10 +110,11 @@ void aiBuildFetchJson (const char *url, const char *outPath, json::Writer &out, 
 bool aiParseFetchOutput (const char *out, unsigned long len, unsigned long *bytes, Str &error, Str *lastProgress = 0);
 
 // the providers (Koton's AiProviders) and their default models (the dialog's model box is editable)
-enum { AI_PROVIDER_COUNT = 7 };
-extern const char *const g_aiProviders[AI_PROVIDER_COUNT];	// "gemini", "groq", "mistral", "claude", "deepseek", "grok", "openai-compatible"
+enum { AI_PROVIDER_COUNT = 8 };
+extern const char *const g_aiProviders[AI_PROVIDER_COUNT];	// "gemini", "groq", "mistral", "claude", "deepseek", "grok", "openai-compatible", "claude-code"
 const char *aiProviderLabel (const char *provider);		// "Gemini"...
-const char *aiProviderDefaultModel (const char *provider);	// "" for openai-compatible
+const char *aiProviderDefaultModel (const char *provider);	// "" for openai-compatible and claude-code (the CLI's own default)
+bool aiProviderKeyless (const char *provider);		// openai-compatible, claude-code: no API key asked
 
 // ---- internals shared by ai.cpp and ai_place.cpp --------------------------------------------------------------
 namespace aidet {
