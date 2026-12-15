@@ -77,3 +77,11 @@ doit être un fasm pour Linux (FASM.EXE ne lit pas les chemins de WSL : relais p
 - `LINUX_PAGER_STATS` n'affiche rien pour Claude (sortie par exit_group, sans atexit).
 - Défaut du noyau commun, pas corrigé : `mm_fault` (src/kernel/core/mm.c) casse une copie sur écriture sans
   regarder les droits de la région : écrire dans le code d'un programme de Linux ne faute pas.
+
+## 15/12/2026 : pager par défaut, publié (linuxhost 1.0.3, claude-code 2.1.330.2 pour le Pi)
+
+- Pager par défaut au-delà de 64 Mo si pas épinglé ; épingle par `linuxhost --pin PROG PID` après la fin du programme.
+- Sous QEMU, l'épingle (lecture de 371 Mo) bloque tous les autres process (ETIMEDOUT sur pipe et exec), même par
+  morceaux de 1 Mo : cause sous libposix (vfs ou pilote SD), pas cherchée, pas mesurée sur le Pi (injoignable le 15/12).
+- Publier : pub.py demande `cryptography` (le Python de WSL l'a, pas celui de Windows) ; dans WSL, git n'a ni identité
+  (exporter GIT_AUTHOR_*/GIT_COMMITTER_*) ni identifiants (le push attend : le tuer, pousser depuis Windows).
