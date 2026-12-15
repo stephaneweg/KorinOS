@@ -74,10 +74,27 @@ static void stats (void)
 	write (2, l, (size_t) n);
 }
 
-int lx_pager_wanted (void)
+/* le pager pour l'exécutable path (size octets) ? LINUX_PAGER=1 : toujours, LINUX_PAGER=0 : jamais ; sinon pour un
+   fichier d'au moins 64 Mo (LINUX_PAGER_MIN, en Mo) qui n'est pas déjà gardé en mémoire (épinglé : la projection de
+   l'objet est alors plus rapide, rien à lire) */
+static int s_on;
+int lx_pager_choose (const char *path, long long size)
 {
 	const char *e = getenv ("LINUX_PAGER");
-	return e && atoi (e) > 0;
+	if (e && *e)
+		s_on = atoi (e) > 0;
+	else
+	{
+		const char *m = getenv ("LINUX_PAGER_MIN");
+		long long min = (m && atoll (m) > 0 ? atoll (m) : 64) << 20;
+		s_on = size >= min && !file_pinned (path);
+	}
+	return s_on;
+}
+
+int lx_pager_wanted (void)
+{
+	return s_on;
 }
 
 /* les droits des pages [a, b) d'un morceau chargé, par suites de mêmes droits */

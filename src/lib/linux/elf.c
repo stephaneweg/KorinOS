@@ -1028,15 +1028,21 @@ struct linux_module *linux_load (const void *image, size_t size, const char *nam
    projection : sinon un fichier hors des tailles de libposix serait lu deux fois. */
 #define LX_PINS "/tmp/.linuxhost-pins"
 
-static void pin_exe (const char *path, const struct stat *sb)
+/* l'épingle voulue pour path (LINUX_PIN=path, machine d'au moins 3 Go) et pas encore faite */
+static int pin_wanted (const char *path)
 {
 	const char *want = getenv ("LINUX_PIN");
 	if (!want || strcmp (want, path))
-		return;
+		return 0;
 	long pages = sysconf (_SC_PHYS_PAGES);
 	if (pages > 0 && (unsigned long long) pages * 4096ull < (3ull << 30) && !getenv ("LINUX_PIN_FORCE"))	/* (FORCE : les essais, QEMU raspi4b a 2 Go) */
-		return;
-	if (file_pinned (path))
+		return 0;
+	return !file_pinned (path);
+}
+
+static void pin_exe (const char *path, const struct stat *sb)
+{
+	if (!pin_wanted (path))
 		return;
 	char lines[16][300];
 	int n = 0;
@@ -1072,6 +1078,45 @@ static void pin_exe (const char *path, const struct stat *sb)
 	chmod (LX_PINS, 0666);
 }
 
+/* linuxhost --pin : l'épingle de path faite par un process à part, quand le process wait a fini, puis après delay
+   secondes (le premier lancement par le pager ne lit pas tout le fichier : les suivants trouveront l'objet entier ;
+   la lecture du fichier entier occupe les entrées-sorties de tout le système, mesuré sous QEMU : pas pendant que
+   le programme sert) */
+#include <signal.h>
+int linux_pin (const char *path, int wait, unsigned delay)
+{
+	while (wait > 0 && kill (wait, 0) == 0)
+		sleep (2);
+	if (delay)
+		sleep (delay);
+	struct stat sb;
+	if (stat (path, &sb) != 0)
+		return 1;
+	setenv ("LINUX_PIN", path, 1);
+	pin_exe (path, &sb);
+	return file_pinned (path) ? 0 : 1;
+}
+
+/* le pager a lancé l'exécutable : son épingle (si elle est voulue) par « linuxhost --pin », détaché, sans les
+   descripteurs du programme (un tube resterait ouvert chez celui qui lit sa sortie) */
+#include <spawn.h>
+static void pin_later (const char *path)
+{
+	if (!pin_wanted (path) || access ("/bin/linuxhost", X_OK) != 0)
+		return;
+	extern char **environ;
+	posix_spawn_file_actions_t fa;
+	posix_spawn_file_actions_init (&fa);
+	for (int fd = 0; fd < 3; fd++)
+		posix_spawn_file_actions_addopen (&fa, fd, "/dev/null", fd ? O_WRONLY : O_RDONLY, 0);
+	char pid[16];
+	snprintf (pid, sizeof pid, "%d", (int) getpid ());
+	char *argv[] = {"linuxhost", "--pin", (char *) path, pid, 0};
+	pid_t pid;
+	posix_spawn (&pid, "/bin/linuxhost", &fa, 0, argv, environ);
+	posix_spawn_file_actions_destroy (&fa);
+}
+
 struct linux_module *linux_load_file (const char *path, int flags, char *err, size_t errlen)
 {
 	int fd = open (path, O_RDONLY);
@@ -1095,8 +1140,13 @@ struct linux_module *linux_load_file (const char *path, int flags, char *err, si
 	struct lx_image im;
 	if (parse_image_part (&im, hdr, avail, (size_t) sb.st_size, err, errlen))
 		goto out;
-	if ((flags & LINUX_LOAD_EXE) && !lx_pager_wanted ())	/* (le pager ne lit que ce qui sert : rien à épingler) */
-		pin_exe (path, &sb);
+	if (flags & LINUX_LOAD_EXE)
+	{
+		if (lx_pager_choose (path, (long long) sb.st_size))
+			pin_later (path);	/* (le pager ne lit que ce qui sert : l'épingle à part) */
+		else
+			pin_exe (path, &sb);
+	}
 	m = load_common (&im, fd, path, flags, err, errlen);
 	if (m)
 		m->file = strdup (path);

@@ -12,8 +12,11 @@ if [ ! -f "$B" ]; then
 	exit 127
 fi
 export DISABLE_AUTOUPDATER=1
-# le binaire (380 Mo sur le Pi) gardé en mémoire après le premier lancement (liblinux, elf.c pin_exe : machine
-# d'au moins 3 Go) : les lancements suivants ne relisent plus le fichier. LINUX_PIN= (vide) pour ne pas l'épingler
+# le premier lancement par le pager de liblinux (pager.c : seules les pages qui servent sont lues), puis le binaire
+# (380 Mo sur le Pi) gardé en mémoire par « linuxhost --pin » en arrière-plan, quand Claude a fini (elf.c : machine
+# d'au moins 3 Go ; la lecture du fichier entier occupe les entrées-sorties du système) : les
+# lancements suivants projettent l'objet, sans rien lire. LINUX_PIN= (vide) pour ne pas l'épingler, LINUX_PAGER=0
+# pour tout lire au lancement
 export LINUX_PIN="${LINUX_PIN-$B}"
 # le Pi (arm64) : le JIT optimisant de JavaScriptCore (DFG, FTL) s'arrête sur une assertion de libstdc++ (un registre
 # hors de son ensemble de 64, dans l'allocateur de registres) sous l'hôte Linux ; l'interpréteur et le JIT de base

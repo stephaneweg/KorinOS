@@ -435,7 +435,10 @@ static long file_object (struct __posix_ofd *d, const struct stat *st, int creat
 		if (p > 0 || p < -4095)
 			while (got < size)
 			{
-				ssize_t r = __posix_pread (d, (char *) p + got, (size_t) (size - got), got);
+				/* (par 1 Mo : un seul pread de plusieurs centaines de Mo occupe vfs, et les autres process
+				   attendent jusqu'à l'échec, ETIMEDOUT : l'épingle de Claude Code en arrière-plan) */
+				long n = size - got < (1L << 20) ? size - got : (1L << 20);
+				ssize_t r = __posix_pread (d, (char *) p + got, (size_t) n, got);
 				if (r <= 0)
 					break;
 				got += r;

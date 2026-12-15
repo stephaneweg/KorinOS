@@ -42,6 +42,9 @@ struct linux_module *linux_load (const void *image, size_t size, const char *nam
 				 char *err, size_t errlen);
 /* la même chose depuis un fichier, lu par morceaux (en-têtes, puis chaque segment à sa place) */
 struct linux_module *linux_load_file (const char *path, int flags, char *err, size_t errlen);
+/* linuxhost --pin : l'exécutable path gardé en mémoire (LX_PINS), quand le process wait (> 0) a fini, puis après
+   delay secondes ; 0 : épinglé */
+int linux_pin (const char *path, int wait, unsigned delay);
 /* l'adresse d'un symbole défini et exporté par le module, NULL s'il n'y est pas */
 void *linux_sym (struct linux_module *m, const char *name);
 /* appelle les destructeurs (__cxa_atexit du module, DT_FINI_ARRAY, DT_FINI) et libère la mémoire */

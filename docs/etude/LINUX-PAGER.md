@@ -124,3 +124,16 @@ n'est pas faite (étape 4).
 À noter, hors du pager : le noyau commun copie une page en copie sur écriture à l'écriture sans regarder les droits
 de la région (`mm_fault`, `src/kernel/core/mm.c`) : sans le pager, une écriture dans le code d'un programme de
 Linux ne faute pas.
+
+## 8. Par défaut (15/12/2026)
+
+- Le pager sert par défaut pour un exécutable d'au moins 64 Mo (`LINUX_PAGER_MIN`, en Mo), sauf s'il est déjà
+  épinglé : la projection de l'objet en mémoire est alors plus rapide (0,5 s). `LINUX_PAGER=0` ou `1` force le choix.
+- Après un lancement par le pager, l'épingle voulue (`LINUX_PIN`, machine d'au moins 3 Go) est faite par
+  `linuxhost --pin PROGRAMME PID`, détaché (entrée et sorties sur `/dev/null`), **quand le programme a fini**, puis
+  après `LINUX_PIN_DELAY` secondes (5).
+- Mesuré sous QEMU : premier lancement 43 à 44 s (même dans un tube), puis 1,1 et 0,5 s une fois l'épingle faite.
+- **Limite constatée sous QEMU** : la lecture du fichier entier (371 Mo, 6 minutes sous QEMU) bloque les autres
+  process (création d'un tube ou lancement d'une commande : ETIMEDOUT), même lue par morceaux de 1 Mo
+  (`file_object`, libposix). La cause est sous libposix (vfs ou pilote de la carte), pas cherchée. La même lecture
+  se faisait avant au premier lancement, dans Claude ; elle vient maintenant après lui. Pas mesuré sur le Pi.

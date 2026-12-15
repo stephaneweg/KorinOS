@@ -8,6 +8,7 @@
 #include <stdint.h>
 
 /* le pager demandé (LINUX_PAGER=1) */
+int lx_pager_choose (const char *path, long long size);	/* (une fois, pour l'exécutable) */
 int lx_pager_wanted (void);
 /* une plage [lo, lo + len) (alignée sur la page), lue depuis path à partir de foff (filesz octets au plus),
    droits prot une fois chargée ; exec : le code (cache d'instructions à jour à chaque morceau). -> 0, -1 si refusée */
