@@ -256,7 +256,14 @@ public:
 	}
 	void cancel ()
 	{
-		if (m_pid > 0) { kill (m_pid, SIGKILL); waitpid (m_pid, 0, 0); m_pid = -1; }
+		if (m_pid > 0)
+		{
+			// SIGTERM first: llm kills the CLI it runs (Claude Code) before it ends; SIGKILL if it is slow
+			kill (m_pid, SIGTERM);
+			for (int i = 0; i < 100 && waitpid (m_pid, 0, WNOHANG) == 0; i++) usleep (10000);
+			if (kill (m_pid, 0) == 0) { kill (m_pid, SIGKILL); waitpid (m_pid, 0, 0); }
+			m_pid = -1;
+		}
 		closeAll ();
 	}
 	// its last progress line ("llm: ...", a line of its own)

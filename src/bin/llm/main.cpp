@@ -774,6 +774,9 @@ static int fetch (const char *url0, const char *outPath, int timeoutSec)
 // `claude` is found by CLAUDECODE_CLI, then /bin/claude, then the PATH. Its output (--output-format json) is one
 // object: { "type": "result", "is_error": false, "result": "the text" }.
 extern char **environ;
+static volatile pid_t g_claudePid = 0;
+// the dialog's Cancel sends SIGTERM first: claude is killed with us, not left running (SIGKILL cannot be caught)
+static void onTerm (int) { if (g_claudePid > 0) kill (g_claudePid, SIGKILL); _exit (1); }
 static int runClaudeCode (const llm::Request &r)
 {
 	const char *cli = getenv ("CLAUDECODE_CLI");
@@ -804,6 +807,8 @@ static int runClaudeCode (const llm::Request &r)
 	posix_spawn_file_actions_destroy (&fa);
 	close (in[0]); close (o[1]);
 	if (e) { close (in[1]); close (o[0]); return fail ("Claude Code (claude) cannot be started: is it installed (package claude-code) and signed in?"); }
+	g_claudePid = pid;
+	signal (SIGTERM, onTerm); signal (SIGINT, onTerm); signal (SIGHUP, onTerm);
 	progress ("sending %lu bytes", (unsigned long) strlen (r.user));
 	writeAll (in[1], r.user, strlen (r.user));
 	close (in[1]);
@@ -830,6 +835,7 @@ static int runClaudeCode (const llm::Request &r)
 	close (o[0]);
 	if (timedOut) kill (pid, SIGKILL);
 	int st = 0; waitpid (pid, &st, 0);
+	g_claudePid = 0;
 	if (timedOut) { free (buf); return fail ("Claude Code did not answer in time"); }
 	if (!buf || !n) { free (buf); return fail (WIFEXITED (st) && WEXITSTATUS (st) == 127 ? "Claude Code (claude) is not installed" : "Claude Code gave no answer (signed in? run claude in a terminal once)"); }
 	buf[n] = 0;
