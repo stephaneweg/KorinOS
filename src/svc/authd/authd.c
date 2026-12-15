@@ -29,7 +29,7 @@
  *                jamais par l'app : décision du 25/11/2026). Un compte déjà en uid 0 : 0, a = 0 (pas de carte)
  *   AUTH_CARD    (la carte seulement) a = jeton, b = 1 annuler ; données : mot de passe -> 0 : accepté (ou
  *                annulé) ; E_ACCES : mauvais mot de passe, la carte reste
- *   AUTH_WAIT    (l'app, après E_AGAIN) -> comme AUTH_ELEVATE. Le noyau abandonne un appel au bout de 30 s :
+ *   AUTH_WAIT    (l'app, après E_AGAIN) -> comme AUTH_ELEVATE. Le noyau abandonne un appel au bout de 90 s :
  *                authd rend E_AGAIN au bout de 20 s, et ui_elevate redemande par AUTH_WAIT
  *   AUTH_FORGET  oublier les élévations retenues : l'uid 0 (l'écran de connexion, à chaque ouverture de
  *                session) les oublie toutes ; un compte, les siennes (sudo -k)

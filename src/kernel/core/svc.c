@@ -22,7 +22,7 @@
 
 #define SVC_MAX 64
 #define SVC_NAME 32
-#define SVC_CALL_MS 30000
+#define SVC_CALL_MS 90000 /* (30 s jusqu'au 15/12/2026 : authd hache l'image de Jet (125 Mo) avant la carte, 25 s sur le Pi, puis le mot de passe) */
 #define REQ_SIGNAL 0x7FFFFFFF /* SVC_NEXT : op SVC_OP_SIGNAL, pas de requête */
 #define MSG_PID 44
 
