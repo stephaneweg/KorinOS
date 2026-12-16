@@ -110,6 +110,8 @@ The same shell is used remotely (telnet, to enable in [Settings](help:control), 
 | Ctrl+D | on an empty line: end of input (at the prompt: closes the shell and the Terminal) |
 | Shift+Page Up, Shift+Page Down | scroll the output |
 | Ctrl+Shift+T, Ctrl+Shift+W | open, close a tab |
+| drag with the mouse | selects text (screen and scrollback) |
+| Ctrl+Shift+C, Ctrl+Shift+V | copies the selection, pastes the clipboard (Ctrl+C still goes to the program) |
 | Ctrl+Page Down, Ctrl+Page Up | next, previous tab |
 | Mouse wheel | scrolls the output, three lines per notch |
 | Arrows, Home, End, Page Up, Page Down, F1-F12, Esc | sent to the program (xterm sequences) |

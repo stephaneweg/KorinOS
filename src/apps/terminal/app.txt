@@ -10,3 +10,4 @@ help = Tout autre nom lance un programme de /bin ou /apps ; Ctrl+C l'interrompt 
 help = Retour arrière, Ctrl+W, Ctrl+U éditent la ligne ; Maj+Page haut et Maj+Page bas font défiler la sortie ; les autres touches vont au programme.
 help = Onglets : le bouton à trois traits en haut à gauche (ou Ctrl+Maj+T) en ouvre un, chacun avec son shell ; Ctrl+Page haut / bas en change, Ctrl+Maj+W ou sa croix le ferme.
 help = La fenêtre se redimensionne (le programme reçoit SIGWINCH) ; les couleurs et séquences ANSI/VT des programmes sont comprises (le programme ansitest les montre).
+help = Glisser avec la souris sélectionne du texte ; Ctrl+Maj+C le copie, Ctrl+Maj+V colle (Ctrl+C reste au programme).

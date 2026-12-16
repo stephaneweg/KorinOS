@@ -6,3 +6,6 @@ Nouvel onglet = New tab
 Fermer l'onglet = Close tab
 Onglet suivant = Next tab
 Onglet précédent = Previous tab
+Édition = Edit
+Copier = Copy
+Coller = Paste

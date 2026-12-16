@@ -231,6 +231,216 @@ static int pty_poll (void)
 	return got;
 }
 
+/* ---- la selection a la souris, Copier (Ctrl+Maj+C) et Coller (Ctrl+Maj+V) ----
+ * Une place est (ligne absolue, colonne) : ligne absolue = vt.scrolls + ligne de l'ecran du programme (< 0 :
+ * l'historique) ; elle suit ainsi la sortie qui fait monter l'ecran. Sur l'ecran alternatif, la ligne de
+ * l'ecran seule. La selection va de l'ancre a la tete, les deux cellules comprises. */
+static long sel_on, sel_drag, sel_alt;
+static long sel_al, sel_ac, sel_hl, sel_hc;	/* ancre, tete */
+static unsigned long sel_ver;
+
+static void sel_clear (void)
+{
+	if (sel_on)
+		sel_ver++;
+	sel_on = sel_drag = 0;
+}
+
+/* ligne de l'ecran (vue) -> ligne absolue */
+static long sel_abs (long r)
+{
+	if (vt.alt)
+		return r;
+	return vt.scrolls + r - scroll;
+}
+
+/* les cellules de la ligne absolue a (0 : plus gardee) */
+static struct cell *sel_line (long a)
+{
+	if (vt.alt)
+		return a >= 0 && a < vt.rows ? vt.tbl[a] : 0;
+	long v = a - vt.scrolls;
+	if (v >= 0)
+		return v < vt.rows ? vt.tbl[v] : 0;
+	if (-v > vt.sbn)
+		return 0;
+	long i = vt.sbhead + v;
+	if (i < 0)
+		i += VT_SBMAX;
+	return vt_sb + (size_t) i * VT_MAXCOLS;
+}
+
+/* debut et fin dans l'ordre (*l0, *c0) <= (*l1, *c1) */
+static void sel_order (long *l0, long *c0, long *l1, long *c1)
+{
+	if (sel_al < sel_hl || (sel_al == sel_hl && sel_ac <= sel_hc))
+	{
+		*l0 = sel_al; *c0 = sel_ac; *l1 = sel_hl; *c1 = sel_hc;
+	}
+	else
+	{
+		*l0 = sel_hl; *c0 = sel_hc; *l1 = sel_al; *c1 = sel_ac;
+	}
+}
+
+int sel_row (long r, long *c0, long *c1)
+{
+	if (!sel_on || sel_alt != vt.alt)
+		return 0;
+	long a = sel_abs (r), l0, s0, l1, s1;
+	sel_order (&l0, &s0, &l1, &s1);
+	if (a < l0 || a > l1)
+		return 0;
+	*c0 = a == l0 ? s0 : 0;
+	*c1 = a == l1 ? s1 + 1 : vt.cols;
+	return *c1 > *c0;
+}
+
+unsigned long sel_stamp (void)
+{
+	if (!sel_on)
+		return sel_ver * 2;
+	return (sel_ver * 2 + 1) ^ ((unsigned long) vt.scrolls << 20) ^ ((unsigned long) scroll << 8) ^ (unsigned long) vt.alt;
+}
+
+/* un point de la fenetre -> la cellule sous lui (ligne de l'ecran, colonne), bornee a la grille */
+static void sel_cell (long x, long y, long *r, long *c)
+{
+	long cc = x > PAD ? (long) ((unsigned long) ((x - PAD) * 100) / (unsigned long) adv100) : 0;
+	long rr = y > top_y + PAD ? (y - top_y - PAD) / LH : 0;
+	*c = cc < vt.cols ? cc : vt.cols - 1;
+	*r = rr < vt.rows ? rr : vt.rows - 1;
+}
+
+static void sel_press (long x, long y)
+{
+	long r, c;
+	sel_clear ();
+	sel_cell (x, y, &r, &c);
+	sel_al = sel_hl = sel_abs (r);
+	sel_ac = sel_hc = c;
+	sel_alt = vt.alt;
+	sel_drag = 1;
+	term_draw ();
+}
+
+static void sel_move (long x, long y)
+{
+	if (!sel_drag)
+		return;
+	long r, c;
+	sel_cell (x, y, &r, &c);
+	long l = sel_abs (r);
+	if (l == sel_hl && c == sel_hc && sel_on)
+		return;
+	sel_hl = l;
+	sel_hc = c;
+	sel_on = sel_hl != sel_al || sel_hc != sel_ac;	/* (un simple clic ne selectionne rien) */
+	sel_ver++;
+	term_draw ();
+}
+
+/* un point de code en UTF-8 au bout de *o */
+static char *put_utf8 (char *o, uint32_t cp)
+{
+	if (cp < 0x80)
+		*o++ = (char) cp;
+	else if (cp < 0x800)
+	{
+		*o++ = (char) (0xC0 | cp >> 6);
+		*o++ = (char) (0x80 | (cp & 0x3F));
+	}
+	else if (cp < 0x10000)
+	{
+		*o++ = (char) (0xE0 | cp >> 12);
+		*o++ = (char) (0x80 | (cp >> 6 & 0x3F));
+		*o++ = (char) (0x80 | (cp & 0x3F));
+	}
+	else
+	{
+		*o++ = (char) (0xF0 | cp >> 18);
+		*o++ = (char) (0x80 | (cp >> 12 & 0x3F));
+		*o++ = (char) (0x80 | (cp >> 6 & 0x3F));
+		*o++ = (char) (0x80 | (cp & 0x3F));
+	}
+	return o;
+}
+
+/* Copier : le texte selectionne au presse-papiers (une ligne par ligne de l'ecran, sans les espaces de fin) */
+static void sel_copy (void)
+{
+	if (!sel_on || sel_alt != vt.alt)
+		return;
+	long l0, c0, l1, c1;
+	sel_order (&l0, &c0, &l1, &c1);
+	size_t cap = (size_t) (l1 - l0 + 1) * ((size_t) vt.cols * 4 + 1) + 1;
+	char *buf = malloc (cap), *o = buf;
+	if (!buf)
+		return;
+	for (long a = l0; a <= l1; a++)
+	{
+		struct cell *ln = sel_line (a);
+		long s = a == l0 ? c0 : 0, e = a == l1 ? c1 + 1 : vt.cols;
+		char *start = o;
+		if (ln)
+			for (long c = s; c < e && c < vt.cols; c++)
+				o = put_utf8 (o, ln[c].cp > 0x20 ? ln[c].cp : 0x20);
+		while (o > start && o[-1] == ' ')	/* (les espaces de fin de ligne) */
+			o--;
+		if (a < l1)
+			*o++ = '\n';
+	}
+	*o = 0;
+	ui_clip_set ((long) buf, (long) (o - buf));
+	free (buf);
+}
+
+/* Coller : le texte du presse-papiers au programme, comme frappe (fins de ligne en CR) ; encadre par
+ * ESC [200~ ... ESC [201~ si le programme l'a demande (?2004, bash le fait) */
+static void clip_paste (void)
+{
+	long cap = 1 << 20;
+	char *b = malloc ((size_t) cap);
+	if (!b)
+		return;
+	long n = ui_clip_get ((long) b, cap);
+	if (n <= 0)
+	{
+		free (b);
+		return;
+	}
+	if (n >= cap)
+		n = cap - 1;
+	b[n] = 0;
+	n = (long) strlen (b);
+	long k = 0;
+	for (long i = 0; i < n; i++)
+	{						/* CR LF et LF -> CR ; ESC retire (rien ne sort de l'encadrement) */
+		char ch = b[i];
+		if (ch == '\r' && b[i + 1] == '\n')
+			continue;
+		if (ch == '\n')
+			ch = '\r';
+		if (ch == 0x1B)
+			continue;
+		b[k++] = ch;
+	}
+	int brk = (vt.modes & VM_PASTE) != 0;
+	if (brk)
+		pty_write ((const unsigned char *) "\x1B[200~", 6);
+	for (long o = 0; o < k; o += FS_DATA_MAX)	/* (par morceaux : pty_write abandonne un pty plein trop
+							 * longtemps) */
+		pty_write ((const unsigned char *) b + o, k - o > FS_DATA_MAX ? FS_DATA_MAX : k - o);
+	if (brk)
+		pty_write ((const unsigned char *) "\x1B[201~", 6);
+	free (b);
+	if (scroll)
+	{						/* comme une frappe : la vue revient en bas */
+		scroll = 0;
+		term_draw ();
+	}
+}
+
 /* ---- vue ---- */
 
 /* deplacement (+ = vers le haut) ; au plus l'historique (rien sur l'ecran alternatif) */
@@ -401,6 +611,7 @@ static void tab_select (long i)
 {
 	if (i < 0 || i >= ntabs)
 		return;
+	sel_clear ();
 	cur = i;
 	tab_load (cur);
 	full_redraw = 1;
@@ -418,6 +629,7 @@ static int tab_new (void)
 		return -1;
 	long prev = loaded, oy = top_y;
 	tab_save ();
+	sel_clear ();
 	loaded = -1;					/* les globales : au nouveau terminal */
 	if (vt_init () < 0)
 	{
@@ -458,6 +670,7 @@ static int tab_close (long i)
 		vt_call ();
 		master = 0;
 	}
+	sel_clear ();
 	free (vt_mem);
 	free (tabs[i]);
 	loaded = -1;
@@ -475,7 +688,7 @@ static int tab_close (long i)
 
 /* ---- menu ---- */
 
-enum { CMD_NEW = 1, CMD_CLOSE, CMD_NEXT, CMD_PREV };
+enum { CMD_NEW = 1, CMD_CLOSE, CMD_NEXT, CMD_PREV, CMD_COPY, CMD_PASTE };
 
 /* -> 1 : plus d'onglet (le Terminal se ferme) */
 static int command (long id)
@@ -488,14 +701,21 @@ static int command (long id)
 		tab_select ((cur + 1) % ntabs);
 	else if (id == CMD_PREV && ntabs > 1)
 		tab_select ((cur + ntabs - 1) % ntabs);
+	else if (id == CMD_COPY)
+		sel_copy ();
+	else if (id == CMD_PASTE)
+		clip_paste ();
 	return 0;
 }
 
 /* le menu de la barre du bureau (et ses raccourcis, par ui_menu_key) */
 static void menu_bar (void)
 {
-	static char m[512];
+	static char m[768];
 	char *o = m;
+	o += sprintf (o, "M%s\n", TR ("Édition"));
+	o += sprintf (o, "I%d\t%s\tCtrl+Maj+C\n", CMD_COPY, TR ("Copier"));
+	o += sprintf (o, "I%d\t%s\tCtrl+Maj+V\n", CMD_PASTE, TR ("Coller"));
 	o += sprintf (o, "M%s\n", TR ("Onglets"));
 	o += sprintf (o, "I%d\t%s\tCtrl+Maj+T\n", CMD_NEW, TR ("Nouvel onglet"));
 	o += sprintf (o, "I%d\t%s\tCtrl+Maj+W\n-\n", CMD_CLOSE, TR ("Fermer l'onglet"));
@@ -507,8 +727,11 @@ static void menu_bar (void)
 /* le menu des trois traits, ouvert sous le bouton -> 1 : plus d'onglet */
 static int menu_popup (void)
 {
-	static const long ids[] = { CMD_NEW, CMD_CLOSE, 0, CMD_NEXT, CMD_PREV };
-	char items[512], *o = items;
+	static const long ids[] = { CMD_COPY, CMD_PASTE, 0, CMD_NEW, CMD_CLOSE, 0, CMD_NEXT, CMD_PREV };
+	char items[768], *o = items;
+	o += sprintf (o, "%s%s\tCtrl+Maj+C", sel_on ? "" : "\x01", TR ("Copier")) + 1;
+	o += sprintf (o, "%s\tCtrl+Maj+V", TR ("Coller")) + 1;
+	o += sprintf (o, "-") + 1;
 	long pos[2];
 	o += sprintf (o, "%s\tCtrl+Maj+T", TR ("Nouvel onglet")) + 1;
 	o += sprintf (o, "%s\tCtrl+Maj+W", TR ("Fermer l'onglet")) + 1;
@@ -547,7 +770,8 @@ static int on_click (long x, long y)
 }
 
 /* ---- clavier : Maj+Page haut / bas font defiler la vue, Ctrl+Page haut / bas changent d'onglet,
- * Ctrl+Maj+T / W ouvrent / ferment un onglet ; tout le reste va au programme ---- */
+ * Ctrl+Maj+T / W ouvrent / ferment un onglet, Ctrl+Maj+C / V copient / collent (Ctrl+C reste au programme) ;
+ * tout le reste va au programme ---- */
 /* -> 1 : plus d'onglet */
 static int on_key (void)
 {
@@ -657,15 +881,30 @@ int main (void)
 			if (command (ui_ev_field (&ui, EV_CODE)))
 				break;
 		}
-		else if (t == WEV_MOUSE && ui_ev_field (&ui, EV_KIND) == 1)
-		{
-			if (on_click ((long) (int) ui_ev_field (&ui, EV_X), (long) (int) ui_ev_field (&ui, EV_Y)))
-				break;
+		else if (t == WEV_MOUSE)
+		{					/* 1 appui, 0 deplacement, 2 relache */
+			long kind = ui_ev_field (&ui, EV_KIND), x = (long) (int) ui_ev_field (&ui, EV_X),
+			     y = (long) (int) ui_ev_field (&ui, EV_Y);
+			if (kind == 1 && y < top_y)
+			{
+				if (on_click (x, y))
+					break;
+			}
+			else if (kind == 1)
+				sel_press (x, y);	/* la grille : une selection commence */
+			else if (kind == 0)
+				sel_move (x, y);
+			else if (kind == 2)
+			{
+				sel_move (x, y);
+				sel_drag = 0;
+			}
 		}
 		else if (t == WEV_RESIZE)
 		{					/* nouvelle taille : nouvelles grilles, pour tous les onglets */
 			if (ui_resize ((unsigned) ui_ev_field (&ui, EV_X), (unsigned) ui_ev_field (&ui, EV_Y)) < 0)
 				continue;
+			sel_clear ();				/* (les lignes changent de largeur) */
 			for (long i = 0; i < ntabs; i++)
 			{
 				tab_load (i);

@@ -132,5 +132,10 @@ int key_encode (unsigned code, unsigned ch, unsigned mods, unsigned char *buf);
 /* main.c */
 void term_reply_s (const char *s);
 int term_active (void);
+/* la selection a la souris (main.c) : sel_row -> 1 si la ligne r de l'ecran en a une partie, colonnes
+ * [*c0, *c1) ; sel_stamp change quand la selection ou sa place a l'ecran change (tout a redessiner) */
+int sel_row (long r, long *c0, long *c1);
+unsigned long sel_stamp (void);
+#define COL_SEL		0x00264F78u		/* fond de la selection */
 
 #endif

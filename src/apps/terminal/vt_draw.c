@@ -74,7 +74,7 @@ static void shadow_inval (void)
 }
 
 /* ligne de l'ecran, premiere colonne, fin (exclue), cellules, attributs, couleurs */
-static void draw_run (long r, long c0, long c1, const struct cell *cells, uint32_t attr, uint32_t fgc, uint32_t bgc)
+static void draw_run (long r, long c0, long c1, const struct cell *cells, uint32_t attr, uint32_t fgc, uint32_t bgc, int sel)
 {
 	/* texte ; gras : 0-7 -> 8-15 (comme xterm) */
 	if ((attr & VA_BOLD) && fgc >> 24 == 2 && (fgc & 0xFF) < 8)
@@ -86,6 +86,8 @@ static void draw_run (long r, long c0, long c1, const struct cell *cells, uint32
 		fg = bg;
 		bg = t;
 	}
+	if (sel)					/* selectionne : le fond de la selection */
+		bg = COL_SEL;
 	if (attr & VA_DIM)				/* attenue : moitie du chemin vers le fond */
 		fg = ((fg & 0xFEFEFE) >> 1) + ((bg & 0xFEFEFE) >> 1);
 	if (attr & VA_HIDDEN)				/* cache */
@@ -156,6 +158,13 @@ void term_draw (void)
 {
 	if (!term_active ())
 		return;
+	static unsigned long drawn_sel;
+	unsigned long st = sel_stamp ();
+	if (st != drawn_sel)
+	{						/* la selection a change (ou bouge) : tout est redessine */
+		drawn_sel = st;
+		full_redraw = 1;
+	}
 	long y0, y1;
 	if (full_redraw)
 	{
@@ -197,13 +206,17 @@ void term_draw (void)
 			continue;
 		/* une cellule changee : toute la ligne est redessinee (un glyphe deborde parfois d'un pixel sur
 		 * la cellule voisine : une cellule seule laisserait des restes) */
+		long s0 = 0, s1 = 0;
+		int hs = sel_row (r, &s0, &s1);
 		for (c = 0; c < vt.cols;)
 		{
-			long c0 = c;			/* debut de plage, son style */
+			long c0 = c;			/* debut de plage, son style (et dans la selection ou non) */
 			uint32_t attr = d[c].attr, fg = d[c].fg, bg = d[c].bg;
-			for (c++; c < vt.cols && d[c].attr == attr && d[c].fg == fg && d[c].bg == bg; c++)
+			int in = hs && c >= s0 && c < s1;
+			for (c++; c < vt.cols && d[c].attr == attr && d[c].fg == fg && d[c].bg == bg &&
+				  (hs && c >= s0 && c < s1) == in; c++)
 				;
-			draw_run (r, c0, c, d, attr, fg, bg);
+			draw_run (r, c0, c, d, attr, fg, bg, in);
 		}
 		memmove (s, d, (size_t) vt.cols * sizeof *s);	/* l'ombre suit */
 		yrange (r, &y0, &y1);

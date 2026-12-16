@@ -110,6 +110,8 @@ Le même shell sert à distance (telnet, à activer dans [Réglages](help:contro
 | Ctrl+D | sur une ligne vide : fin de l'entrée (à l'invite : ferme le shell et le Terminal) |
 | Maj+Page haut, Maj+Page bas | font défiler la sortie |
 | Ctrl+Maj+T, Ctrl+Maj+W | ouvre, ferme un onglet |
+| glisser avec la souris | sélectionne du texte (écran et historique) |
+| Ctrl+Maj+C, Ctrl+Maj+V | copie la sélection, colle le presse-papiers (Ctrl+C reste au programme) |
 | Ctrl+Page bas, Ctrl+Page haut | onglet suivant, précédent |
 | Molette | fait défiler la sortie, trois lignes par cran |
 | Flèches, Début, Fin, Page haut, Page bas, F1-F12, Échap | envoyées au programme (séquences de xterm) |
