@@ -14,6 +14,9 @@
 /* le bloc block du volume (taille fs->bs) -> ses octets, 0 si erreur ; le pointeur reste valable jusqu'au
  * prochain appel */
 typedef const uint8_t *(*ext4r_rd)(void *ctx, uint64_t block);
+/* (facultatif, fs->rdn posé après ext4r_mount) n blocs contigus du volume à partir de block, copiés dans dst -> 0,
+ * < 0 erreur : ext4r_read lit ainsi les suites de blocs d'un fichier (une demande au périphérique, pas une par bloc) */
+typedef long (*ext4r_rdn)(void *ctx, uint64_t block, uint64_t n, void *dst);
 
 #define EXT4R_DIRTY 1 /* (flags) le journal n'a pas été rejoué : le volume peut ne pas être à jour */
 
@@ -26,6 +29,7 @@ struct ext4r {
 	uint64_t ngroups;
 	uint32_t incompat, ro_compat, flags;
 	char label[17];
+	ext4r_rdn rdn; /* 0 : bloc par bloc (rd) */
 };
 
 struct ext4r_inode {

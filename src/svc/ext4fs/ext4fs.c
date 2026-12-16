@@ -55,15 +55,21 @@ static long blk_request(long op, u64 sector, u64 count, void *addr)
 	return korin_sys2(SYS_SVC_CALL, canal_blk, &msg_blk);
 }
 
+/* le cache à la taille de bloc du volume (le superbloc lu en blocs de 1 Kio, puis la vraie taille) */
+static void cache_size(void)
+{
+	if (fs.bs != cache_bs) {
+		places = CACHE / fs.bs;
+		memset(tags, 0, (CACHE / 1024) * sizeof *tags);
+		cache_bs = fs.bs;
+	}
+}
+
 static const uint8_t *rd(void *ctx, uint64_t block)
 {
 	(void)ctx;
+	cache_size();
 	u64 bs = fs.bs;
-	if (bs != cache_bs) { /* (le superbloc lu en blocs de 1 Kio, puis la vraie taille) */
-		places = CACHE / bs;
-		memset(tags, 0, (CACHE / 1024) * sizeof *tags);
-		cache_bs = bs;
-	}
 	u64 spb = bs / 512, sector = block * spb;
 	if (sector + spb > secteurs)
 		return 0;
@@ -76,6 +82,43 @@ static const uint8_t *rd(void *ctx, uint64_t block)
 		return 0;
 	tags[slot] = block + 1;
 	return p;
+}
+
+/* lit n blocs contigus vers dst (ext4r_read, les suites de blocs d'un fichier) : par les places du cache, une
+ * requête par suite de places contiguës, 1 Mo au plus (avant : une requête par bloc de 4 Kio, et un gros fichier
+ * occupait le service, donc vfs et tout le système, le temps de milliers de commandes à la carte) */
+static long rdn(void *ctx, uint64_t block, uint64_t n, void *dst)
+{
+	(void)ctx;
+	cache_size();
+	u64 bs = fs.bs, spb = bs / 512, most = (1 << 20) / bs;
+	if ((block + n) * spb > secteurs)
+		return E_IO;
+	u8 *o = dst;
+	while (n) {
+		u64 slot = block % places, k = places - slot; /* (jusqu'au bout du cache) */
+		u8 *p = cache + slot * bs;
+		if (tags[slot] == block + 1) { /* (déjà là) */
+			memcpy(o, p, bs);
+			block++, o += bs, n--;
+			continue;
+		}
+		if (k > n)
+			k = n;
+		if (k > most)
+			k = most;
+		for (u64 i = 0; i < k; i++)
+			tags[slot + i] = 0;
+		if (blk_request(BLK_READ, block * spb, k * spb, p))
+			return E_IO;
+		for (u64 i = 0; i < k; i++)
+			tags[slot + i] = block + i + 1;
+		memcpy(o, p, k * bs);
+		block += k;
+		o += k * bs;
+		n -= k;
+	}
+	return 0;
 }
 
 /* écrit le bloc (et sa place du cache) */
@@ -591,6 +634,7 @@ int main(int argc, char **argv)
 		ak_puts(r == -22 ? " : pas un volume ext4 (ou un format refusé)\n" : " : lecture impossible\n");
 		SVC_QUIT();
 	}
+	fs.rdn = rdn;
 	if (fs.flags & EXT4R_DIRTY) {
 		ak_puts(nom_svc);
 		ak_puts(" : le journal n'a pas été rejoué (volume mal démonté) : lu tel quel\n");

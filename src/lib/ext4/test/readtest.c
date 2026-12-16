@@ -35,6 +35,15 @@ static const uint8_t *rd(void *ctx, uint64_t block)
 	return cbuf[s];
 }
 
+/* EXT4R_RDN=1 : ext4r_read lit les suites de blocs par rdn (comme ext4fs) */
+static long rdn(void *ctx, uint64_t block, uint64_t n, void *dst)
+{
+	(void)ctx;
+	if (fseeko(f, (off_t)(block * fs.bs), SEEK_SET) || fread(dst, 1, n * fs.bs, f) != n * fs.bs)
+		return -5;
+	return 0;
+}
+
 static uint32_t crc_tab[256];
 static uint32_t crc32(uint32_t c, const uint8_t *p, size_t n)
 {
@@ -114,6 +123,8 @@ int main(int argc, char **argv)
 	if (!f)
 		return 2;
 	long r = ext4r_mount(&fs, rd, 0);
+	if (!r && getenv("EXT4R_RDN"))
+		fs.rdn = rdn;
 	if (r) {
 		printf("ext4r_mount : %ld\n", r);
 		return 1;
