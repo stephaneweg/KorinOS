@@ -368,7 +368,7 @@ struct SpendModel : GridModel
 	{
 		if (locked (r)) { s.fg = C_DIM; return; }
 		const Spending &x = (*S ())[(size_t) (r - spend_off ())];
-		if (!x.reserve.empty ()) { s.fg = c == col_res () ? C_ACCENT : C_TEXT2; if (c == col_res ()) s.bold = true; }	// (hors des totaux)
+		if (!x.reserve.empty () && c == col_res ()) { s.fg = C_ACCENT; s.bold = true; }
 	}
 	std::string text (int r, int c) override
 	{
@@ -439,7 +439,7 @@ struct SpendModel : GridModel
 	{
 		(void) c;
 		std::string now = !locked (r) && r - spend_off () < (int) S ()->size () ? (*S ())[(size_t) (r - spend_off ())].reserve : std::string ();
-		GChoice none; none.label = TR ("Aucune (pay\xC3\xA9" "e par le compte)"); none.value = ""; none.on = now.empty ();
+		GChoice none; none.label = TR ("Aucune"); none.value = ""; none.on = now.empty ();
 		out.push_back (none);
 		std::vector<ReserveInfo> rs = reserves_of (g_d);
 		if (rs.empty ()) return;
@@ -478,7 +478,7 @@ struct SpendModel : GridModel
 		if (c == 1) return TR ("Total");
 		if (c >= 2 && c < 2 + nc && (size_t) (c - 2) < g_s.categoryTotals.size ()) return num2 (g_s.categoryTotals[(size_t) (c - 2)] + (c == 2 ? g_s.mealUsed : 0));
 		if (c == 2 + nc && g_s.excCount > 0) return num2 (g_s.excTotal);
-		if (c == 3 + nc && g_s.reserveCount > 0) return num2 (g_s.reserveOut);
+		if (c == 3 + nc && g_s.reserveCount > 0) return num2 (g_s.reserveNet);
 		return "";
 	}
 	// sous les totaux, l'enveloppe de chaque categorie (s'il y en a) ; un total en vert dans son enveloppe, en rouge
@@ -1103,8 +1103,9 @@ static void cmd_reserves ()
 	if (!dlg) return;
 	int y = 12;
 	const char *hint = TR ("Une r\xC3\xA9serve se cr\xC3\xA9" "e en cochant \xC2\xAB R\xC3\xA9serve \xC2\xBB sur une charge fixe (dans le mois ou le Mod\xC3\xA8le) : son libell\xC3\xA9 est le nom "
-		"de la r\xC3\xA9serve (ex. Eau), et ce qui est pay\xC3\xA9 chaque mois y est mis de c\xC3\xB4t\xC3\xA9. Une d\xC3\xA9pense courante pay\xC3\xA9" "e par la r\xC3\xA9serve "
-		"(colonne \xC2\xAB R\xC3\xA9serve \xC2\xBB) la diminue et ne compte pas dans les totaux du mois.\n"
+		"de la r\xC3\xA9serve (ex. Eau), et ce qui est pay\xC3\xA9 chaque mois y est mis de c\xC3\xB4t\xC3\xA9. Dans les d\xC3\xA9penses courantes, une ligne li\xC3\xA9" "e \xC3\xA0 "
+		"la r\xC3\xA9serve (colonne \xC2\xAB R\xC3\xA9serve \xC2\xBB) y puise si son montant est n\xC3\xA9gatif (le virement depuis l'\xC3\xA9pargne, ex. \xE2\x88\x92" "240, "
+		"qui annule la facture de 240 dans les totaux), y met de c\xC3\xB4t\xC3\xA9 s'il est positif.\n"
 		"Solde de d\xC3\xA9part : ce qui \xC3\xA9tait d\xC3\xA9j\xC3\xA0 de c\xC3\xB4t\xC3\xA9 avant le premier mois.");
 	int hh = (int) ui_text_wrap ((long) hint, 0, 0, W - 32 - FRAME_CAP_W, 0, (long) ui.font, 14, 1);
 	ui_label (16, y, W - 32 - FRAME_CAP_W, hh + 4, (long) hint, ULB_WRAP | ULB_DIM);

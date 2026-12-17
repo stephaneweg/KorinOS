@@ -208,7 +208,7 @@ static const char *const IGNORE = "Ignorer";
 static const char *const LATER = "(\xC3\xA0 classer plus tard)";
 static const char *const LINE_PREFIX = "Poste fixe : ";
 static const char *const CAT_PREFIX = "D\xC3\xA9pense : ";
-static const char *const RES_PREFIX = "R\xC3\xA9serve : ";	// une facture payee par une reserve (ou le virement de l'epargne)
+static const char *const RES_PREFIX = "R\xC3\xA9serve : ";	// un virement depuis (ou vers) l'epargne d'une reserve
 
 // une lettre de Latin-1 sans accent, en majuscule (0 : pas une lettre)
 static const char *latin1_base (unsigned cp)
@@ -404,23 +404,28 @@ static std::string apply (Month &m, const std::vector<Choice> &choices, Settings
 		}
 		else if (c.target.compare (0, rp, RES_PREFIX) == 0)
 		{
-			// une sortie : la facture, payée par la réserve (une dépense courante qui y puise, hors des totaux du
-			// mois) ; une entrée : le virement depuis l'épargne qui la paie, déjà compté par la facture
-			if (c.tx.amount < 0)
+			// un virement depuis l'épargne (entrée) : une ligne des dépenses courantes liée à la réserve, en déduction
+			// (−240), qui y puise ; la facture qu'il paie va dans une colonne comme toute dépense (+240) : les deux
+			// s'annulent dans les totaux. Un virement vers l'épargne (sortie) y met de côté.
+			std::string res = c.target.substr (rp);
+			Spending sp;
+			sp.date = c.tx.day;
+			sp.label = shorten (!c.tx.counterparty.empty () ? c.tx.counterparty : c.tx.remittance);
+			sp.reserve = res;
+			// la colonne : celle de l'opération qui fait la paire (même montant de l'autre côté, à 10 jours au plus,
+			// classée dans une colonne), sinon celle du même nom que la réserve, sinon la dernière
+			std::string col = m.categories.empty () ? res : m.categories.back ();
+			for (auto &k : m.categories) if (!strcasecmp (k.c_str (), res.c_str ())) col = k;
+			int bestGap = 11;
+			for (auto &o : choices)
 			{
-				std::string res = c.target.substr (rp);
-				Spending sp;
-				sp.date = c.tx.day;
-				sp.label = shorten (!c.tx.counterparty.empty () ? c.tx.counterparty : c.tx.remittance);
-				sp.reserve = res;
-				// le montant : dans la colonne du même nom que la réserve, sinon la dernière
-				std::string col = m.categories.empty () ? res : m.categories.back ();
-				for (auto &k : m.categories) if (!strcasecmp (k.c_str (), res.c_str ())) col = k;
-				sp.set (col, -c.tx.amount);
-				m.spendings.push_back (sp);
-				toRes++;
+				if (&o == &c || o.tx.amount != -c.tx.amount || o.target.compare (0, cp, CAT_PREFIX) != 0) continue;
+				int gap = o.tx.day > c.tx.day ? o.tx.day - c.tx.day : c.tx.day - o.tx.day;
+				if (gap < bestGap) { bestGap = gap; col = o.target.substr (cp); }
 			}
-			else fromRes++;
+			sp.set (col, -c.tx.amount);
+			m.spendings.push_back (sp);
+			if (c.tx.amount > 0) fromRes++; else toRes++;
 		}
 		else ignored++;
 
@@ -438,8 +443,8 @@ static std::string apply (Month &m, const std::vector<Choice> &choices, Settings
 	auto part = [&] (int n, const char *what) { if (n <= 0) return; char b[120]; snprintf (b, sizeof b, what, n); if (!r.empty ()) r += ", "; r += b; };
 	part (toLines, "%d paiement(s) de postes fixes");
 	part (toSpend, "%d d\xC3\xA9pense(s) courante(s)");
-	part (toRes, "%d pay\xC3\xA9" "e(s) par une r\xC3\xA9serve");
 	part (fromRes, "%d virement(s) depuis l'\xC3\xA9pargne");
+	part (toRes, "%d virement(s) vers l'\xC3\xA9pargne");
 	part (ignored, "%d ignor\xC3\xA9" "e(s)");
 	part (later, "%d \xC3\xA0 classer plus tard");
 	part (rules, "%d r\xC3\xA8gle(s) retenue(s)");

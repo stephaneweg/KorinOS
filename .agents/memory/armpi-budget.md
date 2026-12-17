@@ -40,3 +40,6 @@ Même jour, réserves (épargne sur un compte à part, choix de l'utilisateur : 
 dialogue Réserves (Ctrl+R, solde de départ), résumé sous les dépenses ; banque : « Réserve : X » pour la facture, le
 virement depuis l'épargne du même montant est apparié tout seul et ne compte pas deux fois. Essai de calcul et de
 JSON dans le scratchpad (restest), pas à l'écran.
+Puis, à la demande de l'utilisateur : la facture va dans une colonne comme toute dépense, le virement depuis
+l'épargne est une ligne liée à la réserve (−240, qui y puise) ; les deux comptent dans les totaux et s'annulent. Plus
+d'exclusion des totaux ; la banque met le virement dans la colonne de la facture appariée.

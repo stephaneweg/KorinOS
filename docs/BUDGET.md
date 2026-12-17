@@ -57,15 +57,18 @@ passe de Windows à Korin et retour sans conversion.
 * **Réserves** (17/12, Korin seulement pour l'instant) : l'argent mis de côté sur un compte d'épargne pour des
   factures espacées (ex. 80 € par mois pour l'eau, facture de 240 € par trimestre). Une charge fixe cochée
   « Réserve » (colonne du mois et du Modèle) y met ce qui est payé (`paid`, ou la dépense si la ligne est réglée) ;
-  son libellé est le nom de la réserve. Une dépense courante a une colonne « Réserve » (liste déroulante avec ce qu'il
-  reste dans chacune) : payée par la réserve, elle la diminue et sort des totaux du mois (catégories, total général,
-  moyenne, exceptionnelles ; grisée, son total au pied de la colonne). Le solde = départ + mis de côté − utilisé, sur
-  tous les mois (`reserves_of`). Le « Reste disponible (réel) » ne change pas : l'épargne est un autre compte, les
-  80 € sortent du compte courant comme une charge. Dialogue « Réserves… » (Mois, Ctrl+R, menu de la grille) : Mis de
-  côté, Utilisé, Reste, et le solde de départ à saisir ; sous les dépenses courantes, « Réserves — Eau : 110,00 € ».
-  Banque : un groupe « Payé par une réserve » dans « Classer dans » ; la facture (sortie) devient une dépense payée
-  par la réserve (montant dans la colonne du même nom, sinon la dernière) ; le virement depuis l'épargne (entrée du
-  même montant, à 10 jours au plus) prend tout seul la même réserve, n'ajoute rien et n'est pas retenu en règle.
+  son libellé est le nom de la réserve. Les dépenses courantes ont une colonne « Réserve » (liste déroulante avec ce
+  qu'il reste dans chacune) : une ligne liée à une réserve y puise si son montant est négatif (le virement depuis
+  l'épargne, −240) et y met de côté s'il est positif. Elle compte dans les totaux comme toute opération du compte
+  courant : la facture (+240, dans sa colonne) et le virement (−240, même colonne) s'annulent, les deux restent
+  visibles (choix de l'utilisateur, 17/12 ; une première version sortait la facture des totaux). Au pied de la
+  colonne, le total des lignes liées. Le solde = départ + mis de côté − utilisé, sur tous les mois (`reserves_of`). Le
+  « Reste disponible (réel) » ne change pas : l'épargne est un autre compte. Dialogue « Réserves… » (Mois, Ctrl+R,
+  menu de la grille) : Mis de côté, Utilisé, Reste, et le solde de départ à saisir ; sous les dépenses courantes,
+  « Réserves — Eau : 110,00 € ». Banque : un groupe « Réserves (virement de l'épargne) » dans « Classer dans » ; le
+  virement classé dans « Réserve : Eau » devient une ligne liée (−240), dans la colonne de l'opération qui fait la
+  paire (même montant de l'autre côté, à 10 jours au plus, classée dans une colonne), sinon celle du nom de la
+  réserve, sinon la dernière ; il n'est pas retenu en règle (le compte d'épargne sert à toutes les réserves).
   JSON : `"Reserve": true` sur une ligne, `"Reserve": "Eau"` sur une dépense, `"Reserves": { "Eau": 100 }` (soldes de
   départ) à la racine, chacun seulement s'il sert.
 * **La banque, par Enable Banking** (14/11 ; `Bank/` de l'app Windows, ici `bank.h` et `bankui.h`) : accès en lecture

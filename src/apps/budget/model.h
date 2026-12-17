@@ -91,7 +91,8 @@ struct Spending
 	std::string label;
 	std::vector<std::pair<std::string, Money> > amounts;	// dans l'ordre du fichier
 	bool exc = false;			// depense exceptionnelle (cochee) : totalisee a part
-	std::string reserve;			// payee par cette reserve (vide : par le compte) : hors des totaux du mois
+	std::string reserve;			// liee a cette reserve : negative, puisee (le virement depuis l'epargne) ;
+						// positive, mise de cote ; comptee dans les totaux comme toute operation
 	Money total () const { Money t = 0; for (auto &a : amounts) t += nz (a.second); return t; }
 	Money get (const std::string &c) const { for (auto &a : amounts) if (a.first == c) return a.second; return NUL; }
 	void set (const std::string &c, Money v)
@@ -137,8 +138,10 @@ struct BudgetData
 	std::vector<std::pair<std::string, Money> > reserveStart;	// le solde de depart de chaque reserve (non nul)
 };
 
-// ---- les reserves : une charge fixe cochee « Reserve » y met ce qui est paye (son libelle est le nom de la
-// reserve) ; une depense courante qui y puise le retire. Le solde : depart + mis de cote - utilise, tous les mois.
+// ---- les reserves (l'epargne, sur un autre compte) : une charge fixe cochee « Reserve » y met ce qui est paye (son
+// libelle est le nom de la reserve) ; une depense courante liee a la reserve y puise (montant negatif : le virement
+// depuis l'epargne, qui annule la facture dans les totaux) ou y met de cote (positif). Le solde : depart + mis de
+// cote - utilise, tous les mois.
 static bool same_name (const std::string &a, const std::string &b);
 static Money reserve_put (const Line &l)		// ce qu'une ligne a mis de cote
 {
@@ -164,7 +167,12 @@ static std::vector<ReserveInfo> reserves_of (const BudgetData &d)
 	for (auto &l : d.tpl.lines) if (l.reserve && !l.label.empty ()) at (l.label);
 	for (auto &m : d.months) for (auto &l : m.lines) if (l.reserve && !l.label.empty ()) at (l.label)->in += reserve_put (l);
 	for (auto &s : d.reserveStart) at (s.first)->start += s.second;
-	for (auto &m : d.months) for (auto &s : m.spendings) if (!s.reserve.empty ()) at (s.reserve)->out += s.total ();
+	for (auto &m : d.months) for (auto &s : m.spendings) if (!s.reserve.empty ())
+	{
+		ReserveInfo *x = at (s.reserve);
+		Money t = s.total ();
+		if (t >= 0) x->in += t; else x->out -= t;
+	}
 	return r;
 }
 
@@ -185,7 +193,7 @@ struct Summary
 	Money excTotal = 0; int excCount = 0;	// les depenses cochees « exceptionnelle »
 	double ordinaryPerDay = 0;		// la moyenne par jour sans elles
 	double gapNoExc = 0;			// l'ecart si elles n'avaient pas eu lieu (si hasGap)
-	Money reserveOut = 0; int reserveCount = 0;	// les depenses payees par une reserve (hors des totaux)
+	Money reserveNet = 0; int reserveCount = 0;	// les lignes liees a une reserve (negatif : puise)
 	int spendingDays = 0;
 };
 
@@ -242,7 +250,7 @@ static Summary compute (const Month &m, int today)
 	for (const std::string &c : m.categories)
 	{
 		Money t = 0;
-		for (const Spending &sp : m.spendings) if (sp.reserve.empty ()) t += nz (sp.get (c));
+		for (const Spending &sp : m.spendings) t += nz (sp.get (c));
 		s.categoryTotals.push_back (t);
 		sum += t;
 	}
@@ -254,10 +262,10 @@ static Summary compute (const Month &m, int today)
 	s.spendingTotal = sum + s.mealUsed;
 	s.spendingDays = s.elapsed + 1 < s.totalDays ? s.elapsed + 1 : s.totalDays;
 	s.spendingPerDay = mdbl (s.spendingTotal) / s.spendingDays;
-	for (const Spending &sp : m.spendings) if (!sp.reserve.empty ()) { s.reserveOut += sp.total (); s.reserveCount++; }
+	for (const Spending &sp : m.spendings) if (!sp.reserve.empty ()) { s.reserveNet += sp.total (); s.reserveCount++; }
 	for (const Spending &sp : m.spendings)
 	{
-		if (!sp.exc || !sp.reserve.empty ()) continue;
+		if (!sp.exc) continue;
 		s.excCount++;
 		for (auto &c : m.categories) s.excTotal += nz (sp.get (c));
 	}
