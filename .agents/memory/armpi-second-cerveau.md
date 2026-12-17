@@ -161,7 +161,10 @@ garde). L'utilisateur avait demandé une réécriture en C# + Avalonia si la len
 `.env` dans SON coffre (keyvault : un secret n'est rendu qu'au programme qui l'a rangé) ; Cortex garde sa copie dans
 le sien par `/bin/secret` (`cortex-agents/src/vault.rs`), la passe à vibe-acp (`prep::vibe_key`), et la demande une
 fois dans Nouvelle séance si elle manque. Essayé avec un faux `secret` seulement (le sysroot du nuage n'a pas le coffre).
-Aussi : parties du briefing dépliables (texte gardé), supprimer une séance (menu Séance I43, « ··· », clic droit).
+Aussi : parties du briefing dépliables (texte gardé), supprimer une séance (menu Séance I43, « ··· », clic droit). Publiée le 17/12 : les paquets sont
+maintenant dans le dépôt stephaneweg/korin-package (clone dans ../korin-package, `pub.py` y pousse) ; `pub.py` ne pousse
+plus `main` de KorinOS si versions.ini est déjà à jour dans la branche (ne pas bumper versions.ini avant, ou fusionner
+la branche dans main à part, avec l'accord de l'utilisateur).
 
 **How to apply:** suivre les étapes du §14 ; faire valider avant de passer aux écrans (étape 5). Correction faite en
 discussion : korin-mcp est en **stdio**, pas en HTTP.
