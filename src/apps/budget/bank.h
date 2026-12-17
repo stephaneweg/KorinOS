@@ -408,6 +408,19 @@ static std::string apply (Month &m, const std::vector<Choice> &choices, Settings
 			// (−240), qui y puise ; la facture qu'il paie va dans une colonne comme toute dépense (+240) : les deux
 			// s'annulent dans les totaux. Un virement vers l'épargne (sortie) y met de côté.
 			std::string res = c.target.substr (rp);
+			// une entrée, et le mois a une ligne « Eau (réserve) » pas encore reçue (Puiser dans la réserve, ou
+			// l'échéance d'une charge périodique) : le virement la règle
+			Line *draw = 0;
+			if (c.tx.amount > 0)
+				for (auto &l : m.lines)
+					if (!draw && l.reserve && nz (l.expense) == 0 && nz (l.income) > 0 && l.remaining () > 0 && ::same_name (::reserve_name (l.label), res)) draw = &l;
+			if (draw)
+			{
+				draw->paid = nz (draw->paid) + c.tx.amount;
+				if (nz (draw->paid) >= draw->planned ()) draw->done = true;
+				fromRes++;
+				goto seen;
+			}
 			Spending sp;
 			sp.date = c.tx.day;
 			sp.label = shorten (!c.tx.counterparty.empty () ? c.tx.counterparty : c.tx.remittance);
@@ -428,7 +441,7 @@ static std::string apply (Month &m, const std::vector<Choice> &choices, Settings
 			if (c.tx.amount > 0) fromRes++; else toRes++;
 		}
 		else ignored++;
-
+	seen:
 		s.see (c.tx.key, c.tx.day);
 		std::string kw = trim (c.keyword);
 		if (c.remember && !kw.empty ())

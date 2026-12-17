@@ -47,3 +47,7 @@ d'exclusion des totaux ; la banque met le virement dans la colonne de la facture
 286d21d) : setup.sh root + base toolchains (19 min), ARCH=x86_64 tools/posix/build.sh et tools/openssl/build.sh,
 tools/pc/apps.sh budget, pub.py budget --tree build/pc/apps/sdroot --only main app.txt --api (abi >= 626 gardé : rien
 de nouveau dans UIKit). Le Pi : budget 1.0.6 dans versions.ini, **pas publié**.
+Puis (17/12) : « Puiser dans la réserve… » sur une charge (ligne « Eau (réserve) », revenu à recevoir coché Réserve :
+ponction) et charges périodiques du Modèle (Period/Due ; hors échéance la part en réserve, à l'échéance la facture +
+la ponction des autres mois) ; la synchro règle « Eau (réserve) » par « Réserve : Eau ». Essais pertest/drawbank dans
+le scratchpad. versions.ini [pc] budget 1.0.10 (pas publié à la fin de ce tour, sauf mention plus bas).

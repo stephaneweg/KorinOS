@@ -69,7 +69,7 @@ static void conf_load ()
 	char l[512];
 	while (fgets (l, sizeof l, f))
 	{
-		std::vector<int> *v = !strncmp (l, "lines=", 6) ? &g_wLines : !strncmp (l, "spend=", 6) ? &g_wSpend : !strncmp (l, "model2=", 7) ? &g_wTpl : 0;
+		std::vector<int> *v = !strncmp (l, "lines=", 6) ? &g_wLines : !strncmp (l, "spend=", 6) ? &g_wSpend : !strncmp (l, "model3=", 7) ? &g_wTpl : 0;
 		if (!v) continue;
 		v->clear ();
 		for (char *p = strchr (l, '=') + 1; *p; ) { char *e; long n = strtol (p, &e, 10); if (e == p) break; v->push_back ((int) n); p = e; while (*p == ' ' || *p == ',') p++; }
@@ -82,7 +82,7 @@ static void conf_save ()
 	FILE *f = fopen (CONF_FILE, "w");
 	if (!f) return;
 	fprintf (f, "# Budget mensuel : largeurs des colonnes\n");
-	const char *names[3] = { "lines", "spend", "model2" };	// model2 : avec la colonne Utiliser
+	const char *names[3] = { "lines", "spend", "model3" };	// model3 : avec Reserve, Tous les, Echeance
 	std::vector<int> *vs[3] = { &g_wLines, &g_wSpend, &g_wTpl };
 	for (int i = 0; i < 3; i++) { fprintf (f, "%s=", names[i]); for (size_t k = 0; k < vs[i]->size (); k++) fprintf (f, "%s%d", k ? "," : "", (*vs[i])[k]); fprintf (f, "\n"); }
 	fclose (f);
@@ -158,6 +158,7 @@ enum { LC_DONE, LC_DAY, LC_LABEL, LC_INCOME, LC_EXPENSE, LC_PAID, LC_REMAINING, 
 static std::string money_cell (Money v) { return has (v) ? num2 (v) : ""; }
 static void lines_changed () { refresh (); schedule_save (); }
 static void add_payment ();
+static void draw_reserve ();
 static void set_done (bool done);
 static void insert_line ();
 static void delete_line ();
@@ -313,14 +314,15 @@ struct LinesModel : GridModel
 	void context (Grid *g, int r, int c, int wx, int wy) override
 	{
 		(void) r; (void) c;
-		static const char items[] = "Enregistrer un paiement\xE2\x80\xA6\0Marquer comme pay\xC3\xA9 totalement\0Marquer comme non pay\xC3\xA9 (remettre \xC3\xA0 z\xC3\xA9ro)\0-\0Ins\xC3\xA9rer une ligne au-dessus\0Supprimer la ligne\0";
+		static const char items[] = "Enregistrer un paiement\xE2\x80\xA6\0Marquer comme pay\xC3\xA9 totalement\0Marquer comme non pay\xC3\xA9 (remettre \xC3\xA0 z\xC3\xA9ro)\0Puiser dans la r\xC3\xA9serve\xE2\x80\xA6\0-\0Ins\xC3\xA9rer une ligne au-dessus\0Supprimer la ligne\0";
 		switch (popup (g, wx, wy, items))
 		{
 		case 0: add_payment (); break;
 		case 1: set_done (true); break;
 		case 2: set_done (false); break;
-		case 4: insert_line (); break;
-		case 5: delete_line (); break;
+		case 3: draw_reserve (); break;
+		case 5: insert_line (); break;
+		case 6: delete_line (); break;
 		}
 	}
 	void message (const char *s) override { if (s && *s) status (s); }
@@ -557,6 +559,72 @@ static void add_payment ()
 	l.paid = null_if_zero (paid + v);
 	if (planned > 0 && paid + v >= planned) l.done = true;
 	lines_changed ();
+}
+// Puiser dans la reserve : une charge (la facture d'eau, 240) payee en partie par sa reserve (160) ; la ligne
+// « Eau (reserve) », un revenu a recevoir (le virement depuis l'epargne), juste sous elle : le reste (80) est la
+// part du compte courant
+static void draw_reserve ()
+{
+	Month *m = cur ();
+	Grid &g = g_gLines;
+	if (!m || g.curR >= (int) m->lines.size ()) { status (TR ("Choisissez d'abord la charge \xC3\xA0 payer.")); return; }
+	int at = g.curR;
+	Line l = m->lines[(size_t) at];
+	if (nz (l.expense) <= 0 || l.reserve)
+	{
+		ui_message ((long) TR ("Puiser dans la r\xC3\xA9serve"), (long) TR ("Choisissez la charge \xC3\xA0 payer (la facture), pas un revenu ni une mise en r\xC3\xA9serve."), UM_OK);
+		return;
+	}
+	std::vector<ReserveInfo> rs = reserves_of (g_d);
+	if (rs.empty ())
+	{
+		ui_message ((long) TR ("Puiser dans la r\xC3\xA9serve"), (long) TR ("Aucune r\xC3\xA9serve : cochez \xC2\xAB R\xC3\xA9serve \xC2\xBB sur une charge mise de c\xC3\xB4t\xC3\xA9 chaque mois, ou donnez une p\xC3\xA9riode \xC3\xA0 la charge dans le Mod\xC3\xA8le."), UM_OK);
+		return;
+	}
+	const ReserveInfo *res = 0;
+	for (auto &x : rs) if (same_name (x.name, reserve_name (l.label))) res = &x;
+	char q[800], buf[120];
+	if (!res)
+	{
+		std::string list;
+		for (auto &x : rs) list += "\n  " + x.name + " : " + eur (x.left ());
+		snprintf (q, sizeof q, TR ("Dans quelle r\xC3\xA9serve puiser pour \xC2\xAB %s \xC2\xBB ?%s"), l.label.c_str (), list.c_str ());
+		snprintf (buf, sizeof buf, "%s", rs[0].name.c_str ());
+		if (!ask (TR ("Puiser dans la r\xC3\xA9serve"), q, buf, sizeof buf)) return;
+		for (auto &x : rs) if (same_name (x.name, buf)) res = &x;
+		if (!res) { ui_message ((long) TR ("Puiser dans la r\xC3\xA9serve"), (long) TR ("R\xC3\xA9serve inconnue."), UM_OK); return; }
+	}
+	// la ligne qui puise deja dans cette reserve ce mois-ci : remplacee (ce qu'elle a deja pris revient au disponible)
+	int dr = -1;
+	for (int i = 0; i < (int) m->lines.size (); i++)
+	{
+		const Line &x = m->lines[(size_t) i];
+		if (x.reserve && nz (x.expense) == 0 && nz (x.income) > 0 && same_name (reserve_name (x.label), res->name)) dr = i;
+	}
+	Money avail = res->left () + (dr >= 0 ? -reserve_put (m->lines[(size_t) dr]) : 0);
+	Money def = nz (l.expense) < avail ? nz (l.expense) : avail > 0 ? avail : 0;
+	snprintf (q, sizeof q, TR ("%s : %s\nDans la r\xC3\xA9serve \xC2\xAB %s \xC2\xBB : %s\n\nMontant pris dans la r\xC3\xA9serve (le reste est pay\xC3\xA9 par le compte courant ; 0 : rien) :"),
+		l.label.c_str (), eur (l.expense).c_str (), res->name.c_str (), eur (avail).c_str ());
+	snprintf (buf, sizeof buf, "%s", num2 (def).c_str ());
+	std::string name = res->name;
+	if (!ask (TR ("Puiser dans la r\xC3\xA9serve"), q, buf, sizeof buf)) return;
+	Money v = NUL;
+	if (!try_amount (trim (buf), &v)) { ui_message ((long) "Budget", (long) TR ("Montant invalide."), UM_OK); return; }
+	g.cancel_edit ();
+	if (!has (v) || v <= 0) { if (dr >= 0) m->lines.erase (m->lines.begin () + dr); }
+	else if (dr >= 0) m->lines[(size_t) dr].income = v;
+	else
+	{
+		Line r;
+		r.day = l.day; r.label = name + DRAW_SUFFIX; r.income = v; r.reserve = true;
+		m->lines.insert (m->lines.begin () + at + 1, r);
+	}
+	char b[300];
+	if (has (v) && v > 0) snprintf (b, sizeof b, TR ("%s : %s de la r\xC3\xA9serve, %s du compte courant (\xC2\xAB %s%s \xC2\xBB : \xC3\xA0 recevoir de l'\xC3\xA9pargne)"),
+		l.label.c_str (), eur (v).c_str (), eur (nz (l.expense) - v).c_str (), name.c_str (), DRAW_SUFFIX);
+	else snprintf (b, sizeof b, "%s", TR ("Rien n'est pris dans la r\xC3\xA9serve."));
+	lines_changed ();
+	status (b);
 }
 static void set_done (bool done)
 {
@@ -881,8 +949,20 @@ static void cmd_month_to_template ()
 	if (!m) return;
 	if (ui_message ((long) TR ("Mod\xC3\xA8le"), (long) TR ("Remplacer le mod\xC3\xA8le par les postes et cat\xC3\xA9gories de ce mois ?\n\nLes mois suivants partiront de cette liste. Les montants pay\xC3\xA9s ne sont pas copi\xC3\xA9s."), UM_YESNO) != 1)
 		return;
+	// les charges periodiques du modele restent ce qu'elles sont (le mois n'en a qu'une part, ou la facture) ; les
+	// lignes qui puisent dans une reserve ne sont pas recopiees
+	std::vector<Line> old = g_d.tpl.lines;
+	std::vector<bool> used (old.size (), false);
 	g_d.tpl.lines.clear ();
-	for (const Line &l : m->lines) { if (line_empty (l)) continue; Line c = l; c.done = false; c.paid = NUL; g_d.tpl.lines.push_back (c); }
+	for (const Line &l : m->lines)
+	{
+		if (line_empty (l)) continue;
+		if (l.reserve && nz (l.expense) == 0 && nz (l.income) > 0) continue;
+		int k = -1;
+		for (size_t i = 0; i < old.size (); i++) if (old[i].period > 1 && same_name (reserve_name (old[i].label), reserve_name (l.label))) k = (int) i;
+		if (k >= 0) { if (!used[(size_t) k]) g_d.tpl.lines.push_back (old[(size_t) k]); used[(size_t) k] = true; continue; }
+		Line c = l; c.done = false; c.paid = NUL; g_d.tpl.lines.push_back (c);
+	}
 	g_d.tpl.categories = m->categories;
 	g_d.tpl.envelopes = m->envelopes;
 	schedule_save ();
@@ -1152,7 +1232,22 @@ static void cmd_prev_next (int d)
 }
 
 // ---- le modele (TemplateForm.cs) : un dialogue -------------------------------------------------------------------
-enum { TC_USE, TC_DAY, TC_LABEL, TC_INCOME, TC_EXPENSE, TC_MEAL, TC_RESERVE };
+enum { TC_USE, TC_DAY, TC_LABEL, TC_INCOME, TC_EXPENSE, TC_MEAL, TC_RESERVE, TC_PERIOD, TC_DUE };
+static int month_key (int z) { int y, m, d; ymd_of (z, &y, &m, &d); return y * 12 + m - 1; }	// (Line::due)
+// une echeance tapee : « 3/2027 », « 03/27 », « 3 » (le prochain mois de mars) -> annee * 12 + mois - 1
+static bool try_due (const std::string &t, int *key)
+{
+	int m = 0, y = 0;
+	if (t.empty ()) { *key = 0; return true; }
+	int n = sscanf (t.c_str (), "%d/%d", &m, &y);
+	if (n < 1 || m < 1 || m > 12) return false;
+	int now = month_key (g_today);
+	if (n == 1) { y = now / 12; if (y * 12 + m - 1 < now) y++; }
+	else if (y < 100) y += 2000;
+	if (y < 2000 || y > 2100) return false;
+	*key = y * 12 + m - 1;
+	return true;
+}
 static long g_tplTotals, g_tplTotals2, g_tplCatsBtn, g_tplCatsLbl;
 static std::vector<std::string> g_tplCats;	// les categories et enveloppes du modele, en cours de modification
 static std::vector<Money> g_tplEnvs;
@@ -1170,6 +1265,8 @@ struct TplModel : GridModel
 		case TC_LABEL: return l.label;
 		case TC_INCOME: return money_cell (l.income);
 		case TC_EXPENSE: return money_cell (l.expense);
+		case TC_PERIOD: { if (l.period <= 1) return ""; char b[16]; snprintf (b, sizeof b, "%d", l.period); return b; }
+		case TC_DUE: { if (l.period <= 1 || !l.due) return ""; char b[16]; snprintf (b, sizeof b, "%02d/%04d", l.due % 12 + 1, l.due / 12); return b; }
 		}
 		return "";
 	}
@@ -1177,11 +1274,21 @@ struct TplModel : GridModel
 	{
 		std::string tt = trim (t);
 		Money v = NUL; int day = 0;
+		int per = 0, due = 0;
+		if (c == TC_PERIOD && !tt.empty () && (sscanf (tt.c_str (), "%d", &per) != 1 || per < 1 || per > 24))
+			return TR ("Tous les combien de mois (2 \xC3\xA0 24 ; vide ou 1 : chaque mois) \xE2\x80\x94 \xC3\x89" "chap pour annuler");
+		if (c == TC_DUE && !try_due (tt, &due)) return TR ("\xC3\x89" "ch\xC3\xA9" "ance invalide (ex. 3/2027 : la prochaine facture) \xE2\x80\x94 \xC3\x89" "chap pour annuler");
 		if (c == TC_DAY && !try_day (tt, &day)) return TR ("Jour invalide (1 \xC3\xA0 31) \xE2\x80\x94 \xC3\x89" "chap pour annuler");
 		if ((c == TC_INCOME || c == TC_EXPENSE) && !try_amount (tt, &v)) return TR ("Montant invalide (ex. 12,50 ou 22*8) \xE2\x80\x94 \xC3\x89" "chap pour annuler");
 		if (r >= (int) lines.size ()) { if (tt.empty ()) return 0; lines.push_back (Line ()); }
 		Line &l = lines[(size_t) r];
 		if (c == TC_DAY) l.day = day; else if (c == TC_LABEL) l.label = tt; else if (c == TC_INCOME) l.income = null_if_zero (v); else if (c == TC_EXPENSE) l.expense = null_if_zero (v);
+		else if (c == TC_PERIOD)
+		{
+			l.period = per > 1 ? per : 0;
+			if (l.period && !l.due) l.due = month_key (g_today) + l.period;	// (a corriger : la prochaine facture)
+		}
+		else if (c == TC_DUE) l.due = due;
 		tpl_totals ();
 		return 0;
 	}
@@ -1195,7 +1302,7 @@ struct TplModel : GridModel
 	void clear (int r, int c) override
 	{
 		Line &l = lines[(size_t) r];
-		if (c == TC_DAY) l.day = 0; else if (c == TC_LABEL) l.label.clear (); else if (c == TC_INCOME) l.income = NUL; else if (c == TC_EXPENSE) l.expense = NUL; else if (c == TC_USE) l.skip = true; else if (c == TC_RESERVE) l.reserve = false; else l.meal = false;
+		if (c == TC_DAY) l.day = 0; else if (c == TC_LABEL) l.label.clear (); else if (c == TC_INCOME) l.income = NUL; else if (c == TC_EXPENSE) l.expense = NUL; else if (c == TC_USE) l.skip = true; else if (c == TC_RESERVE) l.reserve = false; else if (c == TC_PERIOD) { l.period = 0; l.due = 0; } else if (c == TC_DUE) l.due = 0; else l.meal = false;
 		tpl_totals ();
 	}
 	void insert_row (int r) override;
@@ -1240,7 +1347,7 @@ static void tpl_totals ()
 		if (l.label.empty () && !has (l.income) && !has (l.expense)) continue;	// (comme ReadLines)
 		all++;
 		if (l.skip) continue;
-		used++; inc += nz (l.income); exp += nz (l.expense);
+		used++; inc += nz (l.income); exp += monthly_expense (l);	// (une charge periodique : sa part du mois)
 	}
 	char b[400];
 	snprintf (b, sizeof b, TR ("Revenus : %s    Charges : %s    Disponible pour les d\xC3\xA9penses : %s  (\xE2\x89\x88 %s / jour)"), eur (inc).c_str (), eur (exp).c_str (), eur (inc - exp).c_str (), eurd (mdbl (inc - exp) / 30).c_str ());
@@ -1285,7 +1392,9 @@ static void cmd_template ()
 	long dlg = ui_dialog_begin (W, H, (long) TR ("Mod\xC3\xA8le mensuel"));
 	if (!dlg) return;
 	int y = 12;
-	{ const char *hint = TR ("Ce mod\xC3\xA8le est recopi\xC3\xA9 \xC3\xA0 chaque \xC2\xAB Nouveau mois \xC2\xBB. Le modifier ne change pas les mois d\xC3\xA9j\xC3\xA0 cr\xC3\xA9\xC3\xA9s ; chaque mois peut ensuite \xC3\xAAtre adapt\xC3\xA9 librement. D\xC3\xA9" "cochez \xC2\xAB Utiliser \xC2\xBB pour garder une ligne sans la recopier ; les totaux du bas suivent. Montants : un calcul est permis, ex. 22*8."); int hh = (int) ui_text_wrap ((long) hint, 0, 0, W - 32 - FRAME_CAP_W, 0, (long) ui.font, 14, 1); ui_label (16, y, W - 32 - FRAME_CAP_W, hh + 4, (long) hint, ULB_WRAP | ULB_DIM); y += hh + 10; }
+	{ const char *hint = TR ("Ce mod\xC3\xA8le est recopi\xC3\xA9 \xC3\xA0 chaque \xC2\xAB Nouveau mois \xC2\xBB. Le modifier ne change pas les mois d\xC3\xA9j\xC3\xA0 cr\xC3\xA9\xC3\xA9s ; chaque mois peut ensuite \xC3\xAAtre adapt\xC3\xA9 librement. D\xC3\xA9" "cochez \xC2\xAB Utiliser \xC2\xBB pour garder une ligne sans la recopier ; les totaux du bas suivent. Montants : un calcul est permis, ex. 22*8. "
+		"Une charge p\xC3\xA9riodique (ex. Eau, 240 tous les 3 mois, \xC3\xA9" "ch\xC3\xA9" "ance 3/2027) : les autres mois, sa part (80) est mise en r\xC3\xA9serve ; le mois de l'\xC3\xA9" "ch\xC3\xA9" "ance, "
+		"la facture enti\xC3\xA8re et \xC2\xAB Eau (r\xC3\xA9serve) \xC2\xBB, ce qui a \xC3\xA9t\xC3\xA9 mis de c\xC3\xB4t\xC3\xA9 (160), \xC3\xA0 recevoir de l'\xC3\xA9pargne."); int hh = (int) ui_text_wrap ((long) hint, 0, 0, W - 32 - FRAME_CAP_W, 0, (long) ui.font, 14, 1); ui_label (16, y, W - 32 - FRAME_CAP_W, hh + 4, (long) hint, ULB_WRAP | ULB_DIM); y += hh + 10; }
 	int l1 = text_w (TR ("Le mois commence le jour :")) + 28, l2 = text_w (TR ("Cat\xC3\xA9gories et enveloppes\xE2\x80\xA6"), 1) + 28;
 	ui_label (16, y, l1, c, (long) TR ("Le mois commence le jour :"), 0);
 	long num = ui_numeric (16 + l1, y, 116, c, 1, 31, g_d.tpl.startDay < 1 ? 1 : g_d.tpl.startDay > 31 ? 31 : g_d.tpl.startDay);
@@ -1300,13 +1409,15 @@ static void cmd_template ()
 	g_mTpl.lines = g_d.tpl.lines;
 	g_gTpl = Grid ();
 	g_gTpl.cols = {
-		{ "Utiliser", 70, CK_CHECK, false, false, 0 },
-		{ "Jour", 50, CK_INT, false, false, 0 },
-		{ "Libell\xC3\xA9", 210, CK_TEXT, false, true, 0 },
-		{ "Revenu", 100, CK_MONEY, false, false, 0 },
-		{ "D\xC3\xA9pense", 100, CK_MONEY, false, false, 0 },
-		{ "Ch. repas", 76, CK_CHECK, false, false, 0 },
-		{ "R\xC3\xA9serve", 70, CK_CHECK, false, false, 0 } };
+		{ "Utiliser", 62, CK_CHECK, false, false, 0 },
+		{ "Jour", 44, CK_INT, false, false, 0 },
+		{ "Libell\xC3\xA9", 160, CK_TEXT, false, true, 0 },
+		{ "Revenu", 90, CK_MONEY, false, false, 0 },
+		{ "D\xC3\xA9pense", 90, CK_MONEY, false, false, 0 },
+		{ "Ch. repas", 66, CK_CHECK, false, false, 0 },
+		{ "R\xC3\xA9serve", 62, CK_CHECK, false, false, 0 },
+		{ "Tous les", 58, CK_INT, false, false, 0 },
+		{ "\xC3\x89" "ch\xC3\xA9" "ance", 76, CK_TEXT, false, false, 0 } };
 	apply_widths (g_gTpl, g_wTpl);
 	grid_create (g_gTpl, &g_mTpl);
 	g_gTpl.place (16, y, W - 32, gh);
@@ -1365,7 +1476,7 @@ static void cmd_template ()
 
 // ---- les menus ------------------------------------------------------------------------------------------------
 enum { M_NEW = 1, M_DELMONTH, M_PREV, M_NEXT, M_TPL, M_TOTPL, M_CATS, M_PERIOD, M_FOLDER, M_QUIT,
-       M_PAY, M_DONE, M_UNDONE, M_INSERT, M_DELETE, M_SORT, M_TAB1, M_TAB2, M_TAB3, M_BANK, M_GRID, M_SYNC, M_BANKSET, M_RES };
+       M_PAY, M_DONE, M_UNDONE, M_INSERT, M_DELETE, M_SORT, M_TAB1, M_TAB2, M_TAB3, M_BANK, M_GRID, M_SYNC, M_BANKSET, M_RES, M_DRAW };
 static void build_menu ()
 {
 	static char t[2048];
@@ -1373,12 +1484,12 @@ static void build_menu ()
 		"MFichier\n" "I%d\tDossier des donn\xC3\xA9" "es\n" "-\n" "I%d\tQuitter\n"
 		"MMois\n" "I%d\tNouveau mois\tCtrl+N\n" "I%d\tSupprimer ce mois\n" "-\n" "I%d\tMois pr\xC3\xA9" "c\xC3\xA9" "dent (Ctrl+PgPr\xC3\xA9" "c)\n" "I%d\tMois suivant (Ctrl+PgSuiv)\n" "-\n"
 		"I%d\tP\xC3\xA9riode du mois\n" "I%d\tCat\xC3\xA9gories\xE2\x80\xA6\n" "I%d\tR\xC3\xA9serves\xE2\x80\xA6\tCtrl+R\n" "-\n" "I%d\tMod\xC3\xA8le\xE2\x80\xA6\tCtrl+M\n" "I%d\tCopier ce mois dans le mod\xC3\xA8le\n"
-		"MLignes\n" "I%d\tEnregistrer un paiement\xE2\x80\xA6\tCtrl+P\n" "I%d\tMarquer comme pay\xC3\xA9 totalement\tCtrl+D\n" "I%d\tMarquer comme non pay\xC3\xA9\tCtrl+U\n" "-\n"
+		"MLignes\n" "I%d\tEnregistrer un paiement\xE2\x80\xA6\tCtrl+P\n" "I%d\tMarquer comme pay\xC3\xA9 totalement\tCtrl+D\n" "I%d\tMarquer comme non pay\xC3\xA9\tCtrl+U\n" "I%d\tPuiser dans la r\xC3\xA9serve\xE2\x80\xA6\n" "-\n"
 		"I%d\tIns\xC3\xA9rer une ligne (Inser)\n" "I%d\tSupprimer la ligne (Ctrl+Suppr)\n" "-\n" "I%d\tTrier les d\xC3\xA9penses par date\n"
 		"MPr\xC3\xA9sentation\n" "I%d\tCharges\tCtrl+1\n" "I%d\tD\xC3\xA9penses courantes\tCtrl+2\n" "I%d\tSoldes et r\xC3\xA9sum\xC3\xA9\tCtrl+3\n" "-\n" "I%d\tSoldes du suivi\tCtrl+B\n" "I%d\tRetour au tableau\tCtrl+G\n"
 		"MBanque\n" "I%d\tSynchroniser la banque\tF5\n" "-\n" "I%d\tR\xC3\xA9glages de la banque\xE2\x80\xA6\n",
 		M_FOLDER, M_QUIT, M_NEW, M_DELMONTH, M_PREV, M_NEXT, M_PERIOD, M_CATS, M_RES, M_TPL, M_TOTPL,
-		M_PAY, M_DONE, M_UNDONE, M_INSERT, M_DELETE, M_SORT, M_TAB1, M_TAB2, M_TAB3, M_BANK, M_GRID, M_SYNC, M_BANKSET);
+		M_PAY, M_DONE, M_UNDONE, M_DRAW, M_INSERT, M_DELETE, M_SORT, M_TAB1, M_TAB2, M_TAB3, M_BANK, M_GRID, M_SYNC, M_BANKSET);
 	ui_menu ((long) t);
 }
 static long tab_focus () { return g_tab == 0 ? g_gLines.view : g_tab == 1 ? g_gSpend.view : g_tBank; }
@@ -1414,6 +1525,7 @@ static bool command (int id)
 	case M_PAY: if (g_tab != 0) set_tab (0); add_payment (); break;
 	case M_DONE: if (g_tab != 0) set_tab (0); set_done (true); break;
 	case M_UNDONE: if (g_tab != 0) set_tab (0); set_done (false); break;
+	case M_DRAW: if (g_tab != 0) set_tab (0); draw_reserve (); break;
 	case M_INSERT: if (g_tab == 0) insert_line (); else if (g_tab == 1) insert_spending (); break;
 	case M_DELETE: (void) g; if (g_tab == 0) delete_line (); else if (g_tab == 1) delete_spending (); break;
 	case M_SORT: if (g_tab != 1) set_tab (1); sort_spendings (); break;

@@ -274,7 +274,7 @@ static bool bk_import (Month &m, const std::vector<bank::Tx> &txs, std::vector<b
 		const char *hint = TR ("Choisissez o\xC3\xB9 va chaque op\xC3\xA9ration : un poste fixe (le montant s'ajoute \xC3\xA0 \xC2\xAB D\xC3\xA9j\xC3\xA0 pay\xC3\xA9 \xC2\xBB), une colonne des d\xC3\xA9penses courantes, ou Ignorer. "
 			"Un clic dans \xC2\xAB Classer dans \xC2\xBB (ou Alt+Bas, F4) ouvre la liste ; on peut aussi taper le nom (ex. Orange, Courses). Cochez \xC2\xAB Retenir \xC2\xBB pour que les prochaines op\xC3\xA9rations avec ce mot-cl\xC3\xA9 soient class\xC3\xA9" "es toutes seules. "
 			"\xC2\xAB \xC3\x80 classer plus tard \xC2\xBB laisse l'op\xC3\xA9ration pour la prochaine synchronisation. "
-			"Une facture pay\xC3\xA9" "e par l'\xC3\xA9pargne : la facture dans sa colonne, le virement depuis l'\xC3\xA9pargne dans \xC2\xAB R\xC3\xA9serve : \xE2\x80\xA6 \xC2\xBB (il y puise, dans la m\xC3\xAAme colonne : les deux s'annulent).");
+			"Le virement depuis l'\xC3\xA9pargne : \xC2\xAB R\xC3\xA9serve : \xE2\x80\xA6 \xC2\xBB ; il r\xC3\xA8gle la ligne \xC2\xAB \xE2\x80\xA6 (r\xC3\xA9serve) \xC2\xBB du mois s'il y en a une, sinon il puise dans la colonne de la facture du m\xC3\xAAme montant.");
 		int hh = (int) ui_text_wrap ((long) hint, 0, 0, W - 32 - FRAME_CAP_W, 0, (long) ui.font, 14, 1);
 		ui_label (16, y, W - 32 - FRAME_CAP_W, hh + 4, (long) hint, ULB_WRAP | ULB_DIM);
 		y += hh + 8;

@@ -69,6 +69,19 @@ passe de Windows à Korin et retour sans conversion.
   virement classé dans « Réserve : Eau » devient une ligne liée (−240), dans la colonne de l'opération qui fait la
   paire (même montant de l'autre côté, à 10 jours au plus, classée dans une colonne), sinon celle du nom de la
   réserve, sinon la dernière ; il n'est pas retenu en règle (le compte d'épargne sert à toutes les réserves).
+* **Puiser dans la réserve, charges périodiques** (17/12) : sur une charge (la facture d'eau, 240), « Puiser dans la
+  réserve… » (menu Lignes, menu de la ligne) demande combien prendre dans sa réserve (celle du même nom, sinon au
+  choix ; par défaut ce qu'il y reste, au plus la facture) et ajoute juste sous elle « Eau (réserve) », un revenu à
+  recevoir (le virement depuis l'épargne) cochée « Réserve » : seule la différence (80) pèse sur le compte courant, et
+  le « Reste disponible » attend le virement comme un revenu pas encore reçu. Une ligne cochée « Réserve » est donc une
+  mise de côté si c'est une dépense, une ponction si c'est un revenu ; « Eau (réserve) » compte pour la réserve
+  « Eau » (`reserve_name`). Dans le Modèle, une charge peut être **périodique** : colonnes « Tous les » (mois) et
+  « Échéance » (la prochaine facture, ex. 3/2027 ; « 3 » : le prochain mars) ; le Modèle n'en compte que la part du mois
+  (240 / 3 = 80). Nouveau mois : hors échéance, une ligne « Eau » de 80 cochée Réserve ; le mois de l'échéance (le mois
+  du milieu de la période), la facture de 240 et « Eau (réserve) » de 160 (la part des autres mois) : le net du mois ne
+  bouge pas. À la synchro, le virement classé dans « Réserve : Eau » règle la ligne « Eau (réserve) » du mois s'il y en
+  a une. « Copier ce mois dans le modèle » garde les charges périodiques du modèle et saute les lignes « (réserve) ».
+  JSON : `"Period": 3, "Due": "2027-03"` sur une ligne du modèle. Largeurs du modèle : `model3=` dans budget.ini.
   JSON : `"Reserve": true` sur une ligne, `"Reserve": "Eau"` sur une dépense, `"Reserves": { "Eau": 100 }` (soldes de
   départ) à la racine, chacun seulement s'il sert.
 * **La banque, par Enable Banking** (14/11 ; `Bank/` de l'app Windows, ici `bank.h` et `bankui.h`) : accès en lecture

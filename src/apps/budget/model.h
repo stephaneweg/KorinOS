@@ -80,7 +80,10 @@ struct Line
 	Money paid = NUL;			// deja paye quand le poste se regle en plusieurs fois
 	bool meal = false;			// revenu verse en cheques repas
 	bool skip = false;			// dans le modele : ligne decochee, gardee mais pas recopiee dans les nouveaux mois
-	bool reserve = false;			// mise de cote : ce qui est paye va dans la reserve de son libelle (ex. Eau)
+	bool reserve = false;			// une depense : mise de cote, ce qui est paye va dans la reserve de son libelle
+						// (ex. Eau) ; un revenu : puise dans la reserve (« Eau (reserve) », le virement de l'epargne)
+	int period = 0;				// dans le modele : charge periodique, tous les period mois (0, 1 : chaque mois)
+	int due = 0;				// et son echeance : un mois, annee * 12 + mois - 1 (0 : pas donnee)
 	Money planned () const { return nz (income) + nz (expense); }
 	Money remaining () const { if (done) return 0; Money r = planned () - nz (paid); return r > 0 ? r : 0; }
 };
@@ -143,10 +146,22 @@ struct BudgetData
 // depuis l'epargne, qui annule la facture dans les totaux) ou y met de cote (positif). Le solde : depart + mis de
 // cote - utilise, tous les mois.
 static bool same_name (const std::string &a, const std::string &b);
-static Money reserve_put (const Line &l)		// ce qu'une ligne a mis de cote
+static std::string trim (const std::string &s);
+// la ligne qui puise dans une reserve s'appelle « Eau (reserve) » : son nom de reserve est « Eau »
+static const char *const DRAW_SUFFIX = " (r\xC3\xA9serve)";
+static std::string reserve_name (const std::string &label)
+{
+	std::string t = trim (label);
+	size_t n = strlen (DRAW_SUFFIX);
+	if (t.size () > n && !strcasecmp (t.c_str () + t.size () - n, DRAW_SUFFIX)) t = trim (t.substr (0, t.size () - n));
+	return t;
+}
+// ce qu'une ligne a mis de cote (une depense) ou puise (un revenu, negatif)
+static Money reserve_put (const Line &l)
 {
 	if (!l.reserve) return 0;
 	Money p = nz (l.paid);
+	if (nz (l.expense) == 0 && nz (l.income) > 0) return -(l.done && p < nz (l.income) ? nz (l.income) : p);
 	return l.done && p < nz (l.expense) ? nz (l.expense) : p;
 }
 struct ReserveInfo
@@ -164,8 +179,14 @@ static std::vector<ReserveInfo> reserves_of (const BudgetData &d)
 		ReserveInfo x; x.name = n; r.push_back (x);
 		return &r.back ();
 	};
-	for (auto &l : d.tpl.lines) if (l.reserve && !l.label.empty ()) at (l.label);
-	for (auto &m : d.months) for (auto &l : m.lines) if (l.reserve && !l.label.empty ()) at (l.label)->in += reserve_put (l);
+	for (auto &l : d.tpl.lines) if ((l.reserve || l.period > 1) && !reserve_name (l.label).empty ()) at (reserve_name (l.label));
+	for (auto &m : d.months) for (auto &l : m.lines)
+		if (l.reserve && !reserve_name (l.label).empty ())
+		{
+			ReserveInfo *x = at (reserve_name (l.label));
+			Money v = reserve_put (l);
+			if (v >= 0) x->in += v; else x->out -= v;
+		}
 	for (auto &s : d.reserveStart) at (s.first)->start += s.second;
 	for (auto &m : d.months) for (auto &s : m.spendings) if (!s.reserve.empty ())
 	{
@@ -604,6 +625,12 @@ static std::vector<Line> j_lines (const JVal *v)
 		l.meal = j_bool (e.get ("MealVoucher"));
 		l.skip = j_bool (e.get ("Skip"));
 		l.reserve = j_bool (e.get ("Reserve"));
+		l.period = j_int (e.get ("Period"), 0);
+		{
+			std::string du = j_str (e.get ("Due"));		// « 2027-03 »
+			int yy = 0, mm = 0;
+			if (sscanf (du.c_str (), "%d-%d", &yy, &mm) == 2 && yy > 1900 && mm >= 1 && mm <= 12) l.due = yy * 12 + mm - 1;
+		}
 		r.push_back (l);
 	}
 	return r;
@@ -754,6 +781,12 @@ struct JWriter
 			key ("MealVoucher", false); o += l.meal ? "true" : "false";
 			if (l.skip) { key ("Skip", false); o += "true"; }	// (JsonIgnore WhenWritingDefault)
 			if (l.reserve) { key ("Reserve", false); o += "true"; }
+			if (l.period > 1)
+			{
+				char b[32]; snprintf (b, sizeof b, "%d", l.period);
+				key ("Period", false); o += b;
+				if (l.due) { snprintf (b, sizeof b, "%04d-%02d", l.due / 12, l.due % 12 + 1); key ("Due", false); str (b); }
+			}
 			key ("Planned", false); money (l.planned ());
 			key ("Remaining", false); money (l.remaining ());
 			ind--; nl (); o += '}';
@@ -831,6 +864,14 @@ static std::string budget_json (const BudgetData &d)
 }
 
 // ---- les actions du modele (MainForm.cs) -------------------------------------------------------------------
+// la part d'un mois d'une charge periodique (240 tous les 3 mois : 80), au centime
+static Money periodic_share (const Line &l)
+{
+	if (l.period <= 1) return nz (l.expense);
+	return (Money) llround ((double) nz (l.expense) / l.period / 100.0) * 100;
+}
+// ce qu'un modele compte par mois pour une ligne (une charge periodique : sa part)
+static Money monthly_expense (const Line &l) { return l.period > 1 ? periodic_share (l) : nz (l.expense); }
 // Nouveau mois : debut = fin du dernier mois (sinon le jour de paie de ce mois-ci), fin = +1 mois, nom = mois du milieu
 static Month new_month (const BudgetData &d, int today)
 {
@@ -854,12 +895,29 @@ static Month new_month (const BudgetData &d, int today)
 	m.name = b; m.start = start; m.end = end;
 	m.categories = t.categories;
 	m.envelopes = t.envelopes;
+	int key = y * 12 + mo - 1;			// le mois du milieu : celui des echeances
 	for (const Line &l : t.lines)
 	{
 		if (l.skip) continue;			// decochee dans le modele
 		Line c = l;
 		c.done = nz (c.income) > 0;		// les revenus sont consideres comme recus (le mois demarre au jour de paie)
 		c.paid = NUL;
+		c.period = 0; c.due = 0;
+		if (l.period > 1 && nz (l.expense) > 0)
+		{
+			// charge periodique (ex. 240 tous les 3 mois) : les autres mois, sa part (80) mise en reserve ; le mois
+			// de l'echeance, la facture entiere, et ce que les mois d'avant ont mis de cote (160) puise dans la reserve
+			Money per = periodic_share (l);
+			bool isDue = l.due && ((key - l.due) % l.period + l.period) % l.period == 0;
+			if (!isDue) { c.expense = per; c.reserve = true; m.lines.push_back (c); continue; }
+			c.reserve = false;
+			m.lines.push_back (c);
+			Line r;
+			r.day = l.day; r.label = reserve_name (l.label) + DRAW_SUFFIX;
+			r.income = null_if_zero (nz (l.expense) - per); r.reserve = true;
+			if (has (r.income)) m.lines.push_back (r);	// (a recevoir : le virement depuis l'epargne)
+			continue;
+		}
 		m.lines.push_back (c);
 	}
 	return m;
