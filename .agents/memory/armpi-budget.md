@@ -50,4 +50,4 @@ de nouveau dans UIKit). Le Pi : budget 1.0.6 dans versions.ini, **pas publié**.
 Puis (17/12) : « Puiser dans la réserve… » sur une charge (ligne « Eau (réserve) », revenu à recevoir coché Réserve :
 ponction) et charges périodiques du Modèle (Period/Due ; hors échéance la part en réserve, à l'échéance la facture +
 la ponction des autres mois) ; la synchro règle « Eau (réserve) » par « Réserve : Eau ». Essais pertest/drawbank dans
-le scratchpad. versions.ini [pc] budget 1.0.10 (pas publié à la fin de ce tour, sauf mention plus bas).
+le scratchpad. versions.ini [pc] budget 1.0.10, poussé dans main (0cdde0b) et publié pour le PC (korin-package 1b6ee79) ; Pi pas publié.
