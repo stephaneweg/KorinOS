@@ -115,7 +115,6 @@ jobs		db '/t/bin/hello',0,'hello.asm hello.elf',0
 		db '/t',0,'InstructionFormatsTHUMB32.asm t32.bin',0
 		db '/src/kernel',0,'kernel.asm kernel8.img',0
 		db '/src/kernel',0,'kernel.asm kernel_2712.img -d ARCH=pi5',0
-		db '/src/kits/uikit',0,'uikit.asm uikit.so',0
 		db '/src/apps/control',0,'control.asm control.elf',0
 		db '/src/svc/echo',0,'echo.asm echo.elf',0
 		db '/src/svc/hwtest',0,'hwtest.asm hwtest.elf',0

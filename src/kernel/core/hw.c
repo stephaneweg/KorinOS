@@ -36,9 +36,16 @@ int64_t sys_dev_map(uint64_t phys, uint64_t size)
 		return E_INVAL;
 	if (arch_phys_is_fw_ram(phys, size))
 		return mm_map_device(phys, size, 1); /* mémoire du micrologiciel (ACPI, NVS) : en cache */
-	if (arch_phys_is_ram(phys, size))
+	if (arch_phys_is_ram(phys, size) || !arch_dev_map_allowed(phys, size))
 		return E_PERM; /* registres seulement, jamais la mémoire */
 	return mm_map_device(phys, size, 0);
+}
+
+int64_t sys_fw_call(uint64_t msg)
+{
+	if (!rights_used(sched_current()->proc, RU_DEV_MAP, "FW_CALL"))
+		return E_PERM;
+	return arch_fw_call(msg);
 }
 
 static struct holder *mine(unsigned line, int pid)
@@ -56,6 +63,8 @@ int64_t sys_irq_bind(uint64_t line, int64_t chan, uint64_t bits)
 		return E_PERM;
 	if (kernel_option("no_irq"))
 		return E_NOSYS; /* les pilotes sondent */
+	if (chan == -1 && arch_irq_is_sd((unsigned)line) && kernel_option("no_sd_dma"))
+		return E_NOSYS; /* la carte SD reste en PIO (le Wi-Fi, qui partage la ligne, garde la sienne) */
 	if (line >= IRQ_LINES || !arch_irq_line_valid((unsigned)line))
 		return E_INVAL;
 	if (line >= IRQ_MSI_BASE && arch_irq_msi_owner((unsigned)line) != p->pid)

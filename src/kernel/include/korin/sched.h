@@ -129,6 +129,7 @@ extern struct process kernel_process;
 /* le contexte de démarrage du cœur devient son thread inactif */
 void sched_init_cpu(unsigned cpu, uint64_t stack_top);
 struct thread *sched_current(void);
+int sched_cpu_runs(unsigned cpu, const struct process *p);
 /* thread créé arrêté (T_NEW) ; thread_start le rend prêt */
 struct thread *thread_create(struct process *p, const char *name, void (*fn)(void *), void *arg);
 void thread_start(struct thread *t);

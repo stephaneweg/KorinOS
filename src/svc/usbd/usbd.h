@@ -76,6 +76,28 @@ uint64_t xh_iso_push(long dev, int idx, unsigned k, unsigned len); /* -> adresse
 void xh_iso_bell(long dev, int idx);
 void xh_iso_close(long dev, int idx);
 
+/* ---- dwc2_aarch64.c (port USB-C du Pi 4, le seul contrôleur de QEMU raspi4b) : ses poignées de
+ * périphérique et de tuyau portent DW_HANDLE (jamais celles du xHCI) ; mêmes conventions que xh_* */
+#define DW_HANDLE (1L << 40)
+int dw_init(void);  /* -> 0 prêt, < 0 absent */
+int dw_present(void);
+void dw_poll(void); /* branchements et retraits (toutes les 200 ms au plus) */
+long dw_control(long dev, uint64_t setup, void *data, unsigned len);
+long dw_intr_open(long dev, unsigned ep, unsigned mps, unsigned interval_ms);
+long dw_intr_read(long pipe, const uint8_t **data);
+void dw_intr_close(long pipe);
+long dw_bulk(long dev, unsigned ep, unsigned mps, void *data, unsigned len);
+long dw_bulk_nb(long dev, unsigned ep, unsigned mps, void *data, unsigned len);
+void dw_bulk_nb_stop(long dev);
+long dw_bulk_reset(long dev, unsigned ep);
+/* pour l'isochrone d'iso.c (canaux 3 OUT et 4 IN, tenus par son thread) */
+#define DW_ISO_OUT 3
+#define DW_ISO_IN 4
+volatile uint32_t *dw_chan(unsigned n); /* HCCHAR du canal n ; [1] HCSPLT, [2] HCINT, [3] HCINTMSK, [4] HCTSIZ, [5] HCDMA */
+int dw_xfer_ok(uint32_t hcint);
+uint32_t dw_iso_hcchar(long dev, unsigned ep, unsigned mps, int in); /* sans CHENA, trame suivante */
+#define DW_BUS 0xC0000000u /* adresse vue du DWC2 = physique | DW_BUS */
+
 /* ---- iso.c (usbd) */
 /* fin d'un TRB du tuyau idx (trb : son adresse vue du contrôleur ; code 0 : anneau
  * vide, pas une fin), octets non transférés */

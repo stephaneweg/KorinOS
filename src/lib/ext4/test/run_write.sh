@@ -3,7 +3,7 @@
 #     sh src/lib/ext4/test/run_write.sh
 # Des séries d'opérations au hasard (writetest : relu et comparé à un modèle), sur des images de mkext4 et de
 # mke2fs (avec un arbre déjà là, blocs de 1 Kio, sans flex_bg, un grand volume aux groupes BLOCK_UNINIT), puis
-# e2fsck -fn : aucune erreur. Un volume que ext4w refuse (gdt_csum sans metadata_csum) doit rester intact.
+# e2fsck -fn : aucune erreur, puis tout une seconde fois avec EXT4_WRN=1 (plusieurs blocs par écriture). Un volume que ext4w refuse (gdt_csum sans metadata_csum) doit rester intact.
 set -e
 D=$(mktemp -d)
 CF="-std=gnu11 -O2 -Wall -Wextra -Werror"
@@ -64,4 +64,6 @@ else
 	exit 1
 fi
 rm -rf "$D"
-echo "tout est bon"
+echo "tout est bon${EXT4_WRN:+ (EXT4_WRN=$EXT4_WRN : plusieurs blocs par écriture)}"
+# (10/12/2026) une seconde fois par ext4w_set_wrn, le chemin du service ext4fs
+[ -n "${EXT4_WRN:-}" ] || EXT4_WRN=1 sh "$0"

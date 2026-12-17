@@ -66,6 +66,7 @@ typedef int64_t i64;
 #define E_BADF -9
 #define E_AGAIN -11
 #define E_NOMEM -12
+#define E_FAULT -14
 #define E_EXIST -17
 #define E_XDEV -18
 #define E_NOTDIR -20

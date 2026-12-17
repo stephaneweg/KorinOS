@@ -53,6 +53,14 @@ int lx_perr (int korin_err);
 struct stat;
 long lx_synth_open (const char *path);
 int lx_open_flags (long linux_flags);
+/* les drapeaux d'open qui diffèrent entre x86-64 et arm64 (asm-generic) ; les autres sont les mêmes */
+#if defined(__aarch64__)
+#define LX_O_DIRECTORY	0x4000
+#define LX_O_NOFOLLOW	0x8000
+#else
+#define LX_O_DIRECTORY	0x10000
+#define LX_O_NOFOLLOW	0x20000
+#endif
 void lx_stat_out (void *linux_stat, const struct stat *st);
 /* syscall2.c : les appels de Linux d'un exécutable (fichiers, process, signaux, sockets, epoll…) ; rend 1 et
    le résultat dans *ret si servi ici, 0 sinon (syscall.c continue) */

@@ -19,7 +19,7 @@
  * comparée à celle du fichier (ws_same_file : un compte crée une image au chemin de son choix, IMAGE_CREATE). Ces
  * chemins sont protégés en
  * écriture dans tous les modes de vfs (/sys, /bin ; /apps/screenshot.app et /apps/taskman.app ajoutés) ; un
- * programme lancé par un interprète (un script) n'en est pas. Le Pi (pas d'identité, E_NOSYS) : permis. */
+ * programme lancé par un interprète (un script) n'en est pas. */
 static const char *const ws_trusted_exe[] = {
 	"/sys/panel", "/sys/menubar", "/sys/dock", "/sys/home", "/sys/switcher", "/bin/korin-mcp",
 	"/sys/svc/rdpd", "/sys/svc/vncd", "/bin/screenshot", "/bin/overlaytest", "/apps/screenshot.app/main",
@@ -104,11 +104,9 @@ int ws_trusted(void)
 {
 	long pid = M32(msg, WM_PID);
 	long u = korin_sys1(SYS_PROC_UID, pid);
-	if (u == 0 || u == E_NOSYS)
+	if (u == 0)
 		return 1;
 	long r = korin_sys2(SYS_PROC_EXE, pid, ws_pex);
-	if (r == E_NOSYS)
-		return 1;
 	if (r < 0 || (*(u32 *)ws_pex & 5) != 1) /* (image tenue, pas de script déclaré) */
 		return 0;
 	ws_pex[40 + 127] = 0;

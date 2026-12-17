@@ -9,10 +9,15 @@
 (release = 1 dans packages-pc.ini : son archive va dans la Release),
 version de versions.ini ou 1.0.0, section ajoutee a la fin de l'index.
 
+Le depot des paquets est korin-package (depuis le 09/12/2026) : un clone a cote de KorinOS (../korin-package, ou
+KORIN_PKG_REPO_DIR), a sa racine index-pi4.txt, index-pi5.txt, index-pc.txt (et leurs .sig), les archives dans pi/
+(pi/pi4/, pi/pi5/ : un paquet « model = pi4 » de packages.ini, dans le seul index de ce modele) et pc/. Un paquet du
+Pi va dans les deux index du Pi. versions.ini reste dans KorinOS (un commit a part).
+
 Le chemin sur des publications partielles des 4-20/11 (.agents/memory/armpi-paquets.md), en un outil :
-  1. git fetch ; la base est l'index d'origin/main (packages/pc/index.txt, ou packages/index.txt avec --pi) : jamais
+  1. git fetch ; la base est l'index d'origin/main de korin-package (index-pc.txt, ou index-pi4.txt avec --pi) : jamais
      une archive plus ancienne que la derniere publiee ;
-  2. l'archive publiee du paquet : packages/pc/pkgs/ (lue dans origin/main) ou, release = 1, la Release « packages »
+  2. l'archive publiee du paquet : pc/ ou pi/ (lue dans origin/main de korin-package) ou, release = 1, la Release « packages »
      (gh release download, copie locale dans build/pkg-release-pc) ; son SHA-256 doit etre celui de l'index ;
   3. son `content` est recalcule (formule de mkrepo.py, dans l'ordre de l'archive, sinon dans celui de mkrepo.plan) et
      doit retomber sur celui de l'index : sinon packages-pc.ini a change depuis (besoins...), arret sauf --force ;
@@ -27,10 +32,11 @@ Le chemin sur des publications partielles des 4-20/11 (.agents/memory/armpi-paqu
      C:\\Projects\\onyx_pkg-key.pem.txt, OnyxPkgKey ou ONYX_PKG_KEY) ;
   7. checkrepo.py sur une copie du depot (liens) : seules les archives de la Release absentes de la copie locale sont
      tolerees ; --dry-run s'arrete ici, sans rien laisser ;
-  8. git merge origin/main, archive envoyee dans la Release (release = 1), puis un commit des seuls fichiers du depot
-     (index.txt, index.sig, l'archive, l'ancienne archive retiree, l'icone si elle change) et de la ligne de
-     versions.ini (un index git a part : ce que d'autres sessions ont change dans le dossier n'est pas emporte) ;
-     git fetch, fusion, push (--no-push : pas pousse).
+  8. git merge origin/main, archive envoyee dans la Release (release = 1), puis un commit des seuls fichiers de
+     korin-package (les index et leurs .sig, l'archive, l'ancienne archive retiree si plus aucun index ne la cite,
+     l'icone si elle change), et dans KorinOS un commit de la ligne de versions.ini (un index git a part : ce que
+     d'autres sessions ont change dans le dossier n'est pas emporte) ; git fetch, fusion, push des deux (--no-push :
+     pas pousses).
 
 Python de Windows sans -I (cryptography est dans le site-packages de l'utilisateur).
 """
@@ -38,7 +44,9 @@ import argparse, configparser, datetime, hashlib, os, re, shutil, subprocess, sy
 
 HERE = os.path.dirname (os.path.abspath (__file__))
 ROOT = os.path.dirname (os.path.dirname (HERE))
-GH_REPO = "stephaneweg/KorinOS"
+GH_REPO = "stephaneweg/KorinOS"				# (la Release « packages » des gros paquets)
+PKG_REPO_DIR = os.path.abspath (os.environ.get ("KORIN_PKG_REPO_DIR") or os.path.join (os.path.dirname (ROOT), "korin-package"))
+PKG_GH = "stephaneweg/korin-package"
 DEFAULT_KEY = r"C:\Projects\onyx_pkg-key.pem.txt"
 GUARDED = { "etc/exec.txt", "etc/session" }	# (PC : une reconstruction brute les abime ; seulement par --only)
 TMP = os.path.join (ROOT, "build", "pub-tmp")
@@ -55,6 +63,38 @@ def git (*args, check = True, inp = None, env = None):
 def git_blob (ref, path):
 	r = git ("show", "%s:%s" % (ref, path), check = False)
 	return r.stdout if r.returncode == 0 else None
+
+def pgit (*args, check = True, inp = None, env = None):
+	"""git dans le clone de korin-package"""
+	r = subprocess.run (["git", "-C", PKG_REPO_DIR] + list (args), input = inp, capture_output = True, env = env)
+	if check and r.returncode:
+		die ("git (korin-package) %s : %s" % (" ".join (args), r.stderr.decode ("utf-8", "replace").strip ()))
+	return r
+
+def pgit_blob (ref, path):
+	r = pgit ("show", "%s:%s" % (ref, path), check = False)
+	return r.stdout if r.returncode == 0 else None
+
+def commit_paths (gitf, paths, title, body, env_tmp):
+	"""un commit des seuls chemins donnes (octets, None : retire), par un index git a part"""
+	env = dict (os.environ, GIT_INDEX_FILE = env_tmp)
+	gitf ("read-tree", "HEAD", env = env)
+	for p, b in paths.items ():
+		if b is None: gitf ("update-index", "--force-remove", p, env = env); continue
+		blob = gitf ("hash-object", "-w", "--stdin", inp = b).stdout.decode ().strip ()
+		gitf ("update-index", "--add", "--cacheinfo", "100644,%s,%s" % (blob, p), env = env)
+	gitf ("commit", "-q", "-F", "-", env = env, inp = (title + "\n\n" + body + "\n").encode ("utf-8"))
+	gitf ("reset", "-q", "HEAD", "--", *paths.keys (), check = False)	# (l'index du dossier suit, pour ces chemins seulement)
+
+def push_main (gitf, what):
+	gitf ("fetch", "-q", "origin")
+	if gitf ("merge-base", "--is-ancestor", "origin/main", "HEAD", check = False).returncode:
+		say ("pub: git merge origin/main (%s)" % what)
+		r = gitf ("merge", "--no-edit", "-q", "origin/main", check = False)
+		if r.returncode:
+			gitf ("merge", "--abort", check = False)
+			die ("la fusion d'origin/main de %s a echoue apres le commit (une autre publication ?) : commite, PAS pousse ; relancer pub.py apres avoir regle" % what)
+	gitf ("push", "-q", "origin", "HEAD:main")
 
 def sha256 (data): return hashlib.sha256 (data).hexdigest ()
 
@@ -230,7 +270,7 @@ def main ():
 	ap.add_argument ("--abi", type = int, help = "le besoin abi >= N du manifeste (defaut : celui du publie)")
 	ap.add_argument ("--force", action = "store_true", help = "continuer si le content publie ne se recalcule pas")
 	ap.add_argument ("--key", help = "la cle privee (defaut : ONYX_PKG_KEY_FILE, %s, OnyxPkgKey ou ONYX_PKG_KEY)" % DEFAULT_KEY)
-	ap.add_argument ("--base", default = "origin/main", help = "la reference git du depot publie (defaut : origin/main)")
+	ap.add_argument ("--base", default = "origin/main", help = "la reference git de korin-package (defaut : origin/main)")
 	ap.add_argument ("--no-fetch", action = "store_true", help = "ne pas faire git fetch au debut")
 	ap.add_argument ("--no-push", action = "store_true", help = "commiter sans pousser")
 	ap.add_argument ("--api", action = "store_true", help = "la Release par l'API REST de GitHub (curl) au lieu de gh : le cloud")
@@ -246,8 +286,18 @@ def main ():
 	else: os.environ.pop ("ARCH", None); os.environ.pop ("BOARD", None)
 	sys.path.insert (0, HERE)
 	import mkrepo					# (lit ARCH a l'import)
-	repo_rel = "packages/pc" if pc else "packages"
 	ini = os.path.join (HERE, "packages-pc.ini" if pc else "packages.ini")
+	if not os.path.isdir (os.path.join (PKG_REPO_DIR, ".git")):
+		die ("pas de clone de korin-package : %s (git clone https://github.com/%s, ou KORIN_PKG_REPO_DIR)" % (PKG_REPO_DIR, PKG_GH))
+	# le modele (packages.ini : « model = pi4 » ou « pi5 ») : son dossier pi/<modele>/ et son seul index
+	icfg = configparser.ConfigParser (interpolation = None, strict = False); icfg.optionxform = str
+	icfg.read (ini, encoding = "utf-8")
+	model = icfg[a.name].get ("model", "").strip () if icfg.has_section (a.name) else ""
+	if pc: idx_names, adir = ["index-pc.txt"], "pc"
+	elif model in ("pi4", "pi5"): idx_names, adir = ["index-%s.txt" % model], "pi/" + model
+	elif model: die ("%s : model = %s (pi4 ou pi5)" % (a.name, model))
+	else: idx_names, adir = ["index-pi4.txt", "index-pi5.txt"], "pi"
+	repo_rel = idx_names[0]			# (les messages)
 	tree = os.path.abspath (a.tree or os.path.join (ROOT, "build", "pc", "sysroot") if pc else a.tree or os.path.join (ROOT, "build", "sdroot"))
 	boot = a.boot or os.path.join (ROOT, "build", "pc", "esp") if pc else a.boot or os.path.join (ROOT, "build", "pkgboot")
 	release_dir = os.path.join (ROOT, "build", "pkg-release-pc" if pc else "pkg-release")
@@ -257,10 +307,12 @@ def main ():
 
 	# ---- 1. la base : l'index publie ----
 	if not a.no_fetch:
-		say ("pub: git fetch")
+		say ("pub: git fetch (KorinOS, korin-package)")
 		git ("fetch", "-q", "origin")
-	idx_bytes = git_blob (a.base, repo_rel + "/index.txt")
-	if idx_bytes is None: die ("pas de %s/index.txt dans %s" % (repo_rel, a.base))
+		pgit ("fetch", "-q", "origin")
+	idx_all = { n: pgit_blob (a.base, n) for n in ("index-pi4.txt", "index-pi5.txt", "index-pc.txt") }
+	idx_bytes = idx_all[idx_names[0]]
+	if idx_bytes is None: die ("pas de %s dans %s de korin-package" % (idx_names[0], a.base))
 	idx_text = idx_bytes.decode ("utf-8")
 	idx = read_cfg (idx_text)
 	is_new = not idx.has_section (name)
@@ -284,8 +336,8 @@ def main ():
 			rel_download (os.path.basename (oldfile), release_dir)
 		base_bytes = open (local, "rb").read ()
 	else:
-		base_bytes = git_blob (a.base, repo_rel + "/" + oldfile)
-		if base_bytes is None: die ("%s absente de %s" % (oldfile, a.base))
+		base_bytes = pgit_blob (a.base, oldfile)
+		if base_bytes is None: die ("%s absente de %s de korin-package" % (oldfile, a.base))
 	if not is_new and sha256 (base_bytes) != o["sha256"]: die ("l'archive publiee n'a pas le SHA-256 de l'index (%s)" % oldfile)
 
 	shutil.rmtree (TMP, ignore_errors = True)
@@ -362,7 +414,7 @@ def main ():
 	missing = [f for f in missing if f not in dropped]
 	def when (tp): return datetime.datetime.fromtimestamp (os.path.getmtime (tp)).strftime ("%d/%m %H:%M")
 	say ("")
-	say ("%s %s (%s), arbre %s :" % (name, oldver, "Release" if is_release else repo_rel + "/pkgs", os.path.relpath (tree, ROOT)))
+	say ("%s %s (%s), arbre %s :" % (name, oldver, "Release" if is_release else "korin-package " + adir, os.path.relpath (tree, ROOT)))
 	for f, new, merged, tp in changed:
 		say ("  remplace  %-60s %10d -> %-10d %s%s" % (f, len (base_data[f]), len (new), when (tp), "  (fusion des cles)" if merged else ""))
 	for f, new, merged, tp in added:
@@ -442,7 +494,7 @@ def main ():
 		opk_existed = os.path.exists (opk)
 		os.makedirs (release_dir, exist_ok = True)
 	else:
-		fn = "pkgs/%s-%s.opk" % (name, ver)
+		fn = "%s/%s-%s.opk" % (adir, name, ver)
 		opk = os.path.join (TMP, "out", fn.replace ("/", os.sep))
 		os.makedirs (os.path.dirname (opk), exist_ok = True)
 	if idx_text.count ("file = %s\n" % fn): die ("%s est deja dans l'index" % fn)
@@ -451,63 +503,72 @@ def main ():
 	if size >= mkrepo.GITHUB_MAX and not is_release: die ("%s fait plus de 100 Mo : release = 1 dans %s" % (fn, os.path.basename (ini)))
 	icon_rel = "apps/%s.app/icon.bmp" % name
 	icon_new = data.get (icon_rel)
-	icon_changed = icon_new is not None and git_blob (a.base, "%s/icons/%s.bmp" % (repo_rel, name)) != icon_new
+	icon_path = "%s/icons/%s.bmp" % (adir, name)
+	icon_changed = icon_new is not None and pgit_blob (a.base, icon_path) != icon_new
 	sec = ["[%s]" % name, "title = " + P["title"], "version = " + ver, "category = " + P["category"],
 	       "author = " + P["author"], "summary = " + P["summary"], "size = %d" % size, "installed = %d" % P2["bytes"],
 	       "sha256 = " + mkrepo.sha256_file (opk), "file = " + fn] \
-	    + (["icon = icons/%s.bmp" % name] if icon_new is not None or o.get ("icon") else []) \
+	    + (["icon = " + icon_path] if icon_new is not None or o.get ("icon") else []) \
 	    + ["needs = " + ", ".join (needs_all), "required = " + P["required"], "restart = " + P["restart"]] \
 	    + (["replaces = " + ", ".join (P["replaces"])] if P["replaces"] else []) \
 	    + (["part = " + P["part"]] if P["part"] else []) + ["content = " + newcontent]
-	lines = idx_text.split ("\n")
-	if is_new:
-		while lines and lines[-1] == "": lines.pop ()
-		lines += [""] + sec + [""]
-	else:
-		s = lines.index ("[%s]" % name); e = s + 1
-		while e < len (lines) and lines[e] != "": e += 1
-		lines[s:e] = sec
-	r0 = lines.index ("[repo]")
-	# le numéro de série de l'index (K2, E50) : + 1 à chaque publication ; ajouté après « board » s'il manque
-	ser = [i for i in range (r0 + 1, len (lines)) if lines[i].startswith ("serial = ")]
-	if ser: lines[ser[0]] = "serial = %d" % (int (lines[ser[0]][9:]) + 1)
-	else:
-		b = [i for i in range (r0 + 1, len (lines)) if lines[i].startswith ("board = ")]
-		lines.insert ((b[0] if b else r0) + 1, "serial = 1")
-	for i in range (r0 + 1, len (lines)):
-		if lines[i].startswith ("["): break
-		if lines[i].startswith ("date = "): lines[i] = "date = " + datetime.datetime.now (datetime.timezone.utc).strftime ("%Y-%m-%d %H:%M")
-		if lines[i].startswith ("abi = ") and "etc/pkg/abi" in [f for f, *_ in changed]:
-			lines[i] = "abi = %d" % int (data["etc/pkg/abi"].decode ().strip ())		# (le systeme apporte d'autres tables de kits)
-	new_idx = "\n".join (lines).encode ("utf-8")
-	read_cfg (new_idx.decode ("utf-8"))		# (toujours lisible)
+	def edit_index (text):
+		lines = text.split ("\n")
+		if not ("[%s]" % name) in lines:
+			while lines and lines[-1] == "": lines.pop ()
+			lines += [""] + sec + [""]
+		else:
+			s = lines.index ("[%s]" % name); e = s + 1
+			while e < len (lines) and lines[e] != "": e += 1
+			lines[s:e] = sec
+		r0 = lines.index ("[repo]")
+		# le numéro de série de l'index (K2, E50) : + 1 à chaque publication ; ajouté après « board » s'il manque
+		ser = [i for i in range (r0 + 1, len (lines)) if lines[i].startswith ("serial = ")]
+		if ser: lines[ser[0]] = "serial = %d" % (int (lines[ser[0]][9:]) + 1)
+		else:
+			b = [i for i in range (r0 + 1, len (lines)) if lines[i].startswith ("board = ")]
+			lines.insert ((b[0] if b else r0) + 1, "serial = 1")
+		for i in range (r0 + 1, len (lines)):
+			if lines[i].startswith ("["): break
+			if lines[i].startswith ("date = "): lines[i] = "date = " + datetime.datetime.now (datetime.timezone.utc).strftime ("%Y-%m-%d %H:%M")
+			if lines[i].startswith ("abi = ") and "etc/pkg/abi" in [f for f, *_ in changed]:
+				lines[i] = "abi = %d" % int (data["etc/pkg/abi"].decode ().strip ())		# (le systeme apporte d'autres tables de kits)
+		out = "\n".join (lines).encode ("utf-8")
+		read_cfg (out.decode ("utf-8"))		# (toujours lisible)
+		return out
+	new_idx_all = {}
+	for n in idx_names:
+		if idx_all[n] is None: die ("pas de %s dans korin-package" % n)
+		new_idx_all[n] = edit_index (idx_all[n].decode ("utf-8"))
+	new_idx = new_idx_all[idx_names[0]]
 
-	# ---- 6. signature et checkrepo, sur une copie du depot ----
+	# ---- 6. signature et checkrepo, sur une copie du depot (chaque index du paquet) ----
 	keyf, keytmp = key_file (a.key)
-	shadow = os.path.join (TMP, "repo")
-	srepo = os.path.join (shadow, *repo_rel.split ("/"))
-	os.makedirs (srepo, exist_ok = True)
-	open (os.path.join (srepo, "index.txt"), "wb").write (new_idx)
-	sig = None
+	sigs = {}
 	try:
-		if keyf: sig = mkrepo.sign (new_idx, keyf) + "\n"
+		if keyf:
+			for n, t in new_idx_all.items (): sigs[n] = mkrepo.sign (t, keyf) + "\n"
 	finally:
 		if keytmp: os.remove (keytmp)
-	if sig: open (os.path.join (srepo, "index.sig"), "w", newline = "\n").write (sig)
-	newcfg = read_cfg (new_idx.decode ("utf-8"))
-	for n in newcfg.sections ():			# (les archives citees : celles d'origin/main, en liens quand le dossier les a)
-		f = newcfg[n].get ("file", "")
-		if n == "repo" or "://" in f: continue
-		dst = os.path.normpath (os.path.join (srepo, f))
-		if n == name: link_or_copy (opk, dst); continue
-		rel = os.path.normpath (os.path.join (repo_rel, f)).replace (os.sep, "/")
-		here = os.path.join (ROOT, rel)
-		if os.path.isfile (here) and mkrepo.sha256_file (here) == newcfg[n]["sha256"]: link_or_copy (here, dst)
-		else:
-			b = git_blob (a.base, rel)
-			if b is not None: os.makedirs (os.path.dirname (dst), exist_ok = True); open (dst, "wb").write (b)
-	ok = False
-	if sig:
+	sig = sigs.get (idx_names[0])
+	ok = bool (sigs)
+	for n, t in new_idx_all.items ():
+		if not sigs: break
+		srepo = os.path.join (TMP, "repo-" + n[:-4])
+		os.makedirs (srepo, exist_ok = True)
+		open (os.path.join (srepo, "index.txt"), "wb").write (t)
+		open (os.path.join (srepo, "index.sig"), "w", newline = "\n").write (sigs[n])
+		newcfg = read_cfg (t.decode ("utf-8"))
+		for sn in newcfg.sections ():			# (les archives citees : celles du clone, ou d'origin/main)
+			f = newcfg[sn].get ("file", "")
+			if sn == "repo" or "://" in f: continue
+			dst = os.path.normpath (os.path.join (srepo, f))
+			if sn == name: link_or_copy (opk, dst); continue
+			here = os.path.join (PKG_REPO_DIR, *f.split ("/"))
+			if os.path.isfile (here) and mkrepo.sha256_file (here) == newcfg[sn]["sha256"]: link_or_copy (here, dst)
+			else:
+				b = pgit_blob (a.base, f)
+				if b is not None: os.makedirs (os.path.dirname (dst), exist_ok = True); open (dst, "wb").write (b)
 		env = dict (os.environ)
 		if not pc: env.pop ("ARCH", None)
 		r = subprocess.run ([sys.executable, os.path.join (HERE, "checkrepo.py"), srepo, os.path.join (ROOT, "skel", "sd0", "etc", "pkg", "onyx.pub")],
@@ -516,12 +577,11 @@ def main ():
 		errs = [l.strip () for l in out if l.startswith ("  ")]
 		absent_ok = [l for l in errs if l.endswith (" : archive absente") and "://" in newcfg[l.split (" : ")[0]].get ("file", "") and l.split (" : ")[0] != name]
 		bad = [l for l in errs if l not in absent_ok]
-		if r.returncode == 0: say ("pub: checkrepo : " + out[-1]); ok = True
+		if r.returncode == 0: say ("pub: checkrepo %s : %s" % (n, out[-1]))
 		elif not bad and any ("signature bonne" in l for l in out):
-			say ("pub: checkrepo : signature bonne ; %d archive(s) de la Release absentes de %s (tolerees), aucune autre erreur" % (len (absent_ok), os.path.relpath (release_dir, ROOT)))
-			ok = True
-		else: say ("pub: checkrepo :\n  " + "\n  ".join (bad or out))
-	else: say ("pub: pas de cle de signature : index non signe, checkrepo pas fait")
+			say ("pub: checkrepo %s : signature bonne ; %d archive(s) de la Release absentes de %s (tolerees), aucune autre erreur" % (n, len (absent_ok), os.path.relpath (release_dir, ROOT)))
+		else: say ("pub: checkrepo %s :\n  " % n + "\n  ".join (bad or out)); ok = False
+	if not sigs: say ("pub: pas de cle de signature : index non signe, checkrepo pas fait")
 	say ("")
 	say ("pub: %s %s -> %s : %d fichier(s), archive %s (%s), content %s" % (name, oldver, ver, len (changed) + len (added), fn, mkrepo.mo (size), newcontent[:16]))
 	if a.dry_run:
@@ -536,69 +596,70 @@ def main ():
 		except EOFError: rep = ""
 		if rep not in ("o", "oui", "y", "yes"): shutil.rmtree (TMP, ignore_errors = True); die ("abandon, rien n'est publie")
 
-	# ---- 7. le dossier a jour, la Release, le commit ----
+	# ---- 7. les clones a jour, la Release, les commits (korin-package, puis versions.ini dans KorinOS) ----
 	head = git ("rev-parse", "--short", "HEAD").stdout.decode ().strip ()
-	if git ("merge-base", "--is-ancestor", a.base, "HEAD", check = False).returncode:
-		say ("pub: git merge %s" % a.base)
-		r = git ("merge", "--no-edit", "-q", a.base, check = False)
-		if r.returncode:
-			git ("merge", "--abort", check = False)
-			die ("la fusion de %s a echoue (%s) : rien n'est publie" % (a.base, r.stderr.decode ("utf-8", "replace").strip ()))
-	if git_blob ("HEAD", repo_rel + "/index.txt") != idx_bytes:
-		die ("HEAD porte un %s/index.txt qui n'est pas celui de %s (un commit pas pousse ?) : rien n'est publie" % (repo_rel, a.base))
+	for gitf, what in ((pgit, "korin-package"), (git, "KorinOS")):
+		if gitf ("rev-parse", "-q", "--verify", "HEAD", check = False).returncode: die ("%s : pas de HEAD" % what)
+		if gitf ("merge-base", "--is-ancestor", a.base, "HEAD", check = False).returncode:
+			say ("pub: git merge %s (%s)" % (a.base, what))
+			r = gitf ("merge", "--no-edit", "-q", a.base, check = False)
+			if r.returncode:
+				gitf ("merge", "--abort", check = False)
+				die ("la fusion de %s dans %s a echoue (%s) : rien n'est publie" % (a.base, what, r.stderr.decode ("utf-8", "replace").strip ()))
+	for n in idx_names:
+		if pgit_blob ("HEAD", n) != idx_all[n]:
+			die ("HEAD de korin-package porte un %s qui n'est pas celui de %s (un commit pas pousse ?) : rien n'est publie" % (n, a.base))
 	if is_release:
 		if os.path.basename (opk) in rel_assets () and not MANUAL:	# (--manual-upload : deja deposee, verifiee par rel_wait)
 			die ("%s est deja dans la Release : rien n'est publie" % os.path.basename (opk))
 		say ("pub: %s release upload %s" % ("a la main" if MANUAL else "API" if API else "gh", os.path.basename (opk)))
 		rel_upload (opk)
-	vtext = (git_blob ("HEAD", "tools/pkg/versions.ini") or b"").decode ("utf-8")	# (apres la fusion)
-	paths = {}					# chemin du depot -> octets (None : retire)
-	paths[repo_rel + "/index.txt"] = new_idx
-	paths[repo_rel + "/index.sig"] = sig.encode ()
+	paths = {}					# chemin de korin-package -> octets (None : retire)
+	for n in idx_names:
+		paths[n] = new_idx_all[n]
+		paths[n[:-4] + ".sig"] = sigs[n].encode ()
 	if not is_release:
-		paths[repo_rel + "/" + fn] = open (opk, "rb").read ()
-		if oldfile: paths[repo_rel + "/" + oldfile] = None
-	if icon_changed: paths["%s/icons/%s.bmp" % (repo_rel, name)] = icon_new
-	vnew = versions_edit (vtext, vsection, vbase, name, ver)
-	if vnew != vtext: paths["tools/pkg/versions.ini"] = vnew.encode ("utf-8")
-	tmp_index = os.path.join (TMP, "git-index")
-	env = dict (os.environ, GIT_INDEX_FILE = tmp_index)
-	git ("read-tree", "HEAD", env = env)
-	for p, b in paths.items ():
-		if b is None: git ("update-index", "--force-remove", p, env = env); continue
-		blob = git ("hash-object", "-w", "--stdin", inp = b).stdout.decode ().strip ()
-		git ("update-index", "--add", "--cacheinfo", "100644,%s,%s" % (blob, p), env = env)
+		paths[fn] = open (opk, "rb").read ()
+		# l'ancienne archive : retiree si plus aucun index ne la cite (le PC cite des archives du Pi, arch = any)
+		if oldfile and "://" not in oldfile:
+			cited = any (("\nfile = %s\n" % oldfile) in (new_idx_all.get (k) or idx_all.get (k) or b"").decode ("utf-8") for k in idx_all)
+			if not cited: paths[oldfile] = None
+	if icon_changed: paths[icon_path] = icon_new
 	npk = sum (1 for l in new_idx.decode ("utf-8").split ("\n") if l.startswith ("file = "))
-	title = "Paquets%s : %s %s (%d paquets)%s, depuis %s" % (" PC" if pc else "", name, ver, npk, (", " + a.message) if a.message else "", head)
+	title = "Paquets%s : %s %s (%d paquets)%s, depuis KorinOS %s" % (" PC" if pc else "", name, ver, npk, (", " + a.message) if a.message else "", head)
 	addset = set (x[0] for x in added)
 	lines = ["- %s %s" % ("ajoute" if f in addset else "remplace", f) for f, *_ in changed + added]
 	if len (lines) > 40: lines = lines[:40] + ["- ... et %d autres" % (len (lines) - 40)]	# (rust : 2 008 fichiers)
 	body = ("Publication par tools/pkg/pub.py, nouveau paquet :\n\n" if is_new else "Publication par tools/pkg/pub.py, sur %s %s publie :\n\n" % (name, oldver)) + "\n".join (lines)
-	# (par l'entree standard : un long message ne tient pas dans la ligne de commande)
-	git ("commit", "-q", "-F", "-", env = env, inp = (title + "\n\n" + body + "\n").encode ("utf-8"))
-	git ("reset", "-q", "HEAD", "--", *paths.keys (), check = False)	# (l'index du dossier suit, pour ces chemins seulement)
-	for p, b in paths.items ():			# (le dossier : les memes octets ; versions.ini garde ce que d'autres y changent)
-		fp = os.path.join (ROOT, *p.split ("/"))
+	pgit ("config", "core.autocrlf", "false")	# (Windows : l'index signe ne doit pas changer d'un octet)
+	commit_paths (pgit, paths, title, body, os.path.join (TMP, "git-index-kp"))
+	for p, b in paths.items ():			# (le dossier : les memes octets)
+		fp = os.path.join (PKG_REPO_DIR, *p.split ("/"))
 		if b is None:
 			if os.path.exists (fp): os.remove (fp)
-		elif p == "tools/pkg/versions.ini":
-			cur = open (fp, encoding = "utf-8", newline = "").read ()
-			open (fp, "w", encoding = "utf-8", newline = "").write (versions_edit (cur, vsection, vbase, name, ver))
 		else:
-			os.makedirs (os.path.dirname (fp), exist_ok = True); open (fp, "wb").write (b)
-	say ("pub: commit %s : %s" % (git ("rev-parse", "--short", "HEAD").stdout.decode ().strip (), title))
+			os.makedirs (os.path.dirname (fp) or PKG_REPO_DIR, exist_ok = True); open (fp, "wb").write (b)
+	say ("pub: korin-package : commit %s : %s" % (pgit ("rev-parse", "--short", "HEAD").stdout.decode ().strip (), title))
+	# versions.ini (KorinOS) : la seule ligne du paquet
+	vtext = (git_blob ("HEAD", "tools/pkg/versions.ini") or b"").decode ("utf-8")	# (apres la fusion)
+	vnew = versions_edit (vtext, vsection, vbase, name, ver)
+	vcommitted = False
+	if vnew != vtext:
+		commit_paths (git, { "tools/pkg/versions.ini": vnew.encode ("utf-8") }, "Paquets%s : %s %s (versions.ini), publie dans korin-package" % (" PC" if pc else "", name, ver),
+		              "Publication par tools/pkg/pub.py : la version publiee dans korin-package.", os.path.join (TMP, "git-index"))
+		fp = os.path.join (ROOT, "tools", "pkg", "versions.ini")		# (le dossier : garde ce que d'autres y changent)
+		cur = open (fp, encoding = "utf-8", newline = "").read ()
+		open (fp, "w", encoding = "utf-8", newline = "").write (versions_edit (cur, vsection, vbase, name, ver))
+		vcommitted = True
+		say ("pub: KorinOS : commit %s : versions.ini" % git ("rev-parse", "--short", "HEAD").stdout.decode ().strip ())
 	shutil.rmtree (TMP, ignore_errors = True)
 	if a.no_push:
 		say ("pub: --no-push : commite, PAS pousse"); return
-	git ("fetch", "-q", "origin")
-	if git ("merge-base", "--is-ancestor", "origin/main", "HEAD", check = False).returncode:
-		say ("pub: git merge origin/main")
-		r = git ("merge", "--no-edit", "-q", "origin/main", check = False)
-		if r.returncode:
-			git ("merge", "--abort", check = False)
-			die ("la fusion d'origin/main a echoue apres le commit (une autre publication ?) : commite, PAS pousse ; relancer pub.py apres avoir regle")
-	git ("push", "-q", "origin", "HEAD:main")
-	say ("pub: pousse sur %s (GitHub Pages : une minute ou deux)" % GH_REPO)
+	push_main (pgit, "korin-package")
+	say ("pub: pousse sur %s (GitHub Pages : une minute ou deux)" % PKG_GH)
+	if vcommitted:
+		push_main (git, "KorinOS")
+		say ("pub: versions.ini pousse sur %s" % GH_REPO)
 
 if __name__ == "__main__":
 	main ()

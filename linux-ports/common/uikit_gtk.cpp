@@ -21,6 +21,7 @@
 #include <gdk-pixbuf/gdk-pixbuf.h>
 #include <pango/pangocairo.h>
 #include <limits.h>
+#include <pthread.h>
 #include <locale.h>
 #include <unistd.h>
 #include <math.h>
@@ -36,6 +37,9 @@
 #include <unordered_map>
 #include <vector>
 #include <uikit.h>
+#ifdef KPORT_KORIN_THEME
+#include <korin-theme.h>
+#endif
 #ifdef GDK_WINDOWING_WAYLAND
 #define KPORT_WAYLAND 1
 #include <gdk/wayland/gdkwayland.h>
@@ -44,6 +48,8 @@
 #endif
 
 extern "C" { __thread long uikit__ret[4]; int kport_soundfont_menu; void (*kport_gl_restore) (void); }
+// (EmuKit, emukit_kport.cpp : une fenetre prend ou perd le clavier ; une touche, pour le clavier en manette 0)
+extern "C" { void (*kport_focus_hook) (long win, int on); void (*kport_key_hook) (int hid, int press); }
 
 namespace {
 
@@ -135,6 +141,8 @@ struct Win
 	std::vector<MenuItem> items;
 	std::map<long, int> state;	// id -> UMS_*
 	GSimpleActionGroup *actions = 0;
+	GMenuModel *model = 0;		// (la barre de menus : celle de Korin Linux, gm_sync)
+	bool gmHooked = false;
 	// la souris de la fenetre
 	int held = 0; bool dragIgnored = false; double sx = 0, sy = 0;
 	std::string title;
@@ -256,6 +264,12 @@ void pick_theme ()
 {
 	const char *t = getenv ("KORIN_THEME");
 	bool dark = false;
+#ifdef KPORT_KORIN_THEME
+	// (Korin Linux : le theme et l'accent choisis dans Reglages > Theme, ceux du bureau)
+	const KorinTheme *kt = (t && *t) ? 0 : korin_theme_current ();
+	if (kt) dark = kt->dark;
+	else
+#endif
 	if (t && *t) dark = !strncasecmp (t, "noir", 4) || !strncasecmp (t, "dark", 4) || !strncasecmp (t, "onyx", 4);
 	else
 	{
@@ -279,6 +293,9 @@ void pick_theme ()
 	g_tok[TJ_ACCENT_INK / 4] = 0x00FFFFFF;
 	g_tok[TJ_HOVER / 4] = dark ? 0x00262A31 : 0x00ECEEF2;
 	g_tok[TJ_AXIS_X / 4] = 0x00E0524D; g_tok[TJ_AXIS_Y / 4] = 0x003FB950; g_tok[TJ_AXIS_Z / 4] = 0x002F72DC;
+#ifdef KPORT_KORIN_THEME
+	if (kt) g_tok[TJ_ACCENT / 4] = korin_theme_accent (kt, korin_accent_current ()) & 0xFFFFFF;
+#endif
 	// (les widgets de GTK suivent : le schema de couleurs du systeme, ou celui demande par KORIN_THEME)
 	if (t && *t)
 	{
@@ -817,6 +834,7 @@ gboolean on_key (GtkEventControllerKey *c, guint kv, guint hw, GdkModifierType s
 	(void) c;
 	Ev e;
 	e.type = WEV_KEY; e.kind = press ? 1 : 0; e.code = hid; e.lcode = lhid; e.mods = mods; e.win = (int) w->id;
+	if (kport_key_hook) kport_key_hook (hid, press);
 	gunichar u = gdk_keyval_to_unicode (kv);
 	e.ch = (int) u;
 	if (kv == GDK_KEY_Return || kv == GDK_KEY_KP_Enter) e.ch = 13;
@@ -864,6 +882,7 @@ void rel_push (Win *w, double dx, double dy)
 #ifdef KPORT_WAYLAND
 zwp_pointer_constraints_v1 *g_wlPc;
 zwp_relative_pointer_manager_v1 *g_wlRpm;
+wl_subcompositor *g_wlSub;		// (les sous-surfaces de GlKit : armgl_window)
 
 void wl_global (void *, wl_registry *reg, uint32_t name, const char *iface, uint32_t)
 {
@@ -871,6 +890,8 @@ void wl_global (void *, wl_registry *reg, uint32_t name, const char *iface, uint
 		g_wlPc = (zwp_pointer_constraints_v1 *) wl_registry_bind (reg, name, &zwp_pointer_constraints_v1_interface, 1);
 	else if (!strcmp (iface, zwp_relative_pointer_manager_v1_interface.name))
 		g_wlRpm = (zwp_relative_pointer_manager_v1 *) wl_registry_bind (reg, name, &zwp_relative_pointer_manager_v1_interface, 1);
+	else if (!strcmp (iface, wl_subcompositor_interface.name))
+		g_wlSub = (wl_subcompositor *) wl_registry_bind (reg, name, &wl_subcompositor_interface, 1);
 }
 void wl_global_remove (void *, wl_registry *, uint32_t) {}
 const wl_registry_listener g_wlReg = { wl_global, wl_global_remove };
@@ -892,6 +913,7 @@ bool wl_protocols ()
 	wl_display_roundtrip_queue (dpy, q);
 	if (g_wlPc) wl_proxy_set_queue ((wl_proxy *) g_wlPc, 0);
 	if (g_wlRpm) wl_proxy_set_queue ((wl_proxy *) g_wlRpm, 0);
+	if (g_wlSub) wl_proxy_set_queue ((wl_proxy *) g_wlSub, 0);
 	wl_registry_destroy (reg);
 	wl_proxy_wrapper_destroy (wrap);
 	wl_event_queue_destroy (q);
@@ -906,6 +928,137 @@ void rel_motion (void *data, zwp_relative_pointer_v1 *, uint32_t, uint32_t, wl_f
 	if (g_lock.w == w) rel_push (w, wl_fixed_to_double (dx), wl_fixed_to_double (dy));
 }
 const zwp_relative_pointer_v1_listener g_relL = { rel_motion };
+#endif
+
+// ---- les sous-surfaces de GlKit (glkit_egl.cpp, armgl_window) ------------------------------------------------------------
+// Le GL d'une app (gcemu, sur un thread a lui) rend dans une wl_surface posee sur la zone de l'image, sous-surface de la
+// fenetre : le compositeur montre l'image du GPU sans copie. Elle ne prend pas la souris (region d'entree vide) : les clics
+// vont a la fenetre. Tout ce qui touche GTK se fait sur son thread (on_main).
+pthread_t g_mainThread;
+bool g_mainKnown;
+
+struct MainCall { void (*fn) (void *); void *arg; GMutex m; GCond c; bool done; };
+gboolean main_call_cb (gpointer p)
+{
+	MainCall *mc = (MainCall *) p;
+	mc->fn (mc->arg);
+	g_mutex_lock (&mc->m); mc->done = true; g_cond_signal (&mc->c); g_mutex_unlock (&mc->m);
+	return G_SOURCE_REMOVE;
+}
+// fn (arg) sur le thread de GTK ; d'un autre thread, on attend qu'il l'ait fait (sa boucle tourne : ui_event)
+void on_main (void (*fn) (void *), void *arg)
+{
+	if (!g_mainKnown || pthread_equal (pthread_self (), g_mainThread)) { fn (arg); return; }
+	MainCall mc; mc.fn = fn; mc.arg = arg; mc.done = false;
+	g_mutex_init (&mc.m); g_cond_init (&mc.c);
+	g_main_context_invoke (0, main_call_cb, &mc);
+	g_mutex_lock (&mc.m);
+	while (!mc.done) g_cond_wait (&mc.c, &mc.m);
+	g_mutex_unlock (&mc.m);
+	g_mutex_clear (&mc.m); g_cond_clear (&mc.c);
+}
+
+#ifdef KPORT_WAYLAND
+struct KSub { long win; wl_surface *s; wl_subsurface *ss; };
+struct SubReq { long win; int x, y, w, h; KSub *k; };
+
+// (x, y : dans le contenu de la fenetre, comme les coordonnees d'UIKit) -> la position dans la surface de la fenetre
+void sub_place (Win *w, KSub *k, int x, int y)
+{
+	GtkWidget *ref = w->surf ? w->surf : w->box;
+	GtkNative *n = gtk_widget_get_native (ref);
+	graphene_point_t a = GRAPHENE_POINT_INIT ((float) x, (float) y), b = a;
+	if (n && !gtk_widget_compute_point (ref, GTK_WIDGET (n), &a, &b)) b = a;
+	double nx = 0, ny = 0;
+	if (n) gtk_native_get_surface_transform (n, &nx, &ny);
+	wl_subsurface_set_position (k->ss, (int) (b.x + nx), (int) (b.y + ny));
+	gtk_widget_queue_draw (w->gw);		// (la position vaut au prochain envoi de la fenetre)
+}
+void sub_create_main (void *p)
+{
+	SubReq *r = (SubReq *) p;
+	Win *w = win (r->win);
+	if (!w || !w->gw) return;
+	wl_protocols ();
+	GdkSurface *gs = gtk_native_get_surface (GTK_NATIVE (w->gw));
+	GdkDisplay *gd = gdk_display_get_default ();
+	if (!g_wlSub || !gs || !GDK_IS_WAYLAND_SURFACE (gs) || !GDK_IS_WAYLAND_DISPLAY (gd)) return;
+	wl_compositor *comp = gdk_wayland_display_get_wl_compositor (gd);
+	wl_surface *parent = gdk_wayland_surface_get_wl_surface (gs);
+	if (!comp || !parent) return;
+	KSub *k = new KSub;
+	k->win = r->win;
+	k->s = wl_compositor_create_surface (comp);
+	k->ss = wl_subcompositor_get_subsurface (g_wlSub, k->s, parent);
+	wl_subsurface_set_desync (k->ss);
+	wl_region *none = wl_compositor_create_region (comp);
+	wl_surface_set_input_region (k->s, none);
+	wl_region_destroy (none);
+	sub_place (w, k, r->x, r->y);
+	r->k = k;
+}
+void sub_move_main (void *p)
+{
+	SubReq *r = (SubReq *) p;
+	Win *w = win (r->k->win);
+	if (w) sub_place (w, r->k, r->x, r->y);
+}
+void sub_free_main (void *p)
+{
+	KSub *k = (KSub *) p;
+	wl_subsurface_destroy (k->ss);
+	wl_surface_destroy (k->s);
+	Win *w = win (k->win);
+	if (w) gtk_widget_queue_draw (w->gw);
+	delete k;
+}
+#endif
+
+extern "C" void *kport_wl_display (void)
+{
+#ifdef KPORT_WAYLAND
+	// (GlKit avant la premiere fenetre : gcemu ouvre son GL avant EmuKit. GTK s'ouvre ici, sur le thread principal, pour
+	// que l'affichage EGL soit celui de Wayland ; ui_init le retrouvera ouvert)
+	if (!gdk_display_get_default () && getenv ("WAYLAND_DISPLAY") && (!g_mainKnown || pthread_equal (pthread_self (), g_mainThread)))
+		if (gtk_init_check ()) { g_mainThread = pthread_self (); g_mainKnown = true; }
+	GdkDisplay *gd = gdk_display_get_default ();
+	if (gd && GDK_IS_WAYLAND_DISPLAY (gd)) return gdk_wayland_display_get_wl_display (gd);
+#endif
+	return 0;
+}
+extern "C" void *kport_sub_create (long winId, int x, int y, int w, int h)
+{
+#ifdef KPORT_WAYLAND
+	SubReq r = { winId, x, y, w, h, 0 };
+	on_main (sub_create_main, &r);
+	return r.k;
+#else
+	return 0;
+#endif
+}
+extern "C" void *kport_sub_surface (void *k)
+{
+#ifdef KPORT_WAYLAND
+	return k ? ((KSub *) k)->s : 0;
+#else
+	return 0;
+#endif
+}
+extern "C" void kport_sub_move (void *k, int x, int y)
+{
+#ifdef KPORT_WAYLAND
+	if (!k) return;
+	SubReq r = { 0, x, y, 0, 0, (KSub *) k };
+	on_main (sub_move_main, &r);
+#endif
+}
+extern "C" void kport_sub_free (void *k)
+{
+#ifdef KPORT_WAYLAND
+	if (k) on_main (sub_free_main, k);
+#endif
+}
+#ifdef KPORT_WAYLAND
 void lk_locked (void *, zwp_locked_pointer_v1 *) {}
 void lock_release ();
 void lk_unlocked (void *data, zwp_locked_pointer_v1 *)
@@ -974,6 +1127,9 @@ bool lock_motion (KSurf *s, double x, double y)
 	return true;
 }
 
+void gm_sync (Win *w);
+extern Win *g_gmWin;
+
 void on_active (GObject *o, GParamSpec *, gpointer data)
 {
 	Win *w = (Win *) data;
@@ -981,6 +1137,9 @@ void on_active (GObject *o, GParamSpec *, gpointer data)
 	if (!on && g_lock.w == w) lock_release ();
 	Ev e; e.type = WEV_FOCUS; e.win = (int) w->id; e.kind = on ? 1 : 0;
 	push (e);
+	if (kport_focus_hook) kport_focus_hook (w->id, on);
+	// (une fenetre de l'app qui a des menus prend le clavier : la barre montre les siens)
+	if (on && g_gmWin != w && w->model) gm_sync (w);
 }
 
 // ---- la souris : la fenetre (fond) et les vues ---------------------------------------------------------------------------
@@ -1006,6 +1165,9 @@ void mouse_ev (KSurf *s, int kind, double x, double y, int held, int mods, int c
 int *held_of (KSurf *s) { return s->view ? &s->view->held : &s->win->held; }
 bool *ignored_of (KSurf *s) { return s->view ? &s->view->dragIgnored : &s->win->dragIgnored; }
 
+// le dernier appui dans le contenu (ui_window_drag : la fenetre suit la souris depuis lui)
+struct { GtkWidget *w = 0; GdkDevice *dev = 0; guint btn = 0; double x = 0, y = 0; guint32 t = 0; } g_press;
+
 void on_drag_begin (GtkGestureDrag *g, double x, double y, gpointer data)
 {
 	KSurf *s = (KSurf *) data;
@@ -1015,6 +1177,8 @@ void on_drag_begin (GtkGestureDrag *g, double x, double y, gpointer data)
 	*ignored_of (s) = false;
 	gtk_gesture_set_state (GTK_GESTURE (g), GTK_EVENT_SEQUENCE_CLAIMED);
 	guint b = gtk_gesture_single_get_current_button (GTK_GESTURE_SINGLE (g));
+	g_press.w = w; g_press.dev = gtk_gesture_get_device (GTK_GESTURE (g)); g_press.btn = b; g_press.x = x; g_press.y = y;
+	g_press.t = gtk_event_controller_get_current_event_time (GTK_EVENT_CONTROLLER (g));
 	int mods = mods_of (gtk_event_controller_get_current_event_state (GTK_EVENT_CONTROLLER (g)));
 	int *held = held_of (s);
 	*held |= btn_bit (b);
@@ -1264,7 +1428,9 @@ void win_destroy (Win *w)
 	if (g_focusView && !wid (g_focusView)) g_focusView = 0;
 	gtk_window_destroy (GTK_WINDOW (w->gw));
 	w->buf.release ();
+	if (g_gmWin == w) gm_sync (0);
 	if (w->actions) g_object_unref (w->actions);
+	if (w->model) g_object_unref (w->model);
 	g_wins.erase (w->id);
 	// (les evenements encore en file pour elle s'en vont)
 	for (auto i = g_q.begin (); i != g_q.end (); ) if (i->win == (int) w->id) i = g_q.erase (i); else ++i;
@@ -1337,6 +1503,91 @@ bool parse_shortcut (const char *s, int *mods, int *hid, std::string &accel)
 	return true;
 }
 
+// ---- les menus dans la barre de Korin Linux (korin-bar, org.korin.Bar sur le bus de session) ---------------------------------
+// Comme sous Korin OS, les menus de l'app active sont dans la barre du haut, pas dans la fenetre : l'app publie ceux de sa
+// fenetre active par D-Bus (org.gtk.Menus et org.gtk.Actions, /org/korin/Menus) sous le nom org.korin.Menus.<programme>
+// (l'app-id Wayland, que la barre lit par wlr-foreign-toplevel). Sans la barre (Fedora...), ou KORIN_INWINDOW_MENUS=1 :
+// les menus restent dans la fenetre.
+int g_gm = -1;
+GDBusConnection *g_gmConn;
+GMenu *g_gmMenu;
+GSimpleActionGroup *g_gmActs;
+Win *g_gmWin;
+
+bool global_menus ()
+{
+	if (g_gm >= 0) return g_gm == 1;
+	g_gm = 0;
+	const char *e = getenv ("KORIN_INWINDOW_MENUS");
+	if (e && *e == '1') return false;
+	g_gmConn = g_bus_get_sync (G_BUS_TYPE_SESSION, 0, 0);
+	if (!g_gmConn) return false;
+	GVariant *r = g_dbus_connection_call_sync (g_gmConn, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+						   "NameHasOwner", g_variant_new ("(s)", "org.korin.Bar"), G_VARIANT_TYPE ("(b)"),
+						   G_DBUS_CALL_FLAGS_NONE, 500, 0, 0);
+	gboolean has = FALSE;
+	if (r) { g_variant_get (r, "(b)", &has); g_variant_unref (r); }
+	std::string name = "org.korin.Menus.";
+	for (const char *p = g_get_prgname () ? g_get_prgname () : kport_app (); p && *p; p++) name += (isalnum ((unsigned char) *p) || *p == '_') ? *p : '_';
+	if (!has || !g_dbus_is_name (name.c_str ())) return false;
+	g_gmMenu = g_menu_new ();
+	g_gmActs = g_simple_action_group_new ();
+	if (!g_dbus_connection_export_action_group (g_gmConn, "/org/korin/Menus", G_ACTION_GROUP (g_gmActs), 0) ||
+	    !g_dbus_connection_export_menu_model (g_gmConn, "/org/korin/Menus", G_MENU_MODEL (g_gmMenu), 0))
+		return false;
+	// (une autre fenetre de la meme app, lancee apres : elle prend le nom)
+	g_bus_own_name_on_connection (g_gmConn, name.c_str (),
+				      (GBusNameOwnerFlags) (G_BUS_NAME_OWNER_FLAGS_ALLOW_REPLACEMENT | G_BUS_NAME_OWNER_FLAGS_REPLACE), 0, 0, 0, 0);
+	g_gm = 1;
+	return true;
+}
+
+// une entree choisie dans la barre : l'action de la fenetre publiee
+void gm_forward (GSimpleAction *a, GVariant *p, gpointer)
+{
+	if (g_gmWin && g_gmWin->actions) g_action_group_activate_action (G_ACTION_GROUP (g_gmWin->actions), g_action_get_name (G_ACTION (a)), p);
+}
+
+// la barre montre les menus de w : ses actions (recopiees, l'etat et l'activite compris), puis ses menus
+void gm_sync (Win *w)
+{
+	if (g_gm != 1) return;
+	g_gmWin = w;
+	gchar **old = g_action_group_list_actions (G_ACTION_GROUP (g_gmActs));
+	for (gchar **n = old; n && *n; n++) g_action_map_remove_action (G_ACTION_MAP (g_gmActs), *n);
+	g_strfreev (old);
+	if (w && w->actions)
+	{
+		gchar **names = g_action_group_list_actions (G_ACTION_GROUP (w->actions));
+		for (gchar **n = names; n && *n; n++)
+		{
+			GAction *src = g_action_map_lookup_action (G_ACTION_MAP (w->actions), *n);
+			GVariant *st = g_action_get_state (src);
+			GSimpleAction *a = st ? g_simple_action_new_stateful (*n, 0, st) : g_simple_action_new (*n, 0);
+			if (st) g_variant_unref (st);
+			g_simple_action_set_enabled (a, g_action_get_enabled (src));
+			g_signal_connect (a, "activate", G_CALLBACK (gm_forward), 0);
+			g_action_map_add_action (G_ACTION_MAP (g_gmActs), G_ACTION (a));
+			g_object_unref (a);
+		}
+		g_strfreev (names);
+	}
+	g_menu_remove_all (g_gmMenu);
+	if (w && w->model)
+		for (int i = 0; i < g_menu_model_get_n_items (w->model); i++)
+		{
+			GMenuItem *it = g_menu_item_new_from_model (w->model, i);
+			g_menu_append_item (g_gmMenu, it);
+			g_object_unref (it);
+		}
+}
+
+// une action de la fenetre publiee change (cochee, grisee) : la barre suit
+void gm_changed (Win *w) { if (g_gmWin == w) gm_sync (w); }
+void gm_on_added (GActionGroup *, const char *, gpointer w) { gm_changed ((Win *) w); }
+void gm_on_enabled (GActionGroup *, const char *, gboolean, gpointer w) { gm_changed ((Win *) w); }
+void gm_on_state (GActionGroup *, const char *, GVariant *, gpointer w) { gm_changed ((Win *) w); }
+
 void menu_build (Win *w)
 {
 	GMenu *bar = g_menu_new ();
@@ -1399,7 +1650,21 @@ void menu_build (Win *w)
 	}
 	flush_menu ();
 	if (sub) { g_object_unref (sub); g_object_unref (subSection); }
-	if (w->menubar) gtk_popover_menu_bar_set_menu_model (GTK_POPOVER_MENU_BAR (w->menubar), G_MENU_MODEL (bar));
+	if (w->model) g_object_unref (w->model);
+	w->model = G_MENU_MODEL (g_object_ref (bar));
+	if (global_menus ())
+	{
+		if (!w->gmHooked)
+		{
+			w->gmHooked = true;
+			g_signal_connect (w->actions, "action-added", G_CALLBACK (gm_on_added), w);
+			g_signal_connect (w->actions, "action-removed", G_CALLBACK (gm_on_added), w);
+			g_signal_connect (w->actions, "action-enabled-changed", G_CALLBACK (gm_on_enabled), w);
+			g_signal_connect (w->actions, "action-state-changed", G_CALLBACK (gm_on_state), w);
+		}
+		if (!g_gmWin || g_gmWin == w || gtk_window_is_active (GTK_WINDOW (w->gw))) gm_sync (w);
+	}
+	else if (w->menubar) gtk_popover_menu_bar_set_menu_model (GTK_POPOVER_MENU_BAR (w->menubar), G_MENU_MODEL (bar));
 	else
 	{
 		w->menubar = gtk_popover_menu_bar_new_from_model (G_MENU_MODEL (bar));
@@ -1855,9 +2120,20 @@ extern "C" {
 
 int uikit_kit_open (void) { return 1; }
 
+#ifdef KPORT_KORIN_THEME
+// le theme a change (Reglages > Theme) : les jetons, puis tout se redessine
+void theme_changed (gpointer)
+{
+	pick_theme ();
+	for (auto &p : g_wins)
+		gtk_widget_queue_draw (p.second->gw);
+}
+#endif
+
 long ui_init (long v)
 {
 	g_vars = (struct ui_vars *) v;
+	if (!g_mainKnown) { g_mainThread = pthread_self (); g_mainKnown = true; }
 	static bool done;
 	if (!done)
 	{
@@ -1870,6 +2146,14 @@ long ui_init (long v)
 		GtkCssProvider *css = gtk_css_provider_new ();
 		gtk_css_provider_load_from_string (css, CSS);
 		gtk_style_context_add_provider_for_display (gdk_display_get_default (), GTK_STYLE_PROVIDER (css), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+#ifdef KPORT_KORIN_THEME
+		// (Korin Linux : les feuilles du bureau, fenetres comprises, et leur suivi quand le theme change)
+		if (!getenv ("KORIN_THEME") || !*getenv ("KORIN_THEME"))
+		{
+			korin_theme_apply_css (korin_theme_current ());
+			korin_theme_on_change (theme_changed, 0);
+		}
+#endif
 		text_init ();
 		for (int i = 0; i < 10; i++) font_block (g_fonts[i], i);
 		// les mots de l'app dans la langue de l'utilisateur (Koton : ses sources sont en anglais)
@@ -1957,6 +2241,23 @@ long ui_window_close (long id)
 	return 0;
 }
 long ui_title (long t) { Win *w = cur (); if (w && t) { w->title = (const char *) t; gtk_window_set_title (GTK_WINDOW (w->gw), w->title.c_str ()); } return 0; }
+// ui_window_drag : bouton tenu depuis un appui dans le contenu -> la fenetre suit la souris (le compositeur la deplace)
+long ui_window_drag ()
+{
+	Win *w = cur ();
+	if (!w || !g_press.w || !g_press.dev || !w->held || gtk_widget_get_root (g_press.w) != GTK_ROOT (w->gw)) return 0;
+	GtkNative *n = gtk_widget_get_native (g_press.w);
+	GdkSurface *sf = n ? gtk_native_get_surface (n) : 0;
+	if (!sf || !GDK_IS_TOPLEVEL (sf)) return 0;
+	graphene_point_t a = GRAPHENE_POINT_INIT ((float) g_press.x, (float) g_press.y), b;
+	if (!gtk_widget_compute_point (g_press.w, GTK_WIDGET (n), &a, &b)) return 0;
+	double nx, ny;
+	gtk_native_get_surface_transform (n, &nx, &ny);
+	gdk_toplevel_begin_move (GDK_TOPLEVEL (sf), g_press.dev, (int) g_press.btn, b.x + nx, b.y + ny, g_press.t);
+	w->held = 0;
+	return 1;
+}
+
 long ui_min_size (long w, long h)
 {
 	Win *n = cur ();
@@ -1973,6 +2274,28 @@ long ui_maximize (void)
 	if (gtk_window_is_maximized (GTK_WINDOW (w->gw))) gtk_window_unmaximize (GTK_WINDOW (w->gw));
 	else gtk_window_maximize (GTK_WINDOW (w->gw));
 	return 0;
+}
+// la fenetre en cours se ferme (ui_close d'UIKit)
+long ui_close (void) { return ui_window_close (0); }
+// le contenu de la fenetre en cours prend cette taille (ui_resize, version 109 d'UIKit : le zoom d'EmuKit)
+long ui_resize (long w, long h)
+{
+	Win *n = cur ();
+	if (!n || w <= 0 || h <= 0) return 0;
+	if (gtk_window_is_maximized (GTK_WINDOW (n->gw))) gtk_window_unmaximize (GTK_WINDOW (n->gw));
+	n->reqw = (int) w; n->reqh = (int) h;
+	// (la taille naturelle du contenu : la fenetre l'oublie des qu'on l'a tiree a la main, on la lui rend)
+	gtk_window_set_default_size (GTK_WINDOW (n->gw), -1, -1);
+	gtk_widget_queue_resize (n->surf);
+	return 0;
+}
+// une manette (EmuKit, emukit_kport.cpp) : WEV_PAD comme sous Korin OS, +4 la manette, +8 ses boutons PAD_*, +16 ses
+// axes (4 x 16 bits)
+void kport_post_pad (long win, int pad, unsigned buttons, long axes)
+{
+	Ev e; e.type = 11 /* WEV_PAD */; e.win = (int) win; e.kind = pad; e.x = (int) buttons;
+	e.code = (int) (uint32_t) axes; e.ch = (int) (uint32_t) ((unsigned long) axes >> 32);
+	push (e);
 }
 long ui_raise (long id) { Win *w = win (id); if (w) gtk_window_present (GTK_WINDOW (w->gw)); return 0; }
 long ui_cursor (long shape)

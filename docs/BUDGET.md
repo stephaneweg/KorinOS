@@ -43,6 +43,47 @@ passe de Windows à Korin et retour sans conversion.
   / `footer (c)` et la barre à tirer dans `grid.h`.
 * **Catégories du mois** : bouton « Catégories du mois… » sur l'onglet Dépenses courantes (et au menu contextuel de la
   grille) ; quand le Modèle change de catégories, l'app propose de les appliquer aussi au mois affiché.
+* **Catégories et enveloppes** (17/12, Korin seulement pour l'instant) : la liste « séparée par ; » est remplacée par un
+  dialogue à grille, Catégorie et Enveloppe (le montant à ne pas dépasser dans le mois, vide : aucune), avec le total
+  des enveloppes, Monter / Descendre / Supprimer (et Inser, Ctrl+Suppr, le menu de la ligne). Le même dialogue sert au
+  mois (« Catégories du mois… ») et au Modèle (bouton « Catégories et enveloppes… », les noms à côté). Dans un mois,
+  chaque catégorie garde ses montants même déplacée ou renommée (rang d'origine suivi, `remap_categories`) ; ceux d'une
+  catégorie supprimée vont dans la dernière. Le Modèle montre, sous « Disponible pour les dépenses », la somme des
+  enveloppes et le « Disponible après dépenses » (≈ par jour). Sous les dépenses courantes, une seconde ligne
+  « Enveloppe » sous les totaux (s'il y en a au moins une) ; un total est vert dans son enveloppe (≤), rouge au-delà
+  (la première colonne compte les chèques repas utilisés). JSON : `"Envelopes": { "Courses": 400 }` après
+  `Categories` (modèle et mois), écrit seulement s'il y a une enveloppe ; l'app Windows ignore cette propriété à la
+  lecture mais la perd si elle enregistre. Grille : `GridModel::footer_rows`, `footer_at`, `footer_style`.
+* **Réserves** (17/12, Korin seulement pour l'instant) : l'argent mis de côté sur un compte d'épargne pour des
+  factures espacées (ex. 80 € par mois pour l'eau, facture de 240 € par trimestre). Une charge fixe cochée
+  « Réserve » (colonne du mois et du Modèle) y met ce qui est payé (`paid`, ou la dépense si la ligne est réglée) ;
+  son libellé est le nom de la réserve. Les dépenses courantes ont une colonne « Réserve » (liste déroulante avec ce
+  qu'il reste dans chacune) : une ligne liée à une réserve y puise si son montant est négatif (le virement depuis
+  l'épargne, −240) et y met de côté s'il est positif. Elle compte dans les totaux comme toute opération du compte
+  courant : la facture (+240, dans sa colonne) et le virement (−240, même colonne) s'annulent, les deux restent
+  visibles (choix de l'utilisateur, 17/12 ; une première version sortait la facture des totaux). Au pied de la
+  colonne, le total des lignes liées. Le solde = départ + mis de côté − utilisé, sur tous les mois (`reserves_of`). Le
+  « Reste disponible (réel) » ne change pas : l'épargne est un autre compte. Dialogue « Réserves… » (Mois, Ctrl+R,
+  menu de la grille) : Mis de côté, Utilisé, Reste, et le solde de départ à saisir ; sous les dépenses courantes,
+  « Réserves — Eau : 110,00 € ». Banque : un groupe « Réserves (virement de l'épargne) » dans « Classer dans » ; le
+  virement classé dans « Réserve : Eau » devient une ligne liée (−240), dans la colonne de l'opération qui fait la
+  paire (même montant de l'autre côté, à 10 jours au plus, classée dans une colonne), sinon celle du nom de la
+  réserve, sinon la dernière ; il n'est pas retenu en règle (le compte d'épargne sert à toutes les réserves).
+* **Puiser dans la réserve, charges périodiques** (17/12) : sur une charge (la facture d'eau, 240), « Puiser dans la
+  réserve… » (menu Lignes, menu de la ligne) demande combien prendre dans sa réserve (celle du même nom, sinon au
+  choix ; par défaut ce qu'il y reste, au plus la facture) et ajoute juste sous elle « Eau (réserve) », un revenu à
+  recevoir (le virement depuis l'épargne) cochée « Réserve » : seule la différence (80) pèse sur le compte courant, et
+  le « Reste disponible » attend le virement comme un revenu pas encore reçu. Une ligne cochée « Réserve » est donc une
+  mise de côté si c'est une dépense, une ponction si c'est un revenu ; « Eau (réserve) » compte pour la réserve
+  « Eau » (`reserve_name`). Dans le Modèle, une charge peut être **périodique** : colonnes « Tous les » (mois) et
+  « Échéance » (la prochaine facture, ex. 3/2027 ; « 3 » : le prochain mars) ; le Modèle n'en compte que la part du mois
+  (240 / 3 = 80). Nouveau mois : hors échéance, une ligne « Eau » de 80 cochée Réserve ; le mois de l'échéance (le mois
+  du milieu de la période), la facture de 240 et « Eau (réserve) » de 160 (la part des autres mois) : le net du mois ne
+  bouge pas. À la synchro, le virement classé dans « Réserve : Eau » règle la ligne « Eau (réserve) » du mois s'il y en
+  a une. « Copier ce mois dans le modèle » garde les charges périodiques du modèle et saute les lignes « (réserve) ».
+  JSON : `"Period": 3, "Due": "2027-03"` sur une ligne du modèle. Largeurs du modèle : `model3=` dans budget.ini.
+  JSON : `"Reserve": true` sur une ligne, `"Reserve": "Eau"` sur une dépense, `"Reserves": { "Eau": 100 }` (soldes de
+  départ) à la racine, chacun seulement s'il sert.
 * **La banque, par Enable Banking** (14/11 ; `Bank/` de l'app Windows, ici `bank.h` et `bankui.h`) : accès en lecture
   au compte (open banking PSD2). Menu **Banque** : **Synchroniser la banque** (F5, ou le bouton de l'onglet Soldes et
   résumé) met le solde réel dans le suivi du mois, puis montre ses nouvelles opérations à classer : un poste fixe (le

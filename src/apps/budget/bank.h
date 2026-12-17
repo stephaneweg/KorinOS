@@ -208,6 +208,7 @@ static const char *const IGNORE = "Ignorer";
 static const char *const LATER = "(\xC3\xA0 classer plus tard)";
 static const char *const LINE_PREFIX = "Poste fixe : ";
 static const char *const CAT_PREFIX = "D\xC3\xA9pense : ";
+static const char *const RES_PREFIX = "R\xC3\xA9serve : ";	// un virement depuis (ou vers) l'epargne d'une reserve
 
 // une lettre de Latin-1 sans accent, en majuscule (0 : pas une lettre)
 static const char *latin1_base (unsigned cp)
@@ -307,8 +308,8 @@ static bool contains_kw (const std::string &normText, const std::string &keyword
 
 static std::string trim (const std::string &s) { size_t a = s.find_first_not_of (" \t\r\n"), b = s.find_last_not_of (" \t\r\n"); return a == std::string::npos ? "" : s.substr (a, b - a + 1); }
 
-// les destinations d'un mois : ses postes fixes, ses colonnes de dépenses, Ignorer, à classer plus tard
-static std::vector<std::string> targets (const Month &m)
+// les destinations d'un mois : ses postes fixes, ses colonnes de dépenses, les réserves, Ignorer, à classer plus tard
+static std::vector<std::string> targets (const Month &m, const std::vector<std::string> &reserves = std::vector<std::string> ())
 {
 	std::vector<std::string> r;
 	for (auto &l : m.lines)
@@ -320,6 +321,7 @@ static std::vector<std::string> targets (const Month &m)
 		if (!dup) r.push_back (LINE_PREFIX + lb);
 	}
 	for (auto &c : m.categories) r.push_back (CAT_PREFIX + c);
+	for (auto &x : reserves) r.push_back (RES_PREFIX + x);
 	r.push_back (IGNORE);
 	r.push_back (LATER);
 	return r;
@@ -361,8 +363,8 @@ static std::string shorten (const std::string &s)		// 60 caractères au plus
 // range les choix dans le mois et retient les règles -> le résumé
 static std::string apply (Month &m, const std::vector<Choice> &choices, Settings &s)
 {
-	int toLines = 0, toSpend = 0, ignored = 0, later = 0, rules = 0;
-	size_t lp = strlen (LINE_PREFIX), cp = strlen (CAT_PREFIX);
+	int toLines = 0, toSpend = 0, ignored = 0, later = 0, rules = 0, toRes = 0, fromRes = 0;
+	size_t lp = strlen (LINE_PREFIX), cp = strlen (CAT_PREFIX), rp = strlen (RES_PREFIX);
 	for (auto &c : choices)
 	{
 		if (c.target == LATER) { later++; continue; }
@@ -400,8 +402,46 @@ static std::string apply (Month &m, const std::vector<Choice> &choices, Settings
 			m.spendings.push_back (sp);
 			toSpend++;
 		}
+		else if (c.target.compare (0, rp, RES_PREFIX) == 0)
+		{
+			// un virement depuis l'épargne (entrée) : une ligne des dépenses courantes liée à la réserve, en déduction
+			// (−240), qui y puise ; la facture qu'il paie va dans une colonne comme toute dépense (+240) : les deux
+			// s'annulent dans les totaux. Un virement vers l'épargne (sortie) y met de côté.
+			std::string res = c.target.substr (rp);
+			// une entrée, et le mois a une ligne « Eau (réserve) » pas encore reçue (Puiser dans la réserve, ou
+			// l'échéance d'une charge périodique) : le virement la règle
+			Line *draw = 0;
+			if (c.tx.amount > 0)
+				for (auto &l : m.lines)
+					if (!draw && l.reserve && nz (l.expense) == 0 && nz (l.income) > 0 && l.remaining () > 0 && ::same_name (::reserve_name (l.label), res)) draw = &l;
+			if (draw)
+			{
+				draw->paid = nz (draw->paid) + c.tx.amount;
+				if (nz (draw->paid) >= draw->planned ()) draw->done = true;
+				fromRes++;
+				goto seen;
+			}
+			Spending sp;
+			sp.date = c.tx.day;
+			sp.label = shorten (!c.tx.counterparty.empty () ? c.tx.counterparty : c.tx.remittance);
+			sp.reserve = res;
+			// la colonne : celle de l'opération qui fait la paire (même montant de l'autre côté, à 10 jours au plus,
+			// classée dans une colonne), sinon celle du même nom que la réserve, sinon la dernière
+			std::string col = m.categories.empty () ? res : m.categories.back ();
+			for (auto &k : m.categories) if (!strcasecmp (k.c_str (), res.c_str ())) col = k;
+			int bestGap = 11;
+			for (auto &o : choices)
+			{
+				if (&o == &c || o.tx.amount != -c.tx.amount || o.target.compare (0, cp, CAT_PREFIX) != 0) continue;
+				int gap = o.tx.day > c.tx.day ? o.tx.day - c.tx.day : c.tx.day - o.tx.day;
+				if (gap < bestGap) { bestGap = gap; col = o.target.substr (cp); }
+			}
+			sp.set (col, -c.tx.amount);
+			m.spendings.push_back (sp);
+			if (c.tx.amount > 0) fromRes++; else toRes++;
+		}
 		else ignored++;
-
+	seen:
 		s.see (c.tx.key, c.tx.day);
 		std::string kw = trim (c.keyword);
 		if (c.remember && !kw.empty ())
@@ -416,6 +456,8 @@ static std::string apply (Month &m, const std::vector<Choice> &choices, Settings
 	auto part = [&] (int n, const char *what) { if (n <= 0) return; char b[120]; snprintf (b, sizeof b, what, n); if (!r.empty ()) r += ", "; r += b; };
 	part (toLines, "%d paiement(s) de postes fixes");
 	part (toSpend, "%d d\xC3\xA9pense(s) courante(s)");
+	part (fromRes, "%d virement(s) depuis l'\xC3\xA9pargne");
+	part (toRes, "%d virement(s) vers l'\xC3\xA9pargne");
 	part (ignored, "%d ignor\xC3\xA9" "e(s)");
 	part (later, "%d \xC3\xA0 classer plus tard");
 	part (rules, "%d r\xC3\xA8gle(s) retenue(s)");

@@ -43,8 +43,9 @@
         <div class="card"><div class="k">Kernel</div><h3>PC: C and FASM</h3><p>Portable C core plus x86-64 code. UEFI
           boot loader written in FASM. Preemptive scheduler at 1000 Hz, SMP on every core listed by ACPI (up to 256;
           tried with 1, 4 and 16 cores).</p></div>
-        <div class="card"><div class="k">Kernel</div><h3>Pi: AArch64 assembly</h3><p>The Raspberry Pi kernel is still
-          written in FASMARM assembly, on four cores. Moving it onto the shared C core is planned.</p></div>
+        <div class="card"><div class="k">Kernel</div><h3>Pi: the same C core</h3><p>Since December 2026 the Raspberry Pi
+          runs the shared C core too, with AArch64 code for its memory, interrupts and devices. The old FASMARM kernel
+          is being retired.</p></div>
         <div class="card"><div class="k">Processes</div><h3>Isolated ELF programs</h3><p>One address space per
           process, threads, futexes, <code>fork</code> with copy-on-write, signals, shared libraries and
           <code>dlopen</code>, user ids.</p></div>

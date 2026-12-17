@@ -121,8 +121,9 @@ long korin_sys6(long n, long a, long b, long c, long d, long e, long f)
 	case SYS_PROC_RIGHTS:
 		return 0;
 	case SYS_PROC_UID:
+		return 0; /* (l'essai : l'uid 0) */
 	case SYS_SVC_REQ_INFO:
-		return -38; /* (comme le Pi : pas d'uid) */
+		return -38; /* (l'uid par le pid) */
 	default:
 		fprintf(stderr, "fathost : appel système 0x%lx non simulé\n", n);
 		return -38;

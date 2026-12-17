@@ -22,7 +22,7 @@
 
 #define SVC_MAX 64
 #define SVC_NAME 32
-#define SVC_CALL_MS 30000
+#define SVC_CALL_MS 90000 /* (30 s jusqu'au 15/12/2026 : authd hache l'image de Jet (125 Mo) avant la carte, 25 s sur le Pi, puis le mot de passe) */
 #define REQ_SIGNAL 0x7FFFFFFF /* SVC_NEXT : op SVC_OP_SIGNAL, pas de requête */
 #define MSG_PID 44
 
@@ -407,7 +407,7 @@ static struct request *taken(struct process *p, uint64_t num)
 static void unmap_one(struct mapc *m, struct process *svc)
 {
 	for (uint64_t i = 0; i < m->pages; i++)
-		vm_unmap_page(svc->vm, m->base + i * PAGE_SIZE, 0);
+		vm_unmap_page_deferred(svc->vm, m->base + i * PAGE_SIZE, 0);
 	if (m->pages && svc->vm)
 		vm_tlb_shootdown(svc->vm);
 	for (uint64_t i = 0; i < m->pages; i++)

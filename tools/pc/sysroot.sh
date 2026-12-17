@@ -120,8 +120,13 @@ fi
 # Wi-Fi (wifi.example.txt, à copier en wifi.txt : jamais écrasé par korin.ps1) ; les autorités de https
 # (ca-bundle, docs/OPENSSL.md : pkg, pkgman, llm, mail, oauthd... ; il ne venait qu'avec sysroot_git.sh,
 # sysroot_webkit.sh ou sysroot_cargo.sh : une clé faite sans eux refusait tout certificat, 23/11/2026)
-for n in paths.txt drivers.txt nvme.txt exec.txt termcap bash.bashrc theme.txt panel.ini places.ini fileassoc.ini 	dock.ini wifi.example.txt ca-bundle; do
+for n in paths.txt drivers.txt nvme.txt exec.txt termcap bash.bashrc theme.txt panel.ini places.ini fileassoc.ini 	dock.ini wifi.example.txt ca-bundle users.ini elevate.ini; do
 	[ -f "skel/sd0/etc/$n" ] && cp "skel/sd0/etc/$n" "$OUT/etc/"
+done
+# les comptes (users.ini, elevate.ini), le coffre à secrets (keyvault/) et les fournisseurs OAuth (oauth/) : communs
+# au Pi et au PC depuis le 08/12/2026 (« les mêmes OS », docs/etude/NOYAU-PI-C.md 7), dans skel/sd0/etc
+for d in keyvault oauth; do
+	mkdir -p "$OUT/etc/$d" && cp -r "skel/sd0/etc/$d/." "$OUT/etc/$d/"
 done
 cp -r skel/pc/etc/. "$OUT/etc/" # (init.txt : pour mémoire, init lit celui de l'initrd ; pkg/pkg.ini : le dépôt du PC)
 # les identifiants des fournisseurs OAuth (le client Google de Korin) : hors du dépôt, dans ../korin-secrets.ini ou

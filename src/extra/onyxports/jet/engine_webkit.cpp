@@ -64,6 +64,14 @@
 #include <WebKit/WKWebsiteDataStoreRef.h>
 #include <WebKit/WKWebsiteDataStoreConfigurationRef.h>
 #include <WebKit/WKHTTPCookieStoreRef.h>
+#include <WebKit/WKData.h>
+#include <WebKit/WKFrame.h>
+#include "include/codec/SkCodec.h"		// (Skia: engine_decode_image)
+#include "include/codec/SkJpegDecoder.h"
+#include "include/codec/SkPngDecoder.h"
+#include "include/codec/SkWebpDecoder.h"
+#include "include/core/SkData.h"
+#include "include/core/SkImageInfo.h"
 #include <fcntl.h>
 #include <spawn.h>
 #include <stdarg.h>
@@ -383,6 +391,12 @@ void engine_hit (char *link, int linkCap, char *image, int imageCap)
 	snprintf (image, (size_t) imageCap, "%s", s_cur ? s_cur->hoverImage.c_str () : "");
 }
 
+void engine_hit_urls (std::string &link, std::string &image)
+{
+	link = s_cur ? s_cur->hoverLink : "";
+	image = s_cur ? s_cur->hoverImage : "";
+}
+
 // Korin: in the account's folder (HOME, set by libposix from users.ini: /home/<name>; "/home" without accounts):
 // HOME/jet/webkit (the data), HOME/jet/cache, HOME/downloads. Before the accounts, the data was in /home/jet: moved
 // to the account's folder the first time (the cache with it).
@@ -602,12 +616,18 @@ static const char MOBILE_UA[] = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)
 static const char MOBILE_UA[] = "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36";
 #define SITE_UA_KIND "a phone's"
 #endif
-#if defined(__x86_64__)
+#if defined(__x86_64__) || defined(__aarch64__)
 // The sites of protected content (EME Widevine, docs/etude/WIDEVINE.md, step 6): they play only for the browsers
 // they know with Widevine -- Safari is given FairPlay, which this engine has not. To them Jet is Chrome on Linux
 // (the platform of the module it runs, L3), once the module is installed (CDMWidevineOnyx:
 // /res/widevine/libwidevinecdm.so, the system's since E60); without it, nothing changes.
+#if defined(__aarch64__)
+// The Pi (the module of Linux arm64): Netflix and others turn Chrome on Linux ARM away by its user agent; Chrome OS
+// on ARM, which runs the same module, they serve -- what Raspberry Pi OS's Chromium and others do.
+static const char WIDEVINE_UA[] = "Mozilla/5.0 (X11; CrOS aarch64 16433.66.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36";
+#else
 static const char WIDEVINE_UA[] = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36";
+#endif
 static const char *const WIDEVINE_SITES[] = { "netflix.com", "spotify.com", "disneyplus.com", "primevideo.com",
 	"amazon.com", "amazon.fr", "deezer.com", "max.com", "hulu.com", "canalplus.com", "mycanal.fr", "tf1.fr", "france.tv",
 	"bitmovin.com", "shaka-player-demo.appspot.com", nullptr };
@@ -643,7 +663,7 @@ static const char *site_user_agent (const std::string &url)
 	if (off < 0) off = access ("/etc/web-desktop-ua", F_OK) == 0;
 	if (off) return nullptr;
 	if (url.compare (0, 7, "http://") != 0 && url.compare (0, 8, "https://") != 0) return nullptr;
-#if defined(__x86_64__)
+#if defined(__x86_64__) || defined(__aarch64__)
 	if (widevine_site (url) && widevine_installed ()) return WIDEVINE_UA;
 #endif
 	return MOBILE_UA;
@@ -1028,7 +1048,7 @@ static void cleared (void *)
 
 bool engine_protected_content ()
 {
-#if ENABLE(ENCRYPTED_MEDIA) && defined(__x86_64__)
+#if ENABLE(ENCRYPTED_MEDIA) && (defined(__x86_64__) || defined(__aarch64__))
 	return access ("/apps/jet.app/libexec/cdmhost", X_OK) == 0 && access ("/apps/jet.app/libexec/cdmupdate", X_OK) == 0;
 #else
 	return false;
@@ -1513,6 +1533,52 @@ void engine_run_script (const char *js, void (*done) (void *, const char *), voi
 	WKStringRef s = WKStringCreateWithUTF8CString (js);
 	WKPageEvaluateJavaScriptInMainFrame (s_page, s, new ScriptCall { done, ctx }, script_done);
 	WKRelease (s);
+}
+
+// engine_resource: WebKit's copy of what the main frame has loaded (WebPageProxy::getResourceDataFromFrame)
+struct ResourceCall { void (*done) (void *, const unsigned char *, unsigned long); void *ctx; };
+
+static void resource_done (WKDataRef data, WKErrorRef, void *context)
+{
+	ResourceCall *c = (ResourceCall *) context;
+	size_t n = data ? WKDataGetSize (data) : 0;
+	c->done (c->ctx, n ? WKDataGetBytes (data) : nullptr, (unsigned long) n);
+	delete c;
+}
+
+void engine_resource (const char *url, void (*done) (void *, const unsigned char *, unsigned long), void *ctx)
+{
+	WKFrameRef f = s_page ? WKPageGetMainFrame (s_page) : nullptr;
+	if (!f) { done (ctx, nullptr, 0); return; }
+	ResourceCall *c = new ResourceCall { done, ctx };
+	if (!url || !*url) {
+		WKFrameGetMainResourceData (f, resource_done, c);
+		return;
+	}
+	WKURLRef u = WKURLCreateWithUTF8CString (url);
+	WKFrameGetResourceData (f, u, resource_done, c);
+	WKRelease (u);
+}
+
+// engine_decode_image: Skia's decoders (the build has SK_DISABLE_LEGACY_INIT_DECODERS: named one by one; no GIF here)
+unsigned *engine_decode_image (const unsigned char *data, unsigned long size, int *w, int *h)
+{
+	const SkCodecs::Decoder decoders[] = { SkPngDecoder::Decoder (), SkJpegDecoder::Decoder (), SkWebpDecoder::Decoder () };
+	std::unique_ptr<SkCodec> codec = SkCodec::MakeFromData (SkData::MakeWithCopy (data, size), SkSpan<const SkCodecs::Decoder> (decoders, 3));
+	if (!codec) return nullptr;
+	SkISize d = codec->dimensions ();
+	if (d.isEmpty () || (long long) d.width () * d.height () > (64LL << 20)) return nullptr;
+	unsigned *px = (unsigned *) malloc ((size_t) d.width () * d.height () * 4);
+	if (!px) return nullptr;
+	SkImageInfo info = SkImageInfo::Make (d, kBGRA_8888_SkColorType, kUnpremul_SkAlphaType);	// (0xAARRGGBB in memory)
+	SkCodec::Result r = codec->getPixels (info, px, (size_t) d.width () * 4);
+	if (r != SkCodec::kSuccess && r != SkCodec::kIncompleteInput && r != SkCodec::kErrorInInput) {
+		free (px);
+		return nullptr;
+	}
+	*w = d.width ();
+	*h = d.height ();
+	return px;
 }
 
 // engine_give_files: the files built in the page from base64 (a File each, in a DataTransfer), then the events a

@@ -796,11 +796,10 @@ static long bg_result(int r)
 
 /* ---- requêtes (msg, au nom de MSG_PID) -> résultat ; *deferred = 1 : différée */
 
-/* l'uid d'un pid (le Pi : E_NOSYS, 0 ; disparu : -1) */
+/* l'uid d'un pid (disparu : < 0) */
 static long uid_of(u64 pid)
 {
-	long u = korin_sys1(SYS_PROC_UID, (long)pid);
-	return u == -38 ? 0 : u;
+	return korin_sys1(SYS_PROC_UID, (long)pid);
 }
 
 static long op_open(u64 pid)

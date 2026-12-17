@@ -36,10 +36,12 @@ vérifié, reste.
   (`HW_OP_USB`) et parle aux services de classe par `src/inc/usb.inc` inchangé ; stockage = `blk.*`
   monté par vfs ; réseau par netd ; son par sound ; entrées par hidmanager ; branchements par busd.
 * **xHCI en C commun** : `xhci.c` est le même pour le Pi et le PC ; `plat_<arch>.c` est la couche de
-  la machine. **Le Pi garde `usbd.asm`** : QEMU `raspi4b` n'émule pas de PCIe (l'asm le détecte et
-  s'efface : « absent (émulateur, pas de PCIe) »), le clavier et la tablette de `tools/qemu_drive.py`
-  passent par le **DWC2** (port USB-C), que le C n'a pas ; rien ne peut donc vérifier le C du VL805
-  ici, et la règle est de ne jamais remplacer l'asm du Pi par du C non vérifié.
+  la machine. Le Pi a gardé `usbd.asm` jusqu'au 08/12/2026 : QEMU `raspi4b` n'émule pas de PCIe (« absent
+  (émulateur, pas de PCIe) »), le clavier et la tablette de `tools/qemu_drive.py` passent par le **DWC2**
+  (port USB-C). Depuis, le DWC2 est aussi en C (`dwc2_aarch64.c`, son isochrone dans `iso.c`) et le Pi
+  prend l'usbd en C (décision de l'utilisateur : les services écrits en C passent en C sur le Pi,
+  [NOYAU-PI-C.md](NOYAU-PI-C.md) § 7) ; le C du **VL805** (ports USB-A du Pi 4) n'est toujours essayé
+  que sur le vrai Pi.
 
 ## 2. Fait
 
@@ -2607,6 +2609,10 @@ Rien : aucun ajout aux tables `.abi`. `src/inc/cards.h` est le seul en-tête com
 
 Le son du ZBook par un pilote **Intel HDA** en C, sans le DSP du cAVS ; étude : [SON-PC.md](SON-PC.md). Le service
 `sound` n'existait qu'en asm : il est repris en C pour les deux machines (le Pi garde l'asm).
+**08/12/2026** : le Pi prend aussi le C (`$svc_c` de `build.ps1`), avec le passage au noyau C
+([NOYAU-PI-C.md](NOYAU-PI-C.md) § 7) : `tools/pi/kernel_compare.py --svc-c sound` (soundctl, sontest, volume, play :
+109 essais) donne les mêmes sorties que l'asm, sur le noyau asm comme sur le noyau C, sauf le compteur de génération
+(le C s'inscrit avant la fin de pwmaudio et reçoit un avis `SVC_OP_END` de plus : ordre du démarrage).
 
 ### Fichiers
 

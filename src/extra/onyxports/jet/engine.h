@@ -116,7 +116,15 @@ void engine_find (const char *text, bool backwards);		// highlights and goes to 
 void engine_find_done ();
 // What was under the pointer last (a link's, an image's address; "" none): the right click's menu.
 void engine_hit (char *link, int linkCap, char *image, int imageCap);
+void engine_hit_urls (std::string &link, std::string &image);	// (the same, whole: a data: URL may be long)
 void engine_download_url (const char *url, const char *path);	// path "": HOME/downloads/<its name>
+// The bytes of a resource the shown tab's page has loaded (url "": the page itself, its HTML), from WebKit's memory,
+// not fetched again: done (ctx, data, size) later, from engine_cycle; data null: not there (a frame's own resource, a
+// data: or blob: URL, gone from the cache). Korin (08/12/2026): the right click's menu, « Copier l'image »,
+// « Enregistrer ... sous ».
+void engine_resource (const char *url, void (*done) (void *ctx, const unsigned char *data, unsigned long size), void *ctx);
+// An image's bytes (PNG, JPEG, WebP) -> its pixels, 0xAARRGGBB, w x h (malloc: free them); nullptr: not one of those
+unsigned *engine_decode_image (const unsigned char *data, unsigned long size, int *w, int *h);
 void engine_download_cancel (int id);
 // The system clipboard, the window's calls (appkit.h): copies leave the page, other programs' come in.
 void engine_set_clipboard (void (*write) (const char *, unsigned long), unsigned long (*read) (char *, unsigned long),

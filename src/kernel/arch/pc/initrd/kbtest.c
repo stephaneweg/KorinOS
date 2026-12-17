@@ -5,15 +5,15 @@
 
 #include <korin/syscall_nr.h>
 
+#include "lib/sc.h"
+
 typedef uint64_t u64;
 typedef int64_t i64;
 typedef uint32_t u32;
 
 static inline i64 sc(u64 n, u64 a, u64 b, u64 c)
 {
-	i64 ret;
-	__asm__ volatile("syscall" : "=a"(ret) : "a"(n), "D"(a), "S"(b), "d"(c) : "rcx", "r11", "memory");
-	return ret;
+	return korin_syscall(n, a, b, c, 0, 0, 0);
 }
 #define S0(n) sc(n, 0, 0, 0)
 #define S1(n, a) sc(n, (u64)(a), 0, 0)
@@ -132,7 +132,7 @@ typedef i64 (*f2)(u64, u64);
 typedef i64 (*f3)(u64, u64, u64);
 typedef i64 (*f4)(u64, u64, u64, u64);
 
-__attribute__((force_align_arg_pointer, noreturn)) void _start(void)
+ENTRY_ATTR void _start(void)
 {
 	put("kbtest : BusKit en C sur x86-64\n");
 	i64 t = S2(SYS_LIB_OPEN, "buskit", 9);

@@ -124,6 +124,7 @@ SE_CHAN		= 33
 SE_SEC		= 34			; 0 ouvert, 1 WEP, 2 WPA, 3 WPA2
 SE_RSSI		= 36			; dBm (16 bits signes)
 SE_BSSID	= 38
+SE_CSPEC	= 44			; chanspec de la puce (16 bits : bande, largeur, canal)
 SE_SIZE		= 48
 SE_MAX		= 64
 
@@ -540,6 +541,7 @@ wl_bringup:
 	movl	w0,CC_BASE
 	bl	wl_sb_r32
 	mov	w19,w0
+	bl	stamp
 	adr	x0,wl_msg_chip
 	bl	kputs
 	and	w0,w19,0xFFFF
@@ -586,6 +588,7 @@ wl_bringup:
 	cbz	x0,.fail_fw
 	mov	x21,x0				; pages
 	mov	x22,x1				; taille
+	bl	stamp				; (l'heure : les durees de la mise en route)
 	adr	x0,wl_msg_fw
 	bl	kputs
 	mov	x0,x22
@@ -1453,6 +1456,7 @@ wl_setup:
 	bl	wl_ioctl
 	cbnz	x0,.fail
 
+	bl	stamp
 	adr	x0,wl_msg_up			; version et adresse
 	bl	kputs
 	adr	x0,wl_str_ver
@@ -1593,6 +1597,7 @@ wl_update_net:
 .st:	adr	x2,wl_state
 	str	w0,[x2]
 	str	w1,[sp,-16]!
+	bl	stamp
 	adr	x0,wl_msg_link
 	cbnz	w1,.msg
 	adr	x0,wl_msg_unlink
@@ -1660,7 +1665,7 @@ wl_scan_add:
 	add	x21,x21,2
 	add	x21,x21,x2
 	b	.ie
-	; --- deja vu ? (meme SSID : garder le plus fort) ----------------------------------
+	; --- deja vu ? (meme SSID : garder le meilleur, wl_bss_score) ---------------------
 .find:	adr	x0,wl_scan
 	ldr	x21,[x0]
 	adr	x0,wl_scan_count
@@ -1683,11 +1688,17 @@ wl_scan_add:
 	b.ne	.e_next
 	add	x3,x3,1
 	b	.sc
-.same:	ldrsh	w2,[x1,SE_RSSI]
-	ldrsh	w3,[x19,78]
-	cmp	w3,w2
+.same:	mov	x6,x1
+	ldrsh	w0,[x6,SE_RSSI]
+	ldrb	w1,[x6,SE_CHAN]
+	bl	wl_bss_score
+	mov	w7,w0
+	ldrsh	w0,[x19,78]
+	ldrb	w1,[x19,72]
+	bl	wl_bss_score
+	cmp	w0,w7
 	b.le	.out
-	mov	x0,x1
+	mov	x0,x6
 	b	.fill
 .e_next:
 	add	x0,x0,1
@@ -1707,7 +1718,8 @@ wl_scan_add:
 	cmp	x1,x20
 	b.lo	.f
 	strb	w20,[x0,SE_SSIDLEN]
-	ldrb	w1,[x19,72]			; canal (chanspec, octet bas)
+	ldrh	w1,[x19,72]			; chanspec (canal : l'octet bas)
+	strh	w1,[x0,SE_CSPEC]
 	strb	w1,[x0,SE_CHAN]
 	strb	w23,[x0,SE_SEC]
 	ldrh	w1,[x19,78]
@@ -1724,6 +1736,84 @@ wl_scan_add:
 	ldp	x21,x22,[sp],16
 	ldp	x19,x20,[sp],16
 	epilogue
+
+; w0 = RSSI (dBm), w1 = canal -> w0 = rang du point d'acces : un 5 GHz
+; au-dessus de -78 dBm passe avant tout 2,4 GHz (comme le pilote du PC). Un
+; reseau sur les deux bandes garde ainsi son point d'acces 5 GHz dans la table,
+; celui que wl_join vise ensuite (09/12 : sans cela, la puce prenait le
+; 2,4 GHz, -71 dBm, plutot que le 5 GHz a -66 : 0,3 Mo/s au lieu de 5 a 9)
+wl_bss_score:
+	cmp	w1,14
+	b.ls	.s
+	cmn	w0,78
+	b.le	.s
+	add	w0,w0,100
+.s:	ret
+
+; w0 = chanspec d'un balayage -> w0 = chanspec 20 MHz de son canal de
+; controle (format d11ac de la puce 43455, comme brcmfmac), 0 si le format
+; n'est pas reconnu (la connexion visee se fait alors par le BSSID seul)
+wl_ctl_chanspec:
+	and	w1,w0,0xFF			; canal (le centre en 40, 80, 160 MHz)
+	cbz	w1,.no
+	and	w2,w0,0xC000			; bande : 0 en 2,4 GHz, 0xC000 en 5 GHz
+	cmp	w1,14
+	b.hi	.a5
+	cbnz	w2,.no
+	b	.bw
+.a5:	cmp	w2,0xC000
+	b.ne	.no
+.bw:	ubfx	w3,w0,11,3			; largeur : 2 = 20, 3 = 40, 4 = 80, 5 = 160 MHz
+	ubfx	w4,w0,8,3			; sous-bande du canal de controle
+	cmp	w3,2
+	b.eq	.mk
+	mov	w5,2
+	cmp	w3,3
+	b.eq	.sb
+	mov	w5,6
+	cmp	w3,4
+	b.eq	.sb
+	mov	w5,14
+	cmp	w3,5
+	b.ne	.no
+.sb:	sub	w1,w1,w5			; le canal le plus bas, puis 4 par sous-bande
+	add	w1,w1,w4,lsl 2
+.mk:	orr	w0,w1,w2
+	orr	w0,w0,0x1000			; 20 MHz
+	ret
+.no:	mov	w0,0
+	ret
+
+; x0 = SSID (chaine) -> x0 = son entree du dernier balayage (wl_scan), 0 sinon
+wl_scan_find:
+	mov	x9,x0
+	adr	x0,wl_scan
+	ldr	x10,[x0]
+	adr	x0,wl_scan_count
+	ldr	w3,[x0]
+	mov	x4,0
+	cbz	x10,.none
+.e:	cmp	w4,w3
+	b.hs	.none
+	mov	x5,SE_SIZE
+	madd	x5,x4,x5,x10
+	ldrb	w6,[x5,SE_SSIDLEN]
+	mov	x7,0
+.c:	ldrb	w8,[x9,x7]
+	cmp	x7,x6
+	b.eq	.end
+	ldrb	w11,[x5,x7]
+	cmp	w8,w11
+	b.ne	.next
+	add	x7,x7,1
+	b	.c
+.end:	cbnz	w8,.next			; le nom demande est plus long
+	mov	x0,x5
+	ret
+.next:	add	x4,x4,1
+	b	.e
+.none:	mov	x0,0
+	ret
 
 ; ---------------------------------------------------------------------------
 ;  Operations : scan, connexion, deconnexion
@@ -1790,13 +1880,92 @@ wl_do_scan:
 
 ; x0 = SSID (chaine), x1 = phrase secrete (chaine, vide : reseau ouvert)
 ; -> x0 = 0 si connecte, < 0 sinon
+; Le reseau vu au dernier balayage (sinon : un balayage d'abord, 2 s) :
+; connexion visee, sur son meilleur point d'acces (BSSID et canal,
+; wl_bss_score : le 5 GHz s'il passe -78 dBm). Une connexion visee qui echoue
+; sur une table ancienne est reprise apres un nouveau balayage, puis sur toutes
+; les bandes (la puce choisit). Un reseau absent du balayage (cache) : la puce
+; le cherche, sur la bande wl_band (5 GHz force la premiere fois), puis sur
+; toutes.
+; Le 09/12 : le 5 GHz force sans cible echouait chez l'utilisateur (en 2 s,
+; ou au bout des 10 s), le reseau visible a -66 dBm sur le canal 42 ; la reprise
+; sur toutes les bandes prenait le 2,4 GHz (canal 11, -71 dBm) : 0,3 Mo/s.
 wl_join:
 	prologue
 	stp	x19,x20,[sp,-16]!
 	stp	x21,x22,[sp,-16]!
+	str	x23,[sp,-16]!
+	mov	x19,x0
+	mov	x20,x1
+	adr	x0,wl_band
+	ldr	w21,[x0]			; bande forcee pour un essai sans cible ?
+	mov	x23,0				; (balayage fait ici)
+	mov	x0,x19
+	bl	wl_scan_find			; vu au dernier balayage ?
+	mov	x22,x0
+	cbnz	x22,.vise
+.scan:	bl	wl_do_scan
+	mov	x23,1
+	mov	x0,x19
+	bl	wl_scan_find
+	mov	x22,x0
+	cbnz	x22,.vise
+	adr	x0,wl_band			; (un essai vise rate l'a remise a 0)
+	ldr	w21,[x0]
+	mov	x0,x19				; absent du balayage : la puce cherche
+	mov	x1,x20
+	mov	x2,0
+	bl	wl_join_once
+	cbz	x0,.out
+	cbz	w21,.out			; (toutes les bandes deja : rien de plus)
+	cmn	x0,110				; E_TIMEDOUT
+	b.eq	.all
+	cmn	x0,2				; E_NOENT
+	b.ne	.out
+.all:	adr	x0,wl_msg_allband
+	bl	kputs
+	mov	x0,x19
+	mov	x1,x20
+	mov	x2,0
+	bl	wl_join_once
+	b	.out
+.vise:	mov	x0,x19
+	mov	x1,x20
+	mov	x2,x22
+	bl	wl_join_once
+	cbz	x0,.out
+	cmn	x0,13				; E_ACCES : la cle, inutile de reprendre
+	b.eq	.out
+	cmn	x0,22				; E_INVAL
+	b.eq	.out
+	adr	x0,wl_msg_rescan
+	cbz	x23,.rescan			; table d'un balayage plus ancien
+	adr	x0,wl_msg_untarget
+	bl	kputs
+	mov	x0,x19
+	mov	x1,x20
+	mov	x2,0
+	bl	wl_join_once
+	b	.out
+.rescan:
+	bl	kputs
+	b	.scan
+.out:	ldr	x23,[sp],16
+	ldp	x21,x22,[sp],16
+	ldp	x19,x20,[sp],16
+	epilogue
+
+; x0 = SSID, x1 = phrase secrete, x2 = point d'acces vise (entree de wl_scan)
+; ou 0 (la puce cherche, sur la bande wl_band) -> x0 = 0 si connecte, < 0 sinon
+wl_join_once:
+	prologue
+	stp	x19,x20,[sp,-16]!
+	stp	x21,x22,[sp,-16]!
+	stp	x23,x24,[sp,-16]!
 	sub	sp,sp,80
 	mov	x19,x0
 	mov	x20,x1
+	mov	x23,x2				; point d'acces vise (ou 0)
 	mov	x21,0				; longueurs
 .l1:	ldrb	w0,[x19,x21]
 	cbz	w0,.l2
@@ -1893,6 +2062,8 @@ wl_join:
 	mov	w0,WLC_SET_BAND			; 5 GHz d'abord, si un reseau a les deux
 	adr	x1,wl_band
 	ldr	w1,[x1]
+	cmp	x23,0				; (vise : toutes les bandes, le canal
+	csel	w1,w1,wzr,eq			; est dans la demande)
 	bl	wl_ioctl_u32
 	mov	w0,WLC_SET_INFRA
 	mov	w1,1
@@ -1903,17 +2074,31 @@ wl_join:
 	mov	w0,WLC_SET_WPA_AUTH
 	ldr	w1,[sp,72]
 	bl	wl_ioctl_u32
-	mov	x0,sp				; { longueur, SSID[32] }
-	mov	x1,48
-	bl	mem_zero
+	mov	x0,sp				; { longueur, SSID[32] } puis, vise :
+	mov	x1,56				; { BSSID[6], 2, nombre de canaux, chanspec }
+	bl	mem_zero			; (wl_join_params de brcmfmac, 52 octets)
 	str	w21,[sp]
 	add	x0,sp,4
 	mov	x1,x19
 	mov	x2,x21
 	bl	mem_copy
-	mov	w0,WLC_SET_SSID
+	mov	x24,36
+	cbz	x23,.ssid
+	add	x0,sp,36
+	add	x1,x23,SE_BSSID
+	mov	x2,6
+	bl	mem_copy
+	ldrh	w0,[x23,SE_CSPEC]
+	bl	wl_ctl_chanspec
+	cbz	w0,.bssid			; (format inconnu : le BSSID seul)
+	strh	w0,[sp,48]
+	mov	w0,1
+	str	w0,[sp,44]
+.bssid:	mov	x24,52
+	bl	wl_log_target
+.ssid:	mov	w0,WLC_SET_SSID
 	mov	x1,sp
-	mov	x2,36
+	mov	x2,x24
 	mov	x3,0
 	mov	w4,1
 	bl	wl_ioctl
@@ -1923,9 +2108,19 @@ wl_join:
 	cbnz	x21,.ioerr
 
 	; --- attente du resultat (le thread "wifi" traite les evenements) ----------------
-	bl	time_ms
+	; (20 s ; 10 s en 5 GHz force ou vise : une connexion se fait en 1 a 3 s,
+	; le reste est repris par wl_join)
+	adr	x0,wl_band
+	ldr	w0,[x0]
+	cmp	x23,0				; (vise : comme une bande forcee)
+	cset	w1,ne
+	orr	w0,w0,w1
 	movl	x1,20000
-	add	x21,x0,x1
+	movl	x2,10000
+	cmp	w0,0
+	csel	x21,x1,x2,eq
+	bl	time_ms
+	add	x21,x0,x21
 .w:	adr	x0,wl_net_on
 	ldr	w0,[x0]
 	cbnz	w0,.ok
@@ -1940,20 +2135,24 @@ wl_join:
 	mov	x0,20
 	bl	thread_sleep
 	b	.w
-.ok:	adr	x0,wl_band			; (la bande qui a marche)
-	mov	w1,WLC_BAND_5G
-	str	w1,[x0]
-	adr	x0,wl_mutex
+.ok:	adr	x0,wl_mutex
 	bl	mutex_lock
 	mov	w0,WLC_SET_PM			; (redit : la connexion peut la remettre)
 	mov	w1,0
 	bl	wl_ioctl_u32
+	str	wzr,[sp]			; (canal 0 si la lecture echoue)
 	adr	x0,wl_str_chanspec
 	mov	x1,sp
 	mov	x2,4
 	bl	wl_iovar_get
 	adr	x0,wl_mutex
 	bl	mutex_unlock
+	ldrb	w0,[sp]				; la bande qui a marche, pour la
+	mov	w1,WLC_BAND_5G			; prochaine fois : 5 GHz (canal > 14),
+	cmp	w0,14				; sinon toutes (la puce choisit ; un
+	csel	w1,w1,wzr,hi			; 5 GHz force echouerait ici)
+	adr	x0,wl_band
+	str	w1,[x0]
 	adr	x0,wl_msg_chan
 	bl	puts
 	ldrb	w0,[sp]
@@ -1980,8 +2179,25 @@ wl_join:
 	b	.out
 .inval:	mov	x0,E_INVAL
 .out:	add	sp,sp,80
+	ldp	x23,x24,[sp],16
 	ldp	x21,x22,[sp],16
 	ldp	x19,x20,[sp],16
+	epilogue
+
+; x23 = point d'acces vise : au journal (canal, signal)
+wl_log_target:
+	prologue
+	adr	x0,wl_msg_target
+	bl	kputs
+	ldrb	w0,[x23,SE_CHAN]
+	bl	kput_dec
+	adr	x0,wl_msg_target2
+	bl	kputs
+	ldrsh	w0,[x23,SE_RSSI]
+	neg	w0,w0
+	bl	kput_dec
+	adr	x0,wl_msg_target3
+	bl	kputs
 	epilogue
 
 ; x0 = SSID -> x0 = securite vue au dernier scan (SE_SEC), -1 si inconnu
@@ -2070,6 +2286,12 @@ wl_msg_fw	db 'WIFI : firmware ',0
 wl_msg_bytes	db ' octets',10,0
 wl_msg_up	db 'WIFI : ',0
 wl_msg_mac	db 10,'WIFI : MAC ',0
+wl_msg_allband	db 'WIFI : rien en 5 GHz, essai sur toutes les bandes',10,0
+wl_msg_rescan	db 'WIFI : rien sur le point d',39,'acc',0xC3,0xA8,'s vis',0xC3,0xA9,', nouveau balayage',10,0
+wl_msg_untarget	db 'WIFI : rien sur le point d',39,'acc',0xC3,0xA8,'s vis',0xC3,0xA9,', essai sur toutes les bandes',10,0
+wl_msg_target	db 'WIFI : point d',39,'acc',0xC3,0xA8,'s vis',0xC3,0xA9,', canal ',0
+wl_msg_target2	db ', -',0
+wl_msg_target3	db ' dBm',10,0
 wl_msg_link	db 'WIFI : connect',0xC3,0xA9,10,0
 wl_msg_unlink	db 'WIFI : d',0xC3,0xA9,'connect',0xC3,0xA9,10,0
 wl_msg_fail	db 'WIFI : indisponible',10,0

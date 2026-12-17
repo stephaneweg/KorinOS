@@ -80,6 +80,7 @@ int shm_unlink (const char *);
 int file_pin (const char *);		/* (ARMPI) garder un fichier en memoire sans process */
 int file_unpin (const char *);
 int file_pinned (const char *);
+int file_unpin_stale (const char *, long, long long);	/* (ARMPI) l'objet d'une version precedente */
 
 /* (v76) an anonymous shared memory object as a descriptor (ftruncate, mmap MAP_SHARED, passed with
  * SCM_RIGHTS or posix_spawn; seals with fcntl F_ADD_SEALS) */

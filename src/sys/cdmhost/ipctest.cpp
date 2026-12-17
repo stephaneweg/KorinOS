@@ -163,7 +163,8 @@ static int run (int argc, char **argv)
 		return 1;
 	host->init ("com.widevine.alpha", false, true);
 	bool inited = false;
-	events (*host, 10000, [&] (CdmIn &ev) {
+	// (90 s : sous QEMU raspi4b, la carte SD émulée lit les 20 Mo du module en 30 s ; une seconde sur un vrai Pi)
+	events (*host, 90000, [&] (CdmIn &ev) {
 		if (ev.type == CDM_EV_INITIALIZED)
 			inited = ev.u32 () != 0;
 		return ev.type == CDM_EV_INITIALIZED;

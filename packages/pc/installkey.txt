@@ -1,0 +1,9 @@
+# la clé d'installation du PC (tools/pc/keyinfo.py) : lue et vérifiée par KorinInstaller
+[installkey]
+version = 2026.11.150
+file = https://github.com/stephaneweg/KorinOS/releases/download/packages/KorinInstallKey-pc-2026.11.150.zip
+size = 113050570
+sha256 = ed6de0b3dccf4b1ec67f46074f4a8e98170f48d06cac5a889e82bbf97b963349
+image = KorinInstallKey/installkey.img
+image_size = 316687360
+image_sha256 = 307e458c3a40777091fe9eb4587ca31155324b10b50d4c79b4cd48c0736dba41

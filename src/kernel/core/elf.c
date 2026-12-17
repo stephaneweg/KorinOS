@@ -57,13 +57,28 @@ int elf_load(struct vm_space *vm, struct mm *mm, const void *image, uint64_t siz
 			lazy = first;
 		if (end > top)
 			top = end;
+		/* La page est remplie AVANT d'être projetée : vm_map_page d'une page exécutable pousse le cache de données
+		 * jusqu'au point d'unification (sync_icache, AArch64) ; copié après, le code restait dans le L1 de données et
+		 * le processeur exécutait l'ancien contenu de la RAM (des zéros : « instruction inconnue », ESR 0x2000000).
+		 * Invisible avec les pages basses, réutilisées sans cesse, et sous QEMU (sans caches) ; init tombait au
+		 * démarrage du Pi 4 de 8 Go quand ses pages sont venues d'au-dessus de 1 Go (e07b0529, 14/12/2026). */
 		for (uint64_t va = first; va < end && va < lazy; va += PAGE_SIZE) {
 			uint64_t phys = vm_translate(vm, va);
-			if (!phys) {
-				phys = pmm_alloc();
+			int fresh = !phys;
+			if (fresh) {
+				phys = pmm_alloc_user();
 				if (!phys)
 					return E_NOMEM;
 				memset(arch_phys_to_virt(phys), 0, PAGE_SIZE);
+			}
+			uint64_t lo = va > ph->vaddr ? va : ph->vaddr;
+			uint64_t hi = va + PAGE_SIZE;
+			if (hi > ph->vaddr + ph->filesz)
+				hi = ph->vaddr + ph->filesz;
+			if (lo < hi)
+				memcpy((uint8_t *)arch_phys_to_virt(phys & ~(PAGE_SIZE - 1)) + (lo - va),
+				       img + ph->offset + (lo - ph->vaddr), hi - lo);
+			if (fresh) {
 				int r = vm_map_page(vm, va, phys, flags);
 				if (r) {
 					pmm_free(phys);
@@ -74,13 +89,6 @@ int elf_load(struct vm_space *vm, struct mm *mm, const void *image, uint64_t siz
 				vm_map_page(vm, va, phys, VM_W | VM_X); /* page de deux segments : droits réunis */
 				mm_note_wx(mm, va); /* (W^X, journal : noté au nom du programme lancé, spawn_common) */
 			}
-			uint64_t lo = va > ph->vaddr ? va : ph->vaddr;
-			uint64_t hi = va + PAGE_SIZE;
-			if (hi > ph->vaddr + ph->filesz)
-				hi = ph->vaddr + ph->filesz;
-			if (lo < hi)
-				memcpy((uint8_t *)arch_phys_to_virt(phys & ~(PAGE_SIZE - 1)) + (lo - va),
-				       img + ph->offset + (lo - ph->vaddr), hi - lo);
 		}
 		if (lazy < end) {
 			uint32_t prot = 1 | (ph->flags & PF_W ? 2 : 0) | (ph->flags & PF_X ? 4 : 0);

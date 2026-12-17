@@ -1367,6 +1367,42 @@ def ndsemu(ic):
     ic.fill(ic.circ(74, 72, 2.6), 0xF0596A)
 
 
+
+@icon('n3dsemu', 0xF27A7A, 0xB8323E)
+def n3dsemu(ic):
+    # la console ouverte : l'ecran du haut plus large, en relief (deux images decalees), le pad rond en bas
+    ic.raised(ic.rr(14, 10, 72, 40, 5), Grad(0x3A4152, 0x232836, 100), rim=.3)
+    ic.fill(ic.rr(22, 15, 56, 30, 1.6), Grad(0x8FD8F5, 0x4FA2E0, 110))
+    if not ic.small:
+        ic.fill(ic.rr(38, 22, 22, 16, 1.2), 0xFF6B7A, .55)
+        ic.fill(ic.rr(41, 22, 22, 16, 1.2), 0x6BE0FF, .55)
+    ic.fill(ic.rr(16, 48, 68, 3, 0), 0x1A1E2A)
+    ic.raised(ic.rr(16, 51, 68, 38, 5), Grad(0x444C60, 0x2A3042, 100), rim=.3)
+    ic.fill(ic.rr(35, 55, 30, 30, 1.6), Grad(0xFFE9B0, 0xF6B85A, 110))
+    ic.fill(ic.circ(25.5, 63, 5.2), 0x9AA2B2)
+    ic.fill(ic.circ(25.5, 63, 3), 0x5A6274)
+    if not ic.small:
+        cross_pad(ic, 25.5, 77, 8, 0xD8DCE8)
+    handheld_buttons(ic, 73, 68, 4, 0xFFC94D)
+
+
+@icon('gcemu', 0x9C86F0, 0x5A3FB8)
+def gcemu(ic):
+    # un cube vu de trois quarts, sa poignee et le disque qu'il lit
+    top = ic.poly([(50, 20), (80, 33), (50, 46), (20, 33)])
+    left = ic.poly([(20, 33), (50, 46), (50, 82), (20, 69)])
+    right = ic.poly([(50, 46), (80, 33), (80, 69), (50, 82)])
+    ic.shadow(add(top, left, right), dy=2, blur=2.2, op=.35)
+    ic.fill(left, Grad(0x6F55D0, 0x4A33A0, 100))
+    ic.fill(right, Grad(0x5A40B8, 0x3A2688, 100))
+    ic.fill(top, Grad(0x9C88F2, 0x7E66E0, 100))
+    ic.fill(ic.line([(36, 24), (36, 14), (64, 14), (64, 24)], 4.2), 0x3A2688)
+    ic.fill(ic.circ(50, 33, 9), Grad(0xF2F4F8, 0xC8CEDA, 100))
+    ic.fill(ic.circ(50, 33, 2.6), 0x7E66E0)
+    if not ic.small:
+        ic.fill(ic.circ(35, 62, 3), 0xFFC94D)
+        ic.fill(ic.line([(58, 66), (72, 60)], 2.4), 0x2A1A66, .6)
+
 @icon('asteroids', 0x26304F, 0x0A0E1E)
 def asteroids(ic):
     if not ic.small:

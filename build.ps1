@@ -2,8 +2,9 @@
 #   .\build.ps1          assemble
 #   .\build.ps1 run      assemble puis lance QEMU raspi4b (UART sur la console)
 #   .\build.ps1 sd X:    assemble puis copie firmware + noyau sur la carte SD X:
-#                        (ecran 800x600 par defaut, comme Onyx sur le PocketTerm ;
-#                         -Ecran 640x480 ou 1024x768 sinon)
+#                        (le noyau commun en C de build\pi\card, wsl sh tools/pi/kernel.sh ; ecran 800x600
+#                         par defaut, comme Onyx sur le PocketTerm ; -Ecran 640x480 ou 1024x768 sinon :
+#                         la ligne ecran= de etc\options.txt)
 #   .\build.ps1 min D   assemble puis prepare dans le dossier D la carte minimale (tools/mincard.py)
 #   .\build.ps1 test     assemble puis demarre QEMU sans affichage et attend sur l'UART les marqueurs
 #                        d'un bon demarrage (tools/ci/boot_test.py, comme la CI : docs/CI.md)
@@ -67,9 +68,19 @@ if (Test-Path (Join-Path $root "build\kits\aarch64\appkit.so")) { $defmod = @("-
 # l'asm sur la carte, et init dans le module init.mod (INIT_C). Pas les autres services en C de
 # build\svc\aarch64 : usbd (C du Pi jamais essaye), pcid (PC)...
 $svc_c = @("echo", "mapsvc", "busd", "hwmanager", "hidmanager", "init2", "init")
+# les services en C supposent le noyau commun en C (uid, identite des programmes, futex partages, plusieurs threads
+# par service : leurs replis pour le noyau asm sont retires le 08/12/2026, NOYAU-PI-C.md 7) : pas l'un sans l'autre
+if ((Test-Path (Join-Path $root "build\svc\aarch64\vfs")) -and -not (Test-Path (Join-Path $root "build\pi\card\kernel8.img"))) {
+  throw "services en C (build\svc\aarch64) sans le noyau C de la carte : wsl sh tools/pi/kernel.sh"
+}
 # pilotes de classe USB en C (src/svc/usbhid, usbstorage, usbnet, usbaudio ; PC-PILOTES.md) :
-# compares a l'asm sous QEMU raspi4b (touches, souris, cle, reseau, son) ; usbd reste en asm
+# compares a l'asm sous QEMU raspi4b (touches, souris, cle, reseau, son)
 $svc_c += @("usbkeyboard", "usbmouse", "usbgamepad", "usbstorage", "usbnet", "usbaudio")
+# le bus USB en C (src/svc/usbd : DWC2 du port USB-C dans dwc2_aarch64.c, xHCI du VL805 ; 08/12/2026, NOYAU-PI-C.md
+# 7) : compare a l'asm sous QEMU raspi4b sur les deux noyaux (tools/pi/kernel_compare.py --usb-full --script
+# tools/pi/usbcheck.sh --svc-c usbd : hub, clavier, tablette, usb-net, cle, carte son USB) ; le xHCI du Pi n'est
+# essaye que sur le vrai Pi (pas de PCIe sous QEMU)
+$svc_c += @("usbd")
 # reseau et acces distant en C (src/svc/netd, vterm, telnetd, ftpd, vncd, rdpd ; PC-PILOTES.md,
 # « Reseau et acces distant en C ») : compares a l'asm sous QEMU raspi4b (lot reseau de /bin,
 # telnet, FTP, VNC, RDP) ; genet et wifi (pilotes du Pi) restent en asm
@@ -82,8 +93,15 @@ $svc_c += @("vfs", "fatfs", "ramfs", "imgblk")
 # le service des disques optiques (src/svc/isofs : ISO 9660, Joliet, Rock Ridge, UDF ; 29/11/2026) : C seulement, monte
 # par vfs pour Images disque et imgmount
 $svc_c += @("isofs")
+# ext4 (src/svc/ext4fs, comme sur le PC ; 08/12/2026, NOYAU-PI-C.md 7) : C seulement, monte par vfs pour un disque
+# USB en ext4 (et la racine de la future carte ext4, construite par l'installateur)
+$svc_c += @("ext4fs")
 # les taches planifiees (src/svc/taskd, docs/TACHES.md) : C seulement, pas d'asm a remplacer ; lance par init2
 $svc_c += @("taskd")
+# le service du son en C (src/svc/sound, 08/12/2026 : passage au noyau C, NOYAU-PI-C.md) : compare a l'asm sous QEMU
+# raspi4b, sur les deux noyaux (tools/pi/kernel_compare.py --svc-c sound : soundctl, sontest, volume, play ;
+# seul le compteur de generation differe, ordre du demarrage) ; pwmaudio, hdmiaudio et i2smic restent en asm
+$svc_c += @("sound")
 # Elegant et la session du bureau en C (src/sys, tools/sys/build_c.sh ; PC-PILOTES.md, « Bureau Elegant en C ») :
 # compares a l'asm sous QEMU raspi4b (tools/sys/compare.sh : captures Givre, Onyx Noir, mode poche, lanceur,
 # Terminal, menus ; mesures bench et movebench) ; ils remplacent l'asm dans /sys
@@ -96,6 +114,13 @@ $sys_c += @("shutdown")
 $sys_c += @("soundmenu", "wifimenu")
 # les reglages rapides de la zone d'etat de la barre (src/sys/quickmenu, 23/11/2026 : vue d'ensemble, DESIGN-ELEGANT.md 19)
 $sys_c += @("quickmenu")
+# les comptes (docs/etude/MULTI-UTILISATEUR.md ; 08/12/2026, NOYAU-PI-C.md 7) : authd (l'elevation, lance par init2),
+# auditd (le journal d'audit, services.txt), l'ecran de connexion et la carte d'elevation ; comme sur le PC, essayes
+# sous QEMU raspi4b sur le noyau C seulement (le noyau asm n'a ni uid ni SYS_PROC_UID) : avec lui seulement
+if ((Test-Path (Join-Path $root "build\pi\card\kernel8.img"))) {
+  $svc_c += @("authd", "auditd")
+  $sys_c += @("login", "authcard")
+}
 if ((Test-Path (Join-Path $root "build\svc\aarch64\vfs")) -and (Test-Path (Join-Path $root "build\svc\aarch64\fatfs"))) { $defmod += @("-d", "FILES_C=1") }
 Push-Location (Join-Path $root "src\svc\modules")
 try {
@@ -118,6 +143,10 @@ $sdroot = Join-Path $root "build\sdroot"
 # (le modele suivi, skel\sd0 ; tout le reste de build\sdroot est refait ici)
 Remove-Item $sdroot -Recurse -Force -ErrorAction SilentlyContinue
 Copy-Item (Join-Path $root "skel\sd0") $sdroot -Recurse -Force
+# les identifiants des fournisseurs OAuth livres (docs/OAUTH.md) : hors du depot (..\korin-secrets.ini ou
+# KORIN_SECRETS), les marques @...@ de la copie remplies ici, comme tools/pc/sysroot.sh pour le PC
+& python -I (Join-Path $root "tools\secrets.py") (Join-Path $sdroot "etc\oauth\providers.ini")
+if ($LASTEXITCODE -ne 0) { throw "echec : tools\secrets.py (etc\oauth\providers.ini)" }
 New-Item -ItemType Directory -Force (Join-Path $sdroot "fonts") | Out-Null
 # Les executables n'ont pas d'extension sur la carte :
 #   programmes en ligne de commande -> /sd/bin/<nom>
@@ -181,6 +210,10 @@ Copy-Item (Join-Path $root "prebuilt\*.so") (Join-Path $sdroot "lib") -Force
 # leur version en assembleur (docs/etude/ETUDE-X86.md)
 $ckits = Join-Path $root "build\kits\aarch64"
 if (Test-Path $ckits) { Copy-Item (Join-Path $ckits "*.so") (Join-Path $sdroot "lib") -Force }
+# UIKit n'existe plus qu'en C (l'asm retire le 09/12/2026) : sans build\kits\aarch64 (la CI), pas d'interface
+if (-not (Test-Path (Join-Path $sdroot "lib\uikit.so"))) {
+  Write-Warning "lib\uikit.so absent : UIKit est en C, construire les kits dans WSL (wsl sh tools/kits/build_c.sh)"
+}
 # commandes de /bin reecrites en C, communes au Pi et au PC (tools/bin/build_c.sh, dans WSL ; docs/BIN-C.md) :
 # elles remplacent leur version en assembleur (l'asm reste assemble, pour le selfhost)
 $cbin = Join-Path $root "build\bin\aarch64"
@@ -206,6 +239,15 @@ if (Test-Path $wk) { Copy-Item (Join-Path $wk "*") $sdroot -Recurse -Force }
 # et du selfhost
 $os = Join-Path $root "build\openssl\sdroot"
 if (Test-Path $os) { Copy-Item (Join-Path $os "*") $sdroot -Recurse -Force }
+# les services et programmes POSIX du PC, construits pour le Pi (08/12/2026, « les memes OS », NOYAU-PI-C.md 7) :
+# ARCH=aarch64 sh tools/pc/apps.sh (webd, smbd, smbfs, oauthd, keyvault, gdrivefs, leurs commandes et volets de
+# Reglages) -> build\pi\apps\sdroot
+$pa = Join-Path $root "build\pi\apps\sdroot"
+if (Test-Path $pa) { Copy-Item (Join-Path $pa "*") $sdroot -Recurse -Force }
+# l'hote Linux du Pi et Claude Code (ARCH=aarch64 sh tools/linux/build.sh, docs/etude/LINUX-HOST.md) : bin\linuxhost,
+# bin\claude, etc\claude-code (le binaire de Claude Code n'y est jamais : le paquet claude-code le telecharge)
+$lx = Join-Path $root "build\pi\linux\sdroot"
+if (Test-Path $lx) { Copy-Item (Join-Path $lx "*") $sdroot -Recurse -Force }
 # git (docs/GIT.md) : construit dans WSL par tools/git/build.sh, hors du depot et du selfhost
 # (bin\git, bin\git-core, etc\gitconfig, etc\git-core)
 $gt = Join-Path $root "build\git\sdroot"
@@ -342,7 +384,15 @@ $exroot = Join-Path $root "build\exfat_root"
 if ($LASTEXITCODE -ne 0) { throw "echec : tools\mkdisk.py (build\sd.img)" }
 
 # noyaux de la carte : resolution choisie (QEMU garde 1024x768)
+# Noyaux de la carte : le noyau commun en C (docs/etude/NOYAU-PI-C.md ; 08/12/2026 : le noyau asm sera retire),
+# construit dans WSL a 800 x 600 par tools/pi/kernel.sh (build\pi\card) ; une autre taille (-Ecran) devient la ligne
+# « ecran=LxH » de /etc/options.txt, lue par le noyau au demarrage. Sans build\pi\card (la CI, sans chaine
+# aarch64) : le noyau asm, a la taille de -Ecran, comme avant
 function Noyaux-Carte {
+  $kc = Join-Path $root "build\pi\card\kernel8.img"
+  $kc5 = Join-Path $root "build\pi\card\kernel_2712.img"
+  if ((Test-Path $kc) -and (Test-Path $kc5)) { return @($kc, $kc5) }
+  Write-Warning "build\pi\card absent (wsl sh tools/pi/kernel.sh) : noyau asm sur la carte"
   $w, $h = $Ecran -split "x"
   $sdk = Join-Path $root "build\kernel8_sd.img"
   $sdk5 = Join-Path $root "build\kernel_2712_sd.img"
@@ -355,17 +405,33 @@ function Noyaux-Carte {
   return @($sdk, $sdk5)
 }
 
+# -Ecran donne (autre que 800x600, la taille du noyau C de la carte) : « ecran=LxH » dans etc\options.txt de la carte, s'il n'y a pas deja une ligne
+# ecran= (celle du volet Ecran de Reglages reste)
+function Ecran-Option($dir) {
+  if ($Ecran -eq "800x600" -or -not $script:EcranDonne) { return }
+  $o = Join-Path $dir "etc\options.txt"
+  New-Item -ItemType Directory -Force (Join-Path $dir "etc") | Out-Null
+  if ((Test-Path $o) -and (Select-String -Path $o -Pattern '^\s*ecran=' -Quiet)) { return }
+  Add-Content -Path $o -Value "ecran=$Ecran" -Encoding ascii
+}
+$script:EcranDonne = $PSBoundParameters.ContainsKey("Ecran")
+
 switch ($Action) {
   "run" {
+    # le noyau commun en C (tools/pi/kernel.sh, 1024 x 768) s'il est construit, l'asm sinon
+    $k = Join-Path $root "build\pi\kernel8.img"
+    if (-not (Test-Path $k)) { $k = $out }
     & $qemu -M raspi4b `
-      -kernel $out -dtb (Join-Path $root "firmware\bcm2711-rpi-4-b.dtb") -serial stdio `
+      -kernel $k -dtb (Join-Path $root "firmware\bcm2711-rpi-4-b.dtb") -serial stdio `
       -drive "file=$(Join-Path $root 'build\sd.img'),if=sd,format=raw" -device usb-kbd -device usb-tablet `
       -device usb-net,netdev=n0 -netdev "user,id=n0,hostfwd=tcp:127.0.0.1:8080-:80" `
       -device usb-audio,audiodev=snd0 -audiodev "dsound,id=snd0"
   }
   "test" {
     $env:ARMPI_QEMU = $qemu
-    & python -I (Join-Path $root "tools\ci\boot_test.py")
+    $k = Join-Path $root "build\pi\kernel8.img"
+    if (-not (Test-Path $k)) { $k = $out }
+    & python -I (Join-Path $root "tools\ci\boot_test.py") --kernel $k
     if ($LASTEXITCODE -ne 0) { throw "echec : demarrage sous QEMU (build\ci-uart.log)" }
   }
   "min" {
@@ -376,6 +442,7 @@ switch ($Action) {
     if (-not (Test-Path $off)) { $off = Join-Path ($root -replace '[\\/]\.claude[\\/]worktrees[\\/].*$', '') "build\office\sdroot" }
     & python -I (Join-Path $root "tools\mincard.py") --sd $sdroot --out $Drive --kernels "$sdk,$sdk5" --overlay $off
     if ($LASTEXITCODE -ne 0) { throw "echec : tools\mincard.py" }
+    Ecran-Option $Drive
   }
   "sd" {
     if (-not $Drive) { throw "Usage : .\build.ps1 sd E: [-Ecran 640x480]" }
@@ -522,6 +589,7 @@ switch ($Action) {
       $lignes = [IO.File]::ReadAllLines($o) | ForEach-Object { $_ -replace '^(\s*)pas_', '$1no_' }
       [IO.File]::WriteAllLines($o, [string[]]$lignes)
     }
+    Ecran-Option $Drive
     # wifi.txt : cles en anglais (reseau= -> ssid=, cle= -> key=, pays= -> country=)
     $w = "$Drive\etc\wifi.txt"
     if (Test-Path $w) {

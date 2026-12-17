@@ -8,6 +8,7 @@
 #include <string.h>
 #include <strings.h>
 #include <dirent.h>
+#include <unistd.h>
 #include "w16.h"
 
 struct w16_task task;
@@ -117,6 +118,35 @@ uint16_t ne_ds_for (uint32_t target)
 				return m->hinstance;
 	}
 	return task.hinstance;
+}
+
+/* comme ne_find_file ; entre plusieurs noms qui ne diffèrent que par la casse (« WINDOWS » et « windows » sur un
+ * disque qui distingue la casse : ext4 du Pi et du PC), celui où « next » existe (le composant suivant du chemin) */
+int ne_find_file_next (const char *dir, const char *name, const char *next, char *out, size_t cap)
+{
+	if (!next || !*next)
+		return ne_find_file (dir, name, out, cap);
+	DIR *d = opendir (dir && *dir ? dir : ".");
+	if (!d)
+		return 0;
+	struct dirent *e;
+	int ok = 0;
+	char cand[700], sub[800];
+	while ((e = readdir (d)))
+		if (!strcasecmp (e->d_name, name))
+		{
+			snprintf (cand, sizeof cand, "%s/%s", dir && *dir ? dir : ".", e->d_name);
+			if (!ok)
+				snprintf (out, cap, "%s", cand);	/* (le premier, à défaut) */
+			ok = 1;
+			if (ne_find_file (cand, next, sub, sizeof sub))
+			{
+				snprintf (out, cap, "%s", cand);
+				break;
+			}
+		}
+	closedir (d);
+	return ok ? 1 : ne_find_file (dir, name, out, cap);
 }
 
 /* cherche un fichier sans tenir compte de la casse dans un dossier -> chemin complet */
@@ -261,11 +291,16 @@ struct ne_module *ne_load_library (const char *name)
 	static const char *dirs[] = { 0, ".", "C:\\WINDOWS", "C:\\WINDOWS\\SYSTEM" };
 	for (int i = 0; i < 4; i++)
 	{
-		char host[700];
+		char host[700], dos[300];
 		if (!dirs[i])
 			snprintf (host, sizeof host, "%s", task.dir);
-		else if (!dos_to_host (dirs[i], host, sizeof host))
+		else
+		{	/* (le nom entier : entre « WINDOWS » et « windows », dos_to_host prend celui qui a la DLL) */
+			snprintf (dos, sizeof dos, "%s\\%s", dirs[i], base);
+			if (dos_to_host (dos, file, sizeof file) && !access (file, F_OK))
+				return load (file, 0);
 			continue;
+		}
 		if (ne_find_file (host, base, file, sizeof file))
 			return load (file, 0);
 	}

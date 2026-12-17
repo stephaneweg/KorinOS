@@ -20,10 +20,10 @@ const char *const g_aiKindNames[AI_KINDS] = {
 	"Compose a piece", "Develop the theme", "Add an instrument", "Add drums", "Drum groove", "Riff", "Polyrhythmic piece" };
 
 // ---- providers (AiProviders.cs) ------------------------------------------------------------------------------
-const char *const g_aiProviders[AI_PROVIDER_COUNT] = { "gemini", "groq", "mistral", "claude", "deepseek", "grok", "openai-compatible" };
-static const char *const s_providerLabels[AI_PROVIDER_COUNT] = { "Gemini", "Groq", "Mistral", "Claude", "DeepSeek", "Grok", "OpenAI-compatible" };
+const char *const g_aiProviders[AI_PROVIDER_COUNT] = { "gemini", "groq", "mistral", "claude", "deepseek", "grok", "openai-compatible", "claude-code" };
+static const char *const s_providerLabels[AI_PROVIDER_COUNT] = { "Gemini", "Groq", "Mistral", "Claude", "DeepSeek", "Grok", "OpenAI-compatible", "Claude Code" };
 static const char *const s_providerModels[AI_PROVIDER_COUNT] = {
-	"gemini-flash-latest", "llama-3.3-70b-versatile", "mistral-small-latest", "claude-opus-5-5", "deepseek-chat", "grok-4", "" };
+	"gemini-flash-latest", "llama-3.3-70b-versatile", "mistral-small-latest", "claude-opus-5-5", "deepseek-chat", "grok-4", "", "" };
 static int providerIndex (const char *p)
 {
 	for (int i = 0; i < AI_PROVIDER_COUNT; i++) if (json::seqi (p, g_aiProviders[i])) return i;
@@ -31,6 +31,7 @@ static int providerIndex (const char *p)
 }
 const char *aiProviderLabel (const char *p) { int i = providerIndex (p); return i >= 0 ? s_providerLabels[i] : "AI"; }
 const char *aiProviderDefaultModel (const char *p) { int i = providerIndex (p); return i >= 0 ? s_providerModels[i] : ""; }
+bool aiProviderKeyless (const char *p) { return json::seqi (p, "openai-compatible") || json::seqi (p, "claude-code"); }
 
 namespace aidet {
 

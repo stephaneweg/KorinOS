@@ -1,0 +1,52 @@
+Installer Korin OS — un PC ou un Raspberry Pi 4 / 5
+===================================================
+
+KorinInstaller.exe demande d'abord pour quel appareil.
+
+Un PC : la clé USB d'installation
+---------------------------------
+
+  1. La clé : branchez une clé USB (310 Mo au moins). Seules les clés USB sont proposées, jamais le
+     disque de Windows. Une clé qui contient déjà quelque chose demande deux confirmations : tout ce
+     qu'elle contient est effacé.
+  2. L'écriture : l'image de la clé est téléchargée depuis la Release de Korin OS, vérifiée (sa fiche
+     est signée, l'image a son empreinte SHA-256), écrite sur la clé, puis relue.
+
+Ensuite : branchez la clé sur le PC à installer (UEFI, Secure Boot désactivé) et démarrez-le dessus
+(F9 sur les portables HP). L'installateur de Korin prépare le disque, à côté de Windows ou à sa place.
+
+Un Raspberry Pi : la carte microSD
+----------------------------------
+
+  1. La carte : mettez la carte dans le lecteur de cartes (ou un adaptateur USB). Seuls les disques
+     amovibles sont proposés, jamais le disque de Windows. Une carte qui contient déjà quelque chose
+     demande deux confirmations : tout ce qu'elle contient est effacé.
+  2. Les réglages : la langue, le clavier, le nom de l'appareil, votre compte et son mot de passe, le
+     Wi-Fi (facultatif).
+  3. Les logiciels : le système de base est toujours installé ; cochez ce que vous voulez en plus
+     (« Tout sélectionner » / « Tout désélectionner », ou par catégorie ; le filtre cherche un nom).
+  4. L'installation : le système et les logiciels sont téléchargés depuis le dépôt de Korin OS
+     (https://stephaneweg.github.io/korin-package, l'index du Pi 4 ou du Pi 5), vérifiés (l'index est signé, chaque archive a
+     son empreinte SHA-256), puis écrits sur la carte : une partition de démarrage en FAT32 (512 Mo)
+     et le système en ext4 sur tout le reste de la carte.
+
+Il faut une carte de 4 Go au moins (16 Go ou plus conseillés). Ensuite : mettez la carte dans le
+Raspberry Pi et allumez-le. Les mises à jour et d'autres logiciels s'installent dans Korin avec
+Logiciels.
+
+Windows demande l'accord de l'administrateur au lancement : écrire un disque entier l'exige.
+
+La carte ou la clé n'apparaît pas ? Cliquez sur Actualiser. Sous la liste, « Disques vus mais pas
+proposés » dit pourquoi un disque est écarté (lecteur vide, disque fixe, disque de Windows…).
+« korin-pi-card --disks » donne la même liste.
+
+Le Wi-Fi : « Réseau de ce PC » liste les réseaux que Windows connaît ; en choisir un copie son nom et
+sa clé sur la carte. Le pays du Wi-Fi vient de la région de Windows : sans lui, la puce du Pi
+n'utilise pas la plupart des canaux 5 GHz.
+
+« Reste en usage » au moment d'écrire : une fenêtre de l'Explorateur ou un programme garde un fichier
+de la carte ouvert. L'installateur attend et démonte la carte lui-même ; si cela ne suffit pas,
+fermez ce qui l'utilise et cliquez sur Réessayer (la même carte, les mêmes réglages).
+
+korin-pi-card.exe fait la même chose en ligne de commande, dans une invite de commandes lancée en
+administrateur : « korin-pi-card --help » (la clé du PC : --pc-key).

@@ -1,5 +1,5 @@
 /*
- * exec.c -- liblinux : démarrer un exécutable de Linux x86-64 dans ce process (docs/etude/LINUX-HOST.md,
+ * exec.c -- liblinux : démarrer un exécutable de Linux x86-64 (AArch64 sur le Pi) dans ce process (docs/etude/LINUX-HOST.md,
  * jalon 1 ; linuxhost run).
  *
  * Ce que font execve et ld-linux pour lui, sans les deux : l'exécutable chargé par elf.c
@@ -30,14 +30,23 @@ static struct linux_exe_info s_x;
 static unsigned long tp_now (void)
 {
 	unsigned long tp;
+#if defined(__aarch64__)
+	__asm__ ("mrs %0, tpidr_el0" : "=r" (tp));
+#else
 	__asm__ ("mov %%fs:0, %0" : "=r" (tp));
+#endif
 	return tp;
 }
 
-/* le bloc de l'exécutable dans ce thread : [%fs - span, %fs), .tdata puis des zéros */
+/* le bloc de l'exécutable dans ce thread : x86-64 [%fs - span, %fs) ; AArch64 [TP + off, TP + off + span) ;
+   .tdata puis des zéros */
 static void exe_tls_init (void)
 {
+#if defined(__aarch64__)
+	unsigned char *b = (unsigned char *) tp_now () + s_x.tls_off;
+#else
 	unsigned char *b = (unsigned char *) tp_now () - s_x.tls_span;
+#endif
 	memcpy (b, s_x.tls_init, s_x.tls_filesz);
 	memset (b + s_x.tls_filesz, 0, s_x.tls_span - s_x.tls_filesz);
 }
@@ -58,12 +67,25 @@ static char *push_str (char **p, const char *s)
 
 static __attribute__ ((noreturn)) void jump (uint64_t entry, unsigned long *sp)
 {
+#if defined(__aarch64__)
+	/* comme l'entrée d'un process de Linux arm64 : sp sur argc (aligné sur 16), x0 = 0 (pas de rtld_fini),
+	   x29 = x30 = 0 (fin de la chaîne des cadres) */
+	register unsigned long x1 __asm__ ("x1") = (unsigned long) (uintptr_t) sp;
+	register unsigned long x2 __asm__ ("x2") = entry;
+	__asm__ volatile ("mov sp, x1\n\t"
+			  "mov x0, #0\n\t"
+			  "mov x29, #0\n\t"
+			  "mov x30, #0\n\t"
+			  "br x2"
+			  :: "r" (x1), "r" (x2) : "memory");
+#else
 	/* comme l'entrée d'un process de Linux : rsp sur argc (aligné sur 16), rdx = 0 (pas de rtld_fini) */
 	__asm__ volatile ("mov %0, %%rsp\n\t"
 			  "xor %%edx, %%edx\n\t"
 			  "xor %%ebp, %%ebp\n\t"
 			  "jmp *%1"
 			  :: "D" (sp), "a" (entry) : "memory");
+#endif
 	__builtin_unreachable ();
 }
 
@@ -78,11 +100,21 @@ int linux_exec (const char *path, int argc, char **argv, char **envp, int flags,
 	if (s_x.tls_memsz)
 	{
 		unsigned long tp = tp_now (), pad = (unsigned long) (uintptr_t) &linux_exe_tls_pad[0];
+#if defined(__aarch64__)
+		/* variante I : la réserve est la PREMIÈRE du bloc de l'hôte (TP + 64 : alignement 64), le bloc de
+		   l'exécutable commence à TP + 16 arrondi et peut prendre l'écart [TP + 16, TP + 64) */
+		if (pad <= tp || pad > tp + 64)
+			return set_err (err, errlen, "la réserve de TLS des exécutables n'est pas au début du bloc de"
+					" l'hôte (hôte lié sans posix-lx.ld : tools/linux/build.sh)"), -1;
+		if (s_x.tls_off + s_x.tls_span > pad - tp + EXE_TLS_ROOM || s_x.tls_align > 64)
+			return set_err (err, errlen, "le TLS de l'exécutable dépasse la réserve (64 Ko, alignement 64)"), -1;
+#else
 		if (pad + EXE_TLS_ROOM != tp)
 			return set_err (err, errlen, "la réserve de TLS des exécutables ne finit pas à %fs (hôte lié sans"
 					" posix-lx.ld : tools/linux/build.sh)"), -1;
 		if (s_x.tls_span > EXE_TLS_ROOM || s_x.tls_align > 64)
 			return set_err (err, errlen, "le TLS de l'exécutable dépasse la réserve (64 Ko, alignement 64)"), -1;
+#endif
 		exe_tls_init ();
 		linux_thread_hook = exe_tls_init;
 	}
@@ -103,7 +135,11 @@ int linux_exec (const char *path, int argc, char **argv, char **envp, int flags,
 	linux_main_stack_hi = stk + ss;
 	char *p = (char *) stk + ss - 16;
 	char *execfn = push_str (&p, path);
+#if defined(__aarch64__)
+	char *platform = push_str (&p, "aarch64");
+#else
 	char *platform = push_str (&p, "x86_64");
+#endif
 	for (int i = envc - 1; i >= 0; i--)
 		ptrs[argc + i] = push_str (&p, envp[i]);
 	for (int i = argc - 1; i >= 0; i--)
@@ -113,8 +149,13 @@ int linux_exec (const char *path, int argc, char **argv, char **envp, int flags,
 	if (getentropy (rnd, 16) != 0)
 		for (int i = 0; i < 16; i++)
 			rnd[i] = (unsigned char) (rand () >> 3);
+#if defined(__aarch64__)
+	/* AT_HWCAP du Cortex-A72 du Pi 4 (sans les extensions de chiffrement) : FP, ASIMD, CRC32 */
+	unsigned long edx = 1 | 2 | 0x80;
+#else
 	unsigned int eax = 1, ebx, ecx, edx;
 	__asm__ ("cpuid" : "+a" (eax), "=b" (ebx), "=c" (ecx), "=d" (edx));
+#endif
 	unsigned long aux[] = {
 		3, s_x.phdr, 4, 56, 5, (unsigned long) s_x.phnum, 6, 4096, 7, 0, 8, 0, 9, s_x.entry,
 		11, (unsigned long) getuid (), 12, (unsigned long) geteuid (), 13, (unsigned long) getgid (),

@@ -63,7 +63,7 @@ Ouvrez https://github.com/login/device et tapez ABCD-1234
 Connecté à GitHub.
 ```
 
-1. **Fournisseur `[github]`** dans `/etc/oauth/providers.ini` (`skel/pc/etc/oauth`) : `device_url =
+1. **Fournisseur `[github]`** dans `/etc/oauth/providers.ini` (`skel/sd0/etc/oauth`) : `device_url =
    https://github.com/login/device/code`, `token_url = https://github.com/login/oauth/access_token`, portée `repo`
    (et `workflow` pour pousser des fichiers `.github/workflows`). `client_id` : une OAuth App de l'utilisateur avec
    « Enable Device Flow » coché (il n'est pas secret dans ce flux). Vérifier qu'oauthd lit la réponse de GitHub

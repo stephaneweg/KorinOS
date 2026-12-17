@@ -15,6 +15,8 @@ paquet pc (la somme des tables des kits de lib/) : `pub.py pc` le refait désorm
 des kits à 628 ; korinstudio, abi >= 628, refusait de s'installer ; corrigé par .81). (pour `pc` : vérifier les kits de `lib/` et de
 `korin/initrd.tar`, ne rien écraser de ce qu'une autre session a publié) ; pousser sur origin/main juste après.
 
+**Depuis le 09/12/2026 : dépôt korin-package, voir armpi-korin-package.md ; ce qui suit sur packages/ de KorinOS est l'historique.**
+
 Port du gestionnaire d'Onyx : `src/lib/pkg/pkglib.h`, `/bin/pkg`, `src/sys/pkgd`, `src/apps/pkgman`, `tools/pkg/`, doc `docs/PAQUETS.md`. Depot : `https://stephaneweg.github.io/onyx-packages/armpi` (sous-dossier `armpi` de stephaneweg/onyx-packages, clone local `C:\Projects\onyx-packages`), board = armpi. Cle privee : `C:\Projects\onyx_pkg-key.pem.txt` (la meme qu'Onyx, verifie) ; ne jamais l'afficher.
 
 Publier (depuis la racine, apres `tools/gcc/kits.sh`, `tools/office/build.sh`, `tools/pkg/build.sh`, `build.ps1`) :
@@ -67,7 +69,7 @@ sans `python -I` (cryptography est dans le site-packages de l'utilisateur) ; pac
 
 **Volet Logiciels de Réglages (16/11, claude/x86-64-pc e37e5f06)** : la liste de pkgman est dans
 src/apps/pkgman/pkgui.cpp, partagée par pkgman.app (gardée, l'utilisateur ne l'a pas fait retirer) et le module
-sys/applets/pkg.so (paquet pkgman, PC seulement : le Pi n'a pas Réglages relié en hôte, son entrée lance la fenêtre).
+sys/applets/pkg.so (paquet pkgman ; sur le Pi depuis le 09/12/2026 : avant, Réglages du Pi, fait par tools/office/build.sh, n'était pas relié en -rdynamic et aucun volet de sys/applets ne s'y chargeait).
 Le module prend la place du volet intégré de même nom (pkgman). Ni l'un ni l'autre n'inclut pkglib.h : le travail
 passe par `pkg ui-list` / `pkg ui-job` (format dans src/bin/pkg/main.cpp), OpenSSL reste dans pkg. Essayé sous QEMU
 avec un dépôt local signé par une clé d'essai (dossier /repo, pkg.ini repo = /repo, onyx.pub remplacée dans l'image
@@ -142,3 +144,8 @@ run : mcp__github__get_job_logs. Changer keep quand le SDK de Jet change de vers
 perdre son titre et sa catégorie : mkrepo les lit dans `apps/<x>.app/app.txt` de l'arbre, sinon « Autres » et le nom du
 paquet. Jet 1.4.14 à 1.4.21 étaient ainsi en « Autres », titre « jet » ; corrigé par 1.4.22 (`--meta`, app.txt dans
 l'arbre). Toujours mettre l'app.txt dans un arbre partiel.
+**09/12/2026 (soir), publiés depuis le cloud** : armpi 2026.11.53 (noyaux : trace_here de kheap.c ne suit plus un reste
+de pile ; arrêt « classe 25 » dans kfree au démarrage du Pi, une fois sur deux ou trois), jet 1.3.6 du Pi (JIT de JSC),
+spotify/netflix/disneyplus/primevideo/tf1plus 1.0.2 du Pi (javascript = complet), pc 2026.11.153 (korin/kernel.elf
+de main, ktest 59/0 sous QEMU ; l'ancien noyau publié était bien plus vieux : ce noyau apporte aussi tout ce que main a
+gagné depuis, pas encore essayé sur le ZBook).

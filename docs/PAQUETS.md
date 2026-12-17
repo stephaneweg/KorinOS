@@ -21,7 +21,28 @@ l'OS), **ArchiveKit** pour les ZIP, `ui_*` pour la fenêtre. Pas d'onyxcompat.
 
 ## Le dépôt
 
-`https://stephaneweg.github.io/KorinOS/packages` : le dossier `packages` de `stephaneweg/KorinOS`,
+**Depuis le 09/12/2026 : `https://stephaneweg.github.io/korin-package`**, le dépôt `stephaneweg/korin-package`
+(GitHub Pages, site limité à 1 Go ; s'il redevient trop gros, il sera scindé en un dépôt pour le Pi et un pour le PC) :
+
+```
+index-pi4.txt, .sig    le Pi 4 ([repo] model = pi4, board = armpi)
+index-pi5.txt, .sig    le Pi 5 (model = pi5, board = armpi)
+index-pc.txt, .sig     le PC (model = pc, board = pc)
+pi/<nom>-<version>.opk          archives du Pi, communes aux deux modèles
+pi/pi4/…, pi/pi5/…              propres à un modèle (packages.ini : model = pi4 ou pi5)
+pc/<nom>-<version>.opk          archives du PC ; l'index du PC cite les archives arch = any du Pi par pi/…
+<dossier>/icons/<nom>.bmp
+```
+
+`pkg.ini` donne `repo =` et `index =` (`index-pi4.txt`…) ; la signature a le nom de l'index avec `.sig`. Sans
+`index =`, korin-package prend l'index de la machine, un autre dépôt (un dossier, la clé d'installation du PC)
+`index.txt`. Les gros paquets (`release = 1`) restent dans la Release « packages » de KorinOS (adresse complète dans
+l'index). Publier : `tools/pkg/pub.py` (clone de korin-package dans `KORIN_PKG_REPO_DIR` ou `../korin-package`).
+
+**Migration** : pkgman 1.0.13 (Pi) et 1.0.31 (PC), publiés aussi dans l'ancien dépôt, réécrivent un `pkg.ini` qui
+pointe encore sur l'ancienne adresse ; l'ancien dépôt n'est plus mis à jour.
+
+Avant le 09/12, `https://stephaneweg.github.io/KorinOS/packages` : le dossier `packages` de `stephaneweg/KorinOS`,
 mêmes formats qu'Onyx :
 
 ```
@@ -34,7 +55,7 @@ icons/<nom>.bmp        (si l'app en a une ; Logiciels dessine les icônes par ui
 `pkg` refuse un index sans bonne signature, ou dont le `board` n'est pas `armpi`. Le dépôt peut aussi être **un
 dossier** (`repo = /repo`, ou `pkg -r /repo ...`) : les essais, une carte sans réseau.
 
-`/etc/pkg/` : `onyx.pub` (la clé publique), `pkg.ini` (`repo =`, `key =`, `check = daily|never`), `abi` (ci-dessous).
+`/etc/pkg/` : `onyx.pub` (la clé publique), `pkg.ini` (`repo =`, `index =`, `key =`, `check = daily|never`), `abi` (ci-dessous).
 
 **La confiance** : l'index est signé par une clé gardée hors des dépôts ; chaque archive a sa taille et son SHA-256
 dans l'index signé. L'archive est téléchargée dans `/tmp/pkg` (à défaut `/var/pkg/dl`), vérifiée, et seulement
@@ -164,13 +185,19 @@ sh tools/pkg/build.sh                         # WSL : pkg, pkgd, pkgman dans bui
 ONYX_PKG_KEY_FILE=/chemin/cle.pem sh tools/pkg/publish.sh [--push]
 ```
 
-`publish.sh` : `build/pkgboot` (noyaux 800x600 comme `build.ps1 sd`, modules, firmware, `config.txt`) ;
-`mkrepo.py --bump --db` dans `packages/` de ce dépôt (GitHub Pages le sert) ; `checkrepo.py` (signature avec la clé des
-cartes `skel/sd0/etc/pkg/onyx.pub`, chaque archive, chaque nom, chaque besoin) ; un commit de `packages/` et de
-`tools/pkg/versions.ini` ; **pousse seulement avec `--push`**. Sans `ONYX_PKG_KEY_FILE`, la clé est prise dans la
+`publish.sh` (adapté à korin-package le 09/12/2026) : `build/pkgboot` (noyaux 800x600 comme `build.ps1 sd`, modules,
+firmware, `config.txt`) ; le clone de **korin-package** (`KORIN_PKG_REPO_DIR`, sinon `../korin-package` : cloné s'il
+manque, mis à jour en avance rapide, arrêt s'il a des changements non commités) ; `mkrepo.py --pkgrepo --bump --db` :
+`index-pi4.txt` et `index-pi5.txt` (`[repo] model = pi4` / `pi5`), les archives dans `pi/` ; un paquet `model = pi4`
+(ou `pi5`) de `packages.ini` va dans `pi/pi4/` (`pi/pi5/`) et dans le seul index de son modèle ; `checkrepo.py` sur
+chaque index (signature avec la clé des cartes `skel/sd0/etc/pkg/onyx.pub`, chaque archive, chaque nom, chaque besoin ;
+`--release-absent-ok` : une archive déjà dans la Release et inchangée n'est pas refaite ici) ; un commit dans
+korin-package (les index, leurs `.sig`, `pi/`), un autre dans KorinOS (`tools/pkg/versions.ini`) ; **pousse
+seulement avec `--push`** (korin-package puis KorinOS, sur `main`). Sans `ONYX_PKG_KEY_FILE`, la clé est prise dans la
 variable `OnyxPkgKey` ou `ONYX_PKG_KEY` (la clé PEM elle-même, agents du cloud : selon l'environnement, l'une ou
-l'autre) ; sans clé, rien. Avec une clé qui n'est pas celle des
-cartes, arrêt avant le commit. `KORIN_REPO_DIR` désigne un autre clone de KorinOS, mis à jour avant.
+l'autre) ; sans clé, rien. Avec une clé qui n'est pas celle des cartes, arrêt avant le commit. Un paquet déjà dans la
+Release et inchangé y reste cité ; une archive qu'un index cite encore (celui du PC cite `pi/`) n'est pas effacée.
+Le chemin ordinaire reste `pub.py` (un paquet à la fois, ci-dessous) ; `publish.sh` refait tout le dépôt d'un système.
 
 Depuis une machine qui n'a pas construit les gros paquets de WSL (WebKit, .NET, bureautique...) : `mkrepo.py
 --keep-unbuilt` garde tels quels, entrée de l'index et archive, les paquets déjà publiés qui ne sont pas construits ici.
@@ -207,9 +234,10 @@ octet comme avant (vérifié : même index, mêmes archives).
 | Release | `build/pkg-release`, `<nom>-<version>.opk` | `build/pkg-release-pc`, `pc-<nom>-<version>.opk` |
 | programmes | `tools/pkg/build.sh` (aarch64) | `ARCH=x86_64 sh tools/pkg/build.sh` → `tools/pc/apps.sh pkg pkgd pkgman` |
 
-- **Paquets sans code machine** : `mkrepo.py --any packages/index.txt` compare chaque paquet du PC à celui du Pi de
-  même nom (`content` : mêmes fichiers, mêmes besoins). Égaux, l'archive n'est pas refaite : l'index du PC cite celle
-  du Pi, `file = ../pkgs/<nom>-<version>.opk`, avec sa taille, son SHA-256, sa version, et `arch = any`
+- **Paquets sans code machine** : `mkrepo.py --any INDEX` (`--pkgrepo` : `index-pi4.txt` de korin-package par défaut)
+  compare chaque paquet du PC à celui du Pi de même nom (`content` : mêmes fichiers, mêmes besoins). Égaux, l'archive
+  n'est pas refaite : l'index du PC cite celle du Pi, `file = pi/<nom>-<version>.opk` (avant korin-package :
+  `../pkgs/…`), avec sa taille, son SHA-256, sa version, et `arch = any`
   (SoundFonts, exemples de FM Tracker, de Koton, d'Arabesque). `pkglib` résout `../` lui-même (le serveur ne voit
   jamais `..`) et refuse tout autre `..`.
 - **Jamais dans un paquet du PC** (en plus des noms du Pi) : `etc/options.txt`, `etc/pointer.ini`, `korin/boot.cfg`,
@@ -224,12 +252,13 @@ octet comme avant (vérifié : même index, mêmes archives).
 
 ```sh
 wsl sh tools/pc/build.sh … sysroot_gcc.sh             # l'arbre du PC (verrou build/pc.lock)
-ARCH=x86_64 KORIN_REPO_DIR=../clone-de-main ONYX_PKG_KEY_FILE=/chemin/cle.pem sh tools/pkg/publish.sh [--push]
+ARCH=x86_64 ONYX_PKG_KEY_FILE=/chemin/cle.pem sh tools/pkg/publish.sh [--push]
 ```
 
-`publish.sh` en mode PC : `build/pkgboot-pc`, `mkrepo.py --bump --db --any`, `checkrepo.py` (avec `ARCH=x86_64` :
-`board = pc`, archives `../pkgs/` lues à côté, celles de la Release dans `build/pkg-release-pc`), un commit de
-`packages/pc/` seul. Essai : une image `tools/pc/mkkorindisk.py --layout zbook --korin-mb 700 --sysroot …` en NVMe sous
+`publish.sh` en mode PC : `build/pkgboot-pc`, `mkrepo.py --pkgrepo --bump --db` (`index-pc.txt`, archives dans `pc/` ;
+les paquets de même contenu que ceux de `index-pi4.txt` sont cités, `file = pi/…`, `arch = any`), `checkrepo.py … index-pc.txt`
+(avec `ARCH=x86_64` : `board = pc`, celles de la Release dans `build/pkg-release-pc`), un commit de `index-pc.*` et `pc/`
+dans korin-package (les index du Pi ne sont pas touchés), et de `versions.ini` dans KorinOS. Essai : une image `tools/pc/mkkorindisk.py --layout zbook --korin-mb 700 --sysroot …` en NVMe sous
 QEMU q35, un index d'essai servi en local (adresses de la Release remplacées, re-signé) ; `pkg -r URL add`, `update pc`,
 redémarrage, `pkg commit` par init2, second redémarrage (le noyau a changé).
 

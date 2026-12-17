@@ -22,7 +22,7 @@
  *  * unlink d'un fichier encore ouvert : ses entrées sont effacées, ses clusters
  *    libérés à la dernière fermeture.
  *  * Propriétaires, accès et tampons partagés (ops 14-16) : fsowner.c.
- *  * Plusieurs fils (22/11/2026, docs/agents/FICHIERS-PERF.md, point 4 ; FT_N, le PC) : les
+ *  * Plusieurs fils (22/11/2026, docs/agents/FICHIERS-PERF.md, point 4 ; FT_N) : les
  *    lectures (open sans écriture, read, stat, readdir, seek, info) sont servies en parallèle,
  *    les écritures une à la fois et seules. Un verrou (big) tient tout l'état ; un fil lecteur
  *    le relâche pendant ses lectures du périphérique (blk_request), chacun dans sa zone de
@@ -36,18 +36,10 @@
  *    plus le répertoire. */
 #include "fatfs.h"
 
-#if defined(__x86_64__)
 #define BC_N 2048     /* secteurs en cache (1 Mo : un dossier de milliers de noms longs y tient ; point 3 de
 			 docs/agents/FICHIERS-PERF.md) */
-#else
-#define BC_N 256      /* secteurs en cache (128 Ko) */
-#endif
 #define BLOC_N 128    /* secteurs par transfert direct (64 Ko : FS_READ_BUF) */
-#if defined(__x86_64__)
 #define FT_N 8        /* fils qui servent les requêtes */
-#else
-#define FT_N 1        /* (Pi : un seul, le noyau asm n'a pas été essayé avec plusieurs fils par service) */
-#endif
 #define FT_STACK 131072 /* pile d'un fil, alignée : son contexte (struct tctx) au pied */
 #define PARTAGE ((BC_N + FT_N * BLOC_N) * 512) /* tampon partagé avec le périphérique : le cache des
 							 secteurs, puis une zone de transfert par fil */
@@ -55,15 +47,9 @@
 #define NO_MAX OUV_MAX
 #define CC_BLOCK_SHIFT 7 /* bloc du cache : 128 secteurs (BLOC_N) */
 #define CC_BLOCK_BYTES (BLOC_N * 512)
-#if defined(__x86_64__)
-#define CC_BLOCKS_MAX 16384 /* 1 Go pour / (le PC : 1/8 de la mémoire libre au plus, rendu quand elle manque) */
+#define CC_BLOCKS_MAX 16384 /* 1 Go pour / (1/8 de la mémoire libre au plus, rendu quand elle manque) */
 #define CC_OTHER_MAX 4096   /* 256 Mo : les autres volumes */
 #define CC_HASH 32768
-#else
-#define CC_BLOCKS_MAX 4096 /* 256 Mo (décision du 01/11/2026 pour la carte du Pi) */
-#define CC_OTHER_MAX 1024  /* 64 Mo : les volumes autres que SD0 */
-#define CC_HASH 8192
-#endif
 #define CC_FILE_MAX 0x8000000 /* un fichier plus gros n'y passe pas (vidéo) */
 #define CC_RESERVE 16384      /* pages libres laissées aux process (64 Mo) */
 #define CC_CHECK_MASK 63      /* mémoire libre revue tous les 64 défauts */
@@ -143,7 +129,12 @@ static void mutex_unlock(volatile u32 *m)
 	}
 }
 
-void ft_cond_wait(void)
+/* noipa : sans lui, GCC (ipa-reference) voit que cette fonction n'écrit ni readers ni
+ * writers_waiting ni l'état des fichiers, et compile « while (readers) ft_cond_wait(); » en
+ * appels sans relecture : le fil réveillé ne voyait plus le changement fait par un autre et
+ * attendait pour toujours, recv tenu (le / du Pi au démarrage, 08/12/2026). Opaque, elle peut
+ * tout changer, comme un vrai pthread_cond_wait. */
+__attribute__((noipa)) void ft_cond_wait(void)
 {
 	u32 s = __atomic_load_n(&cond_seq, __ATOMIC_ACQUIRE);
 	mutex_unlock(&big);
@@ -186,8 +177,11 @@ static void op_end(void)
 	}
 	if (tc->mode == MODE_R && !--readers)
 		ft_cond_broadcast(); /* (un écrivain attend peut-être) */
-	if (tc->mode == MODE_W && writers_waiting)
-		ft_cond_broadcast();
+	if (tc->mode == MODE_W)
+		ft_cond_broadcast(); /* un écrivain de plus, ou des lecteurs arrivés pendant qu'il attendait (reader_begin :
+				       writers_waiting). Le 08/12/2026 : seulement quand un autre écrivain attendait ; un
+				       lecteur endormi derrière lui ne se réveillait plus, recv tenu, et fatfs ne servait
+				       plus rien (le / du Pi au démarrage ; possible aussi sur le PC) */
 	tc->mode = 0;
 	mutex_unlock(&big);
 }

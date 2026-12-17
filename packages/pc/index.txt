@@ -1,11 +1,11 @@
 # index des paquets de Korin OS pour PC -- tools/pkg/mkrepo.py (docs/PAQUETS.md)
 [repo]
 name = korin-packages
-date = 2026-12-08 08:08
+date = 2026-12-09 16:01
 abi = 633
 packages = 117
 board = pc
-serial = 123
+serial = 125
 
 [avdemo]
 title = Avalonia
@@ -76,7 +76,7 @@ summary = Onze fonds d'écran : six photos (plage, montagne, forêt et rivière,
 size = 23974302
 installed = 23990820
 sha256 = fb425def7a11e38f0575914137fc665cb007d2eb912ee21600c8064c350ae175
-file = ../pkgs/wallpapers-1.1.0.opk
+file = https://github.com/stephaneweg/KorinOS/releases/download/packages/wallpapers-1.1.0.opk
 needs = abi >= 597
 required = 0
 restart = 0
@@ -115,18 +115,18 @@ content = 5dbdcd50fcea186f20f494edb60ef2a5166a33fcc564f8c350daa4c3f8b9c766
 
 [jet]
 title = Jet
-version = 1.4.22
+version = 1.4.23
 category = Internet
 author = Korin OS
 summary = Le navigateur, sur WebKit
-size = 56006630
-installed = 139960991
-sha256 = 6cb461684af16d5dd5a122e7feb477af74ea66b2c69fbe00bf352758d5797d69
-file = https://github.com/stephaneweg/KorinOS/releases/download/packages/pc-jet-1.4.22.opk
+size = 56070067
+installed = 140225296
+sha256 = 03846d9a7b1bab3befd8b12269d1fd86d244e5196411ad5826b95b13af517957
+file = https://github.com/stephaneweg/KorinOS/releases/download/packages/pc-jet-1.4.23.opk
 needs = pc >= 2026.11.120, abi >= 629
 required = 0
 restart = 0
-content = a27f912149654858a61a44c514e3aef08bc7eadf2d0735697788a439f72af980
+content = 1f6ec4443a3f8a6917b48631a2c6f1d7228d099436a104c8149f068e4a48bb8a
 
 [spotify]
 title = Spotify
@@ -175,18 +175,18 @@ content = 1ed897c3c1436c173dc1585ff0f13199a42ffae587eca0515ab9e2e50688aede
 
 [pkgman]
 title = Logiciels
-version = 1.0.30
+version = 1.0.31
 category = Système
 author = Korin OS
 summary = Les paquets : la commande pkg, le gestionnaire Logiciels (et son volet dans Réglages), le service pkgd
-size = 4623611
-installed = 11810555
-sha256 = 6a008cbad985cb1226cfb36b3a1f32082b10f5cab13ef820e32147429d39686e
-file = pkgs/pkgman-1.0.30.opk
+size = 4627034
+installed = 11818747
+sha256 = a160a20d43eaf79995ad4e351f671d9eb9b150c48cb29e5b4d9619cb2444c04d
+file = pkgs/pkgman-1.0.31.opk
 needs = abi >= 626
 required = 1
 restart = 0
-content = da14f1b038eee3abaee2f2cd6dec8c37f5be06c7a558a0431bad3742bb992cb6
+content = 24df1b4774382a78bc2d212443f63cf6e01d2ced25d9931f5d14906c0e854fb5
 
 [soundfonts]
 title = Banque de sons General MIDI
@@ -197,7 +197,7 @@ summary = GeneralUser GS : les instruments du synthétiseur MIDI d'AudioKit (san
 size = 29227412
 installed = 32321666
 sha256 = 513e8731e415d29573bda632449460e3c4c53577a5c8d1e7d596d79a66354960
-file = ../pkgs/soundfonts-1.0.0.opk
+file = https://github.com/stephaneweg/KorinOS/releases/download/packages/soundfonts-1.0.0.opk
 needs = abi >= 589
 required = 0
 restart = 0
@@ -627,7 +627,7 @@ summary = Douze thèmes de sites pour Nouveau site de WebStudio, avec polices, p
 size = 22763620
 installed = 23261084
 sha256 = e732e8fd9469458adc90cd1350ec4a14689046b158d05c73a04e92df64076c13
-file = pkgs/webstudio-templates-3.0.1.opk
+file = https://github.com/stephaneweg/KorinOS/releases/download/packages/pc-webstudio-templates-3.0.1.opk
 needs = webstudio, abi >= 626
 required = 0
 restart = 0
@@ -2338,7 +2338,7 @@ summary = CMake 3.31.6 (/devtools/gcc/bin/cmake, ctest, cpack
 size = 21412213
 installed = 48726711
 sha256 = 24cacae577c25de3d65c6b39eae7e868e6a4b920e40eebc6bec9922c0378e75f
-file = pkgs/cmake-3.31.6.opk
+file = https://github.com/stephaneweg/KorinOS/releases/download/packages/pc-cmake-3.31.6.opk
 needs = abi >= 629
 required = 0
 restart = 0
@@ -2548,7 +2548,7 @@ summary = Les modèles de langage GGUF en local, sur le processeur et sur le GPU
 size = 61449262
 installed = 184092689
 sha256 = 35ab555429ba09685bea46588a947f041f989d3b6ba0833b814878f0ae515cae
-file = pkgs/llamacpp-1.0.3.opk
+file = https://github.com/stephaneweg/KorinOS/releases/download/packages/pc-llamacpp-1.0.3.opk
 needs = pc >= 2026.11.148, abi >= 629
 required = 0
 restart = 0

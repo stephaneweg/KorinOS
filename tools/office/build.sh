@@ -35,11 +35,20 @@ for app; do
 		SR=${SR:-$HOME/armpi-webkit-build/sysroot}
 		FLAGS="$FLAGS -I$SR/include/skia -I$SR/include/harfbuzz -I$SR/include/libxml2 $(PKG_CONFIG_LIBDIR=$SR/lib/pkgconfig pkg-config --cflags-only-other skia)"
 		SSL="-L$SR/lib -lskia -lxml2 -lharfbuzz -lfreetype -lpng16 -ljpeg -lwebpmux -lwebpdemux -lwebp -lsharpyuv -lbrotlidec -lz" ;;
-	vibe|claude)	# (libacp, le client ACP de Vibe : src/lib/acp, compilée avec l'app ; docs/PYTHON-PORT.md « Étape 9 » ;
+	vibe|claude|mai)	# (libacp, le client ACP de Vibe : src/lib/acp, compilée avec l'app ; docs/PYTHON-PORT.md « Étape 9 » ;
 		# claude : le même source avec le profil Claude, docs/CLAUDE-ACP.md)
 		FLAGS="$FLAGS -I$ROOT/src/lib/acp" ;;
 	pinball|arabesque)	# (la physique d'Onyx, le moteur d'Arabesque et son port Windows : memes bits partout)
 		FLAGS="$FLAGS -ffp-contract=off" ;;
+	terracube)	# (OpenGL ES 3 par GlKit, prebuilt/mesa comme les emulateurs ; json.c de libacp : le MCP ; comme
+		# tools/pc/apps.sh)
+		FLAGS="$FLAGS -I$ROOT/src/lib/acp -I$ROOT/tools/mesa/armgl -I$ROOT/prebuilt/mesa/include -I$ROOT/src/kits/gpukit/gl"
+		SSL="$ROOT/prebuilt/mesa/lib/libglkit.a" ;;
+	base)	# (la base de donnees : DBKit avec SQLite, ARCH=aarch64 sh tools/dbkit/build.sh ; comme tools/pc/apps.sh)
+		FLAGS="$FLAGS -I$ROOT/src/lib/dbkit -I$ROOT/src/lib/dbforms"
+		SSL="$ROOT/build/dbkit/lib/libdbkit.a" ;;
+	win16)	# (les programmes de Windows 3.x, docs/etude/WIN16.md : le coeur i486 de MAME, mame/, inclus par cpu.cpp)
+		FLAGS="$FLAGS -O3 -w" ;;
 	esac
 	S=$ROOT/src/apps/$app
 	O=$OUT/obj/$app
@@ -56,8 +65,9 @@ for app; do
 	{
 		echo 'all:'
 		# (data/ : des fichiers poses a cote du programme, jamais compiles)
-		{ find . -name '*.c' -o -name '*.cpp' | sed 's#^\./##' | grep -v '^data/'
-		  case $app in vibe|claude) ls "$ROOT"/src/lib/acp/*.c ;; esac; } | while read -r f; do
+		# (applet/ : un volet de Reglages, construit a part ; mame/ : inclus par cpu.cpp de win16 ; web/ : servi tel quel)
+		{ find . -name '*.c' -o -name '*.cpp' | sed 's#^\./##' | grep -v '^data/' | grep -v '^applet/' | grep -v '^mame/' | grep -v '^web/'
+		  case $app in vibe|claude|mai) ls "$ROOT"/src/lib/acp/*.c ;; terracube) echo "$ROOT/src/lib/acp/json.c" ;; esac; } | while read -r f; do
 			# (une source hors du dossier de l'app : son .o sous son seul nom)
 			case $f in /*) o=$O/$(echo "$f" | sed 's#.*/##; s/\.[a-z]*$//').o ;; *) o=$O/$(echo "$f" | sed 's/\.[a-z]*$//').o ;; esac
 			echo "all: $o"
@@ -76,7 +86,11 @@ for app; do
 	[ -z "$(find . -name '*.cpp' | grep -v '^\./data/')" ] || LD=${TC}g++
 	# (comme pibuild.mk : tous les relais de kits ; ld ne prend que ce qui est appele)
 	LIBS=$(ls "$GCC"/lib/lib*.a | sed 's#.*/lib\(.*\)\.a#-l\1#' | tr '\n' ' ')
-	$LD -mcpu=cortex-a72 -specs="$OUT/posix.specs" -Wl,--gc-sections $(find "$O" -name '*.o') -L"$GCC/lib" $LIBS $SSL -lm -o "$O/main"
+	# (Réglages : hôte de dlopen, comme tools/pc/apps.sh ; les volets des paquets, sys/applets/*.so, prennent ses
+	# symboles : sans -rdynamic, aucun ne se chargeait sur le Pi, 09/12/2026)
+	LINKX=
+	[ "$app" != control ] || LINKX=-rdynamic
+	$LD -mcpu=cortex-a72 -specs="$OUT/posix.specs" $LINKX -Wl,--gc-sections $(find "$O" -name '*.o') -L"$GCC/lib" $LIBS $SSL -lm -o "$O/main"
 	if [ "$app" = basic ]; then
 		${TC}strip -o "$A/basic" "$O/main"
 		ls -l "$A/basic"

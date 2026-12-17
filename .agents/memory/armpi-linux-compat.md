@@ -42,3 +42,55 @@ lui renvoie sans savoir quelle personnalité il imite (d'autres personnalités p
 (`lx_posix_sh`, execve et posix_spawn ; linuxhost 1.0.10, claude-code en dépend) : les crochets de Claude Code
 (`sh -c`) perdaient leur sortie avec le sh de Korin en asm (pas POSIX, pas de printf). Essai : tools/cortex/claudetest.py --pc.
 Claude Code 2.1.337 ne démarre pas sous linuxhost (12 imports manquent, dont sincos) : rester sur 2.1.330.
+**08/12 : liblinux pour Linux arm64 sur le Pi (noyau commun en C)** : `ARCH=aarch64 sh tools/linux/build.sh` (sortie build/pi/linux, paquet [linuxhost] de packages.ini) ; essais `sh tools/linux/exectest/pi.sh` (QEMU raspi4b, build/pi/linux/exectest/out.txt) : hello, TLS (PIE ou non, TLSDESC et traditionnel dans un .so), epoll, spawn, SIGCHLD, bash, C++ (exceptions) passent ; le socket de bashtooltest échoue comme sur le PC. Choix : numérotation x86-64 gardée en interne, `linux_syscall_native` traduit les numéros asm-generic (table s_a64_x86) ; TLS variante I (réserve de 64 Ko en tête de .tdata, alignée sur 64 : hôte à TP+64, exe à TP+align_up(16,a)) ; stat de 128 octets, epoll_event non packée, O_DIRECTORY 0x4000 / O_NOFOLLOW 0x8000 ; `_dl_find_object` réel obligatoire (libgcc arm64 n'a pas de repli sur dl_iterate_phdr : sans lui, toute exception C++ = abort) ; `environ` exporté en donnée. Le PC (x86-64) se construit toujours sans avertissement.
+**09/12 : Claude Code sur le Pi, publié** (claude-code 2.1.330 et linuxhost 1.0.1 dans index-pi4/pi5, 5f391f43) : binaire
+officiel linux-arm64 sous liblinux ; QEMU raspi4b : --version, --help, auth status, -p (« Not logged in », sous le compte
+de la session). Le JIT optimisant de JavaScriptCore (DFG, FTL) s'arrête sur une assertion de libstdc++ (ensemble de 64
+registres) : /bin/claude pose BUN_JSC_useDFGJIT=0 BUN_JSC_useFTLJIT=0 sur aarch64 ; cause pas cherchée. Pas essayé :
+pkg add avec le téléchargement (sous QEMU, nslookup et pkg ne résolvaient pas les noms : QEMU ou leur résolveur ?),
+le vrai Pi (l'utilisateur essaie). Pièges : en root, -p refuse /tmp/claude-0 « owned by uid 1000 » ; un fetch raté laisse
+les fichiers du paquet (README) sans l'enregistrer ; LINUX_TRACE_EXIT=1 montre la chaîne des cadres d'un abort.
+PC : claude-code 2.1.330.12 et linuxhost 1.0.11 montés (lanceur, README, trace d'abort), pas publiés (l'utilisateur vérifie).
+**14/12 : l'assertion du DFG (Claude Code arm64), cherchée, pas résolue** : `std::array<unsigned long,1>::operator[]` (un
+BitSet<64> de registres) dans la fonction 0x24ea100 du binaire 2.1.330 : elle choisit un FPR libre dans une table de 23
+octets à 0x8ba033 (q0-q7, q16-q30 : valide dans le fichier) ; la voie NEON stocke un masque en [x29-16] puis le relit
+par `bfxil` des 4 bits bas (suppose x29 aligné sur 16). Sous qemu-aarch64 dans WSL (vrai glibc), `auth status` avec le
+DFG passe : c'est l'hôte. Écartés en lisant le code : pile principale et pthreads alignés (exec.c, pthread.c), trame de
+signal alignée et v0-v31/FPCR/FPSR sauvés (sigframe.c), commutation du FP (cpu.c arch_context_switch). Pistes : relire
+la table en mémoire au moment de l'abort (LINUX_TRACE_EXIT), BUN_JSC_useConcurrentJIT=0 sous QEMU raspi4b, le vrai Pi.
+**14/12 : démarrage de Claude Code (liblinux)** : les segments de plus de 1 Mo projetés sur l'objet du fichier de
+libposix (elf.c project_segment ; LINUX_NO_PROJECT=1 pour revenir à la lecture), FILE_MAX 512 Mo, épingle de
+l'exécutable si LINUX_PIN=chemin et RAM >= 3 Go (LINUX_PIN_FORCE=1 : les essais sous QEMU, 2 Go ; /tmp/.linuxhost-pins,
+file_unpin_stale pour l'ancienne version) ; /bin/claude pose LINUX_PIN. QEMU raspi4b (carte FAT, --version) : ancien
+chemin 410-430 s, projection seule 345-360 s, épinglé 0,47-0,54 s. Piège d'essai : `cmd | tail` perd la sortie d'un
+lancement de plusieurs minutes (tail finit avant). Noyau : pages des objets par pmm_alloc_user (688ef93b). Le premier
+lancement reste lent : docs/etude/LINUX-PAGER.md (Claude ne touche que ~80 Mo sur 371 au démarrage). Essai du PC
+(tools/linux/exectest/run.sh) : build/pc/esp et sysroot du 3/12, le système ne répond pas sur telnet ; KORIN_FASM
+doit être un fasm pour Linux (FASM.EXE ne lit pas les chemins de WSL : relais par wslpath).
+
+## 14/12/2026 : pager de liblinux (46d7311a)
+
+- `LINUX_PAGER=1` (src/lib/linux/pager.c) : Claude `--version` en 40 à 43 s sous QEMU (350 s avec la projection).
+  Pas encore par défaut, pas publié ; l'épingle n'est pas faite avec le pager (étape 4 de docs/etude/LINUX-PAGER.md).
+- Pièges trouvés : Bun pose SIGSEGV avec SA_RESETHAND (le noyau retirait le gestionnaire à la 1re faute du pager) ;
+  les threads de Bun bloquent tous les signaux (SIGSEGV et SIGBUS retirés des masques par set_korin).
+- `LINUX_PAGER_STATS` n'affiche rien pour Claude (sortie par exit_group, sans atexit).
+- Défaut du noyau commun, pas corrigé : `mm_fault` (src/kernel/core/mm.c) casse une copie sur écriture sans
+  regarder les droits de la région : écrire dans le code d'un programme de Linux ne faute pas.
+
+## 15/12/2026 : pager par défaut, publié (linuxhost 1.0.3, claude-code 2.1.330.2 pour le Pi)
+
+- Pager par défaut au-delà de 64 Mo si pas épinglé ; épingle par `linuxhost --pin PROG PID` après la fin du programme.
+- Sous QEMU, l'épingle (lecture de 371 Mo) bloque tous les autres process (ETIMEDOUT sur pipe et exec), même par
+  morceaux de 1 Mo : cause sous libposix (vfs ou pilote SD), pas cherchée, pas mesurée sur le Pi (injoignable le 15/12).
+- Publier : pub.py demande `cryptography` (le Python de WSL l'a, pas celui de Windows) ; dans WSL, git n'a ni identité
+  (exporter GIT_AUTHOR_*/GIT_COMMITTER_*) ni identifiants (le push attend : le tuer, pousser depuis Windows).
+
+## 15/12/2026 (soir) : réponses compressées abîmées sur le Pi
+- Sur le Pi, `claude -p` échouait toujours : flux vide (« Stream ended without receiving any events »), puis
+  « JSON Parse error: Unrecognized token '\0' » sur /v1/messages ; les petites réponses (télémétrie) passaient. Pas le
+  pager (même erreur avec LINUX_PAGER=0). `ANTHROPIC_CUSTOM_HEADERS="Accept-Encoding: identity"` corrige : la
+  décompression du moteur (Bun/JSC) sur arm64 sous linuxhost rend des zéros. Le PC n'a pas le défaut.
+- Contournement dans src/sys/linuxhost/claude (aarch64 seulement), claude-code 2.1.330.3 publié pour le Pi.
+  Cause pas cherchée : tester gzip, br, zstd un par un pour trouver le décodeur (NEON ? appel système ?).
+- Claude démarre en ~20 s sur le vrai Pi avec le pager (mesure de l'utilisateur).

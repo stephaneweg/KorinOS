@@ -48,9 +48,19 @@ static const char *const s_names[] = { "addition", "multiplication" };
    syscall du noyau le renvoie à liblinux */
 static long raw_syscall (long n, long a, long b, long c)
 {
+#if defined(__aarch64__)
+	/* (arm64 : svc #0, numéro dans x8 ; sous Korin aussi par la capture : le Pi) */
+	register long x8 __asm__ ("x8") = n;
+	register long x0 __asm__ ("x0") = a;
+	register long x1 __asm__ ("x1") = b;
+	register long x2 __asm__ ("x2") = c;
+	__asm__ volatile ("svc #0" : "+r" (x0) : "r" (x8), "r" (x1), "r" (x2) : "memory");
+	return x0;
+#else
 	long r;
 	__asm__ volatile ("syscall" : "=a" (r) : "a" (n), "D" (a), "S" (b), "d" (c) : "rcx", "r11", "memory");
 	return r;
+#endif
 }
 
 static int s_once_calls;
@@ -130,13 +140,13 @@ int lx_run (int argc, char **argv)
 	check (nz > 0, "getrandom : pas que des zéros");
 
 	/* syscall directs (numéros de Linux, sans glibc) */
-	check (raw_syscall (SYS_getpid, 0, 0, 0) == getpid (), "syscall direct getpid (39)");
+	check (raw_syscall (SYS_getpid, 0, 0, 0) == getpid (), "syscall direct getpid");
 	const char rmsg[] = "  (écrit par un syscall direct, write = 1)\n";
 	fflush (stdout);
-	check (raw_syscall (SYS_write, 1, (long) rmsg, sizeof rmsg - 1) == (long) sizeof rmsg - 1, "syscall direct write (1)");
+	check (raw_syscall (SYS_write, 1, (long) rmsg, sizeof rmsg - 1) == (long) sizeof rmsg - 1, "syscall direct write");
 	struct timespec rt0 = { -1, -1 };
 	check (raw_syscall (SYS_clock_gettime, CLOCK_MONOTONIC, (long) &rt0, 0) == 0 && rt0.tv_sec >= 0
-	       && rt0.tv_nsec >= 0 && rt0.tv_nsec < 1000000000L, "syscall direct clock_gettime (228)");
+	       && rt0.tv_nsec >= 0 && rt0.tv_nsec < 1000000000L, "syscall direct clock_gettime");
 	check (raw_syscall (4094, 0, 0, 0) == -ENOSYS, "syscall direct inconnu (4094) : -ENOSYS de Linux");
 
 	fprintf (stderr, "lxtest : (sur stderr) %d échec(s)\n", s_fails);

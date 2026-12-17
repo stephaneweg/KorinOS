@@ -496,7 +496,7 @@ int main (int argc, char **argv)
 	if (argc - a0 == 1 && eq (argv[a0], "bootok")) return ab_boot_ok ();	// (init2 : sans le Manager, à chaque connexion)
 	static Manager *mp = new Manager;	// (après --root : le Manager lit /etc/pkg et la base de cette racine)
 	Manager &m = *mp; M = &m;
-	if (repo) cpy (m.repo, repo, sizeof m.repo);
+	if (repo) m.set_repo (repo);	// (« -r URL » : son index.txt ; korin-package : celui de la plateforme)
 	if (argc - a0 < 1)
 	{
 		fputs (TR ("usage : pkg list [-a] [filtre] | info NOM | add [--force] NOM... | delete [-p] NOM... |\n"

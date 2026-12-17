@@ -14,14 +14,16 @@ check() { # nom, options de mke2fs
 	shift
 	rm -f "$D/v.img"
 	mke2fs -q -F -L TEST "$@" -d "$D/tree" "$D/v.img" $SIZE 2>"$D/mke2fs.txt" || { cat "$D/mke2fs.txt"; exit 1; }
-	"$D/rt" "$D/v.img" 2>"$D/info.txt" | sort >"$D/got.txt"
-	if cmp -s "$D/got.txt" "$D/expected.txt"; then
-		echo "ok : $n : $(cat "$D/info.txt")"
-	else
-		diff "$D/expected.txt" "$D/got.txt" | head -20
-		echo "ECHEC : $n"
-		exit 1
-	fi
+	for rdn in "" 1; do # (EXT4R_RDN=1 : les suites de blocs lues d'un coup, comme ext4fs)
+		EXT4R_RDN=$rdn "$D/rt" "$D/v.img" 2>"$D/info.txt" | sort >"$D/got.txt"
+		if cmp -s "$D/got.txt" "$D/expected.txt"; then
+			echo "ok : $n${rdn:+ (par suites)} : $(cat "$D/info.txt")"
+		else
+			diff "$D/expected.txt" "$D/got.txt" | head -20
+			echo "ECHEC : $n${rdn:+ (par suites)}"
+			exit 1
+		fi
+	done
 	"$D/rt" "$D/v.img" "a/b/c/d/e/f/profond.txt" "CASSE/fichier.txt" "lien_dossier/d/e/f/profond.txt" \
 		"lien_long_qui_depasse_soixante_octets" "Casse/lien_absolu/un fichier.txt" "a/b/../b/c/./d" \
 		"Été à Noël/café crème.txt" "absent" "tailles/f1.bin/x" 2>/dev/null >"$D/look.txt"

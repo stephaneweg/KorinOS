@@ -23,6 +23,10 @@ done < "$MST/korin/FILES"
 # (les paquets -dev, /devtools/gcc dans Korin : chemins par défaut du GCC de l'OS ; ici, ajoutés aux drapeaux de la
 # chaîne par CFLAGS, CXXFLAGS, LDFLAGS : zlib que MuseScore lie par son nom)
 D=$DEVSYS/devtools/gcc
+# le Pi : Opus sans NEON (sa détection du processeur à l'exécution ne connaît pas Korin, et NEON « supposé » sans
+# elle ne compile pas en 1.5.2 : pitch_arm.h) ; il ne sert qu'à l'export audio
+OPUS_ARCH=
+[ "$ARCH" = aarch64 ] && OPUS_ARCH=-DOPUS_DISABLE_INTRINSICS=ON
 env CFLAGS="-isystem $D/include" CXXFLAGS="-isystem $D/include" LDFLAGS="-L$D/lib" KORIN_POSIX=$POSIX KORIN_QT_DEPS=$DEVSYS/devtools/gcc KORIN_UIKIT_LIBDIR=$UIKIT_LIBDIR \
 	PKG_CONFIG_SYSROOT_DIR=$DEVSYS PKG_CONFIG_LIBDIR=$DEVSYS/devtools/gcc/lib/pkgconfig PKG_CONFIG_PATH= \
 	cmake -S "$MSRC" -B "$MOBJ" -G Ninja \
@@ -40,7 +44,7 @@ env CFLAGS="-isystem $D/include" CXXFLAGS="-isystem $D/include" LDFLAGS="-L$D/li
 	-DMUE_BUILD_BRAILLE_TESTS=OFF -DMUE_BUILD_MUSESOUNDS_TESTS=OFF -DMUE_BUILD_NOTATIONSCENE_TESTS=OFF \
 	\
 	-DMUE_COMPILE_USE_SYSTEM_FREETYPE=ON -DMUE_COMPILE_USE_SYSTEM_HARFBUZZ=ON -DCMAKE_MODULE_PATH="$MST/cmake" \
-	-DMUE_DOWNLOAD_SOUNDFONT=OFF -DMUE_RUN_LRELEASE=OFF ${MS_EXTRA:-}
+	-DMUE_DOWNLOAD_SOUNDFONT=OFF -DMUE_RUN_LRELEASE=OFF $OPUS_ARCH ${MS_EXTRA:-}
 [ "$STEP" = configure ] && exit 0
 ninja -C "$MOBJ" -j "$JOBS" ${NINJA_FLAGS:-}
 ninja -C "$MOBJ" install

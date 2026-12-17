@@ -53,3 +53,16 @@ son réel), MIDI USB, dialogues de fichiers d'UIKit, publication.
 **How to apply:** `. ~/korin-cloud/env.sh` ; Qt d'abord (tools/qt), puis `sh tools/musescore/build.sh`, `stage.sh`,
 `python3 -I tools/musescore/pctest.py prep` et `run "chmod +x /apps/musescore.app/main" "spawn:/apps/musescore.app/main
 /home/ms/Dawn.mscx" "sleep:220" "shot:ms"`. Une faute : addr2line sur ~/korin-mscore/x86_64/install/bin/mscore.
+
+**08-09/12 : Qt et MuseScore pour le Pi** (ARCH=aarch64 : tools/qt/build.sh, stage.sh -> build/pi/devtools/<module>-dev ;
+tools/musescore/build.sh, stage.sh -> build/pi/musescore-pkg). Essayé sous QEMU raspi4b (noyau C) : conversion en PNG
+(Amazing Grace), interface en français, menus dans la barre de Korin, partition ouverte. Pièges : les en-têtes précompilés de
+Qt font ~17 Go (quota du conteneur ~69 Go) : `QTMOD_EXTRA=-DBUILD_WITH_PCH=OFF` ; ne pas effacer obj/<module> avant
+stage.sh (il lit install_manifest.txt ; copies dans ~/korin-qt/aarch64/manifests) ; Opus de MuseScore sans intrinsèques sur
+aarch64 (sa détection du processeur ne connaît pas Korin : build.sh). Sections [*-dev], [qt*-dev], [musescore] dans
+packages.ini. **Publiés le 09/12** (dépôt du Pi, 165 paquets, main 8aedf0c7) : les 13 -dev sans split par
+`pub.py NOM --pi --new --tree build/pi/devtools/NOM --api --manual-upload --no-push` (puis amend des trailers, push),
+dans l'ordre des besoins ; pub.py ne sait pas faire `split` : qtbase-dev, qtshadertools-dev, qtsvg-dev,
+qtdeclarative-dev et musescore par `mkrepo.py --sd build/pi/pubtree` (build/sdroot + les arbres, en liens durs : la
+carte reste sans Qt) `--keep-unbuilt --bump --release-dir …`, les archives release dans la Release par des branches
+release-upload/pi-* et le workflow, vérifiées (taille + digest) avant de pousser l'index.

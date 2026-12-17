@@ -13,6 +13,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <math.h>
 #include <string>
 #include <vector>
@@ -79,6 +80,10 @@ struct Line
 	Money paid = NUL;			// deja paye quand le poste se regle en plusieurs fois
 	bool meal = false;			// revenu verse en cheques repas
 	bool skip = false;			// dans le modele : ligne decochee, gardee mais pas recopiee dans les nouveaux mois
+	bool reserve = false;			// une depense : mise de cote, ce qui est paye va dans la reserve de son libelle
+						// (ex. Eau) ; un revenu : puise dans la reserve (« Eau (reserve) », le virement de l'epargne)
+	int period = 0;				// dans le modele : charge periodique, tous les period mois (0, 1 : chaque mois)
+	int due = 0;				// et son echeance : un mois, annee * 12 + mois - 1 (0 : pas donnee)
 	Money planned () const { return nz (income) + nz (expense); }
 	Money remaining () const { if (done) return 0; Money r = planned () - nz (paid); return r > 0 ? r : 0; }
 };
@@ -89,6 +94,9 @@ struct Spending
 	std::string label;
 	std::vector<std::pair<std::string, Money> > amounts;	// dans l'ordre du fichier
 	bool exc = false;			// depense exceptionnelle (cochee) : totalisee a part
+	std::string reserve;			// liee a cette reserve : negative, puisee (le virement depuis l'epargne) ;
+						// positive, mise de cote ; comptee dans les totaux comme toute operation
+	Money total () const { Money t = 0; for (auto &a : amounts) t += nz (a.second); return t; }
 	Money get (const std::string &c) const { for (auto &a : amounts) if (a.first == c) return a.second; return NUL; }
 	void set (const std::string &c, Money v)
 	{
@@ -106,6 +114,7 @@ struct Month
 	std::string name;
 	int start = 0, end = 0;
 	std::vector<std::string> categories;
+	std::vector<Money> envelopes;		// l'enveloppe de chaque categorie (montant max), NUL : aucune
 	std::vector<Line> lines;
 	Money bank = NUL, mealBalance = NUL;	// soldes reels saisis
 	int coveredDays = 0;			// jours deja couverts par des courses faites a l'avance
@@ -116,14 +125,77 @@ struct Template
 {
 	int startDay = 23;
 	std::vector<std::string> categories { "Courses", "Pods", "Divers", "M\xC3\xA9" "dical" };
+	std::vector<Money> envelopes;		// comme Month::envelopes
 	std::vector<Line> lines;
 };
+
+// l'enveloppe de la categorie i (NUL : aucune) ; la somme des enveloppes
+static Money envelope_at (const std::vector<Money> &e, size_t i) { return i < e.size () ? e[i] : NUL; }
+static Money envelopes_sum (const std::vector<Money> &e) { Money t = 0; for (Money v : e) t += nz (v); return t; }
+static bool any_envelope (const std::vector<Money> &e) { for (Money v : e) if (has (v)) return true; return false; }
 
 struct BudgetData
 {
 	Template tpl;
 	std::vector<Month> months;
+	std::vector<std::pair<std::string, Money> > reserveStart;	// le solde de depart de chaque reserve (non nul)
 };
+
+// ---- les reserves (l'epargne, sur un autre compte) : une charge fixe cochee « Reserve » y met ce qui est paye (son
+// libelle est le nom de la reserve) ; une depense courante liee a la reserve y puise (montant negatif : le virement
+// depuis l'epargne, qui annule la facture dans les totaux) ou y met de cote (positif). Le solde : depart + mis de
+// cote - utilise, tous les mois.
+static bool same_name (const std::string &a, const std::string &b);
+static std::string trim (const std::string &s);
+// la ligne qui puise dans une reserve s'appelle « Eau (reserve) » : son nom de reserve est « Eau »
+static const char *const DRAW_SUFFIX = " (r\xC3\xA9serve)";
+static std::string reserve_name (const std::string &label)
+{
+	std::string t = trim (label);
+	size_t n = strlen (DRAW_SUFFIX);
+	if (t.size () > n && !strcasecmp (t.c_str () + t.size () - n, DRAW_SUFFIX)) t = trim (t.substr (0, t.size () - n));
+	return t;
+}
+// ce qu'une ligne a mis de cote (une depense) ou puise (un revenu, negatif)
+static Money reserve_put (const Line &l)
+{
+	if (!l.reserve) return 0;
+	Money p = nz (l.paid);
+	if (nz (l.expense) == 0 && nz (l.income) > 0) return -(l.done && p < nz (l.income) ? nz (l.income) : p);
+	return l.done && p < nz (l.expense) ? nz (l.expense) : p;
+}
+struct ReserveInfo
+{
+	std::string name;
+	Money start = 0, in = 0, out = 0;
+	Money left () const { return start + in - out; }
+};
+static std::vector<ReserveInfo> reserves_of (const BudgetData &d)
+{
+	std::vector<ReserveInfo> r;
+	auto at = [&] (const std::string &n) -> ReserveInfo *
+	{
+		for (auto &x : r) if (same_name (x.name, n)) return &x;
+		ReserveInfo x; x.name = n; r.push_back (x);
+		return &r.back ();
+	};
+	for (auto &l : d.tpl.lines) if ((l.reserve || l.period > 1) && !reserve_name (l.label).empty ()) at (reserve_name (l.label));
+	for (auto &m : d.months) for (auto &l : m.lines)
+		if (l.reserve && !reserve_name (l.label).empty ())
+		{
+			ReserveInfo *x = at (reserve_name (l.label));
+			Money v = reserve_put (l);
+			if (v >= 0) x->in += v; else x->out -= v;
+		}
+	for (auto &s : d.reserveStart) at (s.first)->start += s.second;
+	for (auto &m : d.months) for (auto &s : m.spendings) if (!s.reserve.empty ())
+	{
+		ReserveInfo *x = at (s.reserve);
+		Money t = s.total ();
+		if (t >= 0) x->in += t; else x->out -= t;
+	}
+	return r;
+}
 
 // ---- les calculs (Calc.cs) ---------------------------------------------------------------------------------
 struct SummaryRow { const char *name; double bank, meal, pending, bills, rest, perDay; bool hBank, hMeal, hPending, hRest, hPerDay; };
@@ -142,6 +214,7 @@ struct Summary
 	Money excTotal = 0; int excCount = 0;	// les depenses cochees « exceptionnelle »
 	double ordinaryPerDay = 0;		// la moyenne par jour sans elles
 	double gapNoExc = 0;			// l'ecart si elles n'avaient pas eu lieu (si hasGap)
+	Money reserveNet = 0; int reserveCount = 0;	// les lignes liees a une reserve (negatif : puise)
 	int spendingDays = 0;
 };
 
@@ -210,6 +283,7 @@ static Summary compute (const Month &m, int today)
 	s.spendingTotal = sum + s.mealUsed;
 	s.spendingDays = s.elapsed + 1 < s.totalDays ? s.elapsed + 1 : s.totalDays;
 	s.spendingPerDay = mdbl (s.spendingTotal) / s.spendingDays;
+	for (const Spending &sp : m.spendings) if (!sp.reserve.empty ()) { s.reserveNet += sp.total (); s.reserveCount++; }
 	for (const Spending &sp : m.spendings)
 	{
 		if (!sp.exc) continue;
@@ -285,6 +359,8 @@ static std::string trim (const std::string &s)
 	while (b > a && (unsigned char) s[b - 1] <= ' ') b--;
 	return s.substr (a, b - a);
 }
+// deux noms de reserve sont les memes sans les espaces autour ni la casse (ASCII)
+static bool same_name (const std::string &a, const std::string &b) { return !strcasecmp (trim (a).c_str (), trim (b).c_str ()); }
 // un nombre decimal exact « -12.50 » -> dix-milliemes ; false si ce n'en est pas un
 static bool exact_decimal (const char *t, Money *out)
 {
@@ -548,7 +624,27 @@ static std::vector<Line> j_lines (const JVal *v)
 		l.paid = j_money (e.get ("Paid"));
 		l.meal = j_bool (e.get ("MealVoucher"));
 		l.skip = j_bool (e.get ("Skip"));
+		l.reserve = j_bool (e.get ("Reserve"));
+		l.period = j_int (e.get ("Period"), 0);
+		{
+			std::string du = j_str (e.get ("Due"));		// « 2027-03 »
+			int yy = 0, mm = 0;
+			if (sscanf (du.c_str (), "%d-%d", &yy, &mm) == 2 && yy > 1900 && mm >= 1 && mm <= 12) l.due = yy * 12 + mm - 1;
+		}
 		r.push_back (l);
+	}
+	return r;
+}
+// les enveloppes : { "Courses": 400, ... } (propriete ajoutee par Korin ; absente : aucune enveloppe)
+static std::vector<Money> j_envelopes (const JVal *v, const std::vector<std::string> &cats)
+{
+	std::vector<Money> r;
+	if (!v || v->type != JVal::OBJ) return r;
+	for (auto &c : cats)
+	{
+		Money m = NUL;
+		for (auto &kv : v->o) if (kv.first == c) m = j_money (&kv.second);
+		r.push_back (m);
 	}
 	return r;
 }
@@ -568,9 +664,12 @@ static bool budget_parse (const char *text, size_t n, BudgetData &d, std::string
 		{
 			d.tpl.startDay = j_int (t->get ("StartDay"), 23);
 			if (const JVal *c = t->get ("Categories")) if (c->type == JVal::ARR) d.tpl.categories = j_strings (c);
+			d.tpl.envelopes = j_envelopes (t->get ("Envelopes"), d.tpl.categories);
 			d.tpl.lines = j_lines (t->get ("Lines"));
 		}
 	}
+	if (const JVal *rs = root.get ("Reserves"))
+		if (rs->type == JVal::OBJ) for (auto &kv : rs->o) { Money v = j_money (&kv.second); if (has (v) && v != 0) d.reserveStart.push_back (std::make_pair (kv.first, v)); }
 	if (const JVal *ms = root.get ("Months"))
 		if (ms->type == JVal::ARR) for (auto &e : ms->a)
 		{
@@ -579,6 +678,7 @@ static bool budget_parse (const char *text, size_t n, BudgetData &d, std::string
 			m.start = j_date (e.get ("Start")); if (m.start == NODATE) m.start = day_number (1, 1, 1);
 			m.end = j_date (e.get ("End")); if (m.end == NODATE) m.end = day_number (1, 1, 1);
 			m.categories = j_strings (e.get ("Categories"));
+			m.envelopes = j_envelopes (e.get ("Envelopes"), m.categories);
 			m.lines = j_lines (e.get ("Lines"));
 			m.bank = j_money (e.get ("Bank"));
 			m.mealBalance = j_money (e.get ("MealBalance"));
@@ -591,6 +691,7 @@ static bool budget_parse (const char *text, size_t n, BudgetData &d, std::string
 				if (const JVal *am = se.get ("Amounts")) if (am->type == JVal::OBJ)
 					for (auto &kv : am->o) { Money v = j_money (&kv.second); if (has (v)) sp.amounts.push_back (std::make_pair (kv.first, v)); }
 				sp.exc = j_bool (se.get ("Exceptional"));
+				sp.reserve = j_str (se.get ("Reserve"));
 				m.spendings.push_back (sp);
 			}
 			d.months.push_back (m);
@@ -648,6 +749,20 @@ struct JWriter
 		for (size_t i = 0; i < v.size (); i++) { if (i) o += ','; nl (); str (v[i]); }
 		ind--; nl (); o += ']';
 	}
+	// les enveloppes, apres les categories, seulement s'il y en a (le fichier reste celui de Windows sinon)
+	void envelopes (const std::vector<std::string> &cats, const std::vector<Money> &e)
+	{
+		if (!any_envelope (e)) return;
+		key ("Envelopes", false); o += '{'; ind++;
+		bool first = true;
+		for (size_t i = 0; i < cats.size (); i++)
+		{
+			if (!has (envelope_at (e, i))) continue;
+			key (cats[i].c_str (), first); first = false;
+			money (e[i]);
+		}
+		ind--; nl (); o += '}';
+	}
 	void lines (const std::vector<Line> &v)
 	{
 		if (v.empty ()) { o += "[]"; return; }
@@ -665,6 +780,13 @@ struct JWriter
 			key ("Paid", false); money (l.paid);
 			key ("MealVoucher", false); o += l.meal ? "true" : "false";
 			if (l.skip) { key ("Skip", false); o += "true"; }	// (JsonIgnore WhenWritingDefault)
+			if (l.reserve) { key ("Reserve", false); o += "true"; }
+			if (l.period > 1)
+			{
+				char b[32]; snprintf (b, sizeof b, "%d", l.period);
+				key ("Period", false); o += b;
+				if (l.due) { snprintf (b, sizeof b, "%04d-%02d", l.due / 12, l.due % 12 + 1); key ("Due", false); str (b); }
+			}
 			key ("Planned", false); money (l.planned ());
 			key ("Remaining", false); money (l.remaining ());
 			ind--; nl (); o += '}';
@@ -679,6 +801,7 @@ static std::string budget_json (const BudgetData &d)
 	w.key ("Template", true); w.o += '{'; w.ind++;
 	{ char b[16]; w.key ("StartDay", true); snprintf (b, sizeof b, "%d", d.tpl.startDay); w.o += b; }
 	w.key ("Categories", false); w.strings (d.tpl.categories);
+	w.envelopes (d.tpl.categories, d.tpl.envelopes);
 	w.key ("Lines", false); w.lines (d.tpl.lines);
 	w.ind--; w.nl (); w.o += '}';
 	w.key ("Months", false);
@@ -695,6 +818,7 @@ static std::string budget_json (const BudgetData &d)
 			w.key ("Start", false); w.date (m.start);
 			w.key ("End", false); w.date (m.end);
 			w.key ("Categories", false); w.strings (m.categories);
+			w.envelopes (m.categories, m.envelopes);
 			w.key ("Lines", false); w.lines (m.lines);
 			w.key ("Bank", false); w.money (m.bank);
 			w.key ("MealBalance", false); w.money (m.mealBalance);
@@ -720,6 +844,7 @@ static std::string budget_json (const BudgetData &d)
 						w.ind--; w.nl (); w.o += '}';
 					}
 					if (s.exc) { w.key ("Exceptional", false); w.o += "true"; }	// (JsonIgnore WhenWritingDefault)
+					if (!s.reserve.empty ()) { w.key ("Reserve", false); w.str (s.reserve); }
 					w.ind--; w.nl (); w.o += '}';
 				}
 				w.ind--; w.nl (); w.o += ']';
@@ -728,11 +853,25 @@ static std::string budget_json (const BudgetData &d)
 		}
 		w.ind--; w.nl (); w.o += ']';
 	}
+	if (!d.reserveStart.empty ())		// les soldes de depart des reserves (seulement s'il y en a)
+	{
+		w.key ("Reserves", false); w.o += '{'; w.ind++;
+		for (size_t i = 0; i < d.reserveStart.size (); i++) { w.key (d.reserveStart[i].first.c_str (), i == 0); w.money (d.reserveStart[i].second); }
+		w.ind--; w.nl (); w.o += '}';
+	}
 	w.ind = 0; w.nl (); w.o += '}';
 	return w.o;
 }
 
 // ---- les actions du modele (MainForm.cs) -------------------------------------------------------------------
+// la part d'un mois d'une charge periodique (240 tous les 3 mois : 80), au centime
+static Money periodic_share (const Line &l)
+{
+	if (l.period <= 1) return nz (l.expense);
+	return (Money) llround ((double) nz (l.expense) / l.period / 100.0) * 100;
+}
+// ce qu'un modele compte par mois pour une ligne (une charge periodique : sa part)
+static Money monthly_expense (const Line &l) { return l.period > 1 ? periodic_share (l) : nz (l.expense); }
 // Nouveau mois : debut = fin du dernier mois (sinon le jour de paie de ce mois-ci), fin = +1 mois, nom = mois du milieu
 static Month new_month (const BudgetData &d, int today)
 {
@@ -755,28 +894,52 @@ static Month new_month (const BudgetData &d, int today)
 	char b[64]; snprintf (b, sizeof b, "%s %d", MONTH_NAMES[mo - 1], y);
 	m.name = b; m.start = start; m.end = end;
 	m.categories = t.categories;
+	m.envelopes = t.envelopes;
+	int key = y * 12 + mo - 1;			// le mois du milieu : celui des echeances
 	for (const Line &l : t.lines)
 	{
 		if (l.skip) continue;			// decochee dans le modele
 		Line c = l;
 		c.done = nz (c.income) > 0;		// les revenus sont consideres comme recus (le mois demarre au jour de paie)
 		c.paid = NUL;
+		c.period = 0; c.due = 0;
+		if (l.period > 1 && nz (l.expense) > 0)
+		{
+			// charge periodique (ex. 240 tous les 3 mois) : les autres mois, sa part (80) mise en reserve ; le mois
+			// de l'echeance, la facture entiere, et ce que les mois d'avant ont mis de cote (160) puise dans la reserve
+			Money per = periodic_share (l);
+			bool isDue = l.due && ((key - l.due) % l.period + l.period) % l.period == 0;
+			if (!isDue) { c.expense = per; c.reserve = true; m.lines.push_back (c); continue; }
+			c.reserve = false;
+			m.lines.push_back (c);
+			Line r;
+			r.day = l.day; r.label = reserve_name (l.label) + DRAW_SUFFIX;
+			r.income = null_if_zero (nz (l.expense) - per); r.reserve = true;
+			if (has (r.income)) m.lines.push_back (r);	// (a recevoir : le virement depuis l'epargne)
+			continue;
+		}
 		m.lines.push_back (c);
 	}
 	return m;
 }
-// Categories renommees par position ; les montants des colonnes retirees vont dans la derniere
-static void set_categories (Month &m, const std::vector<std::string> &cats)
+// Nouvelles categories d'un mois : from[i] dit de quelle ancienne colonne (rang) la categorie i reprend les montants
+// (-1 : nouvelle, vide) ; les montants des anciennes colonnes que personne ne reprend vont dans la derniere
+static void remap_categories (Month &m, const std::vector<std::string> &cats, const std::vector<Money> &envs, const std::vector<int> &from)
 {
 	if (cats.empty ()) return;
 	std::vector<std::string> old = m.categories;
+	std::vector<bool> kept (old.size (), false);
+	for (size_t i = 0; i < cats.size (); i++) if (i < from.size () && from[i] >= 0 && from[i] < (int) old.size ()) kept[(size_t) from[i]] = true;
 	for (Spending &s : m.spendings)
 	{
 		Spending n;
 		for (size_t i = 0; i < cats.size (); i++)
-			if (i < old.size () && has (s.get (old[i]))) n.amounts.push_back (std::make_pair (cats[i], s.get (old[i])));
-		for (size_t i = cats.size (); i < old.size (); i++)
-			if (has (s.get (old[i])))
+		{
+			int f = i < from.size () ? from[i] : -1;
+			if (f >= 0 && f < (int) old.size () && has (s.get (old[(size_t) f]))) n.amounts.push_back (std::make_pair (cats[i], s.get (old[(size_t) f])));
+		}
+		for (size_t i = 0; i < old.size (); i++)
+			if (!kept[i] && has (s.get (old[i])))
 			{
 				Money v = s.get (old[i]), prev = n.get (cats.back ());
 				Money sum = nz (prev) + v;
@@ -787,27 +950,21 @@ static void set_categories (Month &m, const std::vector<std::string> &cats)
 		s.amounts = n.amounts;
 	}
 	m.categories = cats;
+	m.envelopes = envs;
+	m.envelopes.resize (cats.size (), NUL);
 }
-static std::vector<std::string> split_categories (const std::string &text)
+// Categories renommees par position (celles du modele appliquees a un mois)
+static void set_categories (Month &m, const std::vector<std::string> &cats, const std::vector<Money> &envs)
 {
-	std::vector<std::string> r;
-	size_t a = 0;
-	while (a <= text.size ())
-	{
-		size_t b = text.find (';', a);
-		if (b == std::string::npos) b = text.size ();
-		std::string c = trim (text.substr (a, b - a));
-		bool dup = false;
-		for (auto &x : r) if (x == c) dup = true;
-		if (!c.empty () && !dup) r.push_back (c);
-		a = b + 1;
-	}
-	return r;
+	std::vector<int> from;
+	for (size_t i = 0; i < cats.size (); i++) from.push_back ((int) i);
+	remap_categories (m, cats, envs, from);
 }
+// les noms, pour les montrer sur une ligne : « Courses, Pods, Divers »
 static std::string join_categories (const std::vector<std::string> &c)
 {
 	std::string r;
-	for (size_t i = 0; i < c.size (); i++) { if (i) r += "; "; r += c[i]; }
+	for (size_t i = 0; i < c.size (); i++) { if (i) r += ", "; r += c[i]; }
 	return r;
 }
 

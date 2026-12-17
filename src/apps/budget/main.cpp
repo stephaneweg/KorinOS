@@ -52,7 +52,7 @@ static Month *cur () { return g_cur >= 0 && g_cur < (int) g_d.months.size () ? &
 
 static long g_ddMonth, g_bNew, g_lFrom, g_tStart, g_lTo, g_tEnd, g_bTpl, g_vHero, g_seg, g_lEmpty, g_lStatus, g_bCats;
 static long g_lLinesTot, g_lBank, g_tBank, g_lMeal, g_tMeal, g_lCovered, g_nCovered, g_lToday, g_vSum;
-static long g_lSpendTot, g_tSpendTot, g_lSpendAvg, g_tSpendAvg, g_lSpendNote;	// sous les depenses : total general, moyenne
+static long g_lSpendTot, g_tSpendTot, g_lSpendAvg, g_tSpendAvg, g_lSpendNote, g_lReserves;	// sous les depenses : total general, moyenne
 static int g_ww, g_wh;
 static bool g_ddWide = true;		// le menu deroulant des mois montre aussi la periode
 
@@ -69,7 +69,7 @@ static void conf_load ()
 	char l[512];
 	while (fgets (l, sizeof l, f))
 	{
-		std::vector<int> *v = !strncmp (l, "lines=", 6) ? &g_wLines : !strncmp (l, "spend=", 6) ? &g_wSpend : !strncmp (l, "model2=", 7) ? &g_wTpl : 0;
+		std::vector<int> *v = !strncmp (l, "lines=", 6) ? &g_wLines : !strncmp (l, "spend=", 6) ? &g_wSpend : !strncmp (l, "model3=", 7) ? &g_wTpl : 0;
 		if (!v) continue;
 		v->clear ();
 		for (char *p = strchr (l, '=') + 1; *p; ) { char *e; long n = strtol (p, &e, 10); if (e == p) break; v->push_back ((int) n); p = e; while (*p == ' ' || *p == ',') p++; }
@@ -82,7 +82,7 @@ static void conf_save ()
 	FILE *f = fopen (CONF_FILE, "w");
 	if (!f) return;
 	fprintf (f, "# Budget mensuel : largeurs des colonnes\n");
-	const char *names[3] = { "lines", "spend", "model2" };	// model2 : avec la colonne Utiliser
+	const char *names[3] = { "lines", "spend", "model3" };	// model3 : avec Reserve, Tous les, Echeance
 	std::vector<int> *vs[3] = { &g_wLines, &g_wSpend, &g_wTpl };
 	for (int i = 0; i < 3; i++) { fprintf (f, "%s=", names[i]); for (size_t k = 0; k < vs[i]->size (); k++) fprintf (f, "%s%d", k ? "," : "", (*vs[i])[k]); fprintf (f, "\n"); }
 	fclose (f);
@@ -154,10 +154,11 @@ static bool save_now ()
 static void schedule_save () { g_dirty = true; g_lastChange = ticks_ms (); status (TR ("Modifications en cours\xE2\x80\xA6")); }
 
 // ---- la grille des charges ---------------------------------------------------------------------------------
-enum { LC_DONE, LC_DAY, LC_LABEL, LC_INCOME, LC_EXPENSE, LC_PAID, LC_REMAINING, LC_MEAL };
+enum { LC_DONE, LC_DAY, LC_LABEL, LC_INCOME, LC_EXPENSE, LC_PAID, LC_REMAINING, LC_MEAL, LC_RESERVE };
 static std::string money_cell (Money v) { return has (v) ? num2 (v) : ""; }
 static void lines_changed () { refresh (); schedule_save (); }
 static void add_payment ();
+static void draw_reserve ();
 static void set_done (bool done);
 static void insert_line ();
 static void delete_line ();
@@ -278,14 +279,19 @@ struct LinesModel : GridModel
 		lines_changed ();
 		return 0;
 	}
-	bool checked (int r, int c) override { const Line &l = (*L ())[(size_t) r]; return c == LC_DONE ? l.done : l.meal; }
-	void toggle (int r, int c) override { Line &l = (*L ())[(size_t) r]; if (c == LC_DONE) l.done = !l.done; else l.meal = !l.meal; lines_changed (); }
+	bool checked (int r, int c) override { const Line &l = (*L ())[(size_t) r]; return c == LC_DONE ? l.done : c == LC_RESERVE ? l.reserve : l.meal; }
+	void toggle (int r, int c) override
+	{
+		Line &l = (*L ())[(size_t) r];
+		if (c == LC_DONE) l.done = !l.done; else if (c == LC_RESERVE) l.reserve = !l.reserve; else l.meal = !l.meal;
+		lines_changed ();
+	}
 	void clear (int r, int c) override
 	{
 		Line &l = (*L ())[(size_t) r];
 		switch (c)
 		{
-		case LC_DONE: l.done = false; break; case LC_MEAL: l.meal = false; break;
+		case LC_DONE: l.done = false; break; case LC_MEAL: l.meal = false; break; case LC_RESERVE: l.reserve = false; break;
 		case LC_DAY: l.day = 0; break; case LC_LABEL: l.label.clear (); break;
 		case LC_INCOME: l.income = NUL; break; case LC_EXPENSE: l.expense = NUL; break; case LC_PAID: l.paid = NUL; break;
 		default: return;
@@ -308,14 +314,15 @@ struct LinesModel : GridModel
 	void context (Grid *g, int r, int c, int wx, int wy) override
 	{
 		(void) r; (void) c;
-		static const char items[] = "Enregistrer un paiement\xE2\x80\xA6\0Marquer comme pay\xC3\xA9 totalement\0Marquer comme non pay\xC3\xA9 (remettre \xC3\xA0 z\xC3\xA9ro)\0-\0Ins\xC3\xA9rer une ligne au-dessus\0Supprimer la ligne\0";
+		static const char items[] = "Enregistrer un paiement\xE2\x80\xA6\0Marquer comme pay\xC3\xA9 totalement\0Marquer comme non pay\xC3\xA9 (remettre \xC3\xA0 z\xC3\xA9ro)\0Puiser dans la r\xC3\xA9serve\xE2\x80\xA6\0-\0Ins\xC3\xA9rer une ligne au-dessus\0Supprimer la ligne\0";
 		switch (popup (g, wx, wy, items))
 		{
 		case 0: add_payment (); break;
 		case 1: set_done (true); break;
 		case 2: set_done (false); break;
-		case 4: insert_line (); break;
-		case 5: delete_line (); break;
+		case 3: draw_reserve (); break;
+		case 5: insert_line (); break;
+		case 6: delete_line (); break;
 		}
 	}
 	void message (const char *s) override { if (s && *s) status (s); }
@@ -335,6 +342,16 @@ static int default_date ()
 static Summary g_s;			// les chiffres du mois montre
 static int spend_off () { Month *m = cur (); return m && !m->categories.empty () ? 1 : 0; }
 static void cmd_categories ();
+static void cmd_reserves ();
+// les colonnes apres les categories : Exceptionnelle, puis Reserve (la reserve qui paie la depense)
+static int col_exc () { Month *m = cur (); return 2 + (m ? (int) m->categories.size () : 0); }
+static int col_res () { return col_exc () + 1; }
+// le nom d'une reserve connue (tel qu'ecrit sur sa charge), vide : aucune ne s'appelle ainsi
+static std::string reserve_named (const std::string &t)
+{
+	for (auto &x : reserves_of (g_d)) if (same_name (x.name, t)) return x.name;
+	return "";
+}
 struct SpendModel : GridModel
 {
 	std::vector<Spending> *S () { Month *m = cur (); return m ? &m->spendings : 0; }
@@ -349,7 +366,12 @@ struct SpendModel : GridModel
 		s.exc = !s.exc;
 		lines_changed ();
 	}
-	void style (int r, int c, CellStyle &s) override { (void) c; if (locked (r)) s.fg = C_DIM; }
+	void style (int r, int c, CellStyle &s) override
+	{
+		if (locked (r)) { s.fg = C_DIM; return; }
+		const Spending &x = (*S ())[(size_t) (r - spend_off ())];
+		if (!x.reserve.empty () && c == col_res ()) { s.fg = C_ACCENT; s.bold = true; }
+	}
 	std::string text (int r, int c) override
 	{
 		if (locked (r))
@@ -363,7 +385,8 @@ struct SpendModel : GridModel
 		const Spending &s = (*S ())[(size_t) r];
 		if (c == 0) return s.date == NODATE ? "" : fmt_ddd_ddmm (s.date);
 		if (c == 1) return s.label;
-		if (c >= 2 + (int) cur ()->categories.size ()) return "";	// la case « exceptionnelle »
+		if (c == col_res ()) return s.reserve;
+		if (c >= col_exc ()) return "";	// la case « exceptionnelle »
 		return money_cell (s.get (cur ()->categories[(size_t) (c - 2)]));
 	}
 	std::string edit_text (int r, int c) override
@@ -378,7 +401,10 @@ struct SpendModel : GridModel
 		std::string tt = trim (t);
 		int date = NODATE; Money v = NUL;
 		if (c == 0 && !try_date (tt, m, g_today, &date)) return TR ("Date invalide (ex. 7, 7/11 ou 07/11/2026) \xE2\x80\x94 \xC3\x89" "chap pour annuler");
-		if (c >= 2 + (int) m->categories.size ()) return 0;	// (la case : par toggle)
+		std::string res;
+		if (c == col_res () && !tt.empty () && (res = reserve_named (tt)).empty ())
+			return TR ("R\xC3\xA9serve inconnue : cochez \xC2\xAB R\xC3\xA9serve \xC2\xBB sur une charge (son libell\xC3\xA9 est le nom) \xE2\x80\x94 \xC3\x89" "chap pour annuler");
+		if (c == col_exc ()) return 0;	// (la case : par toggle)
 		if (c >= 2 && !try_amount (tt, &v)) return TR ("Montant invalide (ex. 12,50 ou 22*8) \xE2\x80\x94 \xC3\x89" "chap pour annuler");
 		if (locked (r)) return 0;
 		r -= spend_off ();
@@ -391,6 +417,7 @@ struct SpendModel : GridModel
 		Spending &s = l[(size_t) r];
 		if (c == 0) s.date = date;
 		else if (c == 1) s.label = tt;
+		else if (c == col_res ()) s.reserve = res;
 		else s.set (m->categories[(size_t) (c - 2)], v);
 		lines_changed ();
 		return 0;
@@ -399,26 +426,45 @@ struct SpendModel : GridModel
 	{
 		if (locked (r)) return;
 		Spending &s = (*S ())[(size_t) (r - spend_off ())];
-		if (c == 0) s.date = NODATE; else if (c == 1) s.label.clear (); else if (c >= 2 + (int) cur ()->categories.size ()) s.exc = false; else s.set (cur ()->categories[(size_t) (c - 2)], NUL);
+		if (c == 0) s.date = NODATE; else if (c == 1) s.label.clear (); else if (c == col_res ()) s.reserve.clear (); else if (c == col_exc ()) s.exc = false; else s.set (cur ()->categories[(size_t) (c - 2)], NUL);
 		lines_changed ();
 	}
 	void complete (int c, std::vector<std::string> &out) override
 	{
+		if (c == col_res ()) { for (auto &x : reserves_of (g_d)) out.push_back (x.name); return; }
 		if (c != 1) return;
 		for (auto &m : g_d.months) for (auto &s : m.spendings) if (!s.label.empty ()) out.push_back (s.label);
+	}
+	// la liste deroulante de la colonne Reserve : chaque reserve avec ce qu'il y reste
+	bool has_choices (int c) override { return c == col_res (); }
+	void choices (int r, int c, std::vector<GChoice> &out) override
+	{
+		(void) c;
+		std::string now = !locked (r) && r - spend_off () < (int) S ()->size () ? (*S ())[(size_t) (r - spend_off ())].reserve : std::string ();
+		GChoice none; none.label = TR ("Aucune"); none.value = ""; none.on = now.empty ();
+		out.push_back (none);
+		std::vector<ReserveInfo> rs = reserves_of (g_d);
+		if (rs.empty ()) return;
+		GChoice h; h.label = TR ("R\xC3\xA9serves (ce qu'il reste)"); h.group = true; out.push_back (h);
+		for (auto &x : rs)
+		{
+			GChoice k; k.label = x.name + "  \xE2\x80\x94  " + eur (x.left ()); k.value = x.name; k.on = same_name (x.name, now);
+			out.push_back (k);
+		}
 	}
 	void insert_row (int r) override { (void) r; insert_spending (); }
 	void delete_row (int r) override { (void) r; delete_spending (); }
 	void context (Grid *g, int r, int c, int wx, int wy) override
 	{
 		(void) r; (void) c;
-		static const char items[] = "Ins\xC3\xA9rer une ligne au-dessus\0Supprimer la ligne\0-\0Trier par date\0Cat\xC3\xA9gories du mois\xE2\x80\xA6\0";
+		static const char items[] = "Ins\xC3\xA9rer une ligne au-dessus\0Supprimer la ligne\0-\0Trier par date\0Cat\xC3\xA9gories du mois\xE2\x80\xA6\0R\xC3\xA9serves\xE2\x80\xA6\0";
 		switch (popup (g, wx, wy, items))
 		{
 		case 0: insert_spending (); break;
 		case 1: delete_spending (); break;
 		case 3: sort_spendings (); break;
 		case 4: cmd_categories (); break;
+		case 5: cmd_reserves (); break;
 		}
 	}
 	void message (const char *s) override { if (s && *s) status (s); }
@@ -434,7 +480,32 @@ struct SpendModel : GridModel
 		if (c == 1) return TR ("Total");
 		if (c >= 2 && c < 2 + nc && (size_t) (c - 2) < g_s.categoryTotals.size ()) return num2 (g_s.categoryTotals[(size_t) (c - 2)] + (c == 2 ? g_s.mealUsed : 0));
 		if (c == 2 + nc && g_s.excCount > 0) return num2 (g_s.excTotal);
+		if (c == 3 + nc && g_s.reserveCount > 0) return num2 (g_s.reserveNet);
 		return "";
+	}
+	// sous les totaux, l'enveloppe de chaque categorie (s'il y en a) ; un total en vert dans son enveloppe, en rouge
+	// au-dela
+	int footer_rows () override { Month *m = cur (); return !m ? 0 : any_envelope (m->envelopes) ? 2 : 1; }
+	std::string footer_at (int row, int c) override
+	{
+		if (row == 0) return footer (c);
+		Month *m = cur ();
+		if (!m) return "";
+		if (c == 1) return TR ("Enveloppe");
+		if (c < 2 || c >= 2 + (int) m->categories.size ()) return "";
+		Money e = envelope_at (m->envelopes, (size_t) (c - 2));
+		return has (e) ? num2 (e) : "";
+	}
+	void footer_style (int row, int c, CellStyle &s) override
+	{
+		Month *m = cur ();
+		if (!m) return;
+		if (row == 1) { s.fg = C_TEXT2; s.bold = false; return; }
+		if (c < 2 || c >= 2 + (int) m->categories.size () || (size_t) (c - 2) >= g_s.categoryTotals.size ()) return;
+		Money e = envelope_at (m->envelopes, (size_t) (c - 2));
+		if (!has (e)) return;
+		Money t = g_s.categoryTotals[(size_t) (c - 2)] + (c == 2 ? g_s.mealUsed : 0);
+		s.fg = t <= e ? C_GREEN : C_RED;
 	}
 };
 
@@ -456,6 +527,7 @@ static void build_lines_cols ()
 		{ "D\xC3\xA9j\xC3\xA0 pay\xC3\xA9", 84, CK_MONEY, false, false, 0 },
 		{ "Reste \xC3\xA0 payer", 98, CK_MONEY, true, false, 0 },
 		{ "Ch. repas", 68, CK_CHECK, false, false, 0 },
+		{ "R\xC3\xA9serve", 64, CK_CHECK, false, false, 0 },
 	};
 	apply_widths (g_gLines, g_wLines);
 }
@@ -465,6 +537,7 @@ static void build_spend_cols ()
 	g_gSpend.cols = { { "Date", 88, CK_DATE, false, false, 0 }, { "Libell\xC3\xA9", 160, CK_TEXT, false, true, 0 } };
 	if (m) for (auto &c : m->categories) g_gSpend.cols.push_back (GCol { c, 92, CK_MONEY, false, false, 0 });
 	if (m) g_gSpend.cols.push_back (GCol { "Exceptionnelle", 104, CK_CHECK, false, false, 0 });
+	if (m) g_gSpend.cols.push_back (GCol { "R\xC3\xA9serve", 110, CK_TEXT, false, false, 0 });
 	apply_widths (g_gSpend, g_wSpend);
 }
 
@@ -486,6 +559,72 @@ static void add_payment ()
 	l.paid = null_if_zero (paid + v);
 	if (planned > 0 && paid + v >= planned) l.done = true;
 	lines_changed ();
+}
+// Puiser dans la reserve : une charge (la facture d'eau, 240) payee en partie par sa reserve (160) ; la ligne
+// « Eau (reserve) », un revenu a recevoir (le virement depuis l'epargne), juste sous elle : le reste (80) est la
+// part du compte courant
+static void draw_reserve ()
+{
+	Month *m = cur ();
+	Grid &g = g_gLines;
+	if (!m || g.curR >= (int) m->lines.size ()) { status (TR ("Choisissez d'abord la charge \xC3\xA0 payer.")); return; }
+	int at = g.curR;
+	Line l = m->lines[(size_t) at];
+	if (nz (l.expense) <= 0 || l.reserve)
+	{
+		ui_message ((long) TR ("Puiser dans la r\xC3\xA9serve"), (long) TR ("Choisissez la charge \xC3\xA0 payer (la facture), pas un revenu ni une mise en r\xC3\xA9serve."), UM_OK);
+		return;
+	}
+	std::vector<ReserveInfo> rs = reserves_of (g_d);
+	if (rs.empty ())
+	{
+		ui_message ((long) TR ("Puiser dans la r\xC3\xA9serve"), (long) TR ("Aucune r\xC3\xA9serve : cochez \xC2\xAB R\xC3\xA9serve \xC2\xBB sur une charge mise de c\xC3\xB4t\xC3\xA9 chaque mois, ou donnez une p\xC3\xA9riode \xC3\xA0 la charge dans le Mod\xC3\xA8le."), UM_OK);
+		return;
+	}
+	const ReserveInfo *res = 0;
+	for (auto &x : rs) if (same_name (x.name, reserve_name (l.label))) res = &x;
+	char q[800], buf[120];
+	if (!res)
+	{
+		std::string list;
+		for (auto &x : rs) list += "\n  " + x.name + " : " + eur (x.left ());
+		snprintf (q, sizeof q, TR ("Dans quelle r\xC3\xA9serve puiser pour \xC2\xAB %s \xC2\xBB ?%s"), l.label.c_str (), list.c_str ());
+		snprintf (buf, sizeof buf, "%s", rs[0].name.c_str ());
+		if (!ask (TR ("Puiser dans la r\xC3\xA9serve"), q, buf, sizeof buf)) return;
+		for (auto &x : rs) if (same_name (x.name, buf)) res = &x;
+		if (!res) { ui_message ((long) TR ("Puiser dans la r\xC3\xA9serve"), (long) TR ("R\xC3\xA9serve inconnue."), UM_OK); return; }
+	}
+	// la ligne qui puise deja dans cette reserve ce mois-ci : remplacee (ce qu'elle a deja pris revient au disponible)
+	int dr = -1;
+	for (int i = 0; i < (int) m->lines.size (); i++)
+	{
+		const Line &x = m->lines[(size_t) i];
+		if (x.reserve && nz (x.expense) == 0 && nz (x.income) > 0 && same_name (reserve_name (x.label), res->name)) dr = i;
+	}
+	Money avail = res->left () + (dr >= 0 ? -reserve_put (m->lines[(size_t) dr]) : 0);
+	Money def = nz (l.expense) < avail ? nz (l.expense) : avail > 0 ? avail : 0;
+	snprintf (q, sizeof q, TR ("%s : %s\nDans la r\xC3\xA9serve \xC2\xAB %s \xC2\xBB : %s\n\nMontant pris dans la r\xC3\xA9serve (le reste est pay\xC3\xA9 par le compte courant ; 0 : rien) :"),
+		l.label.c_str (), eur (l.expense).c_str (), res->name.c_str (), eur (avail).c_str ());
+	snprintf (buf, sizeof buf, "%s", num2 (def).c_str ());
+	std::string name = res->name;
+	if (!ask (TR ("Puiser dans la r\xC3\xA9serve"), q, buf, sizeof buf)) return;
+	Money v = NUL;
+	if (!try_amount (trim (buf), &v)) { ui_message ((long) "Budget", (long) TR ("Montant invalide."), UM_OK); return; }
+	g.cancel_edit ();
+	if (!has (v) || v <= 0) { if (dr >= 0) m->lines.erase (m->lines.begin () + dr); }
+	else if (dr >= 0) m->lines[(size_t) dr].income = v;
+	else
+	{
+		Line r;
+		r.day = l.day; r.label = name + DRAW_SUFFIX; r.income = v; r.reserve = true;
+		m->lines.insert (m->lines.begin () + at + 1, r);
+	}
+	char b[300];
+	if (has (v) && v > 0) snprintf (b, sizeof b, TR ("%s : %s de la r\xC3\xA9serve, %s du compte courant (\xC2\xAB %s%s \xC2\xBB : \xC3\xA0 recevoir de l'\xC3\xA9pargne)"),
+		l.label.c_str (), eur (v).c_str (), eur (nz (l.expense) - v).c_str (), name.c_str (), DRAW_SUFFIX);
+	else snprintf (b, sizeof b, "%s", TR ("Rien n'est pris dans la r\xC3\xA9serve."));
+	lines_changed ();
+	status (b);
 }
 static void set_done (bool done)
 {
@@ -715,6 +854,11 @@ static void refresh ()
 		if (g_s.excCount > 0 && n > 0 && n < (int) sizeof b)
 			snprintf (b + n, sizeof b - (size_t) n, TR (" \xE2\x80\x94 sans les exceptionnelles : %s / jour"), eurd (g_s.ordinaryPerDay).c_str ());
 		ui_w_set_text (g_lSpendNote, (long) b);
+		// ce qu'il reste dans chaque reserve
+		std::string rv;
+		for (auto &x : reserves_of (g_d)) rv += (rv.empty () ? "" : "   \xC2\xB7   ") + x.name + " : " + eur (x.left ());
+		if (!rv.empty ()) rv = std::string (TR ("R\xC3\xA9serves \xE2\x80\x94 ")) + rv;
+		ui_w_set_text (g_lReserves, (long) (rv.empty () ? " " : rv.c_str ()));
 	}
 	ui_view_dirty (g_vHero); ui_view_dirty (g_vSum);
 	ui_view_dirty (g_gLines.view); ui_view_dirty (g_gSpend.view);
@@ -805,27 +949,277 @@ static void cmd_month_to_template ()
 	if (!m) return;
 	if (ui_message ((long) TR ("Mod\xC3\xA8le"), (long) TR ("Remplacer le mod\xC3\xA8le par les postes et cat\xC3\xA9gories de ce mois ?\n\nLes mois suivants partiront de cette liste. Les montants pay\xC3\xA9s ne sont pas copi\xC3\xA9s."), UM_YESNO) != 1)
 		return;
+	// les charges periodiques du modele restent ce qu'elles sont (le mois n'en a qu'une part, ou la facture) ; les
+	// lignes qui puisent dans une reserve ne sont pas recopiees
+	std::vector<Line> old = g_d.tpl.lines;
+	std::vector<bool> used (old.size (), false);
 	g_d.tpl.lines.clear ();
-	for (const Line &l : m->lines) { if (line_empty (l)) continue; Line c = l; c.done = false; c.paid = NUL; g_d.tpl.lines.push_back (c); }
+	for (const Line &l : m->lines)
+	{
+		if (line_empty (l)) continue;
+		if (l.reserve && nz (l.expense) == 0 && nz (l.income) > 0) continue;
+		int k = -1;
+		for (size_t i = 0; i < old.size (); i++) if (old[i].period > 1 && same_name (reserve_name (old[i].label), reserve_name (l.label))) k = (int) i;
+		if (k >= 0) { if (!used[(size_t) k]) g_d.tpl.lines.push_back (old[(size_t) k]); used[(size_t) k] = true; continue; }
+		Line c = l; c.done = false; c.paid = NUL; g_d.tpl.lines.push_back (c);
+	}
 	g_d.tpl.categories = m->categories;
+	g_d.tpl.envelopes = m->envelopes;
 	schedule_save ();
 	status (TR ("Le mod\xC3\xA8le reprend ce mois."));
+}
+// ---- les categories et leurs enveloppes : un dialogue (du mois, et du modele) -------------------------------------
+struct CatRow { std::string name; Money env = NUL; int from = -1; };	// from : rang d'origine (-1 : nouvelle)
+enum { CC_NAME, CC_ENV };
+static long g_catMsg, g_catUp, g_catDown, g_catDel;
+struct CatModel : GridModel
+{
+	std::vector<CatRow> r;
+	int rows () override { return (int) r.size (); }
+	std::string text (int i, int c) override { const CatRow &x = r[(size_t) i]; return c == CC_NAME ? x.name : money_cell (x.env); }
+	const char *set (int i, int c, const std::string &t) override
+	{
+		std::string tt = trim (t);
+		Money v = NUL;
+		if (c == CC_ENV && !try_amount (tt, &v)) return TR ("Montant invalide (ex. 400 ou 50*8) \xE2\x80\x94 \xC3\x89" "chap pour annuler");
+		if (i >= (int) r.size ()) { if (tt.empty ()) return 0; r.push_back (CatRow ()); }
+		CatRow &x = r[(size_t) i];
+		if (c == CC_NAME) x.name = tt; else x.env = null_if_zero (v);
+		return 0;
+	}
+	void insert_row (int i) override;
+	void delete_row (int i) override { if (i >= 0 && i < (int) r.size ()) r.erase (r.begin () + i); }
+	void move (Grid *g, int i, int d)
+	{
+		int j = i + d;
+		if (i < 0 || j < 0 || i >= (int) r.size () || j >= (int) r.size ()) return;
+		std::swap (r[(size_t) i], r[(size_t) j]);
+		g->curR = j;
+		g->ensure_visible ();
+		g->dirty ();
+	}
+	void context (Grid *g, int i, int c, int wx, int wy) override
+	{
+		(void) c;
+		static const char items[] = "Ins\xC3\xA9rer une ligne au-dessus\0Supprimer la ligne\0-\0Monter\0Descendre\0";
+		switch (popup (g, wx, wy, items))
+		{
+		case 0: insert_row (i); break;
+		case 1: delete_row (i); g->clamp (); g->dirty (); break;
+		case 3: move (g, i, -1); break;
+		case 4: move (g, i, 1); break;
+		}
+	}
+	bool has_footer () override { return true; }
+	std::string footer (int c) override
+	{
+		if (c == CC_NAME) return TR ("Total des enveloppes");
+		Money t = 0;
+		for (auto &x : r) t += nz (x.env);
+		return num2 (t);
+	}
+	void message (const char *s) override { ui_w_set_text (g_catMsg, (long) (s && *s ? s : " ")); }
+};
+static CatModel g_mCat;
+static Grid g_gCat;
+void CatModel::insert_row (int i)
+{
+	g_gCat.cancel_edit ();
+	int at = i < (int) r.size () ? i : (int) r.size ();
+	r.insert (r.begin () + at, CatRow ());
+	g_gCat.curR = at; g_gCat.curC = CC_NAME;
+	g_gCat.ensure_visible ();
+	g_gCat.begin_edit (false, 0);
+}
+static void drop_grid (Grid &g) { g.view = 0; for (int i = 0; i < g_ngrids; i++) if (g_grids[i] == &g) { g_grids[i] = g_grids[--g_ngrids]; break; } }
+static long cat_fn (long dlg, long w, long code)
+{
+	(void) dlg;
+	if (code == UN_ACTIVATE && (w == g_catUp || w == g_catDown || w == g_catDel))
+	{
+		Grid &g = g_gCat;
+		g.commit ();
+		int i = g.curR;
+		if (w == g_catDel) { if (i < (int) g_mCat.r.size ()) { g_mCat.delete_row (i); g.clamp (); g.dirty (); } }
+		else g_mCat.move (&g, i, w == g_catUp ? -1 : 1);
+		ui_w_focus (g.view);
+	}
+	ui_view_flush ();
+	return 0;
+}
+static long cat_tick (long) { ui_view_flush (); return 0; }
+// -> true : cats et envs remplaces ; *from (si donne) : pour chaque categorie, son rang d'avant (-1 : nouvelle)
+static bool edit_categories (const char *title, const char *hint, std::vector<std::string> &cats, std::vector<Money> &envs, std::vector<int> *from)
+{
+	g_mCat = CatModel ();
+	for (size_t i = 0; i < cats.size (); i++) g_mCat.r.push_back (CatRow { cats[i], envelope_at (envs, i), (int) i });
+	for (;;)
+	{
+		const int W = 500, H = 460, c = ctl_h ();
+		long dlg = ui_dialog_begin (W, H, (long) title);
+		if (!dlg) return false;
+		int y = 12;
+		int hh = (int) ui_text_wrap ((long) hint, 0, 0, W - 32 - FRAME_CAP_W, 0, (long) ui.font, 14, 1);
+		ui_label (16, y, W - 32 - FRAME_CAP_W, hh + 4, (long) hint, ULB_WRAP | ULB_DIM);
+		y += hh + 10;
+		g_gCat = Grid ();
+		g_gCat.cols = { { "Cat\xC3\xA9gorie", 220, CK_TEXT, false, true, 0 }, { "Enveloppe (max.)", 150, CK_MONEY, false, false, 0 } };
+		grid_create (g_gCat, &g_mCat);
+		int gh = H - y - (c + 8) - 22 - (c + 24);
+		g_gCat.place (16, y, W - 32, gh);
+		y += gh + 8;
+		int x = 16;
+		long *bs[3] = { &g_catUp, &g_catDown, &g_catDel };
+		const char *bt[3] = { "Monter", "Descendre", "Supprimer la ligne" };
+		for (int i = 0; i < 3; i++)
+		{
+			int bw = text_w (TR (bt[i]), 1) + 28;
+			*bs[i] = ui_pushbutton (x, y, bw, c, (long) TR (bt[i]), 0);
+			x += bw + 8;
+		}
+		y += c + 4;
+		g_catMsg = ui_label (16, y, W - 32, 20, (long) " ", ULB_DIM);
+		int edge = ui_dialog_button (dlg, 0, (long) TR ("OK"), 1, 0, W - 16);
+		ui_dialog_button (dlg, 1, (long) TR ("Annuler"), 0, 0, edge);
+		ui_dialog_cancel (dlg, 0);
+		ui_dialog_timer (dlg, (long) cat_tick, 100);
+		ui_w_focus (g_gCat.view);
+		ui_view_dirty (g_gCat.view);
+		long r = ui_dialog_run (dlg, (long) cat_fn, 0);
+		if (r == 1) g_gCat.commit ();
+		ui_dialog_end (dlg);
+		drop_grid (g_gCat);
+		if (r != 1) return false;
+		std::vector<CatRow> ok;
+		std::string dup;
+		for (auto &x : g_mCat.r)
+		{
+			if (x.name.empty ()) continue;		// (sans nom : retiree)
+			for (auto &o : ok) if (fold (o.name) == fold (x.name)) dup = x.name;
+			ok.push_back (x);
+		}
+		char q[300];
+		if (ok.empty ()) { ui_message ((long) title, (long) TR ("Gardez au moins une cat\xC3\xA9gorie."), UM_OK); continue; }
+		if (!dup.empty ())
+		{
+			snprintf (q, sizeof q, TR ("La cat\xC3\xA9gorie \xC2\xAB %s \xC2\xBB appara\xC3\xAEt deux fois."), dup.c_str ());
+			ui_message ((long) title, (long) q, UM_OK);
+			continue;
+		}
+		cats.clear (); envs.clear ();
+		if (from) from->clear ();
+		for (auto &x : ok) { cats.push_back (x.name); envs.push_back (x.env); if (from) from->push_back (x.from); }
+		return true;
+	}
 }
 static void cmd_categories ()
 {
 	Month *m = cur ();
 	if (!m) return;
-	char buf[400]; snprintf (buf, sizeof buf, "%s", join_categories (m->categories).c_str ());
-	if (!ask (TR ("Cat\xC3\xA9gories"), TR ("Colonnes des d\xC3\xA9penses courantes pour ce mois, s\xC3\xA9par\xC3\xA9" "es par des \xC2\xAB ; \xC2\xBB.\n\nRenommer une cat\xC3\xA9gorie garde ses montants (on se base sur la position)."), buf, sizeof buf)) return;
-	std::vector<std::string> cats = split_categories (buf);
-	if (cats.empty ()) return;
 	g_gSpend.cancel_edit ();
-	set_categories (*m, cats);
+	std::vector<std::string> cats = m->categories;
+	std::vector<Money> envs = m->envelopes;
+	std::vector<int> from;
+	char title[160]; snprintf (title, sizeof title, TR ("Cat\xC3\xA9gories \xE2\x80\x94 %s"), m->name.c_str ());
+	if (!edit_categories (title, TR ("Les colonnes des d\xC3\xA9penses courantes de ce mois. L'enveloppe est le montant \xC3\xA0 ne pas d\xC3\xA9passer dans le mois "
+		"(vide : aucune) ; le total de la colonne passe au rouge au-del\xC3\xA0.\n"
+		"Renommer une cat\xC3\xA9gorie garde ses montants ; ceux d'une cat\xC3\xA9gorie supprim\xC3\xA9" "e vont dans la derni\xC3\xA8re. "
+		"Inser ajoute une ligne, Ctrl+Suppr la retire."), cats, envs, &from)) return;
+	remap_categories (*m, cats, envs, from);
 	build_spend_cols ();
 	g_gSpend.clamp ();
 	lay_out ();
 	refresh ();
 	schedule_save ();
+}
+// ---- les reserves : un dialogue (ce qu'il reste dans chacune, le solde de depart) -----------------------------------
+enum { RV_NAME, RV_START, RV_IN, RV_OUT, RV_LEFT };
+static long g_rvMsg;
+struct ResModel : GridModel
+{
+	std::vector<ReserveInfo> r;
+	int rows () override { return (int) r.size (); }
+	bool can_add () override { return false; }
+	std::string text (int i, int c) override
+	{
+		const ReserveInfo &x = r[(size_t) i];
+		switch (c)
+		{
+		case RV_NAME: return x.name;
+		case RV_START: return x.start ? num2 (x.start) : "";
+		case RV_IN: return num2 (x.in);
+		case RV_OUT: return num2 (x.out);
+		case RV_LEFT: return num2 (x.left ());
+		}
+		return "";
+	}
+	const char *set (int i, int c, const std::string &t) override
+	{
+		if (c != RV_START || i >= (int) r.size ()) return 0;
+		Money v = NUL;
+		if (!try_amount (trim (t), &v)) return TR ("Montant invalide (ex. 120 ou 3*80) \xE2\x80\x94 \xC3\x89" "chap pour annuler");
+		r[(size_t) i].start = nz (v);
+		return 0;
+	}
+	void style (int i, int c, CellStyle &s) override { if (c == RV_LEFT) { s.bold = true; s.fg = r[(size_t) i].left () < 0 ? C_RED : C_GREEN; } }
+	bool has_footer () override { return !r.empty (); }
+	std::string footer (int c) override
+	{
+		if (c == RV_NAME) return TR ("Total");
+		Money t = 0;
+		for (auto &x : r) t += c == RV_START ? x.start : c == RV_IN ? x.in : c == RV_OUT ? x.out : x.left ();
+		return num2 (t);
+	}
+	void message (const char *s) override { ui_w_set_text (g_rvMsg, (long) (s && *s ? s : " ")); }
+};
+static ResModel g_mRes;
+static Grid g_gRes;
+static long res_fn (long, long, long) { ui_view_flush (); return 0; }
+static void cmd_reserves ()
+{
+	g_gLines.cancel_edit (); g_gSpend.cancel_edit ();
+	const int W = 640, H = 440, c = ctl_h ();
+	long dlg = ui_dialog_begin (W, H, (long) TR ("R\xC3\xA9serves"));
+	if (!dlg) return;
+	int y = 12;
+	const char *hint = TR ("Une r\xC3\xA9serve se cr\xC3\xA9" "e en cochant \xC2\xAB R\xC3\xA9serve \xC2\xBB sur une charge fixe (dans le mois ou le Mod\xC3\xA8le) : son libell\xC3\xA9 est le nom "
+		"de la r\xC3\xA9serve (ex. Eau), et ce qui est pay\xC3\xA9 chaque mois y est mis de c\xC3\xB4t\xC3\xA9. Dans les d\xC3\xA9penses courantes, une ligne li\xC3\xA9" "e \xC3\xA0 "
+		"la r\xC3\xA9serve (colonne \xC2\xAB R\xC3\xA9serve \xC2\xBB) y puise si son montant est n\xC3\xA9gatif (le virement depuis l'\xC3\xA9pargne, ex. \xE2\x88\x92" "240, "
+		"qui annule la facture de 240 dans les totaux), y met de c\xC3\xB4t\xC3\xA9 s'il est positif.\n"
+		"Solde de d\xC3\xA9part : ce qui \xC3\xA9tait d\xC3\xA9j\xC3\xA0 de c\xC3\xB4t\xC3\xA9 avant le premier mois.");
+	int hh = (int) ui_text_wrap ((long) hint, 0, 0, W - 32 - FRAME_CAP_W, 0, (long) ui.font, 14, 1);
+	ui_label (16, y, W - 32 - FRAME_CAP_W, hh + 4, (long) hint, ULB_WRAP | ULB_DIM);
+	y += hh + 10;
+	g_mRes = ResModel ();
+	g_mRes.r = reserves_of (g_d);
+	g_gRes = Grid ();
+	g_gRes.cols = {
+		{ "R\xC3\xA9serve", 140, CK_TEXT, true, true, 0 },
+		{ "Solde de d\xC3\xA9part", 110, CK_MONEY, false, false, 0 },
+		{ "Mis de c\xC3\xB4t\xC3\xA9", 100, CK_MONEY, true, false, 0 },
+		{ "Utilis\xC3\xA9", 100, CK_MONEY, true, false, 0 },
+		{ "Reste", 100, CK_MONEY, true, false, 0 } };
+	grid_create (g_gRes, &g_mRes);
+	int gh = H - y - 22 - (c + 24);
+	g_gRes.place (16, y, W - 32, gh);
+	g_gRes.curC = RV_START;
+	g_rvMsg = ui_label (16, y + gh + 2, W - 32, 20, (long) (g_mRes.r.empty () ? TR ("Aucune r\xC3\xA9serve pour l'instant.") : " "), ULB_DIM);
+	int edge = ui_dialog_button (dlg, 0, (long) TR ("OK"), 1, 0, W - 16);
+	ui_dialog_button (dlg, 1, (long) TR ("Annuler"), 0, 0, edge);
+	ui_dialog_cancel (dlg, 0);
+	ui_dialog_timer (dlg, (long) cat_tick, 100);
+	ui_w_focus (g_gRes.view);
+	ui_view_dirty (g_gRes.view);
+	long r = ui_dialog_run (dlg, (long) res_fn, 0);
+	if (r == 1) g_gRes.commit ();
+	ui_dialog_end (dlg);
+	drop_grid (g_gRes);
+	ui_w_focus (tab_focus ());
+	if (r != 1) return;
+	std::vector<std::pair<std::string, Money> > st;
+	for (auto &x : g_mRes.r) if (x.start != 0) st.push_back (std::make_pair (x.name, x.start));
+	if (st != g_d.reserveStart) { g_d.reserveStart = st; schedule_save (); }
+	refresh ();
 }
 static void cmd_prev_next (int d)
 {
@@ -838,8 +1232,25 @@ static void cmd_prev_next (int d)
 }
 
 // ---- le modele (TemplateForm.cs) : un dialogue -------------------------------------------------------------------
-enum { TC_USE, TC_DAY, TC_LABEL, TC_INCOME, TC_EXPENSE, TC_MEAL };
-static long g_tplTotals;
+enum { TC_USE, TC_DAY, TC_LABEL, TC_INCOME, TC_EXPENSE, TC_MEAL, TC_RESERVE, TC_PERIOD, TC_DUE };
+static int month_key (int z) { int y, m, d; ymd_of (z, &y, &m, &d); return y * 12 + m - 1; }	// (Line::due)
+// une echeance tapee : « 3/2027 », « 03/27 », « 3 » (le prochain mois de mars) -> annee * 12 + mois - 1
+static bool try_due (const std::string &t, int *key)
+{
+	int m = 0, y = 0;
+	if (t.empty ()) { *key = 0; return true; }
+	int n = sscanf (t.c_str (), "%d/%d", &m, &y);
+	if (n < 1 || m < 1 || m > 12) return false;
+	int now = month_key (g_today);
+	if (n == 1) { y = now / 12; if (y * 12 + m - 1 < now) y++; }
+	else if (y < 100) y += 2000;
+	if (y < 2000 || y > 2100) return false;
+	*key = y * 12 + m - 1;
+	return true;
+}
+static long g_tplTotals, g_tplTotals2, g_tplCatsBtn, g_tplCatsLbl;
+static std::vector<std::string> g_tplCats;	// les categories et enveloppes du modele, en cours de modification
+static std::vector<Money> g_tplEnvs;
 static void tpl_totals ();
 struct TplModel : GridModel
 {
@@ -854,6 +1265,8 @@ struct TplModel : GridModel
 		case TC_LABEL: return l.label;
 		case TC_INCOME: return money_cell (l.income);
 		case TC_EXPENSE: return money_cell (l.expense);
+		case TC_PERIOD: { if (l.period <= 1) return ""; char b[16]; snprintf (b, sizeof b, "%d", l.period); return b; }
+		case TC_DUE: { if (l.period <= 1 || !l.due) return ""; char b[16]; snprintf (b, sizeof b, "%02d/%04d", l.due % 12 + 1, l.due / 12); return b; }
 		}
 		return "";
 	}
@@ -861,25 +1274,35 @@ struct TplModel : GridModel
 	{
 		std::string tt = trim (t);
 		Money v = NUL; int day = 0;
+		int per = 0, due = 0;
+		if (c == TC_PERIOD && !tt.empty () && (sscanf (tt.c_str (), "%d", &per) != 1 || per < 1 || per > 24))
+			return TR ("Tous les combien de mois (2 \xC3\xA0 24 ; vide ou 1 : chaque mois) \xE2\x80\x94 \xC3\x89" "chap pour annuler");
+		if (c == TC_DUE && !try_due (tt, &due)) return TR ("\xC3\x89" "ch\xC3\xA9" "ance invalide (ex. 3/2027 : la prochaine facture) \xE2\x80\x94 \xC3\x89" "chap pour annuler");
 		if (c == TC_DAY && !try_day (tt, &day)) return TR ("Jour invalide (1 \xC3\xA0 31) \xE2\x80\x94 \xC3\x89" "chap pour annuler");
 		if ((c == TC_INCOME || c == TC_EXPENSE) && !try_amount (tt, &v)) return TR ("Montant invalide (ex. 12,50 ou 22*8) \xE2\x80\x94 \xC3\x89" "chap pour annuler");
 		if (r >= (int) lines.size ()) { if (tt.empty ()) return 0; lines.push_back (Line ()); }
 		Line &l = lines[(size_t) r];
 		if (c == TC_DAY) l.day = day; else if (c == TC_LABEL) l.label = tt; else if (c == TC_INCOME) l.income = null_if_zero (v); else if (c == TC_EXPENSE) l.expense = null_if_zero (v);
+		else if (c == TC_PERIOD)
+		{
+			l.period = per > 1 ? per : 0;
+			if (l.period && !l.due) l.due = month_key (g_today) + l.period;	// (a corriger : la prochaine facture)
+		}
+		else if (c == TC_DUE) l.due = due;
 		tpl_totals ();
 		return 0;
 	}
-	bool checked (int r, int c) override { const Line &l = lines[(size_t) r]; return c == TC_USE ? !l.skip : l.meal; }
+	bool checked (int r, int c) override { const Line &l = lines[(size_t) r]; return c == TC_USE ? !l.skip : c == TC_RESERVE ? l.reserve : l.meal; }
 	void toggle (int r, int c) override
 	{
 		Line &l = lines[(size_t) r];
-		if (c == TC_USE) { l.skip = !l.skip; tpl_totals (); } else l.meal = !l.meal;
+		if (c == TC_USE) { l.skip = !l.skip; tpl_totals (); } else if (c == TC_RESERVE) l.reserve = !l.reserve; else l.meal = !l.meal;
 	}
 	void style (int r, int c, CellStyle &s) override { (void) c; if (lines[(size_t) r].skip) s.fg = C_DIM; }	// les lignes non utilisees en gris
 	void clear (int r, int c) override
 	{
 		Line &l = lines[(size_t) r];
-		if (c == TC_DAY) l.day = 0; else if (c == TC_LABEL) l.label.clear (); else if (c == TC_INCOME) l.income = NUL; else if (c == TC_EXPENSE) l.expense = NUL; else if (c == TC_USE) l.skip = true; else l.meal = false;
+		if (c == TC_DAY) l.day = 0; else if (c == TC_LABEL) l.label.clear (); else if (c == TC_INCOME) l.income = NUL; else if (c == TC_EXPENSE) l.expense = NUL; else if (c == TC_USE) l.skip = true; else if (c == TC_RESERVE) l.reserve = false; else if (c == TC_PERIOD) { l.period = 0; l.due = 0; } else if (c == TC_DUE) l.due = 0; else l.meal = false;
 		tpl_totals ();
 	}
 	void insert_row (int r) override;
@@ -924,17 +1347,43 @@ static void tpl_totals ()
 		if (l.label.empty () && !has (l.income) && !has (l.expense)) continue;	// (comme ReadLines)
 		all++;
 		if (l.skip) continue;
-		used++; inc += nz (l.income); exp += nz (l.expense);
+		used++; inc += nz (l.income); exp += monthly_expense (l);	// (une charge periodique : sa part du mois)
 	}
 	char b[400];
-	snprintf (b, sizeof b, TR ("Revenus : %s    Charges : %s    Reste pour le mois : %s    (\xE2\x89\x88 %s / jour)"), eur (inc).c_str (), eur (exp).c_str (), eur (inc - exp).c_str (), eurd (mdbl (inc - exp) / 30).c_str ());
+	snprintf (b, sizeof b, TR ("Revenus : %s    Charges : %s    Disponible pour les d\xC3\xA9penses : %s  (\xE2\x89\x88 %s / jour)"), eur (inc).c_str (), eur (exp).c_str (), eur (inc - exp).c_str (), eurd (mdbl (inc - exp) / 30).c_str ());
+	if (text_w (b, 1) > 740) snprintf (b, sizeof b, TR ("Revenus : %s    Charges : %s    Disponible pour les d\xC3\xA9penses : %s"), eur (inc).c_str (), eur (exp).c_str (), eur (inc - exp).c_str ());
+	// apres les depenses courantes : ce qui reste si chaque enveloppe est depensee
+	Money env = envelopes_sum (g_tplEnvs), after = inc - exp - env;
+	char b2[400];
+	if (any_envelope (g_tplEnvs))
+		snprintf (b2, sizeof b2, TR ("Enveloppes des d\xC3\xA9penses : %s    Disponible apr\xC3\xA8s d\xC3\xA9penses : %s  (\xE2\x89\x88 %s / jour)"), eur (env).c_str (), eur (after).c_str (), eurd (mdbl (after) / 30).c_str ());
+	else snprintf (b2, sizeof b2, "%s", TR ("Disponible apr\xC3\xA8s d\xC3\xA9penses : donnez une enveloppe aux cat\xC3\xA9gories (Cat\xC3\xA9gories et enveloppes\xE2\x80\xA6)"));
+	ui_w_set_text (g_tplTotals2, (long) b2);
 	char cnt[120] = "";
 	if (used < all) snprintf (cnt, sizeof cnt, TR ("%d lignes utilis\xC3\xA9" "es sur %d"), used, all);
 	g_tplCount = cnt;
 	if (g_tplMsg && !g_tplMsgOn) ui_w_set_text (g_tplMsg, (long) (*cnt ? cnt : " "));
 	ui_w_set_text (g_tplTotals, (long) b);
 }
-static long tpl_fn (long) { ui_view_flush (); return 0; }
+static void tpl_cats_label () { ui_w_set_text (g_tplCatsLbl, (long) join_categories (g_tplCats).c_str ()); }
+static long tpl_fn (long dlg, long w, long code)
+{
+	(void) dlg;
+	if (w == g_tplCatsBtn && code == UN_ACTIVATE)
+	{
+		g_gTpl.commit ();
+		if (edit_categories (TR ("Cat\xC3\xA9gories du mod\xC3\xA8le"), TR ("Les colonnes des d\xC3\xA9penses courantes des mois \xC3\xA0 venir. L'enveloppe est le montant "
+			"\xC3\xA0 ne pas d\xC3\xA9passer dans le mois (vide : aucune). Inser ajoute une ligne, Ctrl+Suppr la retire."), g_tplCats, g_tplEnvs, 0))
+		{
+			tpl_cats_label ();
+			tpl_totals ();
+		}
+		ui_w_focus (g_gTpl.view);
+		ui_view_dirty (g_gTpl.view);
+	}
+	ui_view_flush ();
+	return 0;
+}
 static long tpl_tick (long) { ui_view_flush (); return 0; }
 static void cmd_template ()
 {
@@ -943,30 +1392,39 @@ static void cmd_template ()
 	long dlg = ui_dialog_begin (W, H, (long) TR ("Mod\xC3\xA8le mensuel"));
 	if (!dlg) return;
 	int y = 12;
-	{ const char *hint = TR ("Ce mod\xC3\xA8le est recopi\xC3\xA9 \xC3\xA0 chaque \xC2\xAB Nouveau mois \xC2\xBB. Le modifier ne change pas les mois d\xC3\xA9j\xC3\xA0 cr\xC3\xA9\xC3\xA9s ; chaque mois peut ensuite \xC3\xAAtre adapt\xC3\xA9 librement. D\xC3\xA9" "cochez \xC2\xAB Utiliser \xC2\xBB pour garder une ligne sans la recopier ; les totaux du bas suivent. Montants : un calcul est permis, ex. 22*8."); int hh = (int) ui_text_wrap ((long) hint, 0, 0, W - 32 - FRAME_CAP_W, 0, (long) ui.font, 14, 1); ui_label (16, y, W - 32 - FRAME_CAP_W, hh + 4, (long) hint, ULB_WRAP | ULB_DIM); y += hh + 10; }
-	int l1 = text_w (TR ("Le mois commence le jour :")) + 28, l2 = text_w (TR ("Catégories (séparé" "es par ;) :")) + 28;
+	{ const char *hint = TR ("Ce mod\xC3\xA8le est recopi\xC3\xA9 \xC3\xA0 chaque \xC2\xAB Nouveau mois \xC2\xBB. Le modifier ne change pas les mois d\xC3\xA9j\xC3\xA0 cr\xC3\xA9\xC3\xA9s ; chaque mois peut ensuite \xC3\xAAtre adapt\xC3\xA9 librement. D\xC3\xA9" "cochez \xC2\xAB Utiliser \xC2\xBB pour garder une ligne sans la recopier ; les totaux du bas suivent. Montants : un calcul est permis, ex. 22*8. "
+		"Une charge p\xC3\xA9riodique (ex. Eau, 240 tous les 3 mois, \xC3\xA9" "ch\xC3\xA9" "ance 3/2027) : les autres mois, sa part (80) est mise en r\xC3\xA9serve ; le mois de l'\xC3\xA9" "ch\xC3\xA9" "ance, "
+		"la facture enti\xC3\xA8re et \xC2\xAB Eau (r\xC3\xA9serve) \xC2\xBB, ce qui a \xC3\xA9t\xC3\xA9 mis de c\xC3\xB4t\xC3\xA9 (160), \xC3\xA0 recevoir de l'\xC3\xA9pargne."); int hh = (int) ui_text_wrap ((long) hint, 0, 0, W - 32 - FRAME_CAP_W, 0, (long) ui.font, 14, 1); ui_label (16, y, W - 32 - FRAME_CAP_W, hh + 4, (long) hint, ULB_WRAP | ULB_DIM); y += hh + 10; }
+	int l1 = text_w (TR ("Le mois commence le jour :")) + 28, l2 = text_w (TR ("Cat\xC3\xA9gories et enveloppes\xE2\x80\xA6"), 1) + 28;
 	ui_label (16, y, l1, c, (long) TR ("Le mois commence le jour :"), 0);
 	long num = ui_numeric (16 + l1, y, 116, c, 1, 31, g_d.tpl.startDay < 1 ? 1 : g_d.tpl.startDay > 31 ? 31 : g_d.tpl.startDay);
-	ui_label (16 + l1 + 132, y, l2, c, (long) TR ("Cat\xC3\xA9gories (s\xC3\xA9par\xC3\xA9" "es par ;) :"), 0);
-	long cats = ui_textbox (16 + l1 + 132 + l2, y, W - 32 - (l1 + 132 + l2), c, 0);
-	ui_w_set_text (cats, (long) join_categories (g_d.tpl.categories).c_str ());
+	g_tplCats = g_d.tpl.categories;
+	g_tplEnvs = g_d.tpl.envelopes;
+	g_tplEnvs.resize (g_tplCats.size (), NUL);
+	g_tplCatsBtn = ui_pushbutton (16 + l1 + 132, y, l2, c, (long) TR ("Cat\xC3\xA9gories et enveloppes\xE2\x80\xA6"), 0);
+	g_tplCatsLbl = ui_label (16 + l1 + 132 + l2 + 10, y, W - 32 - (l1 + 132 + l2 + 10), c, (long) " ", ULB_DIM);
+	tpl_cats_label ();
 	y += c + 10;
-	int gh = H - y - c - 70;
+	int gh = H - y - c - 92;
 	g_mTpl.lines = g_d.tpl.lines;
 	g_gTpl = Grid ();
 	g_gTpl.cols = {
-		{ "Utiliser", 70, CK_CHECK, false, false, 0 },
-		{ "Jour", 50, CK_INT, false, false, 0 },
-		{ "Libell\xC3\xA9", 240, CK_TEXT, false, true, 0 },
-		{ "Revenu", 110, CK_MONEY, false, false, 0 },
-		{ "D\xC3\xA9pense", 110, CK_MONEY, false, false, 0 },
-		{ "Ch. repas", 76, CK_CHECK, false, false, 0 } };
+		{ "Utiliser", 62, CK_CHECK, false, false, 0 },
+		{ "Jour", 44, CK_INT, false, false, 0 },
+		{ "Libell\xC3\xA9", 160, CK_TEXT, false, true, 0 },
+		{ "Revenu", 90, CK_MONEY, false, false, 0 },
+		{ "D\xC3\xA9pense", 90, CK_MONEY, false, false, 0 },
+		{ "Ch. repas", 66, CK_CHECK, false, false, 0 },
+		{ "R\xC3\xA9serve", 62, CK_CHECK, false, false, 0 },
+		{ "Tous les", 58, CK_INT, false, false, 0 },
+		{ "\xC3\x89" "ch\xC3\xA9" "ance", 76, CK_TEXT, false, false, 0 } };
 	apply_widths (g_gTpl, g_wTpl);
 	grid_create (g_gTpl, &g_mTpl);
 	g_gTpl.place (16, y, W - 32, gh);
 	y += gh + 6;
 	g_tplTotals = ui_label (16, y, W - 32, 22, (long) " ", ULB_BOLD);
-	g_tplMsg = ui_label (16, y + 22, W - 32, 20, (long) " ", ULB_DIM);
+	g_tplTotals2 = ui_label (16, y + 22, W - 32, 22, (long) " ", ULB_BOLD);
+	g_tplMsg = ui_label (16, y + 44, W - 32, 20, (long) " ", ULB_DIM);
 	g_tplMsgOn = false;
 	tpl_totals ();
 	int edge = ui_dialog_button (dlg, 0, (long) TR ("Enregistrer le mod\xC3\xA8le"), 1, 0, W - 16);
@@ -981,28 +1439,30 @@ static void cmd_template ()
 	{
 		g_gTpl.commit ();
 		g_d.tpl.startDay = (int) ui_w_get_value (num);
-		std::vector<std::string> cs = split_categories ((const char *) ui_w_get_text (cats));
-		catsChanged = !cs.empty () && cs != g_d.tpl.categories;
-		if (!cs.empty ()) g_d.tpl.categories = cs;
+		std::vector<Money> oldEnvs = g_d.tpl.envelopes;
+		oldEnvs.resize (g_d.tpl.categories.size (), NUL);
+		catsChanged = !g_tplCats.empty () && (g_tplCats != g_d.tpl.categories || g_tplEnvs != oldEnvs);
+		if (!g_tplCats.empty ()) { g_d.tpl.categories = g_tplCats; g_d.tpl.envelopes = g_tplEnvs; }
 		g_d.tpl.lines.clear ();
 		for (auto &l : g_mTpl.lines) if (!(l.label.empty () && !has (l.income) && !has (l.expense))) g_d.tpl.lines.push_back (l);
 		schedule_save ();
 	}
 	ui_dialog_end (dlg);
-	g_gTpl.view = 0;
-	for (int i = 0; i < g_ngrids; i++) if (g_grids[i] == &g_gTpl) { g_grids[i] = g_grids[--g_ngrids]; break; }
+	drop_grid (g_gTpl);
 	ui_w_focus (tab_focus ());
 	refresh ();
 	// le modele ne change que les mois a venir : proposer les memes categories au mois affiche
 	Month *m = cur ();
-	if (catsChanged && m && m->categories != g_d.tpl.categories)
+	std::vector<Money> curEnvs = m ? m->envelopes : std::vector<Money> ();
+	if (m) curEnvs.resize (m->categories.size (), NUL);
+	if (catsChanged && m && (m->categories != g_d.tpl.categories || curEnvs != g_d.tpl.envelopes))
 	{
 		char q[400];
-		snprintf (q, sizeof q, TR ("Les cat\xC3\xA9gories du mod\xC3\xA8le ont chang\xC3\xA9.\n\nLes appliquer aussi \xC3\xA0 \xC2\xAB %s \xC2\xBB ?\n(Les montants suivent la position des colonnes.)"), m->name.c_str ());
+		snprintf (q, sizeof q, TR ("Les cat\xC3\xA9gories ou les enveloppes du mod\xC3\xA8le ont chang\xC3\xA9.\n\nLes appliquer aussi \xC3\xA0 \xC2\xAB %s \xC2\xBB ?\n(Les montants suivent la position des colonnes.)"), m->name.c_str ());
 		if (ui_message ((long) TR ("Cat\xC3\xA9gories"), (long) q, UM_YESNO) == 1)
 		{
 			g_gSpend.cancel_edit ();
-			set_categories (*m, g_d.tpl.categories);
+			set_categories (*m, g_d.tpl.categories, g_d.tpl.envelopes);
 			build_spend_cols ();
 			g_gSpend.clamp ();
 			lay_out ();
@@ -1016,20 +1476,20 @@ static void cmd_template ()
 
 // ---- les menus ------------------------------------------------------------------------------------------------
 enum { M_NEW = 1, M_DELMONTH, M_PREV, M_NEXT, M_TPL, M_TOTPL, M_CATS, M_PERIOD, M_FOLDER, M_QUIT,
-       M_PAY, M_DONE, M_UNDONE, M_INSERT, M_DELETE, M_SORT, M_TAB1, M_TAB2, M_TAB3, M_BANK, M_GRID, M_SYNC, M_BANKSET };
+       M_PAY, M_DONE, M_UNDONE, M_INSERT, M_DELETE, M_SORT, M_TAB1, M_TAB2, M_TAB3, M_BANK, M_GRID, M_SYNC, M_BANKSET, M_RES, M_DRAW };
 static void build_menu ()
 {
 	static char t[2048];
 	snprintf (t, sizeof t,
 		"MFichier\n" "I%d\tDossier des donn\xC3\xA9" "es\n" "-\n" "I%d\tQuitter\n"
 		"MMois\n" "I%d\tNouveau mois\tCtrl+N\n" "I%d\tSupprimer ce mois\n" "-\n" "I%d\tMois pr\xC3\xA9" "c\xC3\xA9" "dent (Ctrl+PgPr\xC3\xA9" "c)\n" "I%d\tMois suivant (Ctrl+PgSuiv)\n" "-\n"
-		"I%d\tP\xC3\xA9riode du mois\n" "I%d\tCat\xC3\xA9gories\xE2\x80\xA6\n" "-\n" "I%d\tMod\xC3\xA8le\xE2\x80\xA6\tCtrl+M\n" "I%d\tCopier ce mois dans le mod\xC3\xA8le\n"
-		"MLignes\n" "I%d\tEnregistrer un paiement\xE2\x80\xA6\tCtrl+P\n" "I%d\tMarquer comme pay\xC3\xA9 totalement\tCtrl+D\n" "I%d\tMarquer comme non pay\xC3\xA9\tCtrl+U\n" "-\n"
+		"I%d\tP\xC3\xA9riode du mois\n" "I%d\tCat\xC3\xA9gories\xE2\x80\xA6\n" "I%d\tR\xC3\xA9serves\xE2\x80\xA6\tCtrl+R\n" "-\n" "I%d\tMod\xC3\xA8le\xE2\x80\xA6\tCtrl+M\n" "I%d\tCopier ce mois dans le mod\xC3\xA8le\n"
+		"MLignes\n" "I%d\tEnregistrer un paiement\xE2\x80\xA6\tCtrl+P\n" "I%d\tMarquer comme pay\xC3\xA9 totalement\tCtrl+D\n" "I%d\tMarquer comme non pay\xC3\xA9\tCtrl+U\n" "I%d\tPuiser dans la r\xC3\xA9serve\xE2\x80\xA6\n" "-\n"
 		"I%d\tIns\xC3\xA9rer une ligne (Inser)\n" "I%d\tSupprimer la ligne (Ctrl+Suppr)\n" "-\n" "I%d\tTrier les d\xC3\xA9penses par date\n"
 		"MPr\xC3\xA9sentation\n" "I%d\tCharges\tCtrl+1\n" "I%d\tD\xC3\xA9penses courantes\tCtrl+2\n" "I%d\tSoldes et r\xC3\xA9sum\xC3\xA9\tCtrl+3\n" "-\n" "I%d\tSoldes du suivi\tCtrl+B\n" "I%d\tRetour au tableau\tCtrl+G\n"
 		"MBanque\n" "I%d\tSynchroniser la banque\tF5\n" "-\n" "I%d\tR\xC3\xA9glages de la banque\xE2\x80\xA6\n",
-		M_FOLDER, M_QUIT, M_NEW, M_DELMONTH, M_PREV, M_NEXT, M_PERIOD, M_CATS, M_TPL, M_TOTPL,
-		M_PAY, M_DONE, M_UNDONE, M_INSERT, M_DELETE, M_SORT, M_TAB1, M_TAB2, M_TAB3, M_BANK, M_GRID, M_SYNC, M_BANKSET);
+		M_FOLDER, M_QUIT, M_NEW, M_DELMONTH, M_PREV, M_NEXT, M_PERIOD, M_CATS, M_RES, M_TPL, M_TOTPL,
+		M_PAY, M_DONE, M_UNDONE, M_DRAW, M_INSERT, M_DELETE, M_SORT, M_TAB1, M_TAB2, M_TAB3, M_BANK, M_GRID, M_SYNC, M_BANKSET);
 	ui_menu ((long) t);
 }
 static long tab_focus () { return g_tab == 0 ? g_gLines.view : g_tab == 1 ? g_gSpend.view : g_tBank; }
@@ -1059,11 +1519,13 @@ static bool command (int id)
 	case M_NEXT: cmd_prev_next (1); break;
 	case M_PERIOD: ui_w_focus (g_tStart); ui_textbox_select (g_tStart, 0, ui_w_text_len (g_tStart)); ui_w_draw (g_tStart); break;
 	case M_CATS: cmd_categories (); break;
+	case M_RES: cmd_reserves (); break;
 	case M_TPL: cmd_template (); break;
 	case M_TOTPL: cmd_month_to_template (); break;
 	case M_PAY: if (g_tab != 0) set_tab (0); add_payment (); break;
 	case M_DONE: if (g_tab != 0) set_tab (0); set_done (true); break;
 	case M_UNDONE: if (g_tab != 0) set_tab (0); set_done (false); break;
+	case M_DRAW: if (g_tab != 0) set_tab (0); draw_reserve (); break;
 	case M_INSERT: if (g_tab == 0) insert_line (); else if (g_tab == 1) insert_spending (); break;
 	case M_DELETE: (void) g; if (g_tab == 0) delete_line (); else if (g_tab == 1) delete_spending (); break;
 	case M_SORT: if (g_tab != 1) set_tab (1); sort_spendings (); break;
@@ -1151,7 +1613,8 @@ static void lay_out ()
 	ui_w_move (g_lSpendAvg, m, sumY + c + 4, lw, c);
 	ui_w_move (g_tSpendAvg, m + lw, sumY + c + 4, tbw, c);
 	ui_w_move (g_lSpendNote, m + lw + tbw + 10, sumY + c + 4, W - 2 * m - lw - tbw - 10, c);
-	long w2[] = { g_gSpend.view, g_lSpendTot, g_tSpendTot, g_lSpendAvg, g_tSpendAvg, g_lSpendNote };
+	ui_w_move (g_lReserves, m + lw + tbw + 10, sumY, W - 2 * m - lw - tbw - 10, c);
+	long w2[] = { g_gSpend.view, g_lSpendTot, g_tSpendTot, g_lSpendAvg, g_tSpendAvg, g_lSpendNote, g_lReserves };
 	for (long w : w2) ui_w_show (w, t2);
 	ui_w_show (g_seg, any);
 }
@@ -1278,6 +1741,7 @@ int main (int argc, char **argv)
 	g_lSpendAvg = ui_label (0, 0, 10, c, (long) TR ("Moyenne / jour :"), ULB_BOLD);
 	g_tSpendAvg = ui_textbox (0, 0, 120, c, UTF_RIGHT | UTF_READONLY);
 	g_lSpendNote = ui_label (0, 0, 10, c, (long) " ", ULB_DIM);
+	g_lReserves = ui_label (0, 0, 10, c, (long) " ", ULB_BOLD);
 	g_lStatus = ui_label (0, 0, 10, 20, (long) " ", ULB_DIM);
 	ui_w_tip (g_tBank, (long) TR ("Ce que vous avez r\xC3\xA9" "ellement sur le compte aujourd'hui"));
 	ui_w_tip (g_nCovered, (long) TR ("Jours d\xC3\xA9j\xC3\xA0 couverts par des courses faites \xC3\xA0 l'avance"));

@@ -76,9 +76,9 @@ A thread stack is **256 KB** by default (`pthread_attr_setstacksize` up to 64 MB
 
 ## Memory
 
-`malloc` and `new` go through the newlib heap. Anonymous `mmap` reserves a region filled on demand (several GB possible, `PROT_EXEC` included); `munmap`, `mprotect`, `madvise`, `mincore` are there. A file mapped for reading (64 KB to 128 MB) is shared between the programs that map it, copy-on-write; writable `MAP_SHARED` of a file returns `ENOTSUP`. Shared memory goes through `memfd_create` or `shm_open` then `mmap (MAP_SHARED)`.
+`malloc` and `new` go through the newlib heap. Anonymous `mmap` reserves a region filled on demand (several GB possible, `PROT_EXEC` included); `munmap`, `mprotect`, `madvise`, `mincore` are there. A file mapped for reading (64 KB to 512 MB; pinned, any size) is shared between the programs that map it, copy-on-write; writable `MAP_SHARED` of a file returns `ENOTSUP`. Shared memory goes through `memfd_create` or `shm_open` then `mmap (MAP_SHARED)`.
 
-Specific to Korin OS (`<sys/mman.h>`): `file_pin (path)` reads a file once and keeps it in memory with no program attached, `file_unpin`, `file_pinned`.
+Specific to Korin OS (`<sys/mman.h>`): `file_pin (path)` reads a file once and keeps it in memory with no program attached, `file_unpin`, `file_pinned`, `file_unpin_stale (path, size, mtime)` (the pin of an earlier version of the file, replaced since).
 
 ## Signals
 

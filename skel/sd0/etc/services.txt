@@ -31,3 +31,7 @@
 /sys/svc/ftpd
 /sys/svc/vncd
 /sys/svc/rdpd
+# (authd, l'elevation : lance par init2 lui-meme, docs/etude/MULTI-UTILISATEUR.md 2.6)
+# le journal d'audit (E56 du plan de securite) : /var/log/auth.log, les lignes du journal du noyau qui comptent
+# pour la securite (elevations, connexions, refus de vfs, commits de paquets), en ajout seulement
+/sys/svc/auditd

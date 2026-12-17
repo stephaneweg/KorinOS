@@ -1,4 +1,4 @@
-// net.cpp -- des requêtes HTTP et HTTPS bloquantes (OpenSSL, HTTP/1.0), pour l'échange de licence des essais et
+// net.cpp -- des requêtes HTTP et HTTPS bloquantes (OpenSSL, HTTP/1.1, Connection: close), pour l'échange de licence des essais et
 // la mise à jour du module (net.h).
 #include <netdb.h>
 #include <stdio.h>
@@ -93,7 +93,7 @@ bool request (const char *method, const std::string &url, const char *content_ty
 			 X509_verify_cert_error_string (SSL_get_verify_result (ssl)));
 	else
 	{
-		std::string head = std::string (method) + " " + path + " HTTP/1.0\r\nHost: " + host +
+		std::string head = std::string (method) + " " + path + " HTTP/1.1\r\nHost: " + host +
 				   "\r\nUser-Agent: KorinOS-cdmhost/1\r\nConnection: close\r\n";
 		if (content_type)
 			head += std::string ("Content-Type: ") + content_type + "\r\nContent-Length: " + std::to_string (body.size ()) + "\r\n";
@@ -133,6 +133,43 @@ bool request (const char *method, const std::string &url, const char *content_ty
 					}
 				r.body.assign (raw.begin () + (long) he + 4, raw.end ());
 				ok = true;
+				// (HTTP/1.1 : un corps en morceaux ; App Engine refuse HTTP/1.0 depuis fin 2026 : 426)
+				bool chunked = false;
+				for (size_t at = s.find ("\r\n"); at < he; at = s.find ("\r\n", at + 2))
+					if (!strncasecmp (s.c_str () + at + 2, "Transfer-Encoding:", 18) &&
+					    s.substr (at + 2, s.find ("\r\n", at + 2) - at - 2).find ("chunked") != std::string::npos)
+						chunked = true;
+				if (chunked)
+				{
+					std::vector<uint8_t> plain;
+					size_t p = 0;
+					const std::vector<uint8_t> &c = r.body;
+					while (p < c.size ())
+					{
+						size_t e = p;
+						while (e + 1 < c.size () && !(c[e] == '\r' && c[e + 1] == '\n'))
+							e++;
+						if (e + 1 >= c.size ())
+						{
+							ok = false;
+							break;
+						}
+						size_t n = strtoul (std::string (c.begin () + (long) p, c.begin () + (long) e).c_str (), nullptr, 16);
+						p = e + 2;
+						if (n == 0)
+							break;
+						if (p + n > c.size ())
+						{
+							ok = false;
+							break;
+						}
+						plain.insert (plain.end (), c.begin () + (long) p, c.begin () + (long) (p + n));
+						p += n + 2;
+					}
+					if (!ok)
+						fprintf (stderr, "net : réponse en morceaux de %s tronquée\n", host.c_str ());
+					r.body = std::move (plain);
+				}
 			}
 		}
 	}

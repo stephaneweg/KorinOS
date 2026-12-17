@@ -1,0 +1,34 @@
+Korin OS : la clé USB d'installation du PC
+==========================================
+
+installkey.img   l'image de la clé (GPT, une partition EFI FAT32 « KORIN INST ») : le système complet en
+                 mémoire, puis l'installateur (disque, logiciels, clavier, Wi-Fi, région, compte)
+installkey.ps1   écrit l'image sur une clé USB depuis Windows (refuse tout disque qui n'est pas sur USB et
+                 le disque de Windows ; le numéro du disque est à retaper avant d'écrire)
+
+Écrire la clé (PowerShell en administrateur, dans ce dossier) :
+
+    powershell -ExecutionPolicy Bypass -File .\installkey.ps1 list
+    powershell -ExecutionPolicy Bypass -File .\installkey.ps1 write -Disk N
+
+Tout ce qui est sur la clé est effacé. Un autre outil qui écrit une image brute (Rufus en mode DD,
+balenaEtcher) convient aussi.
+
+Le PC : x86-64 avec UEFI, Secure Boot désactivé, un disque NVMe avec de la place libre (Windows peut rester).
+Démarrez sur la clé (F9 sur les portables HP). Faites une sauvegarde avant : l'installateur n'a encore servi
+que sur un portable (HP ZBook Fury 17 G8).
+
+https://stephaneweg.github.io/KorinOS/
+
+
+Korin OS: the PC USB install key
+--------------------------------
+
+installkey.img is the key image; installkey.ps1 writes it to a USB key from Windows (run PowerShell as
+administrator in this folder):
+
+    powershell -ExecutionPolicy Bypass -File .\installkey.ps1 list
+    powershell -ExecutionPolicy Bypass -File .\installkey.ps1 write -Disk N
+
+Everything on the key is erased. Any raw image writer (Rufus in DD mode, balenaEtcher) also works.
+Needs an x86-64 UEFI PC, Secure Boot off, an NVMe disk with free space. Back up your data first.

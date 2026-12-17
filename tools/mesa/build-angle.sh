@@ -18,7 +18,9 @@ fi
 git -C "$W" checkout -q .
 git -C "$W" apply "$M/angle/armpi.patch"
 B=$OUT/angle
-mkdir -p "$B/gen"
+mkdir -p "$B/gen" "$OUT/zlib"
+# (zlib.h du sysroot de WebKit, comme configure.sh : ANGLE seul ne demande pas Mesa)
+ln -sf "$WK/include/zlib.h" "$WK/include/zconf.h" "$OUT/zlib/"
 cat > "$OUT/angle-toolchain.cmake" <<TC
 set(CMAKE_SYSTEM_NAME Generic)
 set(CMAKE_SYSTEM_PROCESSOR aarch64)
@@ -34,8 +36,10 @@ cmake -S "$M/angle" -B "$B" -G Ninja -DCMAKE_TOOLCHAIN_FILE="$OUT/angle-toolchai
 ninja -C "$B" -k 0 -j "$JOBS"
 ls -l "$B/libarmangle.a"
 
-# angletest : relie a Mesa par libs.txt de build-armgl.sh
+# angletest : relie a Mesa par libs.txt de build-armgl.sh (sauté sans lui : Jet se contente de libarmangle.a et de
+# prebuilt/mesa)
 G=$OUT/armgl
+[ -f "$G/libs.txt" ] || { echo "angletest : sauté (pas de $G/libs.txt : sh tools/mesa/build-armgl.sh)"; exit 0; }
 ${TC}gcc -specs=$POSIX/lib/posix.specs -mcpu=cortex-a72 -O2 -DEGL_EGLEXT_PROTOTYPES -DEGL_NO_PLATFORM_SPECIFIC_TYPES 	-DGL_GLEXT_PROTOTYPES -I"$S/include" -I"$M/armgl" -c "$M/angle/angletest.c" -o "$G/angletest.o"
 LIBS=$(cat "$G/libs.txt")
 if ! ${TC}g++ -specs=$POSIX/lib/posix.specs -Wl,--gc-sections "$G/angletest.o" -Wl,--start-group "$B/libarmangle.a" 	"$G/libarmgl.a" $LIBS "$WK/lib/libz.a" -Wl,--end-group -o "$G/angletest" 2> "$G/anglelink.log"; then

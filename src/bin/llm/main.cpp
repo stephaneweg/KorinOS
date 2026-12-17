@@ -12,6 +12,7 @@
 //
 // An AI request (one JSON document, UTF-8):
 //   { "provider": "gemini" | "groq" | "mistral" | "claude" | "openai-compatible"
+//                 | "claude-code" (no key, no HTTPS: runs the Claude Code CLI, `claude -p`, with the user's login)
 //                 (+ "deepseek", "grok", "openai": OpenAI-compatible endpoints),
 //     "model": "...", "key": "...", "system": "...", "user": "...",
 //     "json": true,               ask for a JSON answer (Gemini's responseMimeType, OpenAI's json_object)
@@ -305,6 +306,8 @@ inline void writeFetchResult (json::Writer &w, bool ok, unsigned long bytes, con
 #include <fcntl.h>
 #include <netdb.h>
 #include <poll.h>
+#include <spawn.h>
+#include <sys/wait.h>
 #include <signal.h>
 #include <time.h>
 #include <unistd.h>
@@ -766,6 +769,92 @@ static int fetch (const char *url0, const char *outPath, int timeoutSec)
 	return finish (true, "", n);
 }
 
+// ---- "claude-code": no HTTPS, no API key: the Claude Code CLI (`claude -p`) answers, with the user's own login ----
+// The system text goes by --system-prompt, the user text on stdin; no tool is given (--tools ""), no session kept.
+// `claude` is found by CLAUDECODE_CLI, then /bin/claude, then the PATH. Its output (--output-format json) is one
+// object: { "type": "result", "is_error": false, "result": "the text" }.
+extern char **environ;
+static volatile pid_t g_claudePid = 0;
+// the dialog's Cancel sends SIGTERM first: claude is killed with us, not left running (SIGKILL cannot be caught)
+static void onTerm (int) { if (g_claudePid > 0) kill (g_claudePid, SIGKILL); _exit (1); }
+static int runClaudeCode (const llm::Request &r)
+{
+	const char *cli = getenv ("CLAUDECODE_CLI");
+	if (!cli || !cli[0]) cli = access ("/bin/claude", F_OK) == 0 ? "/bin/claude" : "claude";
+	char *argv[16]; int ac = 0;
+	argv[ac++] = (char *) "claude"; argv[ac++] = (char *) "-p";
+	argv[ac++] = (char *) "--output-format"; argv[ac++] = (char *) "json";
+	argv[ac++] = (char *) "--no-session-persistence";
+	argv[ac++] = (char *) "--tools"; argv[ac++] = (char *) "";
+	if (r.system[0]) { argv[ac++] = (char *) "--system-prompt"; argv[ac++] = (char *) r.system; }
+	if (r.model[0]) { argv[ac++] = (char *) "--model"; argv[ac++] = (char *) r.model; }
+	argv[ac] = 0;
+	// the environment without what makes the CLI think an agent runs it (as ClaudeCodeUI does)
+	static char *envp[4096]; int en = 0;
+	for (char **e = environ; *e && en < 4090; e++)
+		if (strncmp (*e, "CLAUDECODE=", 11) && strncmp (*e, "CLAUDE_CODE_CHILD_SESSION=", 26)) envp[en++] = *e;
+	envp[en] = 0;
+	int in[2], o[2];
+	if (pipe (in) || pipe (o)) return fail ("cannot make the pipes");
+	posix_spawn_file_actions_t fa; posix_spawn_file_actions_init (&fa);
+	posix_spawn_file_actions_adddup2 (&fa, in[0], 0);
+	posix_spawn_file_actions_adddup2 (&fa, o[1], 1);
+	posix_spawn_file_actions_addopen (&fa, 2, "/dev/null", O_WRONLY, 0);
+	posix_spawn_file_actions_addclose (&fa, in[1]); posix_spawn_file_actions_addclose (&fa, o[0]);
+	pid_t pid = 0;
+	progress ("starting Claude Code");
+	int e = (strchr (cli, '/') ? posix_spawn : posix_spawnp) (&pid, cli, &fa, 0, argv, envp);
+	posix_spawn_file_actions_destroy (&fa);
+	close (in[0]); close (o[1]);
+	if (e) { close (in[1]); close (o[0]); return fail ("Claude Code (claude) cannot be started: is it installed (package claude-code) and signed in?"); }
+	g_claudePid = pid;
+	signal (SIGTERM, onTerm); signal (SIGINT, onTerm); signal (SIGHUP, onTerm);
+	progress ("sending %lu bytes", (unsigned long) strlen (r.user));
+	writeAll (in[1], r.user, strlen (r.user));
+	close (in[1]);
+	// the answer: waited for, a progress line every 5 s
+	char *buf = 0; unsigned long n = 0, cap = 0; unsigned t0 = nowMs (), lastP = t0;
+	bool timedOut = false;
+	for (;;)
+	{
+		struct pollfd pf = { o[0], POLLIN, 0 };
+		int pr = poll (&pf, 1, 1000);
+		unsigned now = nowMs ();
+		if (pr > 0)
+		{
+			if (n + 8192 + 1 > cap) { cap = cap ? cap * 2 : 65536; char *nb = (char *) realloc (buf, cap); if (!nb) { free (buf); kill (pid, SIGKILL); waitpid (pid, 0, 0); close (o[0]); return fail ("out of memory"); } buf = nb; }
+			ssize_t k = read (o[0], buf + n, cap - 1 - n);
+			if (k < 0 && errno == EINTR) continue;
+			if (k <= 0) break;
+			n += (unsigned long) k;
+		}
+		else if (pr < 0 && errno != EINTR) break;
+		if (now - lastP >= 5000) { lastP = now; progress ("waiting for Claude Code (%u s)", (now - t0) / 1000); }
+		if ((int) ((now - t0) / 1000) >= r.timeoutSec) { timedOut = true; break; }
+	}
+	close (o[0]);
+	if (timedOut) kill (pid, SIGKILL);
+	int st = 0; waitpid (pid, &st, 0);
+	g_claudePid = 0;
+	if (timedOut) { free (buf); return fail ("Claude Code did not answer in time"); }
+	if (!buf || !n) { free (buf); return fail (WIFEXITED (st) && WEXITSTATUS (st) == 127 ? "Claude Code (claude) is not installed" : "Claude Code gave no answer (signed in? run claude in a terminal once)"); }
+	buf[n] = 0;
+	json::Doc d;
+	if (!d.parse (buf, n, json::TOLERANT) || !d.root ().isObj ()) { free (buf); return fail ("Claude Code's answer is unreadable"); }
+	const json::Value &ro = d.root ();
+	static char msg[700];
+	const char *text = ro["result"].asStr ("");
+	if (ro["is_error"].asBool (false) || !text[0])
+	{
+		snprintf (msg, sizeof msg, "Claude Code: %.600s", text[0] ? text : "empty answer");
+		free (buf); return fail (msg);
+	}
+	progress ("done: %lu bytes of text", (unsigned long) strlen (text));
+	int rc = finish (true, text, strlen (text));
+	free (buf);
+	return rc;
+}
+
 int main (int argc, char **argv)
 {
 	signal (SIGPIPE, SIG_IGN);
@@ -822,7 +911,9 @@ int main (int argc, char **argv)
 	}
 	llm::Request r;
 	llm::Call call;
-	if (!llm::parseRequest (rd, req, rlen, r, err, sizeof err) || !llm::buildCall (r, call, err, sizeof err)) { free (req); return fail (err); }
+	if (!llm::parseRequest (rd, req, rlen, r, err, sizeof err)) { free (req); return fail (err); }
+	if (json::seqi (r.provider, "claude-code")) { int rc = runClaudeCode (r); free (req); return rc; }
+	if (!llm::buildCall (r, call, err, sizeof err)) { free (req); return fail (err); }
 	free (req); req = 0;			// (the strings of r point into rd, not into req)
 
 	// A busy model answers 503 ("high demand") or 429 / 500 / 502 / 504 for a moment: asked again after

@@ -256,7 +256,14 @@ public:
 	}
 	void cancel ()
 	{
-		if (m_pid > 0) { kill (m_pid, SIGKILL); waitpid (m_pid, 0, 0); m_pid = -1; }
+		if (m_pid > 0)
+		{
+			// SIGTERM first: llm kills the CLI it runs (Claude Code) before it ends; SIGKILL if it is slow
+			kill (m_pid, SIGTERM);
+			for (int i = 0; i < 100 && waitpid (m_pid, 0, WNOHANG) == 0; i++) usleep (10000);
+			if (kill (m_pid, 0) == 0) { kill (m_pid, SIGKILL); waitpid (m_pid, 0, 0); }
+			m_pid = -1;
+		}
 		closeAll ();
 	}
 	// its last progress line ("llm: ...", a line of its own)
@@ -381,6 +388,12 @@ public:
 	{
 		const char *p = g_aiProviders[provSel ()];
 		ui_list_clear (key); keyIdx.clear ();
+		if (!strcmp (p, "claude-code"))		// (its own login: no key)
+		{
+			ui_list_add (key, (long) TR ("(Claude Code's own login: no key)"), 0);
+			ui_w_set_value (key, 0); ctlEnable (key, false);
+			return;
+		}
 		int pick = 0;
 		for (int i = 0; i < S.keys->size (); i++)
 		{
@@ -453,7 +466,7 @@ public:
 	{
 		AiRequest r; Str sys, usr;
 		if (!prompt (r, sys, usr)) return;
-		bool keyless = !strcmp (S.provider, "openai-compatible");
+		bool keyless = aiProviderKeyless (S.provider);
 		if (!keyText ()[0] && !keyless) { setStatus (REC, "%s", TR ("An API key is needed (API keys...; Gemini: aistudio.google.com, free). Or Copy the prompt / Paste a reply.")); return; }
 		json::Writer w (false);
 		aiBuildRequestJson (S.provider, S.model, keyText (), sys, usr, 0.7, -1, w);

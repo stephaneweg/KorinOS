@@ -69,8 +69,6 @@ int fs_path_ok(long req, const struct msg *m)
 		return 1;
 	long info[4];
 	long r = korin_sys2(SYS_SVC_REQ_INFO, req, (long)info);
-	if (r == CALLER_E_NOSYS)
-		return 1; /* (le Pi : pas d'uid, rien à protéger de plus que vfs) */
 	if (r == 0 && info[1]) /* transmise (SVC_FORWARD) : par vfs, ou un autre service aux droits de /sys */
 		return info[1] == pid_vfs || caller_rights(info[1]);
 	if (caller_rights(pid))

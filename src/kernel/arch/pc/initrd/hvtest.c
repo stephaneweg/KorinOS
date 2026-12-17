@@ -5,6 +5,8 @@
 #include <stdint.h>
 
 #include <korin/syscall_nr.h>
+
+#include "lib/sc.h"
 #include <dev/nvmm/nvmm.h>
 #include <dev/nvmm/nvmm_ioctl.h>
 
@@ -13,9 +15,7 @@ typedef int64_t i64;
 
 static inline i64 sc(u64 n, u64 a, u64 b, u64 c)
 {
-	i64 ret;
-	__asm__ volatile("syscall" : "=a"(ret) : "a"(n), "D"(a), "S"(b), "d"(c) : "rcx", "r11", "memory");
-	return ret;
+	return korin_syscall(n, a, b, c, 0, 0, 0);
 }
 #define HV(op, args) sc(SYS_HV, (op), (u64)(args), sizeof *(args))
 

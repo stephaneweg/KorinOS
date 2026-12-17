@@ -4,6 +4,9 @@ l'UART les marqueurs d'un bon demarrage, dans l'ordre. Echec si un marqueur d'er
 apparait ou si le delai est depasse.
 
 Usage : python -I tools/ci/boot_test.py [--qemu chemin] [--timeout 180] [--uart build/ci-uart.log]
+        [--kernel build/kernel8.img]
+--kernel : un autre noyau, comme build/pi/kernel8.img (le noyau commun en C, tools/pi/kernel.sh ;
+docs/etude/NOYAU-PI-C.md) : chaque marqueur a sa forme pour le noyau asm et pour le noyau C.
 QEMU : --qemu, sinon la variable ARMPI_QEMU, sinon C:\\Program Files\\qemu\\qemu-system-aarch64.exe
 Code de sortie : 0 si tous les marqueurs sont vus, 1 sinon.
 """
@@ -12,20 +15,26 @@ import subprocess
 import sys
 import time
 
-# marqueurs d'un bon demarrage, dans l'ordre (src/kernel/kernel.asm, src/sys/elegant,
-# src/svc/init2 : son preload est la derniere etape de startup.txt)
+# marqueurs d'un bon demarrage, dans l'ordre (src/kernel/kernel.asm ou src/kernel/arch/pi/pi_main.c et
+# src/kernel/core/boot.c, src/sys/elegant, src/svc/init2 : son preload est la derniere etape de startup.txt) ;
+# plusieurs formes : l'une ou l'autre (noyau asm, noyau C)
 MARKERS = [
-    ("noyau lance", "Korin OS - jalon"),
-    ("init (initramfs)", "Init             : services de demarrage (initramfs)"),
-    ("/ servi", "Init             : / servi par les services"),
-    ("noyau pret", "Noyau            : d\u00e9marrage termin\u00e9"),
-    ("Elegant", "elegant : ecran pris, en service"),
-    ("fin du demarrage (preload)", "init2 : preload : "),
+    ("noyau lance", ("Korin OS - jalon", "noyau commun en C")),
+    ("init (initramfs)", ("Init             : services de demarrage (initramfs)",
+                          "Init : services de d\u00e9marrage (initramfs)")),
+    ("/ servi", ("Init             : / servi par les services", "D\u00e9marrage pr\u00eat : / est servi")),
+    ("noyau pret", ("Noyau            : d\u00e9marrage termin\u00e9", "Noyau pr\u00eat.")),
+    ("Elegant", ("elegant : ecran pris, en service",)),
+    ("fin du demarrage (preload)", ("init2 : preload : ",)),
 ]
 # marqueurs d'echec : arret immediat
 FATAL = [
     "*** EXCEPTION NOYAU",
     "] faute, process tué",
+    " : faute, process tué",                # (noyau C : « [pid 12] nom : faute, process tué. »)
+    "Exception du noyau",
+    "Exception inattendue",
+    "PANIQUE : ",
     "/ non servi apres",
     "pas de module init",
     "Carte SD         : absente",
@@ -46,6 +55,7 @@ def main():
     qemu = arg("--qemu", os.environ.get("ARMPI_QEMU", r"C:\Program Files\qemu\qemu-system-aarch64.exe"))
     timeout = float(arg("--timeout", "180"))
     uart = arg("--uart", "build/ci-uart.log")
+    kernel = arg("--kernel", "build/kernel8.img")
 
     # modules de demarrage : la ligne initramfs de boot/config.txt (comme tools/qemu_drive.py)
     noms = []
@@ -60,7 +70,7 @@ def main():
 
     if os.path.exists(uart):
         os.remove(uart)
-    cmd = [qemu, "-M", "raspi4b", "-kernel", "build/kernel8.img",
+    cmd = [qemu, "-M", "raspi4b", "-kernel", kernel,
            "-dtb", "firmware/bcm2711-rpi-4-b.dtb", "-serial", "file:" + uart,
            "-display", "none", "-monitor", "none",
            "-drive", "file=build/sd.img,if=sd,format=raw",
@@ -83,7 +93,7 @@ def main():
             if os.path.exists(uart):
                 with open(uart, "rb") as f:
                     texte = f.read().decode("utf-8", errors="replace")
-            while vus < len(MARKERS) and MARKERS[vus][1] in texte:
+            while vus < len(MARKERS) and any(m in texte for m in MARKERS[vus][1]):
                 print("[%5.1f s] vu : %s" % (time.time() - debut, MARKERS[vus][0]), flush=True)
                 vus += 1
             fatal = [m for m in FATAL if m in texte]

@@ -1,5 +1,6 @@
 /*
- * elf.c -- liblinux : le chargeur des .so de Linux x86-64 (linux.h, docs/etude/WIDEVINE.md § 4.2).
+ * elf.c -- liblinux : le chargeur des .so de Linux x86-64 (linux.h, docs/etude/WIDEVINE.md § 4.2), et
+ * AArch64 sur le Pi (docs/etude/LINUX-HOST.md, « Le Pi »).
  *
  * Ce que fait ld-linux-x86-64.so.2 pour une seule bibliothèque, sans ld-linux : les segments
  * PT_LOAD dans une réservation d'un seul tenant (les écarts entre segments gardés), les relocations
@@ -27,6 +28,7 @@
 #include <unistd.h>
 
 #include "linux.h"
+#include "pager.h"
 
 /* ---- ELF64 (les seuls champs servis) ---- */
 typedef struct
@@ -68,6 +70,7 @@ typedef struct
 #define ET_EXEC		2
 #define ET_DYN		3
 #define EM_X86_64	62
+#define EM_AARCH64	183
 #define PT_LOAD		1
 #define PT_DYNAMIC	2
 #define PT_INTERP	3
@@ -115,6 +118,43 @@ typedef struct
 #define R_X86_64_TPOFF64	18
 #define R_X86_64_IRELATIVE	37
 
+/* les relocations de l'architecture de l'hôte : un .so de Linux x86-64 sur le PC, AArch64 sur le Pi
+   (R_AARCH64_*, « ELF for the Arm 64-bit Architecture ») ; R_TLSDESC : AArch64 seulement (le modèle
+   TLS par défaut de sa gcc en -fPIC) */
+#if defined(__aarch64__)
+#define LX_EM		EM_AARCH64
+#define LX_EM_NAME	"AArch64 (183)"
+#define LX_ARCH		"AArch64"
+#define LX_LIBC_PATH	"/usr/lib/aarch64-linux-gnu/libc.so.6"
+#define R_NONE		0
+#define R_ABS64		257
+#define R_COPY		1024
+#define R_GLOB_DAT	1025
+#define R_JUMP_SLOT	1026
+#define R_RELATIVE	1027
+#define R_DTPMOD64	1028
+#define R_DTPOFF64	1029
+#define R_TPOFF64	1030
+#define R_TLSDESC	1031
+#define R_IRELATIVE	1032
+#else
+#define LX_EM		EM_X86_64
+#define LX_EM_NAME	"x86-64 (62)"
+#define LX_ARCH		"x86-64"
+#define LX_LIBC_PATH	"/usr/lib/x86_64-linux-gnu/libc.so.6"
+#define R_NONE		R_X86_64_NONE
+#define R_ABS64		R_X86_64_64
+#define R_COPY		R_X86_64_COPY
+#define R_GLOB_DAT	R_X86_64_GLOB_DAT
+#define R_JUMP_SLOT	R_X86_64_JUMP_SLOT
+#define R_RELATIVE	R_X86_64_RELATIVE
+#define R_DTPMOD64	R_X86_64_DTPMOD64
+#define R_DTPOFF64	R_X86_64_DTPOFF64
+#define R_TPOFF64	R_X86_64_TPOFF64
+#define R_TLSDESC	0x7fffffff	/* (n'existe pas sur x86-64 ici) */
+#define R_IRELATIVE	R_X86_64_IRELATIVE
+#endif
+
 #define PAGE		4096UL
 #define PAGE_DOWN(x)	((x) & ~(PAGE - 1))
 #define PAGE_UP(x)	(((x) + PAGE - 1) & ~(PAGE - 1))
@@ -126,6 +166,8 @@ struct linux_atexit
 	void *arg;
 	struct linux_atexit *next;
 };
+
+#define LX_MAX_PROJ 8
 
 struct linux_module
 {
@@ -148,10 +190,13 @@ struct linux_module
 	uint64_t stack_size;		/* (exécutable) PT_GNU_STACK, 0 : rien demandé */
 	const void *tls_init;		/* (exécutable) PT_TLS : image, tailles, alignement */
 	uint64_t tls_filesz, tls_memsz, tls_align, tls_span;
+	uint64_t tls_off;		/* (exécutable, AArch64) le bloc à TP + tls_off (variante I) */
 	unsigned char *stubs;		/* les fonctions des imports absents (LINUX_LOAD_STUBS) */
 	size_t stubs_size;
 	struct linux_atexit *atexit;
 	char *file;			/* linux_load_file : le fichier (relu par linux_refill) */
+	int nproj;			/* segments projetés depuis l'objet partagé du fichier (project_segment) : */
+	uint64_t proj[LX_MAX_PROJ][2];	/* [début, fin[ en mémoire ; linux_refill les laisse au noyau */
 };
 
 static void linux_register (struct linux_module *m);
@@ -192,8 +237,8 @@ static int parse_image_part (struct lx_image *im, const void *image, size_t avai
 	im->eh = image;
 	if (im->eh->e_ident[4] != 2 || im->eh->e_ident[5] != 1)
 		return set_err (err, errlen, "ELF 64 bits petit-boutiste attendu"), -1;
-	if (im->eh->e_machine != EM_X86_64)
-		return set_err (err, errlen, "machine %u : x86-64 (62) attendu", im->eh->e_machine), -1;
+	if (im->eh->e_machine != LX_EM)
+		return set_err (err, errlen, "machine %u : " LX_EM_NAME " attendu", im->eh->e_machine), -1;
 	if (im->eh->e_type != ET_DYN && im->eh->e_type != ET_EXEC)
 		return set_err (err, errlen, "type %u : une bibliothèque partagée (ET_DYN) ou un exécutable attendu",
 				im->eh->e_type), -1;
@@ -325,6 +370,25 @@ static const void *xlate_loaded (void *ctx, uint64_t vaddr)
 }
 
 /* ---- les imports absents : une petite fonction par nom, qui appelle linux_missing (nom) ---- */
+#if defined(__aarch64__)
+/*   58000080           ldr x0, +16 (nom)
+ *   580000b0           ldr x16, +20 (linux_missing)
+ *   d61f0200           br x16
+ *   d4200000           brk #0
+ *   <nom:8> <fn:8>                                                                           */
+#define STUB_SIZE	32
+
+static void *make_stub (struct linux_module *m, unsigned idx, const char *name)
+{
+	unsigned char *s = m->stubs + (size_t) idx * STUB_SIZE;
+	uint64_t n = (uint64_t) (uintptr_t) name, f = (uint64_t) (uintptr_t) linux_missing;
+	static const uint32_t code[4] = { 0x58000080, 0x580000b0, 0xd61f0200, 0xd4200000 };
+	memcpy (s, code, sizeof code);
+	memcpy (s + 16, &n, 8);
+	memcpy (s + 24, &f, 8);
+	return s;
+}
+#else
 /*   48 bf <nom:8>      mov rdi, nom
  *   48 b8 <fn:8>       mov rax, linux_missing
  *   ff e0              jmp rax                                                              */
@@ -342,6 +406,54 @@ static void *make_stub (struct linux_module *m, unsigned idx, const char *name)
 	s[22] = 0xcc; s[23] = 0xcc;
 	return s;
 }
+#endif
+
+#if defined(__aarch64__)
+/* ---- descripteurs TLS (R_AARCH64_TLSDESC) : deux mots, la fonction et son argument ; la fonction rend
+   dans x0 le décalage de la variable depuis TPIDR_EL0 et ne touche à aucun autre registre ----
+   lx_tlsdesc_static : l'argument est ce décalage (une variable de l'exécutable) ;
+   lx_tlsdesc_dynamic : l'argument montre un {numéro de module, décalage} (linux_tls_get_addr), comme
+   __tls_get_addr, puis TP est retranché. */
+uint64_t lx_tlsdesc_static (void *);
+uint64_t lx_tlsdesc_dynamic (void *);
+__asm__ (".text\n\t.p2align 4\n"
+	 ".globl lx_tlsdesc_static\n"
+	 "lx_tlsdesc_static:\n"
+	 "\tldr x0, [x0, #8]\n"
+	 "\tret\n"
+	 "\t.p2align 4\n"
+	 ".globl lx_tlsdesc_dynamic\n"
+	 "lx_tlsdesc_dynamic:\n"
+	 /* x1-x18, x29, x30, q0-q31 et nzcv sauvés : l'appelant ne sauve rien d'autre que x0 */
+	 "\tsub sp, sp, #736\n\tstp x29, x30, [sp]\n"
+	 "\tmov x29, sp\n"
+	 "\tstp x1, x2, [sp, #16]\n\tstp x3, x4, [sp, #32]\n\tstp x5, x6, [sp, #48]\n"
+	 "\tstp x7, x8, [sp, #64]\n\tstp x9, x10, [sp, #80]\n\tstp x11, x12, [sp, #96]\n"
+	 "\tstp x13, x14, [sp, #112]\n\tstp x15, x16, [sp, #128]\n\tstp x17, x18, [sp, #144]\n"
+	 "\tmrs x1, nzcv\n\tstr x1, [sp, #160]\n"
+	 "\tstp q0, q1, [sp, #192]\n\tstp q2, q3, [sp, #224]\n\tstp q4, q5, [sp, #256]\n"
+	 "\tstp q6, q7, [sp, #288]\n\tstp q8, q9, [sp, #320]\n\tstp q10, q11, [sp, #352]\n"
+	 "\tstp q12, q13, [sp, #384]\n\tstp q14, q15, [sp, #416]\n\tstp q16, q17, [sp, #448]\n"
+	 "\tstp q18, q19, [sp, #480]\n\tstp q20, q21, [sp, #512]\n\tstp q22, q23, [sp, #544]\n"
+	 "\tstp q24, q25, [sp, #576]\n\tstp q26, q27, [sp, #608]\n\tstp q28, q29, [sp, #640]\n"
+	 "\tstp q30, q31, [sp, #672]\n"
+	 "\tldr x0, [x0, #8]\n"
+	 "\tbl linux_tls_get_addr\n"
+	 "\tmrs x1, tpidr_el0\n"
+	 "\tsub x0, x0, x1\n"
+	 "\tldp q0, q1, [sp, #192]\n\tldp q2, q3, [sp, #224]\n\tldp q4, q5, [sp, #256]\n"
+	 "\tldp q6, q7, [sp, #288]\n\tldp q8, q9, [sp, #320]\n\tldp q10, q11, [sp, #352]\n"
+	 "\tldp q12, q13, [sp, #384]\n\tldp q14, q15, [sp, #416]\n\tldp q16, q17, [sp, #448]\n"
+	 "\tldp q18, q19, [sp, #480]\n\tldp q20, q21, [sp, #512]\n\tldp q22, q23, [sp, #544]\n"
+	 "\tldp q24, q25, [sp, #576]\n\tldp q26, q27, [sp, #608]\n\tldp q28, q29, [sp, #640]\n"
+	 "\tldp q30, q31, [sp, #672]\n"
+	 "\tldr x1, [sp, #160]\n\tmsr nzcv, x1\n"
+	 "\tldp x1, x2, [sp, #16]\n\tldp x3, x4, [sp, #32]\n\tldp x5, x6, [sp, #48]\n"
+	 "\tldp x7, x8, [sp, #64]\n\tldp x9, x10, [sp, #80]\n\tldp x11, x12, [sp, #96]\n"
+	 "\tldp x13, x14, [sp, #112]\n\tldp x15, x16, [sp, #128]\n\tldp x17, x18, [sp, #144]\n"
+	 "\tldp x29, x30, [sp]\n\tadd sp, sp, #736\n"
+	 "\tret\n");
+#endif
 
 /* ---- relocations ---- */
 struct reloc_state
@@ -397,25 +509,43 @@ static int apply (struct reloc_state *st, const lx_rela *r, uint64_t bytes)
 			return set_err (st->err, st->errlen, "relocation hors du module"), -1;
 		switch (type)
 		{
-		case R_X86_64_NONE:
+		case R_NONE:
 			break;
-		case R_X86_64_RELATIVE:
+		case R_RELATIVE:
 			*where = (uint64_t) (uintptr_t) base + r[i].r_addend;
 			break;
-		case R_X86_64_64:
-		case R_X86_64_GLOB_DAT:
-		case R_X86_64_JUMP_SLOT:
+		case R_ABS64:
+		case R_GLOB_DAT:
+		case R_JUMP_SLOT:
 			if (resolve (st, symi, &s))
 				break;
-			*where = s + (type == R_X86_64_64 ? r[i].r_addend : 0);
+#if defined(__aarch64__)
+			*where = s + r[i].r_addend;		/* (AArch64 : l'addend compte pour les trois) */
+#else
+			*where = s + (type == R_ABS64 ? r[i].r_addend : 0);
+#endif
 			break;
-		case R_X86_64_IRELATIVE:
+		case R_IRELATIVE:
 		{
+#if defined(__aarch64__)
+			/* (comme la glibc d'arm64 : x0 = AT_HWCAP | _IFUNC_ARG_HWCAP (1 << 62), x1 = {taille, AT_HWCAP,
+			   AT_HWCAP2} ; sans eux, le résolveur lirait des registres au hasard : les variantes MTE du module
+			   Widevine testent AT_HWCAP2 par x1) */
+			extern unsigned long linux_getauxval (unsigned long type);
+			static uint64_t arg[3];
+			arg[0] = sizeof arg;
+			arg[1] = linux_getauxval (16);
+			arg[2] = linux_getauxval (26);
+			uint64_t (*resolver) (uint64_t, const uint64_t *) =
+				(uint64_t (*) (uint64_t, const uint64_t *)) (base + r[i].r_addend);
+			*where = resolver (arg[1] | (1ULL << 62), arg);
+#else
 			uint64_t (*resolver) (void) = (uint64_t (*) (void)) (base + r[i].r_addend);
 			*where = resolver ();
+#endif
 			break;
 		}
-		case R_X86_64_DTPMOD64:
+		case R_DTPMOD64:
 			/* (le module lui-même : ses variables de thread ; un symbole d'un autre module : pas servi) */
 			if (symi && st->d->symtab[symi].st_shndx == SHN_UNDEF)
 			{
@@ -424,20 +554,56 @@ static int apply (struct reloc_state *st, const lx_rela *r, uint64_t bytes)
 			}
 			*where = (uint64_t) st->m->tls_id;
 			break;
-		case R_X86_64_DTPOFF64:
+		case R_DTPOFF64:
 			*where = (symi ? st->d->symtab[symi].st_value : 0) + r[i].r_addend;
 			break;
-		case R_X86_64_TPOFF64:
-			/* « initial exec » : un décalage fixe sous %fs ; servi pour les variables d'un exécutable
-			   (son bloc finit à %fs : exec.c), pas pour un module */
+		case R_TPOFF64:
+			/* « initial exec » : un décalage fixe depuis TP ; servi pour les variables d'un exécutable
+			   (son bloc finit à %fs sur x86-64, commence à TP + tls_off sur AArch64 : exec.c), pas pour
+			   un module */
 			if (st->m->exe && st->m->tls_span && (!symi || st->d->symtab[symi].st_shndx != SHN_UNDEF))
 			{
-				*where = (symi ? st->d->symtab[symi].st_value : 0) + (uint64_t) r[i].r_addend - st->m->tls_span;
+				uint64_t v = (symi ? st->d->symtab[symi].st_value : 0) + (uint64_t) r[i].r_addend;
+#if defined(__aarch64__)
+				*where = v + st->m->tls_off;
+#else
+				*where = v - st->m->tls_span;
+#endif
 				break;
 			}
 			st->tls++;
 			break;
-		case R_X86_64_COPY:
+#if defined(__aarch64__)
+		case R_TLSDESC:
+		{
+			/* un module : {fonction, argument} ; l'argument d'un module montre {numéro, décalage} */
+			uint64_t off = (symi ? st->d->symtab[symi].st_value : 0) + (uint64_t) r[i].r_addend;
+			if (symi && st->d->symtab[symi].st_shndx == SHN_UNDEF)
+			{
+				st->tls++;
+				break;
+			}
+			if (st->m->exe && st->m->tls_span)
+			{
+				where[0] = (uint64_t) (uintptr_t) lx_tlsdesc_static;
+				where[1] = off + st->m->tls_off;
+				break;
+			}
+			uint64_t *ti = malloc (16);
+			if (!ti || !st->m->tls_id)
+			{
+				free (ti);
+				st->tls++;
+				break;
+			}
+			ti[0] = (uint64_t) st->m->tls_id;
+			ti[1] = off;
+			where[0] = (uint64_t) (uintptr_t) lx_tlsdesc_dynamic;
+			where[1] = (uint64_t) (uintptr_t) ti;
+			break;
+		}
+#endif
+		case R_COPY:
 		{
 			/* une donnée de la libc recopiée dans l'exécutable (stdout, environ…) : sa valeur, prise dans
 			   la glibc de compatibilité (le symbole de l'exécutable est la copie elle-même) */
@@ -563,6 +729,78 @@ static void *eh_frame_of (const unsigned char *hdr)
 }
 
 /* le chargement : im décrit l'image ; ses segments sont copiés de im.file (fd < 0) ou lus dans fd */
+/* Un segment lu d'un fichier, sans .bss (p_filesz == p_memsz) et d'au moins 1 Mo (Claude Code : ses trois grands
+   segments, 28, 114 et 230 Mo), projeté par mmap (MAP_PRIVATE) plutôt que lu dans la réservation : libposix le prend
+   dans l'objet partagé du fichier (ipc.c, __posix_file_share), lu une fois pour tous les process et, épinglé
+   (LINUX_PIN, linux_load_file), gardé entre deux lancements ; chaque process le voit en copie sur écriture, et
+   madvise (MADV_DONTNEED) y ramène la page de l'objet au prochain accès, comme une projection de fichier sous Linux.
+   -> 1 projeté (ou, si libposix n'a pas d'objet, lu par sa copie privée : la donnée est là aussi), 0 : pas tenté.
+   Ne touche pas aux octets hors du segment : un segment qui partage une page avec un autre n'est pas projeté. */
+#include <armpi/syscall.h>
+#include "korin_sys_nr.h"
+#define LX_PROJ_MIN	(1u << 20)
+#define LX_VMK_SHARED	4		/* (src/kernel/include/korin/mm.h) */
+
+static int project_segment (struct linux_module *m, const struct lx_image *im, int i, int fd)
+{
+	const lx_phdr *p = &im->ph[i];
+	if (p->p_filesz != p->p_memsz || p->p_filesz < LX_PROJ_MIN || ((p->p_vaddr - p->p_offset) & (PAGE - 1))
+	    || m->nproj >= LX_MAX_PROJ || getenv ("LINUX_NO_PROJECT"))
+		return 0;
+	uint64_t a = PAGE_DOWN (p->p_vaddr), b = PAGE_UP (p->p_vaddr + p->p_filesz);
+	for (int j = 0; j < im->eh->e_phnum; j++)
+	{
+		const lx_phdr *q = &im->ph[j];
+		if (j != i && q->p_type == PT_LOAD && PAGE_DOWN (q->p_vaddr) < b && PAGE_UP (q->p_vaddr + q->p_memsz) > a)
+			return 0;
+	}
+	if (p->p_offset + p->p_filesz > im->size)
+		return 0;
+	void *at = m->base + a;
+	/* (inscriptible le temps des relocations : en copie sur écriture ; les protections du segment ensuite) */
+	void *r = mmap (at, b - a, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_FIXED, fd,
+			(off_t) PAGE_DOWN (p->p_offset));
+	if (r == MAP_FAILED)
+	{
+		/* la place de nouveau réservée (le repli de libposix a pu la retirer avant d'échouer), puis lue */
+		mmap (at, b - a, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
+		return 0;
+	}
+	/* l'objet du fichier, ou la copie privée de libposix (pas de pages à ramener après madvise : linux_refill) */
+	uint64_t q[4] = { 0 };
+	if (armpi_syscall (SYS_VM_QUERY, (long) (uintptr_t) at, (long) (uintptr_t) q, 0, 0, 0, 0) == 0
+	    && (q[2] >> 32) == LX_VMK_SHARED)
+	{
+		m->proj[m->nproj][0] = (uint64_t) (uintptr_t) at;
+		m->proj[m->nproj][1] = (uint64_t) (uintptr_t) at + (b - a);
+		m->nproj++;
+	}
+	return 1;
+}
+
+/* LINUX_PAGER=1 : un grand segment d'un exécutable lu d'un fichier (mêmes conditions que project_segment) laissé au
+   pager (pager.c) : réservé sans droits, lu par morceaux à la première faute. -> 1 confié au pager, 0 sinon */
+static int pager_segment (struct linux_module *m, const struct lx_image *im, int i, const char *path)
+{
+	const lx_phdr *p = &im->ph[i];
+	if (!m->exe || !path || p->p_filesz != p->p_memsz || p->p_filesz < LX_PROJ_MIN
+	    || ((p->p_vaddr - p->p_offset) & (PAGE - 1)) || !lx_pager_wanted ())
+		return 0;
+	uint64_t a = PAGE_DOWN (p->p_vaddr), b = PAGE_UP (p->p_vaddr + p->p_filesz);
+	for (int j = 0; j < im->eh->e_phnum; j++)
+	{
+		const lx_phdr *q = &im->ph[j];
+		if (j != i && q->p_type == PT_LOAD && PAGE_DOWN (q->p_vaddr) < b && PAGE_UP (q->p_vaddr + q->p_memsz) > a)
+			return 0;
+	}
+	if (p->p_offset + p->p_filesz > im->size)
+		return 0;
+	/* (inscriptible le temps des relocations ; les droits du segment ensuite, par lx_pager_protect) */
+	return lx_pager_add (m->base + a, b - a, path, PAGE_DOWN (p->p_offset),
+			     p->p_offset + p->p_filesz - PAGE_DOWN (p->p_offset), PROT_READ | PROT_WRITE,
+			     (p->p_flags & PF_X) != 0) == 0;
+}
+
 static struct linux_module *load_common (struct lx_image *im_, int fd, const char *name, int flags,
 					 char *err, size_t errlen)
 {
@@ -605,6 +843,8 @@ static struct linux_module *load_common (struct lx_image *im_, int fd, const cha
 			memcpy (m->base + p->p_vaddr, im.file + p->p_offset, p->p_filesz);
 			continue;
 		}
+		if (pager_segment (m, &im, i, name) || project_segment (m, &im, i, fd))
+			continue;
 		for (uint64_t done = 0; done < p->p_filesz;)
 		{
 			uint64_t want = p->p_filesz - done;
@@ -637,6 +877,7 @@ static struct linux_module *load_common (struct lx_image *im_, int fd, const cha
 			m->tls_memsz = im.tlsph->p_memsz;
 			m->tls_align = a;
 			m->tls_span = (im.tlsph->p_memsz + a - 1) & ~(a - 1);	/* (variante II : le bloc finit à %fs) */
+			m->tls_off = (16 + a - 1) & ~(a - 1);	/* (AArch64, variante I : TP + 16 arrondi) */
 		}
 	}
 	else if (im.tlsph && im.tlsph->p_memsz)
@@ -705,7 +946,16 @@ static struct linux_module *load_common (struct lx_image *im_, int fd, const cha
 		goto fail;
 	}
 	if (m->stubs)
+	{
+		__builtin___clear_cache ((char *) m->stubs, (char *) m->stubs + m->stubs_size);
 		mprotect (m->stubs, m->stubs_size, PROT_READ | PROT_EXEC);
+	}
+	/* le code écrit par les données (lu, relogé) : vu par le cache d'instructions (AArch64 : DC CVAU,
+	   IC IVAU, permis en EL0 par SCTLR_EL1.UCI ; rien sur x86-64) */
+	for (int i = 0; i < im.eh->e_phnum; i++)
+		if (im.ph[i].p_type == PT_LOAD && (im.ph[i].p_flags & PF_X) && !lx_pager_owns (m->base + im.ph[i].p_vaddr))
+			__builtin___clear_cache ((char *) m->base + im.ph[i].p_vaddr,
+						 (char *) m->base + im.ph[i].p_vaddr + im.ph[i].p_memsz);
 	/* les protections des segments (le code n'est plus inscriptible) */
 	for (int i = 0; i < im.eh->e_phnum; i++)
 	{
@@ -723,7 +973,7 @@ static struct linux_module *load_common (struct lx_image *im_, int fd, const cha
 			if (PAGE_DOWN (q->p_vaddr) < b && PAGE_UP (q->p_vaddr + q->p_memsz) > a)
 				prot |= prot_of (q->p_flags);
 		}
-		mprotect (m->base + a, b - a, prot);
+		lx_pager_protect (m->base + a, b - a, prot);	/* (pager.c : retenus pour ses morceaux pas encore lus) */
 	}
 	for (int i = 0; i < m->phnum; i++)
 		if (m->ph[i].p_type == PT_GNU_EH_FRAME)
@@ -770,6 +1020,103 @@ struct linux_module *linux_load (const void *image, size_t size, const char *nam
 #include <fcntl.h>
 #include <sys/stat.h>
 
+/* LINUX_PIN=CHEMIN (posé par /bin/claude) : l'exécutable CHEMIN reste en mémoire après son process (file_pin de
+   libposix), son lancement suivant ne relit plus le fichier (Claude Code : 380 Mo, plus de 10 s depuis la carte du
+   Pi). Seulement ce chemin-là (pas les programmes qu'il lance), et sur une machine d'au moins 3 Go. L'objet d'une
+   version précédente (autre taille ou date : mise à jour du paquet) est relâché, d'après /tmp/.linuxhost-pins
+   (une ligne « taille date chemin » ; /tmp et les épingles partent ensemble au redémarrage). Épingler AVANT la
+   projection : sinon un fichier hors des tailles de libposix serait lu deux fois. */
+#define LX_PINS "/tmp/.linuxhost-pins"
+
+/* l'épingle voulue pour path (LINUX_PIN=path, machine d'au moins 3 Go) et pas encore faite */
+static int pin_wanted (const char *path)
+{
+	const char *want = getenv ("LINUX_PIN");
+	if (!want || strcmp (want, path))
+		return 0;
+	long pages = sysconf (_SC_PHYS_PAGES);
+	if (pages > 0 && (unsigned long long) pages * 4096ull < (3ull << 30) && !getenv ("LINUX_PIN_FORCE"))	/* (FORCE : les essais, QEMU raspi4b a 2 Go) */
+		return 0;
+	return !file_pinned (path);
+}
+
+static void pin_exe (const char *path, const struct stat *sb)
+{
+	if (!pin_wanted (path))
+		return;
+	char lines[16][300];
+	int n = 0;
+	FILE *f = fopen (LX_PINS, "r");
+	if (f)
+	{
+		char l[300];
+		while (n < 16 && fgets (l, sizeof l, f))
+		{
+			long long size, mtime;
+			char p[260];
+			if (sscanf (l, "%lld %lld %259[^\n]", &size, &mtime, p) != 3)
+				continue;
+			if (!strcmp (p, path))
+			{
+				if (size != (long long) sb->st_size || mtime != (long long) sb->st_mtime)
+					file_unpin_stale (path, (long) size, mtime);
+				continue;
+			}
+			snprintf (lines[n++], sizeof lines[0], "%s", l);
+		}
+		fclose (f);
+	}
+	if (file_pin (path) != 0)
+		return;
+	f = fopen (LX_PINS, "w");
+	if (!f)
+		return;
+	for (int i = 0; i < n; i++)
+		fputs (lines[i], f);
+	fprintf (f, "%lld %lld %s\n", (long long) sb->st_size, (long long) sb->st_mtime, path);
+	fclose (f);
+	chmod (LX_PINS, 0666);
+}
+
+/* linuxhost --pin : l'épingle de path faite par un process à part, quand le process wait a fini, puis après delay
+   secondes (le premier lancement par le pager ne lit pas tout le fichier : les suivants trouveront l'objet entier ;
+   la lecture du fichier entier occupe les entrées-sorties de tout le système, mesuré sous QEMU : pas pendant que
+   le programme sert) */
+#include <signal.h>
+int linux_pin (const char *path, int wait, unsigned delay)
+{
+	while (wait > 0 && kill (wait, 0) == 0)
+		sleep (2);
+	if (delay)
+		sleep (delay);
+	struct stat sb;
+	if (stat (path, &sb) != 0)
+		return 1;
+	setenv ("LINUX_PIN", path, 1);
+	pin_exe (path, &sb);
+	return file_pinned (path) ? 0 : 1;
+}
+
+/* le pager a lancé l'exécutable : son épingle (si elle est voulue) par « linuxhost --pin », détaché, sans les
+   descripteurs du programme (un tube resterait ouvert chez celui qui lit sa sortie) */
+#include <spawn.h>
+static void pin_later (const char *path)
+{
+	if (!pin_wanted (path) || access ("/bin/linuxhost", X_OK) != 0)
+		return;
+	extern char **environ;
+	posix_spawn_file_actions_t fa;
+	posix_spawn_file_actions_init (&fa);
+	for (int fd = 0; fd < 3; fd++)
+		posix_spawn_file_actions_addopen (&fa, fd, "/dev/null", fd ? O_WRONLY : O_RDONLY, 0);
+	char pid[16];
+	snprintf (pid, sizeof pid, "%d", (int) getpid ());
+	char *argv[] = {"linuxhost", "--pin", (char *) path, pid, 0};
+	pid_t pid;
+	posix_spawn (&pid, "/bin/linuxhost", &fa, 0, argv, environ);
+	posix_spawn_file_actions_destroy (&fa);
+}
+
 struct linux_module *linux_load_file (const char *path, int flags, char *err, size_t errlen)
 {
 	int fd = open (path, O_RDONLY);
@@ -793,6 +1140,13 @@ struct linux_module *linux_load_file (const char *path, int flags, char *err, si
 	struct lx_image im;
 	if (parse_image_part (&im, hdr, avail, (size_t) sb.st_size, err, errlen))
 		goto out;
+	if (flags & LINUX_LOAD_EXE)
+	{
+		if (lx_pager_choose (path, (long long) sb.st_size))
+			pin_later (path);	/* (le pager ne lit que ce qui sert : l'épingle à part) */
+		else
+			pin_exe (path, &sb);
+	}
 	m = load_common (&im, fd, path, flags, err, errlen);
 	if (m)
 		m->file = strdup (path);
@@ -815,6 +1169,7 @@ void linux_exe_info (struct linux_module *m, struct linux_exe_info *x)
 	x->tls_memsz = m->tls_memsz;
 	x->tls_align = m->tls_align;
 	x->tls_span = m->tls_span;
+	x->tls_off = m->tls_off;
 }
 
 static struct linux_module *s_exe;	/* l'exécutable lancé (linux_exe_start) */
@@ -1057,7 +1412,7 @@ static int maps_host (struct dl_phdr_info *in, size_t size, void *arg)
 			continue;
 		uint64_t lo = PAGE_DOWN (in->dlpi_addr + p->p_vaddr), hi = PAGE_UP (in->dlpi_addr + p->p_vaddr + p->p_memsz);
 		maps_line (o, lo, hi, (int) p->p_flags, PAGE_DOWN (p->p_offset), 1, 3940652,
-			   "/usr/lib/x86_64-linux-gnu/libc.so.6");
+			   LX_LIBC_PATH);
 	}
 	return 1;
 }
@@ -1101,9 +1456,15 @@ static int raw_syscalls (const struct lx_image *im)
 		if (p->p_type != PT_LOAD || !(p->p_flags & PF_X))
 			continue;
 		const unsigned char *c = im->file + p->p_offset;
+#if defined(__aarch64__)
+		for (uint64_t j = 0; j + 4 <= p->p_filesz; j += 4)
+			if (c[j] == 0x01 && c[j + 1] == 0x00 && c[j + 2] == 0x00 && c[j + 3] == 0xd4)	/* svc #0 */
+				n++;
+#else
 		for (uint64_t j = 0; j + 1 < p->p_filesz; j++)
 			if (c[j] == 0x0f && c[j + 1] == 0x05)	/* (octets 0f 05 : syscall, ou hasard des données) */
 				n++;
+#endif
 	}
 	return n;
 }
@@ -1114,10 +1475,10 @@ static void check_relocs (const struct lx_dynamic *d, const lx_rela *r, uint64_t
 	for (uint64_t i = 0; r && i < bytes / sizeof (lx_rela); i++)
 	{
 		uint32_t type = (uint32_t) r[i].r_info, symi = (uint32_t) (r[i].r_info >> 32);
-		if (type == R_X86_64_DTPMOD64 || type == R_X86_64_DTPOFF64 || type == R_X86_64_TPOFF64)
+		if (type == R_DTPMOD64 || type == R_DTPOFF64 || type == R_TPOFF64 || type == R_TLSDESC)
 			(*tls)++;
-		else if (type != R_X86_64_NONE && type != R_X86_64_RELATIVE && type != R_X86_64_64 && type != R_X86_64_GLOB_DAT
-			 && type != R_X86_64_JUMP_SLOT && type != R_X86_64_IRELATIVE && type != R_X86_64_COPY)
+		else if (type != R_NONE && type != R_RELATIVE && type != R_ABS64 && type != R_GLOB_DAT
+			 && type != R_JUMP_SLOT && type != R_IRELATIVE && type != R_COPY)
 			(*other)++;
 		if (!symi || d->symtab[symi].st_shndx != SHN_UNDEF)
 			continue;
@@ -1149,7 +1510,7 @@ int linux_check (const void *image, size_t size, FILE *out, int verbose)
 		fprintf (out, "refusé : tables dynamiques incomplètes\n");
 		return -1;
 	}
-	fprintf (out, "ELF64 x86-64 %s, [%#llx, %#llx), %llu Ko en mémoire, %lu symboles\n",
+	fprintf (out, "ELF64 " LX_ARCH " %s, [%#llx, %#llx), %llu Ko en mémoire, %lu symboles\n",
 		 im.eh->e_type == ET_EXEC ? "ET_EXEC (exécutable à adresse fixe)" : im.interp ? "ET_DYN (exécutable PIE)" : "ET_DYN",
 		 (unsigned long long) im.lo, (unsigned long long) im.hi, (unsigned long long) ((im.hi - im.lo) / 1024), d.nsyms);
 	if (im.tlsph)
@@ -1256,7 +1617,7 @@ static int lx_dladdr (const void *addr, struct lx_dlinfo *info)
 	memset (info, 0, sizeof *info);
 	if (!m)
 	{
-		info->fname = "/usr/lib/x86_64-linux-gnu/libc.so.6";
+		info->fname = LX_LIBC_PATH;
 		info->fbase = (void *) 0x40000000;
 		return 1;
 	}
@@ -1314,8 +1675,39 @@ static int lx_dl_iterate_phdr (int (*cb) (struct lx_phdr_info *, size_t, void *)
 	return 0;
 }
 
+/* glibc 2.35 et après : _dl_find_object, que le dérouleur de libgcc (celui lié dans le programme : -static-libgcc,
+   ou libgcc_s) appelle pour chaque cadre ; il ne se rabat PAS sur dl_iterate_phdr (unwind-dw2-fde-dip.c) : sans
+   lui, aucune exception C++ n'est attrapée. struct dl_find_object de Linux x86-64 et arm64 (pas de dlfo_eh_dbase) */
+struct lx_dl_find_object
+{
+	unsigned long long flags;
+	void *map_start, *map_end, *link_map, *eh_frame;
+	unsigned long long reserved[7];
+};
+
+static int lx_dl_find_object (void *pc, struct lx_dl_find_object *o)
+{
+	unsigned char *a = pc;
+	for (int i = 0; i < MAX_MODULES; i++)
+	{
+		struct linux_module *m = s_modules[i];
+		if (!m || a < m->area || a >= m->area + m->span)
+			continue;
+		memset (o, 0, sizeof *o);
+		o->map_start = m->area;
+		o->map_end = m->area + m->span;
+		o->link_map = m;	/* (une valeur non nulle : le dérouleur ne la lit pas) */
+		for (int k = 0; k < m->phnum; k++)
+			if (m->ph[k].p_type == PT_GNU_EH_FRAME)
+				o->eh_frame = m->base + m->ph[k].p_vaddr;
+		return 0;
+	}
+	return -1;
+}
+
 const struct lx_entry lx_table_dl[] =
 {
+	LX_W ("_dl_find_object", lx_dl_find_object),
 	LX_W ("dlopen", lx_dlopen), LX_W ("dlsym", lx_dlsym), LX_W ("dlclose", lx_dlclose), LX_W ("dlerror", lx_dlerror),
 	LX_W ("dladdr", lx_dladdr), LX_W ("dl_iterate_phdr", lx_dl_iterate_phdr), LX_W ("dlvsym", lx_dlsym),
 };
@@ -1343,6 +1735,21 @@ int linux_refill (void *p, size_t n)
 			uint64_t lo = a > s0 ? a : s0, hi = b < s1 ? b : s1;
 			if (lo >= hi)
 				continue;
+			/* un segment projeté depuis l'objet du fichier : le noyau y ramène déjà la page de l'objet (relire
+			   ici copierait chaque page) */
+			if (lx_pager_dropped ((void *) (uintptr_t) lo, hi - lo))
+			{
+				done = 1;	/* (pager.c : absent de nouveau, ou relu) */
+				continue;
+			}
+			int proj = 0;
+			for (int j = 0; j < m->nproj && !proj; j++)
+				proj = lo >= m->proj[j][0] && hi <= m->proj[j][1];
+			if (proj)
+			{
+				done = 1;
+				continue;
+			}
 			if (fd < 0 && (fd = open (m->file, O_RDONLY)) < 0)
 				return done;
 			for (uint64_t at = lo; at < hi;)

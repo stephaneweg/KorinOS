@@ -55,6 +55,22 @@ static long wr(void *ctx, uint64_t block, const void *buf)
 	return 0;
 }
 
+/* n blocs d'une seule écriture (ext4w_set_wrn, comme le service ext4fs), avec EXT4_WRN=1 */
+static long wrn_host(void *ctx, uint64_t block, uint64_t n, const void *buf)
+{
+	(void)ctx;
+	cache_size();
+	const uint8_t *src = buf;
+	for (uint64_t i = 0; i < n; i++) {
+		int s = (int)((block + i) % SLOTS);
+		memcpy(cbuf[s], src + i * cbs, cbs);
+		ctag[s] = block + i + 1;
+	}
+	if (fseeko(f, (off_t)(block * cbs), SEEK_SET) || fwrite(buf, 1, n * cbs, f) != n * cbs)
+		return -5;
+	return 0;
+}
+
 /* ---- le modèle */
 #define NMAX 400
 struct ent {
@@ -191,6 +207,8 @@ int main(int argc, char **argv)
 		return 3;
 	}
 	ext4w_time(1763300000);
+	if (getenv("EXT4_WRN") && *getenv("EXT4_WRN") == '1')
+		ext4w_set_wrn(wrn_host);
 	if (bigmb) { /* un gros fichier d'abord */
 		int i = slot();
 		snprintf(m[i].path, 200, "gros.bin");

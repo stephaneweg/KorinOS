@@ -5,15 +5,14 @@
 
 #include <korin/syscall_nr.h>
 
+#include "lib/sc.h"
+
 typedef uint64_t u64;
 typedef int64_t i64;
 
 static inline i64 sc(u64 n, u64 a, u64 b, u64 c, u64 d)
 {
-	register u64 r10 __asm__("r10") = d;
-	i64 ret;
-	__asm__ volatile("syscall" : "=a"(ret) : "a"(n), "D"(a), "S"(b), "d"(c), "r"(r10) : "rcx", "r11", "memory");
-	return ret;
+	return korin_syscall(n, a, b, c, d, 0, 0);
 }
 #define S0(n) sc(n, 0, 0, 0, 0)
 #define S1(n, a) sc(n, (u64)(a), 0, 0, 0)
@@ -88,7 +87,7 @@ static void server(u64 arg)
 
 static u64 stack[2048] __attribute__((aligned(16)));
 
-__attribute__((force_align_arg_pointer, noreturn)) void _start(void)
+ENTRY_ATTR void _start(void)
 {
 	put("btest : démarrage, mémoire de l'appelant, compteurs\n");
 
@@ -101,7 +100,7 @@ __attribute__((force_align_arg_pointer, noreturn)) void _start(void)
 
 	/* fichiers de démarrage */
 	i64 n = S3(SYS_BOOT_FILE, 0, buf, sizeof buf);
-	check("boot_file : liste", n == 22 && buf[0] == 'S' && buf[3] == ':', n);
+	check("boot_file : liste", n == 18 && buf[0] == '/' && buf[4] == '/', n); /* « /etc/options.txt », 0, 0 */
 	const char opts[] = "# options d'essai\nno_preload\nautre\n";
 	check("boot_file : donner", S3(SYS_BOOT_FILE, "/etc/options.txt", opts, sizeof opts - 1) == 0, 0);
 	check("boot_file : nom inattendu", S3(SYS_BOOT_FILE, "/x", opts, 4) == -22, 0);

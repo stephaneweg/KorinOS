@@ -58,12 +58,19 @@ static struct {
 } freed[FREED_MAX];
 static unsigned freed_next;
 
+/* la pile d'appel par les pointeurs de cadre : chaque cadre au-dessus du précédent, dans la même pile (KSTACK_SIZE
+ * depuis le premier) ; au bas d'une pile de thread, le « cadre d'avant » peut être un reste quelconque (vu sur le Pi
+ * le 09/12/2026 : 0269b02300000000 passait le test « fp >> 47 », la lecture arrêtait le noyau au démarrage, une
+ * fois sur deux ou trois) */
 static void trace_here(struct trace *t)
 {
 	uint64_t *fp = __builtin_frame_address(0);
+	uint64_t lo = (uint64_t)fp, prev = 0;
 	for (int i = 0; i < STACK_DEPTH; i++) {
-		int ok = fp && ((uint64_t)fp >> 47) && !((uint64_t)fp & 7);
+		uint64_t a = (uint64_t)fp;
+		int ok = fp && (a >> 48) == 0xffff && !(a & 7) && a > prev && a >= lo && a - lo < 16384;
 		t->ra[i] = ok ? fp[1] : 0;
+		prev = a;
 		fp = ok ? (uint64_t *)fp[0] : 0;
 	}
 }

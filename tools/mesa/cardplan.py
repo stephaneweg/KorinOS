@@ -1,5 +1,5 @@
 """cardplan : compare build/sdroot a la carte E:, sans rien ecrire, ou copie avec --go ; depuis la racine du depot,
-apres les noyaux 800 x 600 (build/kernel8_sd.img, build/kernel_2712_sd.img). Jamais etc, home, var : seulement gpudemo
+apres les noyaux 800 x 600 (build/pi/card/kernel8.img, build/pi/card/kernel_2712.img : tools/pi/kernel.sh). Jamais etc, home, var : seulement gpudemo
 dans home/projects. Aucun effacement. Un fichier de la carte plus recent que le notre (hors date FTP) est garde et signale."""
 import glob, hashlib, os, shutil, sys, time
 
@@ -16,8 +16,8 @@ for p in glob.glob("skel/sd0/home/public/projects/gpudemo/*"):
     plan.append((p, os.path.join(E, "home", "projects", "gpudemo", os.path.basename(p))))
 for p in glob.glob("build/modules/*.mod"):
     plan.append((p, os.path.join(E, os.path.basename(p))))
-plan.append(("build/kernel_2712_sd.img", E + "kernel_2712.img"))
-plan.append(("build/kernel8_sd.img", E + "kernel8.img"))
+plan.append(("build/pi/card/kernel_2712.img", E + "kernel_2712.img"))
+plan.append(("build/pi/card/kernel8.img", E + "kernel8.img"))
 
 
 def same(a, b):

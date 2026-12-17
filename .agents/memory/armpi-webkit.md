@@ -86,3 +86,31 @@ Claude (claude.ai) dans Jet : le process de l'**interface** (pas le process web)
 une adresse nulle (« process 65 (jet) arrêté : exception 14 … à 571b01a9ab, cr2 0 ») ; les autres process de Jet
 finissent proprement. Adresse dans la zone des kits et bibliothèques (ASLR) : à reproduire sous QEMU (glisser-déposer
 de Fichiers vers une zone de saisie de fichiers d'une page) pour la rattacher à une fonction.
+
+**08/12/2026, menu du clic droit (jet 1.4.23, fe9f38d3, publié 8f21992a)** : demande de l'utilisateur (copier texte
+et image, ouvrir dans un nouvel onglet, enregistrer sous). WebKit a ENABLE_CONTEXT_MENUS 0 : le menu est fait dans
+main.cpp (cx_*), d'après engine_hit_urls et un script (texte choisi, champ) ; octets par engine_resource
+(WKFrameGetResourceData), images décodées par Skia (engine_decode_image : PNG, JPEG, WebP ; pas de GIF), repli :
+téléchargement caché dans HOME:/jet/cache. main.cpp est compilé avec le préfixe de WebKit : pas de new/delete hors
+de config.h. Essayé sous QEMU (`tools/llamacpp/pctest.py prep --app … --home …`, spawn2:, rclick:), pas sur le ZBook.
+**Construire Jet dans WSL (ce PC), pièges du 08/12** : l'arbre local datait du 20/11. (1) les patchs vont dans
+`~/korin-webkit-x86_64/webkit` (fetch.sh), webkit-gl n'est qu'une copie faite si absente (puis enable-webgl.py) :
+appliquer à la base et refaire la copie ; (2) le cache de CMake garde USE_WOFF2=OFF et les drapeaux sans Tiger Lake
+(build-webkit.sh passe maintenant -DUSE_WOFF2=ON ; les drapeaux : CMAKE_C/CXX_FLAGS du cache) ; (3) `build-deps.sh`
+complet avant (Skia : polices dans /res/fonts, sinon pages sans texte) ; (4) FFmpeg de Jet vit dans
+/tmp/korin-ffmpeg-jet-x86_64 (perdu au redémarrage de WSL : build-media.sh). Reconstruction complète : ≈ 2 h à -j6
+(11 Go de mémoire dans WSL).
+**09/12/2026 : Jet du Pi avec le JIT de JSC** (Baseline, DFG, FTL, Wasm BBQ et OMG ; tools/mesa/build-webkit.sh,
+avant : OptionsOnyx.cmake coupait tout, LLInt seul). Construit dans le cloud (JOBS=4 : 65 min pour WebCore, ~/armpi-mesa/out/webcore),
+Jet 125,6 Mo. Sous QEMU raspi4b, page de calcul (fib, boucles, crible, mandelbrot, objets, tri) : 4028 ms sans JIT
+(javascript=sans) -> 704 ms avec (javascript=complet), mêmes résultats ; le noyau note « w^x : jet … 16392 Ko » (journal).
+Pas encore sur le vrai Pi (fautes de cache du JIT invisibles sous QEMU). webapp.txt : « javascript = complet » pour
+Spotify, Netflix, Disney+, Prime Video, TF1+ (webapp.cpp l'applique avant les process web) ; le Jet du PC l'ignore tant
+qu'il n'est pas reconstruit avec webapp.cpp du 09/12.
+**10/12/2026 : claude.ai plante dans le Jet du Pi (JIT)** : journal « FATAL: Thread::suspend(): Onyx cannot suspend a
+thread », process web code -6, Jet revient à l'accueil. Cause : sur ARM, CalleeGroup::installOptimizedCallee (Wasm
+BBQ/OMG/OSR) appelle barrierInstructionCacheOnAllThreads -> Thread::suspend (no-op sur x86-64 : le PC n'est pas
+touché). Pas les VMTraps (HAVE(MACHINE_CONTEXT) est off pour ONYX : traps par sondage). Correctif 13cf096c : jit.h
+met JSC_useBBQJIT/useOMGJIT=false sur aarch64 (Wasm par IPInt). QEMU : page Wasm, Jet publié tué en 11 s, nouveau OK.
+Vrai correctif à faire : appel noyau type membarrier(SYNC_CORE) (IPI aux cœurs qui font tourner le process :
+sched_cpu_runs + arch_cpu_kick) et Thread::barrierInstructionCache pour OS(ONYX) dans WTF.

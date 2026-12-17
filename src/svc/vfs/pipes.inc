@@ -926,6 +926,6 @@ waits		rb WAIT_MAX * WAIT_SIZE
 pr_blocks	dd 0				; fiches des process (pids.inc)
 rmsg		rb MSG_SIZE
 msg_save	rb MSG_SIZE
+pipe_chemins	rb PIPE_MAX * PIPE_CHEMIN		; (avant pipe_data, 8 Mo : adr porte a 1 Mo)
 pipe_data	rb PIPE_MAX * PIPE_CAP
-pipe_chemins	rb PIPE_MAX * PIPE_CHEMIN
 }

@@ -12,7 +12,9 @@
  *              ceux que le module fait par syscall () de glibc. (Ceux qu'il ferait par l'instruction
  *              syscall elle-même demandent la personnalité Linux du noyau : étape suivante.)
  *
- * Code de Korin, en C, pour le PC (x86-64) ; le module Widevine n'existe pour Linux qu'en x86-64.
+ * Code de Korin, en C, pour le PC (x86-64) ; le module Widevine n'existe pour Linux qu'en x86-64. Sur le Pi
+ * (AArch64), le même code charge les programmes de Linux arm64 (docs/etude/LINUX-HOST.md, « Le Pi ») :
+ * relocations, TLS (variante I), numéros d'appels et structures de l'ABI générique d'arm64.
  */
 #ifndef KORIN_LINUX_H
 #define KORIN_LINUX_H
@@ -40,6 +42,9 @@ struct linux_module *linux_load (const void *image, size_t size, const char *nam
 				 char *err, size_t errlen);
 /* la même chose depuis un fichier, lu par morceaux (en-têtes, puis chaque segment à sa place) */
 struct linux_module *linux_load_file (const char *path, int flags, char *err, size_t errlen);
+/* linuxhost --pin : l'exécutable path gardé en mémoire (LX_PINS), quand le process wait (> 0) a fini, puis après
+   delay secondes ; 0 : épinglé */
+int linux_pin (const char *path, int wait, unsigned delay);
 /* l'adresse d'un symbole défini et exporté par le module, NULL s'il n'y est pas */
 void *linux_sym (struct linux_module *m, const char *name);
 /* appelle les destructeurs (__cxa_atexit du module, DT_FINI_ARRAY, DT_FINI) et libère la mémoire */
@@ -60,6 +65,9 @@ void linux_missing (const char *name) __attribute__ ((noreturn));
 /* syscall.c : un appel système de Linux x86-64 ; rend la valeur du noyau Linux (< 0 : -errno de
    Linux), comme l'instruction syscall */
 long linux_syscall (long nr, long a, long b, long c, long d, long e, long f);
+/* syscall.c : un appel aux numéros de l'architecture (ceux du programme : svc #0 et syscall () de glibc) ;
+   x86-64 : linux_syscall ; AArch64 : les numéros d'asm-generic traduits en ceux de x86-64 */
+long linux_syscall_native (long nr, long a, long b, long c, long d, long e, long f);
 /* syscall.c : errno de Korin (newlib) vers celui de Linux, et l'inverse */
 int linux_errno (int korin_errno);
 int linux_errno_korin (int linux_errno);
@@ -77,6 +85,7 @@ struct linux_exe_info
 	uint64_t stack_size;		/* PT_GNU_STACK (0 : rien demandé) */
 	const void *tls_init;		/* PT_TLS : image de .tdata, tailles, alignement ; tls_span : le bloc */
 	uint64_t tls_filesz, tls_memsz, tls_align, tls_span;	/* sous %fs (variante II) */
+	uint64_t tls_off;		/* AArch64 (variante I) : le bloc commence à TP + tls_off */
 };
 /* elf.c : ce qu'un exécutable chargé (LINUX_LOAD_EXE) demande pour démarrer */
 void linux_exe_info (struct linux_module *m, struct linux_exe_info *x);

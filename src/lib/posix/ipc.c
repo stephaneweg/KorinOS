@@ -400,7 +400,7 @@ int shm_open (const char *name, int flags, mode_t mode)
    l'objet part avec le dernier process qui le projette, sauf s'il est epingle (file_pin). Un fichier
    change prend un autre nom. */
 #define FILE_MIN	65536
-#define FILE_MAX	(128L << 20)
+#define FILE_MAX	(512L << 20)	/* (14/12/2026 : 128 -> 512 Mo, Claude Code pour Linux arm64 : 380 Mo) */
 #define FILE_READY	0x41524D5046494C45L
 #define FILE_NAME	56
 #define K_VM_FIXED	0x10
@@ -435,7 +435,10 @@ static long file_object (struct __posix_ofd *d, const struct stat *st, int creat
 		if (p > 0 || p < -4095)
 			while (got < size)
 			{
-				ssize_t r = __posix_pread (d, (char *) p + got, (size_t) (size - got), got);
+				/* (par 1 Mo : un seul pread de plusieurs centaines de Mo occupe vfs, et les autres process
+				   attendent jusqu'à l'échec, ETIMEDOUT : l'épingle de Claude Code en arrière-plan) */
+				long n = size - got < (1L << 20) ? size - got : (1L << 20);
+				ssize_t r = __posix_pread (d, (char *) p + got, (size_t) n, got);
 				if (r <= 0)
 					break;
 				got += r;
@@ -547,6 +550,25 @@ static long file_find (const char *path)
 int file_unpin (const char *path)
 {
 	long h = file_find (path);
+	if (h >= 0)
+	{
+		__armpi_sys3 (SYS_SHM_CTL, h, K_SHM_UNPIN, 0);
+		__armpi_sys1 (SYS_HANDLE_CLOSE, h);
+	}
+	return 0;
+}
+
+/* -> 0. Relache l'objet d'une version precedente du fichier (taille et date d'alors : liblinux, apres une mise a
+   jour du paquet), que file_unpin ne trouve plus d'apres le fichier tel qu'il est */
+int file_unpin_stale (const char *path, long size, long long mtime)
+{
+	struct stat st;
+	char name[FILE_NAME];
+	memset (&st, 0, sizeof st);
+	st.st_size = size;
+	st.st_mtime = (time_t) mtime;
+	file_name (name, path, &st);
+	long h = __armpi_sys2 (SYS_SHM_OPEN, name, 0);
 	if (h >= 0)
 	{
 		__armpi_sys3 (SYS_SHM_CTL, h, K_SHM_UNPIN, 0);

@@ -17,3 +17,5 @@ Revu le 01/11 avec le plancher tombé : 64 Ko coûtent environ 3,7 ms, donc 267 
 **Why:** tranche l'ordre des chantiers : plancher par requête, cache, et lecture à la demande seulement sur mesure, si le premier lancement compte encore.
 
 **How to apply:** ne pas repartir sur la lecture à la demande sans mesure récente du plancher. Décision de l'utilisateur du 01/11/2026 : **cache actif par défaut, plafonné à 256 Mo pour sd0** ; cela complète son choix du 31/10 sur les DLL cochées, voir [[armpi-but-dotnet]]. Tout outil qui écrirait directement sur `blk.sd0pN` rendrait le cache faux. Voir [[armpi-chantier-perf]].
+
+**08/12/2026 :** sur le noyau C, le fatfs du Pi est celui du PC (`src/svc/fatfs/fatfs.c`), caches compris : 1 Go au plus pour `/` (et 1/8 de la mémoire libre, rendu quand elle manque), 256 Mo pour les autres volumes. Demande de l'utilisateur (« fatfs doit être identique sur le pi que sur le pc »), qui remplace le plafond de 256 Mo pour sd0 du 01/11.

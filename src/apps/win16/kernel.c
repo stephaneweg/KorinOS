@@ -307,8 +307,10 @@ int dos_to_host (const char *dos, char *out, size_t cap)
 		}
 		else if (*tok && strcmp (tok, "."))
 		{
-			char found[700];
-			if (ne_find_file (out, tok, found, sizeof found))
+			char found[700], next[260] = "";
+			if (sep)	/* (le composant suivant : départage « WINDOWS » et « windows ») */
+				snprintf (next, sizeof next, "%.*s", (int) strcspn (sep + 1, "\\/"), sep + 1);
+			if (ne_find_file_next (out, tok, next, found, sizeof found))
 				snprintf (out, cap, "%s", found);
 			else
 			{
@@ -902,13 +904,19 @@ void kernel_drives_init (void)
 	mkdir (p, 0755);
 	mkdir (drive_c, 0755);
 	drives_init (home);
-	snprintf (p, sizeof p, "%s/WINDOWS", drive_c);
-	mkdir (p, 0755);
-	snprintf (p, sizeof p, "%s/WINDOWS/SYSTEM", drive_c);
-	mkdir (p, 0755);
-	snprintf (p, sizeof p, "%s/WINDOWS/TEMP", drive_c);
-	mkdir (p, 0755);
-	snprintf (p, sizeof p, "%s/WINDOWS/WIN.INI", drive_c);
+	/* (par dos_to_host : un « windows » ou un « System » déjà là, sur un disque qui distingue la casse, est
+	   repris tel quel au lieu d'un second dossier « WINDOWS » à côté : 09/12/2026, VBRUN300.DLL mis par
+	   l'utilisateur dans c/windows, introuvable sur le Pi) */
+	cur_drive = 3;
+	cur_dir[0] = 0;
+	if (dos_to_host ("C:\\WINDOWS", p, sizeof p))
+		mkdir (p, 0755);
+	if (dos_to_host ("C:\\WINDOWS\\SYSTEM", p, sizeof p))
+		mkdir (p, 0755);
+	if (dos_to_host ("C:\\WINDOWS\\TEMP", p, sizeof p))
+		mkdir (p, 0755);
+	if (!dos_to_host ("C:\\WINDOWS\\WIN.INI", p, sizeof p))
+		snprintf (p, sizeof p, "%s/WINDOWS/WIN.INI", drive_c);
 	if (access (p, F_OK))
 	{
 		FILE *f = fopen (p, "wb");

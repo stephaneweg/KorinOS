@@ -22,18 +22,28 @@
  * les deux threads se partagent sont volatiles (l'asm les relisait toujours).
  * Le kit a ses propres variables de programme pour UIKit (macro ui_data :
  * ui_init les lui donne), comme l'asm. */
+#ifdef KPORT_EMUKIT
+/* Linux (linux-ports/common/emukit_kport.h) : le même kit dans libkorin-emukit.so, sur la couche GTK des ports ;
+ * les appels système et AppKit y sont refaits, UIKit et AudioKit sont ceux des ports */
+#include "emukit_kport.h"
+#else
 #include "korin_kit.h"
 
 #include "appkit_import.h"
 #include "audiokit_import.h"
 #include "uikit_import.h"
+#endif
 
 typedef uint8_t u8;
 typedef uint32_t u32;
 typedef int32_t s32;
 typedef uint64_t u64;
 
+#ifdef KPORT_EMUKIT
+#define EXPORT __attribute__((visibility("default"), noinline))
+#else
 #define EXPORT __attribute__((visibility("hidden"), noinline))
+#endif
 
 /* ---- constantes (armpi.inc, uikit.inc, pad.inc, emukit.inc) */
 
@@ -114,8 +124,15 @@ typedef uint64_t u64;
 #define EM_TW 160 /* (--thumb) comme TW, TH de gamelib */
 #define EM_TH 120
 #define EM_TH_FRAMES 900
+#ifdef KPORT_EMUKIT /* Linux : le son prend des blocs de 23 ms (audiokit_fluid.cpp) ; plus de marge, sinon il grésille */
+#define EM_Q_LOW 0x3000 /* 70 ms */
+#define EM_Q_HIGH 0x4000
+#define EM_Q_MAX 0x6000
+#else
 #define EM_Q_LOW 0x2000 /* octets en attente dans le flux (s16 stéréo 44,1 kHz) : 46 ms */
 #define EM_Q_HIGH 0x3000
+#define EM_Q_MAX 16384
+#endif
 
 #define ID_OPEN 1
 #define ID_PAUSE 2
@@ -266,7 +283,9 @@ typedef long (*fn6)(long, long, long, long, long, long);
 
 static inline u64 em_now(void)
 {
-#if defined(__aarch64__)
+#if defined(KPORT_EMUKIT)
+	return kport_emu_now(); /* (microsecondes) */
+#elif defined(__aarch64__)
 	u64 v;
 	__asm__ volatile("isb\n\tmrs %0, cntpct_el0" : "=r"(v)::"memory");
 	return v;
@@ -277,7 +296,9 @@ static inline u64 em_now(void)
 
 static inline long em_freq(void)
 {
-#if defined(__aarch64__)
+#if defined(KPORT_EMUKIT)
+	return 1000000;
+#elif defined(__aarch64__)
 	long v;
 	__asm__ volatile("mrs %0, cntfrq_el0" : "=r"(v));
 	return v;
@@ -290,7 +311,12 @@ static inline long em_freq(void)
 typedef struct {
 	long r0, r1, r2, r3;
 } r4;
-#if defined(__aarch64__)
+#if defined(KPORT_EMUKIT)
+static void em_surface_pixels4(long surf, r4 *out)
+{
+	kport_surface_pixels4(surf, &out->r0);
+}
+#elif defined(__aarch64__)
 void em_surface_pixels4(long surf, r4 *out);
 __asm__("\t.text\n"
 	"\t.p2align 2\n"
@@ -470,7 +496,7 @@ EXPORT long emu_thread(long fn, long arg, long stack, long name)
 	top[0] = fn; /* fonction, argument */
 	top[1] = arg;
 	long tls = 0;
-#if defined(__aarch64__)
+#if defined(__aarch64__) && !defined(KPORT_EMUKIT)
 	__asm__ volatile("mrs %0, tpidr_el0" : "=r"(tls));
 #else
 	tls = -1; /* (PC : le noyau prend la base de FS de l'appelant, que le programme ne lit pas) */
@@ -859,7 +885,7 @@ static void em_open_sound(void)
 		return;
 	em_stream = ak_open(D(EMD_RATE), 2, 16, 0);
 	if (em_stream >= 0)
-		ak_latency(em_stream, 16384); /* ~90 ms d'avance au plus */
+		ak_latency(em_stream, EM_Q_MAX); /* ~90 ms d'avance au plus (140 ms sous Linux) */
 }
 
 /* --thumb : EM_TH_FRAMES images sans les montrer, la dernière réduite à

@@ -368,6 +368,7 @@ tex_alloc:
 	tbnz	x0,63,.drop
 	adr	x1,gk_binfo
 	ldr	x2,[x1,BI_PHYS]
+	cbz	x2,.drop			; (adresse physique refusee par le noyau)
 	ldr	x3,[x1,BI_BYTES]
 	add	x3,x3,x2
 	movl	x4,LOW_LIMIT

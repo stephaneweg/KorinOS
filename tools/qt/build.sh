@@ -39,8 +39,8 @@ for m in $MODS; do
 		for f in "$QTT"/style/*; do
 			cmp -s "$f" "$s/src/plugins/styles/korin/${f##*/}" || cp "$f" "$s/src/plugins/styles/korin/"
 		done
-		UIKIT_INC="$ROOT/build/pc/gcc/include/kits;$ROOT/src/kits/uikit/include"
-		[ -f "$UIKIT_LIBDIR/libuikit.a" ] || { echo "build.sh : pas de libuikit.a (sh tools/pc/apps.sh)" >&2; exit 1; }
+		UIKIT_INC="$UIKIT_INCDIR;$ROOT/src/kits/uikit/include"
+		[ -f "$UIKIT_LIBDIR/libuikit.a" ] || { echo "build.sh : pas de $UIKIT_LIBDIR/libuikit.a (PC : sh tools/pc/apps.sh ; Pi : sh tools/gcc/kits.sh)" >&2; exit 1; }
 		[ -f "$DEVSYS/devtools/gcc/lib/libfreetype.a" ] || sh "$QTT/deps.sh"
 		$KENV cmake -S "$s" -B "$o" -G Ninja \
 			-DCMAKE_TOOLCHAIN_FILE="$QTT/korin.cmake" -DCMAKE_BUILD_TYPE=Release \

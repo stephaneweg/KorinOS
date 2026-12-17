@@ -5,7 +5,8 @@
 #     ARCH=x86_64 bash tools/cortex/build.sh   -> build/pc/rust/tests/{cortex,fts5check} (le PC, testimage.py --pc)
 #                                                 et l'app : build/pc/apps/sdroot/apps/cortex.app (main, app.txt,
 #                                                 icon.rgba ; après tools/pc/apps.sh, pour libuikit.a)
-#     bash tools/cortex/build.sh               -> build/rust/tests/{cortex,fts5check}    (le Pi, ARCH=aarch64 par défaut)
+#     bash tools/cortex/build.sh               -> build/rust/tests/{cortex,fts5check}    (le Pi, ARCH=aarch64 par défaut),
+#                                                 l'app dans build/pi/apps/sdroot (après tools/gcc/kits.sh)
 #     TEST=1 ...                                  d'abord cargo test sur la machine de construction
 #     WIN=1 bash tools/cortex/build.sh         -> build/windows/cortex/{cortex-cli,cortex-app,fts5check}.exe, et
 #                                                 Cortex-<version>-windows.zip (Cortex.exe, bin\cortex.exe, Installer.cmd,
@@ -34,6 +35,7 @@ tests_of() {
 }
 ROOT=$(pwd)
 W=${KORIN_CRAFT:-$HOME/korin-craft}
+mkdir -p "$W"
 S=src/apps/cortex
 ARCH=${ARCH:-aarch64}
 
@@ -138,7 +140,7 @@ export LIBSQLITE3_FLAGS="-USQLITE_ENABLE_LOAD_EXTENSION -DSQLITE_OMIT_LOAD_EXTEN
 [ -f $S/Cargo.korin.lock ] || cp $S/Cargo.lock $S/Cargo.korin.lock
 cp $S/Cargo.lock "$W/cortex.host.lock"
 cp $S/Cargo.korin.lock $S/Cargo.lock
-# l'app (le PC seulement : egui-korin et libuikit.a) avec le rendu par le CPU corrigé pour Korin
+# l'app (egui-korin et libuikit.a) avec le rendu par le CPU corrigé pour Korin
 # (tools/craft/patches/hdrshot-egui-backend-0.2.0.patch), comme tools/claudecode/build.sh ; le correctif sert aux deux
 # architectures, pour que Cargo.korin.lock ne change pas de l'une à l'autre
 C=hdrshot-egui-backend-0.2.0
@@ -151,11 +153,12 @@ if [ ! -f "$W/vendor/$C/.korin" ] || [ "$P" -nt "$W/vendor/$C/.korin" ]; then
 	touch "$W/vendor/$C/.korin"
 fi
 PATCH="patch.crates-io.hdrshot-egui-backend.path='$W/vendor/$C'"
-APP=""
-if [ $ARCH = x86_64 ]; then
-	[ -f "$ROOT/build/pc/gcc/lib/libuikit.a" ] || { echo "cortex : build/pc/gcc/lib/libuikit.a absent (sh tools/pc/apps.sh)" >&2; exit 1; }
-	APP="-p cortex-app --bin cortex-app"
-fi
+# (les relais de UIKit : build/pc/gcc par tools/pc/apps.sh ; le Pi : build/gcc/sdroot/gcc par tools/gcc/kits.sh, passé
+# à egui-korin par KORIN_KITS ; l'app du Pi va dans build/pi/apps/sdroot, que build.ps1 met sur la carte)
+if [ $ARCH = x86_64 ]; then KITS=$ROOT/build/pc/gcc; A=$ROOT/build/pc/apps/sdroot
+else KITS=$ROOT/build/gcc/sdroot/gcc; A=$ROOT/build/pi/apps/sdroot; export KORIN_KITS=$KITS; fi
+[ -f "$KITS/lib/libuikit.a" ] || { echo "cortex : $KITS/lib/libuikit.a absent (PC : sh tools/pc/apps.sh ; Pi : sh tools/gcc/kits.sh)" >&2; exit 1; }
+APP="-p cortex-app --bin cortex-app"
 set +e
 (cd $S && cargo korin build --release -p cortex-core --example fts5check -p cortex-cli --bin cortex $APP --config "$PATCH")
 rc=$?
@@ -172,11 +175,11 @@ mkdir -p "$OUT"
 "${TC}strip" -o "$OUT/cortex" "$CARGO_TARGET_DIR/$T/release/cortex"
 echo "cortex : $OUT/cortex ($(stat -c %s "$OUT/cortex") octets)"
 echo "cortex : $OUT/fts5check ($(stat -c %s "$OUT/fts5check") octets)"
-if [ $ARCH = x86_64 ]; then
-	# le paquet cortex (tools/pkg/packages-pc.ini), dans build/pc/apps/sdroot (tools/pc/sysroot_apps.sh le met dans
-	# l'arbre) : l'app (main, app.txt, icon.rgba, SKILL.md : la compétence korin-memory des agents), /bin/cortex (la
-	# commande, le serveur MCP), /etc/cortex/mcp.json (que /bin/claude passe à Claude Code)
-	A=$ROOT/build/pc/apps/sdroot
+{
+	# le paquet cortex (tools/pkg/packages-pc.ini ; le Pi : [*apps] de packages.ini), dans $A (le PC :
+	# tools/pc/sysroot_apps.sh le met dans l'arbre) : l'app (main, app.txt, icon.rgba, SKILL.md : la compétence
+	# korin-memory des agents), /bin/cortex (la commande, le serveur MCP), /etc/cortex/mcp.json (que /bin/claude passe
+	# à Claude Code)
 	D=$A/apps/cortex.app
 	mkdir -p "$D" "$A/bin" "$A/etc/cortex"
 	"${TC}strip" -o "$D/main" "$CARGO_TARGET_DIR/$T/release/cortex-app"
@@ -185,7 +188,7 @@ if [ $ARCH = x86_64 ]; then
 	cp $S/mcp.json "$A/etc/cortex/mcp.json"
 	python3 -E -P tools/cortex/icon.py "$W/cortex-icon.png" && python3 -E -P tools/craft/icon_rgba.py "$W/cortex-icon.png" "$D/icon.rgba"
 	echo "cortex : $D/main ($(stat -c %s "$D/main") octets)"
-fi
+}
 if [ -n "${CHECK:-}" ]; then
 	tests_of "$W/cortex-$ARCH-tests.log" | while read -r name exe; do
 		"${TC}strip" -o "$OUT/cortex-$name" "$exe"

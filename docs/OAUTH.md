@@ -76,7 +76,7 @@ les clés données changent (une clé vide est effacée : la valeur de Korin rep
 ### Les fournisseurs livrés avec Korin
 
 Comme Mail, qui livre son identifiant chez Microsoft (« Onyx Mail ») : l'utilisateur n'a **qu'à se connecter avec
-son compte**. `/etc/oauth/providers.ini` (paquet `pc`, `skel/pc/etc/oauth/providers.ini`) a une section par
+son compte**. `/etc/oauth/providers.ini` (paquets `pc` et `armpi`, `skel/sd0/etc/oauth/providers.ini`, commun au PC et au Pi depuis le 08/12) a une section par
 fournisseur ; ses clés valent pour tout compte de ce fournisseur qui ne les donne pas (décision du 16/11) :
 
 ```ini
@@ -100,7 +100,7 @@ oauthd relit le fichier quand il change. Un compte peut toujours donner son prop
 `oauth info` marque « (Korin) » ce qui vient du système. Une section peut aussi décrire un fournisseur inconnu
 d'oauthd (`auth_url`, `token_url`, `device_url`).
 
-**Les valeurs ne sont pas dans le dépôt** (demande de l'utilisateur, 16/11) : `skel/pc/etc/oauth/providers.ini` n'a que
+**Les valeurs ne sont pas dans le dépôt** (demande de l'utilisateur, 16/11) : `skel/sd0/etc/oauth/providers.ini` n'a que
 des marques `@NOM@`. Les vraies valeurs sont dans un fichier local, hors du dépôt, à côté de la clé des paquets :
 `../korin-secrets.ini` (ou le chemin de `KORIN_SECRETS`), une ligne `NOM = valeur` par marque
 (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`). `tools/pc/sysroot.sh` remplit la copie de `build/pc/sysroot` par

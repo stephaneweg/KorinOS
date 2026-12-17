@@ -624,6 +624,14 @@ exécuté) : état non contrôlé, à ne pas retenir sans refaire la mesure.
   puce y revenait selon les démarrages (aller-retour de 130 à 400 ms, l'intervalle des balises, avec
   un Pi inoccupé). Elle est coupée à nouveau après la connexion, et lue toutes les 2 s dans les
   compteurs. C'était la cause des coupures et des mesures incohérentes de la journée.
+* **Connexion visée (09/12/2026)** : chez l'utilisateur, le Pi recevait 0,3 Mo/s, en 2,4 GHz (canal 11,
+  -71 dBm, débits de 5,5 à 21,5 Mb/s), alors que son réseau était visible en 5 GHz à -66 dBm (canal 42) et le
+  pays réglé (BE). L'essai en 5 GHz forcé, sans cible, échouait en 2 s (« aucun réseau », statut 3 de
+  `SET_SSID`) ; la reprise sur toutes les bandes laissait la puce choisir, et elle prenait le 2,4 GHz. Le
+  pilote vise maintenant le point d'accès du dernier balayage (BSSID et canal de contrôle en 20 MHz, les
+  `wl_join_params` de brcmfmac) ; le balayage garde pour chaque réseau son point d'accès 5 GHz s'il passe
+  -78 dBm (comme le pilote du PC) ; sans balayage, le 5 GHz forcé, puis un balayage et la connexion visée,
+  puis toutes les bandes. Journal : « point d'accès visé, canal N, -X dBm ».
 * **La puce est remise à zéro au démarrage** (`WL_ON`, ligne 129 du firmware) : `reboot` ne l'atteint pas.
 * **5 GHz d'abord** : même SSID sur les deux bandes, `WLC_SET_BAND` à 5 GHz pour le premier essai ;
   un échec rend le choix à la puce. Le canal est au journal.

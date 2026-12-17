@@ -51,3 +51,28 @@ QEMU effacée après l'essai. Dans les commits : « QuickBASIC 4.5, copie de l'u
 **How to apply:** code dans src/apps/win16 (cœur de MAME copié de vm86/mame, mémoire émulée à part, sélecteur réservé
 aux points d'entrée de l'API) ; sources de winevdm dans WSL ~/win16/winevdm. Même code pour le Pi. Voir
 [[armpi-emulateurs]], [[armpi-uikit-fenetres]].
+
+**09/12 : win16 1.0.8 (PC) et 1.0.1 (Pi) publiés dans korin-package** : sur ext4 (Pi, PC), un `c/windows` créé par
+l'utilisateur côtoyait le `c/WINDOWS` de win16 et VBRUN300.DLL n'était cherché que dans le premier (SETUP d'Art Song
+s'arrêtait sur le Pi). dos_to_host départage les noms de casse différente par le composant suivant
+(ne_find_file_next). Essai d'AArch64 sans le Pi : host.sh recopié avec aarch64-linux-gnu-gcc/g++ (build/win16/host-a64),
+`qemu-aarch64 -L /usr/aarch64-linux-gnu` ; WinExec n'y relance pas SETUP1 (lancer setup1.exe à la main,
+`--drive D=<source>`). Sur l'hôte (x86 comme a64, code d'avant aussi), SETUP1 d'Art Song répond ensuite « Error While
+Attempting to Create Directories » après le clic scripté sur Continue (INT 21h 0Eh avec DL=3, D:) : pas tranché
+(artefact du script ou non ; sur le PC de l'utilisateur, l'installation marche).
+
+**09/12 (suite) : win16 1.0.2 (Pi) et 1.0.9 (PC)** : le TextBox de VB 3 est créé avec ES_PASSWORD puis EM_SETPASSWORDCHAR 0 ;
+le widget natif suivait le style (le champ « Install To » de SETUP1 d'Art Song en points) : le type suit e->pass.
+« Error While Attempting to Create Directories » sur l'hôte = artefact du script (fermer le dialogue au lieu de cliquer
+Continue) : avec `W16_SCRIPT="wait:20 win:3 click:140,125 wait:40 win:3 click:140,125 wait:200"` et `setup1.exe 'D:'`,
+l'installation va au bout (x86 et a64 ; tout le chemin SETUP.EXE -> WinExec -> SETUP1 en a64 par un enveloppeur
+`qemu-aarch64 -0 enveloppe.sh`). Sous QEMU raspi4b (kernel_compare.py --c-only --session puis qemu_drive.py sur
+build/pi/cmp/sd_c.img refait par mkdisk.py), SETUP1 montre « Install To » au bout de ~2 min. Sur le vrai Pi,
+l'utilisateur voyait « rien » après SETUP1 : pas tranché (instance précédente ? fenêtre derrière ?).
+**09/12 (fin) : win16 1.0.3 (Pi) et 1.0.10 (PC)** : le « rien » après Continue sur le Pi était un clic perdu :
+be_uikit.c mettait l'adresse du widget de UIKit (64 bits) dans `ev->key` (int), ctrl_native_event ne retrouvait pas le
+widget. struct be_event a maintenant `long wd`. Vérifié sous QEMU raspi4b : Continue lance la copie (« Installing ART
+SONG », D:\SPIRAL.IF_ -> C:\ARTSNG20\SPIRAL.IFS). Le harnais de l'hôte n'a pas de widgets natifs : ces bogues ne se
+voient que sous Korin (trace W16_EVLOG=1). La petite fenêtre « SETUP1 » est la fenêtre cachée 0×0 de VB, ouverte à la
+taille minimale par be_window_open (cosmétique, pas corrigé).
+**09/12 : confirmé par l'utilisateur sur le vrai Pi** : avec win16 1.0.3, l'installation d'Art Song va au bout.

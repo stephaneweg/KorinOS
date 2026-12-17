@@ -252,6 +252,16 @@ long ext4r_read(struct ext4r *fs, const struct ext4r_inode *in, uint64_t pos, vo
 		long r = ext4r_map(fs, in, lb, &pb, &run);
 		if (r < 0)
 			return done ? (long)done : r;
+		if (pb && !off && fs->rdn && run > 1 && n - done >= 2 * (uint64_t)fs->bs) {
+			/* des blocs entiers et contigus : lus d'un coup, droit dans buf */
+			uint64_t kb = (n - done) / fs->bs;
+			if (kb > run)
+				kb = run;
+			if (fs->rdn(fs->ctx, pb, kb, o + done) < 0)
+				return done ? (long)done : -5;
+			done += kb * fs->bs;
+			continue;
+		}
 		if (!pb) {
 			memset(o + done, 0, k);
 		} else {

@@ -49,14 +49,15 @@
       <h2>Un système, deux sortes de machines</h2>
       <p class="intro">Korin est né sur le Raspberry Pi 4, en assembleur AArch64. Depuis novembre 2026 il tourne aussi
         sur les PC x86-64, et la plus grande partie du système a été réécrite en C : les deux machines partagent les
-        mêmes kits, services, commandes et le même bureau.</p>
+        mêmes kits, services, commandes et le même bureau. Depuis décembre 2026, le Pi tourne aussi sur le noyau en C
+        du PC.</p>
       <div class="grid">
         <div class="card"><div class="k">PC</div><h3>x86-64 avec UEFI</h3>
           <p>Développé sur un HP ZBook Fury 17 G8 : NVMe, USB, Wi-Fi (Intel AX201), son HD Audio, graphisme Intel par
             Mesa, pavé tactile et batterie. S'installe depuis une clé USB.</p></div>
         <div class="card"><div class="k">Raspberry Pi</div><h3>Raspberry Pi 4</h3>
           <p>La cible d'origine : USB, Ethernet, Wi-Fi, son, le GPU V3D par Mesa, le connecteur à 40 broches. Démarre
-            sur une carte microSD.</p></div>
+            sur une carte microSD préparée par un installateur pour Windows.</p></div>
         <div class="card"><div class="k">Commun</div><h3>Les mêmes apps sur les deux</h3>
           <p>Apps, kits et services sont écrits une fois, en C ou en C++. Seul ce qui dépend de la machine reste à
             part.</p></div>
@@ -115,7 +116,7 @@
         <a class="card" href="fonctionnalites.html"><h3>Fonctionnalités</h3><p>Le bureau, les comptes, les logiciels et les apps.</p></a>
         <a class="card" href="developpement.html"><h3>Développement</h3><p>Langages, kits, couche POSIX et paquets.</p></a>
         <a class="card" href="technique.html"><h3>Technique</h3><p>Noyau, services, pilotes et systèmes de fichiers.</p></a>
-        <a class="card" href="telecharger.html"><h3>Télécharger</h3><p>La clé d'installation PC et les images du Raspberry Pi.</p></a>
+        <a class="card" href="telecharger.html"><h3>Télécharger</h3><p>La clé d'installation PC et l'installateur de carte du Raspberry Pi.</p></a>
       </div>
       <p class="note" style="margin-top:24px">Korin OS est un projet personnel. Sur PC, il est développé et essayé sur
         un seul portable : d'autres machines peuvent manquer de pilotes. Sur ces pages, des étiquettes disent ce qui a

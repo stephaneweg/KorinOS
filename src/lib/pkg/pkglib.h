@@ -30,6 +30,7 @@
 #include <strings.h>
 #include <stdarg.h>
 #include <time.h>
+#include <errno.h>
 #include <unistd.h>
 #include <fcntl.h>
 #include <dirent.h>
@@ -68,14 +69,21 @@ typedef unsigned char u8;
 #define PKG_KEY		"/etc/pkg/onyx.pub"
 #define PKG_ABI		"/etc/pkg/abi"			// la somme des tables des kits (tools/pkg/mkrepo.py)
 #define PKG_PRELOAD	"/etc/preload.txt"
-// Le depot et la carte : un index par plateforme, signe par la meme cle (docs/PAQUETS.md, « Le PC ») : le Pi a la
-// racine de packages/ (board = armpi, paquet systeme armpi), le PC dans packages/pc/ (board = pc, paquet systeme pc).
+// Le depot et la carte : un index par plateforme, signe par la meme cle (docs/PAQUETS.md, « Le PC »). Depuis le
+// 09/12/2026, le depot korin-package : a sa racine index-pi4.txt, index-pi5.txt et index-pc.txt (et leurs .sig), les
+// archives dans pi/ (pi/pi4/, pi/pi5/ : celles d'un seul modele) et pc/. pkg.ini : repo = l'adresse, index = le nom
+// de l'index (index.txt par defaut pour un autre depot : un dossier local, la cle d'installation du PC). L'ancien
+// depot, packages/ de KorinOS (PKG_OLD_REPO), est reecrit dans pkg.ini a la premiere lecture (migrate_conf).
+#define PKG_NEW_REPO	"https://stephaneweg.github.io/korin-package"
+#define PKG_REPO	PKG_NEW_REPO
 #if defined (__x86_64__)
-#define PKG_REPO	"https://stephaneweg.github.io/KorinOS/packages/pc"
+#define PKG_INDEX	"index-pc.txt"
+#define PKG_OLD_REPO	"https://stephaneweg.github.io/KorinOS/packages/pc"
 #define PKG_BOARD	"pc"
 #define PKG_SYSTEM	"pc"
 #else
-#define PKG_REPO	"https://stephaneweg.github.io/KorinOS/packages"
+#define PKG_INDEX	"index-pi4.txt"			// (le Pi 5 : index-pi5.txt, ecrit par son installation)
+#define PKG_OLD_REPO	"https://stephaneweg.github.io/KorinOS/packages"
 #define PKG_BOARD	"armpi"
 #define PKG_SYSTEM	"armpi"
 #endif
@@ -729,17 +737,41 @@ struct MemSink : Sink
 	}
 	char *take () { char *t = b; b = 0; n = cap = 0; return t; }
 };
-struct FileSink : Sink			// un fichier, et son SHA-256 au passage
+// Un fichier, et son SHA-256 au passage. Les écritures partent par 64 Ko (une requête à vfs, FS_BUFFER_SIZE) :
+// le corps arrive par enregistrements TLS de 1,4 à 16 Ko, et chaque write() coûte sur la carte du Pi une dizaine
+// d'écritures de l'ext4 (superbloc, bitmap, inode...) : Claude Code (380 Mo) se téléchargeait à 200 Ko/s
+// (10/12/2026). flush () avant de compter le fichier comme écrit.
+struct FileSink : Sink
 {
-	int fd; Sha sha; u64 n;
-	FileSink (const char *path) : fd (open (path, O_WRONLY | O_CREAT | O_TRUNC, 0666)), n (0) {}
-	~FileSink () { if (fd >= 0) close (fd); }
+	enum { CAP = 65536 };
+	int fd; Sha sha; u64 n; char *buf; size_t bn; bool err;
+	FileSink (const char *path) : fd (open (path, O_WRONLY | O_CREAT | O_TRUNC, 0666)), n (0),
+		buf ((char *) malloc (CAP)), bn (0), err (false) {}
+	~FileSink () { flush (); if (fd >= 0) close (fd); free (buf); }
 	bool ok () const { return fd >= 0; }
+	bool out (const char *p, size_t k)
+	{
+		while (k) { ssize_t r = write (fd, p, k); if (r <= 0) return false; p += r; k -= (size_t) r; }
+		return true;
+	}
+	bool flush ()
+	{
+		if (!err && bn && !out (buf, bn)) err = true;
+		bn = 0;
+		return !err;
+	}
 	bool put (const void *d, size_t k) override
 	{
+		if (err) return false;
 		sha.add (d, k); n += k;
 		const char *p = (const char *) d;
-		while (k) { ssize_t r = write (fd, p, k); if (r <= 0) return false; p += r; k -= (size_t) r; }
+		if (!buf) { if (!out (p, k)) err = true; return !err; }	// (sans mémoire : comme avant)
+		while (k)
+		{
+			size_t c = CAP - bn; if (c > k) c = k;
+			memcpy (buf + bn, p, c); bn += c; p += c; k -= c;
+			if (bn == CAP && !flush ()) return false;
+		}
 		return true;
 	}
 };
@@ -763,8 +795,9 @@ struct Conn
 {
 	int sock; SSL *ssl; Report &r;
 	char in[16384]; int rp, wp;
+	char why[200]; bool sinkerr;	// (la cause d'une coupure, pour le message ; sinkerr : l'écriture, pas le réseau)
 	enum { TIMEOUT = 30000 };
-	Conn (Report &rep) : sock (-1), ssl (0), r (rep), rp (0), wp (0) {}
+	Conn (Report &rep) : sock (-1), ssl (0), r (rep), rp (0), wp (0), sinkerr (false) { why[0] = 0; }
 	~Conn () { end (); }
 	void end ()
 	{
@@ -860,19 +893,29 @@ struct Conn
 			{
 				ERR_clear_error ();
 				x = SSL_read (ssl, in + wp, (int) sizeof in - wp);
+				int en = errno;
 				if (x > 0) { wp += x; return true; }
 				int e = SSL_get_error (ssl, x);
 				if (e == SSL_ERROR_WANT_WRITE) want = POLLOUT;
-				else if (e != SSL_ERROR_WANT_READ) return false;
+				else if (e != SSL_ERROR_WANT_READ)
+				{
+					unsigned long q = ERR_peek_last_error ();
+					char es[120]; es[0] = 0;
+					if (q) ERR_error_string_n (q, es, sizeof es);
+					if (e == SSL_ERROR_ZERO_RETURN) snprintf (why, sizeof why, "%s", TR ("fin de la connexion par le serveur"));
+					else if (e == SSL_ERROR_SYSCALL && !q && !x) snprintf (why, sizeof why, "%s", TR ("connexion fermée sans fin TLS"));
+					else snprintf (why, sizeof why, "TLS %d, errno %d%s%s", e, en, q ? ", " : "", es);
+					return false;
+				}
 			}
 			else
 			{
 				x = (int) recv (sock, in + wp, sizeof in - (size_t) wp, 0);
 				if (x > 0) { wp += x; return true; }
-				if (x == 0) return false;
+				if (x == 0) { snprintf (why, sizeof why, "%s", TR ("fin de la connexion par le serveur")); return false; }
 			}
 			wait_io (want);
-			if (clock_ms () - t0 > TIMEOUT) { r.say (TR ("délai de réception dépassé")); return false; }
+			if (clock_ms () - t0 > TIMEOUT) { snprintf (why, sizeof why, "%s", TR ("rien reçu pendant 30 s")); return false; }
 		}
 	}
 	// une ligne, sans sa fin -> false : connexion finie
@@ -897,7 +940,7 @@ struct Conn
 		{
 			if (rp == wp && !fill ()) return false;
 			int n = wp - rp; if ((u64) n > k) n = (int) k;
-			if (!sink.put (in + rp, (size_t) n)) return false;
+			if (!sink.put (in + rp, (size_t) n)) { sinkerr = true; snprintf (why, sizeof why, "%s", TR ("écriture du fichier impossible")); return false; }
 			rp += n; k -= (u64) n; *done += (u64) n;
 			r.step (what, *done, total);
 		}
@@ -936,33 +979,56 @@ struct LimitSink : Sink
 	}
 };
 // GET url -> le corps dans sink ; suit les redirections (GitHub Pages), jamais de https vers http (N19)
+// Une coupure en cours de corps (Wi-Fi, serveur, délai) est reprise là où elle s'est arrêtée : « Range: bytes=N- »,
+// réponse 206 de la même suite (Content-Range), 5 fois au plus (10/12/2026 : Claude Code, 380 Mo, coupé au bout de
+// quelques secondes à 1,5 à 3 Mo/s sur le Pi). Le sink reçoit la suite : la taille et le SHA-256 restent vérifiés à la
+// fin. Pas de reprise sans longueur connue (chunked, jusqu'à la fin de la connexion), ni d'une erreur d'écriture.
+enum { HTTP_RESUMES = 5 };
 static inline bool http_get (const char *first, Sink &outer, u64 want, const char *what, Report &r)
 {
 	LimitSink sink (outer, want ? want : PKG_FETCH_MAX);
 	char url[2176]; cpy (url, first, sizeof url);
+	u64 done = 0;					// octets passés au sink (une reprise demande la suite)
+	int resumes = 0;
+	bool resumable = true;				// (faux : corps sans longueur, ou une erreur d'écriture)
+	char why[200]; why[0] = 0;
+	// une nouvelle tentative ? (la cause au journal ; une petite pause, le Wi-Fi qui revient)
+	auto again = [&] (const char *cause) -> bool
+	{
+		if (!resumable || sink.over || r.cancelled () || resumes >= HTTP_RESUMES) return false;
+		resumes++;
+		r.sayf ("%s : réception coupée à %llu Ko (%s) : reprise %d/%d", what, (unsigned long long) (done >> 10), cause,
+			resumes, (int) HTTP_RESUMES);
+		struct timespec ts = { 1, 0 }; nanosleep (&ts, 0);
+		return true;
+	};
 	for (int hop = 0; hop < 6; hop++)
 	{
 		Url u;
 		if (!url_parse (url, u)) { r.sayf ("adresse illisible : %s", url); return false; }
 		bool tls = eq (u.scheme, "https");
 		Conn c (r);
-		if (!c.begin (u.host, u.port, tls)) return false;
-		char q[2400];
-		int n = snprintf (q, sizeof q, "GET %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: Korin-pkg/1.0\r\nAccept: */*\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n", u.path, u.host);
-		if (!c.send_all (q, n)) { r.sayf ("%s : envoi impossible", u.host); return false; }
+		if (!c.begin (u.host, u.port, tls)) { if (done && again (TR ("connexion impossible"))) { hop--; continue; } return false; }
+		char q[2400], range[48]; range[0] = 0;
+		if (done) snprintf (range, sizeof range, "Range: bytes=%llu-\r\n", (unsigned long long) done);
+		int n = snprintf (q, sizeof q, "GET %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: Korin-pkg/1.0\r\nAccept: */*\r\nAccept-Encoding: identity\r\n%sConnection: close\r\n\r\n", u.path, u.host, range);
+		if (!c.send_all (q, n)) { if (again (TR ("envoi impossible"))) { hop--; continue; } r.sayf ("%s : envoi impossible", u.host); return false; }
 		char l[2304];
-		if (!c.line (l, sizeof l) || strncmp (l, "HTTP/", 5)) { r.sayf ("%s : réponse illisible", u.host); return false; }
+		if (!c.line (l, sizeof l) || strncmp (l, "HTTP/", 5))
+		{ if (again (c.why[0] ? c.why : TR ("réponse illisible"))) { hop--; continue; } r.sayf ("%s : réponse illisible", u.host); return false; }
 		const char *sp = strchr (l, ' ');
 		int status = sp ? atoi (sp + 1) : 0;
-		long long clen = -1; bool chunked = false; char loc[2176]; loc[0] = 0;
+		long long clen = -1, crs = -1; bool chunked = false, cut = false; char loc[2176]; loc[0] = 0;
 		for (;;)
 		{
-			if (!c.line (l, sizeof l)) { r.sayf ("%s : réponse coupée", u.host); return false; }
+			if (!c.line (l, sizeof l)) { if (again (c.why[0] ? c.why : TR ("réponse coupée"))) { cut = true; break; } r.sayf ("%s : réponse coupée", u.host); return false; }
 			if (!l[0]) break;
 			if (!strncasecmp (l, "content-length:", 15)) clen = atoll (l + 15);
 			else if (!strncasecmp (l, "transfer-encoding:", 18) && strstr (l + 18, "chunked")) chunked = true;
 			else if (!strncasecmp (l, "location:", 9)) { const char *v = l + 9; while (*v == ' ') v++; cpy (loc, v, sizeof loc); }
+			else if (!strncasecmp (l, "content-range:", 14)) { const char *v = strstr (l + 14, "bytes"); if (v) crs = atoll (v + 5); }
 		}
+		if (cut) { hop--; continue; }		// (en-têtes coupés, reprise acceptée par again)
 		if (status == 301 || status == 302 || status == 303 || status == 307 || status == 308)
 		{
 			if (!loc[0]) { r.sayf ("%s : redirection sans adresse", u.host); return false; }
@@ -973,24 +1039,34 @@ static inline bool http_get (const char *first, Sink &outer, u64 want, const cha
 			if (tls && !starts (url, "https://")) { r.sayf ("%s : redirection de https vers http refusée", what); return false; }
 			continue;
 		}
-		if (status != 200) { r.sayf ("%s : HTTP %d", what, status); return false; }
+		if (done)				// une reprise : la suite exacte, sinon rien
+		{
+			if (status != 206 || crs != (long long) done || chunked || clen < 0)
+			{ r.sayf ("%s : reprise à %llu Ko refusée par le serveur (HTTP %d ; coupure : %s)", what, (unsigned long long) (done >> 10), status, why); return false; }
+		}
+		else if (status != 200) { r.sayf ("%s : HTTP %d", what, status); return false; }
 		if (clen > 0 && (u64) clen > sink.left) { r.sayf ("%s : %lld octets annoncés, plus que prévu : refusé", what, clen); return false; }
-		u64 done = 0, total = want ? want : clen > 0 ? (u64) clen : 0;
-		r.step (what, 0, total);
+		u64 total = want ? want : clen > 0 ? done + (u64) clen : 0;
+		r.step (what, done, total);
 		if (chunked)
 		{
+			resumable = false;
 			for (;;)
 			{
-				if (!c.line (l, sizeof l)) { r.sayf (sink.over ? "%s : plus d'octets que prévu : refusé" : "%s : réception coupée", what); return false; }
+				if (!c.line (l, sizeof l)) { r.sayf (sink.over ? "%s : plus d'octets que prévu : refusé" : "%s : réception coupée (%s)", what, c.why); return false; }
 				u64 k = strtoull (l, 0, 16);
 				if (!k) return true;
-				if (!c.body (k, sink, &done, total, what) || !c.line (l, sizeof l)) { r.sayf (sink.over ? "%s : plus d'octets que prévu : refusé" : "%s : réception coupée", what); return false; }
+				if (!c.body (k, sink, &done, total, what) || !c.line (l, sizeof l)) { r.sayf (sink.over ? "%s : plus d'octets que prévu : refusé" : "%s : réception coupée (%s)", what, c.why); return false; }
 			}
 		}
 		if (clen >= 0)
 		{
-			if (!c.body ((u64) clen, sink, &done, total, what)) { r.sayf (sink.over ? "%s : plus d'octets que prévu : refusé" : "%s : réception coupée", what); return false; }
-			return true;
+			if (c.body ((u64) clen, sink, &done, total, what)) return true;
+			if (c.sinkerr) resumable = false;
+			cpy (why, c.why, sizeof why);
+			if (again (c.why)) { hop--; continue; }
+			r.sayf (sink.over ? "%s : plus d'octets que prévu : refusé" : "%s : réception coupée (%s)", what, c.why);
+			return false;
 		}
 		for (;;)					// sans longueur : jusqu'a la fin de la connexion
 		{
@@ -1101,7 +1177,7 @@ static inline void reboot_now ()
 class Manager
 {
 public:
-	char repo[300], key[200];
+	char repo[300], key[200], indexName[64];
 	Index index; bool haveIndex, verified;
 	Db db;
 	bool kernelChanged;				// (un commit a touche le demarrage : redemarrer)
@@ -1110,9 +1186,55 @@ public:
 	Manager () : haveIndex (false), verified (false), kernelChanged (false), appsChanged (false)
 	{
 		Ini c; c.load (RP (PKG_CONF));
-		cpy (repo, c.get ("", "repo", PKG_REPO), sizeof repo);
+		set_repo (c.get ("", "repo", PKG_REPO), c.get ("", "index", ""));
+		if (same_repo (repo, PKG_OLD_REPO))	// l'ancien depot : korin-package, et pkg.ini reecrit (root)
+		{
+			set_repo (PKG_NEW_REPO, PKG_INDEX);
+			migrate_conf ();
+		}
 		cpy (key, RP (c.get ("", "key", PKG_KEY)), sizeof key);
 		db.load ();
+	}
+
+	// le depot (pkg.ini, ou -r DEPOT) et le nom de son index : sans nom, celui de la plateforme pour korin-package,
+	// index.txt ailleurs
+	void set_repo (const char *url, const char *idx = "")
+	{
+		cpy (repo, url, sizeof repo);
+		cpy (indexName, idx && *idx ? idx : same_repo (url, PKG_NEW_REPO) ? PKG_INDEX : "index.txt", sizeof indexName);
+		if (strchr (indexName, '/') || strstr (indexName, "..")) cpy (indexName, "index.txt", sizeof indexName);
+	}
+	static bool same_repo (const char *a, const char *b)
+	{
+		size_t la = strlen (a), lb = strlen (b);
+		while (la && a[la - 1] == '/') la--;
+		while (lb && b[lb - 1] == '/') lb--;
+		return la == lb && !strncmp (a, b, la);
+	}
+	// /etc/pkg/pkg.ini : la ligne « repo = <ancien depot> » devient celle de korin-package, suivie de « index = … »
+	// (les autres lignes gardees) ; seulement par root, ou pour une racine (--root)
+	void migrate_conf ()
+	{
+		if (getuid () != 0 && !g_pkgroot[0]) return;
+		u64 n = 0;
+		char *t = read_file (RP (PKG_CONF), &n);
+		if (!t) return;
+		char *out = (char *) malloc (n + 400); size_t k = 0;
+		for (char *l = t; out && l && *l; )
+		{
+			char *e = strchr (l, '\n'); if (e) *e = 0;
+			const char *p = l; while (*p == ' ' || *p == '\t') p++;
+			if (starts (p, "index") && (p[5] == ' ' || p[5] == '=' || p[5] == '\t')) { l = e ? e + 1 : 0; continue; }
+			if (starts (p, "repo") && (p[4] == ' ' || p[4] == '=' || p[4] == '\t'))
+				k += (size_t) snprintf (out + k, 380, "repo  = %s\nindex = %s\n", PKG_NEW_REPO, PKG_INDEX);
+			else { size_t m = strlen (l); memcpy (out + k, l, m); k += m; out[k++] = '\n'; }
+			l = e ? e + 1 : 0;
+		}
+		free (t);
+		if (!out) return;
+		char tmp[220]; snprintf (tmp, sizeof tmp, "%s.new", RP (PKG_CONF));
+		if (write_file (tmp, out, k)) rename (tmp, RP (PKG_CONF));
+		free (out);
 	}
 
 	bool local_repo () const { return !starts (repo, "http://") && !starts (repo, "https://"); }
@@ -1163,8 +1285,11 @@ public:
 	int refresh (Report &r)
 	{
 		MemSink ti, si;
-		if (!fetch ("index.txt", ti, 0, r) || !ti.n) return load_cached (r) ? OK : E_NET;
-		if (!fetch ("index.sig", si, 0, r) || !si.n) { r.say (TR ("l'index n'a pas de signature : refusé")); return E_SIG; }
+		char sigName[72]; cpy (sigName, indexName, sizeof sigName);
+		{ char *dot = strrchr (sigName, '.'); if (dot && eq (dot, ".txt")) *dot = 0; }
+		strncat (sigName, ".sig", sizeof sigName - strlen (sigName) - 1);
+		if (!fetch (indexName, ti, 0, r) || !ti.n) return load_cached (r) ? OK : E_NET;
+		if (!fetch (sigName, si, 0, r) || !si.n) { r.say (TR ("l'index n'a pas de signature : refusé")); return E_SIG; }
 		char *pem = read_file (key);
 		if (!pem) { r.sayf ("pas de clé publique (%s) : index refusé", key); return E_SIG; }
 		bool good = sig_ok (ti.b, ti.n, si.b, pem);
@@ -1179,7 +1304,9 @@ public:
 			// un ancien index signé (un miroir, un dépôt local périmé) gelait les mises à jour de sécurité. Sans
 			// numéro : 0 (les index d'avant)
 			unsigned long long ser = strtoull (ii.get ("repo", "serial", "0"), 0, 10), last = 0;
-			char line[700]; snprintf (line, sizeof line, "%s = ", repo);
+			char line[700];			// (le numero, par depot et par index : korin-package en a trois)
+			if (eq (indexName, "index.txt")) snprintf (line, sizeof line, "%s = ", repo);
+			else snprintf (line, sizeof line, "%s/%s = ", repo, indexName);
 			char *seen = read_file (RP (PKG_VAR "/serial.txt"));
 			for (char *l = seen; l && *l; )
 			{
@@ -1324,7 +1451,7 @@ public:
 		{
 			FileSink f (opk);
 			if (!f.ok ()) { r.sayf ("%s : écriture impossible de %s", p.name, opk); return E_IO; }
-			bool ok = fetch (p.file, f, p.size, r);
+			bool ok = fetch (p.file, f, p.size, r) && f.flush ();
 			f.sha.hex (h); got = f.n;
 			if (!ok) { unlink (opk); return r.cancelled () ? E_CANCEL : E_NET; }
 		}
@@ -1491,7 +1618,7 @@ public:
 				{
 					FileSink fs (tmp);
 					if (!fs.ok ()) { rc = E_IO; r.sayf ("écriture impossible : %s", tmp); break; }
-					ok = http_get (url, fs, (u64) want, strrchr (rel, '/') ? strrchr (rel, '/') + 1 : rel, r);
+					ok = http_get (url, fs, (u64) want, strrchr (rel, '/') ? strrchr (rel, '/') + 1 : rel, r) && fs.flush ();
 					fs.sha.hex (hh); got = fs.n;
 				}
 				if (!ok) { unlink (tmp); rc = r.cancelled () ? E_CANCEL : E_NET; break; }
@@ -1682,6 +1809,23 @@ public:
 						}
 						else { unlink (nw); failed++; abFailed++; r.sayf (TR ("%s : écrit dans l'emplacement %c mais empreinte fausse ou écriture impossible"), f, abTarget); }
 						continue;
+					}
+					// un réglage de démarrage (config.txt) changé sur la carte : gardé, celui du paquet posé à côté (.new).
+					// L'étage le décide d'habitude, mais il lit /boot avant le redémarrage et a pu le manquer (09/12/2026 :
+					// le config.txt d'une carte ext4 de l'installateur -- root.mod, ext4fs.mod -- remplacé par celui du
+					// paquet, le Pi ne démarrait plus) ; ici /boot est là et la base garde encore l'ancienne empreinte
+					if (in_patterns (bootPats, f) && exists (to))
+					{
+						const Inst *was = db.find (names[k]);
+						const char *wh = was && was->is_config (f) ? was->hash (f) : 0;
+						char hh[65];
+						if (wh && sha_file (to, hh) && !eq (hh, wh))
+						{
+							char nw[340]; snprintf (nw, sizeof nw, "%s.new", to);
+							if (move (from, nw)) { moved++; r.sayf (TR ("%s : vos réglages gardés, ceux du paquet dans %s.new"), to, f); }
+							else failed++;
+							continue;
+						}
 					}
 					if (boot_file (f, bootPats))
 					{

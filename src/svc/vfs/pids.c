@@ -52,8 +52,7 @@ struct pr *pid_get(long pid)
 }
 
 /* l'uid d'un process : demandé au noyau la première fois (l'en-tête des messages n'a pas de place
- * pour lui), puis gardé dans sa fiche ; SYS_SETUID le change par un avis. Le noyau du Pi rend E_NOSYS :
- * uid 0, comme avant le multi-utilisateur. */
+ * pour lui), puis gardé dans sa fiche ; SYS_SETUID le change par un avis. */
 long pid_uid(long pid)
 {
 	struct pr *r = pid_get(pid);
@@ -61,8 +60,8 @@ long pid_uid(long pid)
 		return 0;
 	if (!r->uid_known) {
 		long u = korin_sys1(SYS_PROC_UID, pid);
-		/* le Pi : E_NOSYS, uid 0 ; un process disparu (E_SRCH) : personne (pas l'uid 0) */
-		r->uid = u > 0 ? (u32)u : u == 0 || u == -38 ? 0 : 0x7FFFFFFFu;
+		/* un process disparu (E_SRCH) : personne (pas l'uid 0) */
+		r->uid = u > 0 ? (u32)u : u == 0 ? 0 : 0x7FFFFFFFu;
 		r->uid_known = 1;
 	}
 	return r->uid;

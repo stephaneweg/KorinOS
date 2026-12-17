@@ -7,7 +7,8 @@ Reprend tools/blender/pctest.py (disque d'essai, telnet, le lancement de tools/p
       avec dans /bin : llama-server, llama-cli, llama-bench, test-backend-ops (build/pc/llamacpp/tree), vktest (lié
       au kit), vktestanv et nvktest (anv et NVK liés en statique, avec symboles), nvgpufake (le faux service
       nvgpu) ; dans /lib : vkkit.so et vkkitnv.so de build/pc/mesa ; le modèle dans /home/llama ; telnetd et le mot
-      de passe d'essai « essai » ; puis le disque ~/korin-llamacpp/pctest/disk.img
+      de passe d'essai « essai » ; puis le disque ~/korin-llamacpp/pctest/disk.img. --godot : l'éditeur de Godot ;
+      --app DOSSIER.app : une app de plus dans /apps (Jet construit, par exemple) ; --home DOSSIER : /home/<nom>
   python3 -I tools/llamacpp/pctest.py run [--smp 4] [--mem 6G] "vktest --all --dry" "llama-cli --list-devices" ...
       démarre QEMU (l'image en snapshot), lance les commandes par telnet, affiche leur sortie et leur code
 
@@ -68,6 +69,10 @@ def prep(a):
     if a.godot:  # (l'editeur de Godot, build/pc/godot/sdroot : Forward+ sur la NVIDIA du faux service)
         g = os.path.join(PC, "godot", "sdroot", "apps", "godot.app")
         shutil.copytree(g, os.path.join(TROOT, "apps", "godot.app"), dirs_exist_ok=True)
+    for d in a.app:  # (prep --app DOSSIER.app : une app de plus dans /apps ; Jet, par exemple)
+        shutil.copytree(d, os.path.join(TROOT, "apps", os.path.basename(d.rstrip("/"))), dirs_exist_ok=True)
+    for d in a.home:  # (prep --home DOSSIER : des fichiers d'essai dans /home/<nom>)
+        shutil.copytree(d, os.path.join(TROOT, "home", os.path.basename(d.rstrip("/"))), dirs_exist_ok=True)
     if a.model:
         put(os.path.expanduser(a.model), os.path.join(TROOT, "home", "llama", os.path.basename(a.model)), 0o644)
     etc = os.path.join(TROOT, "etc")
@@ -90,6 +95,8 @@ def main():
     ap.add_argument("--mb", type=int, default=1200)
     ap.add_argument("--model", default="")
     ap.add_argument("--godot", action="store_true", help="l'editeur de Godot dans /apps/godot.app")
+    ap.add_argument("--app", action="append", default=[], help="une app de plus dans /apps (dossier .app)")
+    ap.add_argument("--home", action="append", default=[], help="un dossier d'essai de plus dans /home")
     ap.add_argument("--port", type=int, default=2397)
     ap.add_argument("--hostfwd", action="append", default=[])
     ap.add_argument("--smp", type=int, default=4)

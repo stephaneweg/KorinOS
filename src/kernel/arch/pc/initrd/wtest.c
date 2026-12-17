@@ -4,15 +4,15 @@
 
 #include <korin/syscall_nr.h>
 
+#include "lib/sc.h"
+
 typedef uint64_t u64;
 typedef int64_t i64;
 typedef uint32_t u32;
 
 static inline i64 sc(u64 n, u64 a, u64 b, u64 c)
 {
-	i64 ret;
-	__asm__ volatile("syscall" : "=a"(ret) : "a"(n), "D"(a), "S"(b), "d"(c) : "rcx", "r11", "memory");
-	return ret;
+	return korin_syscall(n, a, b, c, 0, 0, 0);
 }
 #define S0(n) sc(n, 0, 0, 0)
 #define S1(n, a) sc(n, (u64)(a), 0, 0)
@@ -90,7 +90,7 @@ static void server(u64 arg)
 
 static u64 stack[2048] __attribute__((aligned(16)));
 
-__attribute__((force_align_arg_pointer, noreturn)) void _start(void)
+ENTRY_ATTR void _start(void)
 {
 	put("wtest : canal du serveur graphique\n");
 	static u64 msg[64];
@@ -129,7 +129,18 @@ __attribute__((force_align_arg_pointer, noreturn)) void _start(void)
 		for (u64 x = 0; x < 64; x++)
 			fb[y * (info[3] / 4) + x] = 0x00FF8800;
 	check("écran écrit", fb[10] == 0x00FF8800, 0);
+#ifdef __aarch64__
+	/* le Pi : le firmware donne un autre framebuffer, remappé à la même adresse ; puis la taille d'avant */
+	i64 wm = S3(SYS_WS_MODE, 800, 600, info);
+	check("ws_mode 800x600 (firmware)", wm == 0 && info[0] == 0x6D00000000ULL && info[1] == 800 && info[2] == 600, wm);
+	fb = (volatile u32 *)info[0];
+	fb[10] = 0x0000FF00;
+	check("ws_mode : écran écrit", fb[10] == 0x0000FF00, 0);
+	wm = S3(SYS_WS_MODE, si[0], si[1], info);
+	check("ws_mode : taille d'avant", wm == 0 && info[1] == si[0], wm);
+#else
 	check("ws_mode : mode fixé par l'UEFI (E_IO)", S3(SYS_WS_MODE, 800, 600, info) == -5, 0);
+#endif
 
 	msg[0] = 99;
 	S1(SYS_WS_CALL, msg);

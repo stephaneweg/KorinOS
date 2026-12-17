@@ -20,6 +20,11 @@ typedef long (*ext4w_wr)(void *ctx, uint64_t block, const void *buf);
 
 /* -> 0 : le volume s'écrit ; -30 : lecture seule (format), -5 lecture */
 long ext4w_init(struct ext4r *fs, ext4w_wr wr);
+/* (facultatif) écrire n blocs contigus depuis buf (n * fs->bs octets), en une requête ; l'appelant met aussi son
+ * cache à jour -> 0 ou une erreur. Sans (k4.c, les essais) : bloc par bloc, par wr. Le 10/12/2026 : sur la carte du
+ * Pi, chaque requête coûte 1,5 à 2 ms quelle que soit sa taille */
+typedef long (*ext4w_wrn)(void *ctx, uint64_t block, uint64_t n, const void *buf);
+void ext4w_set_wrn(ext4w_wrn wrn);
 void ext4w_time(uint32_t now); /* l'heure des dates écrites (secondes UTC) */
 
 /* créer un fichier vide ou un dossier (le dernier élément du chemin ; son dossier doit exister) -> 0, *out ;

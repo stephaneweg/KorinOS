@@ -159,6 +159,63 @@ il s'en sert), `brk`.
 * reste vu : `claude auth status` sort en silence, code 0 (sa boucle d'événements se croit vide avant d'écrire ;
   `-p` et l'interface vont plus loin) ; `link` rend ENOSYS (FAT : à rendre EPERM).
 
+## 4quater. Le Pi : programmes de Linux arm64 (08/12/2026)
+
+« Sur le papier, ce doivent être les mêmes OS » ([NOYAU-PI-C.md](NOYAU-PI-C.md) § 7) : le même `liblinux` et le même
+`linuxhost`, construits pour AArch64 (`ARCH=aarch64 sh tools/linux/build.sh` → `build/pi/linux`, et la carte par
+`build/pi/apps/sdroot` ; paquet `linuxhost` de `tools/pkg/packages.ini`), chargent les programmes de Linux **arm64**.
+Ce qui diffère de x86-64, sous `#if defined(__aarch64__)` :
+
+* **Chargeur** (`elf.c`) : `EM_AARCH64`, relocations `R_AARCH64_*` (l'addend compte aussi pour `GLOB_DAT` et
+  `JUMP_SLOT`) ; **`TLSDESC`** (le modèle TLS par défaut de la gcc d'arm64 en `-fPIC`) : `lx_tlsdesc_static` pour
+  l'exécutable, `lx_tlsdesc_dynamic` pour un module (sauve x1–x18 et q0–q31, appelle `linux_tls_get_addr`, rend le
+  décalage depuis `TPIDR_EL0`) ; les pièges des imports absents en code AArch64 (`ldr`, `br x16`) ; le cache
+  d'instructions nettoyé après le chargement (`__builtin___clear_cache` : `DC CVAU`/`IC IVAU` permis en EL0).
+* **TLS d'un exécutable** (variante I) : son bloc commence à `TPIDR_EL0 + 16` (arrondi), là où commence celui de
+  l'hôte ; la réserve de 64 Ko (`exectls.S`) est donc en **tête** de `.tdata` de l'hôte (`posix-lx.ld`), alignée sur
+  64 : le bloc de l'hôte commence à TP + 64, ses variables après la réserve. L'hôte garde l'adresse des programmes
+  du Pi (`0x40_0000_0000`), déjà au-dessus des exécutables de Linux (`0x400000`, zone basse de `VM_FIXED`).
+* **Appels système** : `svc #0`, numéro dans x8, capturés par le noyau C comme `syscall` sur le PC
+  (`SYS_SYSCALL_CAPTURE`, `capture.c` : x0..x30 à +184 de l'ucontext, comme Linux arm64). `linux_syscall_native`
+  traduit les numéros d'asm-generic en ceux de x86-64 (la numérotation de `syscall.c` et `syscall2.c`, qui ne change
+  pas ; à partir de 424 les mêmes) ; la glibc de compatibilité appelle toujours `linux_syscall` avec ceux de x86-64.
+* **Structures** : `struct stat` d'asm-generic (128 octets), `epoll_event` de 16 octets (pas `packed`), `O_DIRECTORY`
+  0x4000 et `O_NOFOLLOW` 0x8000 (`LX_O_*`), `uname` et `AT_PLATFORM` « aarch64 », `AT_HWCAP` du Cortex-A72 du Pi 4
+  (FP, ASIMD, CRC32 : pas d'extensions de chiffrement), `/proc/cpuinfo` d'arm64, le canari de pile
+  `__stack_chk_guard` (une donnée de ld-linux-aarch64, pas `%fs:0x28`).
+* **Ajouts communs** (les deux architectures) : `_dl_find_object` (glibc 2.35 : le dérouleur de libgcc lié dans le
+  programme ne se rabat pas sur `dl_iterate_phdr`, sans lui aucune exception C++ n'est attrapée), `environ` comme
+  donnée (un PIE d'arm64 la lit par sa GOT), `__libc_single_threaded`, `arc4random*`, `wmemcmp`, `bindtextdomain`,
+  `__getauxval`, les variantes `__isoc23_*` de glibc 2.38.
+
+Essai : `sh tools/linux/exectest/pi.sh` (gcc d'Ubuntu pour aarch64, QEMU raspi4b, noyau C) : `--self-test`, `hello`
+(PIE et ET_EXEC), `tlstest` (PIE et ET_EXEC, 4 threads), `tlsmod` en module (TLSDESC et `__tls_get_addr`),
+`epolltest`, `spawntest` (`posix_spawnp`, `fork` + `execlp`), `sigchldtest`, `pintest`, `bashtooltest pipe`,
+`cxxtest` (C++ : exception, `std::thread`, `std::mutex`) : **tous réussis** (08/12/2026). `bashtooltest socket`
+échoue comme sur le PC. Le PC se construit toujours (`sh tools/linux/build.sh`) ; pas réessayé sous QEMU PC.
+**Claude Code sur le Pi (09/12/2026)** : le binaire officiel 2.1.330 pour linux-arm64 (380 Mo, ET_EXEC à
+`0x200000`, SHA-256 `6016f90c…`), non modifié : `tools/linux/imports.py` le trouve servi (517 imports, 9 faibles
+absents). Sous QEMU raspi4b, noyau C : `--version` et `--help` passent du premier coup ; `auth status` et `-p`
+s'arrêtaient sur une assertion de libstdc++ (`std::array<unsigned long, 1>::operator[]`, l'ensemble de 64 registres
+de l'allocateur de registres de JavaScriptCore). **Le JIT optimisant (DFG, FTL) en est la cause** :
+`BUN_JSC_useDFGJIT=0 BUN_JSC_useFTLJIT=0` (et `useJIT=0`) le font disparaître ; l'interpréteur et le JIT de base
+suffisent. `/bin/claude` les pose sur aarch64 (une valeur de l'utilisateur est gardée). Avec eux, `auth status`
+répond (`loggedIn: false`) et `-p bonjour`, sous le compte de la session, fait l'aller-retour HTTPS (« Not logged
+in · Please run /login »), comme le PC au même jalon. Cause exacte pas cherchée (piste : ce que liblinux annonce du
+processeur, `AT_HWCAP`, ou la trame de signal de la capture).
+
+Pièges vus : lancé en root, `-p` refuse `/tmp/claude-0` (« owned by uid 1000, expected 0 ») : le propriétaire rendu
+pour ce dossier n'est pas celui qui l'a créé (à voir ; sans effet sous le compte de l'utilisateur) ;
+`LINUX_TRACE_EXIT=1` donne maintenant aussi la chaîne des cadres d'un `abort` (une assertion de libstdc++ liée dans le
+programme finit là ; le binaire n'a que ~1 250 symboles : désassembler autour des adresses).
+
+Paquet `claude-code` du Pi (`tools/pkg/packages.ini`, comme celui du PC : `fetch` du binaire à l'installation) ;
+`ARCH=aarch64 sh tools/linux/build.sh` assemble `build/pi/linux/sdroot` (linuxhost, claude, xdg-open, korin-mcp si
+`ARCH=aarch64 sh tools/mcp/build.sh` est passé, `etc/claude-code`), que `build.ps1` pose sur la carte. L'app (le
+frontal) est le paquet `claudecode`. Essai : le script `tools/linux/exectest/pi.sh` pour l'hôte ; la CLI : le binaire
+dans un recouvrement de `tools/pi/kernel_compare.py --c-only [--session]`. Pas encore : le vrai Pi (connexion par
+l'abonnement, l'interface dans le Terminal).
+
 ## 5. Jalons suivants
 
 **La suite du jalon 1, puis le 2** : les 341 imports absents de Claude Code. La plupart sont des enveloppes

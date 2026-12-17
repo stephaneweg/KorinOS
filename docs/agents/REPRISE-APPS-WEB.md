@@ -32,7 +32,7 @@ Symptôme (l'utilisateur) : on ne restait pas connecté à Spotify après avoir 
 arbres WebKit de WSL, WebCore reconstruit). Détails : `docs/WEBKIT.md`, « Cookies perdus en quittant ».
 
 **À faire** : la session « Widevine dans Jet » devait reconstruire Jet avec ce patch et publier **jet 1.4.2** (accord
-de l'utilisateur). Vérifier dans `packages/pc/index.txt` (`[jet]`, version 1.4.2) ; sinon c'est à refaire (voir § 3),
+de l'utilisateur). Vérifier dans `index-pc.txt` de korin-package (`[jet]`, version 1.4.2 ; avant le 09/12 : `packages/pc/index.txt`) ; sinon c'est à refaire (voir § 3),
 avec l'accord de l'utilisateur pour publier. Puis lui demander de se reconnecter une fois à Spotify sur le ZBook et
 de vérifier qu'il le reste après avoir quitté l'app.
 

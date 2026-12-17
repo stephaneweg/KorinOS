@@ -16,7 +16,7 @@
  *    l'avis de naissance ; un bout de vterm (VT_TAG) est gardé tel quel.
  *  * Redirection vers un fichier (V_FILE_END) : un tube sans anneau
  *    (PIPE_FICHIER) qui garde un chemin.
- *  * Anneau partagé (PC, 22/11/2026, docs/etude/ANNEAUX.md § 4) : à la demande d'un client (V_PIPE_RING, libposix
+ *  * Anneau partagé (22/11/2026, docs/etude/ANNEAUX.md § 4 ; le Pi le 08/12/2026) : à la demande d'un client (V_PIPE_RING, libposix
  *    après 64 Ko passés par messages), les données du tube passent dans un tampon partagé (SYS_BUF_*) donné aux
  *    process qui tiennent un de ses bouts : ils lisent et écrivent sans message, et dorment sur les futex de son
  *    en-tête (struct pipe_ring, fssvc.h). vfs garde les compteurs de bouts, la fin, et sert toujours les clients
@@ -44,11 +44,7 @@ struct pipe {
 	long buf;  /* son tampon du noyau */
 };
 
-#if defined(__x86_64__)
-#define PIPE_RINGS 24 /* (PC : futex partagés entre process) */
-#else
-#define PIPE_RINGS 0 /* (Pi : le noyau n'a pas de futex partagés) */
-#endif
+#define PIPE_RINGS 24 /* (futex partagés entre process : le PC, et le Pi depuis le noyau commun, 08/12/2026) */
 #define RING_VFS 0xFFFFFFFEu /* verrou pris par vfs */
 static int rings_used;
 struct end {

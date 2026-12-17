@@ -59,6 +59,22 @@ static void w32(uint8_t *p, uint32_t v) { w16(p, v); w16(p + 2, v >> 16); }
 
 static long put(uint64_t b, const void *buf) { return wr(fs->ctx, b, buf); }
 
+static ext4w_wrn wrn;
+void ext4w_set_wrn(ext4w_wrn f) { wrn = f; }
+
+/* n blocs contigus depuis src : une requête (wrn), sinon un par un */
+static long putn(uint64_t b, uint64_t n, const uint8_t *src)
+{
+	if (wrn && n > 1)
+		return wrn(fs->ctx, b, n, src);
+	for (uint64_t i = 0; i < n; i++) {
+		long r = put(b + i, src + i * fs->bs);
+		if (r)
+			return r;
+	}
+	return 0;
+}
+
 static long get(uint64_t b, uint8_t *dst)
 {
 	const uint8_t *p = fs->rd(fs->ctx, b);
@@ -1068,6 +1084,15 @@ long ext4w_write(struct ext4r_inode *in, uint64_t pos, const void *buf, uint64_t
 		if (k > n - done)
 			k = n - done;
 		uint64_t pb = ext_find(lb);
+		if (pb && !off && n - done >= bs) { /* des blocs entiers déjà là, contigus sur le disque : ensemble */
+			uint64_t m = 1, most = (n - done) / bs;
+			while (m < most && m < 32768 && ext_find(lb + m) == pb + m)
+				m++;
+			if ((r = putn(pb, m, src + done)))
+				return r;
+			done += m * bs;
+			continue;
+		}
 		if (pb) { /* un bloc déjà là */
 			if (k < bs && (r = get(pb, db)))
 				return r;
@@ -1083,8 +1108,18 @@ long ext4w_write(struct ext4r_inode *in, uint64_t pos, const void *buf, uint64_t
 		uint64_t got, start;
 		if ((r = alloc_run(ext_goal(lb, in->ino), m, &got, &start)))
 			return r;
-		for (uint64_t j = 0; j < got; j++) {
-			uint64_t o = j ? 0 : off, c = bs - o;
+		for (uint64_t j = 0; j < got;) {
+			uint64_t o = j ? 0 : off, full = o ? 0 : (n - done) / bs;
+			if (full > got - j)
+				full = got - j;
+			if (full) { /* les blocs entiers : ensemble */
+				if ((r = putn(start + j, full, src + done)))
+					return r;
+				done += full * bs;
+				j += full;
+				continue;
+			}
+			uint64_t c = bs - o; /* un début ou une fin de bloc : le reste à zéro */
 			if (c > n - done)
 				c = n - done;
 			memset(db, 0, bs);
@@ -1092,6 +1127,7 @@ long ext4w_write(struct ext4r_inode *in, uint64_t pos, const void *buf, uint64_t
 			if ((r = put(start + j, db)))
 				return r;
 			done += c;
+			j++;
 		}
 		if ((r = ext_set((uint32_t)lb, got, start)))
 			return r;
@@ -1101,7 +1137,9 @@ long ext4w_write(struct ext4r_inode *in, uint64_t pos, const void *buf, uint64_t
 	if (pos + n > isize(raw))
 		set_isize(raw, pos + n);
 	touch(raw, 1);
-	if ((r = iput(in->ino, raw)) || (r = sb_write(0)) || (r = ext4r_inode(fs, in->ino, in)))
+	/* (les compteurs du superbloc : à ext4w_sync, que le service appelle après chaque opération ; avant le
+	 * 10/12/2026, le superbloc s'écrivait ici aussi, une écriture de plus par appel) */
+	if ((r = iput(in->ino, raw)) || (r = ext4r_inode(fs, in->ino, in)))
 		return r;
 	return (long)n;
 }

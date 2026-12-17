@@ -46,6 +46,7 @@
 #include "glibc_internal.h"
 #include <armpi/syscall.h>
 #include "korin_sys_nr.h"
+#include "pager.h"
 
 const char *linux_exe_path;
 const char *linux_host_path = "/bin/linuxhost";
@@ -88,7 +89,12 @@ int lx_sig_linux (int k)
 	return 0;
 }
 
-/* sigset_t de Linux (bit n-1 : signal n, 64 bits suffisent) <-> celui de newlib (bit n) */
+/* le gestionnaire de SIGSEGV et SIGBUS posé pour le pager (pager.c, lx_pager_signals) */
+static int s_pager_sig;
+
+/* sigset_t de Linux (bit n-1 : signal n, 64 bits suffisent) <-> celui de newlib (bit n). Avec le pager, SIGSEGV et
+   SIGBUS ne sont jamais bloqués (masques des threads, de sigaction) : une faute bloquée tuerait le process au lieu
+   d'aller au pager (les threads de Bun et de JSC bloquent tous les signaux) */
 static sigset_t set_korin (const uint64_t *l)
 {
 	sigset_t k = 0;
@@ -99,6 +105,8 @@ static sigset_t set_korin (const uint64_t *l)
 			if (ks > 0 && ks < 64)
 				k |= (sigset_t) 1 << ks;
 		}
+	if (s_pager_sig)
+		k &= ~(((sigset_t) 1 << SIGSEGV) | ((sigset_t) 1 << SIGBUS));
 	return k;
 }
 
@@ -138,12 +146,20 @@ static void trace_signal (int s, const siginfo_t *ksi, const void *uc)
 	}
 	if (!mode || (mode == 2 && s != 11 && s != 7 && s != 4 && s != 8))
 		return;
-	const long long *g = (const long long *) ((const char *) uc + 40);
 	char line[512];
+#if defined(__aarch64__)
+	const long long *x = (const long long *) ((const char *) uc + 184);	/* x0..x30, sp, pc */
+	int n = snprintf (line, sizeof line, "liblinux : signal %d, adresse %p, pc %#llx, sp %#llx, x29 %#llx, x30 %#llx,"
+			  " x0 %#llx, x1 %#llx, cadres :", s, ksi ? *(void *const *) ((const char *) ksi + 16) : 0,
+			  x[32], x[31], x[29], x[30], x[0], x[1]);
+	const unsigned long long *fp = (const unsigned long long *) (uintptr_t) x[29];
+#else
+	const long long *g = (const long long *) ((const char *) uc + 40);
 	int n = snprintf (line, sizeof line, "liblinux : signal %d, adresse %p, rip %#llx, rsp %#llx, rbp %#llx, rax %#llx,"
 			  " rdi %#llx, rsi %#llx, cadres :", s, ksi ? *(void *const *) ((const char *) ksi + 16) : 0,
 			  g[16], g[15], g[10], g[13], g[8], g[9]);
 	const unsigned long long *fp = (const unsigned long long *) (uintptr_t) g[10];
+#endif
 	for (int i = 0; i < 12 && fp && ((uintptr_t) fp & 7) == 0 && (uintptr_t) fp > 0x10000 && n < (int) sizeof line - 24; i++)
 	{
 		n += snprintf (line + n, sizeof line - (size_t) n, " %#llx", fp[1]);
@@ -156,11 +172,21 @@ static void trace_signal (int s, const siginfo_t *ksi, const void *uc)
 static void trampoline (int ks, siginfo_t *ksi, void *uc)
 {
 	int s = lx_sig_linux (ks);
+	/* une faute dans un segment pas encore lu (pager.c) : lu, l'instruction est refaite ; le programme n'en sait rien */
+	if ((s == 11 || s == 7) && ksi && lx_pager_fault (*(void *const *) ((const char *) ksi + 16)))
+		return;
 	trace_signal (s, ksi, uc);
 	struct lx_kact *a = &s_act[s];
 	uint64_t h = a->handler;
+	if (s_pager_sig && (s == 11 || s == 7) && (a->flags & LSA_RESETHAND))
+		a->handler = 0;		/* (SA_RESETHAND, gardé hors du noyau : do_sigaction) */
 	if (h <= 1)
+	{
+		/* (une faute que le programme ne prend pas, gardée pour le pager : l'action par défaut, à la faute refaite) */
+		if ((s == 11 || s == 7) && h == 0)
+			signal (ks, SIG_DFL);
 		return;
+	}
 	if (a->flags & LSA_SIGINFO)
 	{
 		/* siginfo de Linux : celui du noyau du PC (même disposition), le numéro traduit */
@@ -174,6 +200,19 @@ static void trampoline (int ks, siginfo_t *ksi, void *uc)
 	}
 	else
 		((void (*) (int)) h) (s);
+}
+
+/* le gestionnaire de SIGSEGV et SIGBUS posé pour le pager (pager.c), avant celui du programme ; gardé même si le
+   programme y remet l'action par défaut (trampoline la reprend pour une faute qui n'est pas au pager) */
+void lx_pager_signals (void)
+{
+	struct sigaction k;
+	memset (&k, 0, sizeof k);
+	k.sa_sigaction = trampoline;
+	k.sa_flags = SA_SIGINFO | SA_NODEFER;	/* (une faute du pager dans le gestionnaire du programme) */
+	sigaction (SIGSEGV, &k, 0);
+	sigaction (SIGBUS, &k, 0);
+	s_pager_sig = 1;
 }
 
 static long do_sigaction (long s, const struct lx_kact *act, struct lx_kact *old)
@@ -192,7 +231,7 @@ static long do_sigaction (long s, const struct lx_kact *act, struct lx_kact *old
 		return 0;	/* (STKFLT, PWR, 32, 33, 64 : gardés, jamais levés) */
 	struct sigaction k;
 	memset (&k, 0, sizeof k);
-	if (act->handler <= 1)
+	if (act->handler <= 1 && !(s_pager_sig && (s == 11 || s == 7)))
 		k.sa_handler = act->handler ? SIG_IGN : SIG_DFL;
 	else
 	{
@@ -201,8 +240,10 @@ static long do_sigaction (long s, const struct lx_kact *act, struct lx_kact *old
 	}
 	if (act->flags & LSA_ONSTACK) k.sa_flags |= SA_ONSTACK;
 	if (act->flags & LSA_RESTART) k.sa_flags |= SA_RESTART;
-	if (act->flags & LSA_NODEFER) k.sa_flags |= SA_NODEFER;
-	if (act->flags & LSA_RESETHAND) k.sa_flags |= SA_RESETHAND;
+	if ((act->flags & LSA_NODEFER) || (s_pager_sig && (s == 11 || s == 7))) k.sa_flags |= SA_NODEFER;
+	/* (avec le pager, SA_RESETHAND de SIGSEGV et SIGBUS est fait par trampoline : le noyau retirerait le gestionnaire
+	   à la première faute du pager, et la suivante tuerait le process ; le gestionnaire de fautes de Bun le demande) */
+	if ((act->flags & LSA_RESETHAND) && !(s_pager_sig && (s == 11 || s == 7))) k.sa_flags |= SA_RESETHAND;
 	if (act->flags & LSA_NOCLDSTOP) k.sa_flags |= SA_NOCLDSTOP;
 	k.sa_mask = set_korin (&act->mask);
 	return sigaction (ks, &k, 0) < 0 ? fail () : 0;
@@ -459,9 +500,16 @@ char *lx_proc_more (const char *path, size_t *len)
 	{
 		n = 0;
 		for (long i = 0; i < ncpu && n < 7000; i++)
+#if defined(__aarch64__)
+			/* (le Cortex-A72 du Pi 4, comme le rend Linux ; AT_HWCAP d'exec.c) */
+			n += snprintf (b + n, 8192 - (size_t) n, "processor\t: %ld\nBogoMIPS\t: 108.00\nFeatures\t: fp asimd crc32\n"
+				       "CPU implementer\t: 0x41\nCPU architecture: 8\nCPU variant\t: 0x0\nCPU part\t: 0xd08\n"
+				       "CPU revision\t: 3\n\n", i);
+#else
 			n += snprintf (b + n, 8192 - (size_t) n, "processor\t: %ld\nvendor_id\t: GenuineIntel\n"
 				       "model name\t: x86-64 (Korin)\ncpu MHz\t\t: 2000.000\nflags\t\t: fpu sse sse2 ssse3 sse4_1"
 				       " sse4_2 popcnt avx avx2\n\n", i);
+#endif
 	}
 	else if (!strcmp (path, "/proc/stat"))
 	{
@@ -587,16 +635,26 @@ static long do_statx (long dfd, const char *path, long flags, long mask, unsigne
 	if (r < 0)
 		return r;
 	const uint64_t *q = (const uint64_t *) ls;
-	const uint32_t *w = (const uint32_t *) (q + 3);
 	memset (out, 0, 256);
 	uint32_t u32;
 	uint16_t u16;
 	u32 = 0x7ff; memcpy (out + 0, &u32, 4);			/* STATX_BASIC_STATS */
+#if defined(__aarch64__)
+	/* (la struct stat d'arm64 : lx_stat_out) */
+	const uint32_t *w = (const uint32_t *) ls;
+	memcpy (out + 4, &w[14], 4);					/* blksize */
+	memcpy (out + 16, &w[5], 4);					/* nlink */
+	memcpy (out + 20, &w[6], 4);					/* uid */
+	memcpy (out + 24, &w[7], 4);					/* gid */
+	u16 = (uint16_t) w[4]; memcpy (out + 28, &u16, 2);		/* mode */
+#else
+	const uint32_t *w = (const uint32_t *) (q + 3);
 	u32 = (uint32_t) q[7]; memcpy (out + 4, &u32, 4);		/* blksize */
 	u32 = (uint32_t) q[2]; memcpy (out + 16, &u32, 4);		/* nlink */
 	memcpy (out + 20, &w[1], 4);					/* uid */
 	memcpy (out + 24, &w[2], 4);					/* gid */
 	u16 = (uint16_t) w[0]; memcpy (out + 28, &u16, 2);		/* mode */
+#endif
 	memcpy (out + 32, &q[1], 8);					/* ino */
 	memcpy (out + 40, &q[6], 8);					/* size */
 	memcpy (out + 48, &q[8], 8);					/* blocks */
@@ -766,7 +824,11 @@ static int ms_of (const struct timespec *t)
 }
 
 /* ---- epoll : epoll_event de Linux, 12 octets (packed) ---- */
+#if defined(__aarch64__)
+struct lx_epev { uint32_t events; uint64_t data; };	/* (arm64 : 16 octets, pas de packed) */
+#else
 struct __attribute__ ((packed)) lx_epev { uint32_t events; uint64_t data; };
+#endif
 
 static long do_epoll_ctl (int ep, int op, int fd, const struct lx_epev *ev)
 {
@@ -1406,8 +1468,10 @@ int lx_syscall2 (long nr, long a, long b, long c, long d, long e, long f, long *
 	case 158:		/* arch_prctl : ARCH_GET_FS */
 		if (a == 0x1003)
 		{
-			unsigned long fs;
+			unsigned long fs = 0;
+#if defined(__x86_64__)
 			__asm__ ("mov %%fs:0, %0" : "=r" (fs));
+#endif
 			*(unsigned long *) b = fs;
 			VAL (0);
 		}

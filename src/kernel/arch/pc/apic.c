@@ -224,6 +224,12 @@ static void line_irq(struct regs *r)
 	hw_irq_fired(line);
 }
 
+int arch_irq_is_sd(unsigned line)
+{
+	(void)line;
+	return 0;
+}
+
 int arch_irq_line_valid(unsigned line)
 {
 	if (line >= IRQ_MSI_BASE)

@@ -70,8 +70,10 @@ static u8 la_tab[LA_MAXTABS];
  * ligne, une grande grille d'icônes ; un clic ailleurs, Échap : retour aux bureaux */
 long la_grid;
 static long la_tx[LA_MAXTABS], la_tw[LA_MAXTABS]; /* (la_grid) les pilules : x, largeur */
+static long la_tyy[LA_MAXTABS]; /* (la_grid) le haut de chaque pilule (plusieurs lignes sur un petit écran) */
 static long la_ty;           /* (la_grid) haut des pilules */
 #define LA_PILL_H 32
+#define LA_PILL_GAP 8 /* (la_grid) entre deux pilules, et entre deux lignes de pilules */
 #define LA_DOTS_H 34 /* (la_grid) sous la grille : les points des pages */
 #define LA_ARROW_W 44 /* (la_grid) les flèches des pages, sur les côtés */
 static u64 la_wheel_t;      /* (la_grid) dernière page tournée à la molette (ms) */
@@ -159,19 +161,31 @@ static void la_grid_metrics(void)
 	la_gw = bw;
 	la_by = 4;
 	la_ty = la_by + LA_BOX_H + 14; /* les pilules, centrées */
-	long total = 0;
+	/* les pilules : autant de lignes qu'il faut (un petit écran n'en montrait qu'une partie, 09/12/2026),
+	 * chaque ligne centrée */
+	long room = W - 16, lines = 0;
 	for (long t = 0; t < la_ntab; t++) {
 		la_tw[t] = ui_text_width((long)la_cat_name(la_tab[t]), LA_TAB_PX, (long)ui.font_b) + 28;
-		total += la_tw[t] + 8;
+		if (la_tw[t] > room)
+			la_tw[t] = room; /* (un nom trop long : ui_text_fit le coupe) */
 	}
-	total -= 8;
-	long x = (W - total) / 2;
-	if (x < 8)
-		x = 8;
-	for (long t = 0; t < la_ntab; t++) {
-		la_tx[t] = x;
-		x += la_tw[t] + 8;
+	for (long t0 = 0; t0 < la_ntab;) {
+		long t1 = t0, total = la_tw[t0];
+		while (t1 + 1 < la_ntab && total + LA_PILL_GAP + la_tw[t1 + 1] <= room) {
+			t1++;
+			total += LA_PILL_GAP + la_tw[t1];
+		}
+		long x = (W - total) / 2;
+		for (long t = t0; t <= t1; t++) {
+			la_tx[t] = x;
+			la_tyy[t] = la_ty + lines * (LA_PILL_H + LA_PILL_GAP);
+			x += la_tw[t] + LA_PILL_GAP;
+		}
+		lines++;
+		t0 = t1 + 1;
 	}
+	if (lines < 1)
+		lines = 1;
 	long s = ui_scale(); /* la grille : grandes cases, 8 colonnes au plus */
 	long cw = s == 2 ? 118 : 136, ch = s == 2 ? 104 : 120;
 	la_icon = s == 2 ? 48 : 60;
@@ -184,7 +198,7 @@ static void la_grid_metrics(void)
 	la_cellw = cw;
 	la_cellh = ch;
 	long gx = (W - cols * cw) / 2;
-	la_gy = la_ty + LA_PILL_H + 22;
+	la_gy = la_ty + lines * (LA_PILL_H + LA_PILL_GAP) - LA_PILL_GAP + 22;
 	long rows = (la_ch - la_gy - LA_DOTS_H) / ch; /* (sous la grille : les points des pages) */
 	la_rows = rows < 1 ? 1 : rows;
 	/* (la_gx et la_gw servent à la recherche : la grille garde son x dans la_grid_x) */
@@ -593,10 +607,8 @@ static void la_bar_set(long y)
 static long la_tab_at(long x, long y)
 {
 	if (la_grid) {
-		if (y < la_ty || y >= la_ty + LA_PILL_H)
-			return -1;
 		for (long t = 0; t < la_ntab; t++)
-			if (x >= la_tx[t] && x < la_tx[t] + la_tw[t])
+			if (x >= la_tx[t] && x < la_tx[t] + la_tw[t] && y >= la_tyy[t] && y < la_tyy[t] + LA_PILL_H)
 				return t;
 		return -1;
 	}
@@ -679,7 +691,7 @@ static void la_box_under(long x, long y, long w, long h, long r, u32 t)
 static void la_tab_draw(long t, long show)
 {
 	if (la_grid) { /* une pilule : la choisie pleine du voile clair, les autres au survol */
-		long x = la_tx[t], y = la_ty, w = la_tw[t], h = LA_PILL_H;
+		long x = la_tx[t], y = la_tyy[t], w = la_tw[t], h = LA_PILL_H;
 		ui_fill(x, y, w, h, 0xFF000000);
 		long sel = la_cur == t;
 		ui_text_fit((long)la_cat_name(la_tab[t]), x + 14, y + h / 2 + 5, la_grid_ink(), LA_TAB_PX,

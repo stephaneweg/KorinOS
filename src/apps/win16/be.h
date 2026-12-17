@@ -47,6 +47,7 @@ struct be_event
 	int key;		/* code HID (KEY_*) ; BE_MENU : l'id de l'entrée ; BE_WHEEL : crans */
 	int ch;			/* caractère Unicode, 0 sinon */
 	int mods;		/* 1 Ctrl, 2 Maj, 4 Alt */
+	long wd;		/* BE_WIDGET : le widget de UIKit (une adresse : 64 bits sur le Pi, un int la tronquait) */
 };
 /* attend un événement au plus ms millisecondes -> 1 si *ev est rempli */
 int be_wait (int ms, struct be_event *ev);

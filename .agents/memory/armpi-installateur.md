@@ -44,3 +44,18 @@ tables .abi non commitées des autres sessions montent l'ABI (doit rester 616) ;
 reconstruit à cause des versions.ini montées par d'autres.
 
 **18/11, état vérifié et décision** : étapes 1 à 6 et 8 faites (clé live, installation sur le ZBook par l'utilisateur, réinstallation). **Disque USB externe abandonné** (étape 7 : l'utilisateur n'en veut pas). Restent : étape 9 (mettre à jour un Korin installé depuis la clé, en gardant les logiciels ; recréer l'entrée du firmware), essai réel du téléchargement HTTPS pendant l'installation, l'effet des comptes avec `access = enforce`.
+
+**09/12, clé publiée pour le site** (demande de l'utilisateur : la clé du ZBook n'avait jamais été publiée) :
+`KorinInstallKey-pc-2026.11.150.zip` (installkey.img 302 Mo, installkey.ps1, LISEZMOI de
+tools/pc/installkey-LISEZMOI.txt ; 108 Mo) dans la Release « packages », lien sur download.html et
+fr/telecharger.html. Faite dans le cloud : `sh tools/pc/apps.sh installer` (installer.app), pc-jet de la Release
+par l'API (`gh api -H "Accept: application/octet-stream" …/releases/assets/ID` dans build/pkg-release-pc),
+`keyroot.py --repo packages/pc`, `installkey.py build --sysroot build/pc/keyroot/root --esp build/pc/keyroot/esp
+--repo build/pc/keyroot/repo`. Plus de 100 Mo : git push refusé, envoyée en morceaux (`split -b 90M -d -a 2` →
+upload/<nom>.part-NN), recollés par le workflow Release upload. installkey.ps1 prend installkey.img à côté de lui.
+Essayée sous QEMU : la clé ouvre l'installateur ; avec `--plan tools/pc/plan-test.ini` (disque de
+tools/pc/mktarget.sh, sgdisk : `apt-get install gdisk`), osinstall code 0, Windows intact, puis le disque seul
+démarre (/ et /home ext4, session, bureau). OVMF n'a pas d'entrée Korin : au shell UEFI, taper
+`fs0:` puis `\efi\korin\korin.efi` par des `--step key:…` (sendkey QWERTY ; `type:` tape en AZERTY).
+osinstall écrit dans l'ESP gardée de Windows (\EFI\Korin, \korin : décision du 16/11, esp_permis de vfs), le site
+le dit (il disait « jamais écrite »).

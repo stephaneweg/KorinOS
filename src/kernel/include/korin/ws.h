@@ -27,5 +27,8 @@ struct fb_desc {
 	uint64_t pitch_bytes;
 };
 void arch_fb_info(struct fb_desc *d);
+/* WS_MODE : une autre résolution -> 0 (arch_fb_info la donne, la console du noyau aussi) ; E_IO : refusée, la
+ * précédente reste ; E_NOSYS : l'écran ne change pas de mode (PC : celui de l'UEFI) */
+int64_t arch_fb_set_mode(uint32_t w, uint32_t h);
 
 #endif

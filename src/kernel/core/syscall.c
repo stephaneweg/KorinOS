@@ -49,10 +49,9 @@ static int64_t sys_membarrier(uint64_t cmd)
 		return MB_PRIVATE | MB_REGISTER | MB_PRIVATE_SYNC | MB_REGISTER_SYNC;
 	case MB_PRIVATE:
 	case MB_PRIVATE_SYNC: {
-		/* une interruption sur chaque autre cœur : chacun passe une barrière */
-		struct vm_space *vm = sched_current()->proc->vm;
-		if (vm)
-			vm_tlb_shootdown(vm);
+		/* une interruption sur les autres cœurs : chacun passe une barrière, et son retour d'interruption
+		 * synchronise le cœur (SYNC_CORE : le code qu'un JIT vient d'écrire) */
+		arch_membarrier(sched_current()->proc);
 		return 0;
 	}
 	case MB_REGISTER:
@@ -185,6 +184,7 @@ static int64_t dispatch(uint64_t nr, const uint64_t a[6])
 	case SYS_SVC_CALLER_PHYS: return sys_svc_caller_phys(a[0], a[1], a[2]);
 	/* 0x40 matériel */
 	case SYS_DEV_MAP: return sys_dev_map(a[0], a[1]);
+	case SYS_FW_CALL: return sys_fw_call(a[0]);
 	case SYS_MOD_LAUNCH: return sys_mod_lancer(a[0], a[1]);
 	case SYS_MOD_READ: return sys_mod_lire(a[0], a[1], a[2]);
 	case SYS_BOOT_READY: return sys_demarrage_pret();

@@ -782,7 +782,7 @@ static long boot_prendre(long pid)
 static long boot_begin(long pid)
 {
 	/* /boot (le noyau, l'initrd, le chargeur, l'ESP) : l'uid 0 seulement (pkg élevé, mkinitramfs) ;
-	 * pkglib ne retombe plus sur la racine quand c'est refusé (E25) ; le Pi : uid 0 (E_NOSYS) */
+	 * pkglib ne retombe plus sur la racine quand c'est refusé (E25) */
 	if (pid_uid(pid) != 0)
 		return E_PERM;
 	struct volume *v = volume_de("boot", 0);
@@ -945,11 +945,10 @@ static void oublier_pid(long pid)
 
 /* ---- threads : verrou global (futex, 0 libre, 1 pris, 2 pris et attendu) */
 
-#if defined(__x86_64__)
-#define VFS_THREADS 6 /* PC : un service lent n'arrête que les threads qui l'attendent */
-#else
-#define VFS_THREADS 1 /* Pi : un seul (le noyau asm n'a pas été essayé avec plusieurs threads par service) */
-#endif
+/* un service lent n'arrête que les threads qui l'attendent ; le Pi comme le PC (08/12/2026 : avec un seul, le Pi du
+ * noyau asm, smbfs monté sur le smbd de la même machine bloquait tout vfs, smbd attendant vfs
+ * pendant que vfs attendait smbfs, jusqu'au délai de 30 s de SVC_CALL) */
+#define VFS_THREADS 6
 
 static volatile u32 big;  /* l'état de vfs */
 static volatile u32 recv; /* un seul thread à la fois prend la requête suivante (l'ordre des avis) */

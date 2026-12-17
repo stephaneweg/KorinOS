@@ -8,6 +8,9 @@
  *                                        (argv[0] = FONCTION), rend son résultat
  *   linuxhost run PROGRAMME [ARG…]      un exécutable de Linux x86-64 (glibc, ET_EXEC ou PIE) démarré
  *                                       dans ce process (docs/etude/LINUX-HOST.md) ; argv[0] = PROGRAMME
+ *   linuxhost --pin PROGRAMME [PID]     le garde en mémoire, quand PID a fini, après LINUX_PIN_DELAY
+ *                                       secondes (5) : lancé par liblinux quand le pager a démarré
+ *                                       PROGRAMME (LINUX_PIN)
  *   linuxhost --self-test               le module d'essai embarqué (lxtest.so, construit pour Linux
  *                                       par la gcc de WSL, avec glibc) : rapport, chargement,
  *                                       lx_run ; dit « linuxhost : RÉUSSI » ou « ÉCHEC »
@@ -134,6 +137,11 @@ int main (int argc, char **argv)
 		fprintf (stderr, "linuxhost : %s : %s\n", args[1], err);
 		return 127;
 	}
+	if (n >= 2 && !strcmp (args[0], "--pin"))	/* (lancé par liblinux après un démarrage par le pager : elf.c) */
+	{
+		const char *d = getenv ("LINUX_PIN_DELAY");
+		return linux_pin (args[1], n >= 3 ? atoi (args[2]) : 0, d ? (unsigned) atoi (d) : 5);
+	}
 	if (n >= 2 && !strcmp (args[0], "--check"))
 	{
 		size_t size;
@@ -156,7 +164,7 @@ int main (int argc, char **argv)
 			stats ();
 		return r;
 	}
-	fprintf (stderr, "linuxhost --check FICHIER [-v] | run PROGRAMME [ARG…] | FICHIER.so FONCTION [ARG…] [--stubs] [--stats]"
+	fprintf (stderr, "linuxhost --check FICHIER [-v] | --pin PROGRAMME [PID] | run PROGRAMME [ARG…] | FICHIER.so FONCTION [ARG…] [--stubs] [--stats]"
 		 " | --self-test\n");
 	return 2;
 }

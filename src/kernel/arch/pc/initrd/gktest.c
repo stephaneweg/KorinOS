@@ -5,15 +5,15 @@
 
 #include <korin/syscall_nr.h>
 
+#include "lib/sc.h"
+
 typedef uint64_t u64;
 typedef int64_t i64;
 typedef uint32_t u32;
 
 static inline i64 sc(u64 n, u64 a, u64 b, u64 c)
 {
-	i64 ret;
-	__asm__ volatile("syscall" : "=a"(ret) : "a"(n), "D"(a), "S"(b), "d"(c) : "rcx", "r11", "memory");
-	return ret;
+	return korin_syscall(n, a, b, c, 0, 0, 0);
 }
 #define S1(n, a) sc(n, (u64)(a), 0, 0)
 #define S2(n, a, b) sc(n, (u64)(a), (u64)(b), 0)
@@ -70,7 +70,7 @@ enum { AVAILABLE, EDGES, ERROR, EVENTS, GPIO_FUNCTION, HEADER_GPIO, HEADER_LABEL
        MODE, MODE_NAME, NOW_US, PWM, READ, READ_ALL, RELEASE, SERVO, SIM, SIM_DISPLAY, SIM_INPUT, SPI_CLOSE,
        SPI_OPEN, SPI_TRANSFER, TOGGLE, WRITE };
 
-__attribute__((force_align_arg_pointer, noreturn)) void _start(void)
+ENTRY_ATTR void _start(void)
 {
 	put("gktest : GpioKit en C sur x86-64 (simulateur)\n");
 	i64 t = S2(SYS_LIB_OPEN, "gpiokit", 34);

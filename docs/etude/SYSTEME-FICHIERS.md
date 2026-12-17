@@ -406,6 +406,12 @@ fichiers, sans compter la réserve.
   (bitmaps, inodes, blocs d'extents, dossiers), lié au journal. Une transaction rassemble les blocs changés et se
   valide toutes les 5 s ou sur `fsync`/`FS_SYNC`. Les données des fichiers restent en écriture directe (mode
   ordonné : elles partent avant la validation).
+- **État au 10/12/2026** (sans journal ni écriture différée) : chaque bloc changé part tout de suite. Les blocs de
+  données contigus d'une écriture partent en une requête (`ext4w_set_wrn`, 1 Mo au plus) ; le superbloc s'écrit
+  deux fois par opération (« pas propre », puis « propre » à `ext4w_sync`). Mesuré sur la carte du Pi : 1,5 à 2 ms
+  par requête quelle que soit sa taille, 1,9 Mo/s par écritures de 64 Ko avant le groupement ; un programme qui
+  écrit par petits morceaux (pkg : chaque enregistrement TLS) tombait à 200 Ko/s, d'où le tampon de 64 Ko de
+  `FileSink` (pkglib).
 - **Ordre des écritures** : le journal exige qu'un bloc de validation n'atteigne le disque qu'après les blocs qu'il
   couvre. Le cache du NVMe est volatil, donc il faut une **op `BLK_FLUSH` pour un client** (aujourd'hui seulement par
   signal et par un thread après une seconde), ou l'écriture FUA. C'est l'étape 0.

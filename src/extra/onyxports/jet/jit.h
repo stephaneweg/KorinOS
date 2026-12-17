@@ -41,6 +41,16 @@ static inline void jit_apply (int m)
 	setenv ("JSC_useJIT", m == JIT_NONE ? "false" : "true", 1);
 	setenv ("JSC_useFTLJIT", m == JIT_FULL ? "true" : "false", 1);
 	setenv ("JSC_useOMGJIT", m == JIT_FULL ? "true" : "false", 1);
+#if defined(__aarch64__)
+	// Le Pi : WebAssembly par l'interpréteur (IPInt) seulement, quel que soit le réglage. Sur ARM, publier du code
+	// compilé de Wasm (BBQ, OMG : CalleeGroup::installOptimizedCallee) suspend chaque fil de Wasm pour qu'il relise ses
+	// instructions (barrierInstructionCacheOnAllThreads, Thread::suspend) ; Korin ne sait pas suspendre un fil :
+	// « FATAL: Thread::suspend() », le process web s'arrête (claude.ai sur le Pi, 10/12/2026). Sur x86-64 cette étape
+	// ne fait rien (cache d'instructions cohérent) : le PC n'est pas touché. À rendre quand le noyau aura un
+	// équivalent de membarrier(SYNC_CORE) et WTF son Thread::barrierInstructionCache pour Korin.
+	setenv ("JSC_useBBQJIT", "false", 1);
+	setenv ("JSC_useOMGJIT", "false", 1);
+#endif
 }
 
 // la ligne « javascript= » remplacée, les autres gardées

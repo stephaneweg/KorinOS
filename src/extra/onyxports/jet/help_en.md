@@ -115,6 +115,20 @@ Relative links, images and style sheets stored next to the file are found as usu
 - A drop-down list in a form opens as a menu below the field: pick a line, or click elsewhere to close it without changing anything.
 - A page's messages (`alert`) and questions (`confirm`) show in a dialog box with **OK** or **OK / Cancel**.
 
+## The right-click menu
+
+A right click in the page opens a menu that depends on what is under the pointer:
+
+- **a link**: open it in a new tab (it stays behind), copy its address, save it as… ;
+- **an image**: open it in a new tab, copy it (PNG, JPEG and WebP; a transparent image is copied over white), copy its
+  address, save it as… ;
+- **selected text**: copy it; in a text field, cut and paste too;
+- **the page's background**: back, forward, reload, save the page as…, copy its address, select all.
+
+"Save the page as…" writes the page's HTML as the site sent it, without its images or style sheets. The dialog opens
+in the downloads folder. A page with its own right-click menu (an online editor, a map) does not show it in Jet:
+Jet's menu opens instead.
+
 ## Downloading a file
 
 When a link leads to a file Jet cannot show (an archive, an installer...) or the site sends it as an attachment, Jet downloads it on its own:

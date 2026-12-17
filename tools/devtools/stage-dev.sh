@@ -12,9 +12,15 @@
 # Korin n'a pas de liens symboliques : libpng.a est une copie de libpng16.a.
 set -eu
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
-S=${ONYX_SYSROOT:-$HOME/korin-webkit-x86_64/sysroot}
+# ARCH=aarch64 : le Pi, depuis le sysroot de sh tools/webkit/build-deps.sh (~/armpi-webkit-build), -> build/pi/devtools
+if [ "${ARCH:-x86_64}" = aarch64 ]; then
+	S=${ONYX_SYSROOT:-$HOME/armpi-webkit-build/sysroot}
+	OUT=$ROOT/build/pi/devtools
+else
+	S=${ONYX_SYSROOT:-$HOME/korin-webkit-x86_64/sysroot}
+	OUT=$ROOT/build/pc/devtools
+fi
 X=$ROOT/src/extra
-OUT=$ROOT/build/pc/devtools
 P=devtools/gcc
 [ -f "$S/lib/libz.a" ] || { echo "stage-dev : pas de $S/lib/libz.a : ARCH=x86_64 sh tools/webkit/build-deps.sh" >&2; exit 1; }
 

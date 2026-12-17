@@ -59,7 +59,7 @@ SVC_OP_FORK	= 0xFFFC		; (noyau -> service) a = fils, b = pere (fork)
 SVC_OP_EXEC	= 0xFFFB		; (noyau -> vfs) a = b = pid, c, d, donnees : entrees /
 					; sorties apres un exec (exec.asm)
 SVC_PID_KERNEL	= 0x7FFFFFFF		; appelant : un thread du noyau
-SVC_CALL_MS	= 30000			; delai d'une requete
+SVC_CALL_MS	= 90000			; delai d'une requete (30 s avant le 15/12/2026 : la carte d'authd arrive apres 25 s sur le Pi)
 E_PIPE		= -32
 
 macro svc_prendre {			; -> x28 = DAIF (x28 sauve par l'appelant)
@@ -376,7 +376,8 @@ svc_call_k:
 	mov	x0,x19
 	bl	svc_entree
 	mov	x23,x0
-	mov	x0,SVC_CALL_MS
+	mov	x0,SVC_CALL_MS / 2		; (90000 ne tient pas dans un mov)
+	lsl	x0,x0,1
 	bl	svc_echeance
 	mov	x27,x0
 	mov	x0,sp

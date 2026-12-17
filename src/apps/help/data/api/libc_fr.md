@@ -76,9 +76,9 @@ Une pile de thread fait **256 Ko** par défaut (`pthread_attr_setstacksize` jusq
 
 ## Mémoire
 
-`malloc` et `new` passent par le tas de newlib. `mmap` anonyme réserve une région peuplée à la demande (plusieurs Go possibles, `PROT_EXEC` compris) ; `munmap`, `mprotect`, `madvise`, `mincore` sont là. Un fichier projeté en lecture (64 Ko à 128 Mo) est partagé entre les programmes qui le projettent, en copie sur écriture ; `MAP_SHARED` en écriture d'un fichier rend `ENOTSUP`. La mémoire partagée passe par `memfd_create` ou `shm_open` puis `mmap (MAP_SHARED)`.
+`malloc` et `new` passent par le tas de newlib. `mmap` anonyme réserve une région peuplée à la demande (plusieurs Go possibles, `PROT_EXEC` compris) ; `munmap`, `mprotect`, `madvise`, `mincore` sont là. Un fichier projeté en lecture (64 Ko à 512 Mo ; épinglé, à toute taille) est partagé entre les programmes qui le projettent, en copie sur écriture ; `MAP_SHARED` en écriture d'un fichier rend `ENOTSUP`. La mémoire partagée passe par `memfd_create` ou `shm_open` puis `mmap (MAP_SHARED)`.
 
-Propres à Korin OS (`<sys/mman.h>`) : `file_pin (chemin)` lit un fichier une fois et le garde en mémoire sans programme, `file_unpin`, `file_pinned`.
+Propres à Korin OS (`<sys/mman.h>`) : `file_pin (chemin)` lit un fichier une fois et le garde en mémoire sans programme, `file_unpin`, `file_pinned`, `file_unpin_stale (chemin, taille, date)` (l'épingle d'une version précédente du fichier, remplacé depuis).
 
 ## Signaux
 

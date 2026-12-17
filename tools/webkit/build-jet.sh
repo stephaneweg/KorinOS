@@ -96,22 +96,21 @@ cp "$J/app.txt" "$J/start.html" "$JET_OUT/"
 # (les sondes pour un rapport, en /etc/web-probe.js : frame-probe.js, docs/WEBKIT.md « hCaptcha » ; login-probe.js,
 # « Connexion à Facebook »)
 cp "$HERE/tests/frame-probe.js" "$HERE/tests/login-probe.js" "$JET_OUT/"
-# l'hôte du module Widevine (src/sys/cdmhost, docs/etude/WIDEVINE.md ; PC seulement : le module est Linux x86-64),
-# que CDMWidevineOnyx lance (/apps/jet.app/libexec/cdmhost : un dossier de /etc/exec.txt, donc exécutable) ;
-# construit par tools/linux/build.sh. Le module n'est pas là : la case des réglages de Jet le fait télécharger chez
-# Google par cdmupdate (même dossier ; OpenSSL et zlib du sysroot de Jet), lancé élevé, dans /res/widevine (E60 ; jamais dans nos
-# paquets)
-if [ "$ONYX_ARCH" = x86_64 ]; then
-	if [ -f "$ARMPI/build/pc/linux/cdmhost" ]; then
-		mkdir -p "$JET_OUT/libexec"
-		rm -f "$JET_OUT/cdmhost"
-		${STRIP} -o "$JET_OUT/libexec/cdmhost" "$ARMPI/build/pc/linux/cdmhost"
-		CDM=$ARMPI/src/sys/cdmhost
-		${ONYX_TOOLCHAIN_PREFIX}g++ -specs="$S/lib/onyx.specs" -O2 $ONYX_CPU_FLAGS -std=gnu++17 -I"$S/include" \
-			"$CDM/cdmupdate.cpp" "$CDM/net.cpp" "$S/lib/libssl.a" "$S/lib/libcrypto.a" "$S/lib/libz.a" -o "$BUILD/cdmupdate"
-		${STRIP} -o "$JET_OUT/libexec/cdmupdate" "$BUILD/cdmupdate"
-	else
-		echo "build-jet.sh : pas de build/pc/linux/cdmhost (sh tools/linux/build.sh) : Jet sans Widevine" >&2
-	fi
+# l'hôte du module Widevine (src/sys/cdmhost, docs/etude/WIDEVINE.md ; le module est de Linux : x86-64 sur le PC,
+# arm64 sur le Pi), que CDMWidevineOnyx lance (/apps/jet.app/libexec/cdmhost : un dossier de /etc/exec.txt, donc
+# exécutable) ; construit par tools/linux/build.sh (ARCH=aarch64 pour le Pi). Le module n'est pas là : la case des
+# réglages de Jet le fait télécharger chez Google par cdmupdate (même dossier ; OpenSSL et zlib du sysroot de Jet),
+# lancé élevé, dans /res/widevine (E60 ; jamais dans nos paquets)
+if [ "$ONYX_ARCH" = x86_64 ]; then CDMHOST=$ARMPI/build/pc/linux/cdmhost; else CDMHOST=$ARMPI/build/pi/linux/cdmhost; fi
+if [ -f "$CDMHOST" ]; then
+	mkdir -p "$JET_OUT/libexec"
+	rm -f "$JET_OUT/cdmhost"
+	${STRIP} -o "$JET_OUT/libexec/cdmhost" "$CDMHOST"
+	CDM=$ARMPI/src/sys/cdmhost
+	${ONYX_TOOLCHAIN_PREFIX}g++ -specs="$S/lib/onyx.specs" -O2 $ONYX_CPU_FLAGS -std=gnu++17 -I"$S/include" \
+		"$CDM/cdmupdate.cpp" "$CDM/net.cpp" "$S/lib/libssl.a" "$S/lib/libcrypto.a" "$S/lib/libz.a" -o "$BUILD/cdmupdate"
+	${STRIP} -o "$JET_OUT/libexec/cdmupdate" "$BUILD/cdmupdate"
+else
+	echo "build-jet.sh : pas de $CDMHOST (tools/linux/build.sh) : Jet sans Widevine" >&2
 fi
 ls -l "$JET_OUT"

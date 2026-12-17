@@ -206,7 +206,7 @@ long op_bind(u8 *m)
 		return E_BADF;
 	if (!port || port > 0xFFFF)
 		return E_INVAL;
-	/* un port réservé (< 1024 : 80, 443, telnet, ftp, smb...) : l'uid 0 seulement (le Pi : E_NOSYS, permis) ;
+	/* un port réservé (< 1024 : 80, 443, telnet, ftp, smb...) : l'uid 0 seulement ;
 	 * sinon une app prenait la place d'un serveur du système éteint (R6, E69) */
 	if (port < 1024 && caller_uid(W32(m, MSG_PID)) != 0)
 		return E_ACCES_NET;
