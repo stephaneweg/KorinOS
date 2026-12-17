@@ -106,6 +106,7 @@ struct Month
 	std::string name;
 	int start = 0, end = 0;
 	std::vector<std::string> categories;
+	std::vector<Money> envelopes;		// l'enveloppe de chaque categorie (montant max), NUL : aucune
 	std::vector<Line> lines;
 	Money bank = NUL, mealBalance = NUL;	// soldes reels saisis
 	int coveredDays = 0;			// jours deja couverts par des courses faites a l'avance
@@ -116,8 +117,14 @@ struct Template
 {
 	int startDay = 23;
 	std::vector<std::string> categories { "Courses", "Pods", "Divers", "M\xC3\xA9" "dical" };
+	std::vector<Money> envelopes;		// comme Month::envelopes
 	std::vector<Line> lines;
 };
+
+// l'enveloppe de la categorie i (NUL : aucune) ; la somme des enveloppes
+static Money envelope_at (const std::vector<Money> &e, size_t i) { return i < e.size () ? e[i] : NUL; }
+static Money envelopes_sum (const std::vector<Money> &e) { Money t = 0; for (Money v : e) t += nz (v); return t; }
+static bool any_envelope (const std::vector<Money> &e) { for (Money v : e) if (has (v)) return true; return false; }
 
 struct BudgetData
 {
@@ -552,6 +559,19 @@ static std::vector<Line> j_lines (const JVal *v)
 	}
 	return r;
 }
+// les enveloppes : { "Courses": 400, ... } (propriete ajoutee par Korin ; absente : aucune enveloppe)
+static std::vector<Money> j_envelopes (const JVal *v, const std::vector<std::string> &cats)
+{
+	std::vector<Money> r;
+	if (!v || v->type != JVal::OBJ) return r;
+	for (auto &c : cats)
+	{
+		Money m = NUL;
+		for (auto &kv : v->o) if (kv.first == c) m = j_money (&kv.second);
+		r.push_back (m);
+	}
+	return r;
+}
 // -> true ; false : *err dit pourquoi (le fichier n'est pas touche)
 static bool budget_parse (const char *text, size_t n, BudgetData &d, std::string *err)
 {
@@ -568,6 +588,7 @@ static bool budget_parse (const char *text, size_t n, BudgetData &d, std::string
 		{
 			d.tpl.startDay = j_int (t->get ("StartDay"), 23);
 			if (const JVal *c = t->get ("Categories")) if (c->type == JVal::ARR) d.tpl.categories = j_strings (c);
+			d.tpl.envelopes = j_envelopes (t->get ("Envelopes"), d.tpl.categories);
 			d.tpl.lines = j_lines (t->get ("Lines"));
 		}
 	}
@@ -579,6 +600,7 @@ static bool budget_parse (const char *text, size_t n, BudgetData &d, std::string
 			m.start = j_date (e.get ("Start")); if (m.start == NODATE) m.start = day_number (1, 1, 1);
 			m.end = j_date (e.get ("End")); if (m.end == NODATE) m.end = day_number (1, 1, 1);
 			m.categories = j_strings (e.get ("Categories"));
+			m.envelopes = j_envelopes (e.get ("Envelopes"), m.categories);
 			m.lines = j_lines (e.get ("Lines"));
 			m.bank = j_money (e.get ("Bank"));
 			m.mealBalance = j_money (e.get ("MealBalance"));
@@ -648,6 +670,20 @@ struct JWriter
 		for (size_t i = 0; i < v.size (); i++) { if (i) o += ','; nl (); str (v[i]); }
 		ind--; nl (); o += ']';
 	}
+	// les enveloppes, apres les categories, seulement s'il y en a (le fichier reste celui de Windows sinon)
+	void envelopes (const std::vector<std::string> &cats, const std::vector<Money> &e)
+	{
+		if (!any_envelope (e)) return;
+		key ("Envelopes", false); o += '{'; ind++;
+		bool first = true;
+		for (size_t i = 0; i < cats.size (); i++)
+		{
+			if (!has (envelope_at (e, i))) continue;
+			key (cats[i].c_str (), first); first = false;
+			money (e[i]);
+		}
+		ind--; nl (); o += '}';
+	}
 	void lines (const std::vector<Line> &v)
 	{
 		if (v.empty ()) { o += "[]"; return; }
@@ -679,6 +715,7 @@ static std::string budget_json (const BudgetData &d)
 	w.key ("Template", true); w.o += '{'; w.ind++;
 	{ char b[16]; w.key ("StartDay", true); snprintf (b, sizeof b, "%d", d.tpl.startDay); w.o += b; }
 	w.key ("Categories", false); w.strings (d.tpl.categories);
+	w.envelopes (d.tpl.categories, d.tpl.envelopes);
 	w.key ("Lines", false); w.lines (d.tpl.lines);
 	w.ind--; w.nl (); w.o += '}';
 	w.key ("Months", false);
@@ -695,6 +732,7 @@ static std::string budget_json (const BudgetData &d)
 			w.key ("Start", false); w.date (m.start);
 			w.key ("End", false); w.date (m.end);
 			w.key ("Categories", false); w.strings (m.categories);
+			w.envelopes (m.categories, m.envelopes);
 			w.key ("Lines", false); w.lines (m.lines);
 			w.key ("Bank", false); w.money (m.bank);
 			w.key ("MealBalance", false); w.money (m.mealBalance);
@@ -755,6 +793,7 @@ static Month new_month (const BudgetData &d, int today)
 	char b[64]; snprintf (b, sizeof b, "%s %d", MONTH_NAMES[mo - 1], y);
 	m.name = b; m.start = start; m.end = end;
 	m.categories = t.categories;
+	m.envelopes = t.envelopes;
 	for (const Line &l : t.lines)
 	{
 		if (l.skip) continue;			// decochee dans le modele
@@ -765,18 +804,24 @@ static Month new_month (const BudgetData &d, int today)
 	}
 	return m;
 }
-// Categories renommees par position ; les montants des colonnes retirees vont dans la derniere
-static void set_categories (Month &m, const std::vector<std::string> &cats)
+// Nouvelles categories d'un mois : from[i] dit de quelle ancienne colonne (rang) la categorie i reprend les montants
+// (-1 : nouvelle, vide) ; les montants des anciennes colonnes que personne ne reprend vont dans la derniere
+static void remap_categories (Month &m, const std::vector<std::string> &cats, const std::vector<Money> &envs, const std::vector<int> &from)
 {
 	if (cats.empty ()) return;
 	std::vector<std::string> old = m.categories;
+	std::vector<bool> kept (old.size (), false);
+	for (size_t i = 0; i < cats.size (); i++) if (i < from.size () && from[i] >= 0 && from[i] < (int) old.size ()) kept[(size_t) from[i]] = true;
 	for (Spending &s : m.spendings)
 	{
 		Spending n;
 		for (size_t i = 0; i < cats.size (); i++)
-			if (i < old.size () && has (s.get (old[i]))) n.amounts.push_back (std::make_pair (cats[i], s.get (old[i])));
-		for (size_t i = cats.size (); i < old.size (); i++)
-			if (has (s.get (old[i])))
+		{
+			int f = i < from.size () ? from[i] : -1;
+			if (f >= 0 && f < (int) old.size () && has (s.get (old[(size_t) f]))) n.amounts.push_back (std::make_pair (cats[i], s.get (old[(size_t) f])));
+		}
+		for (size_t i = 0; i < old.size (); i++)
+			if (!kept[i] && has (s.get (old[i])))
 			{
 				Money v = s.get (old[i]), prev = n.get (cats.back ());
 				Money sum = nz (prev) + v;
@@ -787,27 +832,21 @@ static void set_categories (Month &m, const std::vector<std::string> &cats)
 		s.amounts = n.amounts;
 	}
 	m.categories = cats;
+	m.envelopes = envs;
+	m.envelopes.resize (cats.size (), NUL);
 }
-static std::vector<std::string> split_categories (const std::string &text)
+// Categories renommees par position (celles du modele appliquees a un mois)
+static void set_categories (Month &m, const std::vector<std::string> &cats, const std::vector<Money> &envs)
 {
-	std::vector<std::string> r;
-	size_t a = 0;
-	while (a <= text.size ())
-	{
-		size_t b = text.find (';', a);
-		if (b == std::string::npos) b = text.size ();
-		std::string c = trim (text.substr (a, b - a));
-		bool dup = false;
-		for (auto &x : r) if (x == c) dup = true;
-		if (!c.empty () && !dup) r.push_back (c);
-		a = b + 1;
-	}
-	return r;
+	std::vector<int> from;
+	for (size_t i = 0; i < cats.size (); i++) from.push_back ((int) i);
+	remap_categories (m, cats, envs, from);
 }
+// les noms, pour les montrer sur une ligne : « Courses, Pods, Divers »
 static std::string join_categories (const std::vector<std::string> &c)
 {
 	std::string r;
-	for (size_t i = 0; i < c.size (); i++) { if (i) r += "; "; r += c[i]; }
+	for (size_t i = 0; i < c.size (); i++) { if (i) r += ", "; r += c[i]; }
 	return r;
 }
 

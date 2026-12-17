@@ -436,6 +436,30 @@ struct SpendModel : GridModel
 		if (c == 2 + nc && g_s.excCount > 0) return num2 (g_s.excTotal);
 		return "";
 	}
+	// sous les totaux, l'enveloppe de chaque categorie (s'il y en a) ; un total en vert dans son enveloppe, en rouge
+	// au-dela
+	int footer_rows () override { Month *m = cur (); return !m ? 0 : any_envelope (m->envelopes) ? 2 : 1; }
+	std::string footer_at (int row, int c) override
+	{
+		if (row == 0) return footer (c);
+		Month *m = cur ();
+		if (!m) return "";
+		if (c == 1) return TR ("Enveloppe");
+		if (c < 2 || c >= 2 + (int) m->categories.size ()) return "";
+		Money e = envelope_at (m->envelopes, (size_t) (c - 2));
+		return has (e) ? num2 (e) : "";
+	}
+	void footer_style (int row, int c, CellStyle &s) override
+	{
+		Month *m = cur ();
+		if (!m) return;
+		if (row == 1) { s.fg = C_TEXT2; s.bold = false; return; }
+		if (c < 2 || c >= 2 + (int) m->categories.size () || (size_t) (c - 2) >= g_s.categoryTotals.size ()) return;
+		Money e = envelope_at (m->envelopes, (size_t) (c - 2));
+		if (!has (e)) return;
+		Money t = g_s.categoryTotals[(size_t) (c - 2)] + (c == 2 ? g_s.mealUsed : 0);
+		s.fg = t <= e ? C_GREEN : C_RED;
+	}
 };
 
 static LinesModel g_mLines;
@@ -808,19 +832,168 @@ static void cmd_month_to_template ()
 	g_d.tpl.lines.clear ();
 	for (const Line &l : m->lines) { if (line_empty (l)) continue; Line c = l; c.done = false; c.paid = NUL; g_d.tpl.lines.push_back (c); }
 	g_d.tpl.categories = m->categories;
+	g_d.tpl.envelopes = m->envelopes;
 	schedule_save ();
 	status (TR ("Le mod\xC3\xA8le reprend ce mois."));
+}
+// ---- les categories et leurs enveloppes : un dialogue (du mois, et du modele) -------------------------------------
+struct CatRow { std::string name; Money env = NUL; int from = -1; };	// from : rang d'origine (-1 : nouvelle)
+enum { CC_NAME, CC_ENV };
+static long g_catMsg, g_catUp, g_catDown, g_catDel;
+struct CatModel : GridModel
+{
+	std::vector<CatRow> r;
+	int rows () override { return (int) r.size (); }
+	std::string text (int i, int c) override { const CatRow &x = r[(size_t) i]; return c == CC_NAME ? x.name : money_cell (x.env); }
+	const char *set (int i, int c, const std::string &t) override
+	{
+		std::string tt = trim (t);
+		Money v = NUL;
+		if (c == CC_ENV && !try_amount (tt, &v)) return TR ("Montant invalide (ex. 400 ou 50*8) \xE2\x80\x94 \xC3\x89" "chap pour annuler");
+		if (i >= (int) r.size ()) { if (tt.empty ()) return 0; r.push_back (CatRow ()); }
+		CatRow &x = r[(size_t) i];
+		if (c == CC_NAME) x.name = tt; else x.env = null_if_zero (v);
+		return 0;
+	}
+	void insert_row (int i) override;
+	void delete_row (int i) override { if (i >= 0 && i < (int) r.size ()) r.erase (r.begin () + i); }
+	void move (Grid *g, int i, int d)
+	{
+		int j = i + d;
+		if (i < 0 || j < 0 || i >= (int) r.size () || j >= (int) r.size ()) return;
+		std::swap (r[(size_t) i], r[(size_t) j]);
+		g->curR = j;
+		g->ensure_visible ();
+		g->dirty ();
+	}
+	void context (Grid *g, int i, int c, int wx, int wy) override
+	{
+		(void) c;
+		static const char items[] = "Ins\xC3\xA9rer une ligne au-dessus\0Supprimer la ligne\0-\0Monter\0Descendre\0";
+		switch (popup (g, wx, wy, items))
+		{
+		case 0: insert_row (i); break;
+		case 1: delete_row (i); g->clamp (); g->dirty (); break;
+		case 3: move (g, i, -1); break;
+		case 4: move (g, i, 1); break;
+		}
+	}
+	bool has_footer () override { return true; }
+	std::string footer (int c) override
+	{
+		if (c == CC_NAME) return TR ("Total des enveloppes");
+		Money t = 0;
+		for (auto &x : r) t += nz (x.env);
+		return num2 (t);
+	}
+	void message (const char *s) override { ui_w_set_text (g_catMsg, (long) (s && *s ? s : " ")); }
+};
+static CatModel g_mCat;
+static Grid g_gCat;
+void CatModel::insert_row (int i)
+{
+	g_gCat.cancel_edit ();
+	int at = i < (int) r.size () ? i : (int) r.size ();
+	r.insert (r.begin () + at, CatRow ());
+	g_gCat.curR = at; g_gCat.curC = CC_NAME;
+	g_gCat.ensure_visible ();
+	g_gCat.begin_edit (false, 0);
+}
+static void drop_grid (Grid &g) { g.view = 0; for (int i = 0; i < g_ngrids; i++) if (g_grids[i] == &g) { g_grids[i] = g_grids[--g_ngrids]; break; } }
+static long cat_fn (long dlg, long w, long code)
+{
+	(void) dlg;
+	if (code == UN_ACTIVATE && (w == g_catUp || w == g_catDown || w == g_catDel))
+	{
+		Grid &g = g_gCat;
+		g.commit ();
+		int i = g.curR;
+		if (w == g_catDel) { if (i < (int) g_mCat.r.size ()) { g_mCat.delete_row (i); g.clamp (); g.dirty (); } }
+		else g_mCat.move (&g, i, w == g_catUp ? -1 : 1);
+		ui_w_focus (g.view);
+	}
+	ui_view_flush ();
+	return 0;
+}
+static long cat_tick (long) { ui_view_flush (); return 0; }
+// -> true : cats et envs remplaces ; *from (si donne) : pour chaque categorie, son rang d'avant (-1 : nouvelle)
+static bool edit_categories (const char *title, const char *hint, std::vector<std::string> &cats, std::vector<Money> &envs, std::vector<int> *from)
+{
+	g_mCat = CatModel ();
+	for (size_t i = 0; i < cats.size (); i++) g_mCat.r.push_back (CatRow { cats[i], envelope_at (envs, i), (int) i });
+	for (;;)
+	{
+		const int W = 500, H = 460, c = ctl_h ();
+		long dlg = ui_dialog_begin (W, H, (long) title);
+		if (!dlg) return false;
+		int y = 12;
+		int hh = (int) ui_text_wrap ((long) hint, 0, 0, W - 32 - FRAME_CAP_W, 0, (long) ui.font, 14, 1);
+		ui_label (16, y, W - 32 - FRAME_CAP_W, hh + 4, (long) hint, ULB_WRAP | ULB_DIM);
+		y += hh + 10;
+		g_gCat = Grid ();
+		g_gCat.cols = { { "Cat\xC3\xA9gorie", 220, CK_TEXT, false, true, 0 }, { "Enveloppe (max.)", 150, CK_MONEY, false, false, 0 } };
+		grid_create (g_gCat, &g_mCat);
+		int gh = H - y - (c + 8) - 22 - (c + 24);
+		g_gCat.place (16, y, W - 32, gh);
+		y += gh + 8;
+		int x = 16;
+		long *bs[3] = { &g_catUp, &g_catDown, &g_catDel };
+		const char *bt[3] = { "Monter", "Descendre", "Supprimer la ligne" };
+		for (int i = 0; i < 3; i++)
+		{
+			int bw = text_w (TR (bt[i]), 1) + 28;
+			*bs[i] = ui_pushbutton (x, y, bw, c, (long) TR (bt[i]), 0);
+			x += bw + 8;
+		}
+		y += c + 4;
+		g_catMsg = ui_label (16, y, W - 32, 20, (long) " ", ULB_DIM);
+		int edge = ui_dialog_button (dlg, 0, (long) TR ("OK"), 1, 0, W - 16);
+		ui_dialog_button (dlg, 1, (long) TR ("Annuler"), 0, 0, edge);
+		ui_dialog_cancel (dlg, 0);
+		ui_dialog_timer (dlg, (long) cat_tick, 100);
+		ui_w_focus (g_gCat.view);
+		ui_view_dirty (g_gCat.view);
+		long r = ui_dialog_run (dlg, (long) cat_fn, 0);
+		if (r == 1) g_gCat.commit ();
+		ui_dialog_end (dlg);
+		drop_grid (g_gCat);
+		if (r != 1) return false;
+		std::vector<CatRow> ok;
+		std::string dup;
+		for (auto &x : g_mCat.r)
+		{
+			if (x.name.empty ()) continue;		// (sans nom : retiree)
+			for (auto &o : ok) if (fold (o.name) == fold (x.name)) dup = x.name;
+			ok.push_back (x);
+		}
+		char q[300];
+		if (ok.empty ()) { ui_message ((long) title, (long) TR ("Gardez au moins une cat\xC3\xA9gorie."), UM_OK); continue; }
+		if (!dup.empty ())
+		{
+			snprintf (q, sizeof q, TR ("La cat\xC3\xA9gorie \xC2\xAB %s \xC2\xBB appara\xC3\xAEt deux fois."), dup.c_str ());
+			ui_message ((long) title, (long) q, UM_OK);
+			continue;
+		}
+		cats.clear (); envs.clear ();
+		if (from) from->clear ();
+		for (auto &x : ok) { cats.push_back (x.name); envs.push_back (x.env); if (from) from->push_back (x.from); }
+		return true;
+	}
 }
 static void cmd_categories ()
 {
 	Month *m = cur ();
 	if (!m) return;
-	char buf[400]; snprintf (buf, sizeof buf, "%s", join_categories (m->categories).c_str ());
-	if (!ask (TR ("Cat\xC3\xA9gories"), TR ("Colonnes des d\xC3\xA9penses courantes pour ce mois, s\xC3\xA9par\xC3\xA9" "es par des \xC2\xAB ; \xC2\xBB.\n\nRenommer une cat\xC3\xA9gorie garde ses montants (on se base sur la position)."), buf, sizeof buf)) return;
-	std::vector<std::string> cats = split_categories (buf);
-	if (cats.empty ()) return;
 	g_gSpend.cancel_edit ();
-	set_categories (*m, cats);
+	std::vector<std::string> cats = m->categories;
+	std::vector<Money> envs = m->envelopes;
+	std::vector<int> from;
+	char title[160]; snprintf (title, sizeof title, TR ("Cat\xC3\xA9gories \xE2\x80\x94 %s"), m->name.c_str ());
+	if (!edit_categories (title, TR ("Les colonnes des d\xC3\xA9penses courantes de ce mois. L'enveloppe est le montant \xC3\xA0 ne pas d\xC3\xA9passer dans le mois "
+		"(vide : aucune) ; le total de la colonne passe au rouge au-del\xC3\xA0.\n"
+		"Renommer une cat\xC3\xA9gorie garde ses montants ; ceux d'une cat\xC3\xA9gorie supprim\xC3\xA9" "e vont dans la derni\xC3\xA8re. "
+		"Inser ajoute une ligne, Ctrl+Suppr la retire."), cats, envs, &from)) return;
+	remap_categories (*m, cats, envs, from);
 	build_spend_cols ();
 	g_gSpend.clamp ();
 	lay_out ();
@@ -839,7 +1012,9 @@ static void cmd_prev_next (int d)
 
 // ---- le modele (TemplateForm.cs) : un dialogue -------------------------------------------------------------------
 enum { TC_USE, TC_DAY, TC_LABEL, TC_INCOME, TC_EXPENSE, TC_MEAL };
-static long g_tplTotals;
+static long g_tplTotals, g_tplTotals2, g_tplCatsBtn, g_tplCatsLbl;
+static std::vector<std::string> g_tplCats;	// les categories et enveloppes du modele, en cours de modification
+static std::vector<Money> g_tplEnvs;
 static void tpl_totals ();
 struct TplModel : GridModel
 {
@@ -927,14 +1102,40 @@ static void tpl_totals ()
 		used++; inc += nz (l.income); exp += nz (l.expense);
 	}
 	char b[400];
-	snprintf (b, sizeof b, TR ("Revenus : %s    Charges : %s    Reste pour le mois : %s    (\xE2\x89\x88 %s / jour)"), eur (inc).c_str (), eur (exp).c_str (), eur (inc - exp).c_str (), eurd (mdbl (inc - exp) / 30).c_str ());
+	snprintf (b, sizeof b, TR ("Revenus : %s    Charges : %s    Disponible pour les d\xC3\xA9penses : %s  (\xE2\x89\x88 %s / jour)"), eur (inc).c_str (), eur (exp).c_str (), eur (inc - exp).c_str (), eurd (mdbl (inc - exp) / 30).c_str ());
+	if (text_w (b, 1) > 740) snprintf (b, sizeof b, TR ("Revenus : %s    Charges : %s    Disponible pour les d\xC3\xA9penses : %s"), eur (inc).c_str (), eur (exp).c_str (), eur (inc - exp).c_str ());
+	// apres les depenses courantes : ce qui reste si chaque enveloppe est depensee
+	Money env = envelopes_sum (g_tplEnvs), after = inc - exp - env;
+	char b2[400];
+	if (any_envelope (g_tplEnvs))
+		snprintf (b2, sizeof b2, TR ("Enveloppes des d\xC3\xA9penses : %s    Disponible apr\xC3\xA8s d\xC3\xA9penses : %s  (\xE2\x89\x88 %s / jour)"), eur (env).c_str (), eur (after).c_str (), eurd (mdbl (after) / 30).c_str ());
+	else snprintf (b2, sizeof b2, "%s", TR ("Disponible apr\xC3\xA8s d\xC3\xA9penses : donnez une enveloppe aux cat\xC3\xA9gories (Cat\xC3\xA9gories et enveloppes\xE2\x80\xA6)"));
+	ui_w_set_text (g_tplTotals2, (long) b2);
 	char cnt[120] = "";
 	if (used < all) snprintf (cnt, sizeof cnt, TR ("%d lignes utilis\xC3\xA9" "es sur %d"), used, all);
 	g_tplCount = cnt;
 	if (g_tplMsg && !g_tplMsgOn) ui_w_set_text (g_tplMsg, (long) (*cnt ? cnt : " "));
 	ui_w_set_text (g_tplTotals, (long) b);
 }
-static long tpl_fn (long) { ui_view_flush (); return 0; }
+static void tpl_cats_label () { ui_w_set_text (g_tplCatsLbl, (long) join_categories (g_tplCats).c_str ()); }
+static long tpl_fn (long dlg, long w, long code)
+{
+	(void) dlg;
+	if (w == g_tplCatsBtn && code == UN_ACTIVATE)
+	{
+		g_gTpl.commit ();
+		if (edit_categories (TR ("Cat\xC3\xA9gories du mod\xC3\xA8le"), TR ("Les colonnes des d\xC3\xA9penses courantes des mois \xC3\xA0 venir. L'enveloppe est le montant "
+			"\xC3\xA0 ne pas d\xC3\xA9passer dans le mois (vide : aucune). Inser ajoute une ligne, Ctrl+Suppr la retire."), g_tplCats, g_tplEnvs, 0))
+		{
+			tpl_cats_label ();
+			tpl_totals ();
+		}
+		ui_w_focus (g_gTpl.view);
+		ui_view_dirty (g_gTpl.view);
+	}
+	ui_view_flush ();
+	return 0;
+}
 static long tpl_tick (long) { ui_view_flush (); return 0; }
 static void cmd_template ()
 {
@@ -944,14 +1145,17 @@ static void cmd_template ()
 	if (!dlg) return;
 	int y = 12;
 	{ const char *hint = TR ("Ce mod\xC3\xA8le est recopi\xC3\xA9 \xC3\xA0 chaque \xC2\xAB Nouveau mois \xC2\xBB. Le modifier ne change pas les mois d\xC3\xA9j\xC3\xA0 cr\xC3\xA9\xC3\xA9s ; chaque mois peut ensuite \xC3\xAAtre adapt\xC3\xA9 librement. D\xC3\xA9" "cochez \xC2\xAB Utiliser \xC2\xBB pour garder une ligne sans la recopier ; les totaux du bas suivent. Montants : un calcul est permis, ex. 22*8."); int hh = (int) ui_text_wrap ((long) hint, 0, 0, W - 32 - FRAME_CAP_W, 0, (long) ui.font, 14, 1); ui_label (16, y, W - 32 - FRAME_CAP_W, hh + 4, (long) hint, ULB_WRAP | ULB_DIM); y += hh + 10; }
-	int l1 = text_w (TR ("Le mois commence le jour :")) + 28, l2 = text_w (TR ("Catégories (séparé" "es par ;) :")) + 28;
+	int l1 = text_w (TR ("Le mois commence le jour :")) + 28, l2 = text_w (TR ("Cat\xC3\xA9gories et enveloppes\xE2\x80\xA6"), 1) + 28;
 	ui_label (16, y, l1, c, (long) TR ("Le mois commence le jour :"), 0);
 	long num = ui_numeric (16 + l1, y, 116, c, 1, 31, g_d.tpl.startDay < 1 ? 1 : g_d.tpl.startDay > 31 ? 31 : g_d.tpl.startDay);
-	ui_label (16 + l1 + 132, y, l2, c, (long) TR ("Cat\xC3\xA9gories (s\xC3\xA9par\xC3\xA9" "es par ;) :"), 0);
-	long cats = ui_textbox (16 + l1 + 132 + l2, y, W - 32 - (l1 + 132 + l2), c, 0);
-	ui_w_set_text (cats, (long) join_categories (g_d.tpl.categories).c_str ());
+	g_tplCats = g_d.tpl.categories;
+	g_tplEnvs = g_d.tpl.envelopes;
+	g_tplEnvs.resize (g_tplCats.size (), NUL);
+	g_tplCatsBtn = ui_pushbutton (16 + l1 + 132, y, l2, c, (long) TR ("Cat\xC3\xA9gories et enveloppes\xE2\x80\xA6"), 0);
+	g_tplCatsLbl = ui_label (16 + l1 + 132 + l2 + 10, y, W - 32 - (l1 + 132 + l2 + 10), c, (long) " ", ULB_DIM);
+	tpl_cats_label ();
 	y += c + 10;
-	int gh = H - y - c - 70;
+	int gh = H - y - c - 92;
 	g_mTpl.lines = g_d.tpl.lines;
 	g_gTpl = Grid ();
 	g_gTpl.cols = {
@@ -966,7 +1170,8 @@ static void cmd_template ()
 	g_gTpl.place (16, y, W - 32, gh);
 	y += gh + 6;
 	g_tplTotals = ui_label (16, y, W - 32, 22, (long) " ", ULB_BOLD);
-	g_tplMsg = ui_label (16, y + 22, W - 32, 20, (long) " ", ULB_DIM);
+	g_tplTotals2 = ui_label (16, y + 22, W - 32, 22, (long) " ", ULB_BOLD);
+	g_tplMsg = ui_label (16, y + 44, W - 32, 20, (long) " ", ULB_DIM);
 	g_tplMsgOn = false;
 	tpl_totals ();
 	int edge = ui_dialog_button (dlg, 0, (long) TR ("Enregistrer le mod\xC3\xA8le"), 1, 0, W - 16);
@@ -981,28 +1186,30 @@ static void cmd_template ()
 	{
 		g_gTpl.commit ();
 		g_d.tpl.startDay = (int) ui_w_get_value (num);
-		std::vector<std::string> cs = split_categories ((const char *) ui_w_get_text (cats));
-		catsChanged = !cs.empty () && cs != g_d.tpl.categories;
-		if (!cs.empty ()) g_d.tpl.categories = cs;
+		std::vector<Money> oldEnvs = g_d.tpl.envelopes;
+		oldEnvs.resize (g_d.tpl.categories.size (), NUL);
+		catsChanged = !g_tplCats.empty () && (g_tplCats != g_d.tpl.categories || g_tplEnvs != oldEnvs);
+		if (!g_tplCats.empty ()) { g_d.tpl.categories = g_tplCats; g_d.tpl.envelopes = g_tplEnvs; }
 		g_d.tpl.lines.clear ();
 		for (auto &l : g_mTpl.lines) if (!(l.label.empty () && !has (l.income) && !has (l.expense))) g_d.tpl.lines.push_back (l);
 		schedule_save ();
 	}
 	ui_dialog_end (dlg);
-	g_gTpl.view = 0;
-	for (int i = 0; i < g_ngrids; i++) if (g_grids[i] == &g_gTpl) { g_grids[i] = g_grids[--g_ngrids]; break; }
+	drop_grid (g_gTpl);
 	ui_w_focus (tab_focus ());
 	refresh ();
 	// le modele ne change que les mois a venir : proposer les memes categories au mois affiche
 	Month *m = cur ();
-	if (catsChanged && m && m->categories != g_d.tpl.categories)
+	std::vector<Money> curEnvs = m ? m->envelopes : std::vector<Money> ();
+	if (m) curEnvs.resize (m->categories.size (), NUL);
+	if (catsChanged && m && (m->categories != g_d.tpl.categories || curEnvs != g_d.tpl.envelopes))
 	{
 		char q[400];
-		snprintf (q, sizeof q, TR ("Les cat\xC3\xA9gories du mod\xC3\xA8le ont chang\xC3\xA9.\n\nLes appliquer aussi \xC3\xA0 \xC2\xAB %s \xC2\xBB ?\n(Les montants suivent la position des colonnes.)"), m->name.c_str ());
+		snprintf (q, sizeof q, TR ("Les cat\xC3\xA9gories ou les enveloppes du mod\xC3\xA8le ont chang\xC3\xA9.\n\nLes appliquer aussi \xC3\xA0 \xC2\xAB %s \xC2\xBB ?\n(Les montants suivent la position des colonnes.)"), m->name.c_str ());
 		if (ui_message ((long) TR ("Cat\xC3\xA9gories"), (long) q, UM_YESNO) == 1)
 		{
 			g_gSpend.cancel_edit ();
-			set_categories (*m, g_d.tpl.categories);
+			set_categories (*m, g_d.tpl.categories, g_d.tpl.envelopes);
 			build_spend_cols ();
 			g_gSpend.clamp ();
 			lay_out ();

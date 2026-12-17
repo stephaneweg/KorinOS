@@ -114,6 +114,10 @@ struct GridModel
 	virtual bool locked (int r) { (void) r; return false; }	// ligne calculee : ni saisie, ni effacee, ni supprimee
 	virtual bool has_footer () { return false; }			// une ligne des sommes, sous les lignes
 	virtual std::string footer (int c) { (void) c; return ""; }
+	// plusieurs lignes sous les lignes (la premiere : footer) ; leur couleur (fg seulement)
+	virtual int footer_rows () { return has_footer () ? 1 : 0; }
+	virtual std::string footer_at (int row, int c) { return row == 0 ? footer (c) : ""; }
+	virtual void footer_style (int row, int c, CellStyle &s) { (void) row; (void) c; (void) s; }
 	virtual void insert_row (int r) { (void) r; }
 	virtual void delete_row (int r) { (void) r; }
 	virtual void context (Grid *g, int r, int c, int wx, int wy) { (void) g; (void) r; (void) c; (void) wx; (void) wy; }
@@ -156,7 +160,7 @@ struct Grid
 	bool ro_at (int r, int c) const { return cols[(size_t) c].ro || (r < m->rows () && m->locked (r)); }
 	// de haut en bas : en-tetes, lignes (body_h), ligne des sommes (foot_h), barre horizontale (hbar_h) ; les sommes
 	// et la barre suivent le defilement horizontal des colonnes
-	int foot_h () const { return m && m->has_footer () ? rowh () : 0; }
+	int foot_h () const { return m ? m->footer_rows () * rowh () : 0; }
 	int hbar_h () const { return total_w () > w - rhw () ? 12 : 0; }
 	int body_h () const { return h - hdrh () - foot_h () - hbar_h (); }
 	// la barre : piste (rhw .. w), poignee de largeur tw a la position tx
@@ -553,25 +557,32 @@ struct Grid
 		// la ligne des sommes, alignee sur les colonnes
 		if (int fh = foot_h ())
 		{
-			int fy = hh + body_h ();
-			ui_fill (0, fy, w, fh, head);
-			ui_clip (rw, fy, w - rw, fh);
-			for (int c = 0; c < (int) cols.size (); c++)
+			int fy0 = hh + body_h (), nf = m->footer_rows ();
+			ui_fill (0, fy0, w, fh, head);
+			for (int fr = 0; fr < nf; fr++)
 			{
-				int cx = col_x (c), cw = col_w (c);
-				if (cx + cw <= rw || cx >= w) continue;
-				ui_fill (cx + cw - 1, fy, 1, fh, grid);
-				std::string t = m->footer (c);
-				if (t.empty ()) continue;
-				const GCol &k = cols[(size_t) c];
-				int tw = text_w (t.c_str (), 1);
-				int tx = k.kind == CK_MONEY ? cx + cw - 6 - tw : k.kind == CK_CHECK || k.kind == CK_INT ? cx + (cw - tw) / 2 : cx + 6;
-				if (tw > cw - 8) text_fit (cx + 4, fy, cw - 8, fh, t.c_str (), C_TEXT, 1);
-				else text_at (tx, fy, fh, t.c_str (), C_TEXT, 1);
+				int fy = fy0 + fr * rh;
+				ui_clip (rw, fy, w - rw, rh);
+				for (int c = 0; c < (int) cols.size (); c++)
+				{
+					int cx = col_x (c), cw = col_w (c);
+					if (cx + cw <= rw || cx >= w) continue;
+					ui_fill (cx + cw - 1, fy, 1, rh, grid);
+					std::string t = m->footer_at (fr, c);
+					if (t.empty ()) continue;
+					const GCol &k = cols[(size_t) c];
+					CellStyle st { C_TEXT, true, false, 0 };
+					m->footer_style (fr, c, st);
+					int tw = text_w (t.c_str (), st.bold);
+					int tx = k.kind == CK_MONEY ? cx + cw - 6 - tw : k.kind == CK_CHECK || k.kind == CK_INT ? cx + (cw - tw) / 2 : cx + 6;
+					if (tw > cw - 8) text_fit (cx + 4, fy, cw - 8, rh, t.c_str (), st.fg, st.bold);
+					else text_at (tx, fy, rh, t.c_str (), st.fg, st.bold);
+				}
+				ui_clip (0, 0, 0, 0);
+				if (fr) ui_fill (rw, fy, w - rw, 1, grid);
 			}
-			ui_clip (0, 0, 0, 0);
-			ui_fill (0, fy, w, 1, mix (C_FIELD, C_TEXT, 70));
-			if (rw) ui_fill (rw - 1, fy, 1, fh, grid);
+			ui_fill (0, fy0, w, 1, mix (C_FIELD, C_TEXT, 70));
+			if (rw) ui_fill (rw - 1, fy0, 1, fh, grid);
 		}
 		// la barre verticale (indicateur) et la barre horizontale (a tirer)
 		if (n > vis_rows ())

@@ -253,7 +253,6 @@ static long imp_fn (long dlg, long w, long code)
 	return 0;
 }
 static long imp_tick (long) { ui_view_flush (); return 0; }
-static void drop_grid (Grid &g) { g.view = 0; for (int i = 0; i < g_ngrids; i++) if (g_grids[i] == &g) { g_grids[i] = g_grids[--g_ngrids]; break; } }
 
 // -> true : les choix sont dans *out
 static bool bk_import (Month &m, const std::vector<bank::Tx> &txs, std::vector<bank::Choice> &out)

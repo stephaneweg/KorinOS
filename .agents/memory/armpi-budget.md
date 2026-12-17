@@ -26,3 +26,12 @@ droit ; la saisie avec complétion reste. ui_popup_local n'avait pas de bug d'af
 d'Elegant, WF_NOFOCUS : pas bloqué par le dialogue modal) : la liste n'était qu'au clic droit / touche Menu, rien
 au doigt. Corrigé aussi : complétion d'un libellé accentué (« meddical »). Essayé sous Linux seulement (port
 linux-ports/, voir [[armpi-linux-ports]]), pas sous Korin ni QEMU.
+
+17/12 (branche claude/jolly-hamilton-njf6on, Korin seulement, pas l'app Windows : pas accessible depuis le cloud) :
+catégories et enveloppes. Le texte « séparé par ; » du Modèle et du mois devient un dialogue à grille (Catégorie,
+Enveloppe max., total ; Monter / Descendre / Supprimer), `edit_categories` dans main.cpp ; les montants d'un mois suivent
+le rang d'origine (`remap_categories`, model.h). `"Envelopes": {nom: montant}` dans le JSON (modèle et mois), écrit
+seulement s'il y en a. Modèle : « Disponible pour les dépenses » puis « Enveloppes / Disponible après dépenses ».
+Dépenses courantes : 2e ligne de pied « Enveloppe », totaux verts (≤ enveloppe) ou rouges (grid.h : `footer_rows`,
+`footer_at`, `footer_style`). Compilé (g++ du port Linux, -fsyntax-only) et aller-retour JSON essayé ; pas vu à l'écran.
+budget 1.0.6 / [pc] 1.0.9 dans versions.ini, pas publié.

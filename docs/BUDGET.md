@@ -43,6 +43,17 @@ passe de Windows à Korin et retour sans conversion.
   / `footer (c)` et la barre à tirer dans `grid.h`.
 * **Catégories du mois** : bouton « Catégories du mois… » sur l'onglet Dépenses courantes (et au menu contextuel de la
   grille) ; quand le Modèle change de catégories, l'app propose de les appliquer aussi au mois affiché.
+* **Catégories et enveloppes** (17/12, Korin seulement pour l'instant) : la liste « séparée par ; » est remplacée par un
+  dialogue à grille, Catégorie et Enveloppe (le montant à ne pas dépasser dans le mois, vide : aucune), avec le total
+  des enveloppes, Monter / Descendre / Supprimer (et Inser, Ctrl+Suppr, le menu de la ligne). Le même dialogue sert au
+  mois (« Catégories du mois… ») et au Modèle (bouton « Catégories et enveloppes… », les noms à côté). Dans un mois,
+  chaque catégorie garde ses montants même déplacée ou renommée (rang d'origine suivi, `remap_categories`) ; ceux d'une
+  catégorie supprimée vont dans la dernière. Le Modèle montre, sous « Disponible pour les dépenses », la somme des
+  enveloppes et le « Disponible après dépenses » (≈ par jour). Sous les dépenses courantes, une seconde ligne
+  « Enveloppe » sous les totaux (s'il y en a au moins une) ; un total est vert dans son enveloppe (≤), rouge au-delà
+  (la première colonne compte les chèques repas utilisés). JSON : `"Envelopes": { "Courses": 400 }` après
+  `Categories` (modèle et mois), écrit seulement s'il y a une enveloppe ; l'app Windows ignore cette propriété à la
+  lecture mais la perd si elle enregistre. Grille : `GridModel::footer_rows`, `footer_at`, `footer_style`.
 * **La banque, par Enable Banking** (14/11 ; `Bank/` de l'app Windows, ici `bank.h` et `bankui.h`) : accès en lecture
   au compte (open banking PSD2). Menu **Banque** : **Synchroniser la banque** (F5, ou le bouton de l'onglet Soldes et
   résumé) met le solde réel dans le suivi du mois, puis montre ses nouvelles opérations à classer : un poste fixe (le
