@@ -43,3 +43,7 @@ JSON dans le scratchpad (restest), pas à l'écran.
 Puis, à la demande de l'utilisateur : la facture va dans une colonne comme toute dépense, le virement depuis
 l'épargne est une ligne liée à la réserve (−240, qui y puise) ; les deux comptent dans les totaux et s'annulent. Plus
 d'exclusion des totaux ; la banque met le virement dans la colonne de la facture appariée.
+17/12 : poussé dans main (74691ac, avance rapide) et **budget 1.0.9 publié pour le PC** depuis le cloud (korin-package
+286d21d) : setup.sh root + base toolchains (19 min), ARCH=x86_64 tools/posix/build.sh et tools/openssl/build.sh,
+tools/pc/apps.sh budget, pub.py budget --tree build/pc/apps/sdroot --only main app.txt --api (abi >= 626 gardé : rien
+de nouveau dans UIKit). Le Pi : budget 1.0.6 dans versions.ini, **pas publié**.
