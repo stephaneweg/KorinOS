@@ -308,6 +308,7 @@ pub fn spec(plan: &Plan, sys: &System) -> Result<Spec, String> {
         if let Some(m) = &plan.model {
             s.env.push(("VIBE_ACTIVE_MODEL".into(), m.clone()));
         }
+        vibe_key(&mut s, plan, sys);
     } else {
         s.model = plan.model.clone();
     }
@@ -382,6 +383,31 @@ pub fn spec(plan: &Plan, sys: &System) -> Result<Spec, String> {
         }
     }
     Ok(s)
+}
+
+/// Vibe sous Korin avec un coffre à secrets (crate::vault) : la clé du fournisseur du modèle. Dans le `.env` de
+/// Vibe, vibe-acp la lit lui-même et Cortex en garde une copie dans son coffre (l'app Vibe l'en retirera pour la
+/// ranger dans le sien, que Cortex ne lit pas) ; sinon Cortex passe la sienne dans l'environnement de vibe-acp.
+fn vibe_key(s: &mut Spec, plan: &Plan, sys: &System) {
+    let Some(vault) = crate::vault::Vault::of(sys) else { return };
+    let home = crate::vibe::home(sys);
+    let cfg = crate::vibe::read(&home);
+    let Some(var) = cfg.provider(plan.model.as_deref()).map(|p| p.key_env.clone()).filter(|v| !v.is_empty()) else { return };
+    if sys.var(&var).is_some() {
+        return;
+    }
+    match crate::vibe::env_key(&home, &var) {
+        Some(k) => {
+            if vault.get(&var).as_deref() != Some(k.as_str()) {
+                let _ = vault.set(&var, &k);
+            }
+        }
+        None => {
+            if let Some(k) = vault.get(&var) {
+                s.env.push((var, k));
+            }
+        }
+    }
 }
 
 /// L'agent intégré : le point d'accès du modèle choisi (son alias ; sinon celui des séances), sa clé.
@@ -569,6 +595,32 @@ mod tests {
         let s = spec(&plan("claude-acp", &d), &sys).unwrap();
         assert_eq!(env(&s, "CLAUDE_ACP_BRIEF"), Some(d.join("sessions/s1.brief.md").to_str().unwrap()));
         assert_eq!(std::fs::read_to_string(d.join("home/.local/claude-acp/AGENTS.md")).unwrap(), "korin");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn vibe_key_from_the_vault() {
+        let d = scratch("vault");
+        crate::vault::fake(&d);
+        let sys = System { korin: true, root: d.clone(), home: PathBuf::from("/home"), vars: HashMap::new() };
+        let vault = crate::vault::Vault::of(&sys).unwrap();
+        let vh = d.join("home/.local/vibe");
+        // la clé de Mistral dans le .env de Vibe : vibe-acp la lit, Cortex en garde une copie
+        std::fs::create_dir_all(&vh).unwrap();
+        std::fs::write(vh.join(".env"), "MISTRAL_API_KEY='m-cle'\n").unwrap();
+        let s = spec(&plan("vibe", &d), &sys).unwrap();
+        assert!(env(&s, "MISTRAL_API_KEY").is_none());
+        assert_eq!(vault.get("MISTRAL_API_KEY").as_deref(), Some("m-cle"));
+        // l'app Vibe l'a emportée dans son coffre : Cortex donne la sienne
+        std::fs::write(vh.join(".env"), "").unwrap();
+        let s = spec(&plan("vibe", &d), &sys).unwrap();
+        assert_eq!(env(&s, "MISTRAL_API_KEY"), Some("m-cle"));
+        // un modèle d'un autre fournisseur : sa clé à lui
+        crate::vibe::add_endpoint(&vh, "example", "https://api.example.com/v1", "", "m1").unwrap();
+        vault.set("EXAMPLE_API_KEY", "e-cle").unwrap();
+        let s = spec(&Plan { model: Some("m1".into()), ..plan("vibe", &d) }, &sys).unwrap();
+        assert_eq!((env(&s, "EXAMPLE_API_KEY"), env(&s, "MISTRAL_API_KEY")), (Some("e-cle"), None));
         let _ = std::fs::remove_dir_all(&d);
     }
 

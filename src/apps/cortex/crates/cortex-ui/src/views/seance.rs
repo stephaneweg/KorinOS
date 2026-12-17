@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 use egui::{pos2, vec2, Align, Align2, Color32, CornerRadius, Frame, Key, Layout, Margin, Modifiers, Rect, Sense, Stroke, StrokeKind, Ui};
 
 use cortex_agents::prep::{self, agents, AgentDef, System};
+use cortex_agents::vault::{self, Vault};
 use cortex_agents::vibe;
 use cortex_agents::{Attachment, Engine, PermKind};
 use cortex_core::{Brief, Memory, Proposal, Viewer};
@@ -51,6 +52,11 @@ struct NewDialog {
     vibe_model: Option<String>,
     /// « Ajouter un point d'accès compatible OpenAI »
     endpoint: Option<EndpointForm>,
+    /// (Vibe sous Korin) le coffre à secrets de Cortex, lu avec les modèles, et fermé ; la clé tapée quand elle manque
+    vault: Option<Vault>,
+    vault_locked: bool,
+    key: String,
+    key_error: Option<String>,
     /// une consolidation (§7.3) : le résumé du projet (`dossier:chemin`) et son titre ; sa consigne part au démarrage
     consolidate: Option<(String, String)>,
 }
@@ -83,6 +89,8 @@ pub struct Sessions {
     listed: Instant,
     /// la séance en cours de clôture
     closing: Option<String>,
+    /// la séance à supprimer (la boîte qui le demande)
+    deleting: Option<String>,
 }
 
 impl Sessions {
@@ -101,6 +109,7 @@ impl Sessions {
             sys: System::detect(),
             listed: Instant::now(),
             closing: None,
+            deleting: None,
         }
     }
 
@@ -140,6 +149,10 @@ impl Sessions {
             vibe: None,
             vibe_model: model,
             endpoint: None,
+            vault: None,
+            vault_locked: false,
+            key: String::new(),
+            key_error: None,
             consolidate: None,
         });
     }
@@ -161,7 +174,41 @@ impl Sessions {
     }
 
     pub fn dialog_open(&self) -> bool {
-        self.new.is_some() || self.closing.is_some()
+        self.new.is_some() || self.closing.is_some() || self.deleting.is_some()
+    }
+
+    /// « Supprimer la séance… » : la boîte qui le demande.
+    pub fn ask_delete(&mut self, id: &str) {
+        if self.list.iter().any(|m| m.id == id) || self.lives.contains_key(id) {
+            self.deleting = Some(id.to_string());
+        }
+    }
+
+    /// Supprime une séance : l'agent arrêté, son fil, son briefing et sa conversation effacés. La mémoire ne change
+    /// pas (ce que l'agent a proposé reste dans « À relire »).
+    pub fn delete(&mut self, id: &str) -> Result<(), String> {
+        if let Some(mut l) = self.lives.remove(id) {
+            l.stop();
+        }
+        self.composers.remove(id);
+        let prefix = format!("{id}/");
+        self.open_parts.retain(|k| !k.starts_with(&prefix));
+        if let Some(dir) = &self.dir {
+            for name in [format!("{id}.json"), format!("{id}.json.tmp"), format!("{id}.brief.md"), format!("{id}.chat.json")] {
+                match std::fs::remove_file(dir.join(&name)) {
+                    Ok(()) => {}
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                    Err(e) => return Err(format!("{name} : {e}")),
+                }
+            }
+        }
+        self.relist();
+        Ok(())
+    }
+
+    /// Le menu « Séance » : supprimer possible.
+    pub fn can_delete(&self, id: Option<&str>) -> bool {
+        id.is_some_and(|i| self.lives.contains_key(i) || self.list.iter().any(|m| m.id == i))
     }
 
     /// « Clore » la séance.
@@ -269,6 +316,7 @@ pub fn rail(ui: &mut Ui, t: &Tokens, ss: &mut Sessions, current: Option<&str>, g
     }
     let today = cortex_core::date::today();
     let n = if ss.show_all { ss.list.len() } else { ss.list.len().min(5) };
+    let mut ask: Option<(&str, String)> = None;
     for m in ss.list.iter().take(n) {
         let running = ss.lives.get(&m.id).is_some_and(Live::running);
         let agent = prep::agent(&m.agent).map(|a| a.label).unwrap_or("agent");
@@ -280,9 +328,30 @@ pub fn rail(ui: &mut Ui, t: &Tokens, ss: &mut Sessions, current: Option<&str>, g
         row.dot = Some(t.agent_color(&m.agent));
         row.sub = Some(&sub);
         row.selected = current == Some(m.id.as_str());
-        if row.show(ui, t).0.clicked() {
+        let resp = row.show(ui, t).0;
+        if resp.clicked() {
             *go = Some(Route::Session(Some(m.id.clone())));
         }
+        // le menu du clic droit
+        resp.context_menu(|ui| {
+            ui.set_min_width(200.0);
+            if ui.button("Ouvrir").clicked() {
+                *go = Some(Route::Session(Some(m.id.clone())));
+            }
+            if !m.closed && ui.button("Clore la séance…").clicked() {
+                *go = Some(Route::Session(Some(m.id.clone())));
+                ask = Some(("close", m.id.clone()));
+            }
+            ui.separator();
+            if ui.button(egui::RichText::new("Supprimer la séance…").color(t.danger_text)).clicked() {
+                ask = Some(("delete", m.id.clone()));
+            }
+        });
+    }
+    match ask {
+        Some(("close", id)) => ss.close(&id),
+        Some((_, id)) => ss.ask_delete(&id),
+        None => {}
     }
 }
 
@@ -350,6 +419,10 @@ pub fn show(ui: &mut Ui, cx: &mut Cx, ss: &mut Sessions, id: Option<&str>) {
                 }
                 if !live.s.meta.closed && ui.button("Clore la séance…").clicked() {
                     action = Some("close");
+                }
+                ui.separator();
+                if ui.button(egui::RichText::new("Supprimer la séance…").color(t.danger_text)).clicked() {
+                    action = Some("delete");
                 }
             });
             ui.add_space(6.0);
@@ -497,6 +570,7 @@ pub fn show(ui: &mut Ui, cx: &mut Cx, ss: &mut Sessions, id: Option<&str>) {
             let id = id.to_string();
             ss.close(&id);
         }
+        Some("delete") => ss.ask_delete(id),
         _ => {}
     }
     if let Some(text) = keep {
@@ -1025,29 +1099,39 @@ pub fn panel(ui: &mut Ui, cx: &mut Cx, ss: &mut Sessions, id: &str) {
                 ui.painter().rect_filled(Rect::from_min_size(r.min, vec2(w * k, 6.0)), 3.0, t.accent);
             }
         });
+        // chaque partie se déplie : les notes qu'elle cite, sinon son texte (le catalogue, le mode d'emploi…)
         for part in &m.brief_parts {
             let key = format!("{id}/{}", part.name);
-            let open = ss.open_parts.contains(&key);
+            let can = !part.notes.is_empty() || !part.text.is_empty();
+            let open = can && ss.open_parts.contains(&key);
             let mut row = Row::new(&part.name);
-            row.chevron = Some(open);
-            row.count = Some(fmt_n(part.words));
+            row.chevron = can.then_some(open);
+            row.count = Some(format!("{} mots", fmt_n(part.words)));
             let (resp, chev) = row.show(ui, &t);
-            if (chev || resp.clicked()) && !part.notes.is_empty() {
+            let resp = resp.on_hover_text(if can { "Les mots de cette partie du briefing ; cliquez pour voir ce qu'elle contient" } else { "Les mots de cette partie du briefing" });
+            if can && (chev || resp.clicked()) {
                 if open {
                     ss.open_parts.remove(&key);
                 } else {
                     ss.open_parts.insert(key.clone());
                 }
             }
-            if open {
+            if open && !part.notes.is_empty() {
                 for (note, title) in &part.notes {
                     let mut r = Row::new(title);
                     r.icon = Some(Icon::Doc);
                     r.indent = 18.0;
-                    if r.show(ui, &t).0.clicked() {
+                    if r.show(ui, &t).0.on_hover_text(note).clicked() {
                         go = Some(note.clone());
                     }
                 }
+            } else if open {
+                Frame::new().inner_margin(Margin { left: 32, right: 12, top: 2, bottom: 8 }).show(ui, |ui| {
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    for line in part.text.lines().filter(|l| !l.trim().is_empty()) {
+                        widgets::wrapped(ui, &line.replace("**", ""), theme::body(theme::CAPTION), t.text2);
+                    }
+                });
             }
         }
         if !m.brief_cut.is_empty() {
@@ -1137,6 +1221,59 @@ pub fn dialogs(ctx: &egui::Context, cx: &mut Cx, ss: &mut Sessions) {
     }
     if let Some(id) = ss.closing.clone() {
         close_dialog(ctx, cx, ss, &id);
+    }
+    if let Some(id) = ss.deleting.clone() {
+        delete_dialog(ctx, cx, ss, &id);
+    }
+}
+
+/// « Supprimer la séance ? »
+fn delete_dialog(ctx: &egui::Context, cx: &mut Cx, ss: &mut Sessions, id: &str) {
+    let t = cx.t;
+    let meta = ss.lives.get(id).map(|l| l.s.meta.clone()).or_else(|| ss.list.iter().find(|m| m.id == id).cloned());
+    let Some(meta) = meta else {
+        ss.deleting = None;
+        return;
+    };
+    let title = if meta.title.is_empty() { "cette séance".to_string() } else { format!("« {} »", meta.title) };
+    let running = ss.lives.get(id).is_some_and(Live::running);
+    let (mut delete, mut cancel) = (false, false);
+    let modal = egui::Modal::new(egui::Id::unique("delete-session")).backdrop_color(t.scrim).frame(modal_frame(&t));
+    let resp = modal.show(ctx, |ui| {
+        ui.set_width(520.0);
+        Frame::new().inner_margin(Margin { left: 24, right: 24, top: 20, bottom: 16 }).show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = 8.0;
+            widgets::text(ui, &format!("Supprimer {title} ?"), theme::bold(theme::H2), t.text1);
+            let mut what = String::from("Son fil, son briefing et sa conversation sont effacés de cet ordinateur. La mémoire ne change pas : ce que l'agent a proposé reste dans « À relire ».");
+            if running {
+                what.push_str(" L'agent, qui travaille encore, est arrêté.");
+            }
+            widgets::wrapped(ui, &what, theme::body(theme::SMALL), t.text2);
+            ui.add_space(8.0);
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if widgets::button(ui, &t, Some(Icon::Trash), "Supprimer", Kind::Danger, true).clicked() {
+                    delete = true;
+                }
+                if widgets::button(ui, &t, None, "Annuler", Kind::Secondary, true).clicked() {
+                    cancel = true;
+                }
+            });
+        });
+    });
+    if cancel || resp.should_close() && !delete {
+        ss.deleting = None;
+        return;
+    }
+    if delete {
+        ss.deleting = None;
+        match ss.delete(id) {
+            Ok(()) => {
+                crate::trace(|| format!("séance {id} supprimée"));
+                cx.say("Séance supprimée");
+                cx.go(Route::Session(None));
+            }
+            Err(e) => cx.say(format!("Supprimer la séance : {e}")),
+        }
     }
 }
 
@@ -1360,6 +1497,10 @@ fn new_dialog(ctx: &egui::Context, cx: &mut Cx, ss: &mut Sessions) {
             ss.new.as_mut().unwrap().error = Some("Ajoutez d'abord un point d'accès (adresse, clé, modèle).".into());
             return;
         }
+        if a.id == "vibe" && !d.vault_locked && d.vibe.as_ref().and_then(|c| c.missing_key(model.as_deref())).is_some() {
+            ss.new.as_mut().unwrap().error = Some("Donnez d'abord la clé d'API de ce modèle (plus haut).".into());
+            return;
+        }
         let req = NewSession { agent: a, cwd: cx.mem.places.expand(&d.cwd), memory_tools: d.memory_tools, propose_at_end: d.propose_at_end, model };
         if !req.cwd.is_dir() {
             ss.new.as_mut().unwrap().error = Some(format!("{} n'est pas un dossier", d.cwd));
@@ -1391,7 +1532,10 @@ fn new_dialog(ctx: &egui::Context, cx: &mut Cx, ss: &mut Sessions) {
 /// compatible OpenAI. Les mêmes fichiers (crate `vibe`) : ceux de Vibe, ou ceux de Cortex (`agent/` dans ses réglages).
 fn endpoint_model(ui: &mut Ui, t: &Tokens, d: &mut NewDialog, sys: &System, of_vibe: bool) {
     let home = if of_vibe { vibe::home(sys) } else { sys.endpoints_home() };
-    let cfg = d.vibe.get_or_insert_with(|| vibe::read(&home)).clone();
+    if d.vibe.is_none() {
+        d.vibe = Some(read_models(&home, sys, of_vibe, &mut d.vault, &mut d.vault_locked));
+    }
+    let cfg = d.vibe.clone().unwrap_or_default();
     if !of_vibe {
         // (l'agent intégré a toujours un modèle : le premier, s'il n'en a pas)
         if !d.vibe_model.as_ref().is_some_and(|m| cfg.models.iter().any(|x| &x.alias == m)) {
@@ -1438,6 +1582,11 @@ fn endpoint_model(ui: &mut Ui, t: &Tokens, d: &mut NewDialog, sys: &System, of_v
         },
     };
     widgets::text(ui, &what, theme::body(theme::CAPTION), t.text2);
+    if of_vibe && d.endpoint.is_none() && !d.vault_locked {
+        if let Some(p) = cfg.missing_key(d.vibe_model.as_deref()) {
+            missing_key(ui, t, d, &home, p);
+        }
+    }
     let Some(f) = d.endpoint.as_mut() else { return };
     let mut added = None;
     let mut cancel = false;
@@ -1471,7 +1620,15 @@ fn endpoint_model(ui: &mut Ui, t: &Tokens, d: &mut NewDialog, sys: &System, of_v
         ui.horizontal(|ui| {
             if widgets::button(ui, t, None, "Ajouter", Kind::Primary, !f.url.trim().is_empty() && !f.model.trim().is_empty()).clicked() {
                 match vibe::add_endpoint(&home, &f.name, &f.url, &f.key, &f.model) {
-                    Ok(alias) => added = Some(alias),
+                    Ok(alias) => {
+                        // (sous Korin, Cortex en garde aussi une copie : l'app Vibe la retirera de .env)
+                        if let (Some(v), false) = (&d.vault, f.key.trim().is_empty()) {
+                            if let Some(p) = vibe::read(&home).provider(Some(&alias)).filter(|p| !p.key_env.is_empty()) {
+                                let _ = v.set(&p.key_env, f.key.trim());
+                            }
+                        }
+                        added = Some(alias)
+                    }
                     Err(e) => f.error = Some(e),
                 }
             }
@@ -1482,11 +1639,67 @@ fn endpoint_model(ui: &mut Ui, t: &Tokens, d: &mut NewDialog, sys: &System, of_v
     });
     if let Some(alias) = added {
         crate::trace(|| format!("{} : point d'accès ajouté, modèle {alias}", if of_vibe { "vibe" } else { "agent intégré" }));
-        d.vibe = Some(vibe::read(&home));
+        d.vibe = Some(read_models(&home, sys, of_vibe, &mut d.vault, &mut d.vault_locked));
         d.vibe_model = Some(alias);
         d.endpoint = None;
     } else if cancel {
         d.endpoint = None;
+    }
+}
+
+/// Les modèles de Vibe ou de l'agent intégré ; pour Vibe, les clés que Cortex garde dans son coffre comptent (lu une
+/// fois, à l'ouverture : deux appels à `secret`).
+fn read_models(home: &Path, sys: &System, of_vibe: bool, v: &mut Option<Vault>, locked: &mut bool) -> vibe::Config {
+    let mut cfg = vibe::read(home);
+    *v = if of_vibe { Vault::of(sys) } else { None };
+    *locked = false;
+    if let Some(vault) = v {
+        match vault.vars() {
+            Some(vars) => cfg.have_keys(&vars),
+            None => *locked = vault.state() == Some(vault::State::Locked),
+        }
+    }
+    cfg
+}
+
+/// La clé du fournisseur du modèle choisi manque : la donner une fois (le coffre de Cortex, sinon le .env de Vibe).
+fn missing_key(ui: &mut Ui, t: &Tokens, d: &mut NewDialog, home: &Path, p: &vibe::Provider) {
+    let who = vibe::recipient(&p.api_base);
+    let mut saved = false;
+    Frame::new().fill(t.sunken).stroke(Stroke::new(1.0, t.line)).corner_radius(CornerRadius::same(8)).inner_margin(Margin::same(12)).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.spacing_mut().item_spacing.y = 6.0;
+        widgets::text(ui, &format!("Cortex n'a pas la clé de {who} ({})", p.key_env), theme::bold(theme::SMALL), t.text1);
+        let why = if d.vault.is_some() {
+            "L'app Vibe garde ses clés dans son coffre à secrets, que seule l'app Vibe peut lire. Collez la clé ici une fois : Cortex la range dans son propre coffre et la donne à Vibe au début de chaque séance."
+        } else {
+            "Elle n'est pas dans le fichier .env de Vibe. Collez-la ici : elle y sera rangée (lisible par vous seul)."
+        };
+        widgets::wrapped(ui, why, theme::body(theme::CAPTION), t.text2);
+        ui.horizontal(|ui| {
+            ui.add(egui::TextEdit::singleline(&mut d.key).password(true).hint_text("la clé d'API").font(theme::body(theme::TEXT)).desired_width(440.0).margin(Margin::symmetric(8, 5)));
+            let key = d.key.trim();
+            let ok = !key.is_empty() && !key.chars().any(char::is_whitespace) && key.len() <= 400;
+            if widgets::button(ui, t, None, "Enregistrer la clé", Kind::Primary, ok).clicked() {
+                let r = match &d.vault {
+                    Some(v) => v.set(&p.key_env, key),
+                    None => vibe::set_key(home, &p.key_env, key),
+                };
+                match r {
+                    Ok(()) => saved = true,
+                    Err(e) => d.key_error = Some(e),
+                }
+            }
+        });
+        if let Some(e) = &d.key_error {
+            widgets::wrapped(ui, e, theme::body(theme::SMALL), t.danger_text);
+        }
+    });
+    if saved {
+        crate::trace(|| format!("vibe : clé de {} rangée", p.key_env));
+        d.key.clear();
+        d.key_error = None;
+        d.vibe = None;
     }
 }
 

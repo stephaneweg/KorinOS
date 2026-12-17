@@ -74,6 +74,7 @@ pub fn text() -> String {
      I41\tEspace Séances\tCtrl+2\n\
      -\n\
      I42\tClore la séance…\n\
+     I43\tSupprimer la séance…\n\
      MFenêtre\n\
      I50\tRéduire\n\
      I51\tAgrandir ou rétablir\n\
@@ -136,6 +137,7 @@ impl App {
             (40, off(has_mem)),
             (41, off(has_mem)),
             (42, off(self.sessions.can_close(self.current_session()))),
+            (43, off(self.sessions.can_delete(self.current_session()))),
         ]
     }
 
@@ -186,6 +188,7 @@ impl App {
             40 => "new-session",
             41 => "sessions",
             42 => "close-session",
+            43 => "delete-session",
             50 => {
                 host::window(WindowCmd::Minimize);
                 return None;

@@ -76,6 +76,10 @@ fn brief_for_a_project() {
     assert_eq!(b.parts[1].notes[0].0, "perso:projects/korin/_summary.md");
     let sum: usize = b.parts.iter().map(|p| p.words).sum();
     assert!(sum < b.words && b.words - sum < 40, "{sum} / {}", b.words);
+    // et leur texte, sans leur titre (le panneau « Ce que l'agent sait » le montre quand elles n'ont pas de notes)
+    let cat = b.parts.iter().find(|p| p.name == "Catalogue").unwrap();
+    assert!(cat.text.starts_with("- ") && !cat.text.contains("## "), "{}", cat.text);
+    assert!(b.parts.iter().all(|p| !p.text.is_empty() && t.contains(p.text.lines().next().unwrap())));
     // une compétence se lit par son nom
     let skill = m.read("korin-lang-c", None, &Viewer::agent("claude-code")).unwrap();
     assert!(skill.text.contains("Texte de la compétence"));

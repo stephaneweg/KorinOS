@@ -534,6 +534,11 @@ impl App {
                     self.sessions.close(&id);
                 }
             }
+            "delete-session" => {
+                if let Some(id) = self.current_session().map(str::to_string) {
+                    self.sessions.ask_delete(&id);
+                }
+            }
             "back" => self.go_back(),
             "forward" => self.go_forward(),
             "theme" => {
