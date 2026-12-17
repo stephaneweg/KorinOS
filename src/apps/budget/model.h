@@ -13,6 +13,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <math.h>
 #include <string>
 #include <vector>
@@ -79,6 +80,7 @@ struct Line
 	Money paid = NUL;			// deja paye quand le poste se regle en plusieurs fois
 	bool meal = false;			// revenu verse en cheques repas
 	bool skip = false;			// dans le modele : ligne decochee, gardee mais pas recopiee dans les nouveaux mois
+	bool reserve = false;			// mise de cote : ce qui est paye va dans la reserve de son libelle (ex. Eau)
 	Money planned () const { return nz (income) + nz (expense); }
 	Money remaining () const { if (done) return 0; Money r = planned () - nz (paid); return r > 0 ? r : 0; }
 };
@@ -89,6 +91,8 @@ struct Spending
 	std::string label;
 	std::vector<std::pair<std::string, Money> > amounts;	// dans l'ordre du fichier
 	bool exc = false;			// depense exceptionnelle (cochee) : totalisee a part
+	std::string reserve;			// payee par cette reserve (vide : par le compte) : hors des totaux du mois
+	Money total () const { Money t = 0; for (auto &a : amounts) t += nz (a.second); return t; }
 	Money get (const std::string &c) const { for (auto &a : amounts) if (a.first == c) return a.second; return NUL; }
 	void set (const std::string &c, Money v)
 	{
@@ -130,7 +134,39 @@ struct BudgetData
 {
 	Template tpl;
 	std::vector<Month> months;
+	std::vector<std::pair<std::string, Money> > reserveStart;	// le solde de depart de chaque reserve (non nul)
 };
+
+// ---- les reserves : une charge fixe cochee « Reserve » y met ce qui est paye (son libelle est le nom de la
+// reserve) ; une depense courante qui y puise le retire. Le solde : depart + mis de cote - utilise, tous les mois.
+static bool same_name (const std::string &a, const std::string &b);
+static Money reserve_put (const Line &l)		// ce qu'une ligne a mis de cote
+{
+	if (!l.reserve) return 0;
+	Money p = nz (l.paid);
+	return l.done && p < nz (l.expense) ? nz (l.expense) : p;
+}
+struct ReserveInfo
+{
+	std::string name;
+	Money start = 0, in = 0, out = 0;
+	Money left () const { return start + in - out; }
+};
+static std::vector<ReserveInfo> reserves_of (const BudgetData &d)
+{
+	std::vector<ReserveInfo> r;
+	auto at = [&] (const std::string &n) -> ReserveInfo *
+	{
+		for (auto &x : r) if (same_name (x.name, n)) return &x;
+		ReserveInfo x; x.name = n; r.push_back (x);
+		return &r.back ();
+	};
+	for (auto &l : d.tpl.lines) if (l.reserve && !l.label.empty ()) at (l.label);
+	for (auto &m : d.months) for (auto &l : m.lines) if (l.reserve && !l.label.empty ()) at (l.label)->in += reserve_put (l);
+	for (auto &s : d.reserveStart) at (s.first)->start += s.second;
+	for (auto &m : d.months) for (auto &s : m.spendings) if (!s.reserve.empty ()) at (s.reserve)->out += s.total ();
+	return r;
+}
 
 // ---- les calculs (Calc.cs) ---------------------------------------------------------------------------------
 struct SummaryRow { const char *name; double bank, meal, pending, bills, rest, perDay; bool hBank, hMeal, hPending, hRest, hPerDay; };
@@ -149,6 +185,7 @@ struct Summary
 	Money excTotal = 0; int excCount = 0;	// les depenses cochees « exceptionnelle »
 	double ordinaryPerDay = 0;		// la moyenne par jour sans elles
 	double gapNoExc = 0;			// l'ecart si elles n'avaient pas eu lieu (si hasGap)
+	Money reserveOut = 0; int reserveCount = 0;	// les depenses payees par une reserve (hors des totaux)
 	int spendingDays = 0;
 };
 
@@ -205,7 +242,7 @@ static Summary compute (const Month &m, int today)
 	for (const std::string &c : m.categories)
 	{
 		Money t = 0;
-		for (const Spending &sp : m.spendings) t += nz (sp.get (c));
+		for (const Spending &sp : m.spendings) if (sp.reserve.empty ()) t += nz (sp.get (c));
 		s.categoryTotals.push_back (t);
 		sum += t;
 	}
@@ -217,9 +254,10 @@ static Summary compute (const Month &m, int today)
 	s.spendingTotal = sum + s.mealUsed;
 	s.spendingDays = s.elapsed + 1 < s.totalDays ? s.elapsed + 1 : s.totalDays;
 	s.spendingPerDay = mdbl (s.spendingTotal) / s.spendingDays;
+	for (const Spending &sp : m.spendings) if (!sp.reserve.empty ()) { s.reserveOut += sp.total (); s.reserveCount++; }
 	for (const Spending &sp : m.spendings)
 	{
-		if (!sp.exc) continue;
+		if (!sp.exc || !sp.reserve.empty ()) continue;
 		s.excCount++;
 		for (auto &c : m.categories) s.excTotal += nz (sp.get (c));
 	}
@@ -292,6 +330,8 @@ static std::string trim (const std::string &s)
 	while (b > a && (unsigned char) s[b - 1] <= ' ') b--;
 	return s.substr (a, b - a);
 }
+// deux noms de reserve sont les memes sans les espaces autour ni la casse (ASCII)
+static bool same_name (const std::string &a, const std::string &b) { return !strcasecmp (trim (a).c_str (), trim (b).c_str ()); }
 // un nombre decimal exact « -12.50 » -> dix-milliemes ; false si ce n'en est pas un
 static bool exact_decimal (const char *t, Money *out)
 {
@@ -555,6 +595,7 @@ static std::vector<Line> j_lines (const JVal *v)
 		l.paid = j_money (e.get ("Paid"));
 		l.meal = j_bool (e.get ("MealVoucher"));
 		l.skip = j_bool (e.get ("Skip"));
+		l.reserve = j_bool (e.get ("Reserve"));
 		r.push_back (l);
 	}
 	return r;
@@ -592,6 +633,8 @@ static bool budget_parse (const char *text, size_t n, BudgetData &d, std::string
 			d.tpl.lines = j_lines (t->get ("Lines"));
 		}
 	}
+	if (const JVal *rs = root.get ("Reserves"))
+		if (rs->type == JVal::OBJ) for (auto &kv : rs->o) { Money v = j_money (&kv.second); if (has (v) && v != 0) d.reserveStart.push_back (std::make_pair (kv.first, v)); }
 	if (const JVal *ms = root.get ("Months"))
 		if (ms->type == JVal::ARR) for (auto &e : ms->a)
 		{
@@ -613,6 +656,7 @@ static bool budget_parse (const char *text, size_t n, BudgetData &d, std::string
 				if (const JVal *am = se.get ("Amounts")) if (am->type == JVal::OBJ)
 					for (auto &kv : am->o) { Money v = j_money (&kv.second); if (has (v)) sp.amounts.push_back (std::make_pair (kv.first, v)); }
 				sp.exc = j_bool (se.get ("Exceptional"));
+				sp.reserve = j_str (se.get ("Reserve"));
 				m.spendings.push_back (sp);
 			}
 			d.months.push_back (m);
@@ -701,6 +745,7 @@ struct JWriter
 			key ("Paid", false); money (l.paid);
 			key ("MealVoucher", false); o += l.meal ? "true" : "false";
 			if (l.skip) { key ("Skip", false); o += "true"; }	// (JsonIgnore WhenWritingDefault)
+			if (l.reserve) { key ("Reserve", false); o += "true"; }
 			key ("Planned", false); money (l.planned ());
 			key ("Remaining", false); money (l.remaining ());
 			ind--; nl (); o += '}';
@@ -758,6 +803,7 @@ static std::string budget_json (const BudgetData &d)
 						w.ind--; w.nl (); w.o += '}';
 					}
 					if (s.exc) { w.key ("Exceptional", false); w.o += "true"; }	// (JsonIgnore WhenWritingDefault)
+					if (!s.reserve.empty ()) { w.key ("Reserve", false); w.str (s.reserve); }
 					w.ind--; w.nl (); w.o += '}';
 				}
 				w.ind--; w.nl (); w.o += ']';
@@ -765,6 +811,12 @@ static std::string budget_json (const BudgetData &d)
 			w.ind--; w.nl (); w.o += '}';
 		}
 		w.ind--; w.nl (); w.o += ']';
+	}
+	if (!d.reserveStart.empty ())		// les soldes de depart des reserves (seulement s'il y en a)
+	{
+		w.key ("Reserves", false); w.o += '{'; w.ind++;
+		for (size_t i = 0; i < d.reserveStart.size (); i++) { w.key (d.reserveStart[i].first.c_str (), i == 0); w.money (d.reserveStart[i].second); }
+		w.ind--; w.nl (); w.o += '}';
 	}
 	w.ind = 0; w.nl (); w.o += '}';
 	return w.o;

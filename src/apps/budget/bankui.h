@@ -109,6 +109,8 @@ static bool open_web (const std::string &url)
 }
 
 // ---- les destinations -------------------------------------------------------------------------------------------
+// les noms des réserves (bank::targets)
+static std::vector<std::string> bk_reserves () { std::vector<std::string> r; for (auto &x : reserves_of (g_d)) r.push_back (x.name); return r; }
 // le texte tapé -> une destination : exacte, le nom seul (« Orange », « Courses »), ou une partie du nom
 static bool bk_resolve (const std::vector<std::string> &tg, const std::string &typed, std::string &out)
 {
@@ -117,7 +119,7 @@ static bool bk_resolve (const std::vector<std::string> &tg, const std::string &t
 	for (auto &x : tg) if (!strcasecmp (x.c_str (), t.c_str ())) { out = x; return true; }
 	std::string n = bank::normalize (t);
 	if (n.empty ()) return false;
-	for (const char *pre : { bank::LINE_PREFIX, bank::CAT_PREFIX })
+	for (const char *pre : { bank::LINE_PREFIX, bank::CAT_PREFIX, bank::RES_PREFIX })
 		for (auto &x : tg) if (x.compare (0, strlen (pre), pre) == 0 && bank::normalize (x.substr (strlen (pre))) == n) { out = x; return true; }
 	for (auto &x : tg) if (bank::normalize (x).find (n) != std::string::npos) { out = x; return true; }
 	return false;
@@ -127,7 +129,7 @@ static void bk_complete (const std::vector<std::string> &tg, std::vector<std::st
 {
 	for (auto &x : tg)
 	{
-		for (const char *pre : { bank::LINE_PREFIX, bank::CAT_PREFIX }) if (x.compare (0, strlen (pre), pre) == 0) out.push_back (x.substr (strlen (pre)));
+		for (const char *pre : { bank::LINE_PREFIX, bank::CAT_PREFIX, bank::RES_PREFIX }) if (x.compare (0, strlen (pre), pre) == 0) out.push_back (x.substr (strlen (pre)));
 		out.push_back (x);
 	}
 }
@@ -135,9 +137,10 @@ static void bk_complete (const std::vector<std::string> &tg, std::vector<std::st
 // chaque groupe sous son titre, puis Ignorer et À classer plus tard ; cur : le choix actuel, coché
 static void bk_choices (const std::vector<std::string> &tg, const std::string &cur, std::vector<GChoice> &out)
 {
-	static const char *const titles[2] = { "Postes fixes", "D\xC3\xA9penses courantes" };
-	const char *pres[2] = { bank::LINE_PREFIX, bank::CAT_PREFIX };
-	for (int k = 0; k < 2; k++)
+	static const char *const titles[3] = { "Postes fixes", "D\xC3\xA9penses courantes", "Pay\xC3\xA9 par une r\xC3\xA9serve" };
+	const char *pres[3] = { bank::LINE_PREFIX, bank::CAT_PREFIX, bank::RES_PREFIX };
+	std::vector<ReserveInfo> rs = reserves_of (g_d);
+	for (int k = 0; k < 3; k++)
 	{
 		bool first = true;
 		for (auto &x : tg)
@@ -145,6 +148,7 @@ static void bk_choices (const std::vector<std::string> &tg, const std::string &c
 			if (x.compare (0, strlen (pres[k]), pres[k]) != 0) continue;
 			if (first) { GChoice h; h.label = TR (titles[k]); h.group = true; out.push_back (h); first = false; }
 			GChoice c; c.label = x.substr (strlen (pres[k])); c.value = x; c.on = x == cur;
+			if (k == 2) for (auto &v : rs) if (same_name (v.name, c.label)) c.label += "  \xE2\x80\x94  " + eur (v.left ());	// (ce qu'il y reste)
 			out.push_back (c);
 		}
 	}
@@ -195,7 +199,40 @@ struct ImpModel : GridModel
 		r[(size_t) i].target = t;
 		// une destination choisie à la main est retenue par défaut (décocher « Retenir » pour un cas isolé)
 		if (t != bank::LATER) r[(size_t) i].remember = true;
+		if (is_res (t))
+		{
+			// le virement depuis l'épargne : pas retenu (le même compte d'épargne sert à toutes les réserves)
+			if (r[(size_t) i].tx.amount > 0) r[(size_t) i].remember = false;
+			int k = pair_of (i);
+			if (k >= 0 && r[(size_t) k].target == bank::LATER) { r[(size_t) k].target = t; r[(size_t) k].remember = false; }
+		}
 		changed ();
+	}
+	static bool is_res (const std::string &t) { return t.compare (0, strlen (bank::RES_PREFIX), bank::RES_PREFIX) == 0; }
+	// l'opération qui fait la paire avec i : même montant de l'autre côté, à 10 jours au plus (le virement depuis
+	// l'épargne et la facture qu'il paie) -> son rang, -1 : aucune
+	int pair_of (int i)
+	{
+		const bank::Tx &a = r[(size_t) i].tx;
+		int best = -1, bestGap = 11;
+		for (int k = 0; k < (int) r.size (); k++)
+		{
+			const bank::Tx &b = r[(size_t) k].tx;
+			if (k == i || b.amount != -a.amount || a.amount == 0) continue;
+			int gap = b.day > a.day ? b.day - a.day : a.day - b.day;
+			if (gap < bestGap) { best = k; bestGap = gap; }
+		}
+		return best;
+	}
+	// après les suggestions : un virement de l'épargne prend la réserve de la facture qu'il paie
+	void pair_all ()
+	{
+		for (int i = 0; i < (int) r.size (); i++)
+		{
+			if (!is_res (r[(size_t) i].target) || r[(size_t) i].tx.amount >= 0) continue;
+			int k = pair_of (i);
+			if (k >= 0 && r[(size_t) k].target == bank::LATER) { r[(size_t) k].target = r[(size_t) i].target; r[(size_t) k].remember = false; }
+		}
 	}
 	const char *set (int i, int c, const std::string &t) override
 	{
@@ -266,7 +303,8 @@ static bool bk_import (Month &m, const std::vector<bank::Tx> &txs, std::vector<b
 	{
 		const char *hint = TR ("Choisissez o\xC3\xB9 va chaque op\xC3\xA9ration : un poste fixe (le montant s'ajoute \xC3\xA0 \xC2\xAB D\xC3\xA9j\xC3\xA0 pay\xC3\xA9 \xC2\xBB), une colonne des d\xC3\xA9penses courantes, ou Ignorer. "
 			"Un clic dans \xC2\xAB Classer dans \xC2\xBB (ou Alt+Bas, F4) ouvre la liste ; on peut aussi taper le nom (ex. Orange, Courses). Cochez \xC2\xAB Retenir \xC2\xBB pour que les prochaines op\xC3\xA9rations avec ce mot-cl\xC3\xA9 soient class\xC3\xA9" "es toutes seules. "
-			"\xC2\xAB \xC3\x80 classer plus tard \xC2\xBB laisse l'op\xC3\xA9ration pour la prochaine synchronisation.");
+			"\xC2\xAB \xC3\x80 classer plus tard \xC2\xBB laisse l'op\xC3\xA9ration pour la prochaine synchronisation. "
+			"Une facture pay\xC3\xA9" "e par une r\xC3\xA9serve : \xC2\xAB R\xC3\xA9serve : \xE2\x80\xA6 \xC2\xBB ; le virement depuis l'\xC3\xA9pargne du m\xC3\xAAme montant la suit et n'est pas compt\xC3\xA9 deux fois.");
 		int hh = (int) ui_text_wrap ((long) hint, 0, 0, W - 32 - FRAME_CAP_W, 0, (long) ui.font, 14, 1);
 		ui_label (16, y, W - 32 - FRAME_CAP_W, hh + 4, (long) hint, ULB_WRAP | ULB_DIM);
 		y += hh + 8;
@@ -274,7 +312,7 @@ static bool bk_import (Month &m, const std::vector<bank::Tx> &txs, std::vector<b
 	g_impInfo = ui_label (16, y, W - 32, 20, (long) " ", ULB_BOLD);
 	y += 24;
 	g_mImp = ImpModel ();
-	g_mImp.tg = bank::targets (m);
+	g_mImp.tg = bank::targets (m, bk_reserves ());
 	g_impAuto = 0;
 	std::vector<bank::Tx> sorted = txs;
 	std::stable_sort (sorted.begin (), sorted.end (), [] (const bank::Tx &a, const bank::Tx &b) { return a.day < b.day; });
@@ -288,6 +326,7 @@ static bool bk_import (Month &m, const std::vector<bank::Tx> &txs, std::vector<b
 		x.remember = !x.fromRule && x.target != bank::LATER;
 		g_mImp.r.push_back (x);
 	}
+	g_mImp.pair_all ();
 	int gh = H - y - c - 64;
 	g_gImp = Grid ();
 	g_gImp.cols = {
@@ -523,8 +562,8 @@ static void cmd_bank_settings ()
 	std::vector<std::string> tg;
 	{
 		Month fromTpl; fromTpl.lines = g_d.tpl.lines; fromTpl.categories = g_d.tpl.categories;
-		if (Month *m = cur ()) tg = bank::targets (*m);
-		for (auto &x : bank::targets (fromTpl)) if (!bank::in_list (tg, x)) tg.push_back (x);
+		if (Month *m = cur ()) tg = bank::targets (*m, bk_reserves ());
+		for (auto &x : bank::targets (fromTpl, bk_reserves ())) if (!bank::in_list (tg, x)) tg.push_back (x);
 		for (auto &rl : s.rules) if (!rl.target.empty () && !bank::in_list (tg, rl.target)) tg.push_back (rl.target);
 		tg.erase (std::remove (tg.begin (), tg.end (), std::string (bank::LATER)), tg.end ());
 	}

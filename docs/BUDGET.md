@@ -54,6 +54,20 @@ passe de Windows à Korin et retour sans conversion.
   (la première colonne compte les chèques repas utilisés). JSON : `"Envelopes": { "Courses": 400 }` après
   `Categories` (modèle et mois), écrit seulement s'il y a une enveloppe ; l'app Windows ignore cette propriété à la
   lecture mais la perd si elle enregistre. Grille : `GridModel::footer_rows`, `footer_at`, `footer_style`.
+* **Réserves** (17/12, Korin seulement pour l'instant) : l'argent mis de côté sur un compte d'épargne pour des
+  factures espacées (ex. 80 € par mois pour l'eau, facture de 240 € par trimestre). Une charge fixe cochée
+  « Réserve » (colonne du mois et du Modèle) y met ce qui est payé (`paid`, ou la dépense si la ligne est réglée) ;
+  son libellé est le nom de la réserve. Une dépense courante a une colonne « Réserve » (liste déroulante avec ce qu'il
+  reste dans chacune) : payée par la réserve, elle la diminue et sort des totaux du mois (catégories, total général,
+  moyenne, exceptionnelles ; grisée, son total au pied de la colonne). Le solde = départ + mis de côté − utilisé, sur
+  tous les mois (`reserves_of`). Le « Reste disponible (réel) » ne change pas : l'épargne est un autre compte, les
+  80 € sortent du compte courant comme une charge. Dialogue « Réserves… » (Mois, Ctrl+R, menu de la grille) : Mis de
+  côté, Utilisé, Reste, et le solde de départ à saisir ; sous les dépenses courantes, « Réserves — Eau : 110,00 € ».
+  Banque : un groupe « Payé par une réserve » dans « Classer dans » ; la facture (sortie) devient une dépense payée
+  par la réserve (montant dans la colonne du même nom, sinon la dernière) ; le virement depuis l'épargne (entrée du
+  même montant, à 10 jours au plus) prend tout seul la même réserve, n'ajoute rien et n'est pas retenu en règle.
+  JSON : `"Reserve": true` sur une ligne, `"Reserve": "Eau"` sur une dépense, `"Reserves": { "Eau": 100 }` (soldes de
+  départ) à la racine, chacun seulement s'il sert.
 * **La banque, par Enable Banking** (14/11 ; `Bank/` de l'app Windows, ici `bank.h` et `bankui.h`) : accès en lecture
   au compte (open banking PSD2). Menu **Banque** : **Synchroniser la banque** (F5, ou le bouton de l'onglet Soldes et
   résumé) met le solde réel dans le suivi du mois, puis montre ses nouvelles opérations à classer : un poste fixe (le

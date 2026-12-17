@@ -35,3 +35,8 @@ seulement s'il y en a. Modèle : « Disponible pour les dépenses » puis « Env
 Dépenses courantes : 2e ligne de pied « Enveloppe », totaux verts (≤ enveloppe) ou rouges (grid.h : `footer_rows`,
 `footer_at`, `footer_style`). Compilé (g++ du port Linux, -fsyntax-only) et aller-retour JSON essayé ; pas vu à l'écran.
 budget 1.0.6 / [pc] 1.0.9 dans versions.ini, pas publié.
+Même jour, réserves (épargne sur un compte à part, choix de l'utilisateur : le Reste réel ne change pas) : case
+« Réserve » des charges et du Modèle (libellé = nom), colonne « Réserve » des dépenses (hors des totaux du mois),
+dialogue Réserves (Ctrl+R, solde de départ), résumé sous les dépenses ; banque : « Réserve : X » pour la facture, le
+virement depuis l'épargne du même montant est apparié tout seul et ne compte pas deux fois. Essai de calcul et de
+JSON dans le scratchpad (restest), pas à l'écran.
