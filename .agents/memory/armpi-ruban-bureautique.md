@@ -27,8 +27,14 @@ s'ouvrent depuis la boucle, pas dans le rappel souris (le ruban rend le clic par
 **Essai** (19/12) : syntaxe sur l'hôte (g++ -fsyntax-only, en-têtes des kits par tools/kits/abi2c.py) ; construit
 par tools/pc/apps.sh (Base demande DBKit, donc src/extra/sqlite-3.50.4) ; vu sous QEMU PC à 1280 et 1000 px : les
 quatre rubans, le Backstage, les onglets, les groupes qui se replient ; Base avec une base Contacts ouverte. Pas
-essayé sur le Pi ni avec une vraie souris. Versions montées (letters, sheet, slides, base ; armpi et pc pour fr.txt
-et les glyphes), pas publiées.
+essayé sur le Pi ni avec une vraie souris. **Publié le 19/12 dans korin-package** (pub.py --no-push, korin-package poussé
+à la main, KorinOS seulement sur la branche claude/funny-feynman-x9zznr, pas dans main) : PC letters 1.0.14, sheet
+1.0.11, slides 1.0.10, base 1.0.1 (--abi 633), pc 2026.11.154 (--only res/lang/fr.txt et res/icons/glyph-tb-*,
+--add-new ; repris par pc 2026.11.155 d'une autre session) ; Pi letters, sheet, slides 1.0.7, base 1.0.1, armpi
+2026.11.61 (même --only). Construit pour le Pi dans le cloud : tools/cloud/setup.sh pwsh, tools/ci/pi_build.sh,
+mkdir build/gcc/sdroot/gcc/include puis tools/gcc/kits.sh (pas besoin de GCC), ARCH=aarch64 tools/dbkit/build.sh,
+tools/office/build.sh letters sheet slides base, pwsh build.ps1 (build/sdroot) ; git checkout -- prebuilt/ après.
+Pas essayé sur le vrai Pi.
 Sous QEMU, un clic sur une place vide de la barre de titre ou des onglets lance ui_window_drag : le geste dure jusqu'au
 clic suivant, qui est perdu (le même partout : Paint, Files). Commencer un script de clics ailleurs.
 Slides : la liste des polices ajoute la police du document (Liberation Sans…) si elle n'y est pas, comme Sheet.

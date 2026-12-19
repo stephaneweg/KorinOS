@@ -168,4 +168,4 @@
 - [Noyau du Pi en C](armpi-noyau-pi-c.md) — chantier lancé le 07/12 (docs/etude/NOYAU-PI-C.md) : jalons 1-3 faits sous QEMU (démarrage, process EL0, vrai système du Pi et comparaison avec l'asm), publié le 09/12 (armpi 2026.11.46, 165 paquets du Pi) ; jalon 4 sur le vrai Pi (09-15/12) ; **19/12 : noyau asm retiré**, CI sous Linux (tools/ci/pi_build.sh)
 - [Installateur du Pi](armpi-installateur-pi.md) — 08/12 : KorinPiInstaller (Rust, egui) pour Windows, devenu KorinInstaller 1.1.0 (PC ou Pi) le 09/12, carte FAT32 + ext4, réglages, paquets ; publié le 09/12 (Release + site), vérifié sous QEMU (aussi en mode paquets), pas encore sous Windows ni sur une vraie carte
 - [armpi-pocketterm.md](armpi-pocketterm.md) : le PocketTerm35 (GT911 en I2C 1, batterie inconnue, balayage I2C de hwmanager)
-- [Ruban bureautique](armpi-ruban-bureautique.md) — Letters, Sheet, Slides, Base : ruban à la Microsoft 365 (src/lib/ribbon), 17/12/2026
+- [Ruban bureautique](armpi-ruban-bureautique.md) — Letters, Sheet, Slides, Base : ruban à la Microsoft 365 (src/lib/ribbon), 17/12/2026 ; publié PC et Pi le 19/12 (branche claude/funny-feynman-x9zznr, pas dans main)
