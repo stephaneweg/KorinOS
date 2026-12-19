@@ -265,7 +265,7 @@ pub fn show(ui: &mut Ui, cx: &mut Cx, path: &str, views: &mut dbview::Views) {
 fn overview(ui: &mut Ui, cx: &mut Cx, cat: &Cat, go: &mut Option<Route>) {
     let t = cx.t;
     let data = cx.data;
-    let summary_text = cat.summary.as_ref().and_then(|s| cx.mem.read_raw(&s.folder, &s.path).ok()).map(|raw| cortex_core::Note::parse(&raw).body);
+    let summary_text = cat.summary.as_ref().and_then(|s| cx.data.raw(cx.mem, &s.folder, &s.path)).map(|raw| cortex_core::Note::parse(&raw).body);
     page(ui, &format!("cat-{}", cat.path), |ui, width| {
         if let (Some(s), Some(text)) = (&cat.summary, &summary_text) {
             Frame::new().fill(t.raised).stroke(Stroke::new(1.0, t.line)).corner_radius(CornerRadius::same(theme::RADIUS)).inner_margin(Margin::symmetric(18, 14)).show(ui, |ui| {

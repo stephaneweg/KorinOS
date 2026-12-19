@@ -19,6 +19,7 @@ pub const COMMANDS: &[(&str, &str, &str)] = &[
     ("new-session", "Nouvelle séance", "Ctrl+N"),
     ("sessions", "Séances", "Ctrl+2"),
     ("close-session", "Clore la séance", ""),
+    ("delete-session", "Supprimer la séance", ""),
     ("open", "Rechercher dans la mémoire", "Ctrl+O"),
     ("review", "À relire", "Ctrl+R"),
     ("snippets", "Bouts de code", ""),

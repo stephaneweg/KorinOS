@@ -12,7 +12,7 @@ Du code C construit sur le PC : **hors du selfhost**.
 | `tools/rg/build.sh` | construction (WSL) : PCRE2 puis rg, pour la carte et pour le PC |
 | `tools/rg/difftest.py` | essais différentiels sur le PC contre le vrai ripgrep |
 | `tools/rg/cardtest.py` | essais sur la carte, dans QEMU |
-| `prebuilt/rg` | le programme de la carte (`/bin/rg`, copié par `build.ps1` et `tools/ci/carte_linux.py`) |
+| `prebuilt/rg` | le programme de la carte (`/bin/rg`, copié par `build.ps1`) |
 | `build/rg/host/rg` | le même rg pour le PC (essais) |
 | `~/.cache/korin-rg` (WSL) | sources de PCRE2 et objets, hors de git |
 
@@ -182,7 +182,7 @@ ligne ; nomenclature UTF-8 et UTF-16 ; erreurs ; une centaine d'expressions cour
 ### Sur la carte : `tools/rg/cardtest.py`
 
 ```sh
-FASMARM=<fasmarm> python3 -I tools/ci/carte_linux.py
+sh tools/ci/pi_build.sh                   # (docs/CI.md : setup.sh et env.sh avant)
 ARMPI_QEMU=/opt/qemu/bin/qemu-system-aarch64 python3 -I tools/rg/cardtest.py --boot
 ```
 

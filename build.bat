@@ -12,7 +12,9 @@ rem    src\kits\<kit>  ->  sdcard\lib\<kit>.so
 rem    src\svc\modules ->  sdcard\<nom>.mod (charges par le firmware)
 rem    noyaux, firmware, config.txt, polices, etc\, res\, home\, sources
 rem
-rem  Ecran par defaut 800x600 (PocketTerm) : build.bat 640 480 pour un autre.
+rem  Ecran par defaut 800x600 (PocketTerm) : build.bat 640 480 pour un autre
+rem  (ligne ecran= de etc\options.txt). Le noyau (C) vient de build\pi\card :
+rem  wsl sh tools/pi/kernel.sh d'abord.
 rem  (build.ps1 reste l'outil de developpement : images QEMU, carte E:...)
 rem ===========================================================================
 setlocal EnableExtensions EnableDelayedExpansion
@@ -76,11 +78,10 @@ for %%m in (*.asm) do (
 popd
 copy /y "%B%\modules\*.mod" "%OUT%\" >nul
 
-echo === noyaux (ecran %EW%x%EH%)
-pushd src\kernel
-"%FASM%" -d ECRAN_W=%EW% -d ECRAN_H=%EH% kernel.asm "%OUT%\kernel8.img" >> "%LOG%" 2>&1 || ( echo   echec : noyau Pi 4 & popd & goto :echec )
-"%FASM%" -d ARCH=pi5 -d ECRAN_W=%EW% -d ECRAN_H=%EH% kernel.asm "%OUT%\kernel_2712.img" >> "%LOG%" 2>&1 || ( echo   echec : noyau Pi 5 & popd & goto :echec )
-popd
+echo === noyaux (le noyau commun en C, 800x600 : wsl sh tools/pi/kernel.sh)
+if not exist build\pi\card\kernel8.img ( echo   echec : build\pi\card absent, lancer wsl sh tools/pi/kernel.sh & goto :echec )
+copy /y build\pi\card\kernel8.img "%OUT%\" >nul
+copy /y build\pi\card\kernel_2712.img "%OUT%\" >nul
 echo   kernel8.img, kernel_2712.img
 
 echo === fichiers de la carte
@@ -92,6 +93,8 @@ copy /y ref\fonts\*.ttf "%OUT%\fonts\" >nul
 copy /y firmware\wifi\* "%OUT%\firmware\" >nul
 for %%d in (etc res docs) do xcopy /e /i /q /y "skel\sd0\%%d" "%OUT%\%%d" >nul
 copy /y src\svc\modules\init.txt "%OUT%\etc\init.txt" >nul
+rem un autre ecran que 800x600 (celui du noyau de la carte) : lu par le noyau au demarrage
+if not "%EW%x%EH%"=="800x600" >> "%OUT%\etc\options.txt" echo ecran=%EW%x%EH%
 if exist skel\sd0\README.TXT copy /y skel\sd0\README.TXT "%OUT%\" >nul
 for %%d in (documents music pictures video) do mkdir "%OUT%\home\%%d"
 rem WebKit (Jet, jsc...) : construit dans WSL, depose ici par tools\webkit\stage.sh

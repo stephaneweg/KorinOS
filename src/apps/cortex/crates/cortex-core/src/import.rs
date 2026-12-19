@@ -66,7 +66,9 @@ fn parse_claude(file: &str, text: &str) -> ClaudeNote {
 /// La date du dernier commit d'un fichier (`AAAA-MM-JJ`), s'il est dans un dépôt.
 fn git_date(path: &Path) -> Option<String> {
     let dir = path.parent()?;
-    let out = Command::new("git").arg("-C").arg(dir).args(["log", "-1", "--format=%cs", "--"]).arg(path).output().ok()?;
+    let mut c = Command::new("git");
+    crate::git::no_window(&mut c);
+    let out = c.arg("-C").arg(dir).args(["log", "-1", "--format=%cs", "--"]).arg(path).output().ok()?;
     let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
     (out.status.success() && date::parse(&s).is_some()).then_some(s)
 }

@@ -60,6 +60,9 @@ pub struct Part {
     pub name: String,
     pub words: usize,
     pub notes: Vec<(String, String)>,
+    /// son texte, tel que l'agent l'a reçu (les séances d'avant n'en ont pas)
+    #[serde(default)]
+    pub text: String,
 }
 
 /// Une note lue par l'agent pendant la séance.
@@ -545,7 +548,7 @@ impl Live {
             chosen_model: req.model.clone(),
             brief_words: brief.words,
             brief_budget: brief.budget,
-            brief_parts: brief.parts.iter().map(|p| Part { name: p.name.clone(), words: p.words, notes: p.notes.clone() }).collect(),
+            brief_parts: brief.parts.iter().map(|p| Part { name: p.name.clone(), words: p.words, notes: p.notes.clone(), text: p.text.clone() }).collect(),
             brief_cut: brief.cut.clone(),
             ..Default::default()
         };

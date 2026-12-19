@@ -72,8 +72,10 @@ déplacer, deux doigts = molette). Tout clavier ou souris USB est reconnu d'apr�
 
 Diagnostic sans liaison série : ajouter `/bin/journal` à `/etc/startup.txt` ; le journal
 du noyau est écrit dans `/journal.txt` après 20 s puis 60 s. Les sources du système
-sont copiées dans `/src` : depuis le terminal d'ARMPI, `cd /src` puis
-`fasmarm kernel.asm kernel8.img` reconstruit le noyau.
+sont copiées dans `/src` : depuis le terminal d'ARMPI, un programme en assembleur se
+réassemble dans son dossier (`cd /src/svc/sd` puis `fasmarm sd.asm sd.elf`). Le noyau est
+le noyau commun en C ([NOYAU-PI-C.md](docs/etude/NOYAU-PI-C.md)), construit hors de Korin
+(`tools/pi/kernel.sh`).
 
 ## Documentation
 

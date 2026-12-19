@@ -12,8 +12,6 @@ static const char *const jobs[][2] = {
 	{ "/t/bin/hello", "hello.asm hello.elf" },
 	{ "/t", "InstructionFormatsARM64.asm if64.bin" },
 	{ "/t", "InstructionFormatsTHUMB32.asm t32.bin" },
-	{ "/src/kernel", "kernel.asm kernel8.img" },
-	{ "/src/kernel", "kernel.asm kernel_2712.img -d ARCH=pi5" },
 	{ "/src/apps/control", "control.asm control.elf" },
 	{ "/src/svc/echo", "echo.asm echo.elf" },
 	{ "/src/svc/hwtest", "hwtest.asm hwtest.elf" },

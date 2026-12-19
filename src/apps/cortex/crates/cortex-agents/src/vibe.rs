@@ -51,6 +51,28 @@ impl Config {
         self.models.iter().find(|m| m.alias == a)
     }
 
+    /// Le fournisseur d'un modèle (son alias ; `None` : celui des séances, Mistral s'il n'y en a pas).
+    pub fn provider(&self, alias: Option<&str>) -> Option<&Provider> {
+        let name = match self.model(alias) {
+            Some(m) => m.provider.as_str(),
+            None if alias.is_none() => "mistral",
+            None => return None,
+        };
+        self.providers.iter().find(|p| p.name == name)
+    }
+
+    /// Le fournisseur d'un modèle quand sa clé manque (pas pour un serveur de cette machine, qui n'en demande pas).
+    pub fn missing_key(&self, alias: Option<&str>) -> Option<&Provider> {
+        self.provider(alias).filter(|p| !p.has_key && !p.key_env.is_empty() && recipient(&p.api_base) != "cette machine")
+    }
+
+    /// Ces clés sont posées ailleurs (le coffre à secrets de Cortex).
+    pub fn have_keys(&mut self, vars: &[String]) {
+        for p in &mut self.providers {
+            p.has_key |= vars.contains(&p.key_env);
+        }
+    }
+
     /// À qui part ce qu'on envoie avec ce modèle : l'hôte du point d'accès (Mistral AI par défaut).
     pub fn recipient(&self, alias: Option<&str>) -> String {
         match self.model(alias) {
@@ -109,6 +131,11 @@ fn env_keys(home: &Path) -> Vec<(String, String)> {
             Some((k.to_string(), v.to_string()))
         })
         .collect()
+}
+
+/// La clé d'une variable dans `.env` seulement.
+pub fn env_key(home: &Path, var: &str) -> Option<String> {
+    env_keys(home).into_iter().find(|(k, v)| k == var && !v.is_empty()).map(|(_, v)| v)
 }
 
 /// La clé d'une variable (`MISTRAL_API_KEY`...) : celle de `.env`, sinon celle de l'environnement.
@@ -269,7 +296,7 @@ pub fn add_endpoint(home: &Path, name: &str, api_base: &str, key: &str, model: &
 }
 
 /// Range une clé dans `.env` (mode 600), les autres lignes gardées.
-fn set_key(home: &Path, var: &str, key: &str) -> Result<(), String> {
+pub fn set_key(home: &Path, var: &str, key: &str) -> Result<(), String> {
     let path = home.join(".env");
     let old = std::fs::read_to_string(&path).unwrap_or_default();
     let mut lines: Vec<String> = old

@@ -1,18 +1,21 @@
-"""Comparaison du noyau asm et du noyau commun en C du Pi (docs/etude/NOYAU-PI-C.md) sur la même carte,
-sous QEMU raspi4b : les essais des commandes de /bin (les test.txt de src/bin, tools/bin/mkfixtures.py) tournent au
-démarrage, sur chaque noyau ; leurs sorties sont comparées.
+"""Comparaison de deux cartes du Pi sous QEMU raspi4b (docs/etude/NOYAU-PI-C.md) : les essais des commandes de /bin
+(les test.txt de src/bin, tools/bin/mkfixtures.py) tournent au démarrage sur chacune ; leurs sorties sont comparées.
+Écrite pour comparer le noyau asm (retiré le 19/12/2026) et le noyau commun en C ; elle sert maintenant à comparer
+l'asm et le C d'un service (--svc-c, --overlay, --mods) sur le même noyau, ou deux noyaux C (--ref : un noyau de
+référence, gardé d'une construction précédente ; le noyau de --c sinon). Côté « asm » : la carte de build/sdroot
+sur le noyau de --ref ; côté « c » : la carte avec --svc-c, --overlay, --mods, sur le noyau de --c.
 
-Usage : python3 -I tools/pi/kernel_compare.py [--asm build/kernel8-asm.img] [--c build/pi/kernel8.img]
+Usage : python3 -I tools/pi/kernel_compare.py [--ref noyau] [--c build/pi/kernel8.img]
         [--timeout 1500] [--bin dossier] [--script run.sh] [--serial] [--svc-c "sound usbd"] [--usb-full]
         [--overlay dossier] [--mods dossier] [--c-only] [commande...]
 --script : ce fichier sert de /bt/run.sh à la place des test.txt (des mesures : tools/pi/bench.sh).
 --svc-c : la seconde carte prend ces services en C (build/svc/aarch64, tools/svc/build_c.sh) à la place de ceux de
-build/sdroot : avec --c build/kernel8-asm.img, l'asm et le C d'un service sur le même noyau.
+build/sdroot : l'asm et le C d'un service sur le même noyau.
 --usb-full : en plus du clavier, de la tablette et de usb-net, une clé USB (build/pi/cmp/key.img, 8 Mo, FAT32 :
 README.TXT et gros.bin de usbtest) et une carte son USB (le son joué : build/pi/cmp/out_asm.wav, out_c.wav).
 --overlay : ce dossier est copié sur la seconde carte, par-dessus (des services, des programmes de /sys, des
 fichiers de /etc : ceux du PC sur le Pi). --mods : les modules de démarrage de la seconde carte (*.mod, ceux de
-build/modules sinon). --c-only : seulement le noyau C (sa carte), sans comparaison. --session : les essais sous le compte de la session
+build/modules sinon). --c-only : seulement le côté « c », sans comparaison. --session : les essais sous le compte de la session
 (startup.txt, uid 1000 : sudo, refus d'écriture) et non en root (services.txt, après l'ouverture de la session).
 --serial : un noyau après l'autre (pour les mesures : deux QEMU de 4 cœurs ensemble se prennent le temps de la
 machine, des cœurs inactifs ou non selon le noyau faussent les durées).
@@ -82,8 +85,8 @@ def run(kernel, card, modules, uart, timeout, result, extra=()):
 def main():
     root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     os.chdir(root)
-    k_asm = arg("--asm", "build/kernel8-asm.img")
     k_c = arg("--c", "build/pi/kernel8.img")
+    k_asm = arg("--ref", "") or arg("--asm", "") or k_c
     timeout = float(arg("--timeout", "1500"))
     extra = arg("--bin", "")
     script = arg("--script", "")

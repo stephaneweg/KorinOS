@@ -82,12 +82,14 @@ pub struct Brief {
     pub parts: Vec<BriefPart>,
 }
 
-/// Une partie du briefing : son nom, ses mots, les notes qu'elle cite (`dossier:chemin`, titre).
+/// Une partie du briefing : son nom, ses mots, les notes qu'elle cite (`dossier:chemin`, titre), son texte (sans
+/// son titre `##`).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct BriefPart {
     pub name: String,
     pub words: usize,
     pub notes: Vec<(String, String)>,
+    pub text: String,
 }
 
 /// Une partie du briefing, et ses formes réduites.
@@ -404,7 +406,10 @@ impl Memory {
         let parts = render_parts(level)
             .into_iter()
             .filter(|p| !p.0.is_empty())
-            .map(|(name, text, notes)| BriefPart { name, words: words(&text), notes })
+            .map(|(name, text, notes)| {
+                let body = text.trim().strip_prefix("## ").map(|t| t.split_once('\n').map(|x| x.1).unwrap_or("")).unwrap_or(text.trim()).trim().to_string();
+                BriefPart { name, words: words(&text), notes, text: body }
+            })
             .collect();
         Ok(Brief { words: words(&text), text, budget, project, cut, notes, parts })
     }

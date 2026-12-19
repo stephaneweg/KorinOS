@@ -5,7 +5,7 @@
 # avant la seconde definition voit l'une, celui place apres voit l'autre (le
 # pilote wifi lisait sa table de 64 en 64 au lieu de 48 : WE_SIZE de rdpd dans
 # armpi.inc). Pour chaque programme assemble par build.ps1 (src/<cat>/<nom>/
-# <nom>.asm, src/svc/modules/*.asm, le noyau pour le Pi 4 et le Pi 5), on suit
+# <nom>.asm, src/svc/modules/*.asm), on suit
 # les include et on releve les definitions ; les valeurs sont comparees comme
 # texte (espaces et commentaires retires).
 #
@@ -38,7 +38,7 @@ def read_lines(path):
     return []
 
 
-def walk(path, main_dir, seen, defs, skip):
+def walk(path, main_dir, seen, defs):
     path = os.path.normpath(path)
     if path in seen or not os.path.exists(path):
         return
@@ -50,12 +50,10 @@ def walk(path, main_dir, seen, defs, skip):
         m = INC_RE.search(code)
         if m:
             rel = m.group(1)
-            if skip and skip in rel:
-                continue
             for base in (os.path.dirname(path), main_dir):
                 cand = os.path.join(base, rel)
                 if os.path.exists(cand):
-                    walk(cand, main_dir, seen, defs, skip)
+                    walk(cand, main_dir, seen, defs)
                     break
             continue
         m = DEF_RE.match(line)
@@ -67,9 +65,9 @@ def walk(path, main_dir, seen, defs, skip):
             defs.setdefault(name, []).append((val, os.path.relpath(path, ROOT), i))
 
 
-def conflicts(main, skip=None):
+def conflicts(main):
     defs = {}
-    walk(main, os.path.dirname(main), set(), defs, skip)
+    walk(main, os.path.dirname(main), set(), defs)
     return {n: v for n, v in defs.items() if len({x[0] for x in v}) > 1}
 
 
@@ -80,26 +78,21 @@ def programs():
             for n in sorted(os.listdir(d)):
                 f = os.path.join(d, n, n + '.asm')
                 if os.path.exists(f):
-                    yield f, None
+                    yield f
     md = os.path.join(SRC, 'svc', 'modules')
     if os.path.isdir(md):
         for n in sorted(os.listdir(md)):
             if n.endswith('.asm'):
-                yield os.path.join(md, n), None
-    k = os.path.join(SRC, 'kernel', 'kernel.asm')
-    yield k, 'arch/pi5'			# noyau du Pi 4
-    yield k, 'arch/pi4'			# noyau du Pi 5
+                yield os.path.join(md, n)
 
 
 def main():
     found = 0
-    for prog, skip in programs():
-        bad = conflicts(prog, skip)
+    for prog in programs():
+        bad = conflicts(prog)
         if not bad:
             continue
         label = os.path.relpath(prog, ROOT)
-        if skip:
-            label += ' (%s)' % ('pi4' if skip == 'arch/pi5' else 'pi5')
         print('constantes redefinies avec des valeurs differentes dans %s :' % label)
         for name in sorted(bad):
             print('  %s' % name)

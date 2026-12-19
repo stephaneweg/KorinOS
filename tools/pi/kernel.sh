@@ -2,7 +2,7 @@
 # Construit le noyau commun en C pour le Raspberry Pi (docs/etude/NOYAU-PI-C.md) :
 #   build/pi/kernel8.img        Pi 4 (BCM2711)
 #   build/pi/kernel_2712.img    Pi 5 (BCM2712, jamais essayé)
-# avec la chaîne aarch64-onyx-elf (C et .S) ; le noyau asm (build.ps1) n'est pas touché.
+# avec la chaîne aarch64-onyx-elf (C et .S).
 # KORIN_TEST=1 : build d'essai, avec le moniteur du noyau, et build/pi/initrd.mod : les programmes d'essai
 # du PC (src/kernel/arch/pc/initrd/*.c) construits pour AArch64, en module de démarrage
 # (tools/pi/qemu_kernel.py --modules build/pi/initrd.mod).
@@ -30,13 +30,13 @@ mkdir -p "$GEN"
 	sed -n 's/^\(SYS_[A-Z0-9_]*\)[[:space:]]*=[[:space:]]*\(0x[0-9A-Fa-f]*\).*/#define \1 \2/p' src/inc/syscalls.inc
 	echo "#endif"
 } >"$GEN/syscall_nr.h"
-# la police de la console (src/kernel/font8x16.inc, la même que le Pi asm et le PC)
+# la police de la console (src/kernel/core/font8x16.inc, la même que le PC)
 {
-	echo "/* Tiré de src/kernel/font8x16.inc par tools/pi/kernel.sh */"
+	echo "/* Tiré de src/kernel/core/font8x16.inc par tools/pi/kernel.sh */"
 	echo "	.section .rodata"
 	echo "	.global font_glyphs"
 	echo "font_glyphs:"
-	sed -n 's/^[[:space:]]*db[[:space:]]*\([^;]*\).*/	.byte \1/p' src/kernel/font8x16.inc
+	sed -n 's/^[[:space:]]*db[[:space:]]*\([^;]*\).*/	.byte \1/p' src/kernel/core/font8x16.inc
 } >"$OUT/gen/font.S"
 
 CORE="console lib pmm kheap sched proc thread mm svc hw sys signal ipc image kits boot ws elf initrd syscall sha256"

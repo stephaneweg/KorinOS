@@ -22,6 +22,7 @@ pub mod openai;
 pub mod prep;
 mod proc;
 pub mod spec;
+pub mod vault;
 pub mod vibe;
 
 pub use event::{Attachment, Diff, Event, PermKind, PermOption, Permission, ToolCall, ToolStatus, Usage};

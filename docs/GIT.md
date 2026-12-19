@@ -13,7 +13,7 @@ marche donc comme sous Unix (commandes internes relancées, `git-remote-http`, c
 | `tools/git/gitconfig` | la configuration du système (`/etc/gitconfig`) |
 | `tools/git/serve.py` | serveur HTTP de dépôts pour les essais sous QEMU |
 | `build/git/zlib`, `openssl`, `curl` | les bibliothèques statiques (`include/`, `lib/`) |
-| `build/git/sdroot/` | l'arbre de la carte, recopié par `build.ps1` et `tools/ci/carte_linux.py` |
+| `build/git/sdroot/` | l'arbre de la carte, recopié par `build.ps1` |
 | `~/.cache/armpi-git` (WSL) | sources et arbres de construction, hors de git |
 | `build/pc/git/`, `tools/pc/sysroot_git.sh` | le PC x86-64 (`ARCH=x86_64`) : « Sur le PC » ci-dessous |
 
@@ -81,7 +81,7 @@ configuration comme `/etc/gitconfig` : les chemins virtuels de `/etc/paths.txt` 
 existent déjà, rien n'y est ajouté. `git-http-fetch` (5,7 Mo) n'est pas copié : `git-remote-http`
 fait aussi le HTTP « simple ».
 
-Sur la carte par : `build.ps1` et `tools/ci/carte_linux.py` (copie de `build/git/sdroot` s'il
+Sur la carte par : `build.ps1` (copie de `build/git/sdroot` s'il
 existe) ; le paquet **`git`** de `tools/pkg/packages.ini` (avant `[armpi]`, qui prend `bin/` et
 `etc/` ; `etc/gitconfig` y est un fichier de configuration : pas écrasé s'il a changé).
 
