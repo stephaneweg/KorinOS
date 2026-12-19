@@ -81,6 +81,8 @@ writebench sur le Pi après armpi .56 (/home, ext4) : fichier neuf 5,1 Mo/s (1,9
   d'accès lu à +28 du descripteur, jetées par cause, réordonnancement) ; RO_POOL 512. À lire dans le journal du
   prochain essai. Sous QEMU raspi4b, ancien et nouveau netd égaux (tcpbench par hostfwd, wget 16 Mo) ; le
   `> /dev/tcp/` de bash n'envoie rien (ancien netd aussi).
+- 3e mesure de l'utilisateur (19/12, après pc 2026.11.156/157 : 802.11ax, bilan de réception, réserve 512) :
+  speedtest de Google, réception **134 Mb/s (190 en pointe)** contre 62,7 ; Windows 195,5. Envoi pas redonné.
 - **Publiés le 19/12 depuis le cloud** (pub.py --only, main 05856b2e) : pc 2026.11.156 (bin/iwl, sys/svc/iwl,
   sys/svc/netd, korin/initrd.tar : membres iwl et netd seuls remplacés dans l'initrd publié), armpi 2026.11.62
   (sys/svc/netd ; reconstruit identique au publié depuis l'ancien source avant le changement). Le PC : un
