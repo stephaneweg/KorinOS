@@ -18,9 +18,9 @@ Dans le cloud : pi_build.sh ≈ 3 min sur 4 cœurs, démarrage 5 s ; `git checko
 réécrit prebuilt/dltest). kernel_compare.py : `--ref` (noyau de référence, défaut = `--c`), sert à l'asm contre le C
 d'un service. Publiés le 19/12 depuis le cloud (pub.py --only) : armpi 2026.11.60 (bin/selfhost), pc 2026.11.155
 (korin/initrd.tar publié, membre selfhost seul remplacé : le reste de l'initrd vient du gcc de l'utilisateur),
-agent-skills 1.0.2. **Reste korin-srcs** (Release : --api --manual-upload, branche de transit release-upload/…,
---add-new, --drop des 108 fichiers retirés : src/kernel asm, src/kits/uikit et t/kits/uikit), en attente de
-l'accord de l'utilisateur. La carte de pi_build.sh n'est pas celle publiée (apps de base en asm, pas en C) : ne
+agent-skills 1.0.2, korin-srcs 1.0.16 (Release : --api --manual-upload --add-new, --drop des 108 fichiers retirés :
+src/kernel asm, src/kits/uikit et t/kits/uikit ; archive poussée sur une branche orpheline release-upload/…, puis
+workflow release-upload.yml lancé par gh api …/dispatches : il l'envoie et efface la branche, pub.py vérifie). La carte de pi_build.sh n'est pas celle publiée (apps de base en asm, pas en C) : ne
 jamais publier armpi en entier depuis elle. Restent : selfhost du noyau (GCC de l'OS), F12 (diag.asm) pas repris.
 
 Lancé le 07/12/2026 à la demande de l'utilisateur : « on utilise tout ce qui est possible de garder en commun, et
