@@ -76,3 +76,12 @@ writebench sur le Pi après armpi .56 (/home, ext4) : fichier neuf 5,1 Mo/s (1,9
 - iwl, 802.11ax (même jour) : lc.he en plus de HT/VHT ; HE cap d'iwlwifi (AX201 2x2, HR) sans 160 MHz dans la
   demande d'association ; MAC_FILTER_IN_11AX ; STA_HE_CTXT_CMD v2 (88 o : HTC, PPE, couleur, PE, RTS, MU EDCA) ;
   TLC mode 3. Repli : sans HE puis a/g. norme=ax par défaut, norme=ac pour s'en passer. Pas essayé sur le ZBook.
+- 2e mesure de l'utilisateur (19/12, ZBook, avant 802.11ax) : envoi 4,5 Mb/s (0,9 avant), réception 62,7 (67,7 avant ;
+  Windows 195,5). Réception pas expliquée : iwl écrit maintenant toutes les 10 s « réception : … » (débit du point
+  d'accès lu à +28 du descripteur, jetées par cause, réordonnancement) ; RO_POOL 512. À lire dans le journal du
+  prochain essai. Sous QEMU raspi4b, ancien et nouveau netd égaux (tcpbench par hostfwd, wget 16 Mo) ; le
+  `> /dev/tcp/` de bash n'envoie rien (ancien netd aussi).
+- **Publiés le 19/12 depuis le cloud** (pub.py --only, main 05856b2e) : pc 2026.11.156 (bin/iwl, sys/svc/iwl,
+  sys/svc/netd, korin/initrd.tar : membres iwl et netd seuls remplacés dans l'initrd publié), armpi 2026.11.62
+  (sys/svc/netd ; reconstruit identique au publié depuis l'ancien source avant le changement). Le PC : un
+  korin/… se donne par --boot DOSSIER à pub.py (sinon pris dans build/pc/esp).
