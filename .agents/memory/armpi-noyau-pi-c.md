@@ -16,8 +16,12 @@ setup.sh root, `X86_TC=0` base toolchains qemu pwsh, `sh tools/ci/pi_build.sh`, 
 Windows depuis le 18/11 (modules\ext4fs.asm sans le C). `X86_TC=0` (nouveau, setup.sh) : sans la chaîne x86-64.
 Dans le cloud : pi_build.sh ≈ 3 min sur 4 cœurs, démarrage 5 s ; `git checkout -- prebuilt/` après (posix/build.sh
 réécrit prebuilt/dltest). kernel_compare.py : `--ref` (noyau de référence, défaut = `--c`), sert à l'asm contre le C
-d'un service. Paquets à monter à la prochaine publication (mkrepo --bump) : korin-srcs (src/), armpi (selfhost),
-agent-skills (tools/claude/home/AGENTS.md). Restent : selfhost du noyau (GCC de l'OS), F12 (diag.asm) pas repris.
+d'un service. Publiés le 19/12 depuis le cloud (pub.py --only) : armpi 2026.11.60 (bin/selfhost), pc 2026.11.155
+(korin/initrd.tar publié, membre selfhost seul remplacé : le reste de l'initrd vient du gcc de l'utilisateur),
+agent-skills 1.0.2. **Reste korin-srcs** (Release : --api --manual-upload, branche de transit release-upload/…,
+--add-new, --drop des 108 fichiers retirés : src/kernel asm, src/kits/uikit et t/kits/uikit), en attente de
+l'accord de l'utilisateur. La carte de pi_build.sh n'est pas celle publiée (apps de base en asm, pas en C) : ne
+jamais publier armpi en entier depuis elle. Restent : selfhost du noyau (GCC de l'OS), F12 (diag.asm) pas repris.
 
 Lancé le 07/12/2026 à la demande de l'utilisateur : « on utilise tout ce qui est possible de garder en commun, et
 le moins de code spécifique possible » ; d'abord **sans selfhost** (le noyau se construit sur la machine de build).
