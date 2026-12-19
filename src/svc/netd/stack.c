@@ -10,8 +10,9 @@
  *    SANS le verrou.
  *  * Adresses IPv4 et ports en ordre « hôte » dans les variables et l'API ;
  *    ordre réseau seulement dans les trames.
- * Limites : pas de fragmentation IP. TCP : NewReno (RFC 5681, 6582), accusés
- * retardés, options MSS et window scale, sondes de fin de rafale. */
+ * Limites : pas de fragmentation IP. TCP : NewReno (RFC 5681, 6582), SACK (RFC 2018,
+ * 6675 simplifié), RTO de la RFC 6298, accusés retardés, options MSS et window scale,
+ * sondes de fin de rafale. Banc sur l'hôte : tools/nettest/tcpsim. */
 #include "netd.h"
 
 /* ---- données de la pile (stackdata.inc) */
@@ -662,6 +663,31 @@ u64 sk_rx_free(struct sock *s)
 
 static void tcp_arm_rtx_force(struct sock *s);
 
+/* les blocs SACK d'un accusé (RFC 2018) : NOP, NOP, kind 5, longueur, puis 4 plages au plus (sans
+ * l'horodatage, il reste 40 - 4 octets), d'abord celle du dernier segment reçu hors ordre -> octets écrits */
+static u64 tcp_sack_blocks(struct sock *s, u8 *o)
+{
+	u64 nb = s->ooo_n < 4 ? s->ooo_n : 4, k = 0, first = 0;
+	for (u64 i = 0; i < s->ooo_n; i++)
+		if ((i32)(s->ooo_last - s->ooo[i][0]) >= 0 && (i32)(s->ooo[i][1] - s->ooo_last) > 0)
+			first = i;
+	o[0] = 1;
+	o[1] = 1;
+	o[2] = 5;
+	o[3] = (u8)(2 + 8 * nb);
+	st32be(o + 4, s->ooo[first][0]);
+	st32be(o + 8, s->ooo[first][1]);
+	k = 1;
+	for (u64 i = s->ooo_n; i-- > 0 && k < nb;) { /* puis les plus récentes (ajoutées en dernier) */
+		if (i == first)
+			continue;
+		st32be(o + 4 + 8 * k, s->ooo[i][0]);
+		st32be(o + 8 + 8 * k, s->ooo[i][1]);
+		k++;
+	}
+	return 4 + 8 * nb;
+}
+
 /* drapeaux, séquence, octets de données à prendre dans l'anneau d'émission à
  * partir de txtail + (séquence - SND_UNA) -> 1 si envoyé */
 int tcp_send(struct sock *s, u32 fl, u32 seq, u64 n)
@@ -684,6 +710,15 @@ int tcp_send(struct sock *s, u32 fl, u32 seq, u64 n)
 			t[26] = 3;
 			t[27] = TCP_WS_SHIFT;
 		}
+		if (!(fl & TH_ACK) || s->sack_ok) { /* SACK permis (RFC 2018) : même règle */
+			t[hl] = 1;
+			t[hl + 1] = 1;
+			t[hl + 2] = 4;
+			t[hl + 3] = 2;
+			hl += 4;
+		}
+	} else if (fl == TH_ACK && !n && s->sack_ok && s->ooo_n) {
+		hl += tcp_sack_blocks(s, t + 20); /* accusé seul avec des plages hors ordre : blocs SACK */
 	}
 	st16be(t, (u32)s->lport);
 	st16be(t + 2, (u32)s->rport);
@@ -743,6 +778,8 @@ static void tcp_parse_mss(struct sock *s, const u8 *seg)
 	s->ws_ok = 0;
 	s->snd_shift = 0;
 	s->rcv_shift = 0;
+	s->sack_ok = 0;
+	s->sk_n = 0;
 	u64 mss = 536;
 	const u8 *p = seg + 20, *end = seg + ((seg[12] >> 4) << 2);
 	while (p < end) {
@@ -762,6 +799,8 @@ static void tcp_parse_mss(struct sock *s, const u8 *seg)
 			s->rcv_shift = TCP_WS_SHIFT;
 		} else if (k == 2) {
 			mss = (u64)p[2] << 8 | p[3];
+		} else if (k == 4) { /* SACK permis (le nôtre est dans notre SYN ; dans un SYN-ACK : il est accepté) */
+			s->sack_ok = 1;
 		}
 		p += l;
 	}
@@ -788,6 +827,188 @@ static u64 tcp_pending_count(struct sock *l)
 
 static void tcp_rtx_head(struct sock *s);
 
+/* ---- SACK de l'émetteur (RFC 6675, simplifié) : les plages que le pair a reçues au-dessus de SND_UNA
+ * (sk, disjointes, non triées), et deux bornes de récupération : les octets sans SACK dans
+ * [rtx_hi, lost_hi[ sont perdus et pas encore renvoyés. */
+
+/* fin des données envoyées (sans le FIN) */
+static u32 tcp_data_end(struct sock *s)
+{
+	return s->snd_nxt - ((s->flags & F(SKF_FIN_SENT)) ? 1 : 0);
+}
+
+/* (les plages sont triées par séquence croissante et disjointes, non contiguës) */
+
+/* retire des plages ce que SND_UNA a dépassé */
+static void tcp_sack_trim(struct sock *s)
+{
+	u32 k = 0;
+	while (k < s->sk_n && (i32)(s->sk[k][1] - s->snd_una) <= 0)
+		k++;
+	if (k) {
+		memmove(s->sk, s->sk[k], (s->sk_n - k) * sizeof s->sk[0]);
+		s->sk_n -= k;
+	}
+	if (s->sk_n && (i32)(s->sk[0][0] - s->snd_una) < 0)
+		s->sk[0][0] = s->snd_una;
+}
+
+/* ajoute [l, r[ aux plages -> octets nouveaux */
+static u64 tcp_sack_add(struct sock *s, u32 l, u32 r)
+{
+	u32 end = tcp_data_end(s), una = s->snd_una;
+	if ((i32)(l - una) < 0)
+		l = una;
+	if ((i32)(r - end) > 0)
+		r = end;
+	if ((i32)(r - l) <= 0)
+		return 0;
+	u32 i = 0; /* la première plage qui finit à l ou après */
+	while (i < s->sk_n && (i32)(s->sk[i][1] - l) < 0)
+		i++;
+	u32 j = i; /* les plages [i, j[ touchent [l, r[ */
+	u64 had = 0;
+	while (j < s->sk_n && (i32)(s->sk[j][0] - r) <= 0) {
+		had += s->sk[j][1] - s->sk[j][0];
+		if ((i32)(s->sk[j][0] - l) < 0)
+			l = s->sk[j][0];
+		if ((i32)(s->sk[j][1] - r) > 0)
+			r = s->sk[j][1];
+		j++;
+	}
+	if (i == j) { /* rien ne touche : une plage de plus à la place i */
+		if (s->sk_n >= SACK_MAX) { /* plus de place : la plus haute est oubliée (renvoyée au besoin) */
+			if (i == s->sk_n)
+				return 0;
+			s->sk_n--;
+		}
+		memmove(s->sk[i + 1], s->sk[i], (s->sk_n - i) * sizeof s->sk[0]);
+		s->sk_n++;
+	} else if (j > i + 1) { /* plusieurs plages fondues en une */
+		memmove(s->sk[i + 1], s->sk[j], (s->sk_n - j) * sizeof s->sk[0]);
+		s->sk_n -= j - i - 1;
+	}
+	s->sk[i][0] = l;
+	s->sk[i][1] = r;
+	u64 now = r - l;
+	return now > had ? now - had : 0;
+}
+
+/* les blocs SACK d'un accusé -> 1 si le pair a dit avoir reçu quelque chose de nouveau */
+static int tcp_sack_input(struct sock *s, const u8 *seg, u64 hl)
+{
+	int news = 0;
+	const u8 *p = seg + 20, *end = seg + hl;
+	while (p + 1 < end) {
+		u8 k = *p;
+		if (!k)
+			break;
+		if (k == 1) {
+			p++;
+			continue;
+		}
+		u8 l = p[1];
+		if (l < 2 || p + l > end)
+			break;
+		if (k == 5)
+			for (const u8 *b = p + 2; b + 8 <= p + l; b += 8)
+				if (tcp_sack_add(s, ld32be(b), ld32be(b + 4)))
+					news = 1;
+		p += l;
+	}
+	return news;
+}
+
+/* octets avec SACK dans [a, b[ */
+static u64 tcp_sacked_in(struct sock *s, u32 a, u32 b)
+{
+	u64 n = 0;
+	for (u32 i = 0; i < s->sk_n; i++) {
+		u32 l = s->sk[i][0], r = s->sk[i][1];
+		if ((i32)(l - b) >= 0)
+			break;
+		if ((i32)(l - a) < 0)
+			l = a;
+		if ((i32)(r - b) > 0)
+			r = b;
+		if ((i32)(r - l) > 0)
+			n += r - l;
+	}
+	return n;
+}
+
+/* le premier octet sans SACK dans [from, to[ et la longueur du trou -> 0 si aucun */
+static u64 tcp_next_hole(struct sock *s, u32 from, u32 to, u32 *at)
+{
+	for (u32 i = 0; i < s->sk_n; i++) {
+		u32 l = s->sk[i][0], r = s->sk[i][1];
+		if ((i32)(r - from) <= 0)
+			continue; /* plage sous from */
+		if ((i32)(l - from) <= 0) { /* from dedans : après elle */
+			from = r;
+			continue;
+		}
+		if ((i32)(to - from) <= 0)
+			return 0;
+		*at = from; /* trou [from, l[ (borné par to) */
+		return (i32)(l - to) < 0 ? l - from : to - from;
+	}
+	if ((i32)(to - from) <= 0)
+		return 0;
+	*at = from;
+	return to - from;
+}
+
+/* RFC 6675, IsLost : la borne sous laquelle un octet sans SACK est perdu (3 MSS acquittés au-dessus) ;
+ * SND_UNA si aucune */
+static u32 tcp_lost_edge(struct sock *s)
+{
+	u64 need = s->mss * TCP_DUPACK_MAX, acc = 0;
+	for (u32 i = s->sk_n; i-- > 0;) {
+		u32 len = s->sk[i][1] - s->sk[i][0];
+		if (acc + len >= need)
+			return s->sk[i][1] - (u32)(need - acc);
+		acc += len;
+	}
+	return s->snd_una;
+}
+
+/* les octets encore sur le réseau (RFC 6675, pipe) : envoyés, sans SACK, et pas tenus pour perdus
+ * sans avoir été renvoyés */
+static u64 tcp_pipe(struct sock *s)
+{
+	u32 end = tcp_data_end(s);
+	u64 fl = end - s->snd_una;
+	u64 sk = tcp_sacked_in(s, s->snd_una, end);
+	u64 p = fl > sk ? fl - sk : 0;
+	if (s->inrec) {
+		u32 a = (i32)(s->rtx_hi - s->snd_una) > 0 ? s->rtx_hi : s->snd_una;
+		if ((i32)(s->lost_hi - a) > 0) {
+			u64 lost = (s->lost_hi - a) - tcp_sacked_in(s, a, s->lost_hi);
+			p = p > lost ? p - lost : 0;
+		}
+	}
+	return p;
+}
+
+/* renvoie le premier trou perdu (au plus un MSS) -> 1 si une trame est partie */
+static int tcp_rtx_hole(struct sock *s)
+{
+	u32 a = (i32)(s->rtx_hi - s->snd_una) > 0 ? s->rtx_hi : s->snd_una, at;
+	u32 lim = s->lost_hi, end = tcp_data_end(s);
+	if ((i32)(lim - end) > 0)
+		lim = end;
+	u64 n = tcp_next_hole(s, a, lim, &at);
+	if (!n)
+		return 0;
+	if (n > s->mss)
+		n = s->mss;
+	if (!tcp_send(s, TH_ACK | TH_PSH, at, n))
+		return 0;
+	s->rtx_hi = at + (u32)n;
+	return 1;
+}
+
 /* une perte : seuil à la moitié du vol, récupération jusqu'à SND_NXT -> seuil */
 static u64 tcp_cc_loss(struct sock *s)
 {
@@ -798,7 +1019,21 @@ static u64 tcp_cc_loss(struct sock *s)
 	s->recover = s->snd_nxt;
 	s->inrec = 1;
 	s->rtt_seq = 0; /* Karn */
+	s->rtx_hi = s->snd_una;
+	s->lost_hi = s->snd_una;
 	return th;
+}
+
+/* entrée en récupération rapide avec SACK : fenêtre au seuil, le premier trou renvoyé tout de suite */
+static void tcp_sack_recovery(struct sock *s)
+{
+	net_stat(4);
+	s->cwnd = tcp_cc_loss(s);
+	u32 e = tcp_lost_edge(s);
+	u32 first = s->snd_una + (u32)s->mss; /* (trois accusés dupliqués : au moins le premier trou) */
+	s->lost_hi = (i32)(e - first) > 0 ? e : first;
+	if (tcp_rtx_hole(s))
+		tcp_arm_rtx_force(s);
 }
 
 /* octets acquittés, acquittement (SND_UNA déjà avancé) : fin de récupération,
@@ -806,25 +1041,36 @@ static u64 tcp_cc_loss(struct sock *s)
 static void tcp_cc_ack(struct sock *s, u64 acked, u32 ack)
 {
 	s->dupacks = 0;
+	tcp_sack_trim(s);
 	if (s->inrec) {
 		if ((i32)(ack - s->recover) >= 0) { /* tout est récupéré */
+			if (s->inrec == 1)
+				s->cwnd = s->ssthresh;
 			s->inrec = 0;
-			s->cwnd = s->ssthresh;
 			return;
 		}
-		u64 c = s->cwnd - acked + s->mss; /* accusé partiel : le trou suivant */
-		if (c < s->mss)
-			c = s->mss;
-		s->cwnd = c;
-		tcp_rtx_head(s);
-		return;
+		if (s->inrec == 1 && !s->sack_ok) { /* NewReno */
+			u64 c = s->cwnd - acked + s->mss; /* accusé partiel : le trou suivant */
+			if (c < s->mss)
+				c = s->mss;
+			s->cwnd = c;
+			tcp_rtx_head(s);
+			return;
+		}
+		if (s->inrec == 1) /* avec SACK : la fenêtre reste au seuil, tcp_output renvoie les trous */
+			return;
+		/* (2 : après une expiration, démarrage lent pendant le renvoi des trous) */
 	}
 	u64 c = s->cwnd;
 	if (c < s->ssthresh) { /* démarrage lent */
 		c += acked < s->mss ? acked : s->mss;
-	} else { /* évitement de congestion */
-		u64 inc = s->mss * s->mss / c;
-		c += inc ? inc : 1;
+	} else { /* évitement de congestion : un MSS par fenêtre acquittée (RFC 3465 : en octets acquittés ; par
+		  * accusé, la fenêtre grandissait deux fois moins vite avec un pair qui accuse une trame sur deux) */
+		s->ca_acc += acked;
+		if (s->ca_acc >= c) {
+			s->ca_acc -= c;
+			c += s->mss;
+		}
 	}
 	if (c > 0x1000000)
 		c = 0x1000000;
@@ -835,12 +1081,17 @@ static void tcp_cc_ack(struct sock *s, u64 acked, u32 ack)
 static void tcp_cc_dup(struct sock *s)
 {
 	s->dupacks++;
-	if (s->inrec) { /* en récupération : une trame est sortie */
-		s->cwnd += s->mss;
+	if (s->inrec) { /* en récupération : une trame est sortie (NewReno : la fenêtre gonfle) */
+		if (s->inrec == 1 && !s->sack_ok)
+			s->cwnd += s->mss;
 		return;
 	}
 	if (s->dupacks != TCP_DUPACK_MAX)
 		return;
+	if (s->sack_ok) {
+		tcp_sack_recovery(s);
+		return;
+	}
 	net_stat(4);
 	u64 th = tcp_cc_loss(s);
 	s->cwnd = s->mss * TCP_DUPACK_MAX + th;
@@ -912,6 +1163,7 @@ static void tcp_ooo_store(struct sock *s, u64 off, const u8 *d, u64 n, u32 seq)
 	for (u64 k = 0; k < n; k++)
 		s->rxbuf[(h + k) & (SK_RING - 1)] = d[k];
 	u32 e = seq + (u32)n; /* plage [seq, e[ */
+	s->ooo_last = seq;
 	for (u64 i = 0; i < s->ooo_n; i++) { /* fusion avec une plage qui touche */
 		u32 *r = s->ooo[i];
 		if ((i32)(e - r[0]) < 0 || (i32)(r[1] - seq) < 0)
@@ -920,6 +1172,21 @@ static void tcp_ooo_store(struct sock *s, u64 off, const u8 *d, u64 n, u32 seq)
 			r[0] = seq;
 		if ((i32)(e - r[1]) >= 0)
 			r[1] = e;
+		for (u64 j = 0; j < s->ooo_n; j++) { /* elle peut maintenant toucher une autre plage : une seule */
+			u32 *q = s->ooo[j];
+			if (j == i || (i32)(r[1] - q[0]) < 0 || (i32)(q[1] - r[0]) < 0)
+				continue;
+			if ((i32)(q[0] - r[0]) < 0)
+				r[0] = q[0];
+			if ((i32)(q[1] - r[1]) > 0)
+				r[1] = q[1];
+			s->ooo_n--; /* (la dernière prend la place de q) */
+			if (i == s->ooo_n)
+				r = q; /* (r était la dernière : elle va dans la place de q) */
+			q[0] = s->ooo[s->ooo_n][0];
+			q[1] = s->ooo[s->ooo_n][1];
+			break;
+		}
 		return;
 	}
 	net_stat(2);
@@ -970,6 +1237,7 @@ static void tcp_input(u8 *seg, u64 len, u32 sip, u32 dip)
 	u64 dlen = len - hl;
 	u32 rport = ld16be(seg), lport = ld16be(seg + 2);
 	u32 wnd = ld16be(seg + 14);
+	int sack_news = 0; /* de nouveaux octets acquittés par SACK */
 	struct sock *s = 0;
 
 	/* recherche de la connexion */
@@ -1120,11 +1388,13 @@ found: /* connexion existante */
 	{
 		u32 acked = ack - s->snd_una;
 		u32 flight = s->snd_nxt - s->snd_una; /* en vol */
+		if (s->sack_ok && hl > 20 && (i32)acked >= 0 && acked <= flight)
+			sack_news = tcp_sack_input(s, seg, hl);
 		if (!acked) {
 			/* accusé dupliqué (RFC 5681) : sans données, ni SYN, ni FIN, même
-			 * fenêtre, des données en vol */
+			 * fenêtre (ou de nouveaux SACK : RFC 6675), des données en vol */
 			if (!dlen && !(fl & (TH_SYN | TH_FIN)) && flight &&
-			    ((u64)wnd << s->snd_shift) == s->snd_wnd)
+			    (((u64)wnd << s->snd_shift) == s->snd_wnd || sack_news))
 				tcp_cc_dup(s);
 			goto win;
 		}
@@ -1148,12 +1418,19 @@ found: /* connexion existante */
 			if (d > 0) {
 				s->rtt_seq = 0;
 				u64 rtt = time_ms() - s->rtt_start;
-				if (s->srtt)
-					rtt = (s->srtt * 7 + rtt) >> 3;
-				s->srtt = rtt;
-				/* RTO = 2 x SRTT + 50, borné 1000..16000 (200 ms : fausses
-				 * expirations avec les accusés retardés de Windows) */
-				u64 rto = (rtt << 1) + 50;
+				/* RFC 6298 : SRTT, RTTVAR ; RTO = SRTT + max(4 x RTTVAR, 200 ms), 300 ms au moins
+				 * (avant : 2 x SRTT + 50, 1 s au moins : une perte sans accusés dupliqués arrêtait
+				 * l'envoi une seconde ; les 200 ms couvrent les accusés retardés de Windows) */
+				if (!s->srtt && !s->rttvar) {
+					s->srtt = rtt;
+					s->rttvar = rtt >> 1;
+				} else {
+					u64 d = rtt > s->srtt ? rtt - s->srtt : s->srtt - rtt;
+					s->rttvar = (s->rttvar * 3 + d) >> 2;
+					s->srtt = (s->srtt * 7 + rtt) >> 3;
+				}
+				u64 v = s->rttvar << 2;
+				u64 rto = s->srtt + (v > TCP_RTO_VAR ? v : TCP_RTO_VAR);
 				if (rto < TCP_RTO_MIN)
 					rto = TCP_RTO_MIN;
 				if (rto > 16000)
@@ -1180,6 +1457,16 @@ found: /* connexion existante */
 	}
 win:
 	s->snd_wnd = (u64)wnd << s->snd_shift;
+	if (sack_news && s->state >= TCP_ESTAB) { /* RFC 6675 : perte vue par les SACK */
+		if (!s->inrec) {
+			if (tcp_sacked_in(s, s->snd_una, tcp_data_end(s)) >= s->mss * TCP_DUPACK_MAX)
+				tcp_sack_recovery(s);
+		} else if (s->inrec == 1) {
+			u32 e = tcp_lost_edge(s);
+			if ((i32)(e - s->lost_hi) > 0)
+				s->lost_hi = e;
+		}
+	}
 
 data: /* données */
 	if (s->state < TCP_ESTAB)
@@ -1211,12 +1498,14 @@ data: /* données */
 		s->rcv_nxt += (u32)n;
 		seq += (u32)n;
 		dlen -= n;
+		u64 had_ooo = s->ooo_n;
 		tcp_ooo_merge(s); /* plages hors ordre devenues contiguës */
 		if (dlen) /* (le FIN éventuel suit la dernière plage) */
 			goto ack_now;
 		seq = s->rcv_nxt;
-		/* accusé retardé : segment plein, en ordre, sans PSH ni FIN, aucun trou */
-		if (s->rx_len < TCP_ACK_FULL || (fl & (TH_PSH | TH_FIN)) || s->ooo_n)
+		/* accusé retardé : segment plein, en ordre, sans PSH ni FIN, aucun trou (ni avant lui : un segment
+		 * qui comble un trou est acquitté tout de suite, RFC 5681 §4.2, l'émetteur en récupération l'attend) */
+		if (s->rx_len < TCP_ACK_FULL || (fl & (TH_PSH | TH_FIN)) || had_ooo)
 			goto ack_now;
 		u64 c = s->ack_cnt + 1;
 		if (c >= TCP_ACK_EVERY)
@@ -1254,10 +1543,21 @@ ack_only:
 	tcp_send_ack(s);
 }
 
-/* envoie les données en attente que la fenêtre permet, puis FIN */
+/* envoie ce que les fenêtres permettent : d'abord les trous perdus (récupération), puis les données en
+ * attente, puis FIN. La fenêtre de congestion se compare aux octets encore sur le réseau (tcp_pipe : sans ce
+ * que le pair a acquitté par SACK ni ce qui est perdu), celle du pair à tout ce qui est en vol. */
 void tcp_output(struct sock *s)
 {
-	if (s->state != TCP_ESTAB && s->state != TCP_CLOSE_WAIT)
+	u64 st = s->state;
+	if (st != TCP_ESTAB && st != TCP_CLOSE_WAIT && st != TCP_FIN_WAIT1 && st != TCP_CLOSING && st != TCP_LAST_ACK)
+		return;
+	/* trous à renvoyer : avec SACK en récupération rapide, ou après une expiration (tout ce qui était en
+	 * vol, sans les SACK, en démarrage lent) */
+	if (s->inrec && (s->sack_ok || s->inrec == 2)) {
+		while (tcp_pipe(s) < s->cwnd && tcp_rtx_hole(s))
+			tcp_arm_rtx(s);
+	}
+	if (st != TCP_ESTAB && st != TCP_CLOSE_WAIT)
 		return;
 	if (s->flags & F(SKF_FIN_SENT))
 		return;
@@ -1266,27 +1566,34 @@ void tcp_output(struct sock *s)
 		u64 unsent = (s->txhead - s->txtail) - flight; /* pas encore envoyé */
 		if (!unsent)
 			break;
-		u64 w = s->snd_wnd;
+		u64 w = s->snd_wnd; /* fenêtre du pair */
 		if (!w) {
 			if (flight) /* fenêtre nulle : sonde d'un octet si rien en vol */
 				return;
 			w = 1;
 		}
-		if (w > s->cwnd && s->cwnd) /* fenêtre du pair, de congestion */
-			w = s->cwnd;
 		if (w <= flight)
 			return;
-		u64 n = w - flight; /* utilisable */
+		u64 n = w - flight;
+		u64 pipe = tcp_pipe(s), cw = s->cwnd ? s->cwnd : s->mss; /* fenêtre de congestion */
+		if (cw <= pipe)
+			return;
+		if (cw - pipe < n)
+			n = cw - pipe;
 		if (unsent < n)
 			n = unsent;
 		if (s->mss < n)
 			n = s->mss;
+		/* pas de petit segment tant que des données sont en vol : les accusés rouvriront la fenêtre (la fenêtre
+		 * de congestion grandit de quelques octets par accusé : une trame pleine, une de 30 octets...) */
+		if (n < s->mss && n < unsent && pipe)
+			return;
 		if (!s->rtt_seq) { /* chronométrer ce segment */
 			s->rtt_seq = s->snd_nxt + (u32)n;
 			s->rtt_start = time_ms();
 		}
 		if (!tcp_send(s, TH_ACK | TH_PSH, s->snd_nxt, n))
-			return; /* adresse MAC perdue : la minuterie réessaiera */
+			return; /* adresse MAC perdue, anneau du pilote plein : un accusé ou la minuterie relancera */
 		s->snd_nxt += (u32)n;
 		tcp_arm_rtx(s);
 	}
@@ -1368,8 +1675,17 @@ int tcp_timers(void)
 				tcp_send(s, TH_SYN | TH_ACK, s->iss, 0);
 				continue;
 			}
-			/* expiration : on repart d'un segment, les accusés partiels rendent les trous */
-			tcp_cc_loss(s);
+			/* expiration : on repart d'un segment en démarrage lent ; tout ce qui était en vol sans SACK
+			 * est tenu pour perdu et renvoyé à mesure que la fenêtre s'ouvre (tcp_output), au lieu d'un
+			 * trou par aller-retour (accusés partiels) */
+			if (s->inrec == 2 && (i32)(s->snd_una - s->rtx_hi) < 0) {
+				s->rtx_hi = s->snd_una; /* (deuxième expiration : on recommence le renvoi) */
+			} else {
+				tcp_cc_loss(s);
+				s->inrec = 2;
+				s->lost_hi = tcp_data_end(s);
+			}
+			s->rtx_hi = s->snd_una;
 			s->cwnd = s->mss;
 			s->dupacks = 0;
 			u32 fl = s->snd_nxt - s->snd_una; /* plus ancien segment non acquitté */
@@ -1382,7 +1698,8 @@ int tcp_timers(void)
 					continue;
 				}
 			}
-			tcp_send(s, TH_ACK | TH_PSH, s->snd_una, fl < s->mss ? fl : s->mss);
+			if (!tcp_rtx_hole(s)) /* (tout le vol a un SACK : le plus ancien quand même) */
+				tcp_send(s, TH_ACK | TH_PSH, s->snd_una, fl < s->mss ? fl : s->mss);
 			continue;
 		}
 		/* plus d'accusé depuis un moment : le dernier segment envoyé, renvoyé seul,

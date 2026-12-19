@@ -49,3 +49,18 @@ writebench sur le Pi après armpi .56 (/home, ext4) : fichier neuf 5,1 Mo/s (1,9
   a installé claude. Cause de la coupure inconnue (serveur, netd TCP ou Wi-Fi).
 - Commit ed5ef941 (pkglib http_get) : reprise par Range (5 fois) et cause affichée. Essayé sur l'hôte (HTTP, TLS).
   Pas encore publié (pkgman 1.0.16 Pi : bin/pkg, sys/pkgd ; aussi le PC à faire).
+
+## 19/12/2026 : débit du ZBook (speedtest dans Jet) et TCP de netd
+- Mesure de l'utilisateur, même PC, même Wi-Fi : Windows 195,5 / 7,4 Mb/s (réception / envoi), Korin 67,7 / 0,9.
+  Les 7,4 Mb/s de Windows = la montée de la box : en envoi, le goulot est la box, pas le Wi-Fi.
+- Banc hôte `tools/nettest/tcpsim` (stack.c tel quel face à un pair façon Linux, goulot, file, pertes, octets
+  vérifiés) : sans SACK, une rafale de pertes au démarrage se réparait à un trou par aller-retour ; 4 plages
+  hors ordre ; RTO ≥ 1 s ; évitement de congestion par accusé. Fait (branche claude/gifted-rubin-bh3zvt) :
+  SACK des deux côtés (RFC 2018/6675 simplifié), 64 plages hors ordre, 256 plages SACK triées, accusé immédiat
+  qui comble un trou, renvoi de tout le vol après RTO, RTO RFC 6298 (min 300 ms), ABC ; iwl : netif_rx_put_wait
+  (2 ms) au lieu de jeter une trame quand l'anneau vers netd est plein. Banc : réception 82 → 175 Mb/s (file de
+  128, sans perte), envoi à 7,4 Mb/s avec 0,5 % de pertes 3,9 → 6,9. Docs : RESEAU.md « TCP de netd : SACK ».
+- Piège du banc : `op_socket` met `rto = 1000` ; un socket créé sans lui a un RTO de 0 (expiration à chaque tick).
+- Pas essayé sur le ZBook ni le Pi (même netd). Si fausses expirations avec un PC Windows : remonter TCP_RTO_MIN.
+  Le banc ne reproduit pas les 0,9 Mb/s (au pire ~2 Mb/s à 2 % de pertes) : si l'envoi reste lent, mesurer hors
+  navigateur (tcpbench) pour séparer Jet/curl du reste. Reste dans iwl : agrégation à l'émission (A-MPDU), HE.

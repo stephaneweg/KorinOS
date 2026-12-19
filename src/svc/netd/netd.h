@@ -127,7 +127,8 @@ struct ring_hdr {                 /* 64 octets, à NET_RING_HDR + 64 x (anneau +
 #define TCP_WS_SHIFT 5
 #define SK_RING_PAGES (SK_RING / 4096)
 #define TCP_MSS 1460
-#define TCP_RTO_MIN 1000
+#define TCP_RTO_MIN 300   /* RFC 6298 : RTO = SRTT + max(4 x RTTVAR, TCP_RTO_VAR), 300 ms au moins */
+#define TCP_RTO_VAR 200   /* (les accusés retardés de Windows : 200 ms) */
 #define TCP_IW 10
 #define TCP_SSTHRESH 0x100000
 #define TCP_ACK_EVERY 8
@@ -137,7 +138,8 @@ struct ring_hdr {                 /* 64 octets, à NET_RING_HDR + 64 x (anneau +
 #define TCP_PROBE_MS 60
 #define TCP_PROBE_MAX 4
 #define EPHEMERAL 49152
-#define OOO_MAX 4
+#define OOO_MAX 64  /* plages reçues hors ordre (les 4 plus récentes vont dans les blocs SACK) */
+#define SACK_MAX 256 /* plages acquittées par SACK au-dessus de SND_UNA (émission) */
 
 #define SKF_FIN_PENDING 0 /* l'application a fermé : FIN à envoyer */
 #define SKF_FIN_SENT 1
@@ -214,13 +216,22 @@ struct sock {
 	u32 ooo[OOO_MAX][2];
 	u64 cwnd, ssthresh, dupacks;
 	u32 recover;  /* récupération : fin (SND_NXT au moment de la perte) */
-	u64 inrec;
+	u64 inrec;    /* 1 : récupération rapide, 2 : après une expiration (RTO) */
 	u64 ack_cnt, ack_at;
 	u64 rx_len;   /* (tcp_input) octets du segment en ordre */
 	u64 ws_ok, snd_shift, rcv_shift;
 	u64 probe_at, probe_n;
 	struct client *ring_cli; /* anneau partagé (ANNEAUX.md) : son process, 0 : aucun */
 	u64 ring_slot;
+	/* SACK (RFC 2018, 6675) */
+	u64 sack_ok;  /* négocié dans les SYN */
+	u32 ooo_last; /* (réception) début du dernier segment rangé hors ordre : son bloc part en premier */
+	u32 sk_n;     /* (émission) plages SACK du pair, au-dessus de SND_UNA, disjointes */
+	u32 sk[SACK_MAX][2];
+	u32 rtx_hi;   /* récupération : les trous sont renvoyés à partir d'ici... */
+	u32 lost_hi;  /* ... jusqu'ici (ce qui est en dessous et sans SACK est perdu) */
+	u64 rttvar;
+	u64 ca_acc;   /* évitement de congestion : octets acquittés depuis la dernière hausse d'un MSS */
 };
 
 struct iface {

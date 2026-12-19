@@ -666,10 +666,84 @@ exécuté) : état non contrôlé, à ne pas retenir sans refaire la mesure.
   perdu), et aucune sonde pendant une récupération. Compteur `sondes` de `NET_OP_STATS` : 0 à 29 par tour.
   Le RTO minimal reste à 1 s.
 * **Réception** : le PC perd ses propres segments dans les mêmes coupures et se rattrape seul, à son
-  rythme : on n'y peut rien côté Pi (`netd` ne propose pas SACK, à essayer si le besoin revient).
+  rythme : on n'y peut rien côté Pi (`netd` ne proposait pas SACK ; fait le 19/12/2026, plus bas).
 * **Banc** : `tcpbench` ne servait qu'une connexion à la fois et s'arrêtait sur le RST du client. Ce RST
   perdu dans une coupure, le tour suivant restait en attente : 0,06 Mo/s en réception (les 256 Ko de
   fenêtre en 5 s) et « compteurs illisibles » n'étaient pas des mesures. `S` prend maintenant une durée.
+
+## TCP de netd : SACK et reprise des pertes (19/12/2026)
+
+Mesure de l'utilisateur sur le ZBook (speedtest dans Jet, même PC, même Wi-Fi) : Windows 195,5 Mb/s en
+réception et 7,4 Mb/s en envoi, Korin 67,7 et 0,9. L'envoi de Windows dit que la ligne de la box monte à
+7,4 Mb/s : là, le goulot est la box, pas le Wi-Fi, et c'est le comportement de TCP devant un goulot (file
+d'attente qui déborde, pertes en rafale) qui fait la différence.
+
+**Banc sur l'hôte** (`tools/nettest/tcpsim`, `sh tools/nettest/tcpsim/run.sh`) : `stack.c` compilé tel quel
+pour Linux, face à un pair TCP simulé qui se conduit comme Linux (accusé toutes les 2 trames, SACK, RTO de
+200 ms au moins, NewReno avec SACK), à travers un goulot (débit, file d'attente en trames, perte en queue),
+un délai et des pertes au hasard ; horloge simulée, minuteries de netd toutes les 10 ms comme `netd.c`.
+Chaque octet est vérifié à sa place dans le flux. `sim up` : Korin envoie ; `sim down` : Korin reçoit.
+
+Ce que le banc a montré dans l'ancien `stack.c` :
+
+* **Pas de SACK** : quand le démarrage lent dépasse la file de la box ou du point d'accès, une rafale perd
+  une trame sur deux ; sans SACK, l'émetteur (le serveur, ou netd en envoi) ne répare qu'**un trou par
+  aller-retour**. Téléchargement à 200 Mb/s, aller-retour 20 ms, file de 200 : 0,29 Mb/s pendant 20 s,
+  puis 190 Mb/s.
+* **4 plages hors ordre** seulement en réception : au-delà, les données reçues n'étaient pas suivies et
+  devaient être renvoyées.
+* **Un segment qui comble un trou** pouvait attendre l'accusé retardé (20 ms et plus), alors que
+  l'émetteur en récupération l'attend (RFC 5681 §4.2).
+* **RTO d'1 s au moins** : une perte sans trois accusés dupliqués arrêtait l'envoi une seconde ; après
+  une expiration, un trou par aller-retour.
+* **La fenêtre de congestion** grandissait d'un MSS par accusé en évitement de congestion, donc deux fois
+  moins vite face à un récepteur qui accuse une trame sur deux.
+
+Changé (`stack.c`, `netd.h`) :
+
+1. **SACK (RFC 2018)** proposé dans nos SYN, accepté dans le SYN-ACK si le pair le propose. En réception :
+   les accusés seuls portent jusqu'à 4 blocs, d'abord celui du dernier segment hors ordre ; 64 plages hors
+   ordre au lieu de 4, fusionnées quand elles se touchent ; accusé immédiat quand un segment comble un trou.
+2. **Émission avec SACK (RFC 6675, simplifié)** : les plages du pair (256 au plus, triées), la récupération
+   rapide au 3ᵉ accusé dupliqué ou dès 3 MSS acquittés par SACK ; les octets sans SACK sous la borne de
+   perte (3 MSS acquittés au-dessus) sont renvoyés dès que le « pipe » (ce qui est encore sur le réseau)
+   passe sous la fenêtre de congestion, qui reste au seuil pendant la récupération. Sans SACK chez le pair :
+   NewReno comme avant.
+3. **Après une expiration** : démarrage lent, et tout ce qui était en vol sans SACK est renvoyé à mesure que
+   la fenêtre s'ouvre (comme Linux), au lieu d'un trou par aller-retour.
+4. **RTO de la RFC 6298** : SRTT + max(4 × RTTVAR, 200 ms), 300 ms au moins (au lieu de 2 × SRTT + 50 et
+   1 s au moins). Les 200 ms couvrent les accusés retardés de Windows (la raison de l'ancien minimum).
+5. **Évitement de congestion en octets acquittés** (RFC 3465) ; plus de petit segment envoyé tant que des
+   données sont en vol (la fenêtre qui grandissait de quelques octets par accusé faisait partir des
+   segments de quelques dizaines d'octets).
+
+Le banc, 5 graines, 15 s, moyenne dès la première seconde (Mb/s) :
+
+| Sens, goulot, aller-retour, file, pertes au hasard | Avant | Après |
+|---|---|---|
+| envoi, 7,4 Mb/s, 20 ms, 64 trames, 0 % | 6,89 | 7,12 |
+| envoi, 7,4 Mb/s, 20 ms, 400 trames, 0 % | 4,87 | 7,12 |
+| envoi, 7,4 Mb/s, 20 ms, 64 trames, 0,5 % | 3,88 | 6,92 |
+| envoi, 7,4 Mb/s, 20 ms, 64 trames, 2 % | 2,01 | 4,55 |
+| réception, 200 Mb/s, 20 ms, 128 trames, 0 % | 82,06 | 175,21 |
+| réception, 200 Mb/s, 15 ms, 128 trames, 0,05 % | 9,47 | 45,92 |
+| réception, 400 Mb/s, 10 ms, 256 trames, 0,1 % | 39,95 | 43,99 |
+
+En réception avec des pertes au hasard, le débit reste borné par le contrôle de congestion du serveur
+(formule de Mathis : 31 Mb/s à 0,05 % et 15 ms) : seul le serveur y peut quelque chose.
+
+**Pilote Wi-Fi du PC** (`iwl`) : une trame reçue n'est plus jetée quand l'anneau vers netd (64 places) est
+plein ; `netif_rx_put_wait` cède le processeur à netd 2 ms au plus (la puce garde les trames suivantes
+dans ses 512 tampons). Une perte locale coûtait au serveur la moitié de sa fenêtre.
+
+**Pas vérifié** : sur le ZBook et sur le Pi (même `netd`). Le banc ne remplace pas le vrai Wi-Fi : comparer
+au speedtest de Jet, puis séparer le navigateur du reste avec `tcpbench` (le ZBook) et
+`python -I tools/tcpbench.py ADRESSE` (le PC Windows du même réseau), dans les deux sens. Compteurs affichés
+par `tools/tcpbench.py` : `rtx` (expirations) devrait rester rare, `frtx` compte maintenant aussi les
+récupérations par SACK, `ooofull` (plages hors ordre non suivies) devrait rester à 0.
+Si le Pi montre de fausses expirations avec un PC Windows (le cas du 30/10), remonter `TCP_RTO_MIN`.
+Pas fait : agrégation à l'émission (A-MPDU) et 802.11ax dans `iwl`, qui comptent pour le Wi-Fi lui-même
+(chaque accusé TCP prend aujourd'hui un accès au canal à lui seul).
 
 ## Le mot de passe de l'accès à distance
 

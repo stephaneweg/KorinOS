@@ -69,16 +69,15 @@ long netif_register(u64 type, u64 mac, u64 prio, const char *name)
 	return nif_register_wait(60000); /* (netd peut démarrer après le pilote) */
 }
 
-int netif_rx_put(const u8 *frame, u64 len)
+/* -> 1 : mise dans l'anneau, 0 : impossible (trame, pas inscrit), -1 : anneau plein */
+static int nif_rx_try(const u8 *frame, u64 len)
 {
 	if (!nif_ring || len > NR_FRAME_MAX || len < 14)
 		return 0;
 	u64 head = RING64(NR_RX_HEAD);
 	u64 tail = __atomic_load_n((u64 *)(nif_ring + NR_RX_TAIL), __ATOMIC_ACQUIRE);
-	if (head - tail >= NR_SLOTS) {
-		RING64(NR_RX_DROPS) = RING64(NR_RX_DROPS) + 1;
-		return 0;
-	}
+	if (head - tail >= NR_SLOTS)
+		return -1;
 	u8 *slot = nif_ring + NR_RX + (head & (NR_SLOTS - 1)) * NR_SLOT;
 	*(u64 *)slot = len;
 	memcpy(slot + 8, frame, len);
@@ -91,6 +90,34 @@ int netif_rx_put(const u8 *frame, u64 len)
 			korin_sys2(SYS_SVC_SIGNAL, wake - 1, NR_SIG_RX);
 	}
 	return 1;
+}
+
+int netif_rx_put(const u8 *frame, u64 len)
+{
+	int r = nif_rx_try(frame, len);
+	if (r < 0) {
+		RING64(NR_RX_DROPS) = RING64(NR_RX_DROPS) + 1;
+		return 0;
+	}
+	return r;
+}
+
+int netif_rx_put_wait(const u8 *frame, u64 len, u64 ms)
+{
+	int r = nif_rx_try(frame, len);
+	if (r >= 0)
+		return r;
+	/* anneau plein : netd est en retard (un autre process avait son cœur) ; on lui cède le processeur un
+	 * moment plutôt que de perdre la trame (une perte coûte à TCP la moitié de sa fenêtre) */
+	u64 end = (u64)korin_sys0(SYS_TIME_MS) + ms;
+	do {
+		korin_sys0(SYS_YIELD);
+		r = nif_rx_try(frame, len);
+		if (r >= 0)
+			return r;
+	} while ((u64)korin_sys0(SYS_TIME_MS) < end);
+	RING64(NR_RX_DROPS) = RING64(NR_RX_DROPS) + 1;
+	return 0;
 }
 
 u64 netif_tx_pending(void)

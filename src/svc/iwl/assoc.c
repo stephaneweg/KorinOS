@@ -620,7 +620,8 @@ static int baid_op(int start, u8 tid, u16 ssn, u16 win)
 static void deliver_eth(const u8 *eth, u32 len)
 {
 	S.rx_data++;
-	if (!netif_rx_put(eth, len))
+	/* (2 ms au plus : la puce garde les trames suivantes dans ses 512 tampons de réception) */
+	if (!netif_rx_put_wait(eth, len, 2))
 		S.rx_drop++;
 }
 

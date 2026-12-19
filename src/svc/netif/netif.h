@@ -22,6 +22,9 @@ extern long nif_wake; /* canal + 1 d'un service du pilote (avant netif_register 
 long netif_register(u64 type, u64 mac, u64 prio, const char *name);
 /* trame, longueur -> 1 si mise dans l'anneau de réception */
 int netif_rx_put(const u8 *frame, u64 len);
+/* la même, mais si l'anneau est plein, cède le processeur à netd jusqu'à ms millisecondes avant de perdre la
+ * trame (un pilote dont le matériel garde les trames suivantes, comme iwl) */
+int netif_rx_put_wait(const u8 *frame, u64 len, u64 ms);
 /* tampon de 1544 o -> longueur d'une trame à émettre (0 : rien) */
 u64 netif_tx_get(u8 *out);
 /* trames en attente d'émission */
