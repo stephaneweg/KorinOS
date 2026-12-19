@@ -60,5 +60,5 @@ démonter demandait une élévation). Fait : vfs (étape 1 de MONTAGES-PAR-COMPT
 HOME:/etc/mounts.txt), migration des lignes gdrive: par vfs à l'ouverture de la session. Essayé sous QEMU raspi4b
 (kernel_compare.py --c-only --overlay : migration, montage d'une image dans /home/user/GDrive/t, droits en uid 1000) ;
 pas contre le vrai Drive. Publication : arbre pctree2 (vfs, init2, initrd avec ces deux membres, files.app main et
-aides, res/lang/en.txt) ; pub.py --dry-run bon (pc 2026.11.157) ; refusé par le garde-fou faute d'accord explicite.
+aides, res/lang/en.txt) ; pub.py --dry-run bon (pc 2026.11.157) ; publié le 19/12 avec l'accord de l'utilisateur (korin-package 80f8093).
 
