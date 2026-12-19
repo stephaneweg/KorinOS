@@ -8,7 +8,7 @@ sinon le `sh` natif ([SHELL.md](SHELL.md)). Paquet `bash` (`tools/pkg/packages.i
 
 ```sh
 sh tools/posix/build.sh            # libposix d'abord
-sh tools/bash/build.sh [archive]   # -> prebuilt/bash (copié sur /bin/bash par build.ps1, carte_linux.py)
+sh tools/bash/build.sh [archive]   # -> prebuilt/bash (copié sur /bin/bash par build.ps1)
 TESTS=1 sh tools/bash/build.sh     # et build/bash/tests : la suite d'essais, avec ses aides
 ```
 

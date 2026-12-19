@@ -1,6 +1,6 @@
 /* Carte : Raspberry Pi 4 (BCM2711) ou, avec -DBOARD_PI5, Raspberry Pi 5
  * (BCM2712 + RP1) ; les mêmes valeurs que arch/pi4/board.inc et
- * arch/pi5/board.inc du noyau asm. Le Pi 5 n'est essayé ni sous QEMU ni sur
+ * arch/pi5/board.inc du noyau asm (retiré le 19/12/2026). Le Pi 5 n'est essayé ni sous QEMU ni sur
  * le matériel (docs/PI5.md). */
 #ifndef KORIN_PI_BOARD_H
 #define KORIN_PI_BOARD_H

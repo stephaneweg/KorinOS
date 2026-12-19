@@ -367,7 +367,7 @@ dependencies = [
 
 [[package]]
 name = "cortex-agents"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "serde_json",
  "toml",
@@ -376,7 +376,7 @@ dependencies = [
 
 [[package]]
 name = "cortex-app"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "cortex-core",
  "cortex-ui",
@@ -391,7 +391,7 @@ dependencies = [
 
 [[package]]
 name = "cortex-cli"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "cortex-core",
  "serde_json",
@@ -399,7 +399,7 @@ dependencies = [
 
 [[package]]
 name = "cortex-core"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "rusqlite",
  "serde",
@@ -408,7 +408,7 @@ dependencies = [
 
 [[package]]
 name = "cortex-ui"
-version = "1.0.4"
+version = "1.0.5"
 dependencies = [
  "cortex-agents",
  "cortex-core",

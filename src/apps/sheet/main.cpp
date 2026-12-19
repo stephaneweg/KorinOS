@@ -70,6 +70,8 @@ static void title_sync ()
 	snprintf (t, sizeof t, scr[0] < 900 ? "%s%s" : TR ("%s%s - Spreadsheet"), changed_doc () ? "*" : "", g_path[0] ? base_name (g_path) : TR ("Untitled"));
 	static char was[320];
 	if (strcmp (t, was)) { scpy (was, t, sizeof was); ui_title ((long) t); }
+	snprintf (t, sizeof t, "%s%s - %s", g_path[0] ? base_name (g_path) : TR ("Untitled"), changed_doc () ? " *" : "", TR ("Spreadsheet"));
+	g_rib.set_title (t);
 }
 
 // ---- the book's state -------------------------------------------------------------------------------------
@@ -85,7 +87,9 @@ static void book_fresh ()
 }
 static void remember ()
 {
-	if (g_path[0]) write_file (LAST, g_path, (int) strlen (g_path));
+	if (!g_path[0]) return;
+	write_file (LAST, g_path, (int) strlen (g_path));
+	g_rib.recent_add (g_path);
 }
 static void loaded ()
 {
@@ -891,6 +895,24 @@ static void f_font (Style &st, const void *a) { st.font = (unsigned short) (long
 static void f_size (Style &st, const void *a) { st.size = (unsigned short) (long) a; }
 static void f_indent (Style &st, const void *a) { st.indent = (unsigned char) iclamp (st.indent + (int) (long) a, 0, 15); }
 static void f_clear (Style &st, const void *) { st.reset (); }
+// Home > Cell Styles: the fill, the ink, bold and size of one (Normal: none of them); Total: its borders.
+static void f_cell_style (Style &st, const void *a)
+{
+	const CellStyle &cs = *(const CellStyle *) a;
+	st.fill = cs.fill; st.color = cs.ink; st.bold = cs.bold;
+	Style d; d.reset ();
+	st.size = (unsigned short) (cs.size ? cs.size : d.size);
+	if (cs.total) { st.bs[B_TOP] = BS_THIN; st.bs[B_BOTTOM] = BS_DOUBLE; st.bc[B_TOP] = st.bc[B_BOTTOM] = 0x4472C4; }
+}
+static void cmd_cell_style (int k) { if (k >= 0 && k < NCELLSTYLES) apply_style (f_cell_style, &CELL_STYLES[k]); }
+// A⁺, A⁻: the next size of the list.
+static void cmd_font_step (int d)
+{
+	int sz = cur_style ().size, to = sz;
+	if (d > 0) { for (int i = 0; i < NSIZES; i++) if (SIZE_VALS[i] > sz) { to = SIZE_VALS[i]; break; } }
+	else for (int i = NSIZES - 1; i >= 0; i--) if (SIZE_VALS[i] < sz) { to = SIZE_VALS[i]; break; }
+	if (to != sz) apply_style (f_size, (const void *) (long) to);
+}
 static void cmd_bold () { apply_style (f_bold, (const void *) (long) !cur_style ().bold); }
 static void cmd_italic () { apply_style (f_italic, (const void *) (long) !cur_style ().italic); }
 static void cmd_under () { apply_style (f_under, (const void *) (long) (cur_style ().under ? 0 : 1)); }
@@ -1387,18 +1409,6 @@ static void cmd_format_cells ()
 	after_change (true);
 	gv_focus ();
 }
-static void drop_borders ()
-{
-	static const int IDS[] = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 };
-	int r = popup (g_vx + 300, g_vy, "No Borders\0All Borders\0Outside Borders\0Thick Outside Borders\0Bottom Border\0Top Border\0Left Border\0Right Border\0Double Bottom Border\0Thick Bottom Border\0Inside Borders\0", 220, IDS);
-	if (r > 0) { g_borderPreset = r - 1; apply_borders (g_borderPreset, BS_THIN, 0); }
-}
-static void drop_currency ()
-{
-	static const int IDS[] = { 1, 2, 3, 4, 5 };
-	int r = popup (g_vx + 200, g_vy, "Euro\0Dollar ($)\0Pound\0Yen\0Franc (CHF)\0", 160, IDS);
-	if (r > 0) { g_curSym = CURRENCIES[r - 1]; cmd_currency (); }
-}
 static void tab_menu (int x, int y)
 {
 	static const int IDS[] = { M_INSSHEET, M_DELSHEET, M_RENSHEET, M_DUPSHEET, 0, M_SHLEFT, M_SHRIGHT };
@@ -1407,13 +1417,13 @@ static void tab_menu (int x, int y)
 }
 
 // ---- the state shown -----------------------------------------------------------------------------------------
-static void tool_on (int id, bool v) { long b = g_btn[id]; if (b && (ui_w_get_value (b) != 0) != v) { ui_w_set_value (b, v); ui_w_draw (b); } }
+static void tool_on (int id, bool v) { g_rib.set_on (id, v); }
 static void tool_enable (int id, bool on)
 {
 	static signed char was[M_COUNT];
 	if (was[id] == (on ? 1 : 2)) return;
 	was[id] = on ? 1 : 2;
-	ui_w_enable (g_btn[id], on);
+	if (g_btn[id]) ui_w_enable (g_btn[id], on); else g_rib.set_enabled (id, on);
 }
 static void menu_enable (int id, bool on)
 {
@@ -1433,8 +1443,17 @@ static void font_show ()
 	dd_show (g_font, at);
 	int si = -1; for (int i = 0; i < 23; i++) if (SIZE_VALS[i] == st.size) si = i;
 	if (si >= 0) dd_show (g_size, si);
-	int zi = -1; for (int i = 0; i < NZOOMS; i++) if (ZOOMS[i] == g_z) zi = i;
-	if (zi >= 0) dd_show (g_zoom, zi);
+	// the number format's kind, as Excel shows it
+	const char *code = book_fmt_code (g_b, st.fmt);
+	int k = fmt_kind (code), at2 = 0;
+	switch (k)
+	{
+	case FK_NUMBER: at2 = 1; break; case FK_CURRENCY: at2 = NF_CURRENCY; break;
+	case FK_DATE: case FK_DATETIME: at2 = strstr (code, "mmmm") || strstr (code, "dddd") ? 4 : 3; break;
+	case FK_TIME: at2 = 5; break; case FK_PERCENT: at2 = 6; break; case FK_FRACTION: at2 = 7; break;
+	case FK_SCI: at2 = 8; break; case FK_TEXT: at2 = 9; break;
+	}
+	dd_show (g_numfmt, at2);
 }
 static void refresh_now ()
 {
@@ -1444,7 +1463,12 @@ static void refresh_now ()
 	tool_on (M_BOLD, st.bold); tool_on (M_ITALIC, st.italic); tool_on (M_UNDER, st.under != 0); tool_on (M_STRIKE, st.strike);
 	tool_on (M_LEFT, st.ha == HA_LEFT); tool_on (M_CENTER, st.ha == HA_CENTER); tool_on (M_RIGHT, st.ha == HA_RIGHT);
 	tool_on (M_WRAP, st.wrap); tool_on (M_MERGE, merge_at (s, s->curR, s->curC) >= 0); tool_on (M_FREEZE, s->freezeR || s->freezeC);
-	tool_on (M_FILTER, s->af.on);
+	tool_on (M_FILTER, s->af.on); tool_on (M_GRIDL, s->grid); tool_on (M_FORMULAS, g_showFormulas);
+	tool_on (M_VTOP, st.va == VA_TOP); tool_on (M_VMID, st.va == VA_CENTER); tool_on (M_VBOT, st.va == VA_BOTTOM);
+	{
+		int ci = -1; for (int i = 0; i < NCELLSTYLES; i++) { const CellStyle &cs = CELL_STYLES[i]; if (cs.fill == st.fill && cs.ink == st.color && cs.bold == (st.bold != 0) && i) ci = i; }
+		g_rib.set_gallery (M_CSTYLE, ci);
+	}
 	// (grey only when there is nothing to do, the typing included: a grey entry has no shortcut)
 	tool_enable (M_UNDO, g_undo.n != 0 || g_ed.on); tool_enable (M_REDO, g_redo.n != 0);
 	menu_enable (M_UNDO, g_undo.n != 0 || g_ed.on); menu_enable (M_REDO, g_redo.n != 0);
@@ -1513,13 +1537,22 @@ static void command (int id)
 	case M_SHOW: cmd_show_all (); break; case M_CLRFMT: cmd_clear_format (); break;
 	case M_NOFILL: apply_style (f_fill, (const void *) (unsigned long) AUTO); break; case M_AUTOCOL: apply_style (f_color, (const void *) (unsigned long) AUTO); break;
 	case M_LEFT: cmd_left (); break; case M_CENTER: cmd_center (); break; case M_RIGHT: cmd_right (); break;
-	case M_CURRENCY: drop_currency (); break; case M_PERCENT: cmd_percent (); break; case M_THOUSANDS: cmd_thousands (); break; case M_DECP: cmd_dec_plus (); break; case M_DECM: cmd_dec_minus (); break;
-	case M_BORDERS: drop_borders (); break;
+	case M_CURRENCY: cmd_currency (); break; case M_PERCENT: cmd_percent (); break; case M_THOUSANDS: cmd_thousands (); break; case M_DECP: cmd_dec_plus (); break; case M_DECM: cmd_dec_minus (); break;
+	case M_BORDERS: cmd_borders (); break;
+	case M_VTOP: cmd_vtop (); break; case M_VMID: cmd_vmid (); break; case M_VBOT: cmd_vbot (); break;
+	case M_GROW: cmd_font_step (1); break; case M_SHRINK: cmd_font_step (-1); break;
+	case M_INDENT: cmd_indent (); break; case M_OUTDENT: cmd_outdent (); break;
+	case M_CLEARALL: cmd_clear_contents (); cmd_clear_format (); break;
 	case M_DELROW: cmd_del_rows (); break; case M_DELCOL: cmd_del_cols (); break; case M_DELSHEET: cmd_delete_sheet (); break; case M_RENSHEET: cmd_rename_sheet (); break;
 	case M_DUPSHEET: cmd_duplicate_sheet (); break; case M_SHLEFT: cmd_sheet_left (); break; case M_SHRIGHT: cmd_sheet_right (); break;
 	case M_SORTA: cmd_sort_asc (); break; case M_SORTD: cmd_sort_desc (); break; case M_SORT: cmd_sort (); break; case M_FILTER: cmd_autofilter (); break; case M_RECALC: cmd_recalc (); break;
 	case M_ACCEPT: gv_commit (0, 0); break;
 	case M_CANCEL: gv_cancel_edit (); break;
+	default:
+		if (id >= M_BORD0 && id < M_BORD0 + 11) { g_borderPreset = id - M_BORD0; apply_borders (g_borderPreset, BS_THIN, 0); }
+		else if (id >= M_CUR0 && id < M_CUR0 + 5) { g_curSym = CURRENCIES[id - M_CUR0]; cmd_currency (); }
+		else if (id >= M_ZOOM0 && id < M_ZOOM0 + (int) NZOOMS) set_zoom (ZOOMS[id - M_ZOOM0]);
+		break;
 	}
 	if (ui_w_get_focus () != g_name) gv_focus ();
 	refresh ();
@@ -1580,11 +1613,26 @@ static void control (long w, long code)
 	{
 		if (w == g_font) { apply_style (f_font, (const void *) (long) book_font (g_b, (const char *) uikit_list_get (g_font, val (g_font), 0))); gv_focus (); return; }
 		if (w == g_size) { apply_style (f_size, (const void *) (long) SIZE_VALS[iclamp (val (g_size), 0, 22)]); gv_focus (); return; }
-		if (w == g_zoom) { set_zoom (ZOOMS[iclamp (val (g_zoom), 0, NZOOMS - 1)]); gv_focus (); return; }
+		if (w == g_numfmt)
+		{
+			int k = iclamp (val (g_numfmt), 0, NNUMFMT - 1);
+			if (k == NF_MORE) { refresh (); cmd_format_cells (); }
+			else if (k == NF_CURRENCY) cmd_currency ();
+			else set_format (NUMFMT_CODES[k]);
+			gv_focus (); refresh (); return;
+		}
 		if (w == g_cText) { g_textColor = (unsigned) val (g_cText) & 0xFFFFFF; cmd_text_color (); gv_focus (); return; }
 		if (w == g_cFill) { g_fillColor = (unsigned) val (g_cFill) & 0xFFFFFF; cmd_fill_color (); gv_focus (); return; }
 	}
 	if (code == UN_ACTIVATE) for (int i = 1; i < M_COUNT; i++) if (g_btn[i] == w) { command (i); return; }
+}
+// A command of the ribbon: the menus' ids, and its own.
+static void ribbon_command (int id)
+{
+	if (id == rb::RB_RECENT) { if (doc_confirm ()) load_path (g_rib.recent_pick ()); gv_focus (); refresh (); return; }
+	if (id == rb::RB_BACK) { gv_focus (); return; }
+	if (id == M_CSTYLE) { cmd_cell_style (g_rib.gallery_pick ()); gv_focus (); refresh (); return; }
+	command (id);
 }
 // A key no widget took: the menus' shortcuts came first.
 static void key (int hid, int mods)
@@ -1602,11 +1650,11 @@ static void key (int hid, int mods)
 }
 
 // ---- the window ------------------------------------------------------------------------------------------
-static int g_gy;
 static void layout (int w, int h)
 {
 	bars_layout (w, h);
-	gv_move (0, g_gy, w, h - g_gy - TABS_H - STATUS_H);
+	int gy = g_rib.height () + fbar_h ();
+	gv_move (0, gy, w, h - gy - TABS_H - STATUS_H);
 }
 static long on_resize (long w, long h)
 {
@@ -1616,6 +1664,22 @@ static long on_resize (long w, long h)
 	ui_w_draw (0);
 	ui_update_all ();
 	return 0;
+}
+static void ribbon_moved () { on_resize (ui.w, ui.h); }
+// File > Info: what Excel says of the workbook.
+static void file_info ()
+{
+	char t[900], d[200] = "";
+	if (g_path[0]) { scpy (d, g_path, sizeof d); int n = (int) strlen (d); while (n > 0 && d[n - 1] != '/' && d[n - 1] != ':') n--; d[n > 1 && d[n - 1] == '/' ? n - 1 : n] = 0; }
+	int cells = 0;
+	for (int i = 0; i < g_b.ns; i++) { Sheet *s = g_b.sh[i]; for (int k = 0; k < s->cells.cap; k++) if (s->cells.t[k] && s->cells.t[k]->kind != K_NONE) cells++; }
+	snprintf (t, sizeof t, "%s\n%s\t%s\n%s\t%s\n%s\t%d\n%s\t%d\n%s\t%s",
+		  g_path[0] ? base_name (g_path) : TR ("Untitled"),
+		  TR ("Location"), d[0] ? d : TR ("Not saved yet"),
+		  TR ("Format"), g_path[0] ? (ends_with (g_path, ".ods") ? "OpenDocument (.ods)" : ends_with (g_path, ".csv") ? "CSV" : "Excel (.xlsx)") : "Excel (.xlsx)",
+		  TR ("Sheets"), g_b.ns, TR ("Cells"), cells,
+		  TR ("Changes"), changed_doc () ? TR ("Not saved") : TR ("All saved"));
+	g_rib.set_info (t);
 }
 static void build_window ()
 {
@@ -1627,9 +1691,12 @@ static void build_window ()
 	ui_on_resize ((long) on_resize, 0);
 	s_jet = (const unsigned *) ui_tokens ();
 	ui_fill (0, 0, ui.w, ui.h, jet (J_FACE));
-	bars_create (w);
-	g_gy = 3 * (ctl_h () + 6);
-	gv_create (0, g_gy, w, h - g_gy - TABS_H - STATUS_H);
+	ribbon_build (ribbon_moved, file_info);
+	g_rib.place (w, h);
+	int top = g_rib.height ();
+	bars_create (w, top);
+	int gy = top + fbar_h ();
+	gv_create (0, gy, w, h - gy - TABS_H - STATUS_H);
 	bars_create2 (w, h);
 	g_stZoom = grid_zoom;
 	ui_menu ((long) MENUS);
@@ -1702,10 +1769,10 @@ static int app_main (int ac, char **av)
 			int tx = ui_ev_field (&ui, EV_X), ty = ui_ev_field (&ui, EV_Y);
 			long code = 0, taken = 0;
 			long w = uikit_w_event (&code, &taken);
-			if (code) control (w, code);
+			if (code) { int id = g_rib.event (w, code); if (id > 0) ribbon_command (id); else control (w, code); }
 			if (tabMenu) tab_menu (tx, ty);
 			pending ();
-			if (press && !taken)
+			if (press && !taken && !g_rib.key (hid, mods))
 			{
 				long id = ui_menu_key (0);
 				if (id >= 0) command ((int) id); else key (hid, mods);

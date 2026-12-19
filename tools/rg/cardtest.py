@@ -8,9 +8,9 @@
 #      compare (diff) a la sortie attendue ;
 #   4. (--boot) ajoute la ligne du script a build/sdroot/etc/startup.txt, refait build/sd.img, demarre
 #      QEMU (tools/qemu_drive.py) et lit build/uart.log.
-# A lancer apres tools/rg/build.sh et tools/ci/carte_linux.py :
+# A lancer apres tools/rg/build.sh et tools/ci/pi_build.sh :
 #   ARMPI_QEMU=/opt/qemu/bin/qemu-system-aarch64 python3 -I tools/rg/cardtest.py --boot [--wait 600]
-# (startup.txt est regenere par carte_linux.py : ne pas le commiter.)
+# (startup.txt est regenere par build.ps1 : ne pas le commiter.)
 # Korin PC : --dest ARBRE/t/rg (une copie de build/pc/sysroot, docs/etude/PC-PILOTES.md « git et rg sur le PC ») ;
 # rgtest.sh s'y lance de meme (/bin/bash /t/rg/rgtest.sh), sans --boot.
 import argparse, os, re, shutil, subprocess, sys, tempfile

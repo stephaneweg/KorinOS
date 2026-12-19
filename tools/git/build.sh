@@ -11,7 +11,7 @@
 # Produit :
 #   build/git/zlib, build/git/openssl, build/git/curl   include/ et lib/ (statiques)
 #   build/git/sdroot/                                   l'arbre pour la carte (/), recopie par
-#                                                       build.ps1 et tools/ci/carte_linux.py :
+#                                                       build.ps1 :
 #     bin/git                    le programme (commandes internes)
 #     bin/git-core/              gitexecdir : git-remote-http(s), git-http-fetch, scripts
 #     bin/git-credential-korin   l'assistant d'identification sur le coffre a secrets (tools/git)

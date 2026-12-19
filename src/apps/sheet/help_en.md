@@ -8,14 +8,16 @@
 
 From top to bottom:
 
-- **the first toolbar**: new, open, save, undo, redo, cut, copy, paste, find, sort ascending and descending, AutoFilter, insert and delete rows or columns, chart, freeze panes, and the zoom (−, the list of percentages, +);
-- **the formatting bar**: the font, its size, the font colour, the fill colour, then bold, italic, underline, strikethrough, the alignments, wrap text, merge and centre, currency, percent, thousands' separator, add or take off a decimal, borders and clear the formatting;
+- **the ribbon**, like Office's: at the top the title bar (Save, Undo, Redo; the workbook's name; the **Search** box, Alt+Q, which finds a command by its name), then the tabs, **File** first, and under the chosen tab its groups of buttons. The small ↘ corner of a group opens its dialog box; the chevron at the right, or **Ctrl+F1**, collapses the ribbon (the tabs only);
+  - **File**: New, Open (the recent workbooks), Info, Save, Save As, Print, Export (PDF, CSV);
+  - **Home**: Clipboard, Font (font, size, bold, italic, underline, strikethrough, borders, fill, colour), Alignment (top, middle, bottom, left, centre, right, indents, wrap text, merge and centre), Number (the list of formats, currency, percent, thousands, decimals), Styles (conditional formatting, cell styles), Cells (insert, delete, format), Editing (AutoSum, fill, clear, sort and filter, find and select);
+  - **Insert** (chart, rows, columns, sheet, date, time, function), **Page Layout** (print, gridlines), **Formulas** (insert function, AutoSum, Name Manager, show formulas, calculate), **Data** (sort, filter, fill), **View** (gridlines, formulas, zoom, freeze panes);
 - **the formula bar**: on the left the **Name Box** (the cell or range chosen), the ƒ (insert function) and Σ (AutoSum) buttons, ✕ and ✓ while typing (cancel, accept), then the line that shows the cell's content;
 - **the grid**: the column letters, the row numbers, the cells and the charts;
 - **the sheet tabs**: a click shows a sheet, **+** adds one, a right click opens its menu;
 - **the status bar**: the sheet ("Sheet 1 of 3"), the mode (Ready, Enter, Point), the sum, average and count of the cells chosen, and the zoom (−, 100%, +).
 
-When the window is narrow, the buttons on the right of the bars hide: everything stays in the menus. The sheet stays white, like a page, whatever the desktop theme.
+When the window is narrow, the ribbon's groups shrink from the right; when it is low, the ribbon collapses. The sheet stays white, like a page, whatever the desktop theme.
 
 ## Entering Data
 

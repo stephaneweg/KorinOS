@@ -1,7 +1,7 @@
-# usbcheck.sh : usbd sous QEMU raspi4b (DWC2 : port USB-C du Pi 4), à comparer entre l'asm et le C
-# (python3 -I tools/pi/kernel_compare.py --usb-full --script tools/pi/usbcheck.sh --svc-c usbd
-#  [--c build/kernel8-asm.img]) : les périphériques publiés sur le bus, le réseau par usb-net (bulk et
-# lecture sans attente), la clé (bulk : usbtest, copies), la carte son USB (isochrone). Lancé dans /bt.
+# usbcheck.sh : usbd sous QEMU raspi4b (DWC2 : port USB-C du Pi 4), à comparer entre l'asm et le C du service
+# (python3 -I tools/pi/kernel_compare.py --usb-full --script tools/pi/usbcheck.sh --svc-c usbd) : les
+# périphériques publiés sur le bus, le réseau par usb-net (bulk et lecture sans attente), la clé (bulk :
+# usbtest, copies), la carte son USB (isochrone). Lancé dans /bt.
 cd /bt
 mkdir /tmp/w
 f() { while IFS= read -r l; do m="${l% (* Ko/s)}"; m="${m% (* KB/s)}"; n="${m% [0-9]* ms}"; if [ "$n" != "$m" ]; then echo "$n T ms"; else echo "$l"; fi; done; }

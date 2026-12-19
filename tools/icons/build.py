@@ -33,7 +33,7 @@ SMALL_MAX = 26
 # et 18, panel 20 a 24, pastille du lanceur 40 a 44 ; les autres servent de source
 GLYPH_SIZES = (14, 16, 18, 20, 22, 24, 26, 28, 32, 40, 42, 44, 48)
 GLYPH_SMALL_MAX = 20
-TOOL_SIZES = (16, 18, 20)       # glyphes d'outils (tb-*) : trois tailles, ils sont lus par dizaines
+TOOL_SIZES = (16, 18, 20, 24, 32)   # glyphes d outils (tb-*) : barres 16 a 20, ruban de la bureautique 20 et 32 (src/lib/ribbon)
 
 
 def master(name, small):

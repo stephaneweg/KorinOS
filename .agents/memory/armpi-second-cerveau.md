@@ -164,7 +164,9 @@ fois dans Nouvelle séance si elle manque. Essayé avec un faux `secret` seuleme
 Aussi : parties du briefing dépliables (texte gardé), supprimer une séance (menu Séance I43, « ··· », clic droit). Publiée le 17/12 : les paquets sont
 maintenant dans le dépôt stephaneweg/korin-package (clone dans ../korin-package, `pub.py` y pousse) ; `pub.py` ne pousse
 plus `main` de KorinOS si versions.ini est déjà à jour dans la branche (ne pas bumper versions.ini avant, ou fusionner
-la branche dans main à part, avec l'accord de l'utilisateur).
+la branche dans main à part, avec l'accord de l'utilisateur). 19/12 (1.0.5) : « tremblement » du graphe : la relecture
+de la mémoire relançait tout le placement ; maintenant reprise douce seulement si une note apparaît, premier placement
+caché (barre), caméra qui glisse, répulsion par grille (`views/graph.rs`, essai `stays_still_when_reloaded`).
 
 **How to apply:** suivre les étapes du §14 ; faire valider avant de passer aux écrans (étape 5). Correction faite en
 discussion : korin-mcp est en **stdio**, pas en HTTP.

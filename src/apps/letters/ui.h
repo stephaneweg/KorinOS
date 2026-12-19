@@ -1,6 +1,5 @@
 //
-// ui.h -- Letters' controls around the page: the two ui_toolbars (their tools placed by ui_tools_place: in a narrow
-// window the lists shrink and what matters least leaves the row -- it stays in the menus), the ruler (a ui_view: the
+// ui.h -- Letters' controls around the page (the ribbon above them: src/lib/ribbon, built in main.cpp): the ruler (a ui_view: the
 // text's width on the page, the indents' markers dragged, a table's columns, the margins), the status bar (a ui_view:
 // the file, the page, the words, the zoom).
 //
@@ -12,47 +11,6 @@
 namespace wr {
 
 enum { RULER_H = 26, STATUS_H = 24 };
-
-// ---- a row of tools -----------------------------------------------------------------------------------
-struct Tool { long w; int width, minw, prio, gap; };	// prio: 1 always; the highest leaves first
-enum { MAXTOOLS = 40 };
-struct Row { Tool t[MAXTOOLS]; int n; };
-
-static void row_add (Row &r, long w, int width, int prio, int gap = 2, int minw = 0)
-{
-	if (r.n >= MAXTOOLS) return;
-	Tool &t = r.t[r.n++];
-	t.w = w; t.width = width; t.minw = minw ? minw : width; t.prio = prio; t.gap = gap;
-}
-// The row's tools placed in [8, w): the lists narrowed, then the tools of the highest priorities hidden.
-static void row_place (Row &r, int y, int h, int w)
-{
-	int total = 8, flex = 0;
-	for (int i = 0; i < r.n; i++) { total += r.t[i].width + r.t[i].gap; flex += r.t[i].width - r.t[i].minw; }
-	int over = total - w, shrink = over <= 0 ? 0 : wmin (over, flex);
-	over -= shrink;
-	int top = 1;
-	for (int i = 0; i < r.n; i++) top = wmax (top, r.t[i].prio);
-	bool hide[MAXTOOLS];
-	for (int i = 0; i < r.n; i++) hide[i] = false;
-	while (over > 0 && top > 1)
-	{
-		for (int i = r.n - 1; i >= 0 && over > 0; i--)
-			if (r.t[i].prio == top && !hide[i]) { hide[i] = true; over -= r.t[i].minw + r.t[i].gap; }
-		top--;
-	}
-	int x = 8;
-	for (int i = 0; i < r.n; i++)
-	{
-		Tool &t = r.t[i];
-		ui_w_show (t.w, !hide[i]);
-		if (hide[i]) continue;
-		int tw = t.width;
-		if (flex && t.width > t.minw) tw = t.width - (t.width - t.minw) * shrink / flex;
-		ui_w_move (t.w, x + t.gap, y, tw, h);
-		x += t.gap + tw;
-	}
-}
 
 // ---- the ruler -------------------------------------------------------------------------------------------
 // The page's width at the view's zoom and place: the margins grey, the paragraph's box white (the text's, or a

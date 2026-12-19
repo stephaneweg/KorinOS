@@ -20,8 +20,8 @@ Un clone superficiel (`--depth 1`) suffit : ≈ 950 Mo ; l'historique complet fa
 QEMU de Fedora, `edk2-ovmf`, `nasm`). Vérifié dans une Fedora 43 neuve (image conteneur officielle) : `root`, `base`,
 `toolchains` (la chaîne x86-64 en archive), `qemu` (le QEMU 10.1 de Fedora a q35 et raspi4b), `sources`, `python`
 (Python 3.14 est le `python3` de Fedora 43), puis `verify` : le noyau, les kits et les services construits par le
-GCC 15 de Fedora, `ktest` 59 / 0 sous QEMU. L'essai du Pi (`carte_linux.py`) échoue, comme sous Ubuntu à la même
-date : `ui_menu_states` de `uikit.abi` n'a pas de version en assembleur. Sur une machine avec `/dev/kvm` (Fedora
+GCC 15 de Fedora, `ktest` 59 / 0 sous QEMU. L'essai du Pi (`carte_linux.py`, retiré depuis) échouait, comme sous
+Ubuntu à la même date : `ui_menu_states` de `uikit.abi` n'avait pas de version en assembleur. Sur une machine avec `/dev/kvm` (Fedora
 installée, pas un conteneur) : `--qemu "-accel kvm -cpu host"` aux scripts d'essai, presque à la vitesse native.
 Fedora 45 (GCC 16.2, 23/11/2026) : la même suite passe (`VERIFY_PI=0`), puis `sysroot.sh`, `mkkorindisk.py` et le
 bureau sous QEMU ; GCC 16 avait trouvé deux erreurs, corrigées : un `memset` appelé par les programmes d'essai de
@@ -35,7 +35,7 @@ dit. Sa sortie, `~/korin-cloud/env.sh`, donne aux scripts du dépôt ce qui chan
 |---|---|---|
 | `KORIN_TOOLCHAINS` | les chaînes `aarch64-onyx-elf-14.2`, `x86_64-onyx-elf-14.2` (tous les scripts de `tools/`) | `/opt/toolchains` |
 | `KORIN_FASM` | fasm 1.73.32 pour Linux (`tools/pc/build.sh`, `fasm.sh`, `menu_esp.sh`, `mkkorindisk.py`) | `ref/fasm/FASM.EXE` par l'interop de WSL |
-| `KORIN_FASMARM`, `FASMARM` | FASMARM 1.44 pour Linux (`build.ps1`, `tools/ci/carte_linux.py`, `tools/emu/build-n64.sh`, `build_gcemu.sh`) | `tools/fasmarm/fasmarm.exe` |
+| `KORIN_FASMARM`, `FASMARM` | FASMARM 1.44 pour Linux (`build.ps1`, `tools/emu/build-n64.sh`, `build_gcemu.sh`) | `tools/fasmarm/fasmarm.exe` |
 | `KORIN_QEMU_X86`, `KORIN_OVMF_CODE`, `KORIN_OVMF_VARS` | QEMU q35 + OVMF (`tools/pc/qemu_pc.py` et ce qui s'en sert : `qemu_nvme.py`, `qemu_sd.py`, les `pctest.py`) | `C:\Program Files\qemu` sous Windows ; sous Linux, le PATH et l'OVMF de la distribution |
 | `ARMPI_QEMU` | `qemu-system-aarch64` (raspi4b) : `tools/ci/boot_test.py`, `qemu_drive.py` | `C:\Program Files\qemu\…` |
 | `BUILD_PYTHON` | le Python 3.14 de construction de CPython (`tools/python/*.sh`) | `/usr/bin/python3.14` |
@@ -56,7 +56,7 @@ Windows ; à refaire sur la machine du cloud (moins de cœurs : plus long).
 | `qemu` | l'edk2 des sources de QEMU 10.2.1 (OVMF **avec le shell UEFI**, comme le QEMU de Windows : l'OVMF des distributions ne l'a pas, et les disques de `mkkorindisk.py` démarrent par `startup.nsh`) ; vérifie q35 et raspi4b ; raspi4b demande **QEMU 9.0** (Ubuntu 24.04 n'a que 8.2) : sinon QEMU 10.2.1 construit dans `~/korin-cloud/qemu` ; sans root et sans QEMU : les `.deb` extraits | < 1 min ; 2 min s'il faut construire QEMU (16 cœurs) |
 | `sources` | archives de bash, git, rg (`~/.cache/korin-src`, par SHA-1 sur snapshot.debian.org, SHA-256 vérifiés) ; la SoundFont d'Onyx | < 1 min |
 | `python` | uv 0.9.5 ; Python 3.14 par uv si la distribution n'en a pas | < 1 min |
-| `verify` | `KORIN_TEST=1 tools/pc/build.sh` (le moniteur : builds d'essai seulement ; noyau, kits, commandes, services, Pi et PC), puis QEMU q35 : moniteur du noyau, `run ktest` (bilan sans échec exigé) ; puis le Pi : `build.ps1` par `pwsh` (sinon `tools/ci/carte_linux.py`) et `tools/ci/boot_test.py` sous raspi4b (`VERIFY_PI=0` : sans) | 2 min (construction 1 min, QEMU q35 44 s, Pi 15 s) |
+| `verify` | `KORIN_TEST=1 tools/pc/build.sh` (le moniteur : builds d'essai seulement ; noyau, kits, commandes, services, Pi et PC), puis QEMU q35 : moniteur du noyau, `run ktest` (bilan sans échec exigé) ; puis le Pi : `tools/ci/pi_build.sh` (noyau C, parties en C, `build.ps1` par `pwsh`) et `tools/ci/boot_test.py` sous raspi4b (`VERIFY_PI=0` : sans) | 2 min (construction 1 min, QEMU q35 44 s, Pi 15 s) |
 | `rust` | `tools/rust/build.sh` (rustup à part, Rust 1.97.1 + rust-src, cible `x86_64-unknown-korin` ; `RUST_ARCHES="x86_64 aarch64"` : les deux) | 1,5 min |
 | `webkit` | `tools/extra/fetch.sh` : `src/extra` (bibliothèques et WebKit d'Onyx, révision fixée) | 1 min (clones partiels ; ≈ 2 Go) |
 | `dotnet` | `tools/dotnet/setup.sh` : SDK 10.0.403, runtime 10.0.14, crossgen2 (SHA-512) dans `~/armpi-dotnet` | < 1 min (≈ 600 Mo) |
@@ -97,14 +97,14 @@ elle-même reste à lancer (section 3), elle prend des heures.
 * le GCC de l'hôte (x86-64) pour le noyau du PC, les kits, les commandes et les services du PC (`-Werror` ; GCC 15
   d'Ubuntu 26.04 et GCC 13 d'Ubuntu 24.04 vérifiés : un autre peut donner d'autres avertissements) ;
 * fasm : `ref/fasm/FASM.EXE` par l'interop de WSL → `KORIN_FASM` ; FASMARM : `tools/fasmarm/fasmarm.exe` →
-  `KORIN_FASMARM` ou `tools/ci/carte_linux.py` (docs/CI.md) ; les deux, assemblés sous Linux, donnent **la même
-  sortie, octet pour octet** (vérifié le 14/11 : le noyau du Pi et ses 216 programmes asm ; `kernel.elf` du PC ;
+  `KORIN_FASMARM` (docs/CI.md) ; les deux, assemblés sous Linux, donnent **la même
+  sortie, octet pour octet** (vérifié le 14/11 : le noyau asm du Pi d'alors et ses 216 programmes asm ; `kernel.elf` du PC ;
   `BOOTX64.EFI` à la date et à la somme de l'en-tête PE près) ;
 * QEMU et OVMF : `C:\Program Files\qemu` codé dans `qemu_pc.py` → variables ci-dessus ;
 * `python` (les scripts écrits pour Windows l'appellent ainsi) ;
 * pour la musique des apps : la SoundFont d'Onyx (`build/onyx/sdcard/res/soundfonts` ou `../Onyx`, sinon la banque FM) ;
-* `build.ps1` (Pi) : PowerShell de Windows ; sous Linux, `tools/ci/carte_linux.py` (sans PowerShell : la carte
-  `sdcard/` du dépôt + l'asm neuf) ou `pwsh build.ps1` avec `KORIN_FASMARM`.
+* `build.ps1` (Pi) : PowerShell de Windows ; sous Linux, `pwsh build.ps1` avec `KORIN_FASMARM` (étape `pwsh`),
+  après le noyau C et les parties en C : `tools/ci/pi_build.sh` fait le tout.
 
 **Pour bash, git, rg** : les archives `.orig` de Debian (`/opt/src/*` ou `~/.cache/korin-src/*`) : étape `sources`.
 
@@ -190,14 +190,15 @@ Python, Vibe, .NET, Rust : `tools/python/pctest.py`, `tools/dotnet/pctest.py`, `
 **Pi** (QEMU raspi4b) :
 
 ```sh
-python3 -I tools/ci/carte_linux.py           # l'asm assemblé, posé sur la carte sdcard/ du dépôt -> build/sd.img
+sh tools/ci/pi_build.sh                       # noyau C, parties en C, build.ps1 par pwsh -> build/sd.img (≈ 3 min)
 python3 -I tools/ci/boot_test.py --timeout 300   # marqueurs de démarrage sur l'UART (docs/CI.md)
 python3 -I tools/qemu_drive.py …             # clics et captures (clavier US)
 ```
 
-`pwsh build.ps1` marche sous Linux (étape `pwsh`, `KORIN_FASMARM` de `env.sh` ; vérifié le 14/11 : carte complète en
-≈ 30 s, démarrage raspi4b correct) et pose aussi ce qui est en C pour le Pi (kits, services, Elegant de
-`build/*/aarch64`, que `tools/pc/build.sh` construit) ; `carte_linux.py` ne le fait pas. `build.ps1 sd`/`min` visent
+`pwsh build.ps1` marche sous Linux (étape `pwsh`, `KORIN_FASMARM` de `env.sh`) et pose ce qui est en C pour le Pi
+(kits, services, Elegant de `build/*/aarch64`) ; le noyau est le noyau C de `tools/pi/kernel.sh` (l'asm est retiré
+le 19/12/2026). Vérifié le 19/12 : `pi_build.sh` en ≈ 3 min sur 4 cœurs, démarrage raspi4b en 5 s.
+`tools/posix/build.sh` réécrit `prebuilt/dltest` : `git checkout -- prebuilt/` après. `build.ps1 sd`/`min` visent
 une carte ou un dossier de Windows : pas dans le cloud. Le telnet du Pi sous QEMU : `remote.txt`
 « password = essai » et `ARMPI_REMOTE_PW`, ≈ 80 s d'attente.
 

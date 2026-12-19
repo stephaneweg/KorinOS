@@ -8,14 +8,16 @@ Le **Tableur** (Spreadsheet) est le tableur de Korin OS : des classeurs de plusi
 
 De haut en bas :
 
-- **la première barre d'outils** : nouveau, ouvrir, enregistrer, annuler, rétablir, couper, copier, coller, rechercher, tri croissant et décroissant, filtre automatique, insérer et supprimer des lignes ou des colonnes, diagramme, figer les volets, et le zoom (−, la liste des pourcentages, +) ;
-- **la barre de mise en forme** : la police, sa taille, la couleur du texte, la couleur de remplissage, puis gras, italique, souligné, barré, les alignements, renvoyer à la ligne, fusionner et centrer, monnaie, pourcentage, séparateur de milliers, ajouter ou retirer une décimale, bordures et effacer la mise en forme ;
+- **le ruban**, comme celui d'Office : en haut la barre de titre (Enregistrer, Annuler, Rétablir ; le nom du classeur ; la zone **Rechercher**, Alt+Q, qui trouve une commande par son nom), puis les onglets, **Fichier** en premier, et sous l'onglet choisi ses groupes de boutons. Le petit coin ↘ d'un groupe ouvre sa boîte de dialogue ; le chevron à droite, ou **Ctrl+F1**, replie le ruban (les onglets seuls) ;
+  - **Fichier** : Nouveau, Ouvrir (les classeurs récents), Informations, Enregistrer, Enregistrer sous, Imprimer, Exporter (PDF, CSV) ;
+  - **Accueil** : Presse-papiers, Police (police, taille, gras, italique, souligné, barré, bordures, remplissage, couleur), Alignement (haut, milieu, bas, gauche, centre, droite, retraits, renvoyer à la ligne, fusionner et centrer), Nombre (la liste des formats, monnaie, pourcentage, milliers, décimales), Styles (mise en forme conditionnelle, styles de cellules), Cellules (insérer, supprimer, format), Édition (somme automatique, recopier, effacer, trier et filtrer, rechercher et sélectionner) ;
+  - **Insertion** (graphique, lignes, colonnes, feuille, date, heure, fonction), **Mise en page** (imprimer, quadrillage), **Formules** (insérer une fonction, somme automatique, gestionnaire de noms, afficher les formules, calculer), **Données** (trier, filtrer, recopier), **Affichage** (quadrillage, formules, zoom, figer les volets) ;
 - **la barre de formule** : à gauche la **zone Nom** (la cellule ou la plage choisie), les boutons ƒ (insérer une fonction) et Σ (somme automatique), ✕ et ✓ pendant la saisie (annuler, valider), puis la ligne qui montre le contenu de la cellule ;
 - **la grille** : les lettres des colonnes, les numéros des lignes, les cellules et les diagrammes ;
 - **les onglets des feuilles** : un clic montre une feuille, **+** en ajoute une, le clic droit ouvre son menu ;
 - **la barre d'état** : la feuille (« Feuille 1 sur 3 »), le mode (Prêt, Saisie, Pointage), la somme, la moyenne et le nombre des cellules choisies, et le zoom (−, 100 %, +).
 
-Quand la fenêtre est étroite, les boutons de droite des barres se cachent : tout reste dans les menus. La feuille reste blanche, comme une page, quel que soit le thème du bureau.
+Quand la fenêtre est étroite, les groupes du ruban se resserrent en partant de la droite ; quand elle est basse, le ruban se replie. La feuille reste blanche, comme une page, quel que soit le thème du bureau.
 
 ## Saisir des données
 

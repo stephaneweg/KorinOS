@@ -6,14 +6,13 @@
 
 ## La fenêtre
 
-- **La barre d'outils** du haut : Nouveau, Ouvrir, Enregistrer, Annuler, Rétablir, Couper, Copier, Coller, puis Nouvelle diapositive (+), la disposition, Dupliquer et Supprimer la diapositive, Zone de texte (T), image, tableau, diagramme, Formes et Flèche. Le bouton **▶ Lancer** démarre le diaporama.
-- **La barre de format**, juste dessous : la police, la taille, la couleur du texte, Gras, Italique, Souligné, Barré, Exposant et Indice, les quatre alignements, Puces, Numérotation, baisser et monter le niveau, l'interligne, Mettre au premier plan et Mettre à l'arrière-plan.
+- **Le ruban**, comme celui de PowerPoint : la barre de titre (Enregistrer, Annuler, Rétablir, ▶ Diaporama ; le nom de la présentation ; la zone **Rechercher**, Alt+Q), puis les onglets **Fichier** (Nouveau, Ouvrir et les présentations récentes, Informations, Enregistrer, Imprimer, Exporter en PDF ou en PNG), **Accueil** (Presse-papiers, Diapositives, Police, Paragraphe, Dessin, Édition), **Insertion** (diapositive, tableau, images, formes, graphique, zone de texte, en-tête et pied de page), **Création** (thèmes, taille des diapositives, arrière-plan), **Transitions**, **Animations**, **Diaporama** (à partir du début, de la diapositive actuelle, mode Présentateur, masquer la diapositive) et **Affichage** (Normal, Trieuse, Masque, volets, zoom). L'onglet **Format de la forme** apparaît quand des objets sont choisis. Le coin ↘ d'un groupe ouvre l'onglet voulu du panneau latéral ; **Ctrl+F1** replie le ruban.
 - **Les miniatures**, à gauche : toutes les diapositives, groupées par section.
 - **La diapositive** au centre, où l'on dessine et écrit ; **les notes** de l'orateur juste dessous.
 - **Le panneau latéral**, à droite, en quatre onglets : **Diapo**, **Forme**, **Texte**, **Effets**.
 - **La barre d'état**, en bas : la diapositive en cours, le thème, puis les boutons **Notes**, **Normal**, **Trieuse**, et le zoom (−, le pourcentage, +).
 
-Chaque bouton montre une bulle d'aide quand la souris s'y arrête. Les menus sont dans la barre de menus, en haut de l'écran. Dans une petite fenêtre, les colonnes rétrécissent et les notes se cachent : **Affichage > Notes** les ramène.
+Chaque bouton montre une bulle d'aide quand la souris s'y arrête. Dans une petite fenêtre, les groupes du ruban se resserrent, les colonnes rétrécissent et les notes se cachent : **Affichage > Notes** les ramène.
 
 ## Créer une présentation
 

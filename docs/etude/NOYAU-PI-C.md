@@ -100,7 +100,7 @@ pas sûr pour des objets relogeables AArch64). Le jour du selfhost, le GCC de l'
 * QEMU `raspi4b` (QEMU ≥ 9.0) : pas de GPU, pas de fautes de cache du JIT, un seul modèle de carte (Pi 4) ; le Pi 5
   reste non essayé (pas de machine QEMU, pas de Pi 5 chez l'utilisateur).
 * Ce qui n'est vrai que sur le matériel (caches et DMA, VideoCore, PCIe/xHCI, Wi-Fi SDIO, GT911) est essayé par
-  l'utilisateur au jalon 4 ; le noyau asm reste construit et posé à côté jusque-là.
+  l'utilisateur au jalon 4 ; le noyau asm est resté construit et posé à côté jusque-là (retiré le 19/12/2026).
 
 ## 6. État
 
@@ -168,6 +168,20 @@ pas sûr pour des objets relogeables AArch64). Le jour du selfhost, le GCC de l'
     journalisé) ; `stest` (services en C pour AArch64) ; le Pi 5 compile mais n'est pas essayé.
   * Essais du jalon 2 refaits avec ces changements : Pi `ktest` 48, `ptest` 22, `itest` 29, `mtest` 9, `btest` 10,
     `wtest` 14 ; PC `ktest` 59, `ptest` 22, `itest` 29, `mtest` 9, `btest` 10, `wtest` 12 ; tous passent.
+
+* 09/12 au 15/12/2026, **jalon 4** : le noyau C tourne sur le vrai Pi (8 Go, PocketTerm) depuis la publication du
+  09/12 (armpi 2026.11.46) ; corrections faites là : tampons `BUF_LOW` du GPU (pages de Jet blanches), pages des
+  programmes et des objets partagés au-dessus de 1 Go, code de l'initrd copié avant la projection (init tombait sur
+  le Pi 4 de 8 Go), délai des appels de service (90 s). Considéré validé par l'utilisateur le 17/12/2026.
+* 19/12/2026, **jalon 5** : le noyau asm est retiré du dépôt : `src/kernel/*.asm` (33 fichiers), `src/kernel/inc`,
+  `arch/common`, `arch/pi4`, `arch/pi5` (≈ 21 200 lignes) ; la police de la console passe dans
+  `core/font8x16.inc`. `build.ps1` et `build.bat` ne savent plus que copier le noyau C (`build/pi/card`, et
+  `build/pi/kernel8.img` pour `run` et `test`) ; `check_constants.py` ne suit plus le noyau ; `selfhost` ne
+  l'assemble plus ; `tools/ci/carte_linux.py` (l'asm seul sur la carte `sdcard/`) est retiré : il ne démarre pas
+  sans les services en C. La CI passe sous Linux (`tools/ci/pi_build.sh`, [CI.md](../CI.md)) ; elle échouait sous
+  Windows depuis le 18/11. `tools/pi/kernel_compare.py` compare maintenant l'asm et le C d'un service sur le même
+  noyau (ou deux noyaux C, `--ref`). Restent : le selfhost du noyau (le construire dans Korin par le GCC de l'OS), le
+  diagnostic F12 (`diag.asm`) que le noyau C n'a pas repris.
 
 ## 7. Les mêmes OS sur le Pi et le PC (décisions du 08/12/2026)
 
