@@ -253,6 +253,7 @@ int parse_rx_mpdu(const u8 *p, u32 len, struct rx_frame *f)
 	int sa = ea ? -(int)ea : -128, sb = eb ? -(int)eb : -128;
 	f->signal = sa > sb ? sa : sb;
 	f->channel = p[34];
+	f->rate = le32(p + 28);
 	f->gp2 = le32(p + 36);
 	f->frame = p + RX_DESC_V1;
 	f->len = mlen;

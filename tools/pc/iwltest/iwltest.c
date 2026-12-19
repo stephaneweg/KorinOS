@@ -121,6 +121,9 @@ static void test_fw(const char *path)
 	printf("HE : STA_HE_CTXT v%d, MBSSID_HE %d, TLC v%d, notification TLC v%d, MAC_CONTEXT v%d, ADD_STA v%d\n",
 	       fw_cmd_ver(&fw, GRP_DATA_PATH, 0x07, 0), fw_api(&fw, 52), fw_cmd_ver(&fw, GRP_DATA_PATH, 0x0f, 0),
 	       fw_notif_ver(&fw, GRP_DATA_PATH, 0xf7, 0), fw_cmd_ver(&fw, GRP_LONG, 0x28, 0), fw_cmd_ver(&fw, GRP_LONG, 0x18, 0));
+	printf("réception : REPLY_RX_MPDU v%d, TX_CMD v%d (notification v%d), BA_NOTIF v%d\n",
+	       fw_notif_ver(&fw, GRP_LEGACY, 0xc1, 0), fw_cmd_ver(&fw, GRP_LONG, 0x1c, 0), fw_notif_ver(&fw, GRP_LONG, 0x1c, 0),
+	       fw_notif_ver(&fw, GRP_LEGACY, 0xc5, 0));
 	/* sections : bornes, pas de chevauchement dans le fichier */
 	for (int i = 0; i < fw.nsec; i++)
 		CHECK(fw.sec[i].data >= d && fw.sec[i].data + fw.sec[i].len <= d + len, "section %d dans le fichier", i);

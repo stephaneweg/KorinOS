@@ -316,25 +316,28 @@ static void test_ht(void)
 	e[0] = 3;
 	ro_rx(&r, rdata(4094, 1, 0), 0, 0, 0, e, 1, ro_collect);
 	CHECK(ro_nseen == 3 && ro_seen[0] == 3 && ro_seen[1] == 2 && ro_seen[2] == 1 && r.head == 1, "4094, 4095, 0 dans l'ordre");
-	/* réserve pleine (4 sessions de 63 trames retenues, puis une cinquième) : celle-ci remet tout */
-	static struct ro_buf rs[5];
+	/* réserve pleine (RO_POOL / 63 sessions de 63 trames retenues, puis une dernière qui prend le reste) : la
+	 * trame de trop remet tout ce que sa session retenait */
+	enum { RO_NS = RO_POOL / 63, RO_REST = RO_POOL - RO_NS * 63 };
+	static struct ro_buf rs[RO_NS + 1];
 	ro_init();
 	ro_nseen = 0;
 	int ok = 1;
-	for (int k = 0; k < 4; k++) {
-		ro_start(&rs[k], (u8)k, (u8)k, 0, 64);
+	for (int k = 0; k < RO_NS; k++) {
+		ro_start(&rs[k], (u8)(k & 7), (u8)k, 0, 64);
 		for (u16 sn = 1; sn < 64; sn++)
 			ok &= ro_rx(&rs[k], rdata(sn, 0, 0), 0, 0, 0, e, 1, ro_collect) == 1;
 	}
-	ro_start(&rs[4], 4, 4, 0, 64);
-	for (u16 sn = 1; sn <= 4; sn++)
-		ok &= ro_rx(&rs[4], rdata(sn, 0, 0), 0, 0, 0, e, 1, ro_collect) == 1;
-	CHECK(ok && rs[4].stored == 4, "256 trames retenues");
-	CHECK(ro_rx(&rs[4], rdata(5, 0, 0), 0, 0, 0, e, 1, ro_collect) == 0 && rs[4].stored == 0 && ro_nseen == 4,
-	      "réserve pleine : la session remet ses 4 trames, puis la nouvelle");
-	for (int k = 0; k < 5; k++)
+	ro_start(&rs[RO_NS], 0, RO_NS, 0, 64);
+	for (u16 sn = 1; sn <= RO_REST; sn++)
+		ok &= ro_rx(&rs[RO_NS], rdata(sn, 0, 0), 0, 0, 0, e, 1, ro_collect) == 1;
+	CHECK(ok && rs[RO_NS].stored == RO_REST, "%d trames retenues", RO_POOL);
+	CHECK(ro_rx(&rs[RO_NS], rdata(RO_REST + 1, 0, 0), 0, 0, 0, e, 1, ro_collect) == 0 && rs[RO_NS].stored == 0 &&
+		      ro_nseen == RO_REST && rs[RO_NS].n_full == 1,
+	      "réserve pleine : la session remet ses %d trames, puis la nouvelle", RO_REST);
+	for (int k = 0; k <= RO_NS; k++)
 		ro_stop(&rs[k], ro_collect);
-	CHECK(ro_nseen == 4 + 4 * 63, "fin des sessions : tout est remis (%d)", ro_nseen);
+	CHECK(ro_nseen == RO_REST + RO_NS * 63, "fin des sessions : tout est remis (%d)", ro_nseen);
 
 	/* émission agrégée : notification de block ack compressée (COMPRESSED_BA_RES), places rendues */
 	u8 ba[48];

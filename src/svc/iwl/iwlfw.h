@@ -267,6 +267,7 @@ struct rx_frame {
 	u8 amsdu_info;    /* n° de la sous-trame (bits 0-6), dernière (bit 7) */
 	u32 hdrlen;
 	u32 gp2;          /* horloge de la puce (µs) au début de la trame */
+	u32 rate;         /* rate_n_flags de la réception (format 2, comme le TLC : notification TX_CMD v7) */
 };
 #define RX_MIC_OK 0x40
 #define RX_SEC_MASK 0x700
@@ -571,7 +572,7 @@ u32 txq_reclaim(u32 r, u32 w, u32 idx, u32 n, u32 wrap);
  * chaque trame son SN et le NSSN ; on retient les trames jusqu'à ce que le NSSN les libère. Les trames
  * sont gardées converties en Ethernet, dans une réserve commune. */
 #define RO_WIN 64        /* fenêtre accordée au point d'accès */
-#define RO_POOL 256      /* trames retenues en tout */
+#define RO_POOL 512      /* trames retenues en tout (64 places x 2 sous-trames d'A-MSDU x 4 sessions) */
 #define RO_FRAME 1544
 typedef void (*ro_deliver_fn)(const u8 *eth, u32 len);
 struct ro_buf {
@@ -581,6 +582,7 @@ struct ro_buf {
 	int stored;
 	short first[RO_WIN], last[RO_WIN]; /* trames retenues par place (-1 : aucune) */
 	u32 n_held, n_drop, n_old;
+	u32 n_full; /* réserve pleine : ce qui était retenu est parti dans le désordre */
 };
 void ro_init(void);
 void ro_start(struct ro_buf *r, u8 tid, u8 baid, u16 ssn, u16 size);

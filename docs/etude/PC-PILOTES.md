@@ -3635,6 +3635,15 @@ nominal, débits HE) ; tailles de `STA_HE_CTXT` v1/v2/v3 (80, 88, 92) identiques
 l'association en HE échoue, le pilote réessaie seul sans HE ; si la connexion HE est instable, `norme=ac` dans
 `/etc/iwl.txt` et le dire.
 
+**Bilan de réception (19/12, après la deuxième mesure : envoi 4,5 Mb/s, réception 62,7)** : toutes les 10 s tant
+que la réception dépasse 1 Mo, une ligne au journal (sans `-v`) : Mb/s remis à netd, trames, débit de la dernière
+trame de données reçue (`rate_n_flags` du descripteur, +28, format 2 comme le TLC : notification `TX_CMD` v7,
+`REPLY_RX_MPDU` v4 dans le micrologiciel 77), signal, trames jetées par cause (anneau de netd plein après 2 ms,
+sécurité, doublons) et réordonnancement (retenues, anciennes, doublons, réserve pleine). Réserve de
+réordonnancement portée de 256 à 512 trames (64 places, 2 sous-trames d'A-MSDU de 3895 octets, 4 sessions) : une
+réserve pleine remet les trames dans le désordre, ce qui coûte au serveur des retransmissions. Voir
+`docs/RESEAU.md` pour la lecture de cette ligne.
+
 ## Son : la musique des apps sur le PC (13/11)
 
 Retour du ZBook : le son sort (HDA et casque USB, même défaut sur les deux), `sontest` est juste, mais la musique de

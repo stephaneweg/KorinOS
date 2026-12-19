@@ -188,6 +188,9 @@ struct sta_ctx {
 	u8 data_rate; /* indice OFDM (0 : 6 Mb/s … 7 : 54 Mb/s) */
 	u32 missed;
 	u64 tx_ok, tx_fail, rx_data, rx_drop, tx_drop;
+	u64 rx_bytes;                      /* charge utile remise à netd (trames Ethernet) */
+	u64 rx_ring_drop, rx_sec_drop, rx_dup; /* jetées : anneau de netd plein, sécurité, doublons */
+	u32 rx_rate;                       /* dernier débit de réception d'une trame de données (rate_n_flags) */
 	u64 agg_sent, agg_acked; /* trames en A-MPDU (notifications de block ack) */
 	u32 n_ba_notif, ba_tids;  /* notifications de block ack ; TID agrégés vus (bits) */
 	u32 amsdu_size, amsdu_tids; /* A-MSDU permis par la puce (notification du TLC) : taille, TID (bits) */

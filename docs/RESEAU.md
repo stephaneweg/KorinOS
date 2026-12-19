@@ -748,6 +748,19 @@ pilote ne rendait pas les places des trames agrégées (notification de block ac
 à l'émission (les trames d'un même tour groupées dans une MPDU, si la puce le permet ; `amsdu=0` dans
 `/etc/iwl.txt` pour l'enlever), et 802.11ax (HE) quand le point d'accès l'offre (`norme=ac` pour s'en passer).
 
+**Deuxième mesure de l'utilisateur (19/12, ZBook)** : envoi **4,5 Mb/s** (contre 0,9 ; Windows 7,4), réception
+**62,7 Mb/s** (contre 67,7 ; Windows 195,5) : l'envoi a suivi, la réception non. Elle ne bouge pas avec les
+changements de TCP : la limite est ailleurs (débit du point d'accès vers la puce, trames perdues avant netd,
+réordonnancement, ou le navigateur lui-même). Pour la trouver, `iwl` écrit au journal, toutes les 10 s tant que
+la réception dépasse 1 Mo, une ligne « réception : X Mb/s sur 10 s (N trames), débit du point d'accès …, signal …
+; jetées : anneau de netd, sécurité, doublons ; réordonnancement : retenues, anciennes, doublons, réserve pleine ».
+À lire pendant le speedtest :
+* « débit du point d'accès » bas (HT, MCS faible, 20 MHz) : la radio ; 802.11ax et la largeur aident ;
+* « anneau de netd » au-dessus de 0 : netd ne suit pas (processeur) ;
+* « réserve pleine » au-dessus de 0 : trames remises dans le désordre par le pilote (réserve portée de 256 à 512) ;
+* rien de tout cela et Mb/s du pilote proche du speedtest : le serveur ou le navigateur ; comparer avec `tcpbench`
+  (`python -I tools/tcpbench.py ADRESSE` depuis le PC Windows) et `wget -O /dev/null http://…` dans le shell.
+
 ## Le mot de passe de l'accès à distance
 
 telnet, FTP, VNC et RDP demandent le même mot de passe, choisi au premier démarrage (Setup) ou dans Réglages, entrée

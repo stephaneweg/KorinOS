@@ -734,9 +734,12 @@ static int baid_op(int start, u8 tid, u16 ssn, u16 win)
 static void deliver_eth(const u8 *eth, u32 len)
 {
 	S.rx_data++;
+	S.rx_bytes += len;
 	/* (2 ms au plus : la puce garde les trames suivantes dans ses 512 tampons de réception) */
-	if (!netif_rx_put_wait(eth, len, 2))
+	if (!netif_rx_put_wait(eth, len, 2)) {
 		S.rx_drop++;
+		S.rx_ring_drop++;
+	}
 }
 
 static void ba_stop(u8 tid, int tell_ap)
@@ -918,6 +921,7 @@ void sta_rx(const struct rx_frame *f)
 		if ((f->status & RX_SEC_MASK) == RX_SEC_NONE || !(f->status & RX_DECRYPTED) ||
 		    ((f->status & RX_SEC_MASK) == RX_SEC_CCM && !(f->status & RX_MIC_OK))) {
 			S.rx_drop++;
+			S.rx_sec_drop++;
 			return;
 		}
 		crypt = 8; /* en-tête CCMP (ou IV/EIV de TKIP) laissé par la puce ; MIC retiré */
@@ -935,6 +939,7 @@ void sta_rx(const struct rx_frame *f)
 		return;
 	}
 	S.last_signal = f->signal;
+	S.rx_rate = f->rate;
 	int qos = (sub & 8) != 0;
 	u8 tid = qos ? (h[24] & 15) : 8;
 	int ucast = !(h[4] & 1);
@@ -944,6 +949,7 @@ void sta_rx(const struct rx_frame *f)
 		u16 sq = le16(h + 22);
 		if ((fc & FC_RETRY) && S.last_seq[tid] == sq) {
 			S.rx_drop++;
+			S.rx_dup++;
 			return;
 		}
 		S.last_seq[tid] = sq;
@@ -1351,9 +1357,66 @@ void sta_print(void)
 	     S.n_ba_fail);
 }
 
+/* bilan de la réception, toutes les 10 s tant qu'elle porte plus de 1 Mo : où se perd le débit reçu (débit du
+ * point d'accès, signal, trames jetées et pourquoi, réordonnancement) ; au journal sans -v (19/12/2026 : le
+ * téléchargement du ZBook reste à 63 Mb/s contre 195 sous Windows, cause pas encore trouvée) */
+#define DIFF(a, b) ((a) >= (b) ? (a) - (b) : 0u) /* (une session refaite remet ses compteurs à zéro) */
+static void rx_report(void)
+{
+	static long next;
+	static u64 bytes0, data0, ring0, sec0, dup0;
+	static u32 held0, old0, full0, odup0;
+	long now = now_ms();
+	if (S.state != ST_UP) {
+		next = 0;
+		return;
+	}
+	if (!next) {
+		next = now + 10000;
+		bytes0 = S.rx_bytes;
+		data0 = S.rx_data;
+		ring0 = S.rx_ring_drop;
+		sec0 = S.rx_sec_drop;
+		dup0 = S.rx_dup;
+		held0 = old0 = full0 = odup0 = 0;
+		for (int i = 0; i < BA_MAX; i++) {
+			held0 += S.ro[i].n_held;
+			old0 += S.ro[i].n_old;
+			full0 += S.ro[i].n_full;
+			odup0 += S.ro[i].n_drop;
+		}
+		return;
+	}
+	if (now < next)
+		return;
+	u32 held = 0, old = 0, full = 0, odup = 0;
+	for (int i = 0; i < BA_MAX; i++) {
+		held += S.ro[i].n_held;
+		old += S.ro[i].n_old;
+		full += S.ro[i].n_full;
+		odup += S.ro[i].n_drop;
+	}
+	u64 b = S.rx_bytes - bytes0;
+	long dt = now - next + 10000;
+	if (b >= 1000000 && dt > 0) {
+		char d[80];
+		rate_name(S.rx_rate, d, sizeof d);
+		u64 kbps = b * 8 / (u64)dt; /* (octets x 8 / ms = kb/s) */
+		ilog("réception : %lu,%lu Mb/s sur %ld s (%lu trames), débit du point d'accès %s, signal %d dBm ; jetées : "
+		     "anneau de netd %lu, sécurité %lu, doublons %lu ; réordonnancement : retenues %u, anciennes %u, doublons %u, "
+		     "réserve pleine %u\n",
+		     (unsigned long)(kbps / 1000), (unsigned long)(kbps % 1000 / 100), dt / 1000,
+		     (unsigned long)(S.rx_data - data0), d, S.last_signal, (unsigned long)(S.rx_ring_drop - ring0),
+		     (unsigned long)(S.rx_sec_drop - sec0), (unsigned long)(S.rx_dup - dup0), DIFF(held, held0),
+		     DIFF(old, old0), DIFF(odup, odup0), DIFF(full, full0));
+	}
+	next = 0; /* (nouvelle période au prochain tour, compteurs repris) */
+}
+
 void sta_tick(void)
 {
 	sta_pending();
+	rx_report();
 	if (S.state == ST_UP && S.lost) {
 		ilog("lien perdu avec « %.*s »\n", S.bss.ssid_len, S.bss.ssid);
 		sta_leave(0);

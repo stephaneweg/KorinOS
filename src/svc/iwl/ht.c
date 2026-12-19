@@ -609,6 +609,7 @@ int ro_rx(struct ro_buf *r, u32 reorder, int dup, int amsdu, int last_sub, const
 	if (!sn_less(sn, sn_add(r->head, r->size)))
 		ro_release(r, sn_add(sn, (u16)(0x1000 - r->size + 1)), deliver);
 	if (pfree < 0 || len > RO_FRAME) { /* réserve pleine : tout ce qui est retenu part, puis celle-ci */
+		r->n_full++;
 		ro_release(r, sn_add(r->head, r->size), deliver);
 		r->head = sn_inc(sn);
 		return 0;
