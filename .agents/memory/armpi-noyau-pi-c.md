@@ -4,8 +4,20 @@ description: "Chantier « noyau du Pi sur le noyau commun en C » lancé le 07/1
 metadata:
   node_type: memory
   type: project
-  modified: 2026-12-08T12:00:00.000Z
+  modified: 2026-12-19T12:00:00.000Z
 ---
+
+**19/12/2026 : chantier fini, noyau asm retiré** (l'utilisateur a validé le noyau C sur le vrai Pi le 17/12 : « oui »
+à la question du retrait ; jalon 4 = les corrections du 09-15/12 sur le Pi). Supprimés : `src/kernel/*.asm`, `inc/`,
+`arch/common`, `arch/pi4`, `arch/pi5` ; police dans `src/kernel/core/font8x16.inc`. build.ps1/build.bat : noyau C
+seulement (`build/pi/card`, `build/pi/kernel8.img` pour run/test, sinon arrêt). `tools/ci/carte_linux.py` retiré
+(l'asm seul ne démarre pas sur le noyau C : asm init, « / ne repond pas »). **CI passée sous Linux** (ubuntu-24.04 :
+setup.sh root, `X86_TC=0` base toolchains qemu pwsh, `sh tools/ci/pi_build.sh`, boot_test.py) ; elle échouait sous
+Windows depuis le 18/11 (modules\ext4fs.asm sans le C). `X86_TC=0` (nouveau, setup.sh) : sans la chaîne x86-64.
+Dans le cloud : pi_build.sh ≈ 3 min sur 4 cœurs, démarrage 5 s ; `git checkout -- prebuilt/` après (posix/build.sh
+réécrit prebuilt/dltest). kernel_compare.py : `--ref` (noyau de référence, défaut = `--c`), sert à l'asm contre le C
+d'un service. Paquets à monter à la prochaine publication (mkrepo --bump) : korin-srcs (src/), armpi (selfhost),
+agent-skills (tools/claude/home/AGENTS.md). Restent : selfhost du noyau (GCC de l'OS), F12 (diag.asm) pas repris.
 
 Lancé le 07/12/2026 à la demande de l'utilisateur : « on utilise tout ce qui est possible de garder en commun, et
 le moins de code spécifique possible » ; d'abord **sans selfhost** (le noyau se construit sur la machine de build).
@@ -31,7 +43,7 @@ le moins de code spécifique possible » ; d'abord **sans selfhost** (le noyau s
   l'utilisateur).
 - L'ABI du Pi asm est gardée à l'octet (trame d'exception 272 o, trame de signal Linux arm64, adresses 0x40_…,
   pile principale 0x7F_FFFF_0000) : les binaires du Pi ne sont pas reconstruits.
-- `src/kernel/*.asm` n'est retiré qu'après validation sur le vrai Pi (jalon 4, par l'utilisateur). Voir
+- `src/kernel/*.asm` n'était retiré qu'après validation sur le vrai Pi (jalon 4) : fait le 19/12 (ci-dessus). Voir
   [[armpi-retrait-asm-remplace]], [[armpi-x86-pc]].
 - **Décisions de l'utilisateur (08/12)** : les pilotes propres au Pi restent en asm (sd, genet, wifi, gpio,
   gpiowatch, gt911, pwmaudio, hdmiaudio, i2smic, v3d) ; les services déjà écrits en C mais encore en asm sur le Pi

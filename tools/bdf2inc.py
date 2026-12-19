@@ -1,6 +1,6 @@
 """Convertit une police BDF 8xH en include FASMARM (256 glyphes Latin-1, H octets chacun).
 
-Usage : python -I tools/bdf2inc.py ref/spleen/spleen-8x16.bdf src/font8x16.inc
+Usage : python -I tools/bdf2inc.py ref/spleen/spleen-8x16.bdf src/kernel/core/font8x16.inc
 """
 import sys
 

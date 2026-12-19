@@ -3,15 +3,12 @@
 """
 import os
 import shutil
-import subprocess
 import zlib
 
 o = "build/mesa/pi"
 shutil.rmtree(o, ignore_errors=True)
-# le noyau d'une carte est assemble pour son ecran (build.ps1 sd), pas celui de build/ : 800 x 600, le PocketTerm
-subprocess.check_call([os.path.abspath("tools/fasmarm/fasmarm.exe"), "-d", "ECRAN_W=800", "-d", "ECRAN_H=600", "kernel.asm",
-                       os.path.abspath("build/mesa/kernel-carte.img")], cwd="src/kernel", stdout=subprocess.DEVNULL)
-for src, dst in (("build/mesa/kernel-carte.img", "kernel8.img"), ("build/mesa/v3d.elf", "sys/svc/v3d"),
+# le noyau de la carte (800 x 600, le PocketTerm) : le noyau commun en C de build/pi/card (wsl sh tools/pi/kernel.sh)
+for src, dst in (("build/pi/card/kernel8.img", "kernel8.img"), ("build/mesa/v3d.elf", "sys/svc/v3d"),
                  ("build/mesa/sdroot/bin/gltest", "bin/gltest"), ("build/mesa/sdroot/bin/gltri", "bin/gltri"),
                  ("build/mesa/sdroot/bin/skgltest", "bin/skgltest")):
     p = os.path.join(o, dst)

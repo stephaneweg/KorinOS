@@ -1,67 +1,73 @@
 # Intégration continue
 
 But : voir une régression dès le commit fautif. Le workflow `.github/workflows/ci.yml` (GitHub
-Actions, exécuteur `windows-latest`, Windows PowerShell comme en local) tourne à chaque push,
-à chaque pull request, et à la main (onglet Actions, « Run workflow »).
+Actions, exécuteur `ubuntu-24.04`) tourne à chaque push, à chaque pull request, et à la main (onglet
+Actions, « Run workflow »).
 
-1. **Assemblage** : `.\build.ps1`, tel quel. FASMARM est dans le dépôt (`tools/fasmarm`), Python
-   n'utilise que sa bibliothèque standard. Les parties construites dans WSL hors du dépôt (WebKit,
-   OpenSSL, bureautique, émulateurs, GCC, .NET, `pkg`…) ne sont pas refaites : `build.ps1` saute
-   déjà ce qui manque dans `build\<partie>\sdroot` (et `mkrepo` les paquets sans fichiers). Ce qui
-   est suivi dans git, `prebuilt/` compris, suffit.
-2. **Démarrage** : `tools/ci/boot_test.py` lance `build\kernel8.img` dans QEMU raspi4b sans
+Jusqu'au 19/12/2026, la CI tournait sous Windows et n'assemblait que l'asm (`build.ps1` seul) : elle démarrait le
+noyau en assembleur, sans aucune partie en C. Elle échouait depuis le 18/11/2026 (le module `ext4fs`, en C, manquait),
+et le noyau asm est retiré : elle construit maintenant la carte sous Linux, noyau C et parties en C comprises.
+
+1. **Outils** : `tools/cloud/setup.sh` (étapes `root`, puis `base toolchains qemu pwsh` avec `X86_TC=0`) :
+   FASMARM assemblé depuis les sources du dépôt, la chaîne `aarch64-onyx-elf-14.2`, QEMU ≥ 9.0 pour la machine
+   `raspi4b` (Ubuntu 24.04 n'a que QEMU 8.2 : QEMU 10.2.1 construit), PowerShell pour `build.ps1`. Gardés en
+   cache (`~/korin-cloud`, la chaîne ; clé : le contenu de `setup.sh`).
+2. **La carte** : `sh tools/ci/pi_build.sh` : le noyau commun en C (`tools/pi/kernel.sh`), libposix, les kits,
+   services et programmes du système en C (`tools/kits/build_c.sh`, `tools/svc/build_c.sh`,
+   `tools/sys/build_c.sh`), puis `pwsh build.ps1` (l'assembleur, les modules de démarrage, `build/sd.img`). Les
+   parties construites hors de la carte de base (WebKit, OpenSSL, bureautique, émulateurs, GCC, .NET, `pkg`…) ne
+   sont pas refaites : `build.ps1` saute ce qui manque dans `build/<partie>/sdroot` (et `mkrepo` les paquets sans
+   fichiers). Journaux : `build/ci-logs/`.
+3. **Démarrage** : `tools/ci/boot_test.py` lance `build/pi/kernel8.img` dans QEMU raspi4b sans
    affichage, avec les modules de démarrage de la ligne `initramfs` de `boot/config.txt` (comme
-   `tools/qemu_drive.py`) et `build\sd.img`, et attend sur l'UART, dans l'ordre :
+   `tools/qemu_drive.py`) et `build/sd.img`, et attend sur l'UART, dans l'ordre :
 
    | marqueur | texte attendu | source |
    |---|---|---|
-   | noyau lancé | `Korin OS - jalon` | `src/kernel/kernel.asm` |
-   | init | `Init : services de demarrage (initramfs)` | `src/kernel/kernel.asm` |
-   | / servi | `Init : / servi par les services` | `src/kernel/kernel.asm` |
-   | noyau prêt | `Noyau : démarrage terminé` | `src/kernel/kernel.asm` |
+   | noyau lancé | `noyau commun en C` | `src/kernel/arch/pi/pi_main.c` |
+   | noyau prêt | `Noyau prêt.` | `src/kernel/arch/pi/pi_main.c` |
+   | init | `Init : services de démarrage (initramfs)` | `src/kernel/arch/pi/pi_main.c` |
+   | / servi | `Démarrage prêt : / est servi` | `src/kernel/core/boot.c` |
    | Elegant | `elegant : ecran pris, en service` | `src/sys/elegant` |
    | fin du démarrage | `init2 : preload : ` | `src/svc/init2` |
 
-   Échec immédiat sur `*** EXCEPTION NOYAU`, `] faute, process tué` (un programme planté pendant
-   le démarrage), `/ non servi`, `pas de module init`, carte SD absente, framebuffer ou mémoire
-   d'Elegant en échec ; échec aussi au-delà du délai (240 s en CI, 180 s par défaut ; il faut
-   6 s sur un PC). Si un message change dans le code, mettre à jour `MARKERS` / `FATAL` du script.
-3. **En cas d'échec** : le journal UART est affiché dans le job, et l'artefact
-   `boot-failure-<commit>` (7 jours) garde `ci-uart.log`, l'initramfs, les noyaux, les modules et
+   Échec immédiat sur une exception du noyau (`Exception du noyau`, `Exception inattendue`, `PANIQUE : `),
+   `: faute, process tué` (un programme planté pendant le démarrage), framebuffer ou mémoire d'Elegant en échec ;
+   échec aussi au-delà du délai (240 s en CI, 180 s par défaut ; il faut 5 s dans le cloud). Si un message change
+   dans le code, mettre à jour `MARKERS` / `FATAL` du script.
+4. **En cas d'échec** : le journal UART est affiché dans le job, et l'artefact
+   `boot-failure-<commit>` (7 jours) garde `ci-uart.log`, `ci-logs/`, l'initramfs, les noyaux, les modules et
    `sd.img`, pour rejouer le démarrage en local.
 
 ## En local
 
+Sous Windows :
+
 ```powershell
-.\build.ps1 test     # assemble, puis tools/ci/boot_test.py
+wsl sh tools/pi/kernel.sh   # et les parties en C (docs/CONSTRUIRE.md)
+.\build.ps1 test            # assemble, puis tools/ci/boot_test.py
 ```
 
 QEMU : `$env:ARMPI_QEMU` s'il est défini (pour `run` et `test`), sinon
 `C:\Program Files\qemu\qemu-system-aarch64.exe`. Le journal est dans `build\ci-uart.log`.
 
-## Sous Linux (ou WSL), sans PowerShell
+Sous Linux (ou WSL), comme la CI :
 
-1. **FASMARM pour Linux**, depuis les sources du dépôt et le fasm de `ref/fasm17330` (il donne le même noyau, octet
-   pour octet, que `tools/fasmarm/fasmarm.exe`) :
-   ```sh
-   mkdir -p /tmp/fa && tar -C /tmp/fa -xzf ref/fasm17330/fasm-1.73.30.tgz
-   A=tools/fasmarm/source; L=/tmp/fa/arm; mkdir -p $L/linux/x64
-   cp /tmp/fa/fasm/source/*.inc $A/*.inc $L/ && cp /tmp/fa/fasm/source/Linux/system.inc $L/linux/
-   cp /tmp/fa/fasm/source/Linux/x64/* $A/linux/x64/* $L/linux/x64/
-   (cd $L/linux/x64 && /tmp/fa/fasm/fasm.x64 -m 262144 fasmarm.asm /usr/local/bin/fasmarm)
-   ```
-2. **La carte** : `python -I tools/ci/carte_linux.py` assemble tout le système, les modules et le noyau, pose les
-   programmes sur une copie de `sdcard/` et fait `build/sd.img` (ce que WSL construit, WebKit, GCC, .NET, vient de
-   `sdcard/` tel quel).
-3. **Le démarrage** : QEMU 9.0 ou plus (machine `raspi4b`), puis
-   `ARMPI_QEMU=/chemin/qemu-system-aarch64 python -I tools/ci/boot_test.py`.
+```sh
+sudo sh tools/cloud/setup.sh root
+X86_TC=0 sh tools/cloud/setup.sh base toolchains qemu pwsh
+. ~/korin-cloud/env.sh
+sh tools/ci/pi_build.sh                       # ≈ 3 min sur 4 cœurs
+python3 -I tools/ci/boot_test.py              # ARMPI_QEMU de env.sh
+git checkout -- prebuilt/                     # (tools/posix/build.sh réécrit les essais de dlopen)
+```
 
 ## Suite
 
 * **Auto-hébergement** : pas encore en CI. `selfhost` s'exécute dans l'OS et assemble ses sources
-  sur la carte ; il faudrait le lancer par telnetd (redirection `hostfwd` du port 23), puis
-  rapatrier les binaires par ftpd (port 21) et les comparer octet pour octet à ceux de `build\`.
-  Compter plusieurs minutes de QEMU pour le noyau et les gros programmes.
+  sur la carte (les programmes en asm ; le noyau, en C, pas encore) ; il faudrait le lancer par telnetd
+  (redirection `hostfwd` du port 23), puis rapatrier les binaires par ftpd (port 21) et les comparer octet pour
+  octet à ceux de `build\`.
 * Essais fonctionnels pilotés (`tools/qemu_drive.py` : clics, captures) et réseau
   (`tools/nettest`) : à brancher de la même façon, sans jamais viser de serveur extérieur.
 * Le vrai Pi (Wi-Fi, GPU, tactile) reste manuel.

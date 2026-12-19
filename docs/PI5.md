@@ -1,33 +1,28 @@
 # ARMPI sur Raspberry Pi 5 — état du portage
 
-Le Raspberry Pi 5 (BCM2712 + puce RP1) se construit avec la même source que le Pi 4 :
+Le Raspberry Pi 5 (BCM2712 + puce RP1) se construit avec le même noyau commun en C que le Pi 4
+([etude/NOYAU-PI-C.md](etude/NOYAU-PI-C.md)) : `tools/pi/kernel.sh` construit aussi `kernel_2712.img`
+(`-DBOARD_PI5` : les adresses et le réveil des cœurs de `src/kernel/arch/pi/board.h` et `pi_main.c`).
 
-```powershell
-fasmarm kernel.asm kernel_2712.img -d ARCH=pi5      # aussi : .\build.ps1 (build\kernel_2712.img)
-```
-
-`build.ps1` assemble toujours les deux noyaux, et `.\build.ps1 sd E:` copie les deux sur la
-carte : `config.txt` a une section `[pi4]` (`kernel8.img`) et une section `[pi5]`
-(`kernel_2712.img`), une même carte démarre donc les deux modèles. Sous ARMPI, `selfhost`
-réassemble aussi le noyau du Pi 5, identique octet pour octet à celui de Windows.
+`.\build.ps1 sd E:` copie les deux noyaux sur la carte : `config.txt` a une section `[pi4]` (`kernel8.img`) et une
+section `[pi5]` (`kernel_2712.img`), une même carte démarre donc les deux modèles.
 
 **Rien n'a encore tourné sur un Pi 5** : QEMU n'émule pas ce modèle. Le premier essai demande
 un Pi 5 et, idéalement, un câble série branché sur l'UART de débogage (connecteur JST 3 broches,
 3,3 V) : c'est là qu'apparaît la console du noyau.
 
-## Ce qui est écrit (d'après la documentation BCM2712 / RP1, non testé)
+## Le noyau (d'après la documentation BCM2712 / RP1, non testé)
 
 | Élément | Fichier | Notes |
 |---|---|---|
-| Adresses | `arch/pi5/board.inc` | périphériques à `0x10_7C00_0000`, GIC à `0x10_7FFF_9000`, mailbox à `+0x13880`, SD à `0x10_00FF_F000`, RP1 à `0x1F_0000_0000` |
-| Numéro de cœur | `inc/macros.inc` (`cpu_index`) | Cortex-A76 : bit MT de MPIDR, numéro dans Aff1 (commun aux deux cartes) |
-| Démarrage des cœurs 1-3 | `arch/pi5/board.asm` (`smp_wake`) | PSCI `CPU_ON` (`smc`, firmware BL31) ; le reste est commun (`arch/common/smp.asm`) |
-| MMU | `arch/pi5/mmu.asm` | RAM du 1er Go + blocs de 1 Go pour les périphériques ; adresses physiques sur 40 bits |
-| Console | `arch/pi5/uart.asm` + `arch/common/pl011.asm` | UART de débogage, laissée telle que le firmware l'a programmée |
-| Mailbox, framebuffer | `arch/common/mailbox.asm`, `fb.asm` | même protocole que le Pi 4 |
-| Carte SD | `arch/common/sdhci.asm` | contrôleur SDHCI, horloge de base fixe de 200 MHz |
-| GPIO du connecteur | `arch/pi5/gpio.asm` | RP1 : fonction SYS_RIO, plots, registres RIO ; sert à l'I2C logiciel du tactile |
-| Tout le code générique | `src/*.asm` | systèmes de fichiers, réseau (pile), interface, applications, FASMARM |
+| Adresses | `src/kernel/arch/pi/board.h` (`BOARD_PI5`) | périphériques à `0x10_7C00_0000`, GIC à `0x10_7FFF_9000`, mailbox à `+0x13880`, RP1 à `0x1F_0000_0000` |
+| Numéro de cœur | `src/kernel/arch/aarch64` | Cortex-A76 : bit MT de MPIDR, numéro dans Aff1 |
+| Démarrage des cœurs 1-3 | `src/kernel/arch/pi/pi_main.c` | PSCI `CPU_ON` (`smc`, firmware BL31) ; spin table sur le Pi 4 |
+| Console | `pi_main.c` | UART de débogage, laissée telle que le firmware l'a programmée |
+| Mailbox, framebuffer | `pi_main.c` | même protocole que le Pi 4 |
+
+Le noyau en assembleur d'avant (`arch/pi5/*.asm`, retiré le 19/12/2026) avait les mêmes choix ; ses pilotes de
+carte SD et de GPIO sont depuis dans les services (`sd`, `gpio`, ci-dessous).
 
 ## Préparé sans Pi 5 (4/11/2026, non testé sur matériel)
 
