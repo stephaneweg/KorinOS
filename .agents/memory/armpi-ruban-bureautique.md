@@ -28,7 +28,7 @@ s'ouvrent depuis la boucle, pas dans le rappel souris (le ruban rend le clic par
 par tools/pc/apps.sh (Base demande DBKit, donc src/extra/sqlite-3.50.4) ; vu sous QEMU PC à 1280 et 1000 px : les
 quatre rubans, le Backstage, les onglets, les groupes qui se replient ; Base avec une base Contacts ouverte. Pas
 essayé sur le Pi ni avec une vraie souris. **Publié le 19/12 dans korin-package** (pub.py --no-push, korin-package poussé
-à la main, KorinOS seulement sur la branche claude/funny-feynman-x9zznr, pas dans main) : PC letters 1.0.14, sheet
+à la main, KorinOS dans main le 19/12, depuis la branche claude/funny-feynman-x9zznr) : PC letters 1.0.14, sheet
 1.0.11, slides 1.0.10, base 1.0.1 (--abi 633), pc 2026.11.154 (--only res/lang/fr.txt et res/icons/glyph-tb-*,
 --add-new ; repris par pc 2026.11.155 d'une autre session) ; Pi letters, sheet, slides 1.0.7, base 1.0.1, armpi
 2026.11.61 (même --only). Construit pour le Pi dans le cloud : tools/cloud/setup.sh pwsh, tools/ci/pi_build.sh,
