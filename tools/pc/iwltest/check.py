@@ -118,6 +118,14 @@ want = {
     # iwl_rx_baid_cfg_cmd v2 : action, union (alloc : sta_id_mask, tid, reserved[3], ssn, win_size ; modify :
     # 3 mots ; remove : 2 mots)
     'rx_baid_cfg': struct.calcsize('<I') + max(struct.calcsize('<IB3sHH'), struct.calcsize('<III'), 8),
+    # iwl_he_sta_context_cmd v1 : sta_id, tid_limit, reserved1, reserved2, flags, ref_bssid_addr[6], reserved0,
+    # htc_flags, frag_flags, frag_level, frag_max_num, frag_min_size, pkt_ext (2 flux x 4 largeurs x 2), bss_color,
+    # htc_trig_based_pkt_ext, frame_time_rts_th, rand_alloc_ecwmin, rand_alloc_ecwmax, reserved3,
+    # trig_based_txf[4] (cwmin, cwmax, aifsn, mu_time) ; v2 : + max_bssid_indicator, bssid_index, ema_ap,
+    # profile_periodicity, bssid_count, reserved4[3] ; v3 : pkt_ext sur 5 largeurs (puncture_mask au lieu de reserved3)
+    'he_sta_ctxt_v1': struct.calcsize('<BBBBI6sHIBBBB16sBBHBBH' + 'HHHH' * 4),
+    'he_sta_ctxt_v2': struct.calcsize('<BBBBI6sHIBBBB16sBBHBBH' + 'HHHH' * 4 + 'BBBBB3s'),
+    'he_sta_ctxt_v3': struct.calcsize('<BBBBI6sHIBBBB20sBBHBBH' + 'HHHH' * 4 + 'BBBBB3s'),
 }
 got = dict(l.split() for l in open(out + '/sizes.txt'))
 bad = [k for k in want if int(got.get(k, -1)) != want[k]]

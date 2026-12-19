@@ -79,6 +79,7 @@ static inline void put64(u8 *p, u64 v) { put32(p, (u32)v); put32(p + 4, (u32)(v 
 #define API_ADAPTIVE_DWELL 32
 #define API_REGULATORY_NVM_INFO 48
 #define API_REDUCED_SCAN_CONFIG 56
+#define API_MBSSID_HE 52 /* STA_HE_CTXT_CMD v2 */
 
 struct fw_sec {
 	const u8 *data; /* charge utile (après le décalage de 4 o) */
@@ -337,6 +338,14 @@ struct bss {
 	u8 erp;         /* élément ERP (2,4 GHz) : bit 1 « Use_Protection » */
 	u8 wmm, wmm_params; /* WMM annoncé ; ses paramètres EDCA connus */
 	u8 wmm_ac[4][4];    /* par ACI (BE, BK, VI, VO) : ACI/AIFSN, ECWmin/max, TXOP (32 µs) */
+	/* HE (802.11ax-2021 9.4.2.248 à 9.4.2.251 : éléments d'extension 35, 36, 38) */
+	u8 he_mac[6], he_phy[11]; /* HE MAC et PHY Capabilities Information */
+	u16 he_rx_mcs80;  /* MCS HE que le point d'accès reçoit jusqu'à 80 MHz (2 bits par flux : 0-7, 0-9, 0-11, aucun) */
+	u8 he_ppe[24], he_ppe_len; /* seuils PPE (s'il y en a : he_phy[6] bit 7) */
+	u8 he_op;         /* élément HE Operation vu */
+	u32 he_op_params; /* paramètres (bits 0-23 : PE par défaut, seuil RTS…) et couleur BSS (bits 24-31) */
+	u8 mu_edca;       /* élément MU EDCA Parameter Set vu */
+	u8 mu_edca_ac[4][3]; /* par ACI (BE, BK, VI, VO) : ACI/AIFSN, ECWmin/max, minuteur MU EDCA (8 TU) */
 };
 /* une balise (sous-type 8) ou une réponse de sonde (5) : l'en-tête (24 o) et le corps (après le
  * bourrage éventuel) → 1 et *b rempli ; 0 sinon */
@@ -453,13 +462,14 @@ int sup_rx(struct supplicant *s, const u8 *eapol, u32 len, u8 *out, u32 *out_len
 
 /* ======================================================================== ht.c */
 
-/* Au-delà de 802.11a/g, comme iwlwifi (mvm) avec mac80211 : HT et VHT annoncés à l'association, la
+/* Au-delà de 802.11a/g, comme iwlwifi (mvm) avec mac80211 : HT, VHT et HE annoncés à l'association, la
  * largeur du canal (20, 40, 80 MHz), le débit choisi par le micrologiciel (TLC), les sessions block ack
  * de réception (ADDBA) et le réordonnancement des trames agrégées. Sans matériel (essayé par iwltest). */
 
 #define LM_AG 0   /* 802.11a/g : débit fixé par l'hôte (comme avant) */
 #define LM_HT 1   /* 802.11n */
 #define LM_VHT 2  /* 802.11ac (5 GHz) */
+#define LM_HE 3   /* 802.11ax voulu (link_choose) : le lien reste HT ou VHT, avec lc->he en plus */
 #define LW_20 0
 #define LW_40 1
 #define LW_80 2
@@ -470,6 +480,13 @@ int sup_rx(struct supplicant *s, const u8 *eapol, u32 len, u8 *out, u32 *out_len
 #define OUR_HT_AMPDU 0x17    /* 64 Ko, densité 4 µs */
 #define OUR_VHT_CAP 0x038071b0u /* RX LDPC, SGI 80, TX STBC, RX STBC 1, SU beamformee (4 STS), A-MPDU 1 Mo */
 #define OUR_VHT_MCS 0xfffau  /* MCS 0-9 sur 1 et 2 flux */
+/* HE (iwl_iftype_cap, station, et iwl_nvm_fixup_sband_iftd pour une AX201 2x2, RF « HR ») sans 160 MHz, que
+ * le pilote ne fait pas : plus de 160 MHz ni d'UL 2x996 ni de PPDU 20/80 dans 160 ; la largeur et
+ * l'exposant A-MPDU (bande) sont posés à l'envoi */
+#define OUR_HE_MAC {0x01, 0x78, 0x20, 0x82, 0xc0, 0xa3}
+#define OUR_HE_PHY {0x00, 0x3f, 0x0e, 0x09, 0xfd, 0x09, 0x8c, 0x16, 0x02, 0xf0, 0x01}
+#define OUR_HE_MCS 0xfffau   /* MCS 0-11 sur 1 et 2 flux, en réception et en émission */
+#define OUR_HE_PPE {0x61, 0x1c, 0xc7, 0x71} /* seuils PPE de iwlwifi (PPET16 0, PPET8 7) */
 
 struct link_conf {
 	int mode;          /* LM_* */
@@ -488,6 +505,9 @@ struct link_conf {
 	u16 non_ht;        /* débits a/b/g (indices TLC 0-11) */
 	u8 prot;           /* protection : bit 0 TGG (ERP), bit 1 HT */
 	u16 max_mpdu;      /* MPDU le plus long que le point d'accès reçoit (A-MSDU à l'émission ; 0 : aucun) */
+	int he;            /* 802.11ax en plus de HT/VHT */
+	u16 he_rates[2];   /* MCS HE de l'émission vers le point d'accès, par flux (TLC) */
+	u8 he_stbc, he_ldpc, he_dcm; /* le point d'accès reçoit STBC (≤ 80 MHz), LDPC, DCM */
 };
 /* allowed : largeurs permises par la régulation sur ce canal (bit LW_*) ; want : mode et largeur voulus
  * (/etc/iwl.txt) ; -> 0 */
@@ -495,6 +515,11 @@ int link_choose(const struct bss *b, int want_mode, int want_width, u32 allowed,
 const char *link_name(const struct link_conf *lc); /* « VHT 80 MHz », « HT 20 MHz », « a/g » */
 /* éléments ajoutés à la demande d'association (HT, VHT, WMM) -> longueur */
 u32 ht_assoc_ies(u8 *out, const struct bss *b, const struct link_conf *lc);
+/* STA_HE_CTXT_CMD (comme iwl_mvm_cfg_he_sta) : versions 1 (80 octets), 2 (88) et 3 (92 : seuils PPE sur 5
+ * largeurs) ; drapeaux HTC, seuils PPE (ou remplissage nominal), couleur BSS, PE par défaut, seuil RTS,
+ * MU EDCA -> longueur, 0 si version inconnue */
+#define HE_STA_CTXT_MAX 92
+u32 build_he_sta_cmd(u8 *c, const struct bss *b, u8 sta_id, int ver);
 /* débit théorique le plus haut du lien (Mb/s) */
 u32 link_max_mbps(const struct link_conf *lc);
 

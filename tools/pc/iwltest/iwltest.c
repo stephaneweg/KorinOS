@@ -118,6 +118,9 @@ static void test_fw(const char *path)
 	       fw_notif_ver(&fw, GRP_REGULATORY, C_REG_NVM_GET_INFO, 0), fw_cmd_ver(&fw, GRP_LONG, C_MCC_UPDATE, 0),
 	       fw_notif_ver(&fw, GRP_LONG, C_MCC_UPDATE, 0), fw_cmd_ver(&fw, GRP_SYSTEM, C_SYS_SOC_CONFIG, 0),
 	       fw_cmd_ver(&fw, GRP_LONG, C_BT_CONFIG, 0));
+	printf("HE : STA_HE_CTXT v%d, MBSSID_HE %d, TLC v%d, notification TLC v%d, MAC_CONTEXT v%d, ADD_STA v%d\n",
+	       fw_cmd_ver(&fw, GRP_DATA_PATH, 0x07, 0), fw_api(&fw, 52), fw_cmd_ver(&fw, GRP_DATA_PATH, 0x0f, 0),
+	       fw_notif_ver(&fw, GRP_DATA_PATH, 0xf7, 0), fw_cmd_ver(&fw, GRP_LONG, 0x28, 0), fw_cmd_ver(&fw, GRP_LONG, 0x18, 0));
 	/* sections : bornes, pas de chevauchement dans le fichier */
 	for (int i = 0; i < fw.nsec; i++)
 		CHECK(fw.sec[i].data >= d && fw.sec[i].data + fw.sec[i].len <= d + len, "section %d dans le fichier", i);
@@ -185,6 +188,10 @@ static void test_scan(const char *outdir)
 			SOC_CONFIG_LEN, MCC_CMD_LEN, SCAN_CFG_LEN, n, MAC_CTX_LEN, PHY_CTX_LEN, RLC_LEN, BINDING_LEN,
 			SESSION_PROT_LEN, ADD_STA_LEN, ADD_STA_KEY_LEN, SCD_QUEUE_LEN, TX_CMD_LEN, TLC_CFG_LEN,
 			RX_BAID_CFG_LEN);
+		static struct bss zb;
+		static u8 hc[HE_STA_CTXT_MAX];
+		fprintf(fs, "he_sta_ctxt_v1 %u\nhe_sta_ctxt_v2 %u\nhe_sta_ctxt_v3 %u\n", build_he_sta_cmd(hc, &zb, 0, 1),
+			build_he_sta_cmd(hc, &zb, 0, 2), build_he_sta_cmd(hc, &zb, 0, 3));
 		fclose(fs);
 		snprintf(p, sizeof p, "%s/scan_v15.bin", outdir);
 		FILE *f = fopen(p, "wb");

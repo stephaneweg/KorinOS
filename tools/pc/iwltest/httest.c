@@ -136,6 +136,78 @@ static void test_ht(void)
 	rate_name(9 | 1u << 4 | 3u << 8 | 2u << 11 | 1u << 20, d, sizeof d);
 	CHECK(!strcmp(d, "866.6 Mb/s (VHT MCS 9, 2x2, 80 MHz, SGI)"), "nom du débit : %s", d);
 
+	/* HE (802.11ax) : la même balise avec HE Capabilities, HE Operation et MU EDCA */
+	{
+		u8 hb[300];
+		memcpy(hb, body, o);
+		u32 ho = o;
+		static const char *he_ies[3] = {
+			/* HE cap : MAC (HTC, adaptation, BSR, BA 32 bits, OMI, exposant +3, BQR), PHY (40/80, LDPC, STBC,
+			 * DCM, PPE, remplissage 16 µs), MCS reçus 0-11 / 0-9, émis, PPE (2 flux, RU 242 et 484) */
+			"23" "0180291a0400" "04200810000080000080" "00" "f6ff" "faff" "998e7a0c",
+			"24" "4206002a" "fcff",                         /* HE op : PE 2, RTS 100, couleur 42 */
+			"26" "00" "03a408" "27a408" "424308" "623208", /* MU EDCA : BE, BK, VI, VO */
+		};
+		for (int i = 0; i < 3; i++) {
+			u32 l = (u32)strlen(he_ies[i]) / 2;
+			hb[ho] = 255;
+			hb[ho + 1] = (u8)l;
+			unhex(he_ies[i], hb + ho + 2);
+			ho += 2 + l;
+		}
+		struct bss hbss;
+		CHECK(parse_beacon(h, hb, ho, 36, -60, &hbss) == 1 && hbss.he && hbss.he_op && hbss.mu_edca, "balise ax");
+		CHECK(hbss.he_mac[2] == 0x29 && hbss.he_phy[6] == 0x80 && hbss.he_rx_mcs80 == 0xfff6 && hbss.he_ppe_len == 4 &&
+			      hbss.he_ppe[0] == 0x99 && hbss.he_op_params == 0x2a000642 && hbss.mu_edca_ac[1][0] == 0x27,
+		      "éléments HE lus (MAC, PHY, MCS, PPE, opération, MU EDCA)");
+		struct link_conf hl;
+		link_choose(&hbss, LM_HE, LW_80, all, &hl);
+		CHECK(hl.he && hl.mode == LM_VHT && hl.he_rates[0] == 0xfff && hl.he_rates[1] == 0x3ff && hl.he_stbc &&
+			      hl.he_ldpc && hl.he_dcm && hl.agg_size == 10,
+		      "lien HE : MCS 0-11 et 0-9, STBC, LDPC, DCM, exposant A-MPDU 7 + 3");
+		CHECK(!strcmp(link_name(&hl), "HE 80 MHz") && link_max_mbps(&hl) == 1200, "HE 80 MHz, 1200 Mb/s au plus (%u)",
+		      link_max_mbps(&hl));
+		u8 hie[128];
+		u32 hn = ht_assoc_ies(hie, &hbss, &hl);
+		CHECK(hn == 79 && hexeq(hie + 42, 28, "ff1a23" "0178208ac0a3" "043f0e09fd098c1602f001" "faff" "faff" "611cc771") &&
+			      hie[70] == 221,
+		      "élément HE de la station (avant WMM, %u octets)", hn);
+		link_choose(&hbss, LM_HE, LW_20, all, &hl);
+		hn = ht_assoc_ies(hie, &hbss, &hl);
+		CHECK(hie[42 + 9] == 0, "HE en 20 MHz : pas de largeur 40/80 annoncée");
+		link_choose(&hbss, LM_VHT, LW_80, all, &hl);
+		CHECK(!hl.he && ht_assoc_ies(hie, &hbss, &hl) == 51, "norme=ac : pas de HE");
+		link_choose(&b, LM_HE, LW_80, all, &hl);
+		CHECK(!hl.he && hl.mode == LM_VHT, "point d'accès sans HE : VHT");
+		link_choose(&hbss, LM_HE, LW_80, all, &hl);
+		u8 tc[TLC_CFG_LEN];
+		build_tlc_cmd(tc, &hl, 0, 3, LW_80);
+		CHECK(tc[5] == 3 && tc[7] == 0 && le16(tc + 8) == 0x0b && le16(tc + 12) == 0xfff && le16(tc + 18) == 0x3ff,
+		      "TLC HE : mode 3, pas de SGI, STBC+LDPC+DCM, MCS 0-11 et 0-9");
+		u8 hc[HE_STA_CTXT_MAX];
+		CHECK(build_he_sta_cmd(hc, &hbss, 0, 2) == 88 && build_he_sta_cmd(hc, &hbss, 0, 1) == 80 &&
+			      build_he_sta_cmd(hc, &hbss, 0, 4) == 0,
+		      "STA_HE_CTXT : 88 octets (v2), 80 (v1), v4 inconnue");
+		build_he_sta_cmd(hc, &hbss, 0, 2);
+		CHECK(hc[0] == 0 && hc[1] == 8 && le32(hc + 4) == 0x3180 && le32(hc + 16) == 0x71,
+		      "STA_HE_CTXT : drapeaux %x (PPE, BA 32 bits, MU EDCA, pas ACK_EN), HTC %x", le32(hc + 4), le32(hc + 16));
+		CHECK(hexeq(hc + 24, 16, "0305020407070707" "0107000607070707"), "STA_HE_CTXT : seuils PPE (bas, haut)");
+		CHECK(hc[40] == 42 && hc[41] == 2 && le16(hc + 42) == 100, "STA_HE_CTXT : couleur 42, PE 2, RTS 100");
+		CHECK(le16(hc + 48) == 4 && le16(hc + 50) == 10 && le16(hc + 52) == 7 && le16(hc + 54) == 8 &&
+			      le16(hc + 56 + 4) == 3 && le16(hc + 72 + 4) == 2,
+		      "STA_HE_CTXT : MU EDCA par AC de la puce (BK, BE, VI, VO)");
+		build_he_sta_cmd(hc, &hbss, 0, 3);
+		CHECK(hc[44] == 42 && le16(hc + 52) == 4 && hc[24 + 10] == 1, "STA_HE_CTXT v3 : seuils sur 5 largeurs, décalés");
+		struct bss nb = hbss;
+		nb.he_phy[6] = 0;
+		nb.he_phy[9] = 0x40; /* remplissage nominal 8 µs */
+		build_he_sta_cmd(hc, &nb, 0, 2);
+		CHECK(hc[24] == 0 && hc[25] == 7 && hc[38] == 0 && hc[39] == 7, "sans seuils PPE : remplissage nominal (8 µs)");
+		rate_name(11 | 1u << 4 | 4u << 8 | 2u << 11 | 1u << 20, d, sizeof d);
+		CHECK(!strcmp(d, "1200.9 Mb/s (HE MCS 11, 2x2, 80 MHz, GI 0,8)"), "débit HE : %s", d);
+		CHECK(rate_mbps10(0 | 4u << 8 | 3u << 20) == 73, "HE MCS 0 20 MHz GI 3,2 : 7,3 (%u)", rate_mbps10(0 | 4u << 8 | 3u << 20));
+	}
+
 	/* block ack */
 	u8 req[9];
 	unhex("030005031000004006", req);

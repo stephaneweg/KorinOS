@@ -73,3 +73,6 @@ writebench sur le Pi après armpi .56 (/home, ext4) : fichier neuf 5,1 Mo/s (1,9
   permis par la notification du TLC (bit 1, taille +12, TID +16) une fois max_mpdu_len donné au TLC ; trames
   d'un même tour groupées (8 max, 4 Ko : places de la file des données à 4 Ko), rien retenu au-delà du tour.
   TX cmd : OFFLD_AMSDU (bit 14), TB1 non arrondie. /etc/iwl.txt amsdu=0 pour l'enlever. Pas essayé.
+- iwl, 802.11ax (même jour) : lc.he en plus de HT/VHT ; HE cap d'iwlwifi (AX201 2x2, HR) sans 160 MHz dans la
+  demande d'association ; MAC_FILTER_IN_11AX ; STA_HE_CTXT_CMD v2 (88 o : HTC, PPE, couleur, PE, RTS, MU EDCA) ;
+  TLC mode 3. Repli : sans HE puis a/g. norme=ax par défaut, norme=ac pour s'en passer. Pas essayé sur le ZBook.

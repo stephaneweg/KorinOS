@@ -3435,20 +3435,17 @@ de chaque trame était fixé par l'hôte, et rien n'était agrégé. La fenêtre
    canal primaire. Contexte PHY : canal primaire, largeur et position du primaire (`iwl_mvm_get_ctrl_pos`). 2,4 GHz :
    20 MHz.
 8. **Repli** : si l'association en HT/VHT n'aboutit pas (pas de réponse, ou refus autre que « point d'accès plein »),
-   un second essai en 802.11a/g. **`/etc/iwl.txt`** (facultatif, lu à chaque connexion, jamais écrit) : `norme=ag|n|ac`,
-   `largeur=20|40|80`, `ba=0|1`, `tlc=0|1`, `amsdu=0|1` (par défaut : ac, 80, 1, 1, 1 ; `amsdu=` depuis le 19/12) :
-   revenir en arrière sans reconstruire.
+   un second essai en 802.11a/g. **`/etc/iwl.txt`** (facultatif, lu à chaque connexion, jamais écrit) :
+   `norme=ag|n|ac|ax`, `largeur=20|40|80`, `ba=0|1`, `tlc=0|1`, `amsdu=0|1` (par défaut : ax, 80, 1, 1, 1 ; `ax` et
+   `amsdu=` depuis le 19/12) : revenir en arrière sans reconstruire.
 
-Pas fait : **HE (802.11ax)**. Il demande `STA_HE_CTXT_CMD` (seuils PPE, paramètres MU EDCA, BSS color…) et le filtre
-11ax du contexte MAC ; le gain sur VHT 80 MHz 2x2 est faible au signal du ZBook (MCS 5 à 7). Le journal dit
-« le point d'accès offre aussi HE (ax), pas encore pris » quand c'est le cas. Pas non plus de 160 MHz.
-(L'agrégation à l'émission, A-MPDU et A-MSDU : section suivante, 19/12.)
+Pas de 160 MHz. (L'agrégation à l'émission, A-MPDU et A-MSDU, et HE (802.11ax) : sections suivantes, 19/12.)
 
 ### Fichiers
 
 | Fichier | Rôle |
 |---|---|
-| `src/svc/iwl/ht.c` | sans matériel : choix du lien (`link_choose` : mode, largeur, centre, position, flux, agrégation, SGI, LDPC, STBC, MCS), éléments de la demande d'association, `TLC_MNG_CONFIG_CMD` v4, débits `rate_n_flags` (format 2) en Mb/s, trames ADDBA/DELBA, réordonnancement (`ro_*`) |
+| `src/svc/iwl/ht.c` | sans matériel : choix du lien (`link_choose` : mode, largeur, centre, position, flux, agrégation, SGI, LDPC, STBC, MCS, HE), éléments de la demande d'association (HE compris), `TLC_MNG_CONFIG_CMD` v4, `STA_HE_CTXT_CMD`, débits `rate_n_flags` (format 2, HE compris) en Mb/s, trames ADDBA/DELBA, réordonnancement (`ro_*`) |
 | `src/svc/iwl/assoc.c` | `/etc/iwl.txt` ; deux files d'émission (gestion TID 15, 64 places ; données QoS TID 0, 256 places, places rendues aussi par `BA_NOTIF`) ; contexte MAC (QoS, EDCA, protection), contexte PHY (largeur), `ADD_STA` (HT/VHT), TLC, BAID, ADDBA/DELBA, réception dans l'ordre, notifications TLC et `FRAME_RELEASE` ; repli a/g |
 | `src/svc/iwl/ieee.c`, `iwlfw.h` | éléments HT/VHT/ERP/WMM des balises ; `struct bss` et `struct rx_frame` (données de réordonnancement, A-MSDU) |
 | `src/svc/iwl/mlme.c`, `cmds.c` | demande d'association avec éléments en plus, trames « QoS data » ; DW6 (réordonnancement) et drapeaux A-MSDU du descripteur de réception |
@@ -3588,13 +3585,55 @@ la puce dit seulement s'il est permis.
 deux trames de 1514 dans 3845 octets, `max_mpdu_len` = 11454 pour la balise VHT d'exemple). **Pas essayé sur le
 ZBook** : si l'émission casse (trames refusées par le point d'accès), `amsdu=0` dans `/etc/iwl.txt` et le dire.
 
-Pas fait : HE.
-
 **Vérifié hors matériel** : `sh tools/pc/iwltest/run.sh` : 235 vérifications, 0 échec (notification de block ack
 décodée, notification courte refusée, places rendues : avance, réponse en retard, indice au-delà de l'écriture,
 passage de 255 à 0, file de 64 avec indice modulo 64) ; `src/svc/iwl/*.c` compilés en `-Werror`. **Pas essayé sur
 le ZBook.** À regarder dans le journal (`iwl` puis `lien`) : la ligne « émission agrégée », `en A-MPDU` qui grandit
 avec l'envoi, `perdues` qui reste à 0 ; puis le speedtest et `tcpbench` dans les deux sens.
+
+## Wi-Fi AX201 : 802.11ax (HE) (19/12)
+
+Si le point d'accès annonce HE (éléments d'extension HE Capabilities et HE Operation), `iwl` se connecte en
+802.11ax, comme mvm avec mac80211. Le lien reste HT ou VHT pour tout ce qui l'était (éléments HT/VHT, `ADD_STA`,
+largeur) ; `lc.he` s'y ajoute. Versions du micrologiciel 77 de l'AX201 (affichées par `iwltest`) : `STA_HE_CTXT_CMD`
+v2, `MBSSID_HE` présent, TLC v4, notification TLC v3, `MAC_CONTEXT` v5, `ADD_STA` v12.
+
+* **Balise** (ieee.c) : HE Capabilities (MAC 6 octets, PHY 11, MCS reçus jusqu'à 80 MHz, seuils PPE), HE
+  Operation (PE par défaut, seuil RTS, couleur BSS), MU EDCA Parameter Set (par ACI : AIFSN, ECWmin/max,
+  minuteur).
+* **Lien** (`link_choose`, ht.c) : HE si voulu (`norme=ax`, le défaut), si le point d'accès donne les deux
+  éléments et reçoit au moins un flux. MCS par flux : le plus petit de ce qu'il reçoit et de ce que la puce émet
+  (0-11), comme `rs_fw_he_set_enabled_rates` ; STBC, LDPC, DCM d'après sa PHY ; exposant A-MPDU + l'extension de
+  sa MAC (`iwl_mvm_get_sta_ampdu_dens`, plafonné à 9 par `ADD_STA`). Nom « HE 80 MHz » ; débit théorique HE
+  (sous-porteuses × bits × rendement / 13,6 µs : 1201 Mb/s en 2x2 80 MHz MCS 11 ; VHT : 867).
+* **Demande d'association** : l'élément HE Capabilities de la puce, avant WMM : celui d'iwlwifi pour une station
+  22000 2x2 RF « HR » (`iwl_iftype_cap` puis `iwl_nvm_fixup_sband_iftd` : HTC-HE, BA 32 bits, OMI, A-MSDU dans
+  A-MPDU, LDPC, STBC, DCM BPSK, SU beamformee, 4xLTF + 0,8 µs, seuils PPE 61 1c c7 71, MCS 0-11 sur 2 flux)
+  **sans 160 MHz**, que le pilote ne fait pas (ni largeur 160, ni UL 2x996, ni PPDU 20/80 dans 160, ni MCS
+  160) ; largeur 40/80 seulement si le lien dépasse 20 MHz ; exposant A-MPDU étendu 1 (5 GHz) ou 3 (2,4 GHz).
+* **Après l'association** : contexte MAC associé avec `MAC_FILTER_IN_11AX` (bit 14), puis **`STA_HE_CTXT_CMD`**
+  (v1 80 octets, v2 88, v3 92 ; v1 sans `MBSSID_HE`), comme `iwl_mvm_cfg_he_sta` : `tid_limit` 8, drapeaux HTC
+  d'après la MAC du point d'accès (avec le calcul de « link adaptation » de mvm, tel quel), seuils PPE du point
+  d'accès (PPET16/PPET8 par flux et par RU, 3 bits chacun) ou son remplissage nominal (0, 8, 16 µs),
+  `PACKET_EXT`, BA 32 bits, `ACK_ENABLED` s'il l'annonce, `NIC_NOT_ACK_ENABLED` (la puce ne l'annonce pas), couleur
+  BSS, PE par défaut, seuil RTS (32 µs), MU EDCA par AC de la puce (BK, BE, VI, VO ; exposants, comme mvm). Refusée :
+  une ligne au journal, on continue (mvm aussi).
+* **TLC** : mode HE (3), pas de SGI (la puce choisit GI et LTF), STBC/LDPC/`HE_DCM_NSS_1` d'après le point
+  d'accès, MCS HE dans `ht_rates`. Les débits HE de la notification (type 4, GI/LTF bits 20-22) sont nommés
+  (« HE MCS 11, 2x2, 80 MHz, GI 0,8 »).
+* **Repli** : association HE pas aboutie → nouvel essai sans HE (VHT/HT), puis a/g. `norme=ac` pour s'en passer.
+
+Pas fait : TWT, UORA (accès aléatoire, `TRIG_RND_ALLOC`), BSSID multiples (`REF_BSSID_VALID`), mise à jour de MU
+EDCA quand les balises changent, 160 MHz, 6 GHz (pas sur l'AX201).
+
+**Vérifié hors matériel** : `sh tools/pc/iwltest/run.sh` : **258 vérifications, 0 échec** (18 de plus : balise ax
+lue, lien HE, élément HE de la station octet par octet, 20 MHz sans largeur annoncée, `norme=ac` sans HE, point
+d'accès sans HE, TLC HE, `STA_HE_CTXT` v1/v2/v3 : drapeaux, HTC, seuils PPE, couleur, PE, RTS, MU EDCA, remplissage
+nominal, débits HE) ; tailles de `STA_HE_CTXT` v1/v2/v3 (80, 88, 92) identiques aux structures publiques
+(`check.py`) ; `src/svc/iwl/*.c` compilés en `-Werror`. **Pas essayé sur le ZBook.** À regarder : « connexion à … HE
+80 MHz », « contexte HE de la station » sans échec, « débit d'émission choisi par la puce : … (HE MCS …) ». Si
+l'association en HE échoue, le pilote réessaie seul sans HE ; si la connexion HE est instable, `norme=ac` dans
+`/etc/iwl.txt` et le dire.
 
 ## Son : la musique des apps sur le PC (13/11)
 

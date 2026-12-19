@@ -17,7 +17,10 @@
  * A-MSDU : quand la notification du TLC le permet pour le TID 0, les trames Ethernet qu'un même tour de la boucle
  * reçoit de netd partent groupées (jusqu'à 8, 4 Ko), comme le fait mac80211 (ieee80211_amsdu_aggregate) ; rien
  * n'est retenu au-delà du tour.
- * /etc/iwl.txt (facultatif, lu à chaque connexion, jamais écrit) : norme=ag|n|ac, largeur=20|40|80, ba=0|1,
+ * HE (802.11ax) : si le point d'accès l'offre, la capacité HE de la puce dans la demande d'association, le
+ * contexte MAC marqué 11ax, STA_HE_CTXT_CMD (couleur BSS, seuils PPE, MU EDCA) et le TLC en mode HE, comme
+ * mvm ; si l'association échoue, nouvel essai sans HE, puis en a/g.
+ * /etc/iwl.txt (facultatif, lu à chaque connexion, jamais écrit) : norme=ag|n|ac|ax, largeur=20|40|80, ba=0|1,
  * tlc=0|1, amsdu=0|1 : pour revenir en arrière sans reconstruire. */
 #include "iwl.h"
 
@@ -39,6 +42,7 @@
 #define C_BA_NOTIF 0xc5
 #define C_DP_RLC_CONFIG 0x08
 #define C_DP_TLC_CONFIG 0x0f
+#define C_DP_STA_HE_CTXT 0x07
 #define C_DP_RX_BAID_CFG 0x16
 #define C_DP_SCD_QUEUE_CONFIG 0x17
 #define C_DP_TLC_NOTIF 0xf7
@@ -66,7 +70,7 @@ static struct {
 
 static void read_cfg(void)
 {
-	cfg.mode = LM_VHT;
+	cfg.mode = LM_HE;
 	cfg.width = LW_80;
 	cfg.ba = 1;
 	cfg.tlc = 1;
@@ -91,8 +95,7 @@ static void read_cfg(void)
 		if (*l != '#') {
 			if (!strncmp(l, "norme=", 6)) {
 				const char *v = l + 6;
-				/* (« ax » : le plus haut que le pilote sait faire, VHT) */
-				cfg.mode = !strncmp(v, "ac", 2) || !strncmp(v, "ax", 2) ? LM_VHT : (v[0] == 'n') ? LM_HT : LM_AG;
+				cfg.mode = !strncmp(v, "ax", 2) ? LM_HE : !strncmp(v, "ac", 2) ? LM_VHT : (v[0] == 'n') ? LM_HT : LM_AG;
 			} else if (!strncmp(l, "largeur=", 8)) {
 				int w = atoi(l + 8);
 				cfg.width = w >= 80 ? LW_80 : w >= 40 ? LW_40 : LW_20;
@@ -107,7 +110,7 @@ static void read_cfg(void)
 		l = *e ? e + 1 : e;
 	}
 	ilog("réglages de /etc/iwl.txt : norme %s, largeur %d MHz au plus, block ack %s, débit %s, A-MSDU %s\n",
-	     cfg.mode == LM_VHT ? "ac" : cfg.mode == LM_HT ? "n" : "a/g", cfg.width == LW_80 ? 80 : cfg.width == LW_40 ? 40 : 20,
+	     cfg.mode == LM_HE ? "ax" : cfg.mode == LM_VHT ? "ac" : cfg.mode == LM_HT ? "n" : "a/g", cfg.width == LW_80 ? 80 : cfg.width == LW_40 ? 40 : 20,
 	     cfg.ba ? "oui" : "non", cfg.tlc ? "choisi par la puce" : "fixé par l'hôte", cfg.amsdu ? "oui" : "non");
 }
 
@@ -282,7 +285,7 @@ static int mac_ctx(u32 action, int assoc)
 	put32(c + 40, prot);
 	put32(c + 44, (S.bss.capab & 0x0020) ? 1u << 5 : 0); /* préambule court */
 	put32(c + 48, (S.bss.capab & 0x0400) || S.bss.channel > 14 ? 1u << 4 : 0); /* intervalle court */
-	put32(c + 52, (1u << 2) | (assoc ? 0 : 1u << 6));    /* groupe ; balises tant que non associé */
+	put32(c + 52, (1u << 2) | (assoc ? 0 : 1u << 6) | (assoc && S.lc.he ? 1u << 14 : 0)); /* groupe ; balises tant que non associé ; 11ax */
 	u32 qf = 0;
 	if (S.lc.wmm)
 		qf |= 1; /* UPDATE_EDCA */
@@ -404,6 +407,25 @@ static int add_sta(int modify)
 		return -1;
 	}
 	return 0;
+}
+
+/* HE : la station du point d'accès en 802.11ax (STA_HE_CTXT_CMD, comme iwl_mvm_cfg_he_sta à l'association) */
+static int he_sta_ctx(void)
+{
+	if (!S.lc.he)
+		return 0;
+	int ver = fw_cmd_ver(&W.fw, GRP_DATA_PATH, C_DP_STA_HE_CTXT, 2);
+	if (!fw_api(&W.fw, API_MBSSID_HE))
+		ver = 1;
+	u8 c[HE_STA_CTXT_MAX];
+	u32 n = build_he_sta_cmd(c, &S.bss, STA_ID, ver);
+	if (!n) {
+		ilog("HE : STA_HE_CTXT_CMD version %d inconnue\n", ver);
+		return -1;
+	}
+	idbg("HE : couleur %u, PE %u, RTS %u, drapeaux %x, HTC %x, MU EDCA %s\n", c[n == 92 ? 44 : 40],
+	     c[n == 92 ? 45 : 41], le16(c + (n == 92 ? 46 : 42)), le32(c + 4), le32(c + 16), S.bss.mu_edca ? "oui" : "non");
+	return (int)cmd_status("contexte HE de la station", GRP_DATA_PATH, C_DP_STA_HE_CTXT, 0, c, n);
 }
 
 /* le débit choisi par le micrologiciel (TLC_MNG_CONFIG_CMD v4) ; width : 20 MHz tant que la station n'est
@@ -1152,6 +1174,10 @@ int sta_join(const struct bss *b, const char *pass)
 	read_cfg();
 	int af = 0;
 	int r = join_once(b, pass, cfg.mode, &af);
+	if (r && af && S.lc.he && !W.dead) {
+		ilog("association en %s pas aboutie : nouvel essai sans HE (802.11ax)\n", link_name(&S.lc));
+		r = join_once(b, pass, LM_VHT, &af);
+	}
 	if (r && af && cfg.mode > LM_AG && S.lc.mode > LM_AG && !W.dead) {
 		ilog("association en %s pas aboutie : nouvel essai en 802.11a/g\n", link_name(&S.lc));
 		r = join_once(b, pass, LM_AG, &af);
@@ -1199,7 +1225,7 @@ static int join_once(const struct bss *b, const char *pass, int mode, int *assoc
 	ilog("connexion à « %.*s » (%02x:%02x:%02x:%02x:%02x:%02x, canal %u, %d dBm, %s, %s%s%s%s)\n", b->ssid_len, b->ssid,
 	     b->bssid[0], b->bssid[1], b->bssid[2], b->bssid[3], b->bssid[4], b->bssid[5], b->channel, b->signal,
 	     S.wpa ? "WPA2" : "ouvert", link_name(&S.lc), S.lc.mode ? (S.lc.nss >= 2 ? ", 2 flux" : ", 1 flux") : "",
-	     S.lc.wmm ? ", WMM" : "", b->he ? " ; le point d'accès offre aussi HE (ax), pas encore pris" : "");
+	     S.lc.wmm ? ", WMM" : "", b->he && !S.lc.he ? " ; le point d'accès offre aussi HE (ax), pas pris" : "");
 	if (S.lc.width > LW_20)
 		idbg("canal primaire %u, centre %u, position %x\n", S.lc.primary, S.lc.center, S.lc.ctrl_pos);
 	int r = E_IO_;
@@ -1237,7 +1263,7 @@ static int join_once(const struct bss *b, const char *pass, int mode, int *assoc
 		goto fail;
 	}
 	/* association */
-	u8 ies[64];
+	u8 ies[128];
 	u32 ies_len = ht_assoc_ies(ies, b, &S.lc);
 	for (int i = 0; i < 3 && !S.got_assoc; i++) {
 		static u8 f[512];
@@ -1267,6 +1293,8 @@ static int join_once(const struct bss *b, const char *pass, int mode, int *assoc
 		r = E_IO_;
 		goto fail;
 	}
+	if (S.lc.he && he_sta_ctx()) /* (mvm ne fait que le signaler) */
+		ilog("HE : contexte de la station refusé : la puce reste peut-être en VHT\n");
 	if (S.lc.wmm) { /* les données en QoS sur leur file (TID 0) */
 		if (!queue_cfg(QD, 1, DATA_TID))
 			S.have_dq = 1;

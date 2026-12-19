@@ -14,6 +14,8 @@
 #define E_VENDOR 221
 #define E_EXT 255
 #define EXT_HE_CAP 35
+#define EXT_HE_OP 36
+#define EXT_MU_EDCA 38
 
 static const u8 oui_rsn[3] = {0x00, 0x0F, 0xAC};
 static const u8 oui_wpa[3] = {0x00, 0x50, 0xF2};
@@ -199,8 +201,24 @@ int parse_beacon(const u8 *hdr, const u8 *body, u32 blen, int rx_channel, int si
 				b->erp = v[0];
 			break;
 		case E_EXT:
-			if (l >= 1 && v[0] == EXT_HE_CAP)
+			if (l >= 22 && v[0] == EXT_HE_CAP) { /* MAC (6), PHY (11), MCS : ≤ 80 MHz, 160, 80+80, puis PPE */
 				b->he = 1;
+				memcpy(b->he_mac, v + 1, 6);
+				memcpy(b->he_phy, v + 7, 11);
+				b->he_rx_mcs80 = le16(v + 18);
+				u32 at = 22 + ((v[7] & 0x08) ? 4 : 0) + ((v[7] & 0x10) ? 4 : 0);
+				if ((b->he_phy[6] & 0x80) && at < l) {
+					u32 n = l - at > sizeof b->he_ppe ? (u32)sizeof b->he_ppe : l - at;
+					memcpy(b->he_ppe, v + at, n);
+					b->he_ppe_len = (u8)n;
+				}
+			} else if (l >= 7 && v[0] == EXT_HE_OP) {
+				b->he_op = 1;
+				b->he_op_params = le32(v + 1);
+			} else if (l >= 14 && v[0] == EXT_MU_EDCA) { /* QoS info, puis BE, BK, VI, VO */
+				b->mu_edca = 1;
+				memcpy(b->mu_edca_ac, v + 2, 12);
+			}
 			break;
 		case E_RSN:
 			parse_rsn(v, l, 0, b);

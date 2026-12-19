@@ -1,5 +1,6 @@
 /* ht.c : au-delà de 802.11a/g (docs/etude/PC-PILOTES.md « Wi-Fi AX201, débit ») : ce que la station annonce
- * et choisit d'après le point d'accès (HT 802.11-2020 9.4.2.55-56, VHT 9.4.2.157-158, WMM), la largeur du
+ * et choisit d'après le point d'accès (HT 802.11-2020 9.4.2.55-56, VHT 9.4.2.157-158, WMM, HE 802.11ax-2021
+ * 9.4.2.248-249 et STA_HE_CTXT_CMD comme iwl_mvm_cfg_he_sta), la largeur du
  * canal, la commande TLC (le micrologiciel choisit le débit), les trames d'action « Block Ack » (9.6.4) et
  * le réordonnancement des trames reçues en session block ack. Comme iwlwifi (mvm) avec mac80211 pour les
  * 22000 : rs-fw.c (TLC), sta.c et rxmq.c (BA, réordonnancement), iwl-nvm-utils.c et iwl-nvm-parse.c (ce que
@@ -12,6 +13,8 @@
 #define E_HT_CAP 45
 #define E_VHT_CAP 191
 #define E_VENDOR 221
+#define E_EXT 255
+#define EXT_HE_CAP 35
 
 /* ---- le lien */
 
@@ -52,6 +55,9 @@ static u8 ctrl_pos(u8 primary, u8 center)
 int link_choose(const struct bss *b, int want_mode, int want_width, u32 allowed, struct link_conf *lc)
 {
 	memset(lc, 0, sizeof *lc);
+	int want_he = want_mode >= LM_HE;
+	if (want_mode > LM_VHT)
+		want_mode = LM_VHT;
 	int band5 = b->channel > 14;
 	lc->primary = lc->center = b->channel;
 	lc->nss = 1;
@@ -123,6 +129,23 @@ int link_choose(const struct bss *b, int want_mode, int want_width, u32 allowed,
 		lc->max_mpdu = vm[b->vht_cap & 3];
 	} else
 		lc->max_mpdu = (b->ht_cap & 0x0800) ? 4095 : 3839;
+	/* HE : avec ses éléments HE Capabilities et HE Operation (comme mac80211), sur HT ou VHT ; MCS : le
+	 * plus petit de ce qu'il reçoit et de ce que nous émettons (0-11), par flux (rs_fw_he_set_enabled_rates) */
+	if (want_he && b->he && b->he_op && (b->he_rx_mcs80 & 3) != 3) {
+		lc->he = 1;
+		for (int i = 0; i < nss && i < 2; i++) {
+			u32 m = (b->he_rx_mcs80 >> (2 * i)) & 3, t = (OUR_HE_MCS >> (2 * i)) & 3;
+			if (m == 3 || t == 3)
+				continue;
+			if (m > t)
+				m = t;
+			lc->he_rates[i] = (u16)((1u << (7 + 2 * m + 1)) - 1); /* 0-7, 0-9, 0-11 */
+		}
+		lc->he_stbc = (b->he_phy[2] & 0x08) != 0; /* STBC_RX_UNDER_80MHZ */
+		lc->he_ldpc = (b->he_phy[1] & 0x20) != 0; /* LDPC_CODING_IN_PAYLOAD */
+		lc->he_dcm = (b->he_phy[3] & 0x18) != 0;  /* DCM_MAX_CONST_RX (nous émettons en DCM BPSK) */
+		lc->agg_size += (b->he_mac[3] >> 3) & 3;  /* exposant A-MPDU étendu (iwl_mvm_get_sta_ampdu_dens) */
+	}
 	if (mode == LM_HT) {
 		lc->ht_rates[0] = b->ht_mcs[0];
 		lc->ht_rates[1] = nss >= 2 ? b->ht_mcs[1] : 0;
@@ -146,8 +169,9 @@ const char *link_name(const struct link_conf *lc)
 	static const char *n[3][3] = {{"a/g", "a/g", "a/g"},
 				      {"HT 20 MHz", "HT 40 MHz", "HT 40 MHz"},
 				      {"VHT 20 MHz", "VHT 40 MHz", "VHT 80 MHz"}};
+	static const char *he[3] = {"HE 20 MHz", "HE 40 MHz", "HE 80 MHz"};
 	int m = lc->mode < 0 || lc->mode > 2 ? 0 : lc->mode, w = lc->width < 0 || lc->width > 2 ? 0 : lc->width;
-	return n[m][w];
+	return lc->he && m ? he[w] : n[m][w];
 }
 
 u32 ht_assoc_ies(u8 *o, const struct bss *b, const struct link_conf *lc)
@@ -178,12 +202,30 @@ u32 ht_assoc_ies(u8 *o, const struct bss *b, const struct link_conf *lc)
 		put16(o + n + 10, 0x2000); /* EXT_NSS_BW capable */
 		n += 12;
 	}
+	if (lc->he) { /* HE Capabilities (élément d'extension 35), avant le vendeur comme mac80211 */
+		static const u8 mac[6] = OUR_HE_MAC, phy[11] = OUR_HE_PHY, ppe[4] = OUR_HE_PPE;
+		int band5 = b->channel > 14;
+		o[n++] = E_EXT;
+		o[n++] = 1 + 6 + 11 + 4 + 4;
+		o[n++] = EXT_HE_CAP;
+		memcpy(o + n, mac, 6);
+		o[n + 3] |= band5 ? 0x08 : 0x18; /* exposant A-MPDU étendu : 1 en 5 GHz, 3 en 2,4 GHz */
+		n += 6;
+		memcpy(o + n, phy, 11);
+		if (lc->width >= LW_40)
+			o[n] = band5 ? 0x04 : 0x02; /* largeurs : 40 et 80 MHz en 5 GHz, 40 en 2,4 */
+		n += 11;
+		put16(o + n, OUR_HE_MCS); /* réception ≤ 80 MHz */
+		put16(o + n + 2, OUR_HE_MCS); /* émission ≤ 80 MHz */
+		n += 4;
+		memcpy(o + n, ppe, 4);
+		n += 4;
+	}
 	if (lc->wmm) { /* élément d'information WMM : version 1, qos_info 0 (pas d'U-APSD) */
 		static const u8 wmm[9] = {E_VENDOR, 7, 0x00, 0x50, 0xf2, 0x02, 0x00, 0x01, 0x00};
 		memcpy(o + n, wmm, sizeof wmm);
 		n += sizeof wmm;
 	}
-	(void)b;
 	return n;
 }
 
@@ -202,10 +244,29 @@ static u32 ht_mbps10(u32 mcs, u32 nss, u32 bw, int sgi)
 	return sgi ? r * 10 / 9 : r;
 }
 
+/* débits HE (Mb/s × 10) : sous-porteuses de données × bits × rendement / durée du symbole (12,8 µs + GI ;
+ * tsym10 en dixièmes de µs : 136 pour 0,8 µs), 802.11ax-2021 27.5 */
+static u32 he_mbps10(u32 mcs, u32 nss, u32 bw, u32 tsym10)
+{
+	static const u16 nsd[3] = {234, 468, 980};
+	static const u8 bits[12] = {1, 2, 2, 4, 4, 6, 6, 6, 8, 8, 10, 10};
+	static const u8 rn[12] = {1, 1, 3, 1, 3, 2, 3, 5, 3, 5, 3, 5}, rd[12] = {2, 2, 4, 2, 4, 3, 4, 6, 4, 6, 4, 6};
+	if (mcs > 11 || bw > 2 || nss < 1 || !tsym10)
+		return 0;
+	return (u32)((u64)nsd[bw] * bits[mcs] * rn[mcs] * nss * 100 / ((u64)rd[mcs] * tsym10));
+}
+
 u32 link_max_mbps(const struct link_conf *lc)
 {
 	if (lc->mode == LM_AG)
 		return 54;
+	if (lc->he) {
+		u32 hi = 0;
+		for (u32 i = 0; i < 12; i++)
+			if (lc->he_rates[0] & (1u << i))
+				hi = i;
+		return he_mbps10(hi, lc->he_rates[1] ? 2 : 1, (u32)lc->width, 136) / 10;
+	}
 	u32 hi = 0;
 	for (u32 i = 0; i < 10; i++)
 		if (lc->ht_rates[0] & (1u << i))
@@ -220,24 +281,121 @@ u32 build_tlc_cmd(u8 *c, const struct link_conf *lc, u8 sta_id, u8 chains, int w
 	memset(c, 0, TLC_CFG_LEN);
 	c[0] = sta_id;
 	c[4] = (u8)(width < lc->width ? width : lc->width); /* largeur la plus grande (IWL_TLC_MNG_CH_WIDTH_*) */
-	c[5] = (u8)(lc->mode == LM_VHT ? 2 : lc->mode == LM_HT ? 1 : 0); /* NON_HT, HT, VHT */
-	c[6] = chains & 3;                                               /* chaînes d'émission A, B */
-	c[7] = lc->sgi;                                                  /* SGI par largeur */
+	c[5] = (u8)(lc->he && lc->mode >= LM_HT ? 3 : lc->mode == LM_VHT ? 2 : lc->mode == LM_HT ? 1 : 0); /* NON_HT, HT, VHT, HE */
+	c[6] = chains & 3; /* chaînes d'émission A, B */
+	int he = c[5] == 3;
+	c[7] = he ? 0 : lc->sgi; /* SGI par largeur (HE : la puce choisit GI et LTF, rs_fw_sgi_cw_support) */
 	u16 fl = 0;
-	if (lc->stbc && (chains & 3) == 3)
+	if ((he ? lc->he_stbc : lc->stbc) && (chains & 3) == 3)
 		fl |= 1; /* STBC */
-	if (lc->ldpc)
+	if (he ? lc->he_ldpc : lc->ldpc)
 		fl |= 2; /* LDPC */
+	if (he && lc->he_dcm)
+		fl |= 1u << 3; /* HE_DCM_NSS_1 */
 	put16(c + 8, fl);
 	put16(c + 10, lc->non_ht);
 	/* ht_rates[flux][largeur jusqu'à 80, 160, 320] */
 	if (lc->mode >= LM_HT) {
-		put16(c + 12, lc->ht_rates[0]);
-		put16(c + 18, lc->ht_rates[1]);
+		put16(c + 12, he ? lc->he_rates[0] : lc->ht_rates[0]);
+		put16(c + 18, he ? lc->he_rates[1] : lc->ht_rates[1]);
 	}
 	put16(c + 24, lc->max_mpdu); /* max_mpdu_len : la puce n'annonce l'A-MSDU (notification) que s'il est donné */
 	put16(c + 26, 0); /* max_tx_op */
 	return TLC_CFG_LEN;
+}
+
+/* ---- STA_HE_CTXT_CMD */
+
+/* 3 bits à la position pos (en bits, poids faible d'abord) des seuils PPE (iwl_mvm_he_get_ppe_val) */
+static u8 ppe_val(const u8 *ppe, u32 len, u32 pos)
+{
+	u32 v = 0;
+	for (u32 i = 0; i < 3; i++, pos++)
+		if (pos / 8 < len)
+			v |= (u32)((ppe[pos / 8] >> (pos % 8)) & 1) << i;
+	return (u8)v;
+}
+
+u32 build_he_sta_cmd(u8 *c, const struct bss *b, u8 sta_id, int ver)
+{
+	if (ver < 1 || ver > 3)
+		return 0;
+	u32 nbw = ver == 3 ? 5 : 4, len = ver == 1 ? 80 : ver == 2 ? 88 : 92;
+	u32 after = 24 + 2 * nbw * 2; /* fin des seuils PPE : 40 (v1, v2) ou 44 (v3) */
+	memset(c, 0, len);
+	c[0] = sta_id;
+	c[1] = 8; /* tid_limit : IWL_MAX_TID_COUNT */
+	u32 fl = 0;
+	/* HTC (iwl_mvm_get_sta_htc_flags, son calcul de « link adaptation » compris) */
+	u32 htc = 0;
+	if (b->he_mac[0] & 0x01)
+		htc |= 1u << 0; /* HE-HTC */
+	if ((b->he_mac[2] & 0x01) && !(b->he_mac[1] & 0x80))
+		htc |= 2u << 1; /* MFB non sollicité */
+	if (b->he_mac[2] & 0x08)
+		htc |= 1u << 4; /* BSR */
+	if (b->he_mac[3] & 0x02)
+		htc |= 1u << 5; /* OMI */
+	if (b->he_mac[4] & 0x04)
+		htc |= 1u << 6; /* BQR */
+	put32(c + 16, htc);
+	/* seuils PPE [flux][largeur][bas, haut] : 7 (aucun) par défaut */
+	u8 *pe = c + 24;
+	memset(pe, 7, 2 * nbw * 2);
+	if (b->he_phy[6] & 0x80) { /* ceux du point d'accès : PPET16 puis PPET8 par flux et par RU */
+		if (b->he_ppe_len) {
+			u32 nss = (b->he_ppe[0] & 7) + 1, ru = (b->he_ppe[0] >> 3) & 15, pos = 7;
+			for (u32 i = 0; i < nss && i < 2; i++)
+				for (u32 bw = 0; bw < 4; bw++) {
+					if (!(ru & (1u << bw)))
+						continue;
+					u8 hi = ppe_val(b->he_ppe, b->he_ppe_len, pos);
+					u8 lo = ppe_val(b->he_ppe, b->he_ppe_len, pos + 3);
+					pos += 6;
+					pe[(i * nbw + bw) * 2] = lo;
+					pe[(i * nbw + bw) * 2 + 1] = hi;
+				}
+		}
+		fl |= 1u << 8; /* PACKET_EXT */
+	} else {
+		u32 nom = (b->he_phy[9] >> 6) & 3; /* remplissage nominal : 0, 8, 16 µs, réservé */
+		if (nom != 3) {
+			for (u32 k = 0; k < 2 * nbw; k++) {
+				pe[2 * k] = nom == 1 ? 0 : 7;     /* 8 µs : BPSK et au-dessus */
+				pe[2 * k + 1] = nom == 2 ? 0 : 7; /* 16 µs */
+			}
+		}
+		fl |= 1u << 8;
+	}
+	if (b->he_mac[2] & 0x20)
+		fl |= 1u << 7; /* 32BIT_BA_BITMAP */
+	if (b->he_mac[2] & 0x80)
+		fl |= 1u << 11; /* ACK_ENABLED */
+	{
+		static const u8 our_mac[6] = OUR_HE_MAC;
+		if (!(our_mac[2] & 0x80))
+			fl |= 1u << 13; /* NIC_NOT_ACK_ENABLED */
+	}
+	/* HE Operation : couleur BSS, PE par défaut (4 µs), seuil RTS (32 µs) */
+	c[after] = (u8)((b->he_op_params >> 24) & 0x3f);
+	c[after + 1] = (u8)(b->he_op_params & 7);
+	put16(c + after + 2, (u16)((b->he_op_params >> 4) & 0x3ff));
+	/* MU EDCA, par AC de la puce (BK, BE, VI, VO) ; l'élément les donne par ACI (BE, BK, VI, VO) */
+	if (b->mu_edca) {
+		static const u8 ucode_of_aci[4] = {1, 0, 2, 3};
+		u8 *t = c + after + 8;
+		for (int aci = 0; aci < 4; aci++) {
+			const u8 *r = b->mu_edca_ac[aci];
+			u8 *e = t + 8 * ucode_of_aci[aci];
+			put16(e, r[1] & 15);       /* ECWmin (exposant, comme mvm) */
+			put16(e + 2, r[1] >> 4);   /* ECWmax */
+			put16(e + 4, r[0] & 15);   /* AIFSN */
+			put16(e + 6, r[2]);        /* minuteur (8 TU) */
+		}
+		fl |= 1u << 12; /* MU_EDCA_CW */
+	}
+	put32(c + 4, fl);
+	return len;
 }
 
 u32 rate_mbps10(u32 r)
@@ -255,13 +413,18 @@ u32 rate_mbps10(u32 r)
 		return ht_mbps10(mcs & 7, nss, bw, sgi);
 	case 3:
 		return ht_mbps10(mcs, nss, bw, sgi);
+	case 4: { /* HE : GI et LTF (bits 20-22) : 0, 1 et 4 : 0,8 µs ; 2 : 1,6 ; 3 : 3,2 */
+		static const u8 ts[8] = {136, 136, 144, 160, 136, 136, 136, 136};
+		return he_mbps10(mcs, nss, bw, ts[(r >> 20) & 7]);
+	}
 	}
 	return 0;
 }
 
 void rate_name(u32 r, char *out, u32 max)
 {
-	static const char *ty[8] = {"CCK", "OFDM", "HT", "VHT", "HE", "HE", "HE", "EHT"};
+	static const char *ty[8] = {"CCK", "OFDM", "HT", "VHT", "HE", "EHT", "UHR", "?"};
+	static const char *gi[8] = {", GI 0,8", ", GI 0,8", ", GI 1,6", ", GI 3,2", ", GI 0,8", "", "", ""};
 	u32 type = (r >> 8) & 7, mcs = r & 0xf, nss = ((r >> 4) & 1) + 1, bw = (r >> 11) & 7;
 	u32 m = rate_mbps10(r);
 	static const u16 bwm[5] = {20, 40, 80, 160, 320};
@@ -269,7 +432,8 @@ void rate_name(u32 r, char *out, u32 max)
 		snprintf(out, max, "%u.%u Mb/s (%s)", m / 10, m % 10, ty[type]);
 	else
 		snprintf(out, max, "%u.%u Mb/s (%s MCS %u, %ux%u, %u MHz%s)", m / 10, m % 10, ty[type],
-			 type == 2 ? mcs & 7 : mcs, nss, nss, bw < 5 ? bwm[bw] : 0, ((r >> 20) & 1) ? ", SGI" : "");
+			 type == 2 ? mcs & 7 : mcs, nss, nss, bw < 5 ? bwm[bw] : 0,
+			 type == 4 ? gi[(r >> 20) & 7] : ((r >> 20) & 1) ? ", SGI" : "");
 }
 
 /* ---- block ack */
