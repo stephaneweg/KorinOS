@@ -1,84 +1,88 @@
 # ARMPI OS — architecture
 
-ARMPI est un système d'exploitation 64 bits pour Raspberry Pi 4 (Pi 5 en cours), écrit entièrement en
-assembleur AArch64 avec FASMARM, dans l'esprit de MenuetOS : petit, direct, graphique.
+ARMPI (Korin OS sur le Raspberry Pi) est un système d'exploitation 64 bits pour Raspberry Pi 4 (Pi 5 : construit,
+jamais essayé). Le noyau est le **noyau commun en C** de Korin, le même que celui du PC (`src/kernel/core`), avec
+une couche du processeur AArch64 et une couche de la carte ([etude/NOYAU-PI-C.md](etude/NOYAU-PI-C.md)) ; les
+programmes sont en assembleur FASMARM, en C, C++, C# ou BASIC. Le noyau en assembleur d'origine a servi jusqu'au
+08/12/2026 et a été retiré du dépôt le 19/12/2026 (l'historique git le garde) : l'ABI des programmes est restée la
+même à l'octet (trames, adresses, appels).
 
 ## Démarrage
 
-1. Le firmware charge `kernel8.img` (Pi 4) ou `kernel_2712.img` (Pi 5) à `0x80000`, cœur 0
-   en EL2 ; les cœurs 1-3 attendent dans la *spin table* (Pi 4) ou le firmware BL31 (Pi 5).
-2. `kernel.asm` : passage EL2 → EL1h, vecteurs, BSS, UART, mémoire ARM (mailbox), framebuffer,
-   MMU + caches, ordonnanceur du cœur 0, console.
-3. Allocateur de pages, GIC-400, timer 1 kHz, réveil des cœurs 1-3 (`smp_start`).
-4. Carte SD → montage des partitions (`/` FAT32, `/media/sd1` exFAT), `/etc/options.txt`, USB,
-   réseau (thread `wifi` : firmware puis connexion de `/etc/wifi.txt`), son, interface
-   graphique, tactile, GPU, puis les programmes de `/etc/startup.txt`.
+1. Le firmware charge `kernel8.img` (Pi 4) ou `kernel_2712.img` (Pi 5) à `0x80000`, cœur 0 en EL2, et les
+   modules de démarrage (ligne `initramfs` de `config.txt`) ; les cœurs 1-3 attendent dans la *spin table*
+   (Pi 4) ou le firmware BL31 (Pi 5).
+2. `arch/aarch64/entry.S` : passage EL2 → EL1, pile, BSS, tables provisoires, saut dans `arch_boot`.
+3. `arch/pi/pi_main.c` : UART, mailbox (mémoire ARM, révision, framebuffer), RAM vue (mailbox, DTB, révision de
+   la carte), tables définitives du noyau, console sur le framebuffer, pages physiques, modules, GIC-400,
+   minuterie à 1 kHz, autres cœurs, puis `init`, le premier process (module `init` de l'initramfs).
+4. `init` lance les services de l'initramfs (`sd`, `vfs`, `fatfs`, `ext4fs` sur une carte ext4) ; une fois `/`
+   servi, `BOOT_READY` (le noyau lit alors `/etc/options.txt`), puis `init2` : services de `/etc/services.txt`,
+   Elegant, la session, `/etc/startup.txt`.
 
 ## Organisation des sources (`src/`)
 
-La carte cible est choisie à l'assemblage : `fasmarm kernel.asm kernel8.img` (Pi 4, par
-défaut) ou `fasmarm kernel.asm kernel_2712.img -d ARCH=pi5`. `kernel.asm` inclut
-`arch/<carte>/board.inc` (adresses), le code générique, puis `arch/<carte>/arch.inc`
-(pilotes). Les deux noyaux s'assemblent sous Windows comme sous ARMPI (auto-hébergement),
-à l'identique.
-
 | Dossier | Contenu |
 |---|---|
-| `src/` | code **générique** : noyau, systèmes de fichiers, réseau, interface, pilotes de protocole |
-| `src/kernel/arch/common/` | pilotes communs aux Raspberry Pi 4 et 5, paramétrés par `board.inc` |
-| `src/kernel/arch/pi4/` | Raspberry Pi 4 (BCM2711) |
-| `src/kernel/arch/pi5/` | Raspberry Pi 5 (BCM2712 + RP1) : démarrage seulement, non testé ([PI5.md](PI5.md)) |
-| `src/inc/` | en-têtes communs à plusieurs catégories (`armpi.inc`, `syscalls.inc` : numéros des appels, partagés avec le noyau, `kit.inc`, `applist.inc`, `notify.inc`, `sounddraw.inc`, `lib.inc`) et protocoles des services (`fs.inc`, `blk.inc`, `usb.inc`, `netd.inc`, `sound.inc`) |
+| `src/kernel/core/` | le noyau commun au Pi et au PC (portable) |
+| `src/kernel/arch/aarch64/` | le processeur AArch64 : `entry.S`, `vectors.S`, tables de pages, GIC, exceptions, trame des signaux |
+| `src/kernel/arch/pi/` | la carte : `pi_main.c` (démarrage, mailbox, framebuffer, mémoire, cœurs), `board.h` (Pi 4, ou Pi 5 par `-DBOARD_PI5`), `kernel.ld` |
+| `src/kernel/arch/x86_64/`, `arch/pc/` | le processeur et la machine du PC ([etude/PC-PILOTES.md](etude/PC-PILOTES.md)) |
+| `src/kernel/include/korin/` | les en-têtes du noyau |
+| `src/inc/` | en-têtes communs à plusieurs catégories (`armpi.inc`, `syscalls.inc` : numéros des appels, dont le noyau C tire `korin/syscall_nr.h`, `kit.inc`, `applist.inc`, `notify.inc`, `sounddraw.inc`, `lib.inc`) et protocoles des services (`fs.inc`, `blk.inc`, `usb.inc`, `netd.inc`, `sound.inc`) |
 | `src/lib/posix/` | la couche POSIX des programmes C (`libposix.a`, newlib, chaîne d'Onyx ; `tools/posix/build.sh`, hors du selfhost : [POSIX.md](POSIX.md)) |
-| `src/kits/<kit>/` | un kit (`appkit`, `uikit`, `netkit`) : `.asm`, `.abi`, `.inc` → `/lib/<kit>.so` |
-| `src/apps/<nom>/` | une application : `<nom>.asm`, `app.txt` (manifeste), ses `.inc` → `/apps/<nom>.app` |
+| `src/kits/<kit>/` | un kit : `.asm` ou `.c`, `.abi`, `.inc` → `/lib/<kit>.so` |
+| `src/apps/<nom>/` | une application : `<nom>.asm` ou du C, `app.txt` (manifeste), ses `.inc` → `/apps/<nom>.app` |
 | `src/bin/<nom>/` | une commande → `/bin/<nom>` |
 | `src/sys/<nom>/` | un programme du système (Elegant, session du bureau) → `/sys/<nom>` |
 | `src/svc/<nom>/` | un service → `/sys/svc/<nom>` ; `src/svc/inc/` : code commun aux services ; `src/svc/modules/` : modules de démarrage |
 
-Un programme par dossier, nommé comme lui : le dossier décide de sa place sur la carte
-(`build.ps1`). Un `.inc` utilisé par un seul programme est dans son dossier.
+Un programme par dossier, nommé comme lui : le dossier décide de sa place sur la carte (`build.ps1`). Un `.inc`
+utilisé par un seul programme est dans son dossier.
 
-### Interface d'une carte (ce que `arch/<carte>/` fournit)
+Le noyau se construit par `sh tools/pi/kernel.sh` (dans WSL ou sous Linux : chaîne `aarch64-onyx-elf`, GNU as
+pour les `.S`) : `build/pi/kernel8.img` et `kernel_2712.img` (1024 × 768, QEMU), `build/pi/card/` (800 × 600, la
+carte ; un autre écran : `ecran=LxH` dans `/etc/options.txt`). Pas encore dans Korin : le selfhost n'assemble
+que les programmes.
+
+### Interface d'une carte (ce que `arch/pi/` fournit au noyau commun)
 
 | Symboles | Rôle |
 |---|---|
-| `PERI_BASE`, `UART0_BASE`, `MBOX_BASE`, `GICD_BASE`, `GICC_BASE`, `SD_BASE_A/B` | adresses (`board.inc`) |
-| `uart_init`, `uart_putc` | console série |
-| `mmu_init`, `TCR_VALUE`, `SCTLR_*` | tables de pages du noyau (carte mémoire de la carte) |
-| `smp_wake` | réveil d'un cœur (spin table, PSCI) ; le reste du démarrage SMP est commun |
-| `mbox_*`, `fb_init` | firmware VideoCore (mémoire, horloges, MAC, framebuffer) |
-| `sd_init`, `sd_transfer`, `board_sd_clock` | carte SD |
-| `gpio_fsel`, `gpio_get`, `gpio_set`, `gpio_pull` | broches (I2C logiciel du tactile) |
-| `sdio_host_init`, `sdio_host_bus4`, `sdio_cmd52/53`, `sdio_f0r/f1r/f0w/f1w` | hôte SDIO de la puce WiFi |
-| `board_is_emulated` | vrai si QEMU (les pilotes de matériel absent s'abstiennent) |
-| `genet_init`, `audio_init`, `sys_snd_*`, `v3d_init` | pilotes propres à la carte (des souches sur Pi 5) |
+| `PERI_BASE`, `UART0_BASE`, `MBOX_BASE`, `GICD_BASE`, `GICC_BASE`, `DEVICE_RANGES` | adresses (`board.h`) |
+| `arch_boot` | ordre du démarrage, appelé par `entry.S` |
+| `uart_init`, console série | journal du noyau sur l'UART |
+| `mbox_tag`, `fb_init` | firmware VideoCore (mémoire, horloges, MAC, framebuffer), `FW_CALL` des pilotes |
+| réveil des cœurs | spin table (Pi 4), PSCI `CPU_ON` (Pi 5) |
+| `arch_dma_limit`, `DMA_ALLOC`, `DEV_MAP` | mémoire visible du DMA (sous 1 Go), zones de registres données aux pilotes |
+| modules de démarrage | les modules `ARMPIMOD` posés par le firmware, lus par `init` (`MOD_*`) |
 
-### Modules
+Les pilotes du matériel du Pi (sd, genet, wifi, gpio, gt911, son, v3d…) sont des services en espace utilisateur
+(`src/svc`), en assembleur ([pas de C pour ce qui ne sert qu'au Pi](etude/NOYAU-PI-C.md)).
+
+### Fichiers du noyau
 
 | Fichier | Rôle |
 |---|---|
-| `kernel.asm` | point d'entrée, ordre d'initialisation, options de démarrage, BSS |
-| `inc/macros.inc`, `inc/mmu.inc` | macros (`movl`, `cpu_index`...), descripteurs de pages ARMv8 |
-| `cache.asm`, `spinlock.asm`, `pmm.asm` | caches, verrous et atomiques, pages physiques (zones basse et haute) |
-| `memmap.asm` | RAM annoncée par le firmware (mailbox, DTB, révision), mappage du noyau au-delà du 1er Go |
-| `vmspace.asm` | régions paresseuses, fautes de page des process, copie sur écriture, appels `VM_*` (0x06–0x0C) |
-| `preload.asm` | exécutables préchargés (`/etc/preload.txt`) : modèles, `SPAWN_PRELOADED`, `IMAGE_*` |
-| `sched.asm` | threads, ordonnanceur préemptif SMP (priorités), contexte FP/NEON, `TPIDR_EL0` |
-| `threads.asm` | appels des threads (0x20–0x2A) : création, fin, join, priorité, nom, kill, liste, futex |
-| `gic.asm`, `timer.asm` | interruptions, IPI, tick par cœur, attentes (`udelay`, `delay_ms`) |
-| `vectors.asm` | exceptions : IRQ, appels système, piège FP, fautes |
-| `vm.asm`, `proc.asm`, `syscall.asm` | espaces d'adressage (ASID), chargeur ELF64, appels système |
-| `spawn.asm` | création d'un process depuis une image donnée par AppKit (`spawn_image`), `proc_flags`, `wait` ; le noyau ne lit aucun fichier : chemins, descripteurs, tubes et lecture des exécutables sont chez AppKit et les services (`vfs`, FatFS, RamFS, `sd` : `src/svc`, docs/FICHIERS.md) |
-| `kits.asm` | kits partagés : table, chargement d'une image, mappage par process (`lib_open` = kit_find, `kit_register`) ; seul `appkit.so` vient des modules d'initramfs |
-| `bootfiles.asm` | fichiers donnés au noyau par init (`boot_file` : `options.txt`, firmware et réglages du WiFi) |
-| `console.asm` | console texte (journal `klog`) |
-| `net.asm` | pile TCP/IP, files de trames, carte active (`netif_set` : Ethernet > WiFi > USB) |
-| `wifi.asm` | WiFi CYW43455 : backplane, firmware, SDPCM/ioctls, scan, WPA2 (hôte SDIO fourni par la carte) |
-| `ws.asm` | mécanismes du serveur graphique (tampons partagés, requêtes, événements, écran) |
-| `arch/common/` | `pl011.asm`, `mailbox.asm`, `fb.asm`, `sdhci.asm`, `smp.asm` |
-| `arch/pi4/` | `board.asm` (spin table, horloges), `gpio.asm`, `uart.asm`, `mmu.asm`, `sdio.asm` (Arasan), `genet.asm`, `audio*.asm`, `v3d.asm` |
-| `arch/pi5/` | `board.asm` (PSCI), `gpio.asm` (RP1), `uart.asm`, `mmu.asm`, `stubs.asm` |
+| `core/boot.c` | modules et fichiers de démarrage, `BOOT_READY`, options de `/etc/options.txt` |
+| `core/pmm.c`, `core/kheap.c` | pages physiques (et leurs références : copie sur écriture), tas du noyau |
+| `core/mm.c` | mémoire des process : régions paresseuses, `VM_*`, tampons partagés (`BUF_*`), copie sur écriture |
+| `core/sched.c`, `core/thread.c` | ordonnanceur préemptif SMP à priorités, threads des process, futex |
+| `core/proc.c`, `core/elf.c` | process (pids à génération), chargement ELF64, `spawn`, `fork`, `exec`, `wait` |
+| `core/image.c` | images des exécutables (préchargement, `/etc/preload.txt`), empreinte SHA-256 (`core/sha256.c`) |
+| `core/signal.c` | signaux POSIX, contrôle des tâches, alarmes |
+| `core/svc.c`, `core/ipc.c` | services nommés et leurs requêtes, IPC entre process (poignées, canaux, mémoire partagée) |
+| `core/kits.c` | kits partagés : table, chargement, mappage par process |
+| `core/hw.c` | pilotes en espace utilisateur : IRQ, `DEV_MAP`, `DMA_ALLOC` |
+| `core/ws.c` | mécanismes du serveur graphique (écran, tampons, événements) |
+| `core/sys.c`, `core/syscall.c` | horloge, `SYSINFO`, aléa (ChaCha20), journal ; table des appels système |
+| `core/console.c`, `core/font8x16.inc` | console texte du noyau (la police Spleen 8×16) |
+| `core/initrd.c`, `core/monitor.c` | archive des premiers programmes (PC, builds d'essai), moniteur du noyau (builds d'essai) |
+| `arch/aarch64/` | `cpu.c` (cœurs, bascule, FP/SIMD), `traps.c` (appels système, fautes), `vm.c` (tables à 4 niveaux, ASID), `mmu.c`, `gic.c` (GIC-400, minuterie générique), `sigframe.c`, `fdt.c` |
+
+> Les sections suivantes (mémoire, ordonnancement, interface graphique) ont été écrites pour le noyau en
+> assembleur ; le noyau C garde les mêmes adresses, zones et règles (ABI identique), mais les fichiers cités
+> (`pmm.asm`, `vmspace.asm`, `sched.asm`…) sont maintenant ceux du tableau ci-dessus.
 
 ## Mémoire
 
@@ -183,19 +187,20 @@ Un programme par dossier, nommé comme lui : le dossier décide de sa place sur 
 ## Construction et test
 
 ```powershell
-.\build.ps1          # apps + noyau + image SD de test (build\sd.img)
+wsl sh tools/pi/kernel.sh   # le noyau (build\pi\kernel8.img, build\pi\card)
+.\build.ps1          # apps, modules, image SD de test (build\sd.img)
 .\build.ps1 run      # QEMU raspi4b avec la carte, clavier et tablette USB
 .\build.ps1 sd E:    # copie firmware + noyau sur une vraie carte (FAT32)
 ```
+
+Sous Linux (la CI, le cloud) : `sh tools/ci/pi_build.sh` puis `python3 -I tools/ci/boot_test.py` ([CI.md](CI.md)).
 
 Tests automatisés : `python -I tools/qemu_drive.py script.txt` (clics, frappes, captures).
 
 ## Diagnostic
 
-* **F12** (noyau, `src/kernel/diag.asm`) : écrit dans le journal du noyau (liaison série,
-  `journal`) l'état des verrous, l'heure, le framebuffer, la file d'entrées, les requêtes au
-  serveur graphique, et pour chaque cœur sa dernière adresse interrompue (noyau, EL0) et chaque
-  thread avec sa pile d'appels du noyau.
+* **F12** : le diagnostic du noyau asm (`diag.asm` : verrous, cœurs, piles des threads dans le journal) n'a pas
+  été repris par le noyau C.
 * **F11** (Elegant) : chaque fenêtre (rôle, géométrie, mises à jour reçues, pixels de contrôle)
   et l'historique des 64 derniers événements (requêtes, zones salies, recompositions) ;
   **F10** : tout recomposer.

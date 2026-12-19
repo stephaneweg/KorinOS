@@ -29,7 +29,7 @@ machine (`KORIN_TOOLCHAINS`, `KORIN_FASM`, `KORIN_FASMARM`, `KORIN_QEMU_X86`…)
 ## L'assembleur
 
 ```powershell
-.\build.ps1                         # build\kernel8.img, build\sd.img, build\sdroot
+.\build.ps1                         # build\sd.img, build\sdroot, build\modules
 .\build.ps1 run                     # le même, puis QEMU
 .\build.ps1 sd E:                   # une carte complète (noyau 800x600), sans toucher à la partition 2
 .\build.ps1 min sdcard    # la carte minimale
@@ -37,7 +37,8 @@ machine (`KORIN_TOOLCHAINS`, `KORIN_FASM`, `KORIN_FASMARM`, `KORIN_QEMU_X86`…)
 
 Le noyau de la carte est le noyau commun en C ([etude/NOYAU-PI-C.md](etude/NOYAU-PI-C.md)) : `wsl sh tools/pi/kernel.sh`
 avant `build.ps1` (`build/pi/kernel8.img` à 1024 x 768 pour QEMU, `build/pi/card/` à 800 x 600 pour la carte ;
-`-Ecran` ajoute `ecran=LxH` à `etc/options.txt`). Sans eux, `build.ps1` assemble encore le noyau asm.
+`-Ecran` ajoute `ecran=LxH` à `etc/options.txt`). Sans eux, `run`, `test`, `sd` et `min` s'arrêtent : le noyau en
+assembleur est retiré depuis le 19/12/2026. Sous Linux, toute la carte : `sh tools/ci/pi_build.sh` ([CI.md](CI.md)).
 
 `build.ps1 min` et le gestionnaire de paquets demandent `pkg`, `pkgd` et `pkgman`, construits dans WSL
 (`tools/pkg/build.sh`, voir plus bas).

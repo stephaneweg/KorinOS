@@ -16,7 +16,8 @@
 #               FASM.EXE et fasmarm.exe), `python` s'il manque, $PREFIX/env.sh
 #   toolchains  aarch64-onyx-elf-14.2 (précompilée, dépôt onyx-toolchain, SHA-256 vérifiés) puis
 #               x86_64-onyx-elf-14.2 (construite par tools/pc/toolchain.sh : ≈ 12 min sur 16 cœurs, rien de
-#               publié ; X86_TC_URL + X86_TC_SHA256 : une archive précompilée à la place)
+#               publié ; X86_TC_URL + X86_TC_SHA256 : une archive précompilée à la place ; X86_TC=0 : sans elle,
+#               pour le Pi seul, comme la CI)
 #   qemu        qemu-system-x86_64 + OVMF et qemu-system-aarch64 avec la machine raspi4b (QEMU ≥ 9.0) ; sinon
 #               QEMU 10.2.1 construit depuis qemu.org (SHA-256 fixé) dans $PREFIX/qemu ; sans root et sans
 #               QEMU : les paquets .deb extraits dans $PREFIX/qemu-deb (apt-get download, dpkg -x)
@@ -29,7 +30,7 @@
 #   dotnet      les archives .NET (SDK 10.0.403, runtime 10.0.14, crossgen2) : tools/dotnet/setup.sh
 #   pwsh        PowerShell 7.4.6 pour Linux (korin.ps1 -DryRun, build.ps1 sous Linux), SHA-256 fixé
 #   verify      tools/pc/build.sh (noyau du PC, kits, commandes, services), démarrage QEMU q35 de quelques
-#               secondes avec ktest ; puis le Pi : build.ps1 par pwsh (sinon tools/ci/carte_linux.py) et
+#               secondes avec ktest ; puis le Pi : tools/ci/pi_build.sh (étape pwsh avant) et
 #               tools/ci/boot_test.py sous QEMU raspi4b (VERIFY_PI=0 : sans le Pi)
 #   all         base toolchains qemu sources python pwsh verify rust webkit dotnet
 #
@@ -224,7 +225,7 @@ step_base () {
 		cp "$W"/fasm/source/Linux/x64/* tools/fasmarm/source/linux/x64/* "$W/a/linux/x64/"
 		(cd "$W/a/linux/x64" && "$BIN/fasm" -m 262144 fasmarm.asm "$BIN/fasmarm.bin") >"$LOGS/fasmarm.log" 2>&1 ||
 			{ cat "$LOGS/fasmarm.log"; die "FASMARM"; }
-		# la mémoire par défaut (16 Mo) ne suffit pas à gbemu : -m comme carte_linux.py (une option -m
+		# la mémoire par défaut (16 Mo) ne suffit pas à gbemu : -m comme l'ancien carte_linux.py (une option -m
 		# donnée par l'appelant passe après, et compte)
 		printf '#!/bin/sh\nexec "%s" -m 262144 "$@"\n' "$BIN/fasmarm.bin" > "$BIN/fasmarm"
 		chmod +x "$BIN/fasm" "$BIN/fasmarm.bin" "$BIN/fasmarm"
@@ -271,7 +272,11 @@ step_toolchains () {
 		echo "aarch64 : $(mins "$t0") min"
 	fi
 	"$A/bin/aarch64-onyx-elf-gcc" --version | head -n 1
-	if [ -x "$X/bin/x86_64-onyx-elf-gcc" ]; then
+	if [ "${X86_TC:-1}" = 0 ]; then
+		echo "x86_64-onyx-elf-14.2 : non demandée (X86_TC=0)"
+		write_env
+		return 0
+	elif [ -x "$X/bin/x86_64-onyx-elf-gcc" ]; then
 		echo "x86_64-onyx-elf-14.2 : déjà là ($X)"
 	elif [ -n "${X86_TC_URL:-}" ]; then
 		say "x86_64-onyx-elf-14.2 (archive précompilée : $X86_TC_URL)"
@@ -474,13 +479,9 @@ step_verify () {
 	echo "VÉRIFIÉ : noyau du PC construit et démarré sous QEMU"
 	if [ "$VERIFY_PI" = 1 ]; then
 		t0=$(date +%s)
-		if have pwsh; then
-			say "Pi : build.ps1 par pwsh (KORIN_FASMARM), puis boot_test.py (raspi4b)"
-			pwsh -NoProfile -File build.ps1 > "$LOGS/pi-build.log" 2>&1 || { tail -n 30 "$LOGS/pi-build.log"; die "build.ps1"; }
-		else
-			say "Pi : carte_linux.py (asm sur la carte sdcard/ ; sans pwsh), puis boot_test.py (raspi4b)"
-			python3 -I tools/ci/carte_linux.py > "$LOGS/pi-build.log" 2>&1 || { tail -n 30 "$LOGS/pi-build.log"; die "carte_linux.py"; }
-		fi
+		have pwsh || die "le Pi demande pwsh (build.ps1) : sh tools/cloud/setup.sh pwsh (VERIFY_PI=0 : sans le Pi)"
+		say "Pi : tools/ci/pi_build.sh (noyau C, parties en C, build.ps1 par pwsh), puis boot_test.py (raspi4b)"
+		sh tools/ci/pi_build.sh > "$LOGS/pi-build.log" 2>&1 || { tail -n 30 "$LOGS/pi-build.log"; die "pi_build.sh"; }
 		python3 -I tools/ci/boot_test.py --timeout 300 || die "boot_test.py (build/ci-uart.log)"
 		echo "VÉRIFIÉ : carte du Pi construite et démarrée sous QEMU raspi4b ($(( $(date +%s) - t0 )) s)"
 	fi

@@ -1,4 +1,6 @@
-# Assemble les applications (build\apps\*.elf) puis le noyau (build\kernel8.img)
+# Assemble les applications (build\apps\*.elf), les modules de demarrage et la carte (build\sd.img). Le noyau est le
+# noyau commun en C (src/kernel/core, arch/aarch64, arch/pi ; docs/etude/NOYAU-PI-C.md), construit dans WSL :
+#   wsl sh tools/pi/kernel.sh   build\pi\kernel8.img (1024x768 : run, test) et build\pi\card (800x600 : sd, min)
 #   .\build.ps1          assemble
 #   .\build.ps1 run      assemble puis lance QEMU raspi4b (UART sur la console)
 #   .\build.ps1 sd X:    assemble puis copie firmware + noyau sur la carte SD X:
@@ -16,7 +18,6 @@ $root = $PSScriptRoot
 # KORIN_FASMARM : un FASMARM pour Linux (pwsh sous Linux, tools/cloud/setup.sh : meme sortie octet pour octet)
 $fasm = if ($env:KORIN_FASMARM) { $env:KORIN_FASMARM } else { Join-Path $root "tools\fasmarm\fasmarm.exe" }
 $qemu = if ($env:ARMPI_QEMU) { $env:ARMPI_QEMU } else { "C:\Program Files\qemu\qemu-system-aarch64.exe" }
-$out  = Join-Path $root "build\kernel8.img"
 $apps = Join-Path $root "build\apps"
 $libs = Join-Path $root "build\lib"
 $svc  = Join-Path $root "build\svc"
@@ -115,12 +116,9 @@ $sys_c += @("soundmenu", "wifimenu")
 # les reglages rapides de la zone d'etat de la barre (src/sys/quickmenu, 23/11/2026 : vue d'ensemble, DESIGN-ELEGANT.md 19)
 $sys_c += @("quickmenu")
 # les comptes (docs/etude/MULTI-UTILISATEUR.md ; 08/12/2026, NOYAU-PI-C.md 7) : authd (l'elevation, lance par init2),
-# auditd (le journal d'audit, services.txt), l'ecran de connexion et la carte d'elevation ; comme sur le PC, essayes
-# sous QEMU raspi4b sur le noyau C seulement (le noyau asm n'a ni uid ni SYS_PROC_UID) : avec lui seulement
-if ((Test-Path (Join-Path $root "build\pi\card\kernel8.img"))) {
-  $svc_c += @("authd", "auditd")
-  $sys_c += @("login", "authcard")
-}
+# auditd (le journal d'audit, services.txt), l'ecran de connexion et la carte d'elevation, comme sur le PC
+$svc_c += @("authd", "auditd")
+$sys_c += @("login", "authcard")
 if ((Test-Path (Join-Path $root "build\svc\aarch64\vfs")) -and (Test-Path (Join-Path $root "build\svc\aarch64\fatfs"))) { $defmod += @("-d", "FILES_C=1") }
 Push-Location (Join-Path $root "src\svc\modules")
 try {
@@ -129,14 +127,6 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "echec : modules\$($src.Name)" }
   }
 } finally { Pop-Location }
-
-Push-Location (Join-Path $root "src\kernel")
-try { & $fasm kernel.asm $out; if ($LASTEXITCODE -ne 0) { throw "echec : kernel.asm" }
-      # noyau du Raspberry Pi 5 (arch/pi5, non teste sur materiel) : toujours
-      # assemble, pour que les deux cartes restent constructibles
-      & $fasm -d ARCH=pi5 kernel.asm (Join-Path $root "build\kernel_2712.img") | Select-Object -Last 1
-      if ($LASTEXITCODE -ne 0) { throw "echec : kernel.asm (pi5)" } }
-finally { Pop-Location }
 
 # carte SD de test : applications + polices dans build\sdroot, puis image disque
 $sdroot = Join-Path $root "build\sdroot"
@@ -383,26 +373,20 @@ $exroot = Join-Path $root "build\exfat_root"
 & python -I (Join-Path $root "tools\mkdisk.py") (Join-Path $root "build\sd.img") --fat32 $sdroot --exfat $exroot | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "echec : tools\mkdisk.py (build\sd.img)" }
 
-# noyaux de la carte : resolution choisie (QEMU garde 1024x768)
-# Noyaux de la carte : le noyau commun en C (docs/etude/NOYAU-PI-C.md ; 08/12/2026 : le noyau asm sera retire),
+# Noyaux de la carte : le noyau commun en C (docs/etude/NOYAU-PI-C.md ; le noyau asm est retire le 19/12/2026),
 # construit dans WSL a 800 x 600 par tools/pi/kernel.sh (build\pi\card) ; une autre taille (-Ecran) devient la ligne
-# « ecran=LxH » de /etc/options.txt, lue par le noyau au demarrage. Sans build\pi\card (la CI, sans chaine
-# aarch64) : le noyau asm, a la taille de -Ecran, comme avant
+# « ecran=LxH » de /etc/options.txt, lue par le noyau au demarrage
 function Noyaux-Carte {
   $kc = Join-Path $root "build\pi\card\kernel8.img"
   $kc5 = Join-Path $root "build\pi\card\kernel_2712.img"
-  if ((Test-Path $kc) -and (Test-Path $kc5)) { return @($kc, $kc5) }
-  Write-Warning "build\pi\card absent (wsl sh tools/pi/kernel.sh) : noyau asm sur la carte"
-  $w, $h = $Ecran -split "x"
-  $sdk = Join-Path $root "build\kernel8_sd.img"
-  $sdk5 = Join-Path $root "build\kernel_2712_sd.img"
-  Push-Location (Join-Path $root "src\kernel")
-  try { & $fasm -d "ECRAN_W=$w" -d "ECRAN_H=$h" kernel.asm $sdk | Select-Object -Last 1 | Write-Host
-        if ($LASTEXITCODE -ne 0) { throw "echec : kernel.asm ($Ecran)" }
-        & $fasm -d ARCH=pi5 -d "ECRAN_W=$w" -d "ECRAN_H=$h" kernel.asm $sdk5 | Select-Object -Last 1 | Write-Host
-        if ($LASTEXITCODE -ne 0) { throw "echec : kernel.asm (pi5, $Ecran)" } }
-  finally { Pop-Location }
-  return @($sdk, $sdk5)
+  if (-not ((Test-Path $kc) -and (Test-Path $kc5))) { throw "build\pi\card absent : wsl sh tools/pi/kernel.sh" }
+  return @($kc, $kc5)
+}
+# le noyau de QEMU (1024 x 768, tools/pi/kernel.sh) : run, test
+function Noyau-QEMU {
+  $k = Join-Path $root "build\pi\kernel8.img"
+  if (-not (Test-Path $k)) { throw "build\pi\kernel8.img absent : wsl sh tools/pi/kernel.sh" }
+  return $k
 }
 
 # -Ecran donne (autre que 800x600, la taille du noyau C de la carte) : « ecran=LxH » dans etc\options.txt de la carte, s'il n'y a pas deja une ligne
@@ -418,9 +402,7 @@ $script:EcranDonne = $PSBoundParameters.ContainsKey("Ecran")
 
 switch ($Action) {
   "run" {
-    # le noyau commun en C (tools/pi/kernel.sh, 1024 x 768) s'il est construit, l'asm sinon
-    $k = Join-Path $root "build\pi\kernel8.img"
-    if (-not (Test-Path $k)) { $k = $out }
+    $k = Noyau-QEMU
     & $qemu -M raspi4b `
       -kernel $k -dtb (Join-Path $root "firmware\bcm2711-rpi-4-b.dtb") -serial stdio `
       -drive "file=$(Join-Path $root 'build\sd.img'),if=sd,format=raw" -device usb-kbd -device usb-tablet `
@@ -429,8 +411,7 @@ switch ($Action) {
   }
   "test" {
     $env:ARMPI_QEMU = $qemu
-    $k = Join-Path $root "build\pi\kernel8.img"
-    if (-not (Test-Path $k)) { $k = $out }
+    $k = Noyau-QEMU
     & python -I (Join-Path $root "tools\ci\boot_test.py") --kernel $k
     if ($LASTEXITCODE -ne 0) { throw "echec : demarrage sous QEMU (build\ci-uart.log)" }
   }

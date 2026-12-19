@@ -14,7 +14,7 @@
 
 static spinlock_t con_lock = SPINLOCK_INIT;
 
-extern const uint8_t font_glyphs[256 * 16]; /* font8x16.inc */
+extern const uint8_t font_glyphs[256 * 16]; /* font8x16.inc (tools/pi/kernel.sh, arch/pc/font.asm) */
 
 #define FONT_W 8
 #define FONT_H 16

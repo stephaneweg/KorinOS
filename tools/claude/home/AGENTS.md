@@ -97,7 +97,8 @@ Pièges déjà rencontrés :
 Les sources du système sont dans **`/src`** sur le Pi (`kernel`, `kits`, `svc`, `sys`, `apps`, `bin`, `inc`,
 `lib`). Korin PC ne les a pas : lis-les sur le dépôt GitHub (ci-dessus). Le dépôt complet, s'il a été cloné (`git
 clone https://github.com/stephaneweg/KorinOS`), est ailleurs : le chercher dans `/media/sd1` ou `/home`. Un composant en assembleur
-s'assemble par `fasmarm` dans son dossier (`fasmarm kernel.asm /tmp/kernel8.img`). **Remplacer le noyau, un kit, un
+s'assemble par `fasmarm` dans son dossier (`fasmarm sd.asm /tmp/sd.elf`) ; le noyau, en C (`/src/kernel`), ne se
+construit pas encore dans Korin. **Remplacer le noyau, un kit, un
 service ou une commande installés** (`/kernel*.img`, `/lib`, `/sys`, `/bin`) peut empêcher la machine
 de démarrer : construis d'abord dans `/tmp` ou le dossier du projet, garde une copie de l'ancien fichier, et
 **demande à l'utilisateur avant d'installer**. Ne touche jamais au démarrage (`config.txt`, `cmdline.txt`) sans qu'il

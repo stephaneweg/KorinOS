@@ -6,7 +6,7 @@
 # L'archive : PCRE2 10.46 telle quelle (PCRE2_TAR, par defaut /opt/src/rg-deps/pcre2_10.46.orig.tar.gz, celle
 # d'Ubuntu : la meme source que github.com/PCRE2Project). Les sources de rg : tools/rg/src (le notre).
 # Produit :
-#   prebuilt/rg               pour la carte (copie sur /bin/rg par build.ps1 et tools/ci/carte_linux.py)
+#   prebuilt/rg               pour la carte (copie sur /bin/rg par build.ps1)
 #   build/rg/host/rg          le meme rg pour le PC, pour les essais differentiels (tools/rg/difftest.py)
 # PCRE2 : libpcre2-8 statique, Unicode et JIT (sljit, ARM64 sur la carte) ; le JIT demande de la memoire
 # executable (mmap PROT_EXEC), sinon rg se rabat sur l'interpreteur.
