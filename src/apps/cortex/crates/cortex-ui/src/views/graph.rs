@@ -73,6 +73,8 @@ pub struct Graph {
     zoom: f32,
     /// la vue suit le placement tant qu'on n'a ni glissé ni zoomé
     manual: bool,
+    /// le premier placement, fait sans le montrer (les nœuds ne bougent pas sous les yeux)
+    hidden: bool,
     pub filters: Filters,
     /// la note d'où l'on vient (la profondeur se compte à partir d'elle)
     pub focus: Option<(String, String)>,
@@ -92,6 +94,7 @@ impl Default for Graph {
             offset: Vec2::ZERO,
             zoom: 1.0,
             manual: false,
+            hidden: false,
             filters: Filters::default(),
             focus: None,
             hovered: None,
@@ -99,9 +102,11 @@ impl Default for Graph {
     }
 }
 
-/// Le placement : la taille du monde, le nombre de pas.
+/// Le placement : la taille du monde, le nombre de pas ; après un ajout, une reprise douce (les autres nœuds bougent à
+/// peine).
 const SIZE: f32 = 900.0;
 const STEPS: usize = 360;
+const WARM_STEPS: usize = 120;
 
 fn hash(s: &str) -> u32 {
     let mut h: u32 = 2166136261;
@@ -259,27 +264,40 @@ impl Graph {
         // les places : les anciennes, sinon autour du centre du groupe (un cercle de groupes)
         let gi: HashMap<&str, usize> = groups.iter().enumerate().map(|(i, g)| (g.key.as_str(), i)).collect();
         let ng = groups.len().max(1) as f32;
-        let mut moved = false;
+        let known: Vec<Option<Vec2>> = nodes.iter().map(|n| old.get(&(n.folder.clone(), n.path.clone())).copied()).collect();
+        let fresh = !known.iter().any(Option::is_some);
+        let added = known.iter().any(Option::is_none);
         let pos: Vec<Vec2> = nodes
             .iter()
-            .map(|n| {
-                if let Some(p) = old.get(&(n.folder.clone(), n.path.clone())) {
-                    return *p;
+            .enumerate()
+            .map(|(i, n)| {
+                if let Some(p) = known[i] {
+                    return p;
                 }
-                moved = true;
-                let a = gi.get(n.group.as_str()).copied().unwrap_or(0) as f32 / ng * std::f32::consts::TAU;
                 let h = hash(&n.path);
-                let jitter = vec2(((h & 0xffff) as f32 / 65535.0 - 0.5) * 160.0, (((h >> 16) & 0xffff) as f32 / 65535.0 - 0.5) * 160.0);
-                vec2(a.cos(), a.sin()) * SIZE * 0.3 + if n.hub { Vec2::ZERO } else { jitter }
+                let jitter = vec2((h & 0xffff) as f32 / 65535.0 - 0.5, ((h >> 16) & 0xffff) as f32 / 65535.0 - 0.5);
+                // une note ajoutée : près des voisines déjà placées
+                let near: Vec<Vec2> = edges.iter().filter_map(|&(a, b, _)| if a == i { known[b] } else if b == i { known[a] } else { None }).collect();
+                if !near.is_empty() {
+                    return near.iter().fold(Vec2::ZERO, |s, p| s + *p) / near.len() as f32 + jitter * 40.0;
+                }
+                let a = gi.get(n.group.as_str()).copied().unwrap_or(0) as f32 / ng * std::f32::consts::TAU;
+                vec2(a.cos(), a.sin()) * SIZE * 0.3 + if n.hub { Vec2::ZERO } else { jitter * 160.0 }
             })
             .collect();
         self.nodes = nodes;
         self.edges = edges;
         self.groups = groups;
         self.pos = pos;
-        if moved || self.steps == 0 {
+        if fresh {
+            // le premier placement : en entier, sans le montrer
             self.temp = SIZE / 10.0;
             self.steps = STEPS;
+            self.hidden = !self.nodes.is_empty();
+        } else if added {
+            // des notes ajoutées : une reprise douce ; rien d'ajouté (une note changée, retirée) : rien ne bouge
+            self.temp = self.temp.max(SIZE / 60.0);
+            self.steps = self.steps.max(WARM_STEPS);
         }
         self.built = true;
     }
@@ -293,28 +311,45 @@ impl Graph {
             return false;
         }
         let k = (SIZE * SIZE / n as f32).sqrt() * 0.55;
+        let mut degree = vec![0usize; n];
+        for &(a, b, _) in &self.edges {
+            degree[a] += 1;
+            degree[b] += 1;
+        }
+        // la répulsion ne porte qu'à 6 k : une grille de cette taille, seules les cases voisines comptent
+        let cell = k * 6.0;
+        let mut grid: HashMap<(i32, i32), Vec<usize>> = HashMap::new();
         while self.steps > 0 && start.elapsed() < budget {
             let mut disp = vec![Vec2::ZERO; n];
-            let mut degree = vec![0usize; n];
-            for &(a, b, _) in &self.edges {
-                degree[a] += 1;
-                degree[b] += 1;
+            grid.clear();
+            let key = |p: Vec2| ((p.x / cell).floor() as i32, (p.y / cell).floor() as i32);
+            for (i, p) in self.pos.iter().enumerate() {
+                grid.entry(key(*p)).or_default().push(i);
             }
             for i in 0..n {
-                for j in (i + 1)..n {
-                    let mut d = self.pos[i] - self.pos[j];
-                    let mut dist = d.length();
-                    if dist < 0.01 {
-                        d = vec2(((i * 7 + j) % 5) as f32 - 2.0, ((i + j * 3) % 5) as f32 - 2.0) * 0.1 + vec2(0.05, 0.0);
-                        dist = d.length();
+                let (cx, cy) = key(self.pos[i]);
+                for gx in cx - 1..=cx + 1 {
+                    for gy in cy - 1..=cy + 1 {
+                        let Some(list) = grid.get(&(gx, gy)) else { continue };
+                        for &j in list {
+                            if j <= i {
+                                continue;
+                            }
+                            let mut d = self.pos[i] - self.pos[j];
+                            let mut dist = d.length();
+                            if dist < 0.01 {
+                                d = vec2(((i * 7 + j) % 5) as f32 - 2.0, ((i + j * 3) % 5) as f32 - 2.0) * 0.1 + vec2(0.05, 0.0);
+                                dist = d.length();
+                            }
+                            if dist > cell {
+                                continue;
+                            }
+                            let f = k * k / dist;
+                            let v = d / dist * f;
+                            disp[i] += v;
+                            disp[j] -= v;
+                        }
                     }
-                    if dist > k * 6.0 {
-                        continue;
-                    }
-                    let f = k * k / dist;
-                    let v = d / dist * f;
-                    disp[i] += v;
-                    disp[j] -= v;
                 }
             }
             for &(a, b, member) in &self.edges {
@@ -336,6 +371,9 @@ impl Graph {
             }
             self.temp = (self.temp * 0.985).max(0.5);
             self.steps -= 1;
+        }
+        if self.steps == 0 {
+            self.hidden = false;
         }
         self.steps > 0
     }
@@ -421,7 +459,9 @@ pub fn show(ui: &mut Ui, cx: &mut Cx, g: &mut Graph) {
     if !g.built {
         g.build(cx.data);
     }
-    if g.settle(Duration::from_millis(8)) {
+    // le premier placement se fait sans le montrer (30 ms par image) ; une reprise, sous les yeux mais douce
+    let first = g.hidden;
+    if g.settle(Duration::from_millis(if first { 30 } else { 8 })) {
         ui.ctx().request_repaint();
     }
     let visible = g.visible();
@@ -445,8 +485,31 @@ pub fn show(ui: &mut Ui, cx: &mut Cx, g: &mut Graph) {
     if center {
         g.manual = false;
     }
+    if g.hidden {
+        // la progression du placement, pas les nœuds
+        let done = 1.0 - g.steps as f32 / STEPS as f32;
+        let p = ui.painter_at(rect);
+        p.text(rect.center() - vec2(0.0, 16.0), Align2::CENTER_CENTER, "Placement des notes…", theme::body(theme::TEXT), t.text2);
+        let bar = Rect::from_center_size(rect.center() + vec2(0.0, 10.0), vec2(220.0, 6.0));
+        p.rect_filled(bar, 3.0, t.sunken);
+        p.rect_filled(Rect::from_min_size(bar.min, vec2(bar.width() * done, bar.height())), 3.0, t.accent);
+        return;
+    }
     if !g.manual {
-        (g.zoom, g.offset) = fit(g, &visible, rect);
+        // la vue glisse vers son cadre (sans sauter d'une image à l'autre), d'un coup au premier affichage
+        let (z, o) = fit(g, &visible, rect);
+        if first || g.zoom.is_nan() {
+            (g.zoom, g.offset) = (z, o);
+        } else {
+            let a = 0.18;
+            let (nz, no) = (g.zoom + (z - g.zoom) * a, g.offset + (o - g.offset) * a);
+            if (nz - z).abs() > 1e-3 || (no - o).length() > 0.3 {
+                (g.zoom, g.offset) = (nz, no);
+                ui.ctx().request_repaint();
+            } else {
+                (g.zoom, g.offset) = (z, o);
+            }
+        }
     }
     if resp.dragged() {
         g.offset += resp.drag_delta();
@@ -754,5 +817,33 @@ mod tests {
         assert_eq!(g.visible().iter().filter(|v| **v).count(), 3);
         g.filters.hidden.insert("fasmarm".into());
         assert_eq!(g.visible().iter().filter(|v| **v).count(), 2);
+    }
+
+    #[test]
+    fn stays_still_when_reloaded() {
+        let mut all: Vec<Meta> = (0..40).map(|i| meta(&format!("projects/p{}/n{i}.md", i % 4), &format!("Note {i}"))).collect();
+        let data = Data { tree: model::tree(&all), all: all.clone(), ..Default::default() };
+        let mut g = Graph::default();
+        g.build(&data);
+        assert!(g.hidden, "le premier placement ne se montre pas");
+        while g.settle(Duration::from_millis(50)) {}
+        let before: HashMap<String, Vec2> = g.nodes.iter().zip(&g.pos).map(|(n, p)| (n.path.clone(), *p)).collect();
+        let now = |g: &Graph| -> HashMap<String, Vec2> { g.nodes.iter().zip(&g.pos).map(|(n, p)| (n.path.clone(), *p)).collect() };
+        // relu sans note nouvelle (une note changée) : rien ne bouge
+        g.invalidate();
+        g.build(&data);
+        assert_eq!((g.steps, g.hidden), (0, false));
+        assert!(!g.settle(Duration::from_millis(50)));
+        assert_eq!(now(&g), before);
+        // une note ajoutée : une reprise douce, sans cacher le graphe ; les autres bougent peu
+        all.push(meta("projects/p1/nouvelle.md", "Nouvelle"));
+        let data = Data { tree: model::tree(&all), all, ..Default::default() };
+        g.invalidate();
+        g.build(&data);
+        assert!(!g.hidden && g.steps == WARM_STEPS);
+        while g.settle(Duration::from_millis(50)) {}
+        let after = now(&g);
+        let worst = before.iter().map(|(k, p)| (after[k] - *p).length()).fold(0.0f32, f32::max);
+        assert!(worst < SIZE / 6.0, "{worst}");
     }
 }
