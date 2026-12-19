@@ -260,3 +260,13 @@ Pause = Pause
 Resume = Reprendre
 Start over = Recommencer
 A: select    B: back = A : valider    B : retour
+# Le ruban des apps de bureautique (src/lib/ribbon)
+Search (Alt+Q) = Rechercher (Alt+Q)
+Find a command by its name = Trouver une commande par son nom
+File: open, save, print, export = Fichier : ouvrir, enregistrer, imprimer, exporter
+More options: %s = Plus d'options : %s
+Collapse the Ribbon (Ctrl+F1) = Réduire le ruban (Ctrl+F1)
+More = Plus
+No command by this name = Aucune commande de ce nom
+Recent = Récents
+No document opened lately. = Aucun document ouvert récemment.

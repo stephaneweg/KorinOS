@@ -8,14 +8,19 @@
 
 From top to bottom:
 
-- **the menu bar**, at the top of the screen: File, Edit, View, Insert, Format, Table, Tools;
-- **the first toolbar**: new, open, save, undo, redo, cut, copy, paste, find, formatting marks, page break, table, special character, image, then the zoom (−, the value, +);
-- **the second toolbar**: the paragraph style, the font, the size, bold, italic, underline, strikethrough, superscript, subscript, the text colour, the highlight, the four alignments, bullets, numbering, decrease and increase indent;
+- **the menu bar**, at the top of the screen: File, Edit, View, Insert, Format, Table, Tools (the ribbon's commands, with their shortcuts);
+- **the ribbon**, like Office's: at the top the title bar (Save, Undo, Redo; the document's name; the **Search** box, Alt+Q, which finds a command by its name), then the tabs, **File** first, and under the chosen tab its groups of buttons. The small ↘ corner of a group opens its dialog box; the chevron at the right, or **Ctrl+F1**, collapses the ribbon (the tabs only);
+  - **File**: New, Open (the recent documents), Info, Save, Save As, Print, Export (PDF, HTML, text);
+  - **Home**: Clipboard, Font (font, size, bold, italic, underline, strikethrough, subscript, superscript, highlight, colour), Paragraph (bullets, numbering, indents, alignments, ¶ marks), Styles (the gallery), Editing;
+  - **Insert**: page break, table, picture, header, footer, page number, date, field, symbol;
+  - **Layout**: margins, orientation, size, breaks, indents;
+  - **References** (table of contents), **Mailings**, **Review** (word count, find), **View** (ruler, marks, zoom);
+  - **contextual** tabs, in colour, when they are needed: **Table Layout** in a table, **Header & Footer** while they are edited;
 - **the ruler**: the page margins and the indents of the paragraph at the caret;
 - **the page**, white like paper, on a grey background; the pages follow one another from top to bottom;
 - **the status bar**: the file name (with "(modified)" when it is not saved), the current page, the word count, and the zoom with its - and + buttons.
 
-In a narrow window, the least useful tools leave the toolbar (they stay in the menus); under 720 px wide, the ruler hides and the page follows the width of the window.
+In a narrow window, the ribbon's groups shrink from the right (large buttons become small, then a group becomes one button with its menu); in a low window the ribbon collapses; under 720 px wide, the ruler hides and the page follows the width of the window.
 
 ## Writing and Formatting
 

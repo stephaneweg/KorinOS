@@ -8,14 +8,19 @@
 
 De haut en bas :
 
-- **la barre de menus**, en haut de l'écran : Fichier, Édition, Affichage, Insertion, Format, Tableau, Outils ;
-- **la première barre d'outils** : nouveau, ouvrir, enregistrer, annuler, rétablir, couper, copier, coller, rechercher, marques de mise en forme, saut de page, tableau, caractère spécial, image, puis le zoom (−, la valeur, +) ;
-- **la seconde barre d'outils** : le style de paragraphe, la police, la taille, gras, italique, souligné, barré, exposant, indice, la couleur du texte, le surlignage, les quatre alignements, puces, numérotation, réduire et augmenter le retrait ;
+- **la barre de menus**, en haut de l'écran : Fichier, Édition, Affichage, Insertion, Format, Tableau, Outils (les mêmes commandes que le ruban, avec leurs raccourcis) ;
+- **le ruban**, comme celui d'Office : en haut la barre de titre (Enregistrer, Annuler, Rétablir ; le nom du document ; la zone **Rechercher**, Alt+Q, qui trouve une commande par son nom), puis les onglets, **Fichier** en premier, et sous l'onglet choisi ses groupes de boutons. Le petit coin ↘ d'un groupe ouvre sa boîte de dialogue ; le chevron à droite, ou **Ctrl+F1**, replie le ruban (les onglets seuls) ;
+  - **Fichier** : Nouveau, Ouvrir (les documents récents), Informations, Enregistrer, Enregistrer sous, Imprimer, Exporter (PDF, HTML, texte) ;
+  - **Accueil** : Presse-papiers, Police (police, taille, gras, italique, souligné, barré, indice, exposant, surlignage, couleur), Paragraphe (puces, numérotation, retraits, alignements, marques ¶), Styles (la galerie), Édition ;
+  - **Insertion** : saut de page, tableau, image, en-tête, pied de page, numéro de page, date, champ, symbole ;
+  - **Mise en page** : marges, orientation, taille, sauts, retraits ;
+  - **Références** (table des matières), **Publipostage**, **Révision** (statistiques, rechercher), **Affichage** (règle, marques, zoom) ;
+  - des onglets **contextuels**, en couleur, quand on en a besoin : **Disposition du tableau** dans un tableau, **En-tête et pied de page** pendant qu'on les modifie ;
 - **la règle** : les marges de la page et les retraits du paragraphe où se trouve le curseur ;
 - **la page**, blanche comme du papier, sur un fond gris ; les pages se suivent de haut en bas ;
 - **la barre d'état** : le nom du fichier (avec « (modifié) » s'il n'est pas enregistré), la page actuelle, le nombre de mots, et le zoom avec ses boutons - et +.
 
-Dans une fenêtre étroite, les outils les moins utiles quittent la barre (ils restent dans les menus) ; sous 720 px de large, la règle se cache et la page suit la largeur de la fenêtre.
+Dans une fenêtre étroite, les groupes du ruban se resserrent en partant de la droite (les grands boutons deviennent petits, puis un groupe devient un seul bouton avec son menu) ; dans une fenêtre basse, le ruban se replie ; sous 720 px de large, la règle se cache et la page suit la largeur de la fenêtre.
 
 ## Écrire et mettre en forme
 

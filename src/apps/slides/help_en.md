@@ -6,14 +6,13 @@
 
 ## The window
 
-- **The toolbar** at the top: New, Open, Save, Undo, Redo, Cut, Copy, Paste, then New slide (+), the slide's layout, Duplicate and Delete the slide, Text box (T), picture, table, chart, Shapes and Arrow. The **▶ Show** button starts the show.
-- **The format bar**, just below: the font, the size, the text colour, Bold, Italic, Underline, Strikethrough, Superscript and Subscript, the four alignments, Bullets, Numbering, decrease and increase the level, line spacing, Bring to front and Send to back.
+- **The ribbon**, like PowerPoint's: the title bar (Save, Undo, Redo, ▶ Show; the presentation's name; the **Search** box, Alt+Q), then the tabs **File** (New, Open and the recent presentations, Info, Save, Print, Export to PDF or PNG), **Home** (Clipboard, Slides, Font, Paragraph, Drawing, Editing), **Insert** (slide, table, pictures, shapes, chart, text box, header and footer), **Design** (themes, slide size, background), **Transitions**, **Animations**, **Slide Show** (from the beginning, from the current slide, Presenter View, hide the slide) and **View** (Normal, Sorter, Master, panes, zoom). The **Shape Format** tab appears when objects are chosen. A group's ↘ corner opens the sidebar on the tab wanted; **Ctrl+F1** collapses the ribbon.
 - **The thumbnails**, at the left: every slide, grouped by section.
 - **The slide** in the middle, where you draw and type; **the speaker's notes** just under it.
 - **The sidebar**, at the right, in four tabs: **Slide**, **Shape**, **Text**, **Fx**.
 - **The status bar**, at the bottom: the current slide, the theme, then the **Notes**, **Normal**, **Sorter** buttons and the zoom (−, the percentage, +).
 
-Each button shows a tip when the mouse rests on it. The menus are in the menu bar, at the top of the screen. In a small window the columns shrink and the notes hide: **View > Notes** brings them back.
+Each button shows a tip when the mouse rests on it. In a small window the ribbon's groups shrink, the columns shrink and the notes hide: **View > Notes** brings them back.
 
 ## Making a presentation
 
