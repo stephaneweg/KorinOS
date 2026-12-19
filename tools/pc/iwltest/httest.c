@@ -263,4 +263,30 @@ static void test_ht(void)
 	for (int k = 0; k < 5; k++)
 		ro_stop(&rs[k], ro_collect);
 	CHECK(ro_nseen == 4 + 4 * 63, "fin des sessions : tout est remis (%d)", ro_nseen);
+
+	/* émission agrégée : notification de block ack compressée (COMPRESSED_BA_RES), places rendues */
+	u8 ba[48];
+	memset(ba, 0, sizeof ba);
+	put32(ba, 0);
+	ba[4] = 0;
+	put16(ba + 14, 21);
+	put16(ba + 16, 20);
+	put16(ba + 28, 2);
+	put16(ba + 32, 9);
+	put16(ba + 34, 200);
+	ba[37] = 0;
+	put16(ba + 40, 8);
+	put16(ba + 42, 7);
+	ba[45] = 15;
+	struct ba_notif bn;
+	CHECK(parse_ba_notif(ba, 48, &bn) == 0 && bn.txed == 21 && bn.done == 20 && bn.n == 2 && bn.q[0].qid == 9 &&
+		      bn.q[0].idx == 200 && bn.q[0].tid == 0 && bn.q[1].qid == 8 && bn.q[1].idx == 7 && bn.q[1].tid == 15,
+	      "notification de block ack : 2 files, 21 trames, 20 accusées");
+	CHECK(parse_ba_notif(ba, 47, &bn) == -1 && parse_ba_notif(ba, 20, &bn) == -1, "notification de block ack courte : refusée");
+	CHECK(txq_reclaim(180, 220, 200, 256, 256) == 200, "block ack : places rendues jusqu'à 200");
+	CHECK(txq_reclaim(200, 220, 190, 256, 256) == 200, "réponse en retard (190) : rien ne recule");
+	CHECK(txq_reclaim(200, 220, 230, 256, 256) == 200, "indice au-delà de l'écriture : ignoré");
+	CHECK(txq_reclaim(250, 10, 4, 256, 256) == 4, "passage de 255 à 0");
+	CHECK(txq_reclaim(60, 70, 66, 64, 256) == 66 && txq_reclaim(60, 70, 2, 64, 256) == 66,
+	      "file de 64 : indice modulo 64 (2 = 66)");
 }

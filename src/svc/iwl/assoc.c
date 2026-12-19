@@ -11,6 +11,9 @@
  *   EAPOL à 4 voies (mlme.c), puis la PTK et la GTK dans la puce (ADD_STA_KEY) : CCMP en matériel.
  * Réception agrégée : le point d'accès demande une session block ack (ADDBA) ; la puce la tient (accusés,
  * BAR) une fois le BAID alloué, et l'hôte remet les trames dans l'ordre (ht.c, comme iwl_mvm_reorder).
+ * Émission agrégée : avec le TLC, la puce ouvre seule les sessions block ack vers le point d'accès et envoie
+ * des A-MPDU (comme TX_AMPDU_SETUP_IN_HW de mvm) ; l'hôte rend les places de la file des données (256, comme
+ * mvm) sur la notification de block ack (BA_NOTIF), et plus seulement sur les réponses TX.
  * /etc/iwl.txt (facultatif, lu à chaque connexion, jamais écrit) : norme=ag|n|ac, largeur=20|40|80, ba=0|1,
  * tlc=0|1 : pour revenir en arrière sans reconstruire. */
 #include "iwl.h"
@@ -30,6 +33,7 @@
 #define C_MISSED_BEACONS 0xa2
 #define C_BAR_FRAME_RELEASE 0xc2
 #define C_FRAME_RELEASE 0xc3
+#define C_BA_NOTIF 0xc5
 #define C_DP_RLC_CONFIG 0x08
 #define C_DP_TLC_CONFIG 0x0f
 #define C_DP_RX_BAID_CFG 0x16
@@ -146,8 +150,9 @@ static long cmd_status(const char *what, u8 grp, u8 c, u8 ver, const void *d, u3
 
 /* ---- files d'émission : 0 la gestion (TID 15, et tout sans QoS), 1 les données QoS (TID 0) */
 struct txq {
-	struct dma_blk tfd, bc, buf;
-	u32 w, r;
+	struct dma_blk tfd, bc, buf[DQ_SLOTS / DQ_CHUNK];
+	u32 n;    /* places (puissance de 2, <= TFD_QUEUE_MAX) */
+	u32 w, r; /* pointeurs d'écriture et de lecture, modulo TFD_QUEUE_MAX */
 	int qid, on;
 	u8 tid;
 };
@@ -155,12 +160,15 @@ static struct txq Q[2];
 #define QM (&Q[0])
 #define QD (&Q[1])
 
-static int alloc_queue_mem(struct txq *q)
+/* (les tampons par blocs de DQ_CHUNK places : pas besoin de 512 Ko contigus) */
+static int alloc_queue_mem(struct txq *q, u32 n)
 {
-	if (q->tfd.va)
-		return 0;
-	if (dma_alloc(DQ_SLOTS * TFD_SIZE, &q->tfd) || dma_alloc(4096, &q->bc) || dma_alloc(DQ_SLOTS * DQ_BUF, &q->buf))
+	if ((!q->tfd.va && dma_alloc(n * TFD_SIZE, &q->tfd)) || (!q->bc.va && dma_alloc(4096, &q->bc)))
 		return -1;
+	for (u32 i = 0; i < (n + DQ_CHUNK - 1) / DQ_CHUNK; i++)
+		if (!q->buf[i].va && dma_alloc((n < DQ_CHUNK ? n : DQ_CHUNK) * DQ_BUF, &q->buf[i]))
+			return -1;
+	q->n = n;
 	return 0;
 }
 
@@ -173,7 +181,7 @@ static int queue_cfg(struct txq *q, int add, u8 tid)
 	if (add) {
 		c[8] = tid;
 		put32(c + 12, 0);
-		put32(c + 16, 3); /* log2(64) - 3 */
+		put32(c + 16, (u32)__builtin_ctz(q->n) - 3); /* log2(places) - 3 */
 		put64(c + 20, q->bc.pa);
 		put64(c + 28, q->tfd.pa);
 	} else
@@ -353,7 +361,7 @@ static int add_sta(int modify)
 	u8 c[ADD_STA_LEN];
 	memset(c, 0, sizeof c);
 	c[0] = (u8)modify;
-	put16(c + 2, 0xffff); /* pas d'agrégation à l'émission */
+	put16(c + 2, 0xffff); /* tid_disable_tx : comme mvm (avec le TLC, l'agrégation est l'affaire de la puce) */
 	put32(c + 4, MAC_ID);
 	memcpy(c + 8, S.bss.bssid, 6);
 	c[16] = STA_ID;
@@ -448,15 +456,16 @@ static int tx_raw(struct txq *q, const u8 *frame, u32 len, u32 hdrlen, u32 flags
 	if (!S.have_sta || !q->on || len + 4 + TX_CMD_LEN > DQ_BUF || (hdrlen != 24 && hdrlen != 26))
 		return -1;
 	long end = now_ms() + 200;
-	while (((q->w - q->r) & (TFD_QUEUE_MAX - 1)) >= DQ_SLOTS - 2) { /* file pleine : on attend les réponses */
+	while (((q->w - q->r) & (TFD_QUEUE_MAX - 1)) >= q->n - 2) { /* file pleine : on attend les réponses */
 		if (now_ms() > end || service(5) == E_FWERR) {
 			S.tx_drop++;
 			return -1;
 		}
 	}
-	u32 slot = q->w & (DQ_SLOTS - 1);
-	u8 *b = q->buf.va + slot * DQ_BUF;
-	u64 pa = q->buf.pa + (u64)slot * DQ_BUF;
+	u32 slot = q->w & (q->n - 1);
+	struct dma_blk *blk = &q->buf[slot / DQ_CHUNK];
+	u8 *b = blk->va + (slot % DQ_CHUNK) * DQ_BUF;
+	u64 pa = blk->pa + (u64)(slot % DQ_CHUNK) * DQ_BUF;
 	b[0] = C_TX;
 	b[1] = 0;
 	put16(b + 2, (u16)((q->qid & 0x1f) << 8 | slot));
@@ -866,6 +875,14 @@ static struct ro_buf *ro_of_baid(u32 baid)
 	return 0;
 }
 
+/* places rendues d'une file jusqu'à idx (réponse TX ou block ack) */
+static void txq_reclaim_to(int qid, u32 idx)
+{
+	struct txq *q = QD->on && QD->qid == qid ? QD : QM->on && QM->qid == qid ? QM : 0;
+	if (q)
+		q->r = txq_reclaim(q->r, q->w, idx, q->n, TFD_QUEUE_MAX);
+}
+
 int sta_notif(u8 grp, u8 cmd, const u8 *p, u32 len)
 {
 	int legacy = grp == GRP_LEGACY || grp == GRP_LONG;
@@ -876,10 +893,27 @@ int sta_notif(u8 grp, u8 cmd, const u8 *p, u32 len)
 			S.tx_ok++;
 		else
 			S.tx_fail++;
-		int qid = le16(p + 36);
-		struct txq *q = QD->on && QD->qid == qid ? QD : QM;
 		if (len >= 40u + 4u * n + 4u)
-			q->r = le32(p + 40 + 4 * n) & (TFD_QUEUE_MAX - 1); /* SSN : les places rendues */
+			txq_reclaim_to(le16(p + 36), le32(p + 40 + 4 * n)); /* SSN : les places rendues */
+		return 1;
+	}
+	if (legacy && cmd == C_BA_NOTIF) { /* block ack d'un A-MPDU : les places des trames accusées */
+		struct ba_notif b;
+		if (parse_ba_notif(p, len, &b)) {
+			idbg("notification de block ack trop courte (%u octets)\n", len);
+			return 1;
+		}
+		S.n_ba_notif++;
+		S.agg_sent += b.txed;
+		S.agg_acked += b.done;
+		for (u32 i = 0; i < b.n; i++) {
+			if (b.q[i].tid < 8 && !(S.ba_tids & (1u << b.q[i].tid))) {
+				S.ba_tids |= 1u << b.q[i].tid;
+				ilog("émission agrégée : la puce envoie des A-MPDU (TID %u, %u trames, %u accusées)\n", b.q[i].tid,
+				     b.txed, b.done);
+			}
+			txq_reclaim_to(b.q[i].qid, b.q[i].idx);
+		}
 		return 1;
 	}
 	if (legacy && cmd == C_FRAME_RELEASE && len >= 4) { /* la puce libère jusqu'au NSSN (trou trop vieux) */
@@ -1048,7 +1082,7 @@ static int join_once(const struct bss *b, const char *pass, int mode, int *assoc
 	S.wpa = pass && *pass;
 	choose_rate();
 	link_choose(b, mode, cfg.width, allowed_widths(b->channel), &S.lc);
-	if (alloc_queue_mem(QM) || alloc_queue_mem(QD))
+	if (alloc_queue_mem(QM, MQ_SLOTS) || alloc_queue_mem(QD, DQ_SLOTS))
 		return E_IO_;
 	u8 rsn[64];
 	u32 rsn_len = 0;
@@ -1185,9 +1219,11 @@ void sta_print(void)
 {
 	char d[80];
 	rate_name(S.tlc_rate, d, sizeof d);
-	ilog("lien : %s, émission %s, reçues %lu (jetées %lu), émises %lu (échecs %lu, perdues %lu), ADDBA %u (refus %u)\n",
+	ilog("lien : %s, émission %s, reçues %lu (jetées %lu), émises %lu (échecs %lu, perdues %lu), en A-MPDU %lu "
+	     "(accusées %lu, %u block ack), ADDBA %u (refus %u)\n",
 	     link_name(&S.lc), S.tlc_rate ? d : "?", (unsigned long)S.rx_data, (unsigned long)S.rx_drop,
-	     (unsigned long)S.tx_ok, (unsigned long)S.tx_fail, (unsigned long)S.tx_drop, S.n_addba, S.n_ba_fail);
+	     (unsigned long)S.tx_ok, (unsigned long)S.tx_fail, (unsigned long)S.tx_drop, (unsigned long)S.agg_sent,
+	     (unsigned long)S.agg_acked, S.n_ba_notif, S.n_addba, S.n_ba_fail);
 }
 
 void sta_tick(void)

@@ -513,6 +513,27 @@ u32 build_addba_resp(u8 *f, const u8 bssid[6], const u8 sa[6], u16 seq, const st
 /* DELBA (destinataire : nous) -> longueur */
 u32 build_delba(u8 *f, const u8 bssid[6], const u8 sa[6], u16 seq, u8 tid, u16 reason);
 
+/* ---- émission agrégée (A-MPDU) : avec le TLC, la puce ouvre elle-même les sessions block ack d'émission
+ * (ADDBA vers le point d'accès, comme TX_AMPDU_SETUP_IN_HW de mvm) et rend les places des trames agrégées par
+ * la notification de block ack compressée (BA_NOTIF 0xc5, COMPRESSED_BA_RES v4 à v7), pas par des réponses TX */
+#define BA_NOTIF_TFD_MAX 8
+struct ba_notif {
+	u32 flags;       /* 0 : block ack reçu, 1 : après un BAR, 2 : pas de block ack… */
+	u8 sta_id;
+	u16 txed, done;  /* trames de l'A-MPDU, accusées */
+	u16 n;           /* files décrites (au plus BA_NOTIF_TFD_MAX gardées) */
+	struct {
+		u16 qid, idx; /* file, indice de la première trame non accusée */
+		u8 tid;
+	} q[BA_NOTIF_TFD_MAX];
+};
+/* -> 0, -1 si trop courte */
+int parse_ba_notif(const u8 *p, u32 len, struct ba_notif *o);
+/* places rendues jusqu'à idx (exclu, n° de TFD donné modulo la taille n de la file, une puissance de 2) : le
+ * nouveau pointeur de lecture (r et w tournent modulo wrap, n <= wrap) ; r tel quel si idx est hors de ]r, w]
+ * (réponse en retard sur un block ack, comme iwl_txq_reclaim) */
+u32 txq_reclaim(u32 r, u32 w, u32 idx, u32 n, u32 wrap);
+
 /* ---- réordonnancement (comme iwl_mvm_reorder) : la puce garde la session (accusés, BAR) et donne pour
  * chaque trame son SN et le NSSN ; on retient les trames jusqu'à ce que le NSSN les libère. Les trames
  * sont gardées converties en Ethernet, dans une réserve commune. */

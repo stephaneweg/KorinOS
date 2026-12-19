@@ -63,4 +63,9 @@ writebench sur le Pi après armpi .56 (/home, ext4) : fichier neuf 5,1 Mo/s (1,9
 - Piège du banc : `op_socket` met `rto = 1000` ; un socket créé sans lui a un RTO de 0 (expiration à chaque tick).
 - Pas essayé sur le ZBook ni le Pi (même netd). Si fausses expirations avec un PC Windows : remonter TCP_RTO_MIN.
   Le banc ne reproduit pas les 0,9 Mb/s (au pire ~2 Mb/s à 2 % de pertes) : si l'envoi reste lent, mesurer hors
-  navigateur (tcpbench) pour séparer Jet/curl du reste. Reste dans iwl : agrégation à l'émission (A-MPDU), HE.
+  navigateur (tcpbench) pour séparer Jet/curl du reste. Reste dans iwl : HE.
+- iwl, émission agrégée (même jour, même branche) : avec le TLC la puce ouvre seule les sessions TX block ack
+  (mvm : TX_AMPDU_SETUP_IN_HW, tid_disable_tx reste 0xffff) ; iwl ignorait BA_NOTIF (0xc5, compressed BA), qui
+  rend les places des trames agrégées → file pleine, attentes de 200 ms, trames jetées : cause probable des
+  0,9 Mb/s. Fait : BA_NOTIF traitée, places rendues sans reculer (txq_reclaim, ht.c), file des données à 256.
+  Journal : « émission agrégée : la puce envoie des A-MPDU », « en A-MPDU » dans `lien :`. Pas essayé sur le ZBook.

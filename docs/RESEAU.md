@@ -742,8 +742,10 @@ au speedtest de Jet, puis séparer le navigateur du reste avec `tcpbench` (le ZB
 par `tools/tcpbench.py` : `rtx` (expirations) devrait rester rare, `frtx` compte maintenant aussi les
 récupérations par SACK, `ooofull` (plages hors ordre non suivies) devrait rester à 0.
 Si le Pi montre de fausses expirations avec un PC Windows (le cas du 30/10), remonter `TCP_RTO_MIN`.
-Pas fait : agrégation à l'émission (A-MPDU) et 802.11ax dans `iwl`, qui comptent pour le Wi-Fi lui-même
-(chaque accusé TCP prend aujourd'hui un accès au canal à lui seul).
+Émission agrégée (A-MPDU) dans `iwl` le même jour : la puce ouvrait déjà les sessions d'elle-même (TLC), mais le
+pilote ne rendait pas les places des trames agrégées (notification de block ack ignorée), d'où des attentes de
+200 ms et des trames jetées en émission ; voir `docs/etude/PC-PILOTES.md`, « l'émission agrégée ». Pas fait :
+802.11ax.
 
 ## Le mot de passe de l'accès à distance
 

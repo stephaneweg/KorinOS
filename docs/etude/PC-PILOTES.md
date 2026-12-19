@@ -3440,15 +3440,15 @@ de chaque trame était fixé par l'hôte, et rien n'était agrégé. La fenêtre
 
 Pas fait : **HE (802.11ax)**. Il demande `STA_HE_CTXT_CMD` (seuils PPE, paramètres MU EDCA, BSS color…) et le filtre
 11ax du contexte MAC ; le gain sur VHT 80 MHz 2x2 est faible au signal du ZBook (MCS 5 à 7). Le journal dit
-« le point d'accès offre aussi HE (ax), pas encore pris » quand c'est le cas. Pas non plus d'agrégation à
-l'émission (TCP envoie surtout des accusés en téléchargement), ni d'A-MSDU, ni 160 MHz.
+« le point d'accès offre aussi HE (ax), pas encore pris » quand c'est le cas. Pas non plus d'A-MSDU à l'émission,
+ni de 160 MHz. (L'agrégation à l'émission : section suivante, 19/12.)
 
 ### Fichiers
 
 | Fichier | Rôle |
 |---|---|
 | `src/svc/iwl/ht.c` | sans matériel : choix du lien (`link_choose` : mode, largeur, centre, position, flux, agrégation, SGI, LDPC, STBC, MCS), éléments de la demande d'association, `TLC_MNG_CONFIG_CMD` v4, débits `rate_n_flags` (format 2) en Mb/s, trames ADDBA/DELBA, réordonnancement (`ro_*`) |
-| `src/svc/iwl/assoc.c` | `/etc/iwl.txt` ; deux files d'émission (gestion TID 15, données QoS TID 0) ; contexte MAC (QoS, EDCA, protection), contexte PHY (largeur), `ADD_STA` (HT/VHT), TLC, BAID, ADDBA/DELBA, réception dans l'ordre, notifications TLC et `FRAME_RELEASE` ; repli a/g |
+| `src/svc/iwl/assoc.c` | `/etc/iwl.txt` ; deux files d'émission (gestion TID 15, 64 places ; données QoS TID 0, 256 places, places rendues aussi par `BA_NOTIF`) ; contexte MAC (QoS, EDCA, protection), contexte PHY (largeur), `ADD_STA` (HT/VHT), TLC, BAID, ADDBA/DELBA, réception dans l'ordre, notifications TLC et `FRAME_RELEASE` ; repli a/g |
 | `src/svc/iwl/ieee.c`, `iwlfw.h` | éléments HT/VHT/ERP/WMM des balises ; `struct bss` et `struct rx_frame` (données de réordonnancement, A-MSDU) |
 | `src/svc/iwl/mlme.c`, `cmds.c` | demande d'association avec éléments en plus, trames « QoS data » ; DW6 (réordonnancement) et drapeaux A-MSDU du descripteur de réception |
 | `tools/pc/iwltest/httest.c` | essais de `ht.c` (dans `run.sh`) ; `check.py` : tailles de `TLC_MNG_CONFIG_CMD` (28) et `RX_BAID_ALLOCATION_CONFIG_CMD` (16) d'après les structures publiques |
@@ -3522,7 +3522,46 @@ lignes « erreur UMAC / LMAC » (l'identifiant et le `data` disent quelle comman
 Reste à voir : une seule connexion HTTPS par copie dans gdrivefs (le client de Windows en ouvre plusieurs ; l'API de
 Google peut limiter le débit d'une connexion) ; les RTO de netd au banc local (arrêts de 0,2 à 9,5 s, pertes non
 vues par le pilote) ; le balayage pendant la connexion (assertion du LMAC, une fois) ; HE (ax), agrégation à
-l'émission.
+l'émission (faite le 19/12, section suivante).
+
+## Wi-Fi AX201 : l'émission agrégée (A-MPDU) (19/12)
+
+Mesure de l'utilisateur sur le ZBook (speedtest) : **Windows 195,5 / 7,4 Mb/s, Korin 67,7 / 0,9 Mb/s** (réception
+/ émission). netd a reçu SACK et la reprise des pertes le même jour (`docs/RESEAU.md`, « TCP de netd : SACK ») ; côté
+`iwl`, l'émission agrégée.
+
+**Qui agrège** : avec le TLC dans la puce (`TLC_MNG_CONFIG_CMD`), mvm déclare `TX_AMPDU_SETUP_IN_HW` : mac80211
+n'ouvre aucune session block ack d'émission, **la puce envoie elle-même l'ADDBA au point d'accès et forme les
+A-MPDU** (rs-fw.c : « agg is offloaded ») ; `iwl_mvm_sta_tx_agg_oper` avertit même s'il est appelé avec le TLC. Le
+champ `tid_disable_tx` d'`ADD_STA` reste à `0xffff`, comme mvm. L'hôte n'a donc rien à démarrer, mais il doit
+**rendre les places** des trames agrégées : la puce ne les signale pas par une réponse TX (toujours une trame à la
+fois avec la nouvelle API) mais par la **notification de block ack compressée** (`BA_NOTIF`, 0xc5,
+`COMPRESSED_BA_RES` v4 à v7 : drapeaux, station, trames envoyées et accusées, puis par file `q_num`, `tfd_index`
+(première trame non accusée), TID), comme `iwl_mvm_rx_ba_notif`. `iwl` l'ignorait : une fois la session ouverte par
+la puce, les places de la file des données ne revenaient qu'au hasard d'une trame envoyée seule, la file (64) se
+remplissait et chaque trame attendait jusqu'à 200 ms avant d'être jetée (`perdues` dans la ligne `lien :`). C'est
+une cause probable des 0,9 Mb/s en émission (pas vérifié : le journal ne montrait pas la notification, sauf
+en mode bavard : `notification 0.c5`).
+
+Ce qui change :
+
+* `BA_NOTIF` traitée (`sta_notif`) : places rendues jusqu'à `tfd_index` pour chaque file décrite ; une ligne au
+  journal à la première de chaque TID : « émission agrégée : la puce envoie des A-MPDU (TID 0, n trames, m
+  accusées) » ; compteurs dans la ligne `lien :` (« en A-MPDU … (accusées …, … block ack) »).
+* Places rendues **sans jamais reculer** (`txq_reclaim`, ht.c, comme `iwl_txq_reclaim`) : une réponse TX en retard
+  sur un block ack, ou un indice hors de la partie occupée, ne change rien ; l'indice est pris modulo la taille de
+  la file.
+* File des données à **256 places** (mvm : `IWL_DEFAULT_QUEUE_SIZE`, le maximum des 22000) au lieu de 64 : une
+  A-MPDU de 64 en vol et la suivante déjà prête. Tampons par blocs de 64 places (128 Ko), pas 512 Ko contigus. La
+  file de gestion reste à 64.
+
+Pas fait : A-MSDU à l'émission (le TLC annonce `max_mpdu_len`, mais l'hôte devrait former les sous-trames), HE.
+
+**Vérifié hors matériel** : `sh tools/pc/iwltest/run.sh` : 235 vérifications, 0 échec (notification de block ack
+décodée, notification courte refusée, places rendues : avance, réponse en retard, indice au-delà de l'écriture,
+passage de 255 à 0, file de 64 avec indice modulo 64) ; `src/svc/iwl/*.c` compilés en `-Werror`. **Pas essayé sur
+le ZBook.** À regarder dans le journal (`iwl` puis `lien`) : la ligne « émission agrégée », `en A-MPDU` qui grandit
+avec l'envoi, `perdues` qui reste à 0 ; puis le speedtest et `tcpbench` dans les deux sens.
 
 ## Son : la musique des apps sur le PC (13/11)
 

@@ -156,8 +156,10 @@ struct dma_blk {
 #define ST_IDLE 0
 #define ST_JOINING 1
 #define ST_UP 2
-#define DQ_SLOTS 64     /* TFD d'une file d'émission */
+#define MQ_SLOTS 64     /* TFD de la file de gestion */
+#define DQ_SLOTS 256    /* TFD de la file des données (256 comme mvm : de quoi tenir deux A-MPDU de 64) */
 #define DQ_BUF 2048     /* tampon par place : commande, en-tête 802.11, données */
+#define DQ_CHUNK 64     /* places par allocation DMA (128 Ko) */
 #define BA_MAX 4        /* sessions block ack de réception à la fois */
 struct sta_ctx {
 	int state;
@@ -184,6 +186,8 @@ struct sta_ctx {
 	u8 data_rate; /* indice OFDM (0 : 6 Mb/s … 7 : 54 Mb/s) */
 	u32 missed;
 	u64 tx_ok, tx_fail, rx_data, rx_drop, tx_drop;
+	u64 agg_sent, agg_acked; /* trames en A-MPDU (notifications de block ack) */
+	u32 n_ba_notif, ba_tids;  /* notifications de block ack ; TID agrégés vus (bits) */
 	int last_signal;
 };
 

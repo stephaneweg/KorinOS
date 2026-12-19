@@ -459,3 +459,35 @@ int ro_rx(struct ro_buf *r, u32 reorder, int dup, int amsdu, int last_sub, const
 		ro_release(r, nssn, deliver);
 	return 1;
 }
+
+/* ---- émission agrégée */
+int parse_ba_notif(const u8 *p, u32 len, struct ba_notif *o)
+{
+	memset(o, 0, sizeof *o);
+	if (len < 32)
+		return -1;
+	o->flags = le32(p);
+	o->sta_id = p[4];
+	o->txed = le16(p + 14);
+	o->done = le16(p + 16);
+	u32 n = le16(p + 28);
+	if (len < 32 + 8 * n)
+		return -1;
+	o->n = (u16)(n > BA_NOTIF_TFD_MAX ? BA_NOTIF_TFD_MAX : n);
+	for (u32 i = 0; i < o->n; i++) {
+		const u8 *t = p + 32 + 8 * i;
+		o->q[i].qid = le16(t);
+		o->q[i].idx = le16(t + 2);
+		o->q[i].tid = t[5];
+	}
+	return 0;
+}
+
+u32 txq_reclaim(u32 r, u32 w, u32 idx, u32 n, u32 wrap)
+{
+	u32 used = (w - r) & (wrap - 1);
+	u32 adv = (idx - r) & (n - 1);
+	if (!adv || adv > used)
+		return r;
+	return (r + adv) & (wrap - 1);
+}
