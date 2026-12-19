@@ -120,8 +120,8 @@ static void test_ht(void)
 	u8 c[TLC_CFG_LEN];
 	build_tlc_cmd(c, &lc, 0, 3, LW_20);
 	CHECK(c[4] == 0 && c[5] == 2 && c[6] == 3 && c[7] == 7 && le16(c + 8) == 3 && le16(c + 10) == 0xff0 &&
-		      le16(c + 12) == 0x3ff && le16(c + 18) == 0x3ff && le16(c + 24) == 0,
-	      "TLC : VHT, 20 MHz avant l'autorisation, A+B, SGI, STBC+LDPC, MCS 0-9 x2");
+		      le16(c + 12) == 0x3ff && le16(c + 18) == 0x3ff && le16(c + 24) == 11454 && lc.max_mpdu == 11454,
+	      "TLC : VHT, 20 MHz avant l'autorisation, A+B, SGI, STBC+LDPC, MCS 0-9 x2, MPDU de 11454 (A-MSDU)");
 	build_tlc_cmd(c, &lc, 0, 3, LW_80);
 	CHECK(c[4] == 2, "TLC : 80 MHz une fois autorisé");
 	build_tlc_cmd(c, &lc, 0, 2, LW_80);
@@ -289,4 +289,36 @@ static void test_ht(void)
 	CHECK(txq_reclaim(250, 10, 4, 256, 256) == 4, "passage de 255 à 0");
 	CHECK(txq_reclaim(60, 70, 66, 64, 256) == 66 && txq_reclaim(60, 70, 2, 64, 256) == 66,
 	      "file de 64 : indice modulo 64 (2 = 66)");
+	/* A-MSDU : en-tête, sous-trames bourrées à 4 octets, limite du corps */
+	static u8 am[4200];
+	u8 e1[14 + 101], e2[14 + 60];
+	memset(e1, 0x11, sizeof e1);
+	memset(e2, 0x22, sizeof e2);
+	for (int i = 0; i < 6; i++) {
+		e1[i] = (u8)(0xd0 + i);
+		e1[6 + i] = (u8)(0x50 + i);
+	}
+	e1[12] = 0x08, e1[13] = 0x00;
+	e2[12] = 0x08, e2[13] = 0x06;
+	const u8 ap[6] = {2, 0, 0, 0, 0, 1}, me[6] = {2, 0, 0, 0, 0, 2};
+	u32 an = amsdu_hdr(am, ap, me, 1, 0);
+	CHECK(an == 26 && le16(am) == 0x4188 && !memcmp(am + 4, ap, 6) && !memcmp(am + 10, me, 6) && !memcmp(am + 16, ap, 6) &&
+		      le16(am + 24) == 0x80,
+	      "A-MSDU : QoS data vers le DS, protégée, adresse 3 = BSSID, bit A-MSDU");
+	an = amsdu_add(am, an, e1, sizeof e1, 4000);
+	CHECK(an == 26 + 14 + 8 + 101 && am[26] == 0xd0 && am[32] == 0x50 && am[38] == 0 && am[39] == 109 && am[40] == 0xaa &&
+		      am[46] == 0x08 && am[47] == 0x00 && am[48] == 0x11,
+	      "A-MSDU : première sous-trame (DA, SA, longueur 109 gros boutiste, LLC/SNAP, IPv4)");
+	u32 an2 = amsdu_add(am, an, e2, sizeof e2, 4000);
+	CHECK(an2 == 26 + 124 + 14 + 8 + 60 && an == 149 && am[an] == 0 && am[an + 1] == 0x22 && am[26 + 124] == 0x22 && am[26 + 124 + 13] == 68 &&
+		      am[26 + 124 + 21] == 0x06,
+	      "A-MSDU : deuxième sous-trame après un octet de bourrage (123 -> 124)");
+	CHECK(amsdu_add(am, an2, e1, sizeof e1, 300) == 0 && amsdu_add(am, an2, e1, 13, 4000) == 0,
+	      "A-MSDU : corps trop long ou trame trop courte : refusée");
+	u32 big = amsdu_hdr(am, ap, me, 1, 0), k = 0;
+	static u8 e3[1514];
+	memset(e3, 0x33, sizeof e3);
+	while ((an = amsdu_add(am, big, e3, sizeof e3, 3895 - 50)) != 0)
+		big = an, k++;
+	CHECK(k == 2 && big == 26 + 1522 + 2 + 1522, "A-MSDU de 3845 octets au plus : deux trames de 1514 (%u)", k);
 }

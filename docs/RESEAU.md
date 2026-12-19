@@ -744,8 +744,9 @@ récupérations par SACK, `ooofull` (plages hors ordre non suivies) devrait rest
 Si le Pi montre de fausses expirations avec un PC Windows (le cas du 30/10), remonter `TCP_RTO_MIN`.
 Émission agrégée (A-MPDU) dans `iwl` le même jour : la puce ouvrait déjà les sessions d'elle-même (TLC), mais le
 pilote ne rendait pas les places des trames agrégées (notification de block ack ignorée), d'où des attentes de
-200 ms et des trames jetées en émission ; voir `docs/etude/PC-PILOTES.md`, « l'émission agrégée ». Pas fait :
-802.11ax.
+200 ms et des trames jetées en émission ; voir `docs/etude/PC-PILOTES.md`, « l'émission agrégée ». Puis l'A-MSDU
+à l'émission (les trames d'un même tour groupées dans une MPDU, si la puce le permet ; `amsdu=0` dans
+`/etc/iwl.txt` pour l'enlever). Pas fait : 802.11ax.
 
 ## Le mot de passe de l'accès à distance
 

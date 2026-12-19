@@ -572,6 +572,7 @@ static int serve(void)
 				break;
 			sta_tx_eth(eth, (u32)n);
 		}
+		sta_tx_flush(); /* (rien n'attend plus d'un tour : les trames de la série partent, en A-MSDU si possible) */
 		sta_tick();
 		netif_tick();
 		int dead = W.dead;

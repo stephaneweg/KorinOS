@@ -3436,12 +3436,13 @@ de chaque trame était fixé par l'hôte, et rien n'était agrégé. La fenêtre
    20 MHz.
 8. **Repli** : si l'association en HT/VHT n'aboutit pas (pas de réponse, ou refus autre que « point d'accès plein »),
    un second essai en 802.11a/g. **`/etc/iwl.txt`** (facultatif, lu à chaque connexion, jamais écrit) : `norme=ag|n|ac`,
-   `largeur=20|40|80`, `ba=0|1`, `tlc=0|1` (par défaut : ac, 80, 1, 1) : revenir en arrière sans reconstruire.
+   `largeur=20|40|80`, `ba=0|1`, `tlc=0|1`, `amsdu=0|1` (par défaut : ac, 80, 1, 1, 1 ; `amsdu=` depuis le 19/12) :
+   revenir en arrière sans reconstruire.
 
 Pas fait : **HE (802.11ax)**. Il demande `STA_HE_CTXT_CMD` (seuils PPE, paramètres MU EDCA, BSS color…) et le filtre
 11ax du contexte MAC ; le gain sur VHT 80 MHz 2x2 est faible au signal du ZBook (MCS 5 à 7). Le journal dit
-« le point d'accès offre aussi HE (ax), pas encore pris » quand c'est le cas. Pas non plus d'A-MSDU à l'émission,
-ni de 160 MHz. (L'agrégation à l'émission : section suivante, 19/12.)
+« le point d'accès offre aussi HE (ax), pas encore pris » quand c'est le cas. Pas non plus de 160 MHz.
+(L'agrégation à l'émission, A-MPDU et A-MSDU : section suivante, 19/12.)
 
 ### Fichiers
 
@@ -3555,7 +3556,39 @@ Ce qui change :
   A-MPDU de 64 en vol et la suivante déjà prête. Tampons par blocs de 64 places (128 Ko), pas 512 Ko contigus. La
   file de gestion reste à 64.
 
-Pas fait : A-MSDU à l'émission (le TLC annonce `max_mpdu_len`, mais l'hôte devrait former les sous-trames), HE.
+### A-MSDU à l'émission (19/12)
+
+Un A-MSDU met plusieurs trames Ethernet dans une seule MPDU (un en-tête 802.11, un CCMP, un FCS, une place dans le
+bitmap du block ack) : utile pour les petites trames (accusés TCP en téléchargement) et pour qu'une A-MPDU de 64
+MPDU porte plus de données. Contrairement à l'A-MPDU, **c'est l'hôte qui le forme** (mac80211 ou le TSO de mvm) ;
+la puce dit seulement s'il est permis.
+
+* **Permis par la puce** : la commande TLC porte `max_mpdu_len`, la plus longue MPDU que le point d'accès reçoit
+  (`rs_fw_get_max_amsdu_len` : VHT 3895/7991/11454 d'après la VHT cap ; HT 4095 si la HT cap annonce 7935, sinon
+  3839 ; 0 avant : la puce n'annonçait rien). La notification du TLC (drapeau `AMSDU`, bit 1) donne alors la taille
+  permise et les TID permis (`amsdu_size`, `amsdu_enabled`, à +12 et +16) ; moins de 2000 octets : aucun, comme
+  rs-fw.c. Une ligne au journal : « A-MSDU à l'émission : permis par la puce (… octets, TID …) ».
+* **Formé par l'hôte** (`sta_tx_eth`, `sta_tx_flush` ; `amsdu_hdr` et `amsdu_add` dans mlme.c) : la boucle d'`iwl`
+  prend jusqu'à 32 trames de netd par tour ; dès la deuxième, elles s'ajoutent à un A-MSDU (en-tête QoS data avec
+  le bit « A-MSDU présent », adresse 3 = BSSID comme `ieee80211_amsdu_prepare_head` ; sous-trames DA, SA,
+  longueur gros boutiste, LLC/SNAP, données, bourrées à 4 octets). Il part plein (8 sous-trames, ou la prochaine ne
+  tient pas) ou à la fin du tour : **rien n'attend au-delà du tour**, une trame seule part comme avant. EAPOL
+  jamais groupé. Corps au plus : la taille de la puce, la MPDU du point d'accès moins 50 (en-tête, CCMP, MIC,
+  FCS), 4095 sans VHT (802.11-2016 9.7.3, comme mvm), et le tampon d'une place.
+* **Commande TX** : `TX_CMD_OFFLD_AMSDU` (bit 14 d'`offload_assist`) au lieu du bourrage, et la TB 1 s'arrête à
+  la fin de l'en-tête de 26 octets (pas arrondie à 4 : `iwl_txq_gen2_build_tx_amsdu`). Numéro de séquence pris à
+  l'envoi dans la suite des trames QoS (pas de trou si l'A-MSDU retombe à une trame).
+* Tampons de la file des données à **4 Ko** (1 Mo pour 256 places, par blocs de 128 Ko) : **deux trames de 1514
+  octets** par A-MSDU, ou jusqu'à 8 petites. Les points d'accès VHT acceptent souvent 7991 ou 11454 : des places de
+  8 ou 12 Ko permettraient 5 à 7 grandes trames (2 à 3 Mo de DMA), à voir si le gain se mesure.
+* `/etc/iwl.txt` : `amsdu=0` pour revenir en arrière (`max_mpdu_len` à 0 : la puce ne le permet plus).
+* Compteurs : « A-MSDU n (m trames) » dans la ligne `lien :`.
+
+**Vérifié hors matériel** : 240 vérifications (en-tête, deux sous-trames avec bourrage, corps trop long refusé,
+deux trames de 1514 dans 3845 octets, `max_mpdu_len` = 11454 pour la balise VHT d'exemple). **Pas essayé sur le
+ZBook** : si l'émission casse (trames refusées par le point d'accès), `amsdu=0` dans `/etc/iwl.txt` et le dire.
+
+Pas fait : HE.
 
 **Vérifié hors matériel** : `sh tools/pc/iwltest/run.sh` : 235 vérifications, 0 échec (notification de block ack
 décodée, notification courte refusée, places rendues : avance, réponse en retard, indice au-delà de l'écriture,

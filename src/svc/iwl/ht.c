@@ -116,6 +116,13 @@ int link_choose(const struct bss *b, int want_mode, int want_width, u32 allowed,
 		lc->sgi |= 4;
 	lc->ldpc = (b->ht_cap & 0x0001) || (mode == LM_VHT && (b->vht_cap & 0x0010));
 	lc->stbc = mode == LM_VHT ? ((b->vht_cap >> 8) & 7) != 0 : ((b->ht_cap >> 8) & 3) != 0;
+	/* MPDU le plus long du point d'accès (rs_fw_get_max_amsdu_len) : VHT 3895, 7991 ou 11454 ; HT 3839, ou 4095
+	 * s'il reçoit des A-MSDU de 7935 (la limite d'un A-MSDU dans un A-MPDU sans VHT) */
+	if (mode == LM_VHT) {
+		static const u16 vm[4] = {3895, 7991, 11454, 3895};
+		lc->max_mpdu = vm[b->vht_cap & 3];
+	} else
+		lc->max_mpdu = (b->ht_cap & 0x0800) ? 4095 : 3839;
 	if (mode == LM_HT) {
 		lc->ht_rates[0] = b->ht_mcs[0];
 		lc->ht_rates[1] = nss >= 2 ? b->ht_mcs[1] : 0;
@@ -228,7 +235,7 @@ u32 build_tlc_cmd(u8 *c, const struct link_conf *lc, u8 sta_id, u8 chains, int w
 		put16(c + 12, lc->ht_rates[0]);
 		put16(c + 18, lc->ht_rates[1]);
 	}
-	put16(c + 24, 0); /* max_mpdu_len : pas d'A-MSDU à l'émission */
+	put16(c + 24, lc->max_mpdu); /* max_mpdu_len : la puce n'annonce l'A-MSDU (notification) que s'il est donné */
 	put16(c + 26, 0); /* max_tx_op */
 	return TLC_CFG_LEN;
 }

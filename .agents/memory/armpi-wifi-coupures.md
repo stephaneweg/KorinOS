@@ -69,3 +69,7 @@ writebench sur le Pi après armpi .56 (/home, ext4) : fichier neuf 5,1 Mo/s (1,9
   rend les places des trames agrégées → file pleine, attentes de 200 ms, trames jetées : cause probable des
   0,9 Mb/s. Fait : BA_NOTIF traitée, places rendues sans reculer (txq_reclaim, ht.c), file des données à 256.
   Journal : « émission agrégée : la puce envoie des A-MPDU », « en A-MPDU » dans `lien :`. Pas essayé sur le ZBook.
+- iwl, A-MSDU à l'émission (même jour) : formé par l'hôte (sta_tx_eth/sta_tx_flush, amsdu_add dans mlme.c),
+  permis par la notification du TLC (bit 1, taille +12, TID +16) une fois max_mpdu_len donné au TLC ; trames
+  d'un même tour groupées (8 max, 4 Ko : places de la file des données à 4 Ko), rien retenu au-delà du tour.
+  TX cmd : OFFLD_AMSDU (bit 14), TB1 non arrondie. /etc/iwl.txt amsdu=0 pour l'enlever. Pas essayé.

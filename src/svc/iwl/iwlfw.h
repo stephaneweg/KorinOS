@@ -403,6 +403,13 @@ int parse_assoc_resp(const u8 *f, u32 len, u16 *status, u16 *aid);
 u32 eth_to_80211(u8 *f, const u8 *eth, u32 len, const u8 bssid[6], const u8 sa[6], u16 seq, int prot);
 /* en QoS data (en-tête de 26 o, TID) */
 u32 eth_to_80211_qos(u8 *f, const u8 *eth, u32 len, const u8 bssid[6], const u8 sa[6], u16 seq, int prot, u8 tid);
+/* A-MSDU vers le point d'accès (802.11-2020 9.3.2.2) : en-tête QoS data de 26 octets, bit « A-MSDU présent »,
+ * adresse 3 = BSSID (comme ieee80211_amsdu_prepare_head) -> 26 ; puis des sous-trames DA, SA, longueur (gros
+ * boutiste), LLC/SNAP, données, chacune bourrée à 4 octets avant la suivante. amsdu_add -> nouvelle longueur
+ * de la trame, 0 si le corps dépasserait max octets (la trame est alors inchangée) */
+#define AMSDU_HDR 26
+u32 amsdu_hdr(u8 *f, const u8 bssid[6], const u8 sa[6], int prot, u8 tid);
+u32 amsdu_add(u8 *f, u32 n, const u8 *eth, u32 len, u32 max);
 /* trame 802.11 de données reçue (en-tête de hdrlen octets, crypt octets d'en-tête CCMP à sauter)
  * -> trame Ethernet dans out (1544 o au moins) -> longueur, 0 si ce n'est pas une trame à remettre */
 u32 wlan_to_eth(u8 *out, const u8 *f, u32 len, u32 hdrlen, u32 crypt);
@@ -480,6 +487,7 @@ struct link_conf {
 	u16 ht_rates[2];   /* MCS de l'émission vers le point d'accès, par flux (TLC) */
 	u16 non_ht;        /* débits a/b/g (indices TLC 0-11) */
 	u8 prot;           /* protection : bit 0 TGG (ERP), bit 1 HT */
+	u16 max_mpdu;      /* MPDU le plus long que le point d'accès reçoit (A-MSDU à l'émission ; 0 : aucun) */
 };
 /* allowed : largeurs permises par la régulation sur ce canal (bit LW_*) ; want : mode et largeur voulus
  * (/etc/iwl.txt) ; -> 0 */

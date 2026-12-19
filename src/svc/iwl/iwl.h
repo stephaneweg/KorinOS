@@ -158,8 +158,10 @@ struct dma_blk {
 #define ST_UP 2
 #define MQ_SLOTS 64     /* TFD de la file de gestion */
 #define DQ_SLOTS 256    /* TFD de la file des données (256 comme mvm : de quoi tenir deux A-MPDU de 64) */
-#define DQ_BUF 2048     /* tampon par place : commande, en-tête 802.11, données */
-#define DQ_CHUNK 64     /* places par allocation DMA (128 Ko) */
+#define MQ_BUF 2048     /* tampon par place de la file de gestion : commande, en-tête 802.11, données */
+#define DQ_BUF 4096     /* tampon par place de la file des données (un A-MSDU de 4 Ko au plus) */
+#define Q_CHUNK 131072  /* octets par allocation DMA des tampons (pas 1 Mo contigu) */
+#define AMSDU_SUB_MAX 8 /* sous-trames par A-MSDU (mvm : limité par les TB d'une TFD) */
 #define BA_MAX 4        /* sessions block ack de réception à la fois */
 struct sta_ctx {
 	int state;
@@ -188,6 +190,8 @@ struct sta_ctx {
 	u64 tx_ok, tx_fail, rx_data, rx_drop, tx_drop;
 	u64 agg_sent, agg_acked; /* trames en A-MPDU (notifications de block ack) */
 	u32 n_ba_notif, ba_tids;  /* notifications de block ack ; TID agrégés vus (bits) */
+	u32 amsdu_size, amsdu_tids; /* A-MSDU permis par la puce (notification du TLC) : taille, TID (bits) */
+	u64 n_amsdu, amsdu_sub;     /* A-MSDU émis, trames Ethernet qu'ils portaient */
 	int last_signal;
 };
 
@@ -286,6 +290,7 @@ int service(long ms);
 int sta_join(const struct bss *b, const char *pass);
 void sta_leave(int deauth);
 int sta_tx_eth(const u8 *eth, u32 len);
+void sta_tx_flush(void); /* fin d'une série de sta_tx_eth : l'A-MSDU en cours part */
 void sta_rx(const struct rx_frame *f);
 void sta_beacon(const struct bss *b, const struct rx_frame *f);
 int sta_notif(u8 grp, u8 cmd, const u8 *p, u32 len); /* -> 1 si traitée */

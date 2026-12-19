@@ -137,6 +137,32 @@ u32 eth_to_80211_qos(u8 *f, const u8 *eth, u32 len, const u8 bssid[6], const u8 
 	return 34 + len - 14;
 }
 
+u32 amsdu_hdr(u8 *f, const u8 bssid[6], const u8 sa[6], int prot, u8 tid)
+{
+	hdr80211(f, (u16)(FC_QOS_DATA | FC_TODS | (prot ? FC_PROTECTED : 0)), bssid, sa, bssid, 0);
+	put16(f + 24, (u16)((tid & 15) | 0x80)); /* QoS : TID, A-MSDU présent */
+	return AMSDU_HDR;
+}
+
+u32 amsdu_add(u8 *f, u32 n, const u8 *eth, u32 len, u32 max)
+{
+	if (len < 14 || n < AMSDU_HDR)
+		return 0;
+	u32 at = n + ((4 - ((n - AMSDU_HDR) & 3)) & 3); /* bourrage de la sous-trame précédente */
+	u32 msdu = 8 + len - 14;                         /* LLC/SNAP + données */
+	u32 end = at + 14 + msdu;
+	if (end - AMSDU_HDR > max)
+		return 0;
+	memset(f + n, 0, at - n);
+	memcpy(f + at, eth, 12); /* DA, SA */
+	f[at + 12] = (u8)(msdu >> 8);
+	f[at + 13] = (u8)msdu;
+	memcpy(f + at + 14, llc_snap, 6);
+	memcpy(f + at + 20, eth + 12, 2);
+	memcpy(f + at + 22, eth + 14, len - 14);
+	return end;
+}
+
 u32 wlan_to_eth(u8 *out, const u8 *f, u32 len, u32 hdrlen, u32 crypt)
 {
 	u16 fc = le16(f);

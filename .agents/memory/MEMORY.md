@@ -17,7 +17,7 @@
 - [But de la libc](armpi-but-libc.md) — une libc.a pour des applications codées, compilées et liées par ld dans l'OS ; le kit n'est pas le but
 - [Retrait de TLSKit](armpi-retrait-tlskit.md) — OpenSSL est le seul TLS ; httpsget, TLSKit, mbedTLS retirés ; plus de TLS pour l'assembleur
 - [But .NET](armpi-but-dotnet.md) — but ultime : compilateur et runtime .NET dans l'OS, GUI sur UIKit, système à la WPF ; QEMU suffit jusqu'au hello world C# ; Studio et documents du 01/11
-- [Coupures Wi-Fi](armpi-wifi-coupures.md) — RTO du Pi : accusés des PC perdus, hors netd/pilote ; sondes de fin de rafale ; box ou AX201 à trancher (test Mac) ; 19/12 : SACK et RTO RFC 6298 dans netd, banc tools/nettest/tcpsim (ZBook 67,7/0,9 Mb/s contre 195,5/7,4 sous Windows) ; iwl : BA_NOTIF (A-MPDU de la puce) traitée, file de 256 ; pas essayé sur le matériel
+- [Coupures Wi-Fi](armpi-wifi-coupures.md) — RTO du Pi : accusés des PC perdus, hors netd/pilote ; sondes de fin de rafale ; box ou AX201 à trancher (test Mac) ; 19/12 : SACK et RTO RFC 6298 dans netd, banc tools/nettest/tcpsim (ZBook 67,7/0,9 Mb/s contre 195,5/7,4 sous Windows) ; iwl : BA_NOTIF (A-MPDU de la puce) traitée, file de 256, A-MSDU formé par l'hôte (amsdu=0 pour l'enlever) ; pas essayé sur le matériel
 - [FreeBASIC](armpi-freebasic.md) — fbc dans /gcc, GCC en backend, gfxlib2 sur UIKit, .bi des kits ; dans main, essayé sur le Pi (31/10)
 - [Pas de pont pour Onyx](armpi-pas-de-pont-onyx.md) — règle limitée aux apps Onyx ; ports tiers : couche d'adaptation UIKit permise
 - [UIKit multi-fenêtres](armpi-uikit-fenetres.md) — bloc par fenêtre, WF_MODAL bloque tout le programme, listes déroulantes = menus ; pièges d'essai QEMU

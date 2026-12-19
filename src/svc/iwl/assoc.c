@@ -14,8 +14,11 @@
  * Émission agrégée : avec le TLC, la puce ouvre seule les sessions block ack vers le point d'accès et envoie
  * des A-MPDU (comme TX_AMPDU_SETUP_IN_HW de mvm) ; l'hôte rend les places de la file des données (256, comme
  * mvm) sur la notification de block ack (BA_NOTIF), et plus seulement sur les réponses TX.
+ * A-MSDU : quand la notification du TLC le permet pour le TID 0, les trames Ethernet qu'un même tour de la boucle
+ * reçoit de netd partent groupées (jusqu'à 8, 4 Ko), comme le fait mac80211 (ieee80211_amsdu_aggregate) ; rien
+ * n'est retenu au-delà du tour.
  * /etc/iwl.txt (facultatif, lu à chaque connexion, jamais écrit) : norme=ag|n|ac, largeur=20|40|80, ba=0|1,
- * tlc=0|1 : pour revenir en arrière sans reconstruire. */
+ * tlc=0|1, amsdu=0|1 : pour revenir en arrière sans reconstruire. */
 #include "iwl.h"
 
 #define STA_ID 0
@@ -58,7 +61,7 @@
 
 /* ---- réglages (/etc/iwl.txt) */
 static struct {
-	int mode, width, ba, tlc;
+	int mode, width, ba, tlc, amsdu;
 } cfg;
 
 static void read_cfg(void)
@@ -67,6 +70,7 @@ static void read_cfg(void)
 	cfg.width = LW_80;
 	cfg.ba = 1;
 	cfg.tlc = 1;
+	cfg.amsdu = 1;
 	static char buf[512];
 	long fd = sys_open("/etc/iwl.txt", O_READ);
 	if (fd < 0)
@@ -96,13 +100,15 @@ static void read_cfg(void)
 				cfg.ba = l[3] != '0';
 			else if (!strncmp(l, "tlc=", 4))
 				cfg.tlc = l[4] != '0';
+			else if (!strncmp(l, "amsdu=", 6))
+				cfg.amsdu = l[6] != '0';
 		}
 		*e = save;
 		l = *e ? e + 1 : e;
 	}
-	ilog("réglages de /etc/iwl.txt : norme %s, largeur %d MHz au plus, block ack %s, débit %s\n",
+	ilog("réglages de /etc/iwl.txt : norme %s, largeur %d MHz au plus, block ack %s, débit %s, A-MSDU %s\n",
 	     cfg.mode == LM_VHT ? "ac" : cfg.mode == LM_HT ? "n" : "a/g", cfg.width == LW_80 ? 80 : cfg.width == LW_40 ? 40 : 20,
-	     cfg.ba ? "oui" : "non", cfg.tlc ? "choisi par la puce" : "fixé par l'hôte");
+	     cfg.ba ? "oui" : "non", cfg.tlc ? "choisi par la puce" : "fixé par l'hôte", cfg.amsdu ? "oui" : "non");
 }
 
 /* ---- hasard : rdtsc et l'horloge, passés par SHA-1 (nonces du supplicant) */
@@ -150,8 +156,9 @@ static long cmd_status(const char *what, u8 grp, u8 c, u8 ver, const void *d, u3
 
 /* ---- files d'émission : 0 la gestion (TID 15, et tout sans QoS), 1 les données QoS (TID 0) */
 struct txq {
-	struct dma_blk tfd, bc, buf[DQ_SLOTS / DQ_CHUNK];
+	struct dma_blk tfd, bc, buf[DQ_SLOTS * DQ_BUF / Q_CHUNK];
 	u32 n;    /* places (puissance de 2, <= TFD_QUEUE_MAX) */
+	u32 bsz;  /* octets du tampon d'une place */
 	u32 w, r; /* pointeurs d'écriture et de lecture, modulo TFD_QUEUE_MAX */
 	int qid, on;
 	u8 tid;
@@ -160,15 +167,17 @@ static struct txq Q[2];
 #define QM (&Q[0])
 #define QD (&Q[1])
 
-/* (les tampons par blocs de DQ_CHUNK places : pas besoin de 512 Ko contigus) */
-static int alloc_queue_mem(struct txq *q, u32 n)
+/* (les tampons par blocs de Q_CHUNK octets : pas besoin de 1 Mo contigu) */
+static int alloc_queue_mem(struct txq *q, u32 n, u32 bsz)
 {
 	if ((!q->tfd.va && dma_alloc(n * TFD_SIZE, &q->tfd)) || (!q->bc.va && dma_alloc(4096, &q->bc)))
 		return -1;
-	for (u32 i = 0; i < (n + DQ_CHUNK - 1) / DQ_CHUNK; i++)
-		if (!q->buf[i].va && dma_alloc((n < DQ_CHUNK ? n : DQ_CHUNK) * DQ_BUF, &q->buf[i]))
+	u32 per = Q_CHUNK / bsz;
+	for (u32 i = 0; i < (n + per - 1) / per; i++)
+		if (!q->buf[i].va && dma_alloc((n < per ? n : per) * bsz, &q->buf[i]))
 			return -1;
 	q->n = n;
+	q->bsz = bsz;
 	return 0;
 }
 
@@ -450,10 +459,12 @@ static int install_key(int group)
 }
 
 /* ---- émission : commande TX + en-tête + données dans le tampon de la place, 3 TB. En-tête de 24 octets,
- * ou de 26 en QoS (la puce saute les 2 octets de bourrage : TX_CMD_OFFLD_PAD) */
-static int tx_raw(struct txq *q, const u8 *frame, u32 len, u32 hdrlen, u32 flags, u32 rate)
+ * ou de 26 en QoS (la puce saute les 2 octets de bourrage : TX_CMD_OFFLD_PAD) ; un A-MSDU (amsdu) n'a pas
+ * de bourrage après l'en-tête : TX_CMD_OFFLD_AMSDU, et la TB 1 s'arrête à la fin de l'en-tête (comme
+ * iwl_txq_gen2_build_tx_amsdu) */
+static int tx_raw(struct txq *q, const u8 *frame, u32 len, u32 hdrlen, u32 flags, u32 rate, int amsdu)
 {
-	if (!S.have_sta || !q->on || len + 4 + TX_CMD_LEN > DQ_BUF || (hdrlen != 24 && hdrlen != 26))
+	if (!S.have_sta || !q->on || len + 4 + TX_CMD_LEN > q->bsz || (hdrlen != 24 && hdrlen != 26))
 		return -1;
 	long end = now_ms() + 200;
 	while (((q->w - q->r) & (TFD_QUEUE_MAX - 1)) >= q->n - 2) { /* file pleine : on attend les réponses */
@@ -463,16 +474,18 @@ static int tx_raw(struct txq *q, const u8 *frame, u32 len, u32 hdrlen, u32 flags
 		}
 	}
 	u32 slot = q->w & (q->n - 1);
-	struct dma_blk *blk = &q->buf[slot / DQ_CHUNK];
-	u8 *b = blk->va + (slot % DQ_CHUNK) * DQ_BUF;
-	u64 pa = blk->pa + (u64)(slot % DQ_CHUNK) * DQ_BUF;
+	u32 per = Q_CHUNK / q->bsz;
+	struct dma_blk *blk = &q->buf[slot / per];
+	u8 *b = blk->va + (slot % per) * q->bsz;
+	u64 pa = blk->pa + (u64)(slot % per) * q->bsz;
 	b[0] = C_TX;
 	b[1] = 0;
 	put16(b + 2, (u16)((q->qid & 0x1f) << 8 | slot));
 	u8 *tc = b + 4;
 	memset(tc, 0, TX_CMD_LEN);
 	put16(tc + 0, len);
-	put16(tc + 2, (u16)((hdrlen / 2) << 8 | ((hdrlen & 3) ? 1u << 13 : 0))); /* taille de l'en-tête (mots), bourrage */
+	/* taille de l'en-tête (mots), bourrage ou A-MSDU */
+	put16(tc + 2, (u16)((hdrlen / 2) << 8 | (amsdu ? 1u << 14 : (hdrlen & 3) ? 1u << 13 : 0)));
 	put32(tc + 4, flags);
 	put32(tc + 16, rate);
 	memcpy(b + 4 + TX_CMD_LEN, frame, len);
@@ -481,7 +494,7 @@ static int tx_raw(struct txq *q, const u8 *frame, u32 len, u32 hdrlen, u32 flags
 	u32 head = 4 + TX_CMD_LEN + hdrlen; /* 48 ou 50 */
 	put16(t + 2, FIRST_TB);
 	put64(t + 4, pa);
-	put16(t + 12, (head - FIRST_TB + 3) & ~3u);
+	put16(t + 12, amsdu ? head - FIRST_TB : (head - FIRST_TB + 3) & ~3u);
 	put64(t + 14, pa + FIRST_TB);
 	int ntb = 2;
 	if (len > hdrlen) {
@@ -510,7 +523,7 @@ static u32 data_rate(void)
 
 static int tx_mgmt(const u8 *f, u32 len)
 {
-	return tx_raw(QM, f, len, 24, TXF_CMD_RATE | TXF_ENCRYPT_DIS | TXF_HIGH_PRI, mgmt_rate());
+	return tx_raw(QM, f, len, 24, TXF_CMD_RATE | TXF_ENCRYPT_DIS | TXF_HIGH_PRI, mgmt_rate(), 0);
 }
 
 /* une trame Ethernet vers le point d'accès : QoS data (TID 0) sur la file des données si la station est QoS,
@@ -535,10 +548,10 @@ static int tx_eth(const u8 *eth, u32 len, int eapol)
 		return -1;
 	u32 fl = S.keys_on ? 0 : TXF_ENCRYPT_DIS;
 	if (eapol)
-		return tx_raw(q, f, n, hl, fl | TXF_CMD_RATE | TXF_HIGH_PRI, mgmt_rate());
+		return tx_raw(q, f, n, hl, fl | TXF_CMD_RATE | TXF_HIGH_PRI, mgmt_rate(), 0);
 	if (S.tlc_on)
-		return tx_raw(q, f, n, hl, fl, 0); /* (débit du TLC) */
-	return tx_raw(q, f, n, hl, fl | TXF_CMD_RATE, data_rate());
+		return tx_raw(q, f, n, hl, fl, 0, 0); /* (débit du TLC) */
+	return tx_raw(q, f, n, hl, fl | TXF_CMD_RATE, data_rate(), 0);
 }
 
 /* une trame EAPOL (contenu EAPOL) vers le point d'accès */
@@ -555,11 +568,81 @@ static int tx_eapol(const u8 *e, u32 len)
 	return tx_eth(eth, len + 14, 1);
 }
 
+/* ---- A-MSDU : la première trame d'une série attend dans am_eth ; dès la deuxième, l'A-MSDU se forme dans am_f */
+static struct {
+	u8 eth[NR_FRAME_MAX];
+	u32 eth_len;
+	u8 f[DQ_BUF];
+	u32 n, cnt; /* longueur de la trame en cours, trames Ethernet retenues */
+} am;
+
+/* le corps d'A-MSDU permis (0 : pas d'A-MSDU) : la notification du TLC, le point d'accès (MPDU moins en-tête,
+ * CCMP et FCS ; 4095 dans un A-MPDU sans VHT), le tampon d'une place */
+static u32 amsdu_max(void)
+{
+	if (!cfg.amsdu || !S.have_dq || !S.tlc_on || !S.lc.max_mpdu || !(S.amsdu_tids & (1u << DATA_TID)))
+		return 0;
+	u32 m = S.amsdu_size;
+	if (S.lc.max_mpdu - 50u < m)
+		m = S.lc.max_mpdu - 50u;
+	if (S.lc.mode != LM_VHT && m > 4095)
+		m = 4095;
+	if (m > DQ_BUF - 4 - TX_CMD_LEN - AMSDU_HDR)
+		m = DQ_BUF - 4 - TX_CMD_LEN - AMSDU_HDR;
+	return m;
+}
+
+void sta_tx_flush(void)
+{
+	u32 cnt = am.cnt;
+	am.cnt = 0;
+	if (!cnt || S.state != ST_UP)
+		return;
+	if (cnt == 1) {
+		tx_eth(am.eth, am.eth_len, 0);
+		return;
+	}
+	put16(am.f + 22, (u16)(S.tid_seq[DATA_TID] << 4)); /* (la suite des trames QoS, comme tx_eth) */
+	S.tid_seq[DATA_TID] = (u16)((S.tid_seq[DATA_TID] + 1) & 0xfff);
+	if (!tx_raw(QD, am.f, am.n, AMSDU_HDR, S.keys_on ? 0 : TXF_ENCRYPT_DIS, 0, 1)) {
+		S.n_amsdu++;
+		S.amsdu_sub += cnt;
+	}
+}
+
 int sta_tx_eth(const u8 *eth, u32 len)
 {
-	if (S.state != ST_UP)
+	if (S.state != ST_UP) {
+		am.cnt = 0;
 		return -1;
-	return tx_eth(eth, len, 0);
+	}
+	u32 max = amsdu_max();
+	if (!max || len < 14 || len > NR_FRAME_MAX || (eth[12] == 0x88 && eth[13] == 0x8e)) {
+		sta_tx_flush();
+		return tx_eth(eth, len, 0);
+	}
+	if (am.cnt == 1) { /* deuxième trame : l'A-MSDU commence par la première */
+		u32 n = amsdu_hdr(am.f, S.bss.bssid, W.mac, S.keys_on, DATA_TID);
+		n = amsdu_add(am.f, n, am.eth, am.eth_len, max);
+		if (!n) {
+			sta_tx_flush();
+		} else
+			am.n = n;
+	}
+	if (am.cnt >= 1) {
+		u32 n = amsdu_add(am.f, am.n, eth, len, max);
+		if (n) {
+			am.n = n;
+			if (++am.cnt >= AMSDU_SUB_MAX)
+				sta_tx_flush();
+			return 0;
+		}
+		sta_tx_flush(); /* pleine : elle part, la trame commence la suivante */
+	}
+	memcpy(am.eth, eth, len);
+	am.eth_len = len;
+	am.cnt = 1;
+	return 0;
 }
 
 /* ---- sessions block ack de réception */
@@ -939,6 +1022,17 @@ int sta_notif(u8 grp, u8 cmd, const u8 *p, u32 len)
 			else
 				ilog("débit d'émission choisi par la puce : %s (puis il suit le signal)\n", d);
 		}
+		if ((le32(p + 4) & 2) && len >= 20) { /* A-MSDU (comme rs_fw : moins de 2000 octets, aucun) */
+			u32 size = le32(p + 12), tids = le32(p + 16);
+			if (size < 2000)
+				size = tids = 0;
+			if (size != S.amsdu_size || tids != S.amsdu_tids)
+				ilog("A-MSDU à l'émission : %s (%u octets, TID %x), %u au plus par l'hôte\n",
+				     tids & (1u << DATA_TID) ? "permis par la puce" : "pas permis", size, tids,
+				     (unsigned)(DQ_BUF - 4 - TX_CMD_LEN - AMSDU_HDR));
+			S.amsdu_size = size;
+			S.amsdu_tids = tids;
+		}
 		return 1;
 	}
 	if (grp == GRP_MAC_CONF && cmd == C_MAC_SESSION_PROT_NOTIF) {
@@ -1082,7 +1176,9 @@ static int join_once(const struct bss *b, const char *pass, int mode, int *assoc
 	S.wpa = pass && *pass;
 	choose_rate();
 	link_choose(b, mode, cfg.width, allowed_widths(b->channel), &S.lc);
-	if (alloc_queue_mem(QM, MQ_SLOTS) || alloc_queue_mem(QD, DQ_SLOTS))
+	if (!cfg.amsdu)
+		S.lc.max_mpdu = 0; /* (la puce n'annonce alors jamais l'A-MSDU) */
+	if (alloc_queue_mem(QM, MQ_SLOTS, MQ_BUF) || alloc_queue_mem(QD, DQ_SLOTS, DQ_BUF))
 		return E_IO_;
 	u8 rsn[64];
 	u32 rsn_len = 0;
@@ -1220,10 +1316,11 @@ void sta_print(void)
 	char d[80];
 	rate_name(S.tlc_rate, d, sizeof d);
 	ilog("lien : %s, émission %s, reçues %lu (jetées %lu), émises %lu (échecs %lu, perdues %lu), en A-MPDU %lu "
-	     "(accusées %lu, %u block ack), ADDBA %u (refus %u)\n",
+	     "(accusées %lu, %u block ack), A-MSDU %lu (%lu trames), ADDBA %u (refus %u)\n",
 	     link_name(&S.lc), S.tlc_rate ? d : "?", (unsigned long)S.rx_data, (unsigned long)S.rx_drop,
 	     (unsigned long)S.tx_ok, (unsigned long)S.tx_fail, (unsigned long)S.tx_drop, (unsigned long)S.agg_sent,
-	     (unsigned long)S.agg_acked, S.n_ba_notif, S.n_addba, S.n_ba_fail);
+	     (unsigned long)S.agg_acked, S.n_ba_notif, (unsigned long)S.n_amsdu, (unsigned long)S.amsdu_sub, S.n_addba,
+	     S.n_ba_fail);
 }
 
 void sta_tick(void)
