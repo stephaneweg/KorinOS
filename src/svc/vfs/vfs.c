@@ -709,6 +709,16 @@ static void montage_ligne(char *vol, char *val)
 	char *flag = rest ? ini_field(rest, &rest) : 0;
 	if (flag && !strcmp(flag, "ondemand")) /* (/boot : monté par VFS_BOOT_BEGIN seulement) */
 		return;
+	if (!strncmp(src, "gdrive:", 7)) { /* Google Drive : à un compte, monté à l'ouverture de sa session (sous son
+					    * uid, avec ses jetons ; en uid 0 ici, gdrivefs n'avait pas de jeton : -13) ; la
+					    * ligne passe alors dans son HOME:/etc/mounts.txt (session_migrer) */
+		ak_puts("vfs : montage ");
+		ak_puts(vol);
+		ak_puts(" (");
+		ak_puts(src);
+		ak_puts(") : à l'ouverture de la session du compte\n");
+		return;
+	}
 	long r = monter(vol, src, svc, root, 0, 0); /* (thread des montages) */
 	journal(vol, r); /* au journal : « vfs : montage ram0 -> 0 » */
 }
@@ -1007,6 +1017,111 @@ static int sessions_compte(long uid)
 	return n;
 }
 
+/* un fichier d'un volume, par son chemin externe (« /etc/mounts.txt ») -> octets lus (0 : absent ou vide) ; buf
+ * fini par 0 */
+static long fichier_lire(const char *path, char *buf, u64 max)
+{
+	char in[PATH_MAX];
+	const char *rest;
+	struct volume *v;
+	buf[0] = 0;
+	if (resoudre(0, path, in) || !(v = volume_de(in + 1, &rest)) || !*rest)
+		return 0;
+	long n = vol_lire(v, rest, buf, max - 1);
+	if (n < 0)
+		n = 0;
+	buf[n] = 0;
+	return n;
+}
+
+static long fichier_ecrire(const char *path, const char *buf, u64 len)
+{
+	char in[PATH_MAX];
+	const char *rest;
+	struct volume *v;
+	if (resoudre(0, path, in) || !(v = volume_de(in + 1, &rest)) || !*rest)
+		return E_NOENT;
+	return vol_ecrire(v, rest, buf, len);
+}
+
+/* migration (19/12/2026) : les lignes « netN = gdrive:NOM, gdrivefs » de /etc/mounts.txt (écrites par Fichiers
+ * avant les montages par compte, avec une élévation) passent dans le HOME:/etc/mounts.txt du premier compte qui
+ * ouvre une session, au point « <home>/GDrive/NOM », et sortent de /etc/mounts.txt (vfs est en uid 0 : pas
+ * d'élévation). Les autres lignes (partitions, partages SMB) restent au système. */
+static char mig_sys[INI_MAX], mig_out[INI_MAX];
+static void session_migrer(const char *home, const char *upath)
+{
+	long n = fichier_lire("/etc/mounts.txt", mig_sys, INI_MAX);
+	if (n <= 0)
+		return;
+	char *o = mig_out;
+	char *u = sess_buf + strlen(sess_buf); /* (le HOME:/etc/mounts.txt du compte, déjà lu, complété) */
+	int moved = 0;
+	for (char *l = mig_sys; *l;) {
+		char *e = l;
+		while (*e && *e != 10)
+			e++;
+		u64 ln = (u64)(e - l) + (*e ? 1 : 0);
+		/* « clé = gdrive:NOM, gdrivefs » ? (ni commentaire, ni autre source) */
+		char *p = l;
+		while (p < e && *p != '=' && *p != '#')
+			p++;
+		char *s = p < e && *p == '=' ? p + 1 : 0;
+		while (s && s < e && (*s == ' ' || *s == 9))
+			s++;
+		char name[24];
+		u64 k = 0;
+		if (s && e - s > 7 && !strncmp(s, "gdrive:", 7)) {
+			for (s += 7; s < e && k < sizeof name - 1 && *s != ',' && *s != ' ' && *s != 9 && *s != 13; s++)
+				name[k++] = *s;
+		}
+		name[k] = 0;
+		if (k) { /* vers le compte (une seule fois par source) */
+			char src[32];
+			str_cat(str_cat(src, "gdrive:"), name); /* (str_cat copie à d et rend la fin) */
+			int have = 0;
+			for (char *q = sess_buf; *q && !have; q++)
+				have = (q == sess_buf || q[-1] == ' ' || q[-1] == '=' || q[-1] == 9) && !strncmp(q, src, strlen(src)) &&
+				       (q[strlen(src)] == ',' || q[strlen(src)] == ' ' || q[strlen(src)] <= 13);
+			u64 need = strlen(home) + strlen(name) * 2 + 40;
+			if (!have && (u64)(u - sess_buf) + need < INI_MAX - 1) {
+				if (u > sess_buf && u[-1] != 10)
+					*u++ = 10;
+				u = str_cat(str_cat(str_cat(str_cat(str_cat(u, home), "/GDrive/"), name), " = "), src);
+				u = str_cat(u, ", gdrivefs\n");
+			}
+			moved++;
+			ak_puts("vfs : migration : ");
+			ak_puts(src);
+			ak_puts(" de /etc/mounts.txt vers ");
+			ak_puts(upath);
+			ak_puts("\n");
+		} else {
+			memcpy(o, l, ln);
+			o += ln;
+		}
+		l += ln;
+		if (!ln)
+			break;
+	}
+	*u = 0;
+	if (!moved)
+		return;
+	char d[PATH_MAX];
+	u64 hl = strlen(home);
+	memcpy(d, home, hl);
+	memcpy(d + hl, "/etc", 5);
+	point_preparer(d); /* (HOME:/etc peut manquer) */
+	long r = fichier_ecrire(upath, sess_buf, strlen(sess_buf));
+	if (r) {
+		ak_puts("vfs : migration : écriture refusée (");
+		print_dec(r);
+		ak_puts("), /etc/mounts.txt gardé\n");
+		return;
+	}
+	fichier_ecrire("/etc/mounts.txt", mig_out, (u64)(o - mig_out));
+}
+
 static void session_monter(long uid)
 {
 	const char *h = home_compte(uid);
@@ -1017,14 +1132,11 @@ static void session_monter(long uid)
 		return;
 	memcpy(p, h, hl);
 	memcpy(p + hl, fic, sizeof fic);
-	const char *rest;
-	struct volume *sv;
-	if (resoudre(0, p, in) || !(sv = volume_de(in + 1, &rest)))
+	(void)in;
+	fichier_lire(p, sess_buf, INI_MAX - 256);
+	session_migrer(h, p); /* (les anciennes lignes de /etc/mounts.txt, une fois) */
+	if (!sess_buf[0])
 		return;
-	long n = vol_lire(sv, rest, sess_buf, INI_MAX - 1);
-	if (n <= 0)
-		return;
-	sess_buf[n] = 0;
 	for (char *l = sess_buf; *l;) {
 		char *e = l;
 		while (*e && *e != 10)

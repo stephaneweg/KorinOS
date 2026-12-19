@@ -2084,6 +2084,7 @@ static void go_vol (long i)
 
 static int mounts_set (const char *vol, const char *line);
 static int is_net_src (const char *s);
+static void gdrive_forget (const char *src);
 static void drag_ghost (long i);
 static void draw (void);
 
@@ -2096,7 +2097,9 @@ static void eject (long i)
 	memcpy (vmsg.data, vols[i].low, 16);
 	vmsg.len = 16;
 	long r = vfs_call ();
-	if (r >= 0 && is_net_src (vols[i].src))
+	if (r >= 0 && str_pre (vols[i].src, "gdrive:"))
+		gdrive_forget (vols[i].src);	/* un Drive : plus remonté à l'ouverture de la session (le compte reste) */
+	else if (r >= 0 && is_net_src (vols[i].src))
 	{					/* un partage : plus remonté au démarrage (le compte reste) */
 		mounts_set (vols[i].low, 0);	/* (« net0 = ... ») */
 	}
@@ -2575,9 +2578,93 @@ static void connect_server (void)
 /* ---------------------------------------------------------------------------
  *  Google Drive (docs/GDRIVE.md) : « Se connecter à Google Drive… » connecte un compte Google
  *  (oauthd, par NetKit : le navigateur s'ouvre sur la page de Google, comme dans Mail), puis monte
- *  le Drive en /net/netn (service gdrivefs : source « gdrive:NOM », compte OAuth « gdrive/NOM »).
- *  Le montage va dans /etc/mounts.txt, comme un partage ; le jeton, chiffré, dans HOME:/oauth.
+ *  le Drive dans le dossier du compte, HOME:/GDrive/NOM (service gdrivefs, sous l'uid du compte : source
+ *  « gdrive:NOM », compte OAuth « gdrive/NOM » ; docs/etude/MONTAGES-PAR-COMPTE.md, 19/12/2026). Le montage
+ *  va dans HOME:/etc/mounts.txt, que vfs remonte à chaque ouverture de la session : pas d'élévation ; le
+ *  jeton, chiffré, dans HOME:/oauth.
  * --------------------------------------------------------------------------- */
+
+#define HOME_MOUNTS	"HOME:/etc/mounts.txt"
+
+/* HOME:/etc/mounts.txt : les lignes de la source « src » (« gdrive:perso ») retirées, puis « line » ajoutée (0 :
+ * aucune) ; le fichier du compte, sans élévation */
+static int home_mounts_set (const char *src, const char *line)
+{
+	char *old = file_load (HOME_MOUNTS);
+	size_t cap = (old ? strlen (old) : 0) + (line ? strlen (line) : 0) + 64;
+	char *out = malloc (cap), *o = out;
+	if (!out)
+	{
+		free (old);
+		return -1;
+	}
+	size_t sl = strlen (src);
+	for (const char *l = old ? old : ""; *l;)
+	{
+		const char *e = strchr (l, '\n');
+		e = e ? e + 1 : l + strlen (l);
+		const char *q = memchr (l, '=', (size_t) (e - l));
+		int mine = 0;			/* « point = src, gdrivefs » */
+		if (q && *l != '#')
+		{
+			q++;
+			while (q < e && (*q == ' ' || *q == 9))
+				q++;
+			mine = (size_t) (e - q) >= sl && !strncmp (q, src, sl) &&
+			       (q + sl == e || q[sl] == ',' || q[sl] == ' ' || q[sl] == 9 || q[sl] == '\r' || q[sl] == '\n');
+		}
+		if (!mine)
+		{
+			memcpy (o, l, (size_t) (e - l));
+			o += e - l;
+		}
+		l = e;
+	}
+	if (o > out && o[-1] != '\n')
+		*o++ = '\n';
+	*o = 0;
+	if (line)
+		sprintf (o, "%s\n", line);
+	mkdir ("HOME:/etc", 0755);
+	int r = file_save (HOME_MOUNTS, out);
+	free (old);
+	free (out);
+	return r;
+}
+
+/* un Drive démonté : plus remonté. Sa ligne est dans HOME:/etc/mounts.txt ; une ligne d'avant le 19/12/2026 dans
+ * /etc/mounts.txt (vfs la déplace à l'ouverture de la session) n'est retirée qu'avec une élévation */
+static void gdrive_forget (const char *src)
+{
+	home_mounts_set (src, 0);
+	char *sys = file_load (MOUNTS_TXT);
+	if (!sys)
+		return;
+	for (const char *l = sys; *l;)
+	{
+		const char *e = strchr (l, '\n');
+		e = e ? e + 1 : l + strlen (l);
+		const char *q = memchr (l, '=', (size_t) (e - l));
+		if (q && *l != '#')
+		{
+			char key[24];
+			size_t k = 0;
+			for (const char *p = l; p < q && k < sizeof key - 1; p++)
+				if (*p != ' ' && *p != 9)
+					key[k++] = *p;
+			key[k] = 0;
+			for (q++; q < e && (*q == ' ' || *q == 9); q++)
+				;
+			if (k && !strncmp (q, src, strlen (src)))
+			{
+				mounts_set (key, 0);
+				break;
+			}
+		}
+		l = e;
+	}
+	free (sys);
+}
 
 #define WEB_PROGRAM	"/apps/jet.app/main"
 #define E_NOENT_	-2
@@ -2618,8 +2705,8 @@ static int gdrive_dialog (char *name)
 	ui_textbox_hint (wn, (long) "perso");
 	y += 46;
 	ui_label (M, y, DW - 2 * M, 110, (long) TR ("Le navigateur s'ouvre sur la page de Google : connectez-vous et "
-		"autorisez Korin. Le Drive est ensuite monté dans /net, lu et écrit, et remonté à chaque démarrage jusqu'à "
-		"ce que vous le démontiez. Aucun mot de passe n'est gardé, seulement un jeton chiffré (HOME:/oauth)."),
+		"autorisez Korin. Le Drive est ensuite monté dans votre dossier personnel (GDrive), lu et écrit, et "
+		"remonté à chaque ouverture de votre session jusqu'à ce que vous le démontiez. Aucun mot de passe n'est gardé, seulement un jeton chiffré (HOME:/oauth)."),
 		ULB_DIM | ULB_WRAP);
 	long e = ui_dialog_button (d, 0, (long) TR ("Se connecter"), 1, UB_DEFAULT, DW - 12);
 	ui_dialog_button (d, 1, (long) TR ("Annuler"), 0, 0, e);
@@ -2692,7 +2779,7 @@ static struct
 {
 	volatile int state;
 	int skip_auth;
-	long n;					/* /net/netn */
+	char point[160];			/* HOME:/GDrive/NOM, en vrai chemin (« /home/a/GDrive/perso ») */
 	long err;
 	int listed;				/* premier accès : 1 réussi */
 	const char *what;			/* message d'échec (à traduire) */
@@ -2757,8 +2844,8 @@ static void *gdj_thread (void *arg)
 		gdj_fail ("Le service des fichiers (vfs) ne répond pas", ch);
 		return 0;
 	}
-	char line[96], root[24], low[8];
-	snprintf (line, sizeof line, "net%ld %s gdrivefs", gdj.n, gdj.src);
+	char line[256];
+	snprintf (line, sizeof line, "%s %s gdrivefs", gdj.point, gdj.src);
 	memset (&m, 0, sizeof m);
 	m.op = VFS_MOUNT_;
 	str_copy_n ((char *) m.data, line, sizeof m.data);
@@ -2772,12 +2859,10 @@ static void *gdj_thread (void *arg)
 		gdj.state = GDJ_FAIL;
 		return 0;
 	}
-	snprintf (low, sizeof low, "net%ld", gdj.n);
-	snprintf (line, sizeof line, "net%ld = %s, gdrivefs", gdj.n, gdj.src);
-	mounts_set (low, line);		/* (remonté à chaque démarrage) */
+	snprintf (line, sizeof line, "%s = %s, gdrivefs", gdj.point, gdj.src);
+	home_mounts_set (gdj.src, line);	/* (remonté à chaque ouverture de la session, par vfs) */
 	/* premier accès : le service se prépare ; son erreur ne démonte pas */
-	snprintf (root, sizeof root, "/net/net%ld", gdj.n);
-	DIR *dd = opendir (root);
+	DIR *dd = opendir (gdj.point);
 	gdj.listed = dd != 0;
 	if (dd)
 	{
@@ -2863,7 +2948,7 @@ static void gdj_poll (void)
 	else
 	{					/* monté : on y va */
 		vol_poll ();
-		snprintf (path, sizeof path, "/net/net%ld", gdj.n);
+		str_copy_n (path, gdj.point, sizeof path);
 		load_dir ();
 		if (gdj.listed)
 			set_msg ("Connecté");
@@ -2901,10 +2986,12 @@ static void connect_gdrive (void)
 				go_vol (i);
 				return;
 			}
-		gdj.n = free_net ();
-		if (gdj.n < 0 || vfs_ch < 0)
+		const char *hm = getenv ("HOME");	/* (le vrai dossier du compte : vfs veut un point absolu) */
+		if (!hm || hm[0] != '/' || vfs_ch < 0 ||
+		    snprintf (gdj.point, sizeof gdj.point, "%s/GDrive/%s", hm, name) >= 63)
 		{
-			ui_message ((long) TR ("Se connecter à Google Drive"), (long) TR ("Plus de volume NET libre (/net/net0 à /net/net9)."), UM_OK);
+			ui_message ((long) TR ("Se connecter à Google Drive"),
+				    (long) TR ("Le dossier personnel est introuvable ou son chemin est trop long pour y monter le Drive."), UM_OK);
 			return;
 		}
 		if (!netkit_kit_open ())

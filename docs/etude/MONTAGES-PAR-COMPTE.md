@@ -1,5 +1,8 @@
 # Montages par compte : Google Drive dans le dossier de l'utilisateur
 
+*État (19/12/2026) : étape 1 faite pour Google Drive (vfs, init2, Fichiers ; voir docs/GDRIVE.md, « Montages par
+compte ») ; restent telnetd et la console (`VFS_SESSION`), smbfs (étape 4), l'étape 2.*
+
 *Étude du 09/12/2026. Demande de l'utilisateur : le volume Google Drive appartient à un compte, il ne demande pas
 d'élévation, il est monté à l'ouverture de la session et démonté à sa fermeture ; si A et B montent chacun leur
 Drive, chacun ne voit que le sien, y compris pour des sessions à distance (telnet) sous des comptes différents.*

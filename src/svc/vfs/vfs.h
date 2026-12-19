@@ -87,6 +87,7 @@ struct volume *volume_de(const char *p, const char **rest);
 u64 vol_chemin(const struct volume *v, const char *rest, u8 *out, u64 cap);
 struct volume *vol_index(struct volume *v);
 long vol_lire(struct volume *v, const char *rel, void *buf, u64 max);
+long vol_ecrire(struct volume *v, const char *rel, const void *buf, u64 len);
 void vol_publier(struct volume *v, int remove);
 
 /* ---- ncache.c : le cache des noms (présents et absents) */

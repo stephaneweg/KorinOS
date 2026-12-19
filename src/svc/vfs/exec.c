@@ -94,6 +94,14 @@ long vol_lire(struct volume *v, const char *rel, void *buf, u64 max)
 	return vol_lire_fichier(v, rel, buf, max, 0);
 }
 
+static long vol_ecrire_fichier(struct volume *v, const char *rel, const void *buf, u64 len);
+
+/* (vfs.c : HOME:/etc/mounts.txt et /etc/mounts.txt, la migration des lignes de Google Drive) */
+long vol_ecrire(struct volume *v, const char *rel, const void *buf, u64 len)
+{
+	return vol_ecrire_fichier(v, rel, buf, len);
+}
+
 /* le fichier est récrit -> 0 ou erreur */
 static long vol_ecrire_fichier(struct volume *v, const char *rel, const void *buf, u64 len)
 {

@@ -50,6 +50,7 @@
 #define BLK_DMA 5 /* (src/inc/blk.inc) */
 #define BLK_UHS 8
 #define VFS_PATHMAP 23 /* (src/inc/fs.inc) */
+#define VFS_SESSION 60 /* (src/inc/fs.inc) : a = compte, b = 1 ouverte / 0 fermée, c = pid qui la porte */
 
 #define SURV_MAX 24 /* services surveillés */
 #define RELANCES_MAX 3
@@ -626,6 +627,34 @@ static int same_line(const char *a, const char *b)
 #define WS_OP_SESSION_END 41 /* (src/inc/ws_ext.inc) */
 static int startup_attendu;
 
+/* la session du bureau ouverte ou fermée, dite à vfs (docs/etude/MONTAGES-PAR-COMPTE.md, 19/12/2026) : à
+ * l'ouverture, il monte sous l'uid du compte les lignes de HOME:/etc/mounts.txt (Google Drive dans
+ * HOME:/GDrive/<nom>, avec les jetons de son oauthd) ; à la fermeture, il démonte les volumes du compte. La fermeture
+ * passe avant plat_logout : gdrivefs, qui tourne sous ce compte, finit ses envois au lieu d'être arrêté avec lui */
+static long sess_vfs_uid; /* (le compte dont la session est dite ouverte à vfs ; 0 : aucune) */
+static void vfs_session(long uid, int open)
+{
+	if (uid <= 0 || (open ? sess_vfs_uid == uid : sess_vfs_uid != uid))
+		return;
+	long vfs = korin_sys2(SYS_SVC_OPEN, "vfs", 5000);
+	if (vfs < 0)
+		return;
+	static u8 sm[512] __attribute__((aligned(16)));
+	memset(sm, 0, 64);
+	M64(sm, 0) = VFS_SESSION;
+	M64(sm, 8) = (u64)uid;
+	M64(sm, 16) = (u64)(open != 0);
+	M64(sm, 24) = 0;
+	M32(sm, MSG_LEN) = 0;
+	long r = korin_sys2(SYS_SVC_CALL, vfs, sm);
+	if (r >= 0)
+		r = (long)M64(sm, 0);
+	say(open ? "init2 : session ouverte, dite a vfs (ses montages) -> " : "init2 : session fermee, dite a vfs -> ");
+	say_dec(r);
+	say("\n");
+	sess_vfs_uid = open ? uid : 0;
+}
+
 static void logout_request(long req)
 {
 	long uid = user_session_uid();
@@ -642,6 +671,7 @@ static void logout_request(long req)
 	if (r)
 		return;
 	tasks_phase("logout"); /* les tâches de la fermeture de la session (docs/TACHES.md) */
+	vfs_session(uid, 0); /* (ses volumes démontés avant que ses process soient arrêtés) */
 	if (plat_logout(uid) < 0)
 		return;
 	sys_unlink("/tmp/session.ini");
@@ -947,6 +977,7 @@ static void startup_si_ouverte(void)
 	}
 	session_uid = 1;
 	long su = user_session_uid(); /* (les fichiers du compte ouvert, pas ceux du HOME: d'init2, E30) */
+	vfs_session(su, 1); /* ses montages (Google Drive), avant startup.txt : Fichiers les trouve */
 	long n = list_load(conf_path_uid(su, "session.off"), sess_list, sizeof sess_list / 2); /* désactivés, puis manuels */
 	sess_list[n] = 10;
 	list_load(conf_path_uid(su, "session.manual"), sess_list + n + 1, (long)sizeof sess_list - n - 1);

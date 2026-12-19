@@ -125,7 +125,7 @@ The share becomes a volume **/net/net0** ("Server") and opens. It is **mounted a
 - **Drive name**: a short name of your own (`personal`, `work`…), to have several Google accounts;
 - **Connect**: the browser opens on Google's page; sign in and allow Korin. The waiting window closes by itself.
 
-The Drive becomes a volume **/net/net0** ("Google Drive") and opens, **readable and writable**: copy, create, rename, move and delete as anywhere else. A file is read as a stream (no need to wait for the whole file); a written file is sent to Google when the program closes it. Deleting moves to the Google Drive **trash** (30 days). Google Docs, Sheets and Slides do not show. The Drive is mounted again at every startup until you unmount it; no password is kept, only an encrypted token (in `HOME:/oauth`).
+The Drive is mounted in your home folder, **GDrive/<name>** (`HOME:/GDrive/personal`, "Google Drive"), without elevation, and opens, **readable and writable**: copy, create, rename, move and delete as anywhere else. A file is read as a stream (no need to wait for the whole file); a written file is sent to Google when the program closes it. Deleting moves to the Google Drive **trash** (30 days). Google Docs, Sheets and Slides do not show. The Drive is mounted again every time your session opens (`HOME:/etc/mounts.txt`) and unmounted when it closes, until you unmount it (no elevation either); another account does not see it; no password is kept, only an encrypted token (in `HOME:/oauth`).
 
 ## Menus and shortcuts
 

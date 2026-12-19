@@ -6,18 +6,21 @@ dans Korin PC sous QEMU (faux serveur), et **validées sur le ZBook contre le vr
 Fichiers › Se connecter à Google Drive… marche sur le ZBook depuis pc 2026.11.30 (connexion en arrière-plan). Le
 débit (3 à 5 Mo/s) est celui du Wi-Fi d'`iwl` (802.11a/g, débit fixe), en cours d'amélioration.*
 
-Le Drive de l'utilisateur monté dans l'arbre, comme un partage SMB. Dans **Fichiers** : **Volume › Se connecter à
-Google Drive…**, un nom (`perso`), puis la page de Google dans Jet ; le Drive devient `/net/netN` et est remonté à
-chaque démarrage (`/etc/mounts.txt`). Depuis le shell :
+Le Drive de l'utilisateur monté dans son dossier. Dans **Fichiers** : **Volume › Se connecter à Google Drive…**, un
+nom (`perso`), puis la page de Google dans Jet ; le Drive est monté sur `HOME:/GDrive/perso` (`/home/<compte>/GDrive/perso`),
+**sans élévation**, et remonté à chaque ouverture de la session du compte (`HOME:/etc/mounts.txt`, lu par vfs ;
+démonté à la fermeture). **Depuis le 19/12/2026** (avant : `/net/netN` et `/etc/mounts.txt`, ce qui demandait une
+élévation, et le Drive remonté au démarrage par vfs en uid 0, sans les jetons du compte : erreur -13 jusqu'à un
+démontage et un remontage à la main) ; voir « Montages par compte » plus bas. Depuis le shell :
 
 ```sh
 oauth setup gdrive/perso provider=google        # une fois : le client de Korin (docs/OAUTH.md)
 oauth browser gdrive/perso                      # une fois : se connecter à son compte Google
-mount /net/net1 gdrive:perso gdrivefs
-ls /net/net1
-cp /net/net1/Photos/vacances.jpg /tmp/
-cp rapport.pdf /net/net1/Documents/             # envoyé à Google à la fermeture
-df /net/net1                                    # « Google Drive (adresse) », quota et place libre
+mount /home/moi/GDrive/perso gdrive:perso gdrivefs   # (un point dans son dossier : sans élévation)
+ls /home/moi/GDrive/perso
+cp /home/moi/GDrive/perso/Photos/vacances.jpg /tmp/
+cp rapport.pdf /home/moi/GDrive/perso/Documents/     # envoyé à Google à la fermeture
+df /home/moi/GDrive/perso                            # « Google Drive (adresse) », quota et place libre
 ```
 
 `gdrive:NOM` prend le compte OAuth `gdrive/NOM` d'oauthd ; gdrivefs ne voit jamais que des jetons d'accès
@@ -119,8 +122,36 @@ JSON). Le faux serveur sait aussi créer, `PATCH`, ouvrir des sessions d'envoi, 
 Fichiers (`src/apps/files/main.c`, section « Google Drive ») : le menu n'apparaît que si `/sys/svc/gdrivefs` existe ;
 le dialogue demande un nom, crée le compte `gdrive/NOM` (`oauth_setup`, fournisseur `google`, le client livré par
 Korin), vérifie un compte déjà connecté par `oauth_token`, sinon ouvre Jet sur l'adresse d'`oauth_browser_begin` et
-attend `oauth_browser_poll` (une fois par seconde, minuterie du dialogue) ; puis `VFS_MOUNT`, un premier `opendir`,
-et la ligne `netN = gdrive:NOM, gdrivefs` dans `/etc/mounts.txt` (retirée au démontage).
+attend `oauth_browser_poll` (une fois par seconde, minuterie du dialogue) ; puis `VFS_MOUNT` sur `$HOME/GDrive/NOM`,
+un premier `opendir`, et la ligne `$HOME/GDrive/NOM = gdrive:NOM, gdrivefs` dans `HOME:/etc/mounts.txt` (retirée au
+démontage).
+
+## Montages par compte (19/12/2026)
+
+L'étape 1 de [etude/MONTAGES-PAR-COMPTE.md](etude/MONTAGES-PAR-COMPTE.md), demandée par l'utilisateur : au
+redémarrage, le Drive ne revenait pas (« -13 » dans la barre d'état) et monter ou démonter demandait une élévation.
+
+* **vfs** : un compte monte une source du réseau (`gdrive:`, `smb:`, `//`) sur un point de **son propre dossier**
+  (jamais celui d'un autre, jamais une partition ni une clé) ; le volume retient son compte (`owner`) : les autres
+  comptes ne le voient pas dans les listes et ne le démontent pas ; `VOL_MAX` 16. Une source du réseau peut être
+  montée une fois par compte.
+* **`VFS_SESSION`** (60, uid 0 seulement) : à l'ouverture de la première session d'un compte, vfs monte sous son uid
+  les lignes de son `HOME:/etc/mounts.txt` (points dans son dossier seulement) ; à la fermeture de la dernière, il
+  démonte ses volumes. **init2** l'envoie à l'ouverture de la session du bureau (avant `startup.txt`) et à sa
+  fermeture (avant d'arrêter les process du compte : gdrivefs finit ses envois). telnetd ne l'envoie pas encore.
+* **Au démarrage**, les lignes `gdrive:` de `/etc/mounts.txt` ne sont plus montées (en uid 0, gdrivefs n'avait pas
+  de jeton). **Migration** : à l'ouverture de la première session, vfs les déplace dans le `HOME:/etc/mounts.txt` du
+  compte, au point `<home>/GDrive/NOM`, et les retire de `/etc/mounts.txt` (journal : « vfs : migration :
+  gdrive:perso de /etc/mounts.txt vers /home/…/etc/mounts.txt »). Les partages SMB restent au système (comptes dans
+  `/etc/smbfs.ini`) : étape 4 de l'étude.
+* **Fichiers** : monte sur `$HOME/GDrive/NOM`, écrit `HOME:/etc/mounts.txt` ; démonter retire la ligne (une ancienne
+  ligne encore dans `/etc/mounts.txt` demande l'élévation, une fois).
+
+Essayé sous QEMU raspi4b (même vfs, même init2 ; la carte d'essai, compte de dossier `/home`) : la ligne `net0 =
+gdrive:perso, gdrivefs` de `/etc/mounts.txt` est sautée au démarrage, déplacée dans `/home/etc/mounts.txt` à
+l'ouverture de la session, retirée de `/etc/mounts.txt`, puis le montage est tenté sous le compte (-2 : pas de
+gdrivefs sur le Pi). **Pas essayé** : le montage réel dans le dossier (PC, faux Drive), la fermeture de la session ;
+**sur le ZBook** : après la mise à jour et un redémarrage, le Drive doit apparaître dans `HOME:/GDrive/perso`.
 
 ## Vérifié
 

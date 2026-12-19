@@ -123,7 +123,7 @@ Le partage devient un volume **/net/net0** (genre « Serveur ») et s'ouvre. Il 
 - **Nom du Drive** : un nom court à vous (`perso`, `travail`…), pour avoir plusieurs comptes Google ;
 - **Se connecter** : le navigateur s'ouvre sur la page de Google ; connectez-vous et autorisez Korin. La fenêtre d'attente se ferme toute seule.
 
-Le Drive devient un volume **/net/net0** (genre « Google Drive ») et s'ouvre, **lu et écrit** : on y copie, crée, renomme, déplace et supprime comme ailleurs. Un fichier est lu en flux (on n'attend pas tout le fichier) ; un fichier écrit est envoyé à Google quand le programme le ferme. Supprimer met à la **corbeille** de Google Drive (30 jours). Les Google Docs, Sheets et Slides n'apparaissent pas. Le Drive est remonté à chaque démarrage jusqu'à ce qu'on le démonte ; aucun mot de passe n'est gardé, seulement un jeton chiffré (dans `HOME:/oauth`).
+Le Drive est monté dans votre dossier personnel, **GDrive/<nom>** (`HOME:/GDrive/perso`, genre « Google Drive »), sans élévation, et s'ouvre, **lu et écrit** : on y copie, crée, renomme, déplace et supprime comme ailleurs. Un fichier est lu en flux (on n'attend pas tout le fichier) ; un fichier écrit est envoyé à Google quand le programme le ferme. Supprimer met à la **corbeille** de Google Drive (30 jours). Les Google Docs, Sheets et Slides n'apparaissent pas. Le Drive est remonté à chaque ouverture de votre session (`HOME:/etc/mounts.txt`) et démonté à sa fermeture, jusqu'à ce qu'on le démonte (sans élévation non plus) ; un autre compte ne le voit pas ; aucun mot de passe n'est gardé, seulement un jeton chiffré (dans `HOME:/oauth`).
 
 ## Menus et raccourcis
 
