@@ -52,3 +52,13 @@ liste d'oauth_list, Ajouter (Google, Microsoft, GitHub ; Client ID de Korin ou �
 Se connecter (code d'appareil : dialogue code + Ouvrir dans Jet + Copier ; Google : Jet + adresse de retour collée),
 Se déconnecter, Retirer. Les oauth_* sont les relais de NetKit de Réglages (hôte -rdynamic). Vérifié sous QEMU PC
 (faux GitHub). oauthd : provider github, erreurs en HTTP 200, jetons durables ([[armpi-gh]]). Publié pc 2026.11.77.
+
+**Montages par compte (19/12/2026, main c0abbabb)** : demande de l'utilisateur (le Drive ne revenait pas au
+redémarrage, « -13 » : vfs le remontait en uid 0 depuis /etc/mounts.txt, sans les jetons du compte ; monter ou
+démonter demandait une élévation). Fait : vfs (étape 1 de MONTAGES-PAR-COMPTE.md, commit c2006fb repris), init2
+(VFS_SESSION à l'ouverture avant startup.txt, à la fermeture avant plat_logout), Fichiers ($HOME/GDrive/NOM,
+HOME:/etc/mounts.txt), migration des lignes gdrive: par vfs à l'ouverture de la session. Essayé sous QEMU raspi4b
+(kernel_compare.py --c-only --overlay : migration, montage d'une image dans /home/user/GDrive/t, droits en uid 1000) ;
+pas contre le vrai Drive. Publication : arbre pctree2 (vfs, init2, initrd avec ces deux membres, files.app main et
+aides, res/lang/en.txt) ; pub.py --dry-run bon (pc 2026.11.157) ; refusé par le garde-fou faute d'accord explicite.
+
