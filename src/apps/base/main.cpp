@@ -21,14 +21,14 @@
 #include "fdesigner.h"
 #include "rdesigner.h"
 #include "publish.h"
+#include "../../lib/ribbon/ribbon.h"
 #include <archivekit_abi.h>
 #include <documentkit_abi.h>
 
 using namespace bu;
 
 static const char *APP = "base";
-static const int RIB1 = 40, NAV_W = 272, PROP_W = 340, TABS_H = 34, STATUS_H = 28, CAP_W = 112;
-static int RIB2 = 44;
+static const int NAV_W = 272, PROP_W = 340, TABS_H = 34, STATUS_H = 28, CAP_W = 112;
 
 static std::string home_dir () { const char *h = getenv ("HOME"); return std::string (h && *h ? h : "/home"); }
 static std::string docs_dir () { return home_dir () + "/documents/base"; }
@@ -93,9 +93,10 @@ static bool leave_ok ()
 }
 
 // ---- widgets ----------------------------------------------------------------------------------------------------------
-static long g_nav, g_tabs, g_status, g_home, g_schema, g_title, g_saved, g_bNav, g_rib, g_tools[3];
+static long g_nav, g_tabs, g_status, g_home, g_schema, g_saved;
+static rb::Ribbon g_rib;		// (Access's ribbon: src/lib/ribbon)
+static int T_TDESIGN, T_QUERY, T_FDESIGN, T_RDESIGN;	// (its contextual tabs)
 static bool g_navShown = true;
-static int g_tab;			// the ribbon's tab
 static std::vector<std::pair<std::string, std::string>> g_list;	// (the pane's objects)
 static int g_navSel = -1;
 static void layout ();
@@ -111,12 +112,8 @@ static std::vector<std::string> recents ()
 }
 static void add_recent (const std::string &p)
 {
-	std::vector<std::string> v = recents ();
-	std::string s = p + "\n";
-	int n = 1;
-	for (const std::string &x : v) if (x != p && n++ < 10) s += x + "\n";
 	make_dirs (docs_dir ());
-	write_text (docs_dir () + "/.recent", s);
+	g_rib.recent_add (p.c_str ());		// (the same file: the Backstage's list, the start page's)
 }
 
 // ---- opening a base ----------------------------------------------------------------------------------------------------
@@ -308,18 +305,21 @@ static void home_paint (long, long w, long h)
 		g_homeHits.push_back ({ x0, y, ww, 49, 20, rc[i] });
 	}
 }
+static int g_homeAct = -1;			// (a click on the start: done by the main loop, which may open a dialog)
+static std::string g_homePath;
 static long home_mouse (long, long kind, long mx, long my, long)
 {
 	if (kind != 1) return 0;
 	for (const Hit &h : g_homeHits)
-		if (mx >= h.x && mx < h.x + h.w && my >= h.y && my < h.y + h.h)
-		{
-			if (h.what <= 2) new_base (h.what);
-			else if (h.what == 10) open_dialog ();
-			else if (h.what == 20 && open_base (h.path, false)) refresh ();
-			return 0;
-		}
+		if (mx >= h.x && mx < h.x + h.w && my >= h.y && my < h.y + h.h) { g_homeAct = h.what; g_homePath = h.path; return 0; }
 	return 0;
+}
+static void home_act ()
+{
+	int what = g_homeAct; g_homeAct = -1;
+	if (what >= 0 && what <= 2) new_base (what);
+	else if (what == 10) open_dialog ();
+	else if (what == 20 && open_base (g_homePath, false)) refresh ();
 }
 
 // ---- the navigation pane -----------------------------------------------------------------------------------------------
@@ -398,7 +398,7 @@ static long nav_mouse (long, long kind, long mx, long my, long info)
 					   : r.type == O_REPORT ? TR ("Supprimer l'\xC3\xA9tat") : TR ("Supprimer la table")) + '\0';
 				if (r.type == O_FORM || r.type == O_REPORT) items += std::string ("-") + '\0' + TR ("Publier sur le web\xE2\x80\xA6") + '\0';
 				items += '\0';
-				long k = ui_popup_local (mx, my + RIB1 + RIB2 + 1, (long) items.data (), 240);
+				long k = ui_popup_local (mx, my + g_rib.height (), (long) items.data (), 240);
 				if (k == 0) open_object (r.type, r.name, false);
 				else if (k == 5 && (r.type == O_FORM || r.type == O_REPORT)) web_dialog (r.type == O_FORM ? "form" : "report", r.name);
 				else if (k == 1 && (r.type == O_TABLE || r.type == O_QUERY || r.type == O_FORM || r.type == O_REPORT)) open_object (r.type, r.name, true);
@@ -778,7 +778,7 @@ static void new_query ()
 	for (const Obj &o : g_objs) if (o.type == O_QUERY && !strcasecmp (o.name.c_str (), b)) taken = true;	// (one not saved yet)
 	if (taken) { say ("Base", TR ("Une requ\xC3\xAAte porte d\xC3\xA9j\xC3\xA0 ce nom.")); return; }
 	std::string items = std::string (TR ("Grille (plusieurs tables, jointures, totaux)")) + '\0' + TR ("Simple (une table : filtre, tri, param\xC3\xA8tres)") + '\0' + TR ("SQL") + '\0' + '\0';
-	long k = ui_popup_local (NAV_W + 40, RIB1 + RIB2 + 40, (long) items.data (), 360);
+	long k = ui_popup_local (NAV_W + 40, g_rib.height () + 40, (long) items.data (), 360);
 	if (k < 0) return;
 	if (!leave_ok ()) return;
 	g_objs.push_back ({ O_QUERY, b, false, QV_DESIGN });
@@ -1316,45 +1316,144 @@ static const char MENUS[] =
 	"MCr\xC3\xA9" "ation\n" "I20\tNouvelle table\xE2\x80\xA6\n" "I21\tAjouter un champ\xE2\x80\xA6\n" "I22\tRetirer le champ\n" "I23\tNouvelle relation\xE2\x80\xA6\n" "-\n" "I24\tEnregistrer\tCtrl+S\n" "-\n" "I26\tNouvelle requ\xC3\xAAte\xE2\x80\xA6\n" "I27\tEx\xC3\xA9" "cuter la requ\xC3\xAAte\tF5\n" "-\n" "I28\tNouveau formulaire\xE2\x80\xA6\n" "I29\tFormulaire rapide\n" "-\n" "I40\tNouvel \xC3\xA9tat\xE2\x80\xA6\n" "I41\t\xC3\x89tat rapide\n" "-\n" "I25\tSch\xC3\xA9ma de la base\n"
 	"MAffichage\n" "I30\tVolet de navigation\tF11\n";
 
-struct Tool { long w; int width, gap; };
-static std::vector<Tool> g_row[3];
-static long tool (int tab, const char *glyph, const char *label, const char *tip, int fl)
+// The ids of the ribbon alone.
+enum { M_QVDESIGN = 50, M_QVSQL, M_MODEL1, M_MODEL2, M_HOME };
+
+static void file_info ()
 {
-	long b = ui_toolbar_add (g_tools[tab], (long) glyph, (long) TR (label), fl & ~UTB_SEP);
-	if (tip) ui_w_tip (b, (long) TR (tip));
-	g_row[tab].push_back ({ b, 40 + (int) ui_text_width ((long) TR (label), 13, (long) ui.font), fl & UTB_SEP ? 14 : 2 });
-	return b;
+	if (!g_db.c) { g_rib.set_info (TR ("Aucune base ouverte")); return; }
+	int n[5] = {};
+	for (const auto &o : g_list) if (o.first.compare (0, 6, "korin_") != 0) n[o.second == "view" ? 1 : 0]++;
+	n[2] = (int) g_db.named_objects ("query").size (); n[3] = (int) g_db.named_objects ("form").size (); n[4] = (int) g_db.named_objects ("report").size ();
+	struct stat st; long long size = stat (g_db.path.c_str (), &st) == 0 ? (long long) st.st_size : 0;
+	char t[900];
+	snprintf (t, sizeof t, "%s\n%s\t%s\n%s\t%lld Ko\n%s\t%d\n%s\t%d\n%s\t%d\n%s\t%d",
+		  base_name (g_db.path).c_str (), TR ("Emplacement"), g_db.path.c_str (), TR ("Taille"), (size + 1023) / 1024,
+		  TR ("Tables"), n[0], TR ("Requ\xC3\xAAtes"), n[1] + n[2], TR ("Formulaires"), n[3], TR ("\xC3\x89tats"), n[4]);
+	g_rib.set_info (t);
 }
-static long b_sheet, b_design, b_newrec, b_delrec, b_up, b_down, b_newtab, b_addf, b_delf, b_rel, b_savet, b_schema, b_import, b_export, b_newq, b_newf, b_quickf, b_newr, b_quickr, b_publish;
-static void build_tools ()
+// Access's ribbon: Fichier (the Backstage), Accueil, Créer, Données externes, Outils de base de données, and the
+// contextual tabs of a table's design, a query, a form's or a report's design.
+static void build_ribbon ()
 {
-	RIB2 = (int) ui_metric (UMT_CTL) + 12;
-	for (int i = 0; i < 3; i++) g_tools[i] = ui_toolbar (0, RIB1, 100, RIB2);
-	b_sheet = tool (0, "\xE2\x96\xA6", "Feuille de donn\xC3\xA9" "es", 0, UTB_TOGGLE);
-	b_design = tool (0, "\xE2\x9A\x99", "Cr\xC3\xA9" "ation", 0, UTB_TOGGLE);
-	b_newrec = tool (0, "+", "Nouveau", "Nouvel enregistrement", UTB_SEP);
-	b_delrec = tool (0, "\xC3\x97", "Supprimer", "Supprimer l'enregistrement", 0);
-	b_up = tool (0, "\xE2\x96\xB2", "Croissant", "Trier par ordre croissant", UTB_SEP);
-	b_down = tool (0, "\xE2\x96\xBC", "D\xC3\xA9" "croissant", "Trier par ordre d\xC3\xA9" "croissant", 0);
-	b_newtab = tool (1, "\xE2\x96\xA6", "Nouvelle table", 0, 0);
-	b_newq = tool (1, "\xE2\x89\xA1", "Requ\xC3\xAAte", "Nouvelle requ\xC3\xAAte", 0);	// (des libellés courts, comme le Créer d'Access : la rangée tient en 1280 px)
-	b_newf = tool (1, "\xE2\x96\xA4", "Formulaire", "Nouveau formulaire", 0);
-	b_quickf = tool (1, "\xE2\x9A\xA1", "Formulaire rapide", "Un formulaire en un clic depuis la table choisie", 0);
-	b_newr = tool (1, "\xE2\x96\xA3", "\xC3\x89tat", "Nouvel \xC3\xA9tat", UTB_SEP);
-	b_quickr = tool (1, "\xE2\x9A\xA1", "\xC3\x89tat rapide", "Un \xC3\xA9tat en liste en un clic depuis la table ou la requ\xC3\xAAte choisie", 0);
-	b_addf = tool (1, "+", "Champ", "Ajouter un champ \xC3\xA0 la table", UTB_SEP);
-	b_delf = tool (1, "\xE2\x88\x92", "Retirer le champ", 0, 0);
-	b_rel = tool (1, "\xE2\x87\x84", "Relation\xE2\x80\xA6", "Nouvelle relation", 0);
-	b_savet = tool (1, "\xE2\x9C\x93", "Enregistrer la table", "Ctrl+S", UTB_SEP);
-	b_schema = tool (1, "\xE2\x8A\x9E", "Sch\xC3\xA9ma", "Le sch\xC3\xA9ma de la base", UTB_SEP);
-	b_import = tool (2, "\xE2\x86\x93", "Importer (CSV, Excel)", 0, 0);
-	b_export = tool (2, "\xE2\x86\x91", "Exporter en CSV", 0, 0);
-	b_publish = tool (2, "\xE2\x97\x8E", "Publier sur le web\xE2\x80\xA6", "Les formulaires et les \xC3\xA9tats expos\xC3\xA9s, sur le serveur web de Korin", UTB_SEP);
+	using namespace rb;
+	Ribbon &r = g_rib;
+	r.create (&ui, "Base");
+	static std::string recentPath = docs_dir () + "/.recent";
+	r.recent_file (recentPath.c_str ());
+	r.on_layout = layout;
+	r.on_file = file_info;
+	r.qat (M_SAVETABLE, "glyph-tb-save", "Enregistrer (Ctrl+S)");
+	r.qat (M_NAV, "glyph-tb-navpane", "Volet de navigation (F11)");
+	// Fichier: the Backstage
+	r.file_page ("Nouveau", "glyph-tb-new", "Nouveau");
+	r.file_card (M_NEW, "glyph-tb-new", "Base de donn\xC3\xA9" "es vide", "Un fichier SQLite, sans table");
+	r.file_card (M_MODEL1, "glyph-tb-people", "Contacts", "Personnes, soci\xC3\xA9t\xC3\xA9s, un formulaire et un \xC3\xA9tat");
+	r.file_card (M_MODEL2, "glyph-tb-report", "Ventes", "Clients, produits, commandes et leurs lignes");
+	r.file_recent ("Ouvrir", "glyph-tb-open", "Ouvrir");
+	r.file_card (M_OPEN, "glyph-tb-open", "Parcourir", "Une base de vos dossiers : .base.db, .sqlite, .db");
+	r.file_info ("Informations", "glyph-tb-info", "Informations");
+	r.file_sep ();
+	r.file_command ("Enregistrer", "glyph-tb-save", M_SAVETABLE);
+	r.file_command ("Fermer", "glyph-tb-cross", M_CLOSE);
+	r.file_page ("Exporter", "glyph-tb-export", "Exporter");
+	r.file_card (M_EXPORT, "glyph-tb-export", "Fichier texte (CSV)", "La table ou la requ\xC3\xAAte choisie, pour un tableur");
+	r.file_card (M_PUBLISH, "glyph-tb-globe", "Publier sur le web", "Les formulaires et les \xC3\xA9tats, sur le serveur web de Korin");
+	r.file_sep ();
+	r.file_command ("\xC3\x80 propos", "glyph-tb-info", M_ABOUT);
+
+	// Accueil
+	r.tab ("Accueil");
+	r.group ("Affichages", "glyph-tb-grid");
+	Item &v = r.large (M_SHEET, "glyph-tb-grid", "Affichage", "Le mode Feuille de donn\xC3\xA9" "es ou le mode Cr\xC3\xA9" "ation", F_SPLIT);
+	r.menu (v, M_SHEET, "Mode Feuille de donn\xC3\xA9" "es"); r.menu (v, M_DESIGN, "Mode Cr\xC3\xA9" "ation"); r.menu (v, M_QVSQL, "Mode SQL");
+	r.group ("Trier et filtrer", "glyph-tb-sortaz");
+	r.small (M_SORTUP, "glyph-tb-sortaz", "Croissant", "Trier par ordre croissant la colonne du curseur");
+	r.small (M_SORTDOWN, "glyph-tb-sortza", "D\xC3\xA9" "croissant", "Trier par ordre d\xC3\xA9" "croissant");
+	r.small (M_NOSORT, "glyph-tb-eraser", "Supprimer le tri", "L'ordre de la table");
+	r.group ("Enregistrements", "glyph-tb-table");
+	r.small (M_NEWREC, "glyph-tb-plus", "Nouveau", "Un nouvel enregistrement");
+	r.small (M_SAVETABLE, "glyph-tb-save", "Enregistrer", "Enregistrer (Ctrl+S)");
+	r.small (M_DELREC, "glyph-tb-trash", "Supprimer", "Supprimer l'enregistrement");
+
+	// Créer
+	r.tab ("Cr\xC3\xA9" "er");
+	r.group ("Tables", "glyph-tb-table");
+	r.large (M_NEWTABLE, "glyph-tb-table", "Table", "Une nouvelle table, en mode Cr\xC3\xA9" "ation");
+	r.group ("Requ\xC3\xAAtes", "glyph-tb-query");
+	r.large (M_NEWQUERY, "glyph-tb-query", "Cr\xC3\xA9" "ation de requ\xC3\xAAte", "Une requ\xC3\xAAte : grille, simple ou SQL");
+	r.group ("Formulaires", "glyph-tb-form");
+	r.large (M_QUICKFORM, "glyph-tb-form", "Formulaire", "Un formulaire en un clic depuis la table choisie");
+	r.large (M_NEWFORM, "glyph-tb-form", "Cr\xC3\xA9" "ation de formulaire", "Un formulaire vide, en mode Cr\xC3\xA9" "ation");
+	r.group ("\xC3\x89tats", "glyph-tb-report");
+	r.large (M_QUICKREPORT, "glyph-tb-report", "\xC3\x89tat", "Un \xC3\xA9tat en liste en un clic depuis la table ou la requ\xC3\xAAte choisie");
+	r.large (M_NEWREPORT, "glyph-tb-report", "Cr\xC3\xA9" "ation d'\xC3\xA9tat", "Un \xC3\xA9tat vide, en mode Cr\xC3\xA9" "ation");
+
+	// Données externes
+	r.tab ("Donn\xC3\xA9" "es externes");
+	r.group ("Importer et lier", "glyph-tb-import");
+	r.large (M_IMPORT, "glyph-tb-import", "Nouvelle source de donn\xC3\xA9" "es", "Importer un fichier CSV ou un classeur Excel");
+	r.group ("Exporter", "glyph-tb-export");
+	r.large (M_EXPORT, "glyph-tb-export", "Fichier texte", "La table ou la requ\xC3\xAAte choisie en CSV");
+	r.group ("Web", "glyph-tb-globe");
+	r.large (M_PUBLISH, "glyph-tb-globe", "Publier sur le web", "Les formulaires et les \xC3\xA9tats expos\xC3\xA9s, sur le serveur web de Korin");
+
+	// Outils de base de données
+	r.tab ("Outils de base de donn\xC3\xA9" "es");
+	r.group ("Relations", "glyph-tb-relation");
+	r.large (M_SCHEMA, "glyph-tb-relation", "Relations", "Le sch\xC3\xA9ma de la base : ses tables et leurs relations");
+	r.group ("Afficher/Masquer", "glyph-tb-navpane");
+	r.large (M_NAV, "glyph-tb-navpane", "Volet de navigation", "Le volet des objets de la base (F11)", F_TOGGLE);
+
+	// the contextual tabs
+	T_TDESIGN = r.tab ("Cr\xC3\xA9" "ation de table", true);
+	r.group ("Affichages", "glyph-tb-grid");
+	r.large (M_SHEET, "glyph-tb-grid", "Affichage", "Le mode Feuille de donn\xC3\xA9" "es");
+	r.group ("Outils", "glyph-tb-key");
+	r.large (M_ADDFIELD, "glyph-tb-addfield|glyph-tb-addfield-a", "Ins\xC3\xA9rer un champ", "Ajouter un champ \xC3\xA0 la table");
+	r.small (M_DELFIELD, "glyph-tb-delcells", "Supprimer le champ", "Retirer le champ choisi");
+	r.small (M_RELATION, "glyph-tb-relation", "Nouvelle relation", "Une relation de ce champ vers une autre table");
+	r.small (M_SAVETABLE, "glyph-tb-save", "Enregistrer", "Enregistrer la table (Ctrl+S)");
+	T_QUERY = r.tab ("Requ\xC3\xAAte", true);
+	r.group ("R\xC3\xA9sultats", "glyph-tb-play");
+	Item &qv = r.large (M_QVDESIGN, "glyph-tb-design", "Affichage", "La grille, le SQL ou les r\xC3\xA9sultats", F_MENU);
+	r.menu (qv, M_QVDESIGN, "Mode Cr\xC3\xA9" "ation"); r.menu (qv, M_QVSQL, "Mode SQL"); r.menu (qv, M_RUNQUERY, "Mode Feuille de donn\xC3\xA9" "es");
+	r.large (M_RUNQUERY, "glyph-tb-play", "Ex\xC3\xA9" "cuter", "Les r\xC3\xA9sultats de la requ\xC3\xAAte (F5)", F_ACCENT);
+	r.group ("Enregistrer", "glyph-tb-save");
+	r.large (M_SAVETABLE, "glyph-tb-save", "Enregistrer", "Enregistrer la requ\xC3\xAAte (Ctrl+S)");
+	T_FDESIGN = r.tab ("Cr\xC3\xA9" "ation de formulaire", true);
+	r.group ("Affichages", "glyph-tb-form");
+	r.large (M_SHEET, "glyph-tb-form", "Mode Formulaire", "Le formulaire, avec ses donn\xC3\xA9" "es");
+	r.group ("Enregistrer", "glyph-tb-save");
+	r.large (M_SAVETABLE, "glyph-tb-save", "Enregistrer", "Enregistrer le formulaire (Ctrl+S)");
+	T_RDESIGN = r.tab ("Cr\xC3\xA9" "ation d'\xC3\xA9tat", true);
+	r.group ("Affichages", "glyph-tb-report");
+	r.large (M_SHEET, "glyph-tb-report", "Aper\xC3\xA7u", "L'\xC3\xA9tat, avec ses donn\xC3\xA9" "es");
+	r.group ("Enregistrer", "glyph-tb-save");
+	r.large (M_SAVETABLE, "glyph-tb-save", "Enregistrer", "Enregistrer l'\xC3\xA9tat (Ctrl+S)");
 }
-static void place_row (int tab, int y, int h, int w)
+// What the ribbon shows: the commands a closed base cannot do in grey, the contextual tabs, the views.
+static void ribbon_state (bool open, bool isSheet, bool isDesign)
 {
-	int x = 8;
-	for (Tool &t : g_row[tab]) { bool fits = x + t.gap + t.width <= w - 8; ui_w_show (t.w, fits); if (fits) { ui_w_move (t.w, x + t.gap, y, t.width, h); x += t.gap + t.width; } }
+	rb::Ribbon &r = g_rib;
+	static const int NEED[] = { M_CLOSE, M_IMPORT, M_EXPORT, M_PUBLISH, M_SHEET, M_DESIGN, M_NEWREC, M_DELREC, M_SORTUP, M_SORTDOWN, M_NOSORT,
+				    M_NEWTABLE, M_SCHEMA, M_NEWQUERY, M_QUICKFORM, M_NEWFORM, M_QUICKREPORT, M_NEWREPORT, M_SAVETABLE, M_NAV };
+	for (int id : NEED) r.set_enabled (id, open);
+	if (open)
+	{
+		bool sheet = isSheet && !is_query ();
+		r.set_enabled (M_SORTUP, sheet); r.set_enabled (M_SORTDOWN, sheet); r.set_enabled (M_NOSORT, sheet);
+		r.set_enabled (M_NEWREC, sheet || is_form ()); r.set_enabled (M_DELREC, sheet || is_form ());
+		r.set_enabled (M_SHEET, g_cur >= 0 && g_objs[g_cur].type != O_SCHEMA);
+		r.set_enabled (M_SAVETABLE, g_cur >= 0 && (g_objs[g_cur].design || is_query () || is_form ()));
+	}
+	r.set_on (M_SHEET, isSheet || is_form () || is_report ()); r.set_on (M_DESIGN, isDesign);
+	r.set_on (M_NAV, open && g_navShown);
+	r.show_tab (T_TDESIGN, open && is_tdesign (), true);
+	r.show_tab (T_QUERY, open && is_query (), true);
+	r.show_tab (T_FDESIGN, open && is_fdesign (), true);
+	r.show_tab (T_RDESIGN, open && is_rdesign (), true);
+	r.set_title (open ? (base_name (g_db.path) + TR (" : Base de donn\xC3\xA9" "es - Base")).c_str () : "Base");
 }
 
 static void refresh ()
@@ -1366,29 +1465,15 @@ static void layout ()
 {
 	int w = (int) ui.w, h = (int) ui.h;
 	ui_fill (0, 0, w, h, jet (J_FACE));
-	ui_fill (0, 0, w, RIB1, ui_mix (jet (J_FACE), jet (J_LIGNE), 90));
 	bool open = g_db.c != 0;
-	std::string t = open ? base_name (g_db.path) : std::string ("Base");
-	ui_w_set_text (g_title, (long) t.c_str ());
-	ui_w_move (g_bNav, 8, 4, 32, 32);
-	ui_w_move (g_title, 48, 8, 220, 24);
-	ui_w_move (g_rib, 276, 4, wmin (480, w - 276 - CAP_W - 20), 32);
-	ui_w_show (g_rib, open); ui_w_show (g_bNav, open);
-	ui_fill (0, RIB1, w, 1, jet (J_LIGNE));
-	for (int i = 0; i < 3; i++)
-	{
-		ui_w_move (g_tools[i], 0, RIB1 + 1, w, RIB2);
-		bool on = open && i == g_tab;
-		ui_w_show (g_tools[i], on);
-		if (on) place_row (i, RIB1 + 7, RIB2 - 12, w); else for (Tool &x : g_row[i]) ui_w_show (x.w, false);
-	}
 	bool isDesign = open && is_tdesign (), isFDesign = open && is_fdesign (), isForm = open && is_form ();
 	bool isReport = open && is_report (), isRDesign = open && is_rdesign ();
 	bool isSchema = open && g_cur >= 0 && g_objs[g_cur].type == O_SCHEMA;
 	bool isQuery = open && is_query ();
 	bool isSheet = open && g_cur >= 0 && !isDesign && !isSchema && !isFDesign && !isForm && !isReport && !isRDesign && (!isQuery || g_objs[g_cur].qview == QV_RESULTS);
-	ui_w_set_value (b_sheet, isSheet || isForm || isReport); ui_w_set_value (b_design, isDesign || isFDesign || isRDesign);
-	int top = open ? RIB1 + 1 + RIB2 : RIB1 + 1;
+	ribbon_state (open, isSheet, isDesign || isFDesign || isRDesign || (isQuery && g_objs[g_cur].qview == QV_DESIGN));
+	g_rib.place (w, h);
+	int top = g_rib.height ();
 	ui_w_show (g_home, !open);
 	if (!open)
 	{
@@ -1502,35 +1587,31 @@ static void on_widget (long w, long code)
 		ui_view_dirty (g_status);
 		return;
 	}
-	if (w == g_rib && code == UN_CHANGE) { g_tab = (int) ui_w_get_value (g_rib); layout (); return; }
 	if ((code == UN_CHANGE || code == UN_ACTIVATE) && g_des.changed (w)) { ui_view_dirty (g_status); return; }
 	if (is_form () && g_fr.widget (w, code)) { ui_view_dirty (g_status); return; }
 	if (is_fdesign () && g_fd.widget (w, code)) { ui_view_dirty (g_status); ui_view_dirty (g_tabs); return; }
 	if (is_report () && g_rp.widget (w, code)) { ui_view_dirty (g_status); return; }
 	if (is_rdesign () && g_rd.widget (w, code)) { ui_view_dirty (g_status); ui_view_dirty (g_tabs); return; }
 	if (is_query () && g_qd.widget (w, code)) { ui_view_dirty (g_status); ui_view_dirty (g_tabs); ui_view_dirty (g_nav); return; }
-	if (code != UN_ACTIVATE) return;
-	if (w == b_newq) { command (M_NEWQUERY); return; }
-	if (w == b_newf) { command (M_NEWFORM); return; }
-	if (w == b_quickf) { command (M_QUICKFORM); return; }
-	if (w == b_newr) { command (M_NEWREPORT); return; }
-	if (w == b_quickr) { command (M_QUICKREPORT); return; }
-	if (w == b_publish) { command (M_PUBLISH); return; }
-	if (w == g_bNav) command (M_NAV);
-	else if (w == b_sheet) command (M_SHEET);
-	else if (w == b_design) command (M_DESIGN);
-	else if (w == b_newrec) command (M_NEWREC);
-	else if (w == b_delrec) command (M_DELREC);
-	else if (w == b_up) command (M_SORTUP);
-	else if (w == b_down) command (M_SORTDOWN);
-	else if (w == b_newtab) command (M_NEWTABLE);
-	else if (w == b_addf) command (M_ADDFIELD);
-	else if (w == b_delf) command (M_DELFIELD);
-	else if (w == b_rel) command (M_RELATION);
-	else if (w == b_savet || w == g_des.b_save) command (M_SAVETABLE);
-	else if (w == b_schema) command (M_SCHEMA);
-	else if (w == b_import) command (M_IMPORT);
-	else if (w == b_export) command (M_EXPORT);
+	if (code == UN_ACTIVATE && w == g_des.b_save) command (M_SAVETABLE);
+}
+// A command of the ribbon: the menus' ids, and its own.
+static void ribbon_command (int id)
+{
+	switch (id)
+	{
+	case rb::RB_RECENT:
+		if (!leave_ok ()) return;
+		g_grid.commit ();
+		if (open_base (g_rib.recent_pick (), false)) refresh (); else layout ();
+		return;
+	case rb::RB_BACK: return;
+	case M_MODEL1: new_base (1); return;
+	case M_MODEL2: new_base (2); return;
+	case M_QVDESIGN: on_q_view (QV_DESIGN); return;
+	case M_QVSQL: if (is_query ()) on_q_view (QV_SQL); return;
+	}
+	command (id);
 }
 
 static void g_paint (long, long w, long h) { g_grid.paint (w, h); }
@@ -1561,11 +1642,8 @@ static long rd_wheel (long, long n) { return g_rd.wheel (n); }
 static void build_window ()
 {
 	ui_menu ((long) MENUS);
-	g_bNav = ui_pushbutton (0, 0, 32, 32, (long) "\xE2\x98\xB0", UB_GHOST); ui_w_tip (g_bNav, (long) TR ("Volet de navigation (F11)"));
-	g_title = ui_label (0, 0, 10, 24, (long) "Base", ULB_TITLE);
-	g_rib = ui_segmented (0, 0, 300, 32, (long) TR ("Accueil|Cr\xC3\xA9" "ation|Donn\xC3\xA9" "es externes"));
 	g_saved = 0;
-	build_tools ();
+	build_ribbon ();
 	g_home = ui_view (0, 0, 10, 10, 0); ui_view_on (g_home, (long) home_paint, (long) home_mouse, 0, 0);
 	g_nav = ui_view (0, 0, 10, 10, 0); ui_view_on (g_nav, (long) nav_paint, (long) nav_mouse, 0, 0);
 	g_tabs = ui_view (0, 0, 10, 10, 0); ui_view_on (g_tabs, (long) tabs_paint, (long) tabs_mouse, 0, 0);
@@ -1650,7 +1728,7 @@ int main (int argc, char **argv)
 		{
 			long code = 0, taken = 0;
 			long wid = uikit_w_event (&code, &taken);
-			if (code) on_widget (wid, code);
+			if (code) { int id = g_rib.event (wid, code); if (id > 0) ribbon_command (id); else on_widget (wid, code); }
 			if (t == WEV_KEY && ui_ev_field (&ui, EV_KIND))
 			{
 				int hid = ui_ev_field (&ui, EV_CODE), mods = ui_ev_field (&ui, EV_MODS);
@@ -1662,9 +1740,10 @@ int main (int argc, char **argv)
 				else if (g_grid.editing && hid == KEY_TAB) { if (g_grid.commit ()) g_grid.key (KEY_TAB, 0, mods); }
 				else if (hid == 0x44) command (M_NAV);						// (F11)
 				else if ((mods & UI_MOD_CTRL) && hid == 0x16 && g_cur >= 0 && (g_objs[g_cur].design || is_form ())) command (M_SAVETABLE);	// (Ctrl+S)
-				else if (!taken) { long id = ui_menu_key (0); if (id >= 0) command (id); }
+				else if (!taken && !g_rib.key (hid, mods)) { long id = ui_menu_key (0); if (id >= 0) command (id); }
 			}
 		}
+		if (g_homeAct >= 0) home_act ();
 		outside_changes ();
 		if (is_form () && g_fr.needRepaint) g_fr.repaint ();		// (the page and its widgets: before the views alone)
 		ui_view_flush ();

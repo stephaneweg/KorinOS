@@ -1,6 +1,5 @@
 //
-// bars.h -- around the grid: the two toolbars (ui_toolbar; a button that does not fit the window hides, the
-// menus have it all), the formula bar (the Name Box: the cell or range chosen, a reference typed there goes
+// bars.h -- around the grid: the ribbon (Excel's tabs and groups: src/lib/ribbon), the formula bar (the Name Box: the cell or range chosen, a reference typed there goes
 // to it; the function wizard and AutoSum; while a cell is edited Cancel / Accept; the input line, a
 // ui_textbox that holds the cell's content, edited there as in the cell), the sheets' tabs (ui_tabstrip: a
 // click shows one, "+" adds one, the right button its menu), the status bar (a small view: the sheet, the
@@ -10,6 +9,7 @@
 #define _sheet_bars_h
 
 #include "grid.h"
+#include "../../lib/ribbon/ribbon.h"
 
 namespace ss {
 
@@ -22,7 +22,12 @@ enum {	M_NEW = 1, M_OPEN, M_SAVE, M_SAVEAS, M_EXPCSV, M_EXPPDF, M_PRINT,
 	M_NOFILL, M_AUTOCOL, M_LEFT, M_CENTER, M_RIGHT, M_VTOP, M_VMID, M_VBOT, M_CURRENCY, M_PERCENT, M_THOUSANDS, M_DECP, M_DECM, M_BORDERS,
 	M_DELROW = 80, M_DELCOL, M_DELSHEET, M_RENSHEET, M_DUPSHEET, M_SHLEFT, M_SHRIGHT,
 	M_SORTA = 90, M_SORTD, M_SORT, M_FILTER, M_RECALC,
-	M_ACCEPT = 100, M_CANCEL, M_COUNT };
+	M_ACCEPT = 100, M_CANCEL,
+	M_BORD0 = 110,							// (the ribbon's: the borders' presets, 11)
+	M_CUR0 = 125,							// (the currencies, 5)
+	M_GROW = 130, M_SHRINK, M_INDENT, M_OUTDENT, M_CSTYLE, M_CLEARALL,
+	M_ZOOM0 = 140,							// (the zooms, NZOOMS)
+	M_COUNT = 160 };
 
 static const char MENUS[] =
 	"MFile\n"
@@ -43,40 +48,39 @@ static const char MENUS[] =
 	"MData\n"
 	"I90\tSort Ascending\n" "I91\tSort Descending\n" "I92\tSort...\n" "I93\tAutoFilter\n" "I94\tRecalculate\tF9\n";
 
-struct Tool { int id; const char *glyph; const char *tip; int fl; };	// (fl: UTB_*; id 0: only a space)
-static const Tool TOOLS1[] = {
-	{ M_NEW, "\xE2\x98\x90", "New workbook (Ctrl+N)", 0 }, { M_OPEN, "\xE2\x87\xA7", "Open... (Ctrl+O)", 0 }, { M_SAVE, "\xE2\x87\xA9", "Save (Ctrl+S)", 0 },
-	{ M_UNDO, "\xE2\x86\xB6", "Undo (Ctrl+Z)", UTB_SEP }, { M_REDO, "\xE2\x86\xB7", "Redo (Ctrl+Y)", 0 },
-	{ M_CUT, "\xE2\x9C\x82", "Cut (Ctrl+X)", UTB_SEP }, { M_COPY, "\xE2\x9D\x90", "Copy (Ctrl+C)", 0 }, { M_PASTE, "\xE2\x96\xA3", "Paste (Ctrl+V)", 0 },
-	{ M_FIND, "⊙", "Find and Replace (Ctrl+F)", UTB_SEP }, { M_SORTA, "\xE2\x86\x93", "Sort ascending (by the cursor's column)", 0 }, { M_SORTD, "\xE2\x86\x91", "Sort descending", 0 },
-	{ M_FILTER, "\xE2\x96\xBD", "AutoFilter: buttons on the table's headers to show some rows only", UTB_TOGGLE },
-	{ M_INSROW, "\xE2\x8A\x9E", "Insert rows above", UTB_SEP }, { M_INSCOL, "\xE2\x8A\x9F", "Insert columns before", 0 }, { M_DELROW, "\xE2\x8A\xA0", "Delete rows", 0 }, { M_DELCOL, "\xE2\x8A\xA1", "Delete columns", 0 },
-	{ M_CHART, "\xE2\x97\x95", "Insert a chart of the selection", UTB_SEP }, { M_FREEZE, "\xE2\x95\xAC", "Freeze the rows above and the columns left of the cursor", UTB_TOGGLE },
-	{ M_ZOOMOUT, "\xE2\x88\x92", "Zoom out", UTB_SEP } };
-static const Tool TOOLS2[] = {
-	{ M_BOLD, "B", "Bold (Ctrl+B)", UTB_TOGGLE }, { M_ITALIC, "I", "Italic (Ctrl+I)", UTB_TOGGLE }, { M_UNDER, "U", "Underline (Ctrl+U)", UTB_TOGGLE }, { M_STRIKE, "S", "Strikethrough", UTB_TOGGLE },
-	{ M_LEFT, "\xE2\x87\xA4", "Align left", UTB_SEP | UTB_TOGGLE }, { M_CENTER, "\xE2\x86\x94", "Centre", UTB_TOGGLE }, { M_RIGHT, "\xE2\x87\xA5", "Align right", UTB_TOGGLE },
-	{ M_WRAP, "\xE2\x86\xA9", "Wrap text", UTB_SEP | UTB_TOGGLE }, { M_MERGE, "\xE2\x87\x94", "Merge and centre", UTB_TOGGLE },
-	{ M_CURRENCY, "\xE2\x82\xAC", "Currency format", UTB_SEP }, { M_PERCENT, "%", "Percent format", 0 }, { M_THOUSANDS, ",", "Thousands' separator, two decimals", 0 },
-	{ M_DECP, ".0", "Add a decimal", 0 }, { M_DECM, ".\xE2\x86\x90", "Take a decimal off", 0 },
-	{ M_BORDERS, "\xE2\x96\xA6", "Borders", UTB_SEP }, { M_CLRFMT, "\xE2\x9C\x97", "Clear the formatting", 0 } };
+struct Tool { int id; const char *glyph; const char *tip; int fl; };	// (fl: UTB_*)
 static const Tool TOOLSF[] = {
 	{ M_FUNC, "\xC6\x92", "Insert Function...", 0 }, { M_SUM, "\xCE\xA3", "AutoSum: the sum of the numbers above or at the left", 0 },
 	{ M_CANCEL, "\xE2\x9C\x95", "Cancel (Esc)", 0 }, { M_ACCEPT, "\xE2\x9C\x93", "Accept (Enter)", 0 } };
 
-enum { NT1 = sizeof TOOLS1 / sizeof TOOLS1[0], NT2 = sizeof TOOLS2 / sizeof TOOLS2[0] };
 enum { TABS_H = 28, STATUS_H = 22 };
 static long g_btn[M_COUNT];
-static long g_tb1, g_tb2, g_tb2b, g_fbar, g_fbarb, g_font, g_size, g_zoom, g_cText, g_cFill, g_name, g_fline, g_tabs, g_status, g_zoomIn;
-static int  g_tb1x[NT1 + 2], g_tb2x[NT2 + 2];			// (where each button ends: those past the window hide)
-static int  g_bar2x;						// (where the second row's tools start)
+static rb::Ribbon g_rib;
+static long g_fbar, g_fbarb, g_font, g_size, g_numfmt, g_cText, g_cFill, g_name, g_fline, g_tabs, g_status;
 static const int ZOOMS[] = { 25, 50, 75, 90, 100, 110, 125, 150, 175, 200, 250, 300, 400 };
 enum { NZOOMS = 13 };
 static const char *const SIZE_NAMES[] = { "6", "7", "8", "9", "10", "10.5", "11", "12", "14", "16", "18", "20", "22", "24", "26", "28", "32", "36", "40", "48", "54", "60", "72" };
 static const int SIZE_VALS[] = { 60, 70, 80, 90, 100, 105, 110, 120, 140, 160, 180, 200, 220, 240, 260, 280, 320, 360, 400, 480, 540, 600, 720 };
+enum { NSIZES = 23 };
 // The fonts offered: names that map on the card's three families (the file keeps the name).
 static const char *const FONT_NAMES[] = { "Calibri", "Arial", "Verdana", "Times New Roman", "Georgia", "Cambria", "Courier New", "Consolas" };
 enum { NFONTNAMES = 8 };
+// Home > Number: Excel's list of formats (Currency: the currency chosen last; the last one: the dialog).
+static const char *const NUMFMT_NAMES[] = { "General", "Number", "Currency", "Short Date", "Long Date", "Time", "Percentage", "Fraction", "Scientific", "Text", "More Number Formats..." };
+static const char *const NUMFMT_CODES[] = { "General", "0.00", 0, "dd/mm/yyyy", "dddd d mmmm yyyy", "hh:mm:ss", "0.00%", "# ?/?", "0.00E+00", "@", 0 };
+enum { NNUMFMT = 11, NF_CURRENCY = 2, NF_MORE = 10 };
+// Home > Cell Styles: Excel's first ones (a fill, an ink, bold, a size, the borders of Total).
+struct CellStyle { const char *name; unsigned fill, ink; bool bold; int size; bool total; };
+static const CellStyle CELL_STYLES[] = {
+	{ "Normal", AUTO, AUTO, false, 0, false }, { "Good", 0xC6EFCE, 0x006100, false, 0, false }, { "Bad", 0xFFC7CE, 0x9C0006, false, 0, false },
+	{ "Neutral", 0xFFEB9C, 0x9C5700, false, 0, false }, { "Note", 0xFFFFCC, AUTO, false, 0, false }, { "Title", AUTO, 0x44546A, true, 180, false },
+	{ "Heading 1", AUTO, 0x44546A, true, 150, false }, { "Heading 2", AUTO, 0x44546A, true, 130, false }, { "Total", AUTO, AUTO, true, 0, true },
+	{ "Input", 0xFFCC99, 0x3F3F76, false, 0, false }, { "Output", 0xF2F2F2, 0x3F3F3F, true, 0, false }, { "Warning Text", AUTO, 0xFF0000, false, 0, false } };
+enum { NCELLSTYLES = 12 };
+
+// Home > Borders, Home > Number's currencies: the menus' entries (BP_* order; CURRENCIES' order).
+static const char *const BP_LABELS[] = { "No Border", "All Borders", "Outside Borders", "Thick Outside Borders", "Bottom Border", "Top Border", "Left Border", "Right Border", "Bottom Double Border", "Thick Bottom Border", "Inside Borders" };
+static const char *const CUR_LABELS[] = { "\xE2\x82\xAC Euro", "$ Dollar", "\xC2\xA3 Pound", "\xC2\xA5 Yen", "CHF Franc" };
 
 // A list of names into a drop-down (tr: the app's words; not the fonts, nor the sheet's own texts).
 static void dd_fill (long dd, const char *const *names, int n, bool tr = false)
@@ -92,74 +96,221 @@ static long dd_make (int x, int y, int w, int h, const char *const *names, int n
 	return dd;
 }
 
-static int tool_row (long bar, const Tool *t, int n, int *ends, int x0)
+static void tool_row (long bar, const Tool *t, int n)
 {
-	int x = x0, step = ctl_h () + 2;
 	for (int i = 0; i < n; i++)
 	{
-		if (t[i].fl & UTB_SEP) x += 12;
 		long b = ui_toolbar_add (bar, (long) t[i].glyph, 0, t[i].fl);
 		ui_w_tip (b, (long) t[i].tip);
 		g_btn[t[i].id] = b;
-		x += step;
-		if (ends) ends[i] = x;
 	}
-	return x;
 }
-static void bars_create (int w)
+
+// Excel's ribbon: the tabs, their groups, their commands (the menus' ids). The lists and colours are UIKit's
+// widgets, made after the ribbon (they are its children).
+static void ribbon_build (void (*moved) (), void (*info) ())
+{
+	using namespace rb;
+	Ribbon &r = g_rib;
+	r.create (&ui, "Spreadsheet");
+	r.recent_file ("HOME:/sheet/recent.txt");
+	r.on_layout = moved;
+	r.on_file = info;
+	r.qat (M_SAVE, "glyph-tb-save", "Save (Ctrl+S)");
+	r.qat (M_UNDO, "glyph-tb-undo", "Undo (Ctrl+Z)");
+	r.qat (M_REDO, "glyph-tb-redo", "Redo (Ctrl+Y)");
+	// File: the Backstage
+	r.file_page ("New", "glyph-tb-new", "New");
+	r.file_card (M_NEW, "glyph-tb-new", "Blank workbook", "One empty sheet");
+	r.file_recent ("Open", "glyph-tb-open", "Open");
+	r.file_card (M_OPEN, "glyph-tb-open", "Browse", "A workbook of yours: .xlsx, .ods, .csv");
+	r.file_info ("Info", "glyph-tb-info", "Info");
+	r.file_sep ();
+	r.file_command ("Save", "glyph-tb-save", M_SAVE);
+	r.file_command ("Save As", "glyph-tb-save", M_SAVEAS);
+	r.file_page ("Print", "glyph-tb-print", "Print");
+	r.file_card (M_PRINT, "glyph-tb-print", "Print...", "The sheet on a printer of the system, or as a PDF (Ctrl+P)");
+	r.file_page ("Export", "glyph-tb-export", "Export");
+	r.file_card (M_EXPPDF, "glyph-tb-export", "Create a PDF document", "Print to the PDF printer");
+	r.file_card (M_EXPCSV, "glyph-tb-export", "CSV (comma delimited)", "The values of the sheet, for any program");
+
+	int c = ctl_h ();
+	bool fr = !strcmp ((const char *) ui_lang (), "fr");		// (G, I, S as Excel in French)
+	// Home
+	r.tab ("Home");
+	r.group ("Clipboard", "glyph-tb-paste");
+	Item &paste = r.large (M_PASTE, "glyph-tb-clipboard|glyph-tb-clipboard-a", "Paste", "Paste (Ctrl+V)", F_SPLIT);
+	r.menu (paste, M_PASTE, "Paste"); r.menu (paste, M_PASTESP, "Paste Special...");
+	r.small (M_CUT, "glyph-tb-cut", "Cut", "Cut (Ctrl+X)");
+	r.small (M_COPY, "glyph-tb-copy", "Copy", "Copy (Ctrl+C)");
+	r.group ("Font", "A", M_FORMAT);
+	r.rows (2);
+	g_font = dd_make (0, 0, 132, c, FONT_NAMES, NFONTNAMES, 0); ui_w_tip (g_font, (long) "Font");
+	r.widget (g_font, 136, 96, "Font", M_FORMAT);
+	g_size = dd_make (0, 0, 60, c, SIZE_NAMES, NSIZES, 6); ui_w_tip (g_size, (long) "Font size");
+	r.widget (g_size, 60, 56, "Font size", M_FORMAT);
+	r.icon (M_GROW, "A\xE2\x81\xBA", "Increase Font Size", "Increase the font size");
+	r.icon (M_SHRINK, "A\xE2\x81\xBB", "Decrease Font Size", "Decrease the font size");
+	r.next_row ();
+	r.icon (M_BOLD, fr ? "G" : "B", "Bold", "Bold (Ctrl+B)", F_BOLD);
+	r.icon (M_ITALIC, "I", "Italic", "Italic (Ctrl+I)", F_ITALIC);
+	r.icon (M_UNDER, fr ? "S" : "U", "Underline", "Underline (Ctrl+U)", F_UNDER);
+	r.icon (M_STRIKE, "abc", "Strikethrough", "Strikethrough", F_STRIKE);
+	Item &bd = r.icon (M_BORDERS, "glyph-tb-borders", "Borders", "Borders", F_SPLIT);
+	for (int i = 0; i < 11; i++) { if (i == 1 || i == 4 || i == 8) r.sep (bd); r.menu (bd, M_BORD0 + i, BP_LABELS[i]); }
+	r.sep (bd); r.menu (bd, M_FORMAT, "More Borders...");
+	g_cFill = ui_colorpicker (0, 0, 34, c - 6, 0xFFF2CC); ui_w_tip (g_cFill, (long) "Fill Colour");
+	r.widget (g_cFill, 34, 34, "Fill Colour", M_NOFILL);
+	g_cText = ui_colorpicker (0, 0, 34, c - 6, 0xC00000); ui_w_tip (g_cText, (long) "Font Colour");
+	r.widget (g_cText, 34, 34, "Font Colour", M_AUTOCOL);
+	r.group ("Alignment", "glyph-tb-alignc", M_FORMAT);
+	r.rows (2);
+	r.icon (M_VTOP, "glyph-tb-vtop", "Top Align", "Align the text to the top of the cell");
+	r.icon (M_VMID, "glyph-tb-vmid", "Middle Align", "Centre the text between the top and the bottom");
+	r.icon (M_VBOT, "glyph-tb-vbot", "Bottom Align", "Align the text to the bottom of the cell");
+	r.next_row ();
+	r.icon (M_LEFT, "glyph-tb-alignl", "Align Left", "Align the text to the left");
+	r.icon (M_CENTER, "glyph-tb-alignc", "Centre", "Centre the text");
+	r.icon (M_RIGHT, "glyph-tb-alignr", "Align Right", "Align the text to the right");
+	r.icon (M_OUTDENT, "glyph-tb-outdent", "Decrease Indent", "Move the text closer to the border");
+	r.icon (M_INDENT, "glyph-tb-indent", "Increase Indent", "Move the text away from the border");
+	r.cols ();
+	r.small (M_WRAP, "glyph-tb-wrap", "Wrap Text", "Long text on several lines in the cell", F_TOGGLE);
+	r.small (M_MERGE, "glyph-tb-merge", "Merge & Centre", "Join the selected cells into one, centred (again: unmerge)", F_TOGGLE);
+	r.group ("Number", "glyph-tb-numbers", M_FORMAT);
+	r.rows (2);
+	g_numfmt = dd_make (0, 0, 150, c, NUMFMT_NAMES, NNUMFMT, 0, true); ui_w_tip (g_numfmt, (long) "Number Format");
+	r.widget (g_numfmt, 150, 100, "Number Format", M_FORMAT);
+	r.next_row ();
+	Item &cur = r.icon (M_CURRENCY, "\xE2\x82\xAC", "Accounting Number Format", "Currency format", F_SPLIT);
+	for (int i = 0; i < 5; i++) r.menu (cur, M_CUR0 + i, CUR_LABELS[i]);
+	r.sep (cur); r.menu (cur, M_FORMAT, "More Number Formats...");
+	r.icon (M_PERCENT, "%", "Percent Style", "Percent format");
+	r.icon (M_THOUSANDS, "000", "Comma Style", "Thousands' separator, two decimals");
+	r.icon (M_DECP, "\xE2\x86\x90.00", "Increase Decimal", "Show one more decimal");
+	r.icon (M_DECM, "\xE2\x86\x92.0", "Decrease Decimal", "Show one decimal less");
+	r.group ("Styles", "glyph-tb-cellstyle");
+	r.large (M_COND, "glyph-tb-condfmt|glyph-tb-condfmt-a", "Conditional Formatting", "Colours, data bars by the cells' values");
+	Item &gal = r.gallery (M_CSTYLE, "Cell Styles", 70, 4);
+	for (int i = 0; i < NCELLSTYLES; i++)
+	{
+		const CellStyle &cs = CELL_STYLES[i];
+		long f = ui_font_get (cs.bold ? UFN_BOLD : UFN_SANS);
+		r.gal_add (gal, cs.name, "", f, 12, cs.ink == AUTO ? 0xFF000000 : cs.ink);
+		if (cs.fill != AUTO) { unsigned sw = cs.fill; r.gal_swatches (gal, i, &sw, 1); }
+		else { GalEntry &e = gal.gal.back (); e.sample = "Abc"; e.px = cs.size ? cs.size / 10 + 2 : 12; }
+	}
+	r.group ("Cells", "glyph-tb-inscells");
+	Item &ins = r.large (M_INSROW, "glyph-tb-inscells|glyph-tb-inscells-a", "Insert Cells", "Insert rows, columns or a sheet", F_SPLIT);
+	r.menu (ins, M_INSROW, "Insert Sheet Rows"); r.menu (ins, M_INSCOL, "Insert Sheet Columns"); r.sep (ins); r.menu (ins, M_INSSHEET, "Insert Sheet");
+	Item &del = r.large (M_DELROW, "glyph-tb-delcells|glyph-tb-delcells-a", "Delete Cells", "Delete rows, columns or the sheet", F_SPLIT);
+	r.menu (del, M_DELROW, "Delete Sheet Rows"); r.menu (del, M_DELCOL, "Delete Sheet Columns"); r.sep (del); r.menu (del, M_DELSHEET, "Delete Sheet");
+	Item &fm = r.large (M_FORMAT, "glyph-tb-cellformat", "Format", "Rows, columns, sheets, cells", F_MENU);
+	r.menu (fm, M_ROWH, "Row Height..."); r.menu (fm, M_COLW, "Column Width..."); r.menu (fm, M_OPTW, "AutoFit Column Width");
+	r.sep (fm); r.menu (fm, M_HIDER, "Hide Rows"); r.menu (fm, M_HIDEC, "Hide Columns"); r.menu (fm, M_SHOW, "Unhide Rows and Columns");
+	r.sep (fm); r.menu (fm, M_RENSHEET, "Rename Sheet..."); r.menu (fm, M_DUPSHEET, "Duplicate Sheet"); r.menu (fm, M_SHLEFT, "Move Sheet Left"); r.menu (fm, M_SHRIGHT, "Move Sheet Right");
+	r.sep (fm); r.menu (fm, M_FORMAT, "Format Cells...");
+	r.group ("Editing", "glyph-tb-find");
+	Item &as = r.small (M_SUM, "\xCE\xA3", "AutoSum", "The sum of the numbers above or at the left", F_SPLIT);
+	r.menu (as, M_SUM, "Sum"); r.menu (as, M_FUNC, "More Functions...");
+	Item &fl = r.small (M_FILLD, "glyph-tb-filldown", "Fill", "Copy into the cells next to it", F_MENU);
+	r.menu (fl, M_FILLD, "Down"); r.menu (fl, M_FILLR, "Right");
+	Item &cl = r.small (M_CLEARALL, "glyph-tb-eraser", "Clear", "Clear the contents, the formats or both", F_MENU);
+	r.menu (cl, M_CLEARALL, "Clear All"); r.menu (cl, M_CLRFMT, "Clear Formats"); r.menu (cl, M_CLEAR, "Clear Contents");
+	Item &so = r.large (M_SORT, "glyph-tb-sortaz", "Sort & Filter", "Sort or filter the data", F_MENU);
+	r.menu (so, M_SORTA, "Sort A to Z"); r.menu (so, M_SORTD, "Sort Z to A"); r.menu (so, M_SORT, "Custom Sort..."); r.sep (so); r.menu (so, M_FILTER, "Filter");
+	Item &fs = r.large (M_FIND, "glyph-tb-find", "Find & Select", "Find, replace, go to a cell", F_MENU);
+	r.menu (fs, M_FIND, "Find..."); r.menu (fs, M_FIND, "Replace..."); r.menu (fs, M_GOTO, "Go To..."); r.sep (fs); r.menu (fs, M_SELALL, "Select All");
+
+	// Insert
+	r.tab ("Insert");
+	r.group ("Charts", "glyph-tb-chart");
+	r.large (M_CHART, "glyph-tb-chart", "Chart", "A chart of the selection: columns, bars, lines, pie...");
+	r.group ("Cells", "glyph-tb-inscells");
+	r.small (M_INSROW, "glyph-tb-inscells", "Rows Above", "Insert rows above");
+	r.small (M_INSCOL, "glyph-tb-inscells", "Columns Before", "Insert columns before");
+	r.small (M_INSSHEET, "glyph-tb-plus", "Sheet", "Insert a sheet");
+	r.group ("Text", "glyph-tb-datetime");
+	r.small (M_DATE, "glyph-tb-datetime", "Current Date", "Today's date into the cell");
+	r.small (M_TIME, "glyph-tb-datetime", "Current Time", "The time now into the cell");
+	r.group ("Symbols", "\xCE\xA3");
+	r.large (M_FUNC, "\xC6\x92", "Function", "Insert a function from the list");
+
+	// Page Layout
+	r.tab ("Page Layout");
+	r.group ("Page Setup", "glyph-tb-pagesize");
+	r.large (M_PRINT, "glyph-tb-print", "Print", "Paper, orientation, margins, then print (Ctrl+P)");
+	r.group ("Sheet Options", "glyph-tb-grid");
+	r.small (M_GRIDL, "glyph-tb-grid", "Gridlines", "Show the gridlines of the sheet", F_TOGGLE);
+	r.small (M_FORMULAS, "glyph-tb-braces", "Formulas", "Show the formulas in the cells", F_TOGGLE);
+
+	// Formulas
+	r.tab ("Formulas");
+	r.group ("Function Library", "\xC6\x92");
+	r.large (M_FUNC, "\xC6\x92", "Insert Function", "Insert a function from the list, with its arguments");
+	Item &as2 = r.large (M_SUM, "\xCE\xA3", "AutoSum", "The sum of the numbers above or at the left", F_SPLIT);
+	r.menu (as2, M_SUM, "Sum"); r.menu (as2, M_FUNC, "More Functions...");
+	r.small (M_DATE, "glyph-tb-datetime", "Date", "Today's date into the cell");
+	r.small (M_TIME, "glyph-tb-datetime", "Time", "The time now into the cell");
+	r.group ("Defined Names", "glyph-tb-tag");
+	r.large (M_NAMES, "glyph-tb-tag", "Name Manager", "Names of cells and ranges, to use in formulas");
+	r.group ("Formula Auditing", "glyph-tb-braces");
+	r.large (M_FORMULAS, "glyph-tb-braces", "Show Formulas", "The formulas in the cells, not their values", F_TOGGLE);
+	r.group ("Calculation", "glyph-tb-calc");
+	r.large (M_RECALC, "glyph-tb-calc", "Calculate Now", "Calculate the workbook again (F9)");
+
+	// Data
+	r.tab ("Data");
+	r.group ("Sort & Filter", "glyph-tb-filter");
+	r.small (M_SORTA, "glyph-tb-sortaz", "Sort A to Z", "Sort by the cursor's column, ascending");
+	r.small (M_SORTD, "glyph-tb-sortza", "Sort Z to A", "Sort by the cursor's column, descending");
+	r.large (M_SORT, "glyph-tb-sortaz", "Sort", "Sort by several columns...");
+	r.large (M_FILTER, "glyph-tb-filter", "Filter", "Buttons on the table's headers to show some rows only", F_TOGGLE);
+	r.group ("Data Tools", "glyph-tb-filldown");
+	r.small (M_FILLD, "glyph-tb-filldown", "Fill Down", "Copy the first cell down (Ctrl+D)");
+	r.small (M_FILLR, "glyph-tb-right", "Fill Right", "Copy the first cell right (Ctrl+R)");
+
+	// View
+	r.tab ("View");
+	r.group ("Show", "glyph-tb-grid");
+	r.small (M_GRIDL, "glyph-tb-grid", "Gridlines", "Show the gridlines of the sheet", F_TOGGLE);
+	r.small (M_FORMULAS, "glyph-tb-braces", "Formulas", "Show the formulas in the cells", F_TOGGLE);
+	r.group ("Zoom", "glyph-tb-zoom");
+	Item &zm = r.large (M_ZOOMIN, "glyph-tb-zoom", "Zoom", "Zoom", F_MENU);
+	for (int i = 0; i < NZOOMS; i++) { static char zn[NZOOMS][8]; snprintf (zn[i], sizeof zn[i], "%d %%", ZOOMS[i]); r.menu (zm, M_ZOOM0 + i, zn[i]); }
+	r.large (M_ZOOM100, "100", "100 %", "Actual size (100 %)");
+	r.small (M_ZOOMIN, "glyph-tb-plus", "Zoom In");
+	r.small (M_ZOOMOUT, "glyph-tb-minus", "Zoom Out");
+	r.group ("Window", "glyph-tb-freeze");
+	r.large (M_FREEZE, "glyph-tb-freeze", "Freeze Panes", "Freeze the rows above and the columns left of the cursor", F_TOGGLE);
+}
+
+// The formula bar, under the ribbon.
+static void bars_create (int w, int top)
 {
 	int H = ctl_h () + 6, c = ctl_h ();
-	g_tb1 = ui_toolbar (0, 0, w, H);
-	int x = tool_row (g_tb1, TOOLS1, NT1, g_tb1x, 8);
-	char zn[NZOOMS][8]; const char *zp[NZOOMS];
-	for (int i = 0; i < NZOOMS; i++) { snprintf (zn[i], sizeof zn[i], "%d%%", ZOOMS[i]); zp[i] = zn[i]; }
-	g_zoom = dd_make (x, 3, 86, c, zp, NZOOMS, 4);
-	ui_w_set_parent (g_zoom, g_tb1); ui_w_tip (g_zoom, (long) "Zoom");
-	x += 88;
-	{	// the "+" of the zoom after its box: a bar of its own
-		long b2 = ui_toolbar (x, 0, 42, H); ui_w_set_parent (b2, g_tb1);
-		Tool t = { M_ZOOMIN, "+", "Zoom in", 0 };
-		tool_row (b2, &t, 1, 0, 8);
-		g_zoomIn = b2;
-	}
-	g_tb2 = ui_toolbar (0, H, w, H);
-	g_font = dd_make (8, H + 3, 128, c, FONT_NAMES, NFONTNAMES, 0);
-	g_size = dd_make (140, H + 3, 62, c, SIZE_NAMES, 23, 6);
-	g_cText = ui_colorpicker (206, H + 3, 34, c, 0xC00000);
-	g_cFill = ui_colorpicker (242, H + 3, 34, c, 0xFFF2CC);
-	ui_w_set_parent (g_font, g_tb2); ui_w_set_parent (g_size, g_tb2); ui_w_set_parent (g_cText, g_tb2); ui_w_set_parent (g_cFill, g_tb2);
-	ui_w_tip (g_font, (long) "Font"); ui_w_tip (g_size, (long) "Font size"); ui_w_tip (g_cText, (long) "Font colour"); ui_w_tip (g_cFill, (long) "Fill colour");
-	g_bar2x = 278;
-	g_tb2b = ui_toolbar (g_bar2x, H, w - g_bar2x, H);
-	ui_w_set_parent (g_tb2b, g_tb2);
-	tool_row (g_tb2b, TOOLS2, NT2, g_tb2x, g_bar2x + 8);
-
-	g_fbar = ui_toolbar (0, 2 * H, w, H);
-	g_name = ui_textbox (6, 2 * H + 3, 100, c, 0);
+	g_fbar = ui_toolbar (0, top, w, H);
+	g_name = ui_textbox (6, top + 3, 100, c, 0);
 	ui_w_set_parent (g_name, g_fbar);
 	ui_w_tip (g_name, (long) "Name Box: the cell chosen; type a reference (B7, C2:F9, Sheet2!A1) and press Enter to go there");
 	int fw = 4 * (c + 2) + 16;
-	g_fbarb = ui_toolbar (108, 2 * H, fw, H);
+	g_fbarb = ui_toolbar (108, top, fw, H);
 	ui_w_set_parent (g_fbarb, g_fbar);
-	tool_row (g_fbarb, TOOLSF, 4, 0, 8);
-	g_fline = ui_textbox (108 + fw, 2 * H + 3, w - 114 - fw, c, 0);
+	tool_row (g_fbarb, TOOLSF, 4);
+	g_fline = ui_textbox (108 + fw, top + 3, w - 114 - fw, c, 0);
 	ui_w_set_parent (g_fline, g_fbar);
 	ui_w_set_range (g_fline, 0, 32000, 0, 0);
 }
+static int fbar_h () { return ctl_h () + 6; }
 
 static void bars_layout (int w, int h)
 {
-	int H = ctl_h () + 6, fw = 4 * (ctl_h () + 2) + 16;
-	ui_w_move (g_tb1, 0, 0, w, H);
-	ui_w_move (g_tb2, 0, H, w, H);
-	ui_w_move (g_tb2b, g_bar2x, H, w - g_bar2x, H);
-	ui_w_move (g_fbar, 0, 2 * H, w, H);
-	ui_w_move (g_fline, 108 + fw, 2 * H + 3, w - 114 - fw, ctl_h ());
-	int wt = w - 115;	// (the three window buttons keep the top right corner: FRAME_CAP_W)
-	for (int i = 0; i < NT1; i++) ui_w_show (g_btn[TOOLS1[i].id], g_tb1x[i] <= wt);
-	int zr = g_tb1x[NT1 - 1] + 88 + 42;
-	ui_w_show (g_zoom, zr <= wt); ui_w_show (g_zoomIn, zr <= wt);
-	for (int i = 0; i < NT2; i++) ui_w_show (g_btn[TOOLS2[i].id], g_tb2x[i] <= w);
+	g_rib.place (w, h);
+	int top = g_rib.height (), H = fbar_h (), fw = 4 * (ctl_h () + 2) + 16;
+	ui_w_move (g_fbar, 0, top, w, H);
+	ui_w_move (g_name, 6, top + 3, 100, ctl_h ());
+	ui_w_move (g_fbarb, 108, top, fw, H);
+	ui_w_move (g_fline, 108 + fw, top + 3, w - 114 - fw, ctl_h ());
 	ui_w_move (g_tabs, 0, h - TABS_H - STATUS_H, w, TABS_H);
 	ui_w_move (g_status, 0, h - STATUS_H, w, STATUS_H);
 }

@@ -30,6 +30,7 @@
 #include "find.h"
 #include "pptx.h"
 #include <printerkit.h>
+#include "../../lib/ribbon/ribbon.h"
 
 using namespace sl;
 
@@ -48,7 +49,13 @@ enum {	M_NEW = 1, M_OPEN, M_SAVE, M_SAVEAS, M_PDF, M_PNG, M_PRINT,
 	M_NEWSL = 30, M_NEWSLL, M_DUPSL, M_TEXT, M_PIC, M_TABLE, M_CHART, M_SHAPE, M_ARROW, M_LINE, M_FOOTER,
 	M_BOLD = 45, M_ITALIC, M_UNDER, M_BULLET, M_NUMBER, M_FRONT, M_FORW, M_BACKW, M_BACK,
 	M_LAYOUT = 55, M_DELSL, M_HIDE, M_ADDSEC, M_REMSEC,
-	M_START = 60, M_HERE, M_PRESENTER };
+	M_START = 60, M_HERE, M_PRESENTER,
+	// the ribbon's own
+	M_STRIKE = 70, M_SUPER, M_SUB, M_LEFT, M_CENTER, M_RIGHT, M_JUSTIFY, M_OUTDENT, M_INDENT, M_SPACING, M_GROW, M_SHRINK,
+	M_VTOP = 85, M_VMID, M_VBOT, M_RESET, M_TRALL, M_SIDESLIDE, M_SIDESHAPE, M_SIDETEXT, M_SIDEFX, M_PREVIEW, M_THEME, M_TRANS, M_EDITDATA,
+	M_CHART0 = 100,							// (the charts' kinds, CH_COUNT)
+	M_SIZE0 = 110,							// (the slides' sizes, 4)
+	M_ZOOM0 = 120 };						// (the zooms, 10)
 
 static const char MENUS[] =
 	"MFile\n"
@@ -66,11 +73,11 @@ static const char MENUS[] =
 	"MShow\n"
 	"I60\tFrom the Beginning\tF5\n" "I61\tFrom This Slide\n" "I62\tPresenter View\n";
 
-static long g_tb1, g_tb2, g_tb2b, g_st, g_bShow, g_bFont, g_bSize, g_cText, g_lStatus, g_bNotes, g_bNormal, g_bSorter, g_bZm, g_bZoom, g_bZp;
-enum { TB_NEW, TB_OPEN, TB_SAVE, TB_UNDO, TB_REDO, TB_CUT, TB_COPY, TB_PASTE, TB_NEWSL, TB_LAYOUT, TB_DUPSL, TB_DELSL, TB_TEXT, TB_PIC, TB_TABLE, TB_CHART, TB_SHAPES, TB_ARROW,
-       TF_BOLD, TF_ITALIC, TF_UNDER, TF_STRIKE, TF_SUPER, TF_SUB, TF_LEFT, TF_CENTER, TF_RIGHT, TF_JUSTIFY, TF_BULLETS, TF_NUMBERS, TF_OUT, TF_IN, TF_SPACING, TF_FRONT, TF_BACK, TB_COUNT };
-static long g_btn[TB_COUNT];
-static int TB_H, ST_H, TH_W, SB_W, NOTES_H;
+static rb::Ribbon g_rib;
+static int T_SHAPE;						// (the contextual tab: Shape Format)
+static long g_st, g_font, g_size, g_cText, g_lStatus, g_bNotes, g_bNormal, g_bSorter, g_bZm, g_bZoom, g_bZp;
+static bool g_sizeTyped;					// (the size's box typed in: Enter applies it)
+static int ST_H, TH_W, SB_W, NOTES_H;
 static bool g_showThumbs = true, g_showSide = true;
 static char g_msg[120]; static unsigned g_msgT;
 
@@ -117,6 +124,8 @@ static void show_title ()
 	char t[220] = "Slides";
 	if (g_path[0] && ui.w >= 900) { scat (t, " - ", sizeof t); scat (t, base_name (g_path), sizeof t); }
 	ui_title ((long) t);
+	snprintf (t, sizeof t, "%s%s - Slides", g_path[0] ? base_name (g_path) : TR ("Untitled"), g_deck.changes != g_saved ? " *" : "");
+	g_rib.set_title (t);
 }
 static void deck_loaded ()
 {
@@ -140,6 +149,7 @@ static bool load_path (const char *path)
 	free (b);
 	if (!ok) { deck_new (g_deck); ask ("Open", "That is not a presentation Slides can read (.odp, .pptx).", UM_OK); }
 	scpy (g_path, ok ? path : "", sizeof g_path);
+	if (ok) g_rib.recent_add (path);
 	deck_loaded ();
 	return ok;
 }
@@ -159,6 +169,7 @@ static bool write_path (const char *path)
 	delete[] b;
 	if (!ok) { ask ("Save", "The file could not be written.", UM_OK); return false; }
 	scpy (g_path, path, sizeof g_path); g_saved = g_deck.changes;
+	g_rib.recent_add (path);
 	char m[220]; snprintf (m, sizeof m, TR ("Saved %s"), base_name (path)); status (m);
 	show_title ();
 	return true;
@@ -795,7 +806,7 @@ static void cmd_chart_type (int type)
 }
 static void cmd_chart ()
 {
-	int k = popup_list (120, TB_H, 160, CHART_NAMES, CH_COUNT);
+	int k = popup_list (120, g_rib.height (), 160, CHART_NAMES, CH_COUNT);
 	if (k >= 0) cmd_chart_type (k); else focus_view ();
 }
 static void chart_data (Object *o)
@@ -831,18 +842,33 @@ static void zoom_to (int z) { sv_set_zoom (z); after (); }
 static void cmd_zoom_in () { int z = sv_zoom_pct (); for (int i = 0; i < 10; i++) if (ZOOMS[i] > z + 1) { zoom_to (ZOOMS[i]); return; } }
 static void cmd_zoom_out () { int z = sv_zoom_pct (); for (int i = 9; i >= 0; i--) if (ZOOMS[i] < z - 1) { zoom_to (ZOOMS[i]); return; } }
 static void cmd_zoom_fit () { zoom_to (0); }
-static void pick_font ()
+static const char *const SIZE_ROWS[] = { "8", "10", "12", "14", "16", "18", "20", "24", "28", "32", "36", "40", "44", "48", "54", "60", "72", "88" };
+static void set_font (int k)
 {
-	int k = popup_list (8, 2 * TB_H, 200, FONT_NAMES, 3);
-	if (k >= 0) { FmtChange c; c.what = FC_FONT; c.font = (short) g_deck.font_index (FONT_NAMES[k]); apply_format (c); after (); }
+	// the list holds the three DejaVu fonts, then the other fonts met in the deck
+	const char *nm = k >= 0 && k < (int) ui_list_count (g_font) ? (const char *) uikit_list_get (g_font, k, 0) : 0;
+	if (nm && *nm) { FmtChange c; c.what = FC_FONT; c.font = (short) g_deck.font_index (nm); apply_format (c); after (); }
 	focus_view ();
 }
-static const char *const SIZE_ROWS[] = { "8", "10", "12", "14", "16", "18", "20", "24", "28", "32", "36", "40", "44", "48", "54", "60", "72", "88" };
-static void pick_size ()
+static void set_size (double pt)
 {
-	int r = popup_list (140, 2 * TB_H, 70, SIZE_ROWS, 18);
-	if (r >= 0) { FmtChange c; c.what = FC_SIZE; c.size = (short) (atoi (SIZE_ROWS[r]) * 10); apply_format (c); after (); }
+	if (pt >= 1 && pt <= 999) { FmtChange c; c.what = FC_SIZE; c.size = (short) (pt * 10 + 0.5); apply_format (c); after (); }
 	focus_view ();
+}
+static void size_typed ()
+{
+	char b[16]; scpy (b, (const char *) ui_w_get_text (g_size), sizeof b);
+	for (char *q = b; *q; q++) if (*q == ',') *q = '.';
+	g_sizeTyped = false;
+	set_size (strtod (b, 0));
+}
+// A⁺, A⁻: the next size of the list.
+static void font_step (int d)
+{
+	int sz = shown_format ().size, to = 0;
+	if (d > 0) { for (int i = 0; i < 18 && !to; i++) if (atoi (SIZE_ROWS[i]) * 10 > sz) to = atoi (SIZE_ROWS[i]); }
+	else for (int i = 17; i >= 0 && !to; i--) if (atoi (SIZE_ROWS[i]) * 10 < sz) to = atoi (SIZE_ROWS[i]);
+	if (to) set_size (to);
 }
 
 // ---- the views, the show -------------------------------------------------------------------------------------------
@@ -945,6 +971,20 @@ static void each_sel (void (*fn) (Object &, double, unsigned), double v, unsigne
 	for (int k = 0; k < g_sel.n; k++) { Object *o = obj_of (g_sel[k]); if (o) fn (*o, v, c); }
 	done_change (); if (g_onSlides) g_onSlides ();
 }
+// Design > Slide Size: the deck's size, its objects scaled.
+static void slide_size (int k)
+{
+	if (k < 0 || k >= 4) return;
+	begin_change ();
+	double fx = (double) SIZE_W[k] / g_deck.sw, fy = (double) SIZE_H[k] / g_deck.sh;
+	auto scale = [&] (Object *ob) { ob->x = (int) (ob->x * fx); ob->y = (int) (ob->y * fy); ob->w = (int) (ob->w * fx); ob->h = (int) (ob->h * fy); };
+	for (int i = 0; i < g_deck.slides.n; i++) for (int j = 0; j < g_deck.slides[i]->obj.n; j++) scale (g_deck.slides[i]->obj[j]);
+	for (int i = 0; i < g_deck.decor.n; i++) scale (g_deck.decor[i]);
+	for (int l = 0; l < LY_COUNT; l++) for (int j = 0; j < g_deck.layout[l].ph.n; j++) scale (g_deck.layout[l].ph[j]);
+	g_deck.sw = SIZE_W[k]; g_deck.sh = SIZE_H[k];
+	g_thumbs.clear ();
+	done_change (); notify_slides ();
+}
 void sl::sb_pick_list (SRow &r, int x, int y, int w)
 {
 	Slide *s = cur_slide (); if (!s) return;
@@ -992,18 +1032,7 @@ void sl::sb_pick_list (SRow &r, int x, int y, int w)
 	}
 	case I_SIZE:
 		k = sb_list (x, y, w, SIZE_NAMES, 4, -1);
-		if (k >= 0)
-		{
-			begin_change ();
-			double fx = (double) SIZE_W[k] / g_deck.sw, fy = (double) SIZE_H[k] / g_deck.sh;
-			auto scale = [&] (Object *ob) { ob->x = (int) (ob->x * fx); ob->y = (int) (ob->y * fy); ob->w = (int) (ob->w * fx); ob->h = (int) (ob->h * fy); };
-			for (int i = 0; i < g_deck.slides.n; i++) for (int j = 0; j < g_deck.slides[i]->obj.n; j++) scale (g_deck.slides[i]->obj[j]);
-			for (int i = 0; i < g_deck.decor.n; i++) scale (g_deck.decor[i]);
-			for (int l = 0; l < LY_COUNT; l++) for (int j = 0; j < g_deck.layout[l].ph.n; j++) scale (g_deck.layout[l].ph[j]);
-			g_deck.sw = SIZE_W[k]; g_deck.sh = SIZE_H[k];
-			g_thumbs.clear ();
-			done_change (); notify_slides ();
-		}
+		if (k >= 0) slide_size (k);
 		break;
 	case I_FILL_TYPE:
 		k = sb_list (x, y, w, FILL_NAMES, 3, -1);
@@ -1267,13 +1296,7 @@ static void command (int id)
 	}
 }
 
-// ---- the toolbars' state, the status bar ------------------------------------------------------------------------------
-static void tool_enable (long w, bool on, int *was) { if (*was == (on ? 1 : 0)) return; *was = on ? 1 : 0; ui_w_enable (w, on); }
-static void tool_on (int k, bool on)
-{
-	if (!g_btn[k] || (ui_w_get_value (g_btn[k]) != 0) == on) return;	// (a click flips the button: the state decides)
-	ui_w_set_value (g_btn[k], on);
-}
+// ---- the ribbon's state, the status bar ------------------------------------------------------------------------------
 static void text_if (long w, char *was, int cap, const char *s) { if (!strcmp (was, s)) return; scpy (was, s, cap); ui_w_set_text (w, (long) s); }
 static void refresh ()
 {
@@ -1282,25 +1305,46 @@ static void refresh ()
 	Slide *s = cur_slide ();
 	CharFmt f = shown_format ();
 	ParaFmt p = shown_para ();
-	bool text = g_edit || (g_sel.n && obj_of (g_sel[0]) && obj_of (g_sel[0])->kind != OB_PICTURE && obj_of (g_sel[0])->kind != OB_LINE);
-	tool_on (TF_BOLD, text && (f.flags & CF_BOLD)); tool_on (TF_ITALIC, text && (f.flags & CF_ITALIC));
-	tool_on (TF_UNDER, text && (f.flags & CF_UNDER)); tool_on (TF_STRIKE, text && (f.flags & CF_STRIKE));
-	tool_on (TF_SUPER, text && (f.flags & CF_SUPER)); tool_on (TF_SUB, text && (f.flags & CF_SUB));
-	tool_on (TF_LEFT, text && p.align == AL_LEFT); tool_on (TF_CENTER, text && p.align == AL_CENTER);
-	tool_on (TF_RIGHT, text && p.align == AL_RIGHT); tool_on (TF_JUSTIFY, text && p.align == AL_JUSTIFY);
-	tool_on (TF_BULLETS, text && p.bullet == BU_BULLET); tool_on (TF_NUMBERS, text && p.bullet == BU_NUMBER);
-	tool_on (TB_TEXT, g_tool == TOOL_TEXT); tool_on (TB_SHAPES, g_tool == TOOL_SHAPE || g_tool == TOOL_LINE);
-	tool_on (TB_ARROW, g_tool == TOOL_ARROW);
-	static int eUndo = -1, eRedo = -1, mUndo = -1, mRedo = -1;
-	tool_enable (g_btn[TB_UNDO], g_undo.n > 0, &eUndo); tool_enable (g_btn[TB_REDO], g_redo.n > 0, &eRedo);
+	Object *o1 = g_sel.n ? obj_of (g_sel[0]) : 0;
+	bool text = g_edit || (o1 && o1->kind != OB_PICTURE && o1->kind != OB_LINE);
+	rb::Ribbon &r = g_rib;
+	r.set_on (M_BOLD, text && (f.flags & CF_BOLD)); r.set_on (M_ITALIC, text && (f.flags & CF_ITALIC));
+	r.set_on (M_UNDER, text && (f.flags & CF_UNDER)); r.set_on (M_STRIKE, text && (f.flags & CF_STRIKE));
+	r.set_on (M_SUPER, text && (f.flags & CF_SUPER)); r.set_on (M_SUB, text && (f.flags & CF_SUB));
+	r.set_on (M_LEFT, text && p.align == AL_LEFT); r.set_on (M_CENTER, text && p.align == AL_CENTER);
+	r.set_on (M_RIGHT, text && p.align == AL_RIGHT); r.set_on (M_JUSTIFY, text && p.align == AL_JUSTIFY);
+	r.set_on (M_BULLET, text && p.bullet == BU_BULLET); r.set_on (M_NUMBER, text && p.bullet == BU_NUMBER);
+	r.set_on (M_TEXT, g_tool == TOOL_TEXT); r.set_on (M_SHAPE, g_tool == TOOL_SHAPE); r.set_on (M_LINE, g_tool == TOOL_LINE);
+	r.set_on (M_ARROW, g_tool == TOOL_ARROW);
+	r.set_on (M_NORMAL, g_viewMode == VIEW_NORMAL && !g_master); r.set_on (M_SORTER, g_viewMode == VIEW_SORTER); r.set_on (M_MASTER, g_master);
+	r.set_on (M_NOTES, g_showNotes); r.set_on (M_THUMBS, g_showThumbs); r.set_on (M_SIDE, g_showSide);
+	r.set_on (M_HIDE, s && s->hidden);
+	r.set_enabled (M_UNDO, g_undo.n > 0); r.set_enabled (M_REDO, g_redo.n > 0);
+	r.set_enabled (M_CUT, g_sel.n > 0 || g_edit); r.set_enabled (M_COPY, g_sel.n > 0 || g_edit);
+	r.set_enabled (M_EDITDATA, o1 && o1->chart);
+	{
+		int th = -1; for (int i = 0; i < NTHEMES; i++) if (!strcmp (THEMES[i].name, g_deck.theme.name)) th = i;
+		r.set_gallery (M_THEME, th);
+		r.set_gallery (M_TRANS, s ? (int) s->tr.type : -1);
+	}
+	r.show_tab (T_SHAPE, g_sel.n > 0 && !g_edit && g_viewMode == VIEW_NORMAL, false);
+	static int mUndo = -1, mRedo = -1;
 	if (mUndo != (g_undo.n > 0)) { mUndo = g_undo.n > 0; ui_menu_state (M_UNDO, mUndo ? 0 : UMS_DISABLED); }
 	if (mRedo != (g_redo.n > 0)) { mRedo = g_redo.n > 0; ui_menu_state (M_REDO, mRedo ? 0 : UMS_DISABLED); }
-	// the font, the size
-	static char sFont[64], sSize[16], sZoom[16], sStatus[220];
+	show_title ();
+	// the font, the size, the colour
+	static char sSize[16], sZoom[16], sStatus[220];
+	static int sFont = -2;
 	char t[220], u[64];
-	snprintf (u, sizeof u, "%s \xE2\x96\xBE", g_deck.font_name (f.font)); text_if (g_bFont, sFont, sizeof sFont, u);
-	if (f.size % 10) snprintf (u, sizeof u, "%.1f \xE2\x96\xBE", f.size / 10.0); else snprintf (u, sizeof u, "%d \xE2\x96\xBE", f.size / 10);
-	text_if (g_bSize, sSize, sizeof sSize, u);
+	{
+		const char *fn = g_deck.font_name (f.font);
+		int n = (int) ui_list_count (g_font), k = -1;
+		for (int i = 0; i < n; i++) if (!strcmp (fn, (const char *) uikit_list_get (g_font, i, 0))) k = i;
+		if (k < 0 && *fn) k = (int) ui_list_add (g_font, (long) fn, 0);	// a font of the deck (Liberation Sans…)
+		if (k != sFont) { sFont = k; ui_w_set_value (g_font, k); ui_w_draw (g_font); }
+	}
+	if (f.size % 10) snprintf (u, sizeof u, "%.1f", f.size / 10.0); else snprintf (u, sizeof u, "%d", f.size / 10);
+	if (ui_w_get_focus () != g_size && !g_sizeTyped) text_if (g_size, sSize, sizeof sSize, u);
 	static unsigned sColor = 0xFFFFFFFF; unsigned col = g_deck.rgb (f.color);
 	if (col != sColor) { sColor = col; ui_w_set_value (g_cText, col); }
 	// the status bar
@@ -1322,23 +1366,13 @@ static void on_wheel_slide (int dir) { go_slide (g_cur + dir); sl_show_cur (); a
 static void on_zoom () { g_ui = true; }
 static void on_change () { after (); }
 
-// The parts placed: the slides' column, the slide (or the sorter), the notes, the sidebar
-static void place_right ()
-{
-	int cw = ui.w, sw = 96, x = cw - sw - 110;	// (left of the window's buttons)
-	ui_w_move (g_bShow, x, (TB_H - ctl_h ()) / 2, sw, ctl_h ());
-	// (the tools that would pass under it hide, the last first: all are in the menus)
-	static const int LAST[] = { TB_ARROW, TB_SHAPES, TB_CHART, TB_TABLE, TB_PIC, TB_TEXT };
-	int end = 8 + (TB_ARROW + 1) * (ctl_h () + 2) + 4 * 12;
-	for (int k : LAST) { ui_w_show (g_btn[k], end <= x); end -= ctl_h () + 2; }
-}
+// The parts placed: the ribbon, the slides' column, the slide (or the sorter), the notes, the sidebar
 static void layout (int w, int h)
 {
-	int top = 2 * TB_H, bot = h - ST_H;
+	g_rib.place (w, h);
+	int top = g_rib.height (), bot = h - ST_H;
 	bool normal = g_viewMode == VIEW_NORMAL;
 	int listW = normal && g_showThumbs ? TH_W : 0, sideW = normal && g_showSide ? SB_W : 0;
-	ui_w_move (g_tb1, 0, 0, w, TB_H); ui_w_move (g_tb2, 0, TB_H, w, TB_H);
-	place_right ();
 	ui_w_show (sl_v, listW > 0); ui_w_show (sv, normal); ui_w_show (so, !normal);
 	ui_w_show (np_panel, normal && g_showNotes);
 	ui_w_show (sbv, sideW > 0); ui_w_show (sb_seg, sideW > 0);
@@ -1375,77 +1409,222 @@ static void prepare ()
 	if (g_listDirty) { sl_prepare (); so_prepare (); }
 }
 
-static long tool (long bar, int k, const char *glyph, const char *tip, long fl = 0)
+// File > Info: what PowerPoint says of the presentation.
+static void file_info ()
 {
-	long b = ui_toolbar_add (bar, (long) glyph, 0, fl);
-	ui_w_tip (b, (long) tip);
-	if (k >= 0) g_btn[k] = b;
-	return b;
+	char t[900], d[200] = "";
+	if (g_path[0]) { scpy (d, g_path, sizeof d); int n = (int) strlen (d); while (n > 0 && d[n - 1] != '/' && d[n - 1] != ':') n--; d[n > 1 && d[n - 1] == '/' ? n - 1 : n] = 0; }
+	int hidden = 0; for (int i = 0; i < g_deck.slides.n; i++) if (g_deck.slides[i]->hidden) hidden++;
+	snprintf (t, sizeof t, "%s\n%s\t%s\n%s\t%s\n%s\t%d\n%s\t%d\n%s\t%s\n%s\t%s",
+		  g_path[0] ? base_name (g_path) : TR ("Untitled"),
+		  TR ("Location"), d[0] ? d : TR ("Not saved yet"),
+		  TR ("Format"), g_path[0] && has_ext (g_path, ".pptx") ? "PowerPoint (.pptx)" : "OpenDocument (.odp)",
+		  TR ("Slides"), g_deck.slides.n, TR ("Hidden slides"), hidden,
+		  TR ("Theme"), TR (g_deck.theme.name),
+		  TR ("Changes"), changed_doc () ? TR ("Not saved") : TR ("All saved"));
+	g_rib.set_info (t);
+}
+static void ribbon_moved () { relayout (); }
+// The sidebar on one of its tabs (the dialog launchers, Format Background...).
+static void side_tab (int k) { g_showSide = true; g_sbTab = k; ui_w_set_value (sb_seg, k); sb_top = 0; relayout (); after (); }
+
+// PowerPoint's ribbon: the tabs, their groups, their commands (the menus' ids). The lists and the colour are UIKit's
+// widgets, made after the ribbon (they are its children).
+static void build_ribbon ()
+{
+	using namespace rb;
+	Ribbon &r = g_rib;
+	r.create (&ui, "Slides");
+	r.recent_file (HOME_DIR "/recent.txt");
+	r.on_layout = ribbon_moved;
+	r.on_file = file_info;
+	r.qat (M_SAVE, "glyph-tb-save", "Save (Ctrl+S)");
+	r.qat (M_UNDO, "glyph-tb-undo", "Undo (Ctrl+Z)");
+	r.qat (M_REDO, "glyph-tb-redo", "Redo (Ctrl+Y)");
+	r.qat (M_START, "glyph-tb-playslide", "Start From Beginning (F5)");
+	// File: the Backstage
+	r.file_page ("New", "glyph-tb-new", "New");
+	r.file_card (M_NEW, "glyph-tb-new", "Blank presentation", "One title slide, the Caf\xC3\xA9 theme");
+	r.file_recent ("Open", "glyph-tb-open", "Open");
+	r.file_card (M_OPEN, "glyph-tb-open", "Browse", "A presentation of yours: .odp, .pptx");
+	r.file_info ("Info", "glyph-tb-info", "Info");
+	r.file_sep ();
+	r.file_command ("Save", "glyph-tb-save", M_SAVE);
+	r.file_command ("Save As", "glyph-tb-save", M_SAVEAS);
+	r.file_page ("Print", "glyph-tb-print", "Print");
+	r.file_card (M_PRINT, "glyph-tb-print", "Print...", "The slides on a printer of the system, or as a PDF (Ctrl+P)");
+	r.file_page ("Export", "glyph-tb-export", "Export");
+	r.file_card (M_PDF, "glyph-tb-export", "Create a PDF document", "A page for each slide");
+	r.file_card (M_PNG, "glyph-tb-image", "Slide as a picture (PNG)", "The current slide, for a page or a mail");
+
+	int c = ctl_h ();
+	bool fr = !strcmp ((const char *) ui_lang (), "fr");		// (G, I, S as PowerPoint in French)
+	// Home
+	r.tab ("Home");
+	r.group ("Clipboard", "glyph-tb-paste");
+	r.large (M_PASTE, "glyph-tb-clipboard|glyph-tb-clipboard-a", "Paste", "Paste (Ctrl+V)");
+	r.small (M_CUT, "glyph-tb-cut", "Cut", "Cut (Ctrl+X)");
+	Item &cp = r.small (M_COPY, "glyph-tb-copy", "Copy", "Copy (Ctrl+C)", F_SPLIT);
+	r.menu (cp, M_COPY, "Copy"); r.menu (cp, M_DUP, "Duplicate");
+	r.group ("Slides", "glyph-tb-newslide");
+	Item &ns = r.large (M_NEWSL, "glyph-tb-newslide|glyph-tb-newslide-a", "New Slide", "New slide (Ctrl+M)", F_SPLIT);
+	r.menu (ns, M_NEWSL, "New Slide"); r.menu (ns, M_NEWSLL, "New Slide with a Layout..."); r.menu (ns, M_DUPSL, "Duplicate Slide");
+	r.sep (ns); r.menu (ns, M_DELSL, "Delete Slide");
+	r.small (M_LAYOUT, "glyph-tb-layout", "Layout", "The slide's layout");
+	r.small (M_RESET, "glyph-tb-undo", "Reset", "Back to the layout's places and formats");
+	Item &sc = r.small (M_ADDSEC, "glyph-tb-section", "Section", "Sections group the slides", F_MENU);
+	r.menu (sc, M_ADDSEC, "Add Section..."); r.menu (sc, M_REMSEC, "Remove Section");
+	r.group ("Font", "A", M_SIDETEXT);
+	r.rows (2);
+	g_font = ui_dropdown (0, 0, 140, c, (long) ""); for (int i = 0; i < 3; i++) ui_list_add (g_font, (long) FONT_NAMES[i], 0);
+	ui_w_tip (g_font, (long) "Font");
+	r.widget (g_font, 146, 100, "Font", M_SIDETEXT);
+	{
+		char rows[200] = ""; for (int i = 0; i < 18; i++) { if (i) scat (rows, "|", sizeof rows); scat (rows, SIZE_ROWS[i], sizeof rows); }
+		g_size = ui_combobox (0, 0, 78, c, (long) rows); ui_w_tip (g_size, (long) "Font size");
+	}
+	r.widget (g_size, 78, 70, "Font size", M_SIDETEXT);
+	r.icon (M_GROW, "A\xE2\x81\xBA", "Increase Font Size", "Increase the font size");
+	r.icon (M_SHRINK, "A\xE2\x81\xBB", "Decrease Font Size", "Decrease the font size");
+	r.next_row ();
+	r.icon (M_BOLD, fr ? "G" : "B", "Bold", "Bold (Ctrl+B)", F_BOLD);
+	r.icon (M_ITALIC, "I", "Italic", "Italic (Ctrl+I)", F_ITALIC);
+	r.icon (M_UNDER, fr ? "S" : "U", "Underline", "Underline (Ctrl+U)", F_UNDER);
+	r.icon (M_STRIKE, "abc", "Strikethrough", "Strikethrough", F_STRIKE);
+	r.icon (M_SUPER, "x\xC2\xB2", "Superscript", "Superscript");
+	r.icon (M_SUB, "x\xE2\x82\x82", "Subscript", "Subscript");
+	g_cText = ui_colorpicker (0, 0, 34, c - 6, 0xC00000); ui_w_set_range (g_cText, 0, 0xFFFFFF, 0, 1); ui_w_tip (g_cText, (long) "Font Colour");
+	r.widget (g_cText, 34, 34, "Font Colour", M_SIDETEXT);
+	r.group ("Paragraph", "glyph-tb-alignl", M_SIDETEXT);
+	r.rows (2);
+	r.icon (M_BULLET, "glyph-tb-bullets", "Bullets", "Bullets");
+	r.icon (M_NUMBER, "glyph-tb-numbers", "Numbering", "Numbering");
+	r.icon (M_OUTDENT, "glyph-tb-outdent", "Decrease List Level", "Decrease the level (Shift+Tab)");
+	r.icon (M_INDENT, "glyph-tb-indent", "Increase List Level", "Increase the level (Tab)");
+	r.icon (M_SPACING, "glyph-tb-spacing", "Line Spacing", "Line spacing: 0.9, 1, 1.15, 1.5, 2");
+	r.next_row ();
+	r.icon (M_LEFT, "glyph-tb-alignl", "Align Left", "Align left");
+	r.icon (M_CENTER, "glyph-tb-alignc", "Centre", "Centre");
+	r.icon (M_RIGHT, "glyph-tb-alignr", "Align Right", "Align right");
+	r.icon (M_JUSTIFY, "glyph-tb-alignj", "Justify", "Justify");
+	Item &at = r.icon (M_VMID, "glyph-tb-vmid", "Align Text", "The text at the top, the middle or the bottom of its box", F_MENU);
+	r.menu (at, M_VTOP, "Top"); r.menu (at, M_VMID, "Middle"); r.menu (at, M_VBOT, "Bottom");
+	r.group ("Drawing", "glyph-tb-shapes", M_SIDESHAPE);
+	r.large (M_SHAPE, "glyph-tb-shapes", "Shapes", "Draw a shape on the slide", F_TOGGLE);
+	Item &ar = r.large (M_FRONT, "glyph-tb-front", "Arrange", "The order of the objects", F_MENU);
+	r.menu (ar, M_FRONT, "Bring to Front"); r.menu (ar, M_FORW, "Bring Forward"); r.menu (ar, M_BACKW, "Send Backward"); r.menu (ar, M_BACK, "Send to Back");
+	r.small (M_ARROW, "glyph-tb-arrow", "Arrow", "Draw an arrow", F_TOGGLE);
+	r.small (M_LINE, "glyph-tb-minus", "Line", "Draw a line", F_TOGGLE);
+	r.small (M_SIDESHAPE, "glyph-tb-bucket", "Shape Format", "Fill, outline, shadow of the shape");
+	r.group ("Editing", "glyph-tb-find");
+	r.small (M_FIND, "glyph-tb-find", "Find", "Find (Ctrl+F)");
+	r.small (M_FIND, "glyph-tb-replace", "Replace", "Find and Replace");
+	r.small (M_ALL, "glyph-tb-select", "Select All", "Select all (Ctrl+A)");
+
+	// Insert
+	r.tab ("Insert");
+	r.group ("Slides", "glyph-tb-newslide");
+	Item &ns2 = r.large (M_NEWSL, "glyph-tb-newslide|glyph-tb-newslide-a", "New Slide", "New slide (Ctrl+M)", F_SPLIT);
+	r.menu (ns2, M_NEWSL, "New Slide"); r.menu (ns2, M_NEWSLL, "New Slide with a Layout..."); r.menu (ns2, M_DUPSL, "Duplicate Slide");
+	r.group ("Tables", "glyph-tb-table");
+	r.large (M_TABLE, "glyph-tb-table", "Table", "Insert a table");
+	r.group ("Images", "glyph-tb-image");
+	r.large (M_PIC, "glyph-tb-image", "Pictures", "Insert a picture from a file (PNG, JPEG, BMP)");
+	r.group ("Illustrations", "glyph-tb-shapes");
+	r.large (M_SHAPE, "glyph-tb-shapes", "Shapes", "Draw a shape on the slide", F_TOGGLE);
+	Item &ch = r.large (M_CHART, "glyph-tb-chart", "Chart", "Insert a chart", F_MENU);
+	for (int i = 0; i < CH_COUNT; i++) r.menu (ch, M_CHART0 + i, CHART_NAMES[i]);
+	r.group ("Text", "glyph-tb-textbox");
+	r.large (M_TEXT, "glyph-tb-textbox", "Text Box", "Draw a text box on the slide", F_TOGGLE);
+	r.large (M_FOOTER, "glyph-tb-footer|glyph-tb-footer-a", "Header & Footer", "Footer, slide number, date on the slides");
+
+	// Design
+	r.tab ("Design");
+	r.group ("Themes", "glyph-tb-theme");
+	Item &th = r.gallery (M_THEME, "Themes", 74, 5);
+	for (int i = 0; i < NTHEMES; i++)
+	{
+		const ThemeDef &d = THEMES[i];
+		r.gal_add (th, d.name, "", 0, 12);
+		unsigned sw[4] = { d.dk2, d.acc1, d.acc2, d.acc3 };
+		r.gal_swatches (th, i, sw, 4);
+	}
+	r.group ("Customize", "glyph-tb-pagesize");
+	Item &sz = r.large (M_SIZE0, "glyph-tb-pagesize", "Slide Size", "The slides' proportions", F_MENU);
+	for (int i = 0; i < 4; i++) r.menu (sz, M_SIZE0 + i, SIZE_NAMES[i]);
+	r.large (M_SIDESLIDE, "glyph-tb-bucket", "Format Background", "The slide's background, the theme's fonts");
+
+	// Transitions
+	r.tab ("Transitions");
+	r.group ("Transition to This Slide", "glyph-tb-transition", M_SIDEFX);
+	Item &tr = r.gallery (M_TRANS, "Transitions", 62, 6);
+	static const char *const TR_ICONS[TR_COUNT] = { "\xE2\x88\x85", "\xE2\x97\x90", "\xE2\x87\xA8", "\xE2\x87\xA5", "\xE2\x96\xA7", "\xE2\x96\xA8", "\xE2\x87\x94", "\xE2\x8A\x95", "\xE2\x96\x91" };
+	for (int i = 0; i < TR_COUNT; i++) r.gal_add (tr, TR_NAMES[i], TR_ICONS[i], ui_font_get (UFN_SANS), 18);
+	r.group ("Timing", "glyph-tb-datetime");
+	r.small (M_TRALL, "glyph-tb-transition", "Apply To All", "This slide's transition on every slide");
+	r.small (M_SIDEFX, "glyph-tb-datetime", "Timing...", "The duration, the next slide after a time");
+
+	// Animations
+	r.tab ("Animations");
+	r.group ("Preview", "glyph-tb-play");
+	r.large (M_PREVIEW, "glyph-tb-play", "Preview", "Play the slide's effects");
+	r.group ("Advanced Animation", "glyph-tb-star");
+	r.large (M_SIDEFX, "glyph-tb-star", "Animation Pane", "The effects of the slide: add, order, time them");
+
+	// Slide Show
+	r.tab ("Slide Show");
+	r.group ("Start Slide Show", "glyph-tb-playslide");
+	r.large (M_START, "glyph-tb-playslide", "From Beginning", "Start the show (F5)");
+	r.large (M_HERE, "glyph-tb-play", "From Current Slide", "Start from this slide (Shift+F5)");
+	r.large (M_PRESENTER, "glyph-tb-presenter", "Presenter View", "The show on the screen, the notes and the next slide for you");
+	r.group ("Set Up", "glyph-tb-eye");
+	r.large (M_HIDE, "glyph-tb-eye", "Hide Slide", "Leave this slide out of the show", F_TOGGLE);
+
+	// View
+	r.tab ("View");
+	r.group ("Presentation Views", "glyph-tb-normal");
+	r.large (M_NORMAL, "glyph-tb-normal", "Normal", "The slide, its column, its notes", F_TOGGLE);
+	r.large (M_SORTER, "glyph-tb-sorter", "Slide Sorter", "All the slides, to order them", F_TOGGLE);
+	r.group ("Master Views", "glyph-tb-master");
+	r.large (M_MASTER, "glyph-tb-master", "Slide Master", "The master and its layouts", F_TOGGLE);
+	r.group ("Show Panes", "glyph-tb-notes");
+	r.small (M_THUMBS, "glyph-tb-columns", "Thumbnails", "The slides' column", F_TOGGLE);
+	r.small (M_NOTES, "glyph-tb-notes", "Notes", "The speaker's notes under the slide", F_TOGGLE);
+	r.small (M_SIDE, "glyph-tb-navpane", "Format Pane", "The pane at the right", F_TOGGLE);
+	r.group ("Zoom", "glyph-tb-zoom");
+	Item &zm = r.large (M_ZIN, "glyph-tb-zoom", "Zoom", "Zoom", F_MENU);
+	for (int i = 0; i < 10; i++) { static char zn[10][8]; snprintf (zn[i], sizeof zn[i], "%d %%", ZOOMS[i]); r.menu (zm, M_ZOOM0 + i, zn[i]); }
+	r.large (M_FIT, "glyph-tb-onepage", "Fit to Window", "The whole slide in the window");
+
+	// the contextual tab: Shape Format (objects selected)
+	T_SHAPE = r.tab ("Shape Format", true);
+	r.group ("Insert Shapes", "glyph-tb-shapes");
+	r.large (M_SHAPE, "glyph-tb-shapes", "Shapes", "Draw a shape on the slide", F_TOGGLE);
+	r.large (M_TEXT, "glyph-tb-textbox", "Text Box", "Draw a text box on the slide", F_TOGGLE);
+	r.group ("Shape Styles", "glyph-tb-bucket", M_SIDESHAPE);
+	r.large (M_SIDESHAPE, "glyph-tb-bucket", "Format Pane", "Fill, outline, shadow, size");
+	r.large (M_EDITDATA, "glyph-tb-chart", "Edit Data", "The chart's figures");
+	r.group ("Arrange", "glyph-tb-front");
+	r.small (M_FRONT, "glyph-tb-front", "Bring to Front");
+	r.small (M_FORW, "glyph-tb-up", "Bring Forward");
+	r.small (M_BACKW, "glyph-tb-down", "Send Backward");
+	r.small (M_BACK, "glyph-tb-back", "Send to Back");
+	r.small (M_DEL, "glyph-tb-trash", "Delete", "Delete the objects");
 }
 static void build_window ()
 {
 	s_jet = (const unsigned *) ui_tokens ();
 	bool narrow = ui.w < 900;
-	TB_H = ctl_h () + 6; ST_H = ctl_h () - 2; TH_W = narrow ? 120 : 164; SB_W = narrow ? 206 : 236; NOTES_H = 84;
+	ST_H = ctl_h () - 2; TH_W = narrow ? 120 : 164; SB_W = narrow ? 206 : 236; NOTES_H = 84;
 	if (ui.h < 520) g_showNotes = false;
 	int w = (int) ui.w, h = (int) ui.h;
 	ui_fill (0, 0, w, h, jet (J_FACE));
 	mask_create ();
-
-	g_tb1 = ui_toolbar (0, 0, w, TB_H);
-	tool (g_tb1, TB_NEW, "\xE2\x98\x90", "New presentation (Ctrl+N)");
-	tool (g_tb1, TB_OPEN, "\xE2\x87\xA7", "Open... (Ctrl+O)");
-	tool (g_tb1, TB_SAVE, "\xE2\x87\xA9", "Save (Ctrl+S)");
-	tool (g_tb1, TB_UNDO, "\xE2\x86\xB6", "Undo (Ctrl+Z)", UTB_SEP);
-	tool (g_tb1, TB_REDO, "\xE2\x86\xB7", "Redo (Ctrl+Y)");
-	tool (g_tb1, TB_CUT, "\xE2\x9C\x82", "Cut (Ctrl+X)", UTB_SEP);
-	tool (g_tb1, TB_COPY, "\xE2\x9D\x90", "Copy (Ctrl+C)");
-	tool (g_tb1, TB_PASTE, "\xE2\x96\xA4", "Paste (Ctrl+V)");
-	tool (g_tb1, TB_NEWSL, "+", "New slide (Ctrl+M)", UTB_SEP);
-	tool (g_tb1, TB_LAYOUT, "\xE2\x96\xA5", "The slide's layout");
-	tool (g_tb1, TB_DUPSL, "\xE2\x8A\x9E", "Duplicate the slide");
-	tool (g_tb1, TB_DELSL, "\xE2\x9C\x95", "Delete the slide");
-	tool (g_tb1, TB_TEXT, "T", "Text box (draw it on the slide)", UTB_SEP | UTB_TOGGLE);
-	tool (g_tb1, TB_PIC, "\xE2\x96\xA8", "Insert a picture...");
-	tool (g_tb1, TB_TABLE, "\xE2\x96\xA6", "Insert a table...");
-	tool (g_tb1, TB_CHART, "\xE2\x97\x94", "Insert a chart...");
-	tool (g_tb1, TB_SHAPES, "\xE2\x97\x86", "Shapes...", UTB_TOGGLE);
-	tool (g_tb1, TB_ARROW, "\xE2\x86\x97", "Arrow (draw it)", UTB_TOGGLE);
-	g_bShow = ui_pushbutton (w - 206, 3, 96, ctl_h (), (long) TR ("\xE2\x96\xB6 Show"), UB_DEFAULT);
-	ui_w_set_parent (g_bShow, g_tb1);
-	ui_w_tip (g_bShow, (long) "Start the show (F5)");
-
-	g_tb2 = ui_toolbar (0, TB_H, w, TB_H);
-	int cy = TB_H + (TB_H - ctl_h ()) / 2, fw = narrow ? 104 : 130;
-	g_bFont = ui_pushbutton (8, cy, fw, ctl_h (), (long) "", UB_GHOST); ui_w_set_parent (g_bFont, g_tb2); ui_w_tip (g_bFont, (long) "Font");
-	g_bSize = ui_pushbutton (8 + fw + 2, cy, 54, ctl_h (), (long) "", UB_GHOST); ui_w_set_parent (g_bSize, g_tb2); ui_w_tip (g_bSize, (long) "Size");
-	g_cText = ui_colorpicker (8 + fw + 58, cy + 2, 32, ctl_h () - 4, 0xC00000); ui_w_set_range (g_cText, 0, 0xFFFFFF, 0, 1); ui_w_set_parent (g_cText, g_tb2); ui_w_tip (g_cText, (long) "Text colour");
-	int x2 = 8 + fw + 94;
-	g_tb2b = ui_toolbar (x2, TB_H, w - x2, TB_H);
-	ui_w_set_parent (g_tb2b, g_tb2);
-	tool (g_tb2b, TF_BOLD, "B", "Bold (Ctrl+B)", UTB_TOGGLE);
-	tool (g_tb2b, TF_ITALIC, "I", "Italic (Ctrl+I)", UTB_TOGGLE);
-	tool (g_tb2b, TF_UNDER, "U", "Underline (Ctrl+U)", UTB_TOGGLE);
-	tool (g_tb2b, TF_STRIKE, "S", "Strikethrough", UTB_TOGGLE);
-	if (!narrow)
-	{
-		tool (g_tb2b, TF_SUPER, "x\xC2\xB2", "Superscript", UTB_TOGGLE);
-		tool (g_tb2b, TF_SUB, "x\xE2\x82\x82", "Subscript", UTB_TOGGLE);
-	}
-	tool (g_tb2b, TF_LEFT, "\xE2\x87\xA4", "Align left", UTB_SEP | UTB_TOGGLE);
-	tool (g_tb2b, TF_CENTER, "\xE2\x86\x94", "Centre", UTB_TOGGLE);
-	tool (g_tb2b, TF_RIGHT, "\xE2\x87\xA5", "Align right", UTB_TOGGLE);
-	tool (g_tb2b, TF_JUSTIFY, "\xE2\x89\xA1", "Justify", UTB_TOGGLE);
-	tool (g_tb2b, TF_BULLETS, "\xE2\x80\xA2", "Bullets", UTB_SEP | UTB_TOGGLE);
-	tool (g_tb2b, TF_NUMBERS, "1.", "Numbering", UTB_TOGGLE);
-	tool (g_tb2b, TF_OUT, "\xE2\x86\x90", "Decrease the level (Shift+Tab)");
-	tool (g_tb2b, TF_IN, "\xE2\x86\x92", "Increase the level (Tab)");
-	tool (g_tb2b, TF_SPACING, "\xE2\x86\x95", "Line spacing");
-	tool (g_tb2b, TF_FRONT, "\xE2\x87\x88", "Bring to front", UTB_SEP);
-	tool (g_tb2b, TF_BACK, "\xE2\x87\x8A", "Send to back");
+	build_ribbon ();
+	g_rib.place (w, h);
 
 	// the parts
-	int top = 2 * TB_H, vh = h - top - ST_H;
+	int top = g_rib.height (), vh = h - top - ST_H;
 	sl_create (0, top, TH_W, vh);
 	so_create (0, top, w, vh);
 	sv_create (TH_W, top, w - TH_W - SB_W, vh - NOTES_H);
@@ -1478,34 +1657,17 @@ static void on_drop ()
 		if (d) { Object *o = make_picture (base_name (b), d, sz); free (d); if (o) add_object (o); after (); }
 	}
 }
-static void control (long w, long code)
+static void control (long w, long code, long evType)
 {
 	if (code == UN_DROP) { on_drop (); return; }
 	if (w == np_ta) { if (code == UN_CHANGE) np_changed (); return; }
 	if (w == sl_bar) { if (code == UN_CHANGE) { sl_top = (int) ui_w_get_value (sl_bar); g_listDirty = true; } return; }
 	if (w == so_bar) { if (code == UN_CHANGE) { so_top = (int) ui_w_get_value (so_bar); g_listDirty = true; } return; }
 	if (w == g_cText) { if (code == UN_CHANGE) { FmtChange ch; ch.what = FC_COLOR; ch.color = palette_code (ui_w_get_value (g_cText)); apply_format (ch); after (); if (g_edit) focus_view (); } return; }
+	if (w == g_font) { if (code == UN_CHANGE) set_font ((int) ui_w_get_value (g_font)); return; }
+	if (w == g_size) { if (code == UN_CHANGE) { if (evType == WEV_KEY) g_sizeTyped = true; else size_typed (); } return; }	// (picked; typed: Enter)
 	if (code == UN_ACTIVATE)
 	{
-		static const struct { int k, id; } T[] = {
-			{ TB_NEW, M_NEW }, { TB_OPEN, M_OPEN }, { TB_SAVE, M_SAVE }, { TB_UNDO, M_UNDO }, { TB_REDO, M_REDO }, { TB_CUT, M_CUT }, { TB_COPY, M_COPY }, { TB_PASTE, M_PASTE },
-			{ TB_NEWSL, M_NEWSL }, { TB_LAYOUT, M_LAYOUT }, { TB_DUPSL, M_DUPSL }, { TB_DELSL, M_DELSL }, { TB_TEXT, M_TEXT }, { TB_PIC, M_PIC }, { TB_TABLE, M_TABLE }, { TB_CHART, M_CHART },
-			{ TB_SHAPES, M_SHAPE }, { TB_ARROW, M_ARROW }, { TF_BOLD, M_BOLD }, { TF_ITALIC, M_ITALIC }, { TF_UNDER, M_UNDER }, { TF_BULLETS, M_BULLET }, { TF_NUMBERS, M_NUMBER },
-			{ TF_FRONT, M_FRONT }, { TF_BACK, M_BACK } };
-		for (unsigned i = 0; i < sizeof T / sizeof T[0]; i++) if (w == g_btn[T[i].k]) { command (T[i].id); return; }
-		if (w == g_btn[TF_STRIKE]) { flag (CF_STRIKE); return; }
-		if (g_btn[TF_SUPER] && w == g_btn[TF_SUPER]) { flag (CF_SUPER); return; }
-		if (g_btn[TF_SUB] && w == g_btn[TF_SUB]) { flag (CF_SUB); return; }
-		if (w == g_btn[TF_LEFT]) { para_cmd (pf_align, AL_LEFT); return; }
-		if (w == g_btn[TF_CENTER]) { para_cmd (pf_align, AL_CENTER); return; }
-		if (w == g_btn[TF_RIGHT]) { para_cmd (pf_align, AL_RIGHT); return; }
-		if (w == g_btn[TF_JUSTIFY]) { para_cmd (pf_align, AL_JUSTIFY); return; }
-		if (w == g_btn[TF_OUT]) { para_cmd (pf_level, -1); return; }
-		if (w == g_btn[TF_IN]) { para_cmd (pf_level, 1); return; }
-		if (w == g_btn[TF_SPACING]) { cmd_spacing (); return; }
-		if (w == g_bShow) { show (0, false); return; }
-		if (w == g_bFont) { pick_font (); return; }
-		if (w == g_bSize) { pick_size (); return; }
 		if (w == g_bNotes) { focus_view (); cmd_notes (); return; }
 		if (w == g_bNormal) { set_view (VIEW_NORMAL); return; }
 		if (w == g_bSorter) { cmd_sorter (); return; }
@@ -1514,6 +1676,42 @@ static void control (long w, long code)
 		if (w == g_bZp) { cmd_zoom_in (); focus_view (); return; }
 	}
 	sb_event (w, code);
+}
+// A command of the ribbon: the menus' ids, and its own.
+static void ribbon_command (int id)
+{
+	Slide *s = cur_slide ();
+	switch (id)
+	{
+	case rb::RB_RECENT: if (confirm_discard ()) load_path (g_rib.recent_pick ()); break;
+	case rb::RB_BACK: break;
+	case M_STRIKE: flag (CF_STRIKE); break; case M_SUPER: flag (CF_SUPER); break; case M_SUB: flag (CF_SUB); break;
+	case M_LEFT: para_cmd (pf_align, AL_LEFT); break; case M_CENTER: para_cmd (pf_align, AL_CENTER); break;
+	case M_RIGHT: para_cmd (pf_align, AL_RIGHT); break; case M_JUSTIFY: para_cmd (pf_align, AL_JUSTIFY); break;
+	case M_OUTDENT: para_cmd (pf_level, -1); break; case M_INDENT: para_cmd (pf_level, 1); break;
+	case M_SPACING: cmd_spacing (); break;
+	case M_GROW: font_step (1); break; case M_SHRINK: font_step (-1); break;
+	case M_VTOP: set_anchor (AN_TOP); break; case M_VMID: set_anchor (AN_MIDDLE); break; case M_VBOT: set_anchor (AN_BOTTOM); break;
+	case M_RESET: if (s) { set_layout (s->layout); after (); } break;
+	case M_TRALL: { SRow r; r.id = I_TR_ALL; sb_act (r, 0, 0); after (); break; }
+	case M_PREVIEW: play_effects (); break;
+	case M_SIDESLIDE: side_tab (SB_SLIDE); break; case M_SIDESHAPE: side_tab (SB_SHAPE); break;
+	case M_SIDETEXT: side_tab (SB_TEXT); break; case M_SIDEFX: side_tab (SB_ANIM); break;
+	case M_EDITDATA: chart_data (sel_one ()); break;
+	case M_THEME: { int k = g_rib.gallery_pick (); if (k >= 0 && k < NTHEMES) { SRow r; r.id = I_THEME; sb_act (r, k, 0); after (); } break; }
+	case M_TRANS:
+	{
+		int k = g_rib.gallery_pick ();
+		if (s && k >= 0 && k < TR_COUNT) { begin_change (); s->tr.type = (signed char) k; done_change (); notify_slides (); after (); }
+		break;
+	}
+	default:
+		if (id >= M_CHART0 && id < M_CHART0 + (int) CH_COUNT) cmd_chart_type (id - M_CHART0);
+		else if (id >= M_SIZE0 && id < M_SIZE0 + 4) { slide_size (id - M_SIZE0); after (); }
+		else if (id >= M_ZOOM0 && id < M_ZOOM0 + 10) zoom_to (ZOOMS[id - M_ZOOM0]);
+		else { if (id == M_CUT || id == M_COPY || id == M_PASTE) focus_view (); command (id); return; }
+	}
+	focus_view ();
 }
 // A key no control took.
 static void key (int hid, int mods)
@@ -1583,8 +1781,9 @@ int main (int argc, char **argv)
 			int hid = ui_ev_field (&ui, EV_CODE), mods = ui_ev_field (&ui, EV_MODS);
 			long code = 0, taken = 0;
 			long w = uikit_w_event (&code, &taken);
-			if (code) control (w, code);
-			if (press && !taken)
+			if (code) { int id = g_rib.event (w, code); if (id > 0) ribbon_command (id); else control (w, code, t); }
+			if (press && hid == KEY_ENTER && g_sizeTyped) size_typed ();
+			if (press && !taken && !g_rib.key (hid, mods))
 			{
 				long id = ui_menu_key (0);
 				if (id >= 0) command ((int) id);

@@ -1,6 +1,6 @@
 //
 // letters -- Onyx's word processor Letters on ARMPI (src/apps/letters/README.md), in the way of AbiWord / Word: the document
-// laid out on pages (A4 by default) and drawn by the app in a ui_view with UIKit's fonts, at any zoom; two toolbars, a ruler
+// laid out on pages (A4 by default) and drawn by the app in a ui_view with UIKit's fonts, at any zoom; Word's ribbon (src/lib/ribbon), a ruler
 // (the margins, the paragraph's indents, a table's columns dragged), a status bar (the file, the page, the words, the zoom).
 // Tables (rows, columns, merged cells, lines, shading, a heading row), headers and footers (the first page's own), page
 // numbers and fields, tab stops with leaders, a table of contents, the pages kept whole (widows, orphans, headings with
@@ -27,6 +27,7 @@
 #include "odt.h"
 #include "dialogs.h"
 #include "merge.h"
+#include "../../lib/ribbon/ribbon.h"
 
 namespace wr {
 
@@ -43,7 +44,10 @@ enum {	M_NEW = 1, M_OPEN, M_SAVE, M_SAVEAS, M_EXPHTML, M_EXPTXT, M_EXPPDF, M_PAG
 	M_FONT = 60, M_PARA, M_TABS, M_BOLD, M_ITALIC, M_UNDER, M_STRIKE, M_SUPER, M_SUB, M_CLEARF, M_LEFT, M_CENTER, M_RIGHT, M_JUSTIFY, M_BULLETS, M_NUMBERS,
 	M_AUTOCOL, M_NOHILITE, M_INDENT, M_OUTDENT,
 	M_ROWSA = 90, M_ROWSB, M_COLSL, M_COLSR, M_DELR, M_DELC, M_DELT, M_MERGEC, M_SPLIT, M_EVEN, M_SELT, M_TPROPS,
-	M_COUNT = 110, M_TOCUP, M_MAIL };
+	M_COUNT = 110, M_TOCUP, M_MAIL,
+	// (the ribbon's own: the styles' gallery, the page's presets, the font's size by steps)
+	M_STYLE = 120, M_ZOOMIN, M_ZOOMOUT, M_GROW, M_SHRINK, M_PORTRAIT, M_LANDSCAPE,
+	M_MNORMAL = 130, M_MNARROW, M_MMODERATE, M_MWIDE, M_SA4 = 135, M_SA5, M_SLETTER, M_SLEGAL, M_ORIENT };
 
 static const char MENUS[] =
 	"MFile\n"
@@ -66,12 +70,10 @@ static const char MENUS[] =
 	"MTools\n"
 	"I110\tWord Count...\n" "I111\tUpdate Table of Contents\n" "I112\tMail Merge...\n";
 
-static long g_tb1, g_tb2;
-static long b_new, b_open, b_save, b_undo, b_redo, b_cut, b_copy, b_paste, b_find, b_marks, b_pbreak, b_table, b_symbol, b_image, b_zout, b_zoom, b_zin;
-static long b_bold, b_italic, b_under, b_strike, b_super, b_sub, b_left, b_center, b_right, b_justify, b_bullets, b_numbers, b_outdent, b_indent;
-static long g_style, g_font, g_size, g_color, g_hilite;
-static Row  g_row1, g_row2;
-static int  TB_H, g_rulerH;
+static rb::Ribbon g_rib;				// Word's ribbon
+static int  T_TABLE, T_HF;				// its contextual tabs: Table Layout, Header & Footer
+static long g_font, g_size, g_color, g_hilite;		// (the ribbon's widgets)
+static int  g_rulerH;
 static char g_path[200];			// "" : not saved yet
 static unsigned g_saved;			// the document's edit count at its last save
 static bool g_countDirty = true; static unsigned g_countT; static int g_words;
@@ -140,6 +142,7 @@ static bool load_path (const char *path)
 	if (!ok) { doc_new (g_doc); say ("Open", "The document could not be read."); }
 	if (g_doc.n == 0 && g_doc.cur == SY_BODY) doc_new (g_doc);
 	scpy (g_path, ok ? path : "", sizeof g_path);
+	if (ok) g_rib.recent_add (path);
 	doc_loaded ();
 	return ok;
 }
@@ -149,7 +152,7 @@ static bool write_path (const char *path, bool asCopy = false)
 	bool ok = doc_bytes (g_doc, path, &b, &n) && file_write (path, b, n);
 	delete[] b;
 	if (!ok) { say ("Save", "The file could not be written."); return false; }
-	if (!asCopy) { scpy (g_path, path, sizeof g_path); g_saved = g_doc.changes; }
+	if (!asCopy) { scpy (g_path, path, sizeof g_path); g_saved = g_doc.changes; g_rib.recent_add (path); }
 	refresh ();
 	return true;
 }
@@ -420,7 +423,7 @@ static void command (int id)
 	case M_ZOOMW: cmd_zoom_width (true); break;
 	case M_ZOOMP: cmd_zoom_page (); break;
 	case M_HF: cmd_header_footer (); break;
-	case M_MARKS: g_showMarks = !g_showMarks; ui_w_set_value (b_marks, g_showMarks); ui_menu_state (M_MARKS, g_showMarks ? UMS_CHECKED : 0); ui_view_dirty (g_view); focus_view (); break;
+	case M_MARKS: g_showMarks = !g_showMarks; g_rib.set_on (M_MARKS, g_showMarks); ui_menu_state (M_MARKS, g_showMarks ? UMS_CHECKED : 0); ui_view_dirty (g_view); focus_view (); break;
 	case M_UNITS: g_inches = !g_inches; ui_view_dirty (g_ruler); focus_view (); break;
 	case M_PBREAK: ed_page_break (); after_edit (); break;
 	case M_TABLE: if (!in_tbl () && dlg_insert_table ()) after_edit (); else focus_view (); break;
@@ -465,6 +468,34 @@ static void command (int id)
 	case M_COUNT: dlg_word_count (); focus_view (); break;
 	case M_TOCUP: ed_toc (true); after_edit (); break;
 	case M_MAIL: dlg_mail_merge (); after_edit (); break;
+	case M_ZOOMIN: zoom_by (1); break;
+	case M_ZOOMOUT: zoom_by (-1); break;
+	case M_GROW: case M_SHRINK: { CfChange c; c.what = CH_GROW; c.size = id == M_GROW ? 1 : -1; ed_format (c); after_edit (); break; }	// (each run by Word's steps)
+	case M_PORTRAIT: case M_LANDSCAPE: case M_MNORMAL: case M_MNARROW: case M_MMODERATE: case M_MWIDE: case M_SA4: case M_SA5: case M_SLETTER: case M_SLEGAL:
+	{	// Layout > Margins, Orientation, Size: Word's presets (twips)
+		PageSetup ps = g_doc.page;
+		bool land = ps.w > ps.h;
+		switch (id)
+		{
+		case M_PORTRAIT: if (land) { int t = ps.w; ps.w = ps.h; ps.h = t; } break;
+		case M_LANDSCAPE: if (!land) { int t = ps.w; ps.w = ps.h; ps.h = t; } break;
+		case M_MNORMAL: ps.top = ps.bottom = ps.left = ps.right = 1417; break;
+		case M_MNARROW: ps.top = ps.bottom = ps.left = ps.right = 720; break;
+		case M_MMODERATE: ps.top = ps.bottom = 1440; ps.left = ps.right = 1080; break;
+		case M_MWIDE: ps.top = ps.bottom = 1440; ps.left = ps.right = 2880; break;
+		default:
+		{
+			static const int SZ[4][2] = { { 11906, 16838 }, { 8391, 11906 }, { 12240, 15840 }, { 12240, 20160 } };
+			const int *z = SZ[id - M_SA4];
+			ps.w = land ? z[1] : z[0]; ps.h = land ? z[0] : z[1];
+		}
+		}
+		g_doc.page = ps;
+		g_doc.changes++;
+		doc_dirty_all (g_doc);
+		g_relayout = true; ui_view_dirty (g_view); ui_view_dirty (g_ruler); after_edit ();
+		break;
+	}
 	}
 }
 // (the menus' Cut, Copy, Paste for the field that has the focus)
@@ -505,26 +536,38 @@ static void context_menu ()
 }
 
 // ---- the controls' states --------------------------------------------------------------------------------
-static void set_on (long w, bool on) { if ((wval (w) != 0) != on) ui_w_set_value (w, on); }
-static void set_en (long w, bool on, int *was) { if (*was != (int) on) { *was = on; ui_w_enable (w, on); } }
+// The styles of the ribbon's gallery (Home > Styles), in Word's order.
+static const int GAL_ST[] = { ST_NORMAL, ST_H1, ST_H2, ST_H3, ST_TITLE, ST_SUBTITLE, ST_QUOTE, ST_CODE };
+enum { NGAL = (int) (sizeof GAL_ST / sizeof GAL_ST[0]) };
+static int gallery_of (int st) { for (int i = 0; i < NGAL; i++) if (GAL_ST[i] == st) return i; return -1; }
 static void refresh ()
 {
 	if (!g_view) return;
 	relayout ();
 	CharFmt f = caret_fmt ();
 	const Para *q = g_doc.p[sel_a ().p];
-	static int eU = -1, eR = -1, eC = -1, eK = -1, eT = -1, eMU = -1, eMR = -1, sSt = -1, sSz = -1, sZ = -1;
-	set_on (b_bold, f.flags & CF_BOLD); set_on (b_italic, f.flags & CF_ITALIC); set_on (b_under, f.flags & CF_UNDER);
-	set_on (b_strike, f.flags & CF_STRIKE); set_on (b_super, f.flags & CF_SUPER); set_on (b_sub, f.flags & CF_SUB);
-	set_on (b_left, q->pf.align == AL_LEFT); set_on (b_center, q->pf.align == AL_CENTER);
-	set_on (b_right, q->pf.align == AL_RIGHT); set_on (b_justify, q->pf.align == AL_JUSTIFY);
-	set_on (b_bullets, q->pf.list == LS_BULLET); set_on (b_numbers, q->pf.list == LS_NUMBER);
-	set_en (b_undo, g_doc.uptr > 0, &eU); set_en (b_redo, g_doc.uptr < g_doc.nundo, &eR);
-	set_en (b_cut, has_sel (), &eC); set_en (b_copy, has_sel (), &eK);
-	set_en (b_table, !in_tbl () && g_doc.cur == SY_BODY, &eT);
+	static int eMU = -1, eMR = -1, sSz = -1;
+	rb::Ribbon &r = g_rib;
+	r.set_on (M_BOLD, f.flags & CF_BOLD); r.set_on (M_ITALIC, f.flags & CF_ITALIC); r.set_on (M_UNDER, f.flags & CF_UNDER);
+	r.set_on (M_STRIKE, f.flags & CF_STRIKE); r.set_on (M_SUPER, f.flags & CF_SUPER); r.set_on (M_SUB, f.flags & CF_SUB);
+	r.set_on (M_LEFT, q->pf.align == AL_LEFT); r.set_on (M_CENTER, q->pf.align == AL_CENTER);
+	r.set_on (M_RIGHT, q->pf.align == AL_RIGHT); r.set_on (M_JUSTIFY, q->pf.align == AL_JUSTIFY);
+	r.set_on (M_BULLETS, q->pf.list == LS_BULLET); r.set_on (M_NUMBERS, q->pf.list == LS_NUMBER);
+	r.set_on (M_MARKS, g_showMarks);
+	r.set_enabled (M_UNDO, g_doc.uptr > 0); r.set_enabled (M_REDO, g_doc.uptr < g_doc.nundo);
+	r.set_enabled (M_CUT, has_sel ()); r.set_enabled (M_COPY, has_sel ());
+	r.set_enabled (M_TABLE, !in_tbl () && g_doc.cur == SY_BODY);
+	r.set_on (M_PORTRAIT, g_doc.page.w <= g_doc.page.h); r.set_on (M_LANDSCAPE, g_doc.page.w > g_doc.page.h);
+	r.set_on (M_ZOOMW, g_fitWidth);
+	r.set_gallery (M_STYLE, gallery_of (q->pf.style));
+	r.show_tab (T_TABLE, in_tbl (), true);
+	r.show_tab (T_HF, g_doc.cur != SY_BODY, true);
+	{
+		char t[240]; snprintf (t, sizeof t, "%s%s - Letters", g_path[0] ? base_name (g_path) : TR ("Untitled"), changed_doc () ? " *" : "");
+		r.set_title (t);
+	}
 	if (eMU != (g_doc.uptr > 0)) { eMU = g_doc.uptr > 0; ui_menu_state (M_UNDO, eMU ? 0 : UMS_DISABLED); }
 	if (eMR != (g_doc.uptr < g_doc.nundo)) { eMR = g_doc.uptr < g_doc.nundo; ui_menu_state (M_REDO, eMR ? 0 : UMS_DISABLED); }
-	if (sSt != q->pf.style) { sSt = q->pf.style; ui_w_set_value (g_style, sSt); }
 	if (s_fontShown != f.font)
 	{
 		s_fontShown = f.font;
@@ -536,7 +579,6 @@ static void refresh ()
 		char b[16]; sprintf (b, "%d%s", f.size / 2, f.size & 1 ? ".5" : "");
 		ui_w_set_text (g_size, (long) b);
 	}
-	if (sZ != L.zoom) { sZ = L.zoom; char b[12]; sprintf (b, "%d%%", L.zoom); ui_w_set_text (b_zoom, (long) b); }
 	ui_view_dirty (g_ruler);
 	// the status bar: the file, the page, the words
 	char l[220], m[100];
@@ -551,14 +593,13 @@ static void refresh ()
 // ---- the window ------------------------------------------------------------------------------------------
 static void layout (int w, int h)
 {
-	int c = ctl_h ();
-	ui_w_move (g_tb1, 0, 0, w, TB_H); ui_w_move (g_tb2, 0, TB_H, w, TB_H);
-	row_place (g_row1, 4, c, w); row_place (g_row2, TB_H + 4, c, w);
+	g_rib.place (w, h);
+	int top = g_rib.height ();
 	bool small = w < 720;
 	g_rulerH = small ? 0 : RULER_H;
 	ui_w_show (g_ruler, !small);
-	int vy = 2 * TB_H + g_rulerH;
-	ui_w_move (g_ruler, 0, 2 * TB_H, w, RULER_H);
+	int vy = top + g_rulerH;
+	ui_w_move (g_ruler, 0, top, w, RULER_H);
 	ui_w_move (g_view, 0, vy, w, h - vy - STATUS_H);
 	ui_w_move (g_status, 0, h - STATUS_H, w, STATUS_H);
 	s_x = 0; s_y = vy; s_w = w; s_h = h - vy - STATUS_H;
@@ -573,72 +614,211 @@ static void on_resize (long w, long h)
 	ui_w_draw (0);
 	ui_update_all ();
 }
-static long tool (long bar, Row &r, const char *glyph, const char *tip, int fl, int prio)
+static void ribbon_moved () { on_resize (ui.w, ui.h); }
+// File > Info: what Word says of the document.
+static void file_info ()
 {
-	long b = ui_toolbar_add (bar, (long) glyph, 0, fl);
-	ui_w_tip (b, (long) tip);
-	row_add (r, b, ctl_h (), prio, fl & UTB_SEP ? 12 : 2);
-	return b;
+	char t[900];
+	const char *dir = "";
+	char d[200] = "";
+	if (g_path[0]) { scpy (d, g_path, sizeof d); int n = slen (d); while (n > 0 && d[n - 1] != '/' && d[n - 1] != ':') n--; d[n > 1 && d[n - 1] == '/' ? n - 1 : n] = 0; dir = d; }
+	snprintf (t, sizeof t, "%s\n%s\t%s\n%s\t%s\n%s\t%d\n%s\t%d\n%s\t%s",
+		  g_path[0] ? base_name (g_path) : TR ("Untitled"),
+		  TR ("Location"), dir[0] ? dir : TR ("Not saved yet"),
+		  TR ("Format"), g_path[0] ? (has_ext (g_path, ".docx") ? "Word (.docx)" : has_ext (g_path, ".odt") ? "OpenDocument (.odt)" : has_ext (g_path, ".txt") ? TR ("Plain text") : "RTF") : "RTF",
+		  TR ("Pages"), L.npages, TR ("Words"), g_words,
+		  TR ("Changes"), changed_doc () ? TR ("Not saved") : TR ("All saved"));
+	g_rib.set_info (t);
+}
+// Word's ribbon: the tabs, their groups, their commands (the menus' ids). The lists and colours are UIKit's widgets,
+// made after the ribbon (they are its children).
+static void build_ribbon ()
+{
+	using namespace rb;
+	Ribbon &r = g_rib;
+	r.create (&ui, "Letters");
+	r.recent_file (APP_HOME "/recent.txt");
+	r.on_layout = ribbon_moved;
+	r.on_file = file_info;
+	r.qat (M_SAVE, "glyph-tb-save", "Save (Ctrl+S)");
+	r.qat (M_UNDO, "glyph-tb-undo", "Undo (Ctrl+Z)");
+	r.qat (M_REDO, "glyph-tb-redo", "Redo (Ctrl+Y)");
+	// File: the Backstage
+	r.file_page ("New", "glyph-tb-new", "New");
+	r.file_card (M_NEW, "glyph-tb-new", "Blank document", "An empty A4 page, the Normal style");
+	r.file_recent ("Open", "glyph-tb-open", "Open");
+	r.file_card (M_OPEN, "glyph-tb-open", "Browse", "A document of yours: .rtf, .docx, .odt, .txt");
+	r.file_info ("Info", "glyph-tb-info", "Info");
+	r.file_sep ();
+	r.file_command ("Save", "glyph-tb-save", M_SAVE);
+	r.file_command ("Save As", "glyph-tb-save", M_SAVEAS);
+	r.file_page ("Print", "glyph-tb-print", "Print");
+	r.file_card (M_PRINT, "glyph-tb-print", "Print...", "On a printer of the system, or as a PDF (Ctrl+P)");
+	r.file_card (M_PAGESETUP, "glyph-tb-pagesize", "Page Setup...", "Paper, orientation, margins, header and footer");
+	r.file_page ("Export", "glyph-tb-export", "Export");
+	r.file_card (M_EXPPDF, "glyph-tb-export", "Create a PDF document", "Pages, bookmarks from the headings, title and author");
+	r.file_card (M_EXPHTML, "glyph-tb-export", "Web page (HTML)", "The text, its formats and tables, for a browser");
+	r.file_card (M_EXPTXT, "glyph-tb-export", "Plain text", "The words only, without any format");
+
+	// Home
+	r.tab ("Home");
+	r.group ("Clipboard", "glyph-tb-paste");
+	Item &paste = r.large (M_PASTE, "glyph-tb-clipboard|glyph-tb-clipboard-a", "Paste", "Paste (Ctrl+V)", F_SPLIT);
+	r.menu (paste, M_PASTE, "Paste"); r.menu (paste, M_PASTEPLAIN, "Paste Unformatted");
+	r.small (M_CUT, "glyph-tb-cut", "Cut", "Cut (Ctrl+X)");
+	r.small (M_COPY, "glyph-tb-copy", "Copy", "Copy (Ctrl+C)");
+	r.group ("Font", "A", M_FONT);
+	r.rows (2);
+	int c = ctl_h ();
+	g_font = ui_dropdown (0, 0, 150, c, (long) "Liberation Serif"); ui_w_tip (g_font, (long) "Font");
+	r.widget (g_font, 156, 104, "Font", M_FONT);
+	g_size = ui_combobox (0, 0, 78, c, (long) "8|9|10|11|12|14|16|18|20|22|24|26|28|36|48|72"); ui_w_tip (g_size, (long) "Font size");
+	r.widget (g_size, 78, 70, "Font size", M_FONT);
+	r.icon (M_GROW, "A\xE2\x81\xBA", "Increase Font Size", "Increase the font size");
+	r.icon (M_SHRINK, "A\xE2\x81\xBB", "Decrease Font Size", "Decrease the font size");
+	r.icon (M_CLEARF, "glyph-tb-eraser", "Clear Formatting", "Clear all the formatting of the selection");
+	r.next_row ();
+	bool fr = !strcmp ((const char *) ui_lang (), "fr");		// (G, I, S as Word in French)
+	r.icon (M_BOLD, fr ? "G" : "B", "Bold", "Bold (Ctrl+B)", F_BOLD);
+	r.icon (M_ITALIC, "I", "Italic", "Italic (Ctrl+I)", F_ITALIC);
+	r.icon (M_UNDER, fr ? "S" : "U", "Underline", "Underline (Ctrl+U)", F_UNDER);
+	r.icon (M_STRIKE, "abc", "Strikethrough", "Strikethrough", F_STRIKE);
+	r.icon (M_SUB, "x\xE2\x82\x82", "Subscript", "Subscript");
+	r.icon (M_SUPER, "x\xC2\xB2", "Superscript", "Superscript");
+	g_hilite = ui_colorpicker (0, 0, 34, c - 6, 0xFFFF00); ui_w_tip (g_hilite, (long) "Text Highlight Colour");
+	r.widget (g_hilite, 34, 34, "Text Highlight Colour", M_NOHILITE);
+	g_color = ui_colorpicker (0, 0, 34, c - 6, 0xC00000); ui_w_tip (g_color, (long) "Font Colour");
+	r.widget (g_color, 34, 34, "Font Colour", M_AUTOCOL);
+	r.group ("Paragraph", "glyph-tb-alignl", M_PARA);
+	r.rows (2);
+	r.icon (M_BULLETS, "glyph-tb-bullets", "Bullets", "Bullets");
+	r.icon (M_NUMBERS, "glyph-tb-numbers", "Numbering", "Numbering");
+	r.icon (M_OUTDENT, "glyph-tb-outdent", "Decrease Indent", "Decrease indent");
+	r.icon (M_INDENT, "glyph-tb-indent", "Increase Indent", "Increase indent");
+	r.icon (M_MARKS, "glyph-tb-marks", "Show/Hide \xC2\xB6", "Show the formatting marks (\xC2\xB6)");
+	r.next_row ();
+	r.icon (M_LEFT, "glyph-tb-alignl", "Align Left", "Align left (Ctrl+L)");
+	r.icon (M_CENTER, "glyph-tb-alignc", "Centre", "Centre (Ctrl+E)");
+	r.icon (M_RIGHT, "glyph-tb-alignr", "Align Right", "Align right (Ctrl+R)");
+	r.icon (M_JUSTIFY, "glyph-tb-alignj", "Justify", "Justify (Ctrl+J)");
+	r.icon (M_TABS, "glyph-tb-spacing", "Tabs...", "Tab stops...");
+	r.group ("Styles", "glyph-tb-cellstyle", M_PARA);
+	Item &gal = r.gallery (M_STYLE, "Styles", 84, 5);
+	for (int i = 0; i < NGAL; i++)
+	{
+		const Style &st = STYLES[GAL_ST[i]];
+		bool sans = strstr (st.font, "Sans") != 0, mono = strstr (st.font, "Mono") != 0, b = st.flags & CF_BOLD, it = st.flags & CF_ITALIC;
+		int fn = mono ? UFN_MONO : sans ? (b ? UFN_BOLD : it ? UFN_ITALIC : UFN_SANS) : (b ? UFN_SERIFBOLD : it ? UFN_SERIFITALIC : UFN_SERIF);
+		r.gal_add (gal, st.name, "AaBbCc", ui_font_get (fn), 9 + st.size / 6, st.color == AUTO ? 0xFF000000 : st.color);
+	}
+	r.group ("Editing", "glyph-tb-find");
+	r.small (M_FIND, "glyph-tb-find", "Find", "Find (Ctrl+F)");
+	r.small (M_FIND, "glyph-tb-replace", "Replace", "Find and Replace");
+	r.small (M_SELALL, "glyph-tb-select", "Select All", "Select all (Ctrl+A)");
+
+	// Insert
+	r.tab ("Insert");
+	r.group ("Pages", "glyph-tb-pagebreak");
+	r.large (M_PBREAK, "glyph-tb-pagebreak", "Page Break", "Start the next page here (Ctrl+Enter)");
+	r.group ("Tables", "glyph-tb-table");
+	r.large (M_TABLE, "glyph-tb-table", "Table", "Insert a table");
+	r.group ("Illustrations", "glyph-tb-image");
+	r.large (M_IMAGE, "glyph-tb-image", "Pictures", "Insert a picture from a file (PNG, BMP, JPEG)");
+	r.group ("Header & Footer", "glyph-tb-header");
+	r.large (M_HF, "glyph-tb-header|glyph-tb-header-a", "Header", "Edit the header of the page");
+	r.large (M_HF, "glyph-tb-footer|glyph-tb-footer-a", "Footer", "Edit the footer of the page");
+	r.large (M_PNUM, "glyph-tb-pagenum|glyph-tb-pagenum-a", "Page Number", "Page numbers in the header or the footer");
+	r.group ("Text", "glyph-tb-textbox");
+	r.small (M_DATE, "glyph-tb-datetime", "Date & Time", "Insert the date or the time");
+	r.small (M_FIELD, "glyph-tb-braces", "Field...", "Insert a field: page, pages, date, a mail merge's field");
+	r.group ("Symbols", "\xCE\xA9");
+	r.large (M_SYMBOL, "\xCE\xA9", "Symbol", "Insert a special character");
+
+	// Layout
+	r.tab ("Layout");
+	r.group ("Page Setup", "glyph-tb-margins", M_PAGESETUP);
+	Item &mar = r.large (M_PAGESETUP, "glyph-tb-margins", "Margins", "The page's margins", F_MENU);
+	r.menu (mar, M_MNORMAL, "Normal (2.5 cm)"); r.menu (mar, M_MNARROW, "Narrow (1.27 cm)"); r.menu (mar, M_MMODERATE, "Moderate"); r.menu (mar, M_MWIDE, "Wide");
+	r.sep (mar); r.menu (mar, M_PAGESETUP, "Custom Margins...");
+	Item &ori = r.large (M_ORIENT, "glyph-tb-orient", "Orientation", "Portrait or landscape pages", F_MENU);
+	r.menu (ori, M_PORTRAIT, "Portrait"); r.menu (ori, M_LANDSCAPE, "Landscape");
+	Item &siz = r.large (M_SA4, "glyph-tb-pagesize", "Size", "The paper's size", F_MENU);
+	r.menu (siz, M_SA4, "A4 (21 x 29.7 cm)"); r.menu (siz, M_SA5, "A5 (14.8 x 21 cm)"); r.menu (siz, M_SLETTER, "Letter (8.5 x 11 in)"); r.menu (siz, M_SLEGAL, "Legal (8.5 x 14 in)");
+	r.sep (siz); r.menu (siz, M_PAGESETUP, "More Paper Sizes...");
+	r.large (M_PBREAK, "glyph-tb-pagebreak", "Breaks", "A page break");
+	r.group ("Paragraph", "glyph-tb-indent", M_PARA);
+	r.small (M_INDENT, "glyph-tb-indent", "Increase Indent");
+	r.small (M_OUTDENT, "glyph-tb-outdent", "Decrease Indent");
+	r.small (M_PARA, "glyph-tb-spacing", "Spacing...", "Indents and spacing of the paragraph");
+
+	// References
+	r.tab ("References");
+	r.group ("Table of Contents", "glyph-tb-toc");
+	r.large (M_TOC, "glyph-tb-toc", "Table of Contents", "A table of contents from the headings");
+	r.small (M_TOCUP, "glyph-tb-redo", "Update Table", "Update the table of contents");
+
+	// Mailings
+	r.tab ("Mailings");
+	r.group ("Start Mail Merge", "glyph-tb-mail");
+	r.large (M_MAIL, "glyph-tb-mail", "Start Mail Merge", "A letter for each record of a Cardfile");
+	r.large (M_FIELD, "glyph-tb-braces", "Insert Merge Field", "A field of the records");
+
+	// Review
+	r.tab ("Review");
+	r.group ("Proofing", "glyph-tb-wordcount");
+	r.large (M_COUNT, "glyph-tb-wordcount", "Word Count", "Words, characters, paragraphs, pages");
+	r.group ("Find", "glyph-tb-find");
+	r.large (M_FIND, "glyph-tb-replace", "Find and Replace", "Find and Replace (Ctrl+F)");
+
+	// View
+	r.tab ("View");
+	r.group ("Show", "glyph-tb-ruler");
+	r.small (M_UNITS, "glyph-tb-ruler", "Ruler Units", "The ruler in inches or centimetres");
+	r.small (M_MARKS, "glyph-tb-marks", "Formatting Marks", "Show the formatting marks", F_TOGGLE);
+	r.small (M_HF, "glyph-tb-header", "Header and Footer");
+	r.group ("Zoom", "glyph-tb-zoom");
+	Item &zm = r.large (M_ZOOMIN, "glyph-tb-zoom", "Zoom", "Zoom", F_MENU);
+	r.menu (zm, M_ZOOMIN, "Zoom In"); r.menu (zm, M_ZOOMOUT, "Zoom Out");
+	r.large (M_ZOOM100, "100", "100 %", "Actual size (100 %)");
+	r.small (M_ZOOMP, "glyph-tb-onepage", "One Page", "The whole page in the window");
+	r.small (M_ZOOMW, "glyph-tb-pagewidth", "Page Width", "The page's width fills the window");
+
+	// the contextual tabs: Table Layout (in a table), Header & Footer (while one is edited)
+	T_TABLE = r.tab ("Table Layout", true);
+	r.group ("Table", "glyph-tb-table");
+	r.small (M_SELT, "glyph-tb-select", "Select Table");
+	r.small (M_TPROPS, "glyph-tb-cellformat", "Properties", "Table Properties...");
+	r.group ("Rows & Columns", "glyph-tb-inscells", M_TPROPS);
+	Item &del = r.large (M_DELR, "glyph-tb-delcells|glyph-tb-delcells-a", "Delete", "Delete rows, columns or the table", F_MENU);
+	r.menu (del, M_DELR, "Delete Rows"); r.menu (del, M_DELC, "Delete Columns"); r.menu (del, M_DELT, "Delete Table");
+	r.large (M_ROWSA, "glyph-tb-inscells|glyph-tb-inscells-a", "Insert Above", "Insert a row above");
+	r.small (M_ROWSB, "glyph-tb-down", "Insert Below", "Insert a row below");
+	r.small (M_COLSL, "glyph-tb-left", "Insert Left", "Insert a column on the left");
+	r.small (M_COLSR, "glyph-tb-right", "Insert Right", "Insert a column on the right");
+	r.group ("Merge", "glyph-tb-merge");
+	r.small (M_MERGEC, "glyph-tb-merge", "Merge Cells");
+	r.small (M_SPLIT, "glyph-tb-columns", "Split Cells", "Split the merged cell");
+	r.group ("Cell Size", "glyph-tb-columns");
+	r.small (M_EVEN, "glyph-tb-columns", "Distribute Columns", "Give the columns the same width");
+	T_HF = r.tab ("Header & Footer", true);
+	r.group ("Header & Footer", "glyph-tb-header");
+	r.large (M_PNUM, "glyph-tb-pagenum|glyph-tb-pagenum-a", "Page Number");
+	r.large (M_DATE, "glyph-tb-datetime", "Date & Time");
+	r.large (M_FIELD, "glyph-tb-braces", "Field");
+	r.group ("Close", "glyph-tb-cross");
+	r.large (M_HF, "glyph-tb-cross", "Close Header and Footer", "Back to the body of the document (Esc)", F_ACCENT);
 }
 static void build_window ()
 {
 	s_jet = (const unsigned *) ui_tokens ();
-	TB_H = ctl_h () + 8;
 	int w = (int) ui.w, h = (int) ui.h;
 	ui_fill (0, 0, w, h, jet (J_FACE));
-	g_tb1 = ui_toolbar (0, 0, w, TB_H);
-	g_tb2 = ui_toolbar (0, TB_H, w, TB_H);
-	Row &r = g_row1, &s = g_row2;
-	long t = g_tb1;
-	b_new = tool (t, r, "\xE2\x98\x90", "New document (Ctrl+N)", 0, 3);
-	b_open = tool (t, r, "\xE2\x87\xA7", "Open... (Ctrl+O)", 0, 2);
-	b_save = tool (t, r, "\xE2\x87\xA9", "Save (Ctrl+S)", 0, 1);
-	b_undo = tool (t, r, "\xE2\x86\xB6", "Undo (Ctrl+Z)", UTB_SEP, 1);
-	b_redo = tool (t, r, "\xE2\x86\xB7", "Redo (Ctrl+Y)", 0, 2);
-	b_cut = tool (t, r, "\xE2\x9C\x82", "Cut (Ctrl+X)", UTB_SEP, 3);
-	b_copy = tool (t, r, "\xE2\x8A\x9E", "Copy (Ctrl+C)", 0, 3);
-	b_paste = tool (t, r, "\xE2\x96\xA3", "Paste (Ctrl+V)", 0, 3);
-	b_find = tool (t, r, "\xE2\x8C\x95", "Find and Replace (Ctrl+F)", UTB_SEP, 2);
-	b_marks = tool (t, r, "\xC2\xB6", "Formatting marks", UTB_TOGGLE, 3);
-	b_pbreak = tool (t, r, "\xE2\x86\xA1", "Page break", UTB_SEP, 3);
-	b_table = tool (t, r, "\xE2\x96\xA6", "Insert a table", 0, 3);
-	b_symbol = tool (t, r, "\xCE\xA9", "Special character...", 0, 3);
-	b_image = tool (t, r, "\xE2\x96\xA8", "Insert an image...", 0, 3);
-	b_zout = tool (t, r, "\xE2\x88\x92", "Zoom out", UTB_SEP, 2);
-	b_zoom = ui_toolbar_add (t, 0, (long) "100%", 0); ui_w_tip (b_zoom, (long) "Zoom"); row_add (r, b_zoom, 60, 2);
-	b_zin = tool (t, r, "+", "Zoom in", 0, 2);
-	t = g_tb2;
-	int c = ctl_h ();
-	char items[300]; items[0] = 0;
-	static const char *const NAMES[ST_COUNT] = { "Normal", "Heading 1", "Heading 2", "Heading 3", "Title", "Subtitle", "Quote", "Plain Text",
-						     "Contents 1", "Contents 2", "Contents 3", "Contents Heading", "Header", "Footer" };
-	for (int i = 0; i < ST_COUNT; i++) { if (i) strcat (items, "|"); strcat (items, TR (NAMES[i])); }
-	g_style = ui_dropdown (0, 4, 130, c, (long) items); ui_w_set_parent (g_style, t); ui_w_tip (g_style, (long) "Paragraph style");
-	row_add (s, g_style, 130, 1, 0, 88);
-	g_font = ui_dropdown (0, 4, 170, c, (long) "Liberation Serif"); ui_w_set_parent (g_font, t); ui_w_tip (g_font, (long) "Font");
-	row_add (s, g_font, 170, 2, 6, 100);
-	g_size = ui_combobox (0, 4, 76, c, (long) "8|9|10|11|12|14|16|18|20|22|24|26|28|36|48|72"); ui_w_set_parent (g_size, t); ui_w_tip (g_size, (long) "Font size");
-	row_add (s, g_size, 76, 1, 6);
-	b_bold = tool (t, s, "B", "Bold (Ctrl+B)", UTB_TOGGLE | UTB_SEP, 1);
-	b_italic = tool (t, s, "I", "Italic (Ctrl+I)", UTB_TOGGLE, 1);
-	b_under = tool (t, s, "U", "Underline (Ctrl+U)", UTB_TOGGLE, 1);
-	b_strike = tool (t, s, "S", "Strikethrough", UTB_TOGGLE, 3);
-	b_super = tool (t, s, "x\xC2\xB2", "Superscript", UTB_TOGGLE, 4);
-	b_sub = tool (t, s, "x\xE2\x82\x82", "Subscript", UTB_TOGGLE, 4);
-	g_color = ui_colorpicker (0, 4, 30, c, 0xC00000); ui_w_set_parent (g_color, t); ui_w_tip (g_color, (long) "Text colour"); row_add (s, g_color, 30, 2, 12);
-	g_hilite = ui_colorpicker (0, 4, 30, c, 0xFFFF00); ui_w_set_parent (g_hilite, t); ui_w_tip (g_hilite, (long) "Highlight"); row_add (s, g_hilite, 30, 3, 2);
-	b_left = tool (t, s, "\xE2\x87\xA4", "Align left (Ctrl+L)", UTB_TOGGLE | UTB_SEP, 2);
-	b_center = tool (t, s, "\xE2\x86\x94", "Centre (Ctrl+E)", UTB_TOGGLE, 2);
-	b_right = tool (t, s, "\xE2\x87\xA5", "Align right (Ctrl+R)", UTB_TOGGLE, 3);
-	b_justify = tool (t, s, "\xE2\x89\xA1", "Justify (Ctrl+J)", UTB_TOGGLE, 3);
-	b_bullets = tool (t, s, "\xE2\x80\xA2", "Bullets", UTB_TOGGLE | UTB_SEP, 2);
-	b_numbers = tool (t, s, "1.", "Numbering", UTB_TOGGLE, 3);
-	b_outdent = tool (t, s, "\xC2\xAB", "Decrease indent", 0, 4);
-	b_indent = tool (t, s, "\xC2\xBB", "Increase indent", 0, 4);
-
-	g_ruler = ui_view (0, 2 * TB_H, w, RULER_H, 0);
+	build_ribbon ();
+	g_rib.place (w, h);
+	int top = g_rib.height ();
+	g_ruler = ui_view (0, top, w, RULER_H, 0);
 	ui_view_on (g_ruler, (long) ruler_paint, (long) ruler_mouse, 0, 0);
-	int vy = 2 * TB_H + RULER_H;
+	int vy = top + RULER_H;
 	pv_create (0, vy, w, h - vy - STATUS_H);
 	g_status = ui_view (0, h - STATUS_H, w, STATUS_H, 0);
 	ui_view_on (g_status, (long) status_paint, (long) status_mouse, 0, 0);
@@ -650,7 +830,6 @@ static void build_window ()
 static void control (long w, long code, long evType)
 {
 	if (pv_event (w, code)) return;
-	if (w == g_style && code == UN_CHANGE) { set_style ((int) wval (g_style)); return; }
 	if (w == g_font && code == UN_CHANGE)
 	{
 		int i = (int) wval (g_font);
@@ -660,17 +839,14 @@ static void control (long w, long code, long evType)
 	if (w == g_size && code == UN_CHANGE) { if (evType != WEV_KEY) size_typed (); return; }	// (picked; typed: Enter)
 	if (w == g_color && code == UN_CHANGE) { apply_color ((unsigned) wval (g_color) & 0xFFFFFF); return; }
 	if (w == g_hilite && code == UN_CHANGE) { apply_hilite ((unsigned) wval (g_hilite) & 0xFFFFFF); return; }
-	if (code != UN_ACTIVATE && code != UN_CHANGE) return;
-	static const struct { long *w; int id; } T[] = {
-		{ &b_new, M_NEW }, { &b_open, M_OPEN }, { &b_save, M_SAVE }, { &b_undo, M_UNDO }, { &b_redo, M_REDO }, { &b_cut, M_CUT }, { &b_copy, M_COPY }, { &b_paste, M_PASTE },
-		{ &b_find, M_FIND }, { &b_marks, M_MARKS }, { &b_pbreak, M_PBREAK }, { &b_table, M_TABLE }, { &b_symbol, M_SYMBOL }, { &b_image, M_IMAGE },
-		{ &b_bold, M_BOLD }, { &b_italic, M_ITALIC }, { &b_under, M_UNDER }, { &b_strike, M_STRIKE }, { &b_super, M_SUPER }, { &b_sub, M_SUB },
-		{ &b_left, M_LEFT }, { &b_center, M_CENTER }, { &b_right, M_RIGHT }, { &b_justify, M_JUSTIFY }, { &b_bullets, M_BULLETS }, { &b_numbers, M_NUMBERS },
-		{ &b_indent, M_INDENT }, { &b_outdent, M_OUTDENT } };
-	for (unsigned i = 0; i < sizeof T / sizeof T[0]; i++) if (w == *T[i].w) { if (w == b_cut || w == b_copy || w == b_paste) focus_view (); command (T[i].id); return; }
-	if (w == b_zout) zoom_by (-1);
-	else if (w == b_zin) zoom_by (1);
-	else if (w == b_zoom) pick_zoom ();
+}
+// A command of the ribbon: the menus' ids, and its own.
+static void ribbon_command (int id)
+{
+	if (id == rb::RB_RECENT) { if (confirm ()) load_path (g_rib.recent_pick ()); focus_view (); return; }
+	if (id == M_STYLE) { int k = g_rib.gallery_pick (); if (k >= 0 && k < NGAL) set_style (GAL_ST[k]); return; }
+	if (id == M_CUT || id == M_COPY || id == M_PASTE) focus_view ();
+	command (id);
 }
 static void word_count ()
 {
@@ -779,10 +955,15 @@ static int run (int argc, char **argv)
 			int hid = ui_ev_field (&ui, EV_CODE);
 			long code = 0, taken = 0;
 			long w = uikit_w_event (&code, &taken);
-			if (code) { control (w, code, t); ui_view_dirty (g_status); }
+			if (code)
+			{
+				int id = g_rib.event (w, code);
+				if (id > 0) ribbon_command (id); else control (w, code, t);
+				ui_view_dirty (g_status);
+			}
 			if (g_ctxX >= 0) { g_ctxX = -1; context_menu (); }
 			if (press && hid == KEY_ENTER && ui_w_get_focus () != g_view) size_typed ();
-			if (press && !taken) { long id = ui_menu_key (0); if (id >= 0) command ((int) id); }
+			if (press && !taken && !g_rib.key (hid, ui_ev_field (&ui, EV_MODS))) { long id = ui_menu_key (0); if (id >= 0) command ((int) id); }
 			if (t == WEV_KEY || t == WEV_MOUSE) refresh ();
 		}
 		else ui_w_idle ();
