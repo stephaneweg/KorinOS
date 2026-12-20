@@ -104,3 +104,8 @@ writebench sur le Pi après armpi .56 (/home, ext4) : fichier neuf 5,1 Mo/s (1,9
   armpi .64 (publiée par l'utilisateur, ext4fs) garde ce pilote cassé : le corrigé ira dans la .65. Réparation
   sans réseau : copier le pilote sur la carte depuis Windows (partition 1 FAT32, sys\\svc\\wifi, ou
   korinARM\\sys\\svc\\wifi sur une carte double) ; fichiers donnés dans build/pi-wifi-fix/.
+- **Réparation par /boot (20/12)** : / du Pi de l'utilisateur est en **ext4**, /boot seul en FAT32 (pas la carte
+  FAT32 unique). init.c : `boot_fix()` lit le module `fix.txt` (« module /chemin ») et recopie vers / avant init2,
+  une fois (/etc/bootfix.done). tools/pi/mkfix.py fait les modules ; donnés à l'utilisateur dans un zip avec un seul
+  init.mod (init + fix.txt + fix0 = wifi corrigé, à la suite : pas de changement de config.txt). Essayé sous QEMU
+  (copie identique, second démarrage sans copie). À faire : armpi .65 avec le wifi corrigé (et init.mod, init.c).

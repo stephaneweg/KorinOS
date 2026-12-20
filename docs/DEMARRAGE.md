@@ -11,6 +11,9 @@ Korin lance ses programmes en trois temps (docs/MICRO-NOYAU.md) :
 
 Chaque fichier a une ligne par programme : `chemin [arguments]` ; `#` commente.
 
+Réparation depuis `/boot` (`/` en ext4, illisible pour Windows) : un module `fix.txt` fait recopier par init des
+modules vers `/`, une fois (`tools/pi/mkfix.py`, docs/RESEAU.md, « Réparer sans réseau »).
+
 Ce qui doit partir à une heure, à intervalles, à l'extinction ou à un événement (une sauvegarde, un nettoyage, un
 script à l'ouverture de la session) est une **tâche planifiée** (docs/TACHES.md, Réglages › Tâches planifiées) :
 taskd, lancé par init2 après les services, les lance au démarrage, à l'ouverture et à la fermeture de la session, à

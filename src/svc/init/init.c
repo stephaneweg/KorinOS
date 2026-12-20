@@ -56,6 +56,100 @@ static void boot_files(void)
 	}
 }
 
+/* Réparation sans réseau (20/12/2026, pilote Wi-Fi du Pi cassé par armpi .63) : / peut être en ext4, que
+ * Windows n'écrit pas ; /boot (FAT32) l'est. Un module « fix.txt » (lignes « module /chemin ») fait recopier
+ * chaque module nommé vers ce chemin de /, avant init2. Une fois : le texte de fix.txt appliqué est gardé
+ * dans /etc/bootfix.done, et le même texte aux démarrages suivants ne recopie rien (une mise à jour du paquet
+ * n'est pas défaite). Les modules s'ajoutent à la ligne « initramfs » de config.txt (16 modules au plus). */
+#define FIX_LIST 1024
+#define FIX_MAX (16L << 20) /* (un module : 64 Mo au plus ; le tampon partagé : 64 Mo par place) */
+static char fix_list[FIX_LIST], fix_work[FIX_LIST], fix_done[FIX_LIST];
+
+static void boot_fix(void)
+{
+	long n = korin_sys3(SYS_MOD_READ, "fix.txt", fix_list, FIX_LIST - 1);
+	if (n <= 0)
+		return;
+	fix_list[n] = 0;
+	long fd = sys_open("/etc/bootfix.done", O_READ);
+	if (fd >= 0) {
+		long m = sys_read(fd, fix_done, FIX_LIST - 1);
+		sys_close(fd);
+		long i = 0;
+		while (i < n && i < m && fix_done[i] == fix_list[i])
+			i++;
+		if (m == n && i == n) {
+			say("init : fix.txt deja applique (/etc/bootfix.done)\n");
+			return;
+		}
+	}
+	long b = korin_sys1(SYS_BUF_CREATE, FIX_MAX);
+	if (b < 0) {
+		say("init : fix.txt : pas de tampon\n");
+		return;
+	}
+	char *va = (char *)(BUF_VA_BASE + ((u64)b << 26));
+	for (long i = 0; i <= n; i++)
+		fix_work[i] = fix_list[i];
+	int ok = 1;
+	char *l = fix_work;
+	while (*l) {
+		char *e = l;
+		while (*e && *e != 10 && *e != 13)
+			e++;
+		if (*e)
+			*e++ = 0;
+		while (*l == ' ' || *l == 9)
+			l++;
+		char *path = l;
+		while (*path && *path != ' ' && *path != 9)
+			path++;
+		if (*l && *l != '#' && *path) {
+			*path++ = 0;
+			while (*path == ' ' || *path == 9)
+				path++;
+			for (char *c = path; *c; c++) /* (blancs de fin) */
+				if (*c == ' ' || *c == 9) {
+					*c = 0;
+					break;
+				}
+			long sz = korin_sys3(SYS_MOD_READ, l, va, FIX_MAX);
+			long r = sz;
+			if (path[0] != '/')
+				r = -22;
+			else if (sz >= 0) {
+				long fo = sys_open(path, O_WRITE | O_CREATE | O_TRUNC);
+				r = fo;
+				if (fo >= 0) {
+					long w = sys_write(fo, va, (u64)sz);
+					sys_close(fo);
+					r = w == sz ? 0 : (w < 0 ? w : -5);
+				}
+			}
+			say("init : reparation "); /* « init : reparation /sys/svc/wifi <- wifi.fix (25192 octets) -> 0 » */
+			say(path);
+			say(" <- ");
+			say(l);
+			say(" (");
+			say_dec(sz);
+			say(" octets) -> ");
+			say_dec(r);
+			say("\n");
+			if (r < 0)
+				ok = 0;
+		}
+		l = e;
+	}
+	korin_sys1(SYS_BUF_FREE, b);
+	if (!ok) /* (une erreur : on recommencera au prochain démarrage) */
+		return;
+	fd = sys_open("/etc/bootfix.done", O_WRITE | O_CREATE | O_TRUNC);
+	if (fd >= 0) {
+		sys_write(fd, fix_list, (u64)n);
+		sys_close(fd);
+	}
+}
+
 /* le texte « pat » remplacé par « by » (pas plus long) dans s, sur place */
 static void replace_in(char *s, const char *pat, const char *by)
 {
@@ -204,6 +298,7 @@ int main(int argc, char **argv)
 		}
 	}
 	boot_files(); /* options.txt -> noyau */
+	boot_fix();   /* fix.txt : des fichiers de / remplacés depuis /boot */
 	korin_sys0(SYS_BOOT_READY); /* le verrou est levé */
 	say("init : / pret, verrou du demarrage leve\n");
 	ksys(SYS_SPAWN, (long)"/sys/svc/init2", 0, 0, 0, 0, 0); /* étape 2, depuis le disque */

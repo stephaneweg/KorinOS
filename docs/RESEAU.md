@@ -796,6 +796,15 @@ armpi .62.
 dans `x0` avant `stamp`, qui ne garde pas `x0`. Corrigé dans la version suivante. La simulation QEMU ne passe pas
 par `wl_setup`, d'où l'erreur passée inaperçue.
 
+**Réparer sans réseau** : sur le Pi de l'utilisateur, `/` est en ext4 (Windows ne l'écrit pas), seul `/boot` est en
+FAT32. `init` (module de `/boot`) lit maintenant un module `fix.txt` s'il existe (lignes « module /chemin ») et
+recopie chaque module nommé vers ce chemin de `/`, avant init2, une seule fois (le texte appliqué est gardé dans
+`/etc/bootfix.done`). `python3 -I tools/pi/mkfix.py SORTIE /sys/svc/wifi=build/sdroot/sys/svc/wifi` fait
+`fix.txt.mod` et `fix0.mod`. Ils peuvent suivre `init` dans le même `init.mod` (`cat init.mod fix.txt.mod fix0.mod`),
+sans toucher à `config.txt` : le noyau lit les modules à la suite, 16 au plus. Journal : « init : reparation
+/sys/svc/wifi <- fix0 (25192 octets) -> 0 ». Essayé sous QEMU : la copie est identique au fichier donné, et un
+second démarrage ne recopie rien. La prochaine mise à jour qui remplace `init.mod` retire les modules de réparation.
+
 ## Le mot de passe de l'accès à distance
 
 telnet, FTP, VNC et RDP demandent le même mot de passe, choisi au premier démarrage (Setup) ou dans Réglages, entrée
