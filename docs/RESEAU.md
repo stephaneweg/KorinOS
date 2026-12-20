@@ -791,6 +791,11 @@ la recette d'Onyx reviennent (envoi irrégulier, `rtx` qui monte dans `tools/tcp
 Si la réception casse (trames incohérentes, DHCP qui n'aboutit plus), c'est la lecture anticipée : revenir à
 armpi .62.
 
+**armpi 2026.11.63 cassé (20/12)** : le pilote tombait à la mise en route, juste après l'heure du message
+« émission agrégée » (faute à l'adresse 0, trois relances par hwmanager puis abandon). Le message était choisi
+dans `x0` avant `stamp`, qui ne garde pas `x0`. Corrigé dans la version suivante. La simulation QEMU ne passe pas
+par `wl_setup`, d'où l'erreur passée inaperçue.
+
 ## Le mot de passe de l'accès à distance
 
 telnet, FTP, VNC et RDP demandent le même mot de passe, choisi au premier démarrage (Setup) ou dans Réglages, entrée

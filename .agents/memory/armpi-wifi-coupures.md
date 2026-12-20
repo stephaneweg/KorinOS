@@ -98,3 +98,6 @@ writebench sur le Pi après armpi .56 (/home, ext4) : fichier neuf 5,1 Mo/s (1,9
   (lu avant WLC_UP, gardé par cfg_save). (3) Bogue : les clés avec `_` n'étaient jamais reconnues (orr 0x20 → 0x7F).
   (4) `wifi country` en simulation faisait planter le service. Essayé seulement en simulation QEMU (wifi.txt) ;
   rien sur la puce. Fusionné dans main et publié le 20/12 : armpi 2026.11.63 (sys/svc/wifi seul ; korin-package 747cf95).
+  **.63 cassé** : le pilote tombait à la mise en route (faute FAR=0 après « [t=…] »), 3 relances puis abandon : le
+  message ampdu était choisi dans x0 AVANT `bl stamp`, qui ne garde pas x0 (save_caller garde x1…). Piège : après
+  stamp ou kputs, x0 est perdu. Corrigé le 20/12 ; la simulation QEMU ne passe pas par wl_setup.

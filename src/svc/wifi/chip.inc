@@ -1483,14 +1483,15 @@ wl_setup:
 	adr	x0,wl_str_ampdu_tx		; d'Onyx la coupait ; refuse une fois
 	mov	w1,w19				; la puce active)
 	bl	wl_iovar_u32
+	mov	x20,x0				; (stamp ne garde pas x0)
+	bl	stamp
 	adr	x1,wl_msg_ampdu1
 	adr	x2,wl_msg_ampdu0
 	cmp	w19,0
 	csel	x1,x1,x2,ne
 	adr	x2,wl_msg_ampduko
-	cmp	x0,0
+	cmp	x20,0
 	csel	x0,x1,x2,eq
-	bl	stamp
 	bl	kputs
 	mov	w0,WLC_SET_FRAMEBURST		; plusieurs trames par occasion d'emettre
 	mov	w1,1
