@@ -112,6 +112,7 @@ writebench sur le Pi après armpi .56 (/home, ext4) : fichier neuf 5,1 Mo/s (1,9
 - **armpi 2026.11.66 publié le 20/12** (korin-package 78a206f) : sys/svc/wifi corrigé + init.mod (init avec fix.txt,
   sans modules de réparation). .64 et .65 (publiées par l'utilisateur : ext4fs, res/lang/fr.txt) portaient encore
   le wifi cassé. Le Wi-Fi remarche chez l'utilisateur après la réparation par init.mod. Speedtest Google du Pi
-  ensuite : **37,8 Mb/s au plus bas, jusqu'à 88** (contre 60-90 après .62) : pas de gain net, irrégulier. Journal
+  ensuite : 37,8 Mb/s affiché, jusqu'à 88 ; le 37,8 n'est que la fin du test (le speedtest de Google montre la plus
+  basse ; 90 % du temps haut, dit l'utilisateur) : pas un creux à chercher. Journal
   (« réception en une commande », « émission agrégée ») pas encore vu ; essai A/B ampdu_tx=0 à faire.
   Mesure suivante (20/12) : **110 Mb/s** au speedtest Google, pointe **15 Mo/s** (avant : 90 Mb/s, pointe 10 Mo/s).
