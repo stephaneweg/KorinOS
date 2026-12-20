@@ -94,3 +94,12 @@ doit être un fasm pour Linux (FASM.EXE ne lit pas les chemins de WSL : relais p
 - Contournement dans src/sys/linuxhost/claude (aarch64 seulement), claude-code 2.1.330.3 publié pour le Pi.
   Cause pas cherchée : tester gzip, br, zstd un par un pour trouver le décodeur (NEON ? appel système ?).
 - Claude démarre en ~20 s sur le vrai Pi avec le pager (mesure de l'utilisateur).
+
+## 20/12/2026 : ext4fs par suites de blocs publié (armpi 2026.11.64)
+
+- e0ed676d : ext4r_read lit les blocs contigus par rdn (1 Mo par demande) ; sous QEMU 64 Mo en 37 s au lieu de 140 s.
+- Le blocage du système vu sous QEMU pendant l'épingle était sur fatfs (la carte de QEMU est en FAT32), qui lit déjà
+  par grosses demandes : sa cause reste inconnue.
+- Publier un .mod d'armpi : pub.py le cherche dans --boot (défaut build/pkgboot), pas dans --tree.
+- build/pub-tmp est partagé par tous les pub.py : attendre qu'aucun autre ne tourne (pgrep -f tools/pkg/pub.py) ;
+  avec --no-push depuis WSL, puis pousser depuis Windows.
