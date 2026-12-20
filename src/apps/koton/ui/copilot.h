@@ -63,6 +63,7 @@ public:
 	~ClaudeProc () { stop (); }
 	bool running () const { return m_pid > 0; }
 	const char *errTail () const { return m_errTail; }
+	void clearErrTail () { m_errTail[0] = 0; }
 	int exitStatus () const { return m_status; }
 
 	// claude: CLAUDECODE_CLI, else /bin/claude, else the PATH (as /bin/llm finds it)
@@ -618,9 +619,28 @@ private:
 				if (m_interruptAt) add (CM_INFO, TR ("Stopped."));
 				else
 				{
-					char b[600];
-					snprintf (b, sizeof b, "%s %s", TR ("Claude Code:"), t[0] ? t : r["subtype"].asStr ("error"));
-					if (strstr (t, "API key") || strstr (t, "/login") || strstr (t, "authenticat")) snprintf (b + strlen (b), sizeof b - strlen (b), "\n%s", TR ("Sign in once in a terminal: claude"));
+					// the cause: its text, else its errors[] ("error_during_execution" has no text), its terminal_reason, and
+					// what the CLI wrote on its stderr (still running: the tail is not shown otherwise)
+					char b[1600];
+					int o = snprintf (b, sizeof b, "%s %s", TR ("Claude Code:"), t[0] ? t : r["subtype"].asStr ("error"));
+					if (!t[0])
+					{
+						bool first = true;
+						for (const json::Value *e = r["errors"].first (); e && o < (int) sizeof b - 8; e = e->next)
+						{
+							const char *es = e->asStr ("");
+							if (!es[0]) es = (*e)["message"].asStr ("");
+							if (!es[0]) continue;
+							o += snprintf (b + o, sizeof b - o, "%s%s", first ? "\n" : " ; ", es);
+							first = false;
+						}
+					}
+					const char *why = r["terminal_reason"].asStr ("");
+					if (why[0] && o < (int) sizeof b - 8) o += snprintf (b + o, sizeof b - o, " (%s)", why);
+					const char *tail = m_proc.errTail ();
+					if (tail[0] && o < (int) sizeof b - 8) o += snprintf (b + o, sizeof b - o, "\n%s", lastLines (tail));
+					m_proc.clearErrTail ();				// (not shown again with the next error)
+					if (strstr (b, "API key") || strstr (b, "/login") || strstr (b, "authenticat") || strstr (b, "OAuth")) snprintf (b + strlen (b), sizeof b - strlen (b), "\n%s", TR ("Sign in once in a terminal: claude"));
 					add (CM_ERROR, b);
 				}
 			}
