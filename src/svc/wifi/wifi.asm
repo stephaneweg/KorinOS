@@ -787,7 +787,12 @@ op_country:
 	strb	wzr,[x3,2]
 	bl	wl_check_ready
 	cbnz	x0,.out				; (applique a la mise en route)
+	adr	x0,sim				; (essai sans la puce : rien a lui dire)
+	ldr	w0,[x0]
+	cbnz	w0,.sim
 	bl	apply_country
+	b	.out
+.sim:	mov	x0,0
 	b	.out
 .inval:	mov	x0,E_INVAL
 .out:	add	sp,sp,16
@@ -1358,6 +1363,9 @@ cfg_read:
 	b.le	.out
 	adr	x19,cfgbuf
 	strb	wzr,[x19,x0]
+	adr	x1,wl_cfg_ampdu			; emission agregee sauf ampdu_tx=0
+	mov	w2,1
+	str	w2,[x1]
 	mov	x23,0				; reseau en cours (0 : aucun)
 .ligne:	ldrb	w0,[x19]
 	cbz	w0,.out
@@ -1386,9 +1394,12 @@ cfg_read:
 	cbz	w0,.suiv
 	cmp	w0,'='
 	b.eq	.val
-	orr	w0,w0,0x20			; (minuscules)
+	sub	w1,w0,'A'			; (minuscules : A a Z seulement, un
+	cmp	w1,25				;  « _ » resterait sinon 0x7F)
+	b.hi	.min
+	orr	w0,w0,0x20
 	strb	w0,[x21]
-	add	x21,x21,1
+.min:	add	x21,x21,1
 	b	.eq
 .val:	strb	wzr,[x21],1
 	mov	x0,x21				; valeur : guillemets, espaces
@@ -1431,7 +1442,18 @@ cfg_read:
 	adr	x1,k_pays2
 	bl	str_eq
 	cbnz	x0,.cc
+	mov	x0,x19
+	adr	x1,k_ampdu_tx
+	bl	str_eq
+	cbnz	x0,.ampdu
 	b	.suiv				; (proto=, key_mgmt= : la puce choisit)
+.ampdu:	mov	x0,x22				; (lu au demarrage de la puce)
+	bl	parse_dec
+	cmp	x0,0
+	cset	w0,ne
+	adr	x1,wl_cfg_ampdu
+	str	w0,[x1]
+	b	.suiv
 .ssid:	adr	x1,known_n
 	ldr	x2,[x1]
 	cmp	x2,NET_MAX
@@ -1580,7 +1602,12 @@ cfg_save:
 	bl	str_cpy
 	mov	w1,10
 	strb	w1,[x0],1
-.res:	adr	x20,known
+.res:	adr	x1,wl_cfg_ampdu			; (garde un ampdu_tx=0 voulu)
+	ldr	w1,[x1]
+	cbnz	w1,.res2
+	adr	x1,t_ampdu0
+	bl	str_cpy
+.res2:	adr	x20,known
 	adr	x1,known_n
 	ldr	x21,[x1]
 .k:	cbz	x21,.ecrit
@@ -2154,9 +2181,11 @@ k_priority	db 'priority',0
 k_country	db 'country',0
 k_pays		db 'pays=',0
 k_pays2		db 'pays',0
+k_ampdu_tx	db 'ampdu_tx',0
 t_entete	db '# R',0xC3,0xA9,'seaux Wi-Fi connus (',0xC3,0xA9,'crit par le service wifi ;'
 		db ' docs/RESEAU.md 4.1)',10,0
 t_country	db 'country=',0
+t_ampdu0	db 'ampdu_tx=0',10,0
 t_ssid		db 'ssid="',0
 t_key		db 'key="',0
 t_guil_nl	db '"',10,0

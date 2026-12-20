@@ -484,6 +484,8 @@ wl_bringup:
 	stp	x19,x20,[sp,-16]!
 	stp	x21,x22,[sp,-16]!
 	stp	x23,x24,[sp,-16]!
+	adr	x0,wl_rxnext			; (pas de longueur annoncee)
+	str	wzr,[x0]
 
 	; --- hote SDIO de la carte : broches, controleur, carte selectionnee --------
 	bl	sdio_host_init			; -> 0 ok, 1 controleur muet, 2 pas de carte
@@ -861,16 +863,39 @@ wl_tx_frame:
 	epilogue
 
 ; -> x0 = longueur de la trame lue dans wl_rxbuf (0 : aucune, -1 : erreur)
+; L'en-tete SDPCM donne la longueur de la trame suivante (octet 6, par 16
+; octets) quand la puce l'a deja : elle se lit alors en une seule commande
+; (brcmfmac, len_nxtfrm), sinon l'en-tete (12 octets) puis le reste.
 wl_rx_frame:
 	prologue
 	stp	x19,x20,[sp,-16]!
+	stp	x21,x22,[sp,-16]!
 	adr	x0,wl_rxbuf
 	ldr	x19,[x0]
+	adr	x0,wl_rxnext			; longueur annoncee (0 : inconnue)
+	ldr	w21,[x0]
+	str	wzr,[x0]
+	mov	x4,12
+	cbz	w21,.hd
+	adr	x0,wl_la_said			; (une fois au journal : la puce
+	ldr	w1,[x0]				;  donne bien la longueur)
+	cbnz	w1,.la
+	mov	w1,1
+	str	w1,[x0]
+	bl	stamp
+	adr	x0,wl_msg_la
+	bl	kputs
+.la:	add	x4,x21,3			; arrondi a 4, puis au bloc si > 512
+	and	x4,x4,0xFFFFFFFFFFFFFFFC
+	cmp	x4,512
+	b.ls	.hd
+	add	x4,x4,511
+	and	x4,x4,0xFFFFFFFFFFFFFE00
+.hd:	mov	x21,x4				; octets lus par la premiere commande
 	mov	w0,0
 	mov	w1,2
 	mov	w2,0
 	mov	x3,x19
-	mov	x4,12
 	mov	w5,0
 	bl	sdio_cmd53
 	cbz	x0,.err
@@ -887,8 +912,14 @@ wl_rx_frame:
 	movl	w3,WL_RXMAX
 	cmp	w20,w3
 	b.hi	.bad
-	sub	x4,x20,12
-	cbz	x4,.ok
+	ldrb	w0,[x19,6]			; la suivante, deja dans la puce ?
+	lsl	w0,w0,4
+	cmp	w0,w3
+	csel	w0,w0,wzr,ls
+	adr	x1,wl_rxnext
+	str	w0,[x1]
+	subs	x4,x20,x21			; reste a lire
+	b.ls	.ok
 	add	x4,x4,3
 	and	x4,x4,0xFFFFFFFFFFFFFFFC
 	cmp	x4,512
@@ -898,7 +929,7 @@ wl_rx_frame:
 .rd:	mov	w0,0
 	mov	w1,2
 	mov	w2,0
-	add	x3,x19,12
+	add	x3,x19,x21
 	mov	w5,0
 	bl	sdio_cmd53
 	cbz	x0,.err
@@ -906,7 +937,9 @@ wl_rx_frame:
 	b	.out
 .none:	mov	x0,0
 	b	.out
-.bad:	movl	w0,SB_FRAMECTL			; trame incoherente : l'abandonner
+.bad:	adr	x0,wl_rxnext
+	str	wzr,[x0]
+	movl	w0,SB_FRAMECTL			; trame incoherente : l'abandonner
 	mov	w1,1
 	bl	sdio_f1w
 	mov	x20,100
@@ -919,8 +952,11 @@ wl_rx_frame:
 	cbz	x0,.err
 	subs	x20,x20,1
 	b.ne	.drain
-.err:	mov	x0,-1
-.out:	ldp	x19,x20,[sp],16
+.err:	adr	x0,wl_rxnext
+	str	wzr,[x0]
+	mov	x0,-1
+.out:	ldp	x21,x22,[sp],16
+	ldp	x19,x20,[sp],16
 	epilogue
 
 ; Scrutation (sous wl_mutex) : interruptions de la puce, trames recues,
@@ -1442,9 +1478,20 @@ wl_setup:
 	mov	w0,WLC_SET_PM			; pas d'economie d'energie
 	mov	w1,0
 	bl	wl_ioctl_u32
-	adr	x0,wl_str_ampdu_tx		; emission sans agregation : sinon des
-	mov	w1,0				; trames se perdent apres l'accuse de
-	bl	wl_iovar_u32			; reception (refuse une fois la puce active)
+	adr	x0,wl_cfg_ampdu			; emission agregee (A-MPDU), sauf
+	ldr	w19,[x0]			; ampdu_tx=0 dans wifi.txt (la recette
+	adr	x0,wl_str_ampdu_tx		; d'Onyx la coupait ; refuse une fois
+	mov	w1,w19				; la puce active)
+	bl	wl_iovar_u32
+	adr	x1,wl_msg_ampdu1
+	adr	x2,wl_msg_ampdu0
+	cmp	w19,0
+	csel	x1,x1,x2,ne
+	adr	x2,wl_msg_ampduko
+	cmp	x0,0
+	csel	x0,x1,x2,eq
+	bl	stamp
+	bl	kputs
 	mov	w0,WLC_SET_FRAMEBURST		; plusieurs trames par occasion d'emettre
 	mov	w1,1
 	bl	wl_ioctl_u32
@@ -2293,6 +2340,10 @@ wl_msg_target	db 'WIFI : point d',39,'acc',0xC3,0xA8,'s vis',0xC3,0xA9,', canal 
 wl_msg_target2	db ', -',0
 wl_msg_target3	db ' dBm',10,0
 wl_msg_link	db 'WIFI : connect',0xC3,0xA9,10,0
+wl_msg_la	db 'WIFI : r',0xC3,0xA9,'ception en une commande par trame (longueur annonc',0xC3,0xA9,'e par la puce)',10,0
+wl_msg_ampdu1	db 'WIFI : ',0xC3,0xA9,'mission agr',0xC3,0xA9,'g',0xC3,0xA9,'e (A-MPDU)',10,0
+wl_msg_ampdu0	db 'WIFI : ',0xC3,0xA9,'mission sans agr',0xC3,0xA9,'gation (ampdu_tx=0)',10,0
+wl_msg_ampduko	db 'WIFI : ampdu_tx refus',0xC3,0xA9,' par la puce',10,0
 wl_msg_unlink	db 'WIFI : d',0xC3,0xA9,'connect',0xC3,0xA9,10,0
 wl_msg_fail	db 'WIFI : indisponible',10,0
 wl_msg_hc	db 'WIFI : contr',0xC3,0xB4,'leur SDIO muet',10,0
@@ -2322,6 +2373,9 @@ wl_mac		dd 0
 wl_window	dw 1
 wl_ramsize	dw 0
 wl_txseq	dw 0
+wl_rxnext	dw 0				; longueur de la trame suivante (octet 6)
+wl_la_said	dw 0
+wl_cfg_ampdu	dw 1				; ampdu_tx= de wifi.txt (1 : emission agregee)
 wl_txmax	dw 1
 wl_ioid		dw 0
 wl_iowait	dw 0

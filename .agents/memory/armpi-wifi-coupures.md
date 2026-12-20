@@ -90,3 +90,11 @@ writebench sur le Pi après armpi .56 (/home, ext4) : fichier neuf 5,1 Mo/s (1,9
   sys/svc/netd, korin/initrd.tar : membres iwl et netd seuls remplacés dans l'initrd publié), armpi 2026.11.62
   (sys/svc/netd ; reconstruit identique au publié depuis l'ancien source avant le changement). Le PC : un
   korin/… se donne par --boot DOSSIER à pub.py (sinon pris dans build/pc/esp).
+- **Pilote wifi du Pi (20/12, demande « SACK et agrégation sur le wifi du pi »)** : SACK déjà là (netd, armpi .62).
+  Fait dans src/svc/wifi : (1) `wl_rx_frame` lit une trame en une seule CMD53 quand l'en-tête précédent annonce sa
+  longueur (octet 6 × 16, len_nxtfrm de brcmfmac ; sinon en-tête 12 o puis reste) : le bus SDIO est en PIO et
+  coûtait deux commandes par trame ; journal une fois « réception en une commande par trame ». (2) `ampdu_tx` remis
+  à 1 (il était à 0 d'après la recette d'Onyx, jamais mesuré ici) ; `ampdu_tx=0` dans /etc/wifi.txt pour revenir
+  (lu avant WLC_UP, gardé par cfg_save). (3) Bogue : les clés avec `_` n'étaient jamais reconnues (orr 0x20 → 0x7F).
+  (4) `wifi country` en simulation faisait planter le service. Essayé seulement en simulation QEMU (wifi.txt) ;
+  rien sur la puce. Pas publié (attendre la demande).

@@ -761,6 +761,36 @@ la réception dépasse 1 Mo, une ligne « réception : X Mb/s sur 10 s (N trames
 * rien de tout cela et Mb/s du pilote proche du speedtest : le serveur ou le navigateur ; comparer avec `tcpbench`
   (`python -I tools/tcpbench.py ADRESSE` depuis le PC Windows) et `wget -O /dev/null http://…` dans le shell.
 
+## Wi-Fi du Pi : réception en une commande, émission agrégée (20/12/2026)
+
+Mesure de l'utilisateur après armpi 2026.11.62 (SACK de `netd`) : **60 à 90 Mb/s** en réception (10 Mo/s au mieux),
+contre 3,8 à 5,8 Mo/s au banc fin octobre. SACK est donc déjà sur le Pi : c'est `netd`, le même que sur le PC.
+Reste le pilote `wifi` (asm, `src/svc/wifi/`), où la puce (CYW43455, FullMAC) décide seule de l'agrégation :
+* **réception agrégée (A-MPDU)** : celle du firmware, jamais coupée (`ampdu_rx` 0 n'avait rien changé le 31/10) ;
+* **le bus SDIO** est en PIO (un mot de 32 bits à la fois) à 50 MHz sur 4 bits : 25 Mo/s bruts. Chaque trame reçue
+  coûtait **deux** commandes CMD53 : l'en-tête SDPCM (12 octets), puis le reste. Vers 10 Mo/s, cela fait environ
+  6 700 trames et 13 400 commandes par seconde. Or l'en-tête donne déjà la longueur de la trame suivante (octet 6,
+  en unités de 16 octets) quand la puce l'a en file : `wl_rx_frame` la lit alors **en une seule commande**, comme
+  brcmfmac (`len_nxtfrm`). Si la trame est plus longue que l'annonce, le reste est lu ensuite. Une erreur remet à
+  zéro la longueur annoncée. Au journal, une fois : « réception en une commande par trame (longueur annoncée par
+  la puce) ». Sans cette ligne, le firmware ne donne pas la longueur et rien n'a changé ;
+* **émission agrégée (A-MPDU)** : `ampdu_tx` était à 0, d'après la recette d'Onyx (« des trames se perdent après
+  l'accusé de réception »), jamais mesurée ici. Elle est remise (journal : « émission agrégée (A-MPDU) »). Elle sert
+  l'envoi, et aussi la réception : les accusés TCP partent groupés. `ampdu_tx=0` dans `/etc/wifi.txt` revient à
+  l'ancien réglage (journal : « émission sans agrégation (ampdu_tx=0) »). La puce ne l'accepte qu'avant `WLC_UP` :
+  il faut redémarrer. Le service garde la ligne quand il réécrit le fichier.
+
+Au passage : les clés de `wifi.txt` qui contiennent `_` ne pouvaient pas être reconnues (la mise en minuscules
+faisait de `_` le caractère 0x7F). Et `wifi country` en simulation (`/sys/svc/wifi test`) faisait tomber le service
+(pas de puce, tampon nul). Essai QEMU (simulation) : `AMPDU_TX=0 # essai` est lu, puis réécrit `ampdu_tx=0` par
+`wifi priority`. Sans la ligne, rien n'est écrit.
+
+**Pas vérifié sur le Pi** : QEMU n'a pas la puce, donc ni la lecture en une commande ni l'émission agrégée n'ont
+tourné. À regarder : les deux lignes du journal ci-dessus, puis le débit (speedtest, `tcpbench`). Si les pertes de
+la recette d'Onyx reviennent (envoi irrégulier, `rtx` qui monte dans `tools/tcpbench.py`), mettre `ampdu_tx=0`.
+Si la réception casse (trames incohérentes, DHCP qui n'aboutit plus), c'est la lecture anticipée : revenir à
+armpi .62.
+
 ## Le mot de passe de l'accès à distance
 
 telnet, FTP, VNC et RDP demandent le même mot de passe, choisi au premier démarrage (Setup) ou dans Réglages, entrée

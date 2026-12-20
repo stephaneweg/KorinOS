@@ -12,7 +12,8 @@ connexion automatique, service « wifi » : docs/RESEAU.md, section 4 et 10.
 1. `.\build.ps1 sd E:` copie aussi `/firmware/brcmfmac43455-sdio.{bin,txt,clm_blob}`.
 2. Copier `/etc/wifi.example.txt` en `/etc/wifi.txt` et y mettre `ssid=` et `key=`
    (la clé peut contenir des espaces ; `country=FR` est facultatif, `pays=FR` d'`options.txt`
-   passe avant ; plusieurs réseaux : un `ssid=` par réseau, `priority=` facultatif).
+   passe avant ; plusieurs réseaux : un `ssid=` par réseau, `priority=` facultatif ; `ampdu_tx=0` coupe
+   l'émission agrégée, active sinon : docs/RESEAU.md, « Wi-Fi du Pi », 20/12/2026).
 3. Ne pas mettre `dtoverlay=disable-wifi` dans `config.txt`.
 
 ## Messages attendus sur la console (UART), dans l'ordre

@@ -3,3 +3,4 @@
 ssid=MonReseau
 key=MotDePasse
 # country=FR
+# ampdu_tx=0   (emission sans agregation A-MPDU ; active par defaut)
