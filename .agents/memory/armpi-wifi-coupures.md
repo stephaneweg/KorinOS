@@ -83,6 +83,9 @@ writebench sur le Pi après armpi .56 (/home, ext4) : fichier neuf 5,1 Mo/s (1,9
   `> /dev/tcp/` de bash n'envoie rien (ancien netd aussi).
 - 3e mesure de l'utilisateur (19/12, après pc 2026.11.156/157 : 802.11ax, bilan de réception, réserve 512) :
   speedtest de Google, réception **134 Mb/s (190 en pointe)** contre 62,7 ; Windows 195,5. Envoi pas redonné.
+- Pi après armpi 2026.11.62 (netd SACK/RTO, 20/12) : speedtest, réception **60-90 Mb/s (pointe 10 Mo/s)**. Avant :
+  tcpbench local 3,8-5,8 Mo/s en réception (31/10, meilleure série 8,6), 5,1 puis 3,8 Mo/s après .54 (5 GHz),
+  claude-code 1,5-4 Mo/s (10/12) ; aucun speedtest du Pi noté avant. Mesures pas de même nature (Internet / local).
 - **Publiés le 19/12 depuis le cloud** (pub.py --only, main 05856b2e) : pc 2026.11.156 (bin/iwl, sys/svc/iwl,
   sys/svc/netd, korin/initrd.tar : membres iwl et netd seuls remplacés dans l'initrd publié), armpi 2026.11.62
   (sys/svc/netd ; reconstruit identique au publié depuis l'ancien source avant le changement). Le PC : un
