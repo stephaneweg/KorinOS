@@ -88,11 +88,21 @@ Dans la **CHAÎNE SONORE**, **Modifier** change l'instrument, **+ Ajouter un eff
 - **Espace** (ou le bouton Lecture) lance la lecture depuis le curseur, et l'arrête.
 - **Échap** arrête ; s'il n'y a pas de lecture, le curseur revient au début.
 - **Début** revient au départ, même pendant la lecture.
-- Un clic dans la règle place le curseur ; glisser dans la règle trace une boucle ; un clic droit dans la règle l'active ou la désactive.
+- Un clic dans la règle place le curseur ; glisser dans la règle trace une boucle ; le clic droit dans la règle ouvre un menu qui l'active ou la désactive (et « Instruction IA pour cette mesure... »).
 - **Ctrl+L** (**Transport > Boucle**) boucle ; sans boucle tracée, elle prend le bloc choisi, sinon les quatre premières mesures.
 - **Transport > Métronome** ajoute le clic.
 - **Écouter**, dans l'éditeur, joue le bloc choisi seul, en boucle, et suit vos réglages.
 - Dans l'en-tête d'une piste : **M** la rend muette, **S** l'écoute seule ; tirez la barre de volume, et tirez le bouton **PAN** vers le haut ou le bas.
+
+## Le copilote
+
+**IA > Copilote** (**Ctrl+P**) ouvre à droite, à la place du catalogue, un chat avec Claude : demandez-lui en français ce que vous voulez changer dans la chanson (« mets le tempo à 92 et passe en la mineur », « ajoute une basse qui suit les accords sur 8 mesures », « un groove bossa nova sur la batterie », « monte la brillance du piano »...). Il agit comme vous le feriez : pistes, blocs, accords, batterie, greffons et leurs réglages, effets, automation, tonalité, mesure, tempo, sections, lecture. Chaque réponse est **une seule étape d'annulation** : Ctrl+Z défait tout ce qu'il a fait pour ce message.
+
+- Il faut **Claude Code** (paquet `claude-code`), connecté une fois dans un terminal (`claude`) : le copilote utilise votre compte, sans clé d'API.
+- **Entrée** envoie ; pendant qu'il travaille, le bouton devient **Arrêt**. **Nouvelle** commence une autre conversation ; la liste choisit le modèle (sonnet, opus, haiku, fable). **x** masque le panneau.
+- **+** (ou un dépôt de fichiers sur le panneau) joint des références au prochain message : images (partition, grille), PDF, MIDI, chansons `.kson`/`.sq`, texte.
+- **Instruction IA...** : clic droit sur l'en-tête d'une piste, un endroit vide d'une piste, un bloc, un accord, la règle (une mesure) ou la ligne Sections. Écrivez ce qu'il faut faire à cet endroit : le copilote reçoit la référence exacte (piste, bloc, mesure et temps cliqués, accord en vigueur, section).
+- La conversation suit la chanson : Nouvelle chanson, Ouvrir et Composer avec l'IA en commencent une autre.
 
 ## Exporter
 
@@ -121,6 +131,7 @@ Dans la **CHAÎNE SONORE**, **Modifier** change l'instrument, **+ Ajouter un eff
 | Transport | Boucle | Ctrl+L |
 | Transport | Métronome | |
 | Affichage | Zoom avant, Zoom arrière | |
+| IA | Copilote | Ctrl+P |
 | IA | Composer avec l'IA... | |
 
 | Dans l'arrangement | Faire |
@@ -130,7 +141,7 @@ Dans la **CHAÎNE SONORE**, **Modifier** change l'instrument, **+ Ajouter un eff
 | Zoomer | Ctrl + molette |
 | Ajouter une section | double-clic dans la ligne Sections (un nom vide la retire) |
 | Renommer une piste | double-clic dans son en-tête |
-| Menu de la piste | clic droit dans son en-tête : Renommer, Instrument ou Kit de batterie, Replier, Monter, Descendre, Dupliquer la piste, Retirer tous les blocs, Supprimer la piste |
+| Menu de la piste | clic droit dans son en-tête : Instruction IA, Renommer, Instrument ou Kit de batterie, Replier, Monter, Descendre, Dupliquer la piste, Retirer tous les blocs, Supprimer la piste |
 
 ## Formats de fichiers
 
@@ -147,7 +158,7 @@ Les chansons sont dans `HOME:/koton/songs` (une chanson d'exemple, `demo.kson`, 
 
 - **La SoundFont** : Koton prend `/res/soundfonts/GeneralUser-GS.sf2`, sinon le premier `.sf2` de ce dossier, sinon la banque General MIDI en FM du système. **Fichier > SoundFont...** en choisit une autre, utilisée au prochain démarrage. La SoundFont se charge en arrière-plan : tant que la barre d'état ne l'affiche pas, la lecture attend.
 - **Obtenir une SoundFont...** ne télécharge rien sous Korin OS : copiez un fichier `.sf2` dans `/res/soundfonts`.
-- **Le menu IA** et la rubrique IA du catalogue répondent « Indisponible sur Korin OS ».
+- **Le copilote** et **Composer avec l'IA** passent par Claude Code (ou une clé d'API pour Composer) : voir [Le copilote](#le-copilote).
 - Annuler et Rétablir couvrent les blocs, les pistes, la chanson et l'état des greffons.
 - Sur un écran de moins de 800 pixels de large, Koton passe en mode de poche : une seule vue pour jouer et mixer, et des menus réduits (Fichier, Chanson, Transport, Composer).
 - Pour voir toutes les notes d'une partie générée, et les retoucher, **Figer en riff** puis éditez le riff.

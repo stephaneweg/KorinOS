@@ -527,6 +527,88 @@ static inline int chainProgression (Doc &d, int t, int i, int bars)
 	return after;
 }
 
+// ---- new blocks ---------------------------------------------------------------------------------------------------------------------
+// a module of a kind, set for the song (its bar, its key): what a lane's menu and the browser insert
+static Module *newModule (int kind, int t)
+{
+	Project &p = g_doc.p;
+	int bb = imax (1, p.barBeats ());
+	Module *m = 0;
+	switch (kind)
+	{
+	case M_PLAYRIFF: { char nm[48]; snprintf (nm, sizeof nm, TR ("%s riff"), p.tracks[t].name.c ()); m = g_doc.newRiff (nm, bb * 2); } break;
+	case M_PATTERN:
+	{
+		// the next chord the co-pilot suggests after the last one, else the tonic
+		int prev[3], bar; int ci = p.chordTrackIndex ();
+		int n = ci >= 0 && p.tracks[ci].items.size () ? chordContext (p, ci, p.tracks[ci].items.size () - 1, prev, &bar) : 0;
+		PatternModule *pg = newChordLike (0, bb);
+		if (n && prev[n - 1] >= 0) { Vec<Suggestion> s = suggestNext (prev, n, bar, 4, MOOD_AUTO, p.key); if (s.size ()) applySuggestion (*pg, p.key, true, s[0]); }
+		else { pg->degree = 0; applyDiatonic (*pg, p.key); }
+		m = pg;
+	} break;
+	case M_ARTICULATION:
+	{
+		ArticulationModule *a = new ArticulationModule;
+		a->beats = bb; a->lengthBeats = bb * 4;
+		// continue the track's previous accompaniment (its style, its grid)
+		const Track &tr = p.tracks[t];
+		for (int i = tr.items.size () - 1; i >= 0; i--)
+			if (tr.items[i].module && tr.items[i].module->kind == M_ARTICULATION)
+			{
+				ArticulationModule *prev = (ArticulationModule *) tr.items[i].module;
+				*a = *prev; a->lengthBeats = articulationTotalBeats (*prev);
+				break;
+			}
+		m = a;
+	} break;
+	case M_DRUMKIT: { DrumModule *d = new DrumModule; d->beatsPerBar = bb; d->repeats = 4; m = d; } break;
+	case M_MELODICLINE:
+	{
+		MelodicLineModule *l = new MelodicLineModule;
+		l->beatsPerBar = bb * 2;
+		// a default rhythm: quarters, a longer note ending each bar
+		Vec<RiffNote> n;
+		for (int b = 0; b < bb * 2; b++) if (b % bb != bb - 1 || b == 0) n.push (RiffNote (0, b * 4, b % bb == bb - 2 ? 8 : 4));
+		l->rhythm.setNotes (n, 4, bb * 2 * 4);
+		m = l;
+	} break;
+	case M_POLYDRUM:
+	{
+		PolyDrumModule *pd = new PolyDrumModule; pd->beats = bb; pd->beatsPerBar = bb; pd->repeats = 4;
+		EuclidLayer a; a.lane = 0; a.hits = 3; a.steps = 8; pd->layers.push (a);
+		EuclidLayer b; b.lane = 2; b.hits = 5; b.steps = 12; pd->layers.push (b);
+		EuclidLayer c; c.lane = 6; c.hits = 2; c.steps = 5; pd->layers.push (c);
+		m = pd;
+	} break;
+	case M_MELODICPOLY:
+	{
+		MelodicPolyModule *mp = new MelodicPolyModule; mp->beats = bb; mp->beatsPerBar = bb; mp->repeats = 4;
+		EuclidVoice a; a.voice = 0; a.hits = 3; a.steps = 8; mp->layers.push (a);
+		EuclidVoice b; b.voice = 1; b.hits = 5; b.steps = 16; b.octave = 1; mp->layers.push (b);
+		m = mp;
+	} break;
+	case M_POLYCHORD:
+	{
+		PolyChordModule *pc = new PolyChordModule; pc->cycleBeats = bb; pc->beats = bb * 4;
+		static const int degs[4] = { 0, 5, 3, 4 };
+		for (int i = 0; i < 4; i++)
+		{
+			PolyChordItem c; c.degree = degs[i]; c.beats = bb;
+			RootQ q = diatonicChord (p.key, c.degree); c.root = q.root; c.quality = q.quality;
+			pc->chords.push (c);
+		}
+		EuclidChordLayer a; a.hits = 3; a.steps = 8; a.toneIndex = 0; pc->layers.push (a);
+		EuclidChordLayer b; b.hits = 5; b.steps = 8; b.toneIndex = 1; pc->layers.push (b);
+		EuclidChordLayer c; c.hits = 4; c.steps = 12; c.toneIndex = 2; pc->layers.push (c);
+		m = pc;
+	} break;
+	case M_CADENCE: { CadenceModule *cm = new CadenceModule; regenCadence (p, *cm, (int) ticks ()); m = cm; } break;
+	}
+	if (m && m->id.empty ()) m->id = newId ();
+	return m;
+}
+
 } // namespace kui
 
 #endif

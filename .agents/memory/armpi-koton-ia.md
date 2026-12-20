@@ -35,3 +35,17 @@ retirés de l'env) et rend `result` dans la même ligne JSON. Koton : 8e fournis
 des clés désactivée pour lui. Essayé sur Linux avec le vrai claude 2.1.347 et un faux (erreur) ; pas essayé dans Korin (paquet
 claude-code + connexion du compte requis, `llm` à reconstruire et republier, koton à monter de version). Si on annule, llm
 est tué mais pas claude (orphelin jusqu'à sa fin).
+
+**20/12/2026 : le copilote** (demande de l'utilisateur : porter dans Koton le copilote fait pour KotonStudio Windows,
+C:\Projects\MusicTracker). `ui/copilot.h` (panneau de chat à droite, à la place du catalogue ; IA > Copilote, Ctrl+P ;
+`ClaudeProc` posix_spawn + tubes non bloquants lus dans `onTick`) et `ui/copilot_tools.h` (une trentaine d'outils).
+Protocole : `claude -p --input-format/--output-format stream-json`, `--tools ""`, `--mcp-config` avec un serveur de type
+**`sdk`** (« koton ») : le CLI envoie `control_request` / `mcp_message` sur stdout, Koton répond `control_response` sur stdin,
+après un `control_request` `initialize` avec `sdkMcpServers:["koton"]` (sinon les outils ne viennent pas). Une étape
+d'annulation par message : `Doc::holdHistory` coupe les `checkpoint` pendant un outil. « Instruction IA... » : clic droit
+piste / bloc / règle / Sections (`AiTarget`, `g_aiInstruction` dans arrange.h). **Changement** : le clic droit dans la
+règle ouvre un menu (boucle + instruction IA) au lieu de basculer la boucle tout de suite.
+Essayé : banc sans fenêtre sous WSL (les outils, annulation, enregistrer/relire) et une vraie session claude 2.1.334
+(haiku : tempo/tonalité/accords, accord ciblé, MIDI joint) ; tools/pc/apps.sh koton (PC et ARCH=aarch64) compile.
+**Pas essayé dans Korin** (paquet claude-code + connexion du compte) ni à l'écran (le panneau n'a pas été vu).
+koton 1.0.11 (Pi) / 1.0.16 (PC), non publiés.

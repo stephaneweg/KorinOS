@@ -701,4 +701,7 @@ void saveProject (const Project &p, json::Writer &w)
 	w.endObj ();
 }
 
+Module *readModuleJson (const json::Value &o) { return rdModule (o); }
+void writeModuleJson (json::Writer &w, const Module &m) { wrModule (w, m); }
+
 } // namespace kt

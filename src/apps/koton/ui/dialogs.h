@@ -268,87 +268,7 @@ static void cadenceOnChordTrack ()
 	delete d;
 }
 
-// ---- new blocks ---------------------------------------------------------------------------------------------------------------------
-// a module of a kind, set for the song (its bar, its key): what a lane's menu and the browser insert
-static Module *newModule (int kind, int t)
-{
-	Project &p = g_doc.p;
-	int bb = imax (1, p.barBeats ());
-	Module *m = 0;
-	switch (kind)
-	{
-	case M_PLAYRIFF: { char nm[48]; snprintf (nm, sizeof nm, TR ("%s riff"), p.tracks[t].name.c ()); m = g_doc.newRiff (nm, bb * 2); } break;
-	case M_PATTERN:
-	{
-		// the next chord the co-pilot suggests after the last one, else the tonic
-		int prev[3], bar; int ci = p.chordTrackIndex ();
-		int n = ci >= 0 && p.tracks[ci].items.size () ? chordContext (p, ci, p.tracks[ci].items.size () - 1, prev, &bar) : 0;
-		PatternModule *pg = newChordLike (0, bb);
-		if (n && prev[n - 1] >= 0) { Vec<Suggestion> s = suggestNext (prev, n, bar, 4, MOOD_AUTO, p.key); if (s.size ()) applySuggestion (*pg, p.key, true, s[0]); }
-		else { pg->degree = 0; applyDiatonic (*pg, p.key); }
-		m = pg;
-	} break;
-	case M_ARTICULATION:
-	{
-		ArticulationModule *a = new ArticulationModule;
-		a->beats = bb; a->lengthBeats = bb * 4;
-		// continue the track's previous accompaniment (its style, its grid)
-		const Track &tr = p.tracks[t];
-		for (int i = tr.items.size () - 1; i >= 0; i--)
-			if (tr.items[i].module && tr.items[i].module->kind == M_ARTICULATION)
-			{
-				ArticulationModule *prev = (ArticulationModule *) tr.items[i].module;
-				*a = *prev; a->lengthBeats = articulationTotalBeats (*prev);
-				break;
-			}
-		m = a;
-	} break;
-	case M_DRUMKIT: { DrumModule *d = new DrumModule; d->beatsPerBar = bb; d->repeats = 4; m = d; } break;
-	case M_MELODICLINE:
-	{
-		MelodicLineModule *l = new MelodicLineModule;
-		l->beatsPerBar = bb * 2;
-		// a default rhythm: quarters, a longer note ending each bar
-		Vec<RiffNote> n;
-		for (int b = 0; b < bb * 2; b++) if (b % bb != bb - 1 || b == 0) n.push (RiffNote (0, b * 4, b % bb == bb - 2 ? 8 : 4));
-		l->rhythm.setNotes (n, 4, bb * 2 * 4);
-		m = l;
-	} break;
-	case M_POLYDRUM:
-	{
-		PolyDrumModule *pd = new PolyDrumModule; pd->beats = bb; pd->beatsPerBar = bb; pd->repeats = 4;
-		EuclidLayer a; a.lane = 0; a.hits = 3; a.steps = 8; pd->layers.push (a);
-		EuclidLayer b; b.lane = 2; b.hits = 5; b.steps = 12; pd->layers.push (b);
-		EuclidLayer c; c.lane = 6; c.hits = 2; c.steps = 5; pd->layers.push (c);
-		m = pd;
-	} break;
-	case M_MELODICPOLY:
-	{
-		MelodicPolyModule *mp = new MelodicPolyModule; mp->beats = bb; mp->beatsPerBar = bb; mp->repeats = 4;
-		EuclidVoice a; a.voice = 0; a.hits = 3; a.steps = 8; mp->layers.push (a);
-		EuclidVoice b; b.voice = 1; b.hits = 5; b.steps = 16; b.octave = 1; mp->layers.push (b);
-		m = mp;
-	} break;
-	case M_POLYCHORD:
-	{
-		PolyChordModule *pc = new PolyChordModule; pc->cycleBeats = bb; pc->beats = bb * 4;
-		static const int degs[4] = { 0, 5, 3, 4 };
-		for (int i = 0; i < 4; i++)
-		{
-			PolyChordItem c; c.degree = degs[i]; c.beats = bb;
-			RootQ q = diatonicChord (p.key, c.degree); c.root = q.root; c.quality = q.quality;
-			pc->chords.push (c);
-		}
-		EuclidChordLayer a; a.hits = 3; a.steps = 8; a.toneIndex = 0; pc->layers.push (a);
-		EuclidChordLayer b; b.hits = 5; b.steps = 8; b.toneIndex = 1; pc->layers.push (b);
-		EuclidChordLayer c; c.hits = 4; c.steps = 12; c.toneIndex = 2; pc->layers.push (c);
-		m = pc;
-	} break;
-	case M_CADENCE: { CadenceModule *cm = new CadenceModule; regenCadence (p, *cm, (int) ticks ()); m = cm; } break;
-	}
-	if (m && m->id.empty ()) m->id = newId ();
-	return m;
-}
+// ---- new blocks (newModule: ui/ops.h, the copilot makes them too) ---------------------------------------------------------
 // the kind a double-click makes on a track
 static int defaultKind (int t)
 {
@@ -374,6 +294,35 @@ static int insertBlock (ArrangeView &v, int t, int kind, double beat)
 }
 
 void ArrangeView::insertDefault (int t, double beat) { insertBlock (*this, t, defaultKind (t), beat); }
+
+// the ruler's menu: the loop, an AI instruction for the bar clicked
+enum { RM_LOOP = 1, RM_AI };
+void ArrangeView::rulerMenu (double beat, int mx, int my)
+{
+	Popup *m = new Popup (absX (this) + mx, absY (this) + my);
+	m->add ("AI instruction for this bar...", RM_AI, g_aiInstruction != 0);
+	m->add (loopOn ? "Loop off" : "Loop on", RM_LOOP);
+	int id = m->run ();
+	delete m;
+	if (id == RM_LOOP) { loopOn = !loopOn; if (onEdited) onEdited (); invalidate (true); }
+	else if (id == RM_AI) askAi (AIT_BAR, -1, -1, dmax (0, beat));
+}
+
+// the section band's menu: an AI instruction for the section under the pointer, a new section
+enum { MKM_AI = 1, MKM_EDIT };
+void ArrangeView::markerMenu (double beat, int mx, int my)
+{
+	const Project &p = g_doc.p;
+	int at = -1;					// the section the beat is in: the last marker at or before it
+	for (int i = 0; i < p.markers.size (); i++) if (p.markers[i].beat <= beat + 1e-6 && (at < 0 || p.markers[i].beat >= p.markers[at].beat)) at = i;
+	Popup *m = new Popup (absX (this) + mx, absY (this) + my);
+	m->add ("AI instruction for this section...", MKM_AI, g_aiInstruction != 0 && at >= 0);
+	m->add ("Section here...", MKM_EDIT);
+	int id = m->run ();
+	delete m;
+	if (id == MKM_AI) askAi (AIT_SECTION, -1, -1, p.markers[at].beat, at);
+	else if (id == MKM_EDIT) addMarker (snapBeat (beat));
+}
 
 void ArrangeView::addMarker (double beat)
 {
@@ -421,12 +370,13 @@ void ArrangeView::chooseSound (int t)
 }
 
 // the header's menu
-enum { HM_RENAME = 1, HM_SOUND, HM_UP, HM_DOWN, HM_COLLAPSE, HM_DUP, HM_DELETE, HM_ADD_INST, HM_ADD_DRUM, HM_CADENCE, HM_CLEAR };
+enum { HM_RENAME = 1, HM_SOUND, HM_UP, HM_DOWN, HM_COLLAPSE, HM_DUP, HM_DELETE, HM_ADD_INST, HM_ADD_DRUM, HM_CADENCE, HM_CLEAR, HM_AI };
 void ArrangeView::headerMenu (int t, int mx, int my)
 {
 	Track &tr = g_doc.p.tracks[t];
 	Popup *m = new Popup (absX (this) + mx, absY (this) + my);
 	bool chord = tr.type == TRACK_CHORD;
+	m->add ("AI instruction...", HM_AI, g_aiInstruction != 0);
 	m->add ("Rename...", HM_RENAME, !chord);
 	if (!chord) m->add (tr.type == TRACK_DRUM ? "Drum kit..." : "Instrument...", HM_SOUND);
 	else m->add ("Cadence...", HM_CADENCE);
@@ -447,6 +397,7 @@ void ArrangeView::headerMenu (int t, int mx, int my)
 	case HM_RENAME: renameTrack (t); return;
 	case HM_SOUND: chooseSound (t); return;
 	case HM_CADENCE: if (ChordEditor::s_cadenceDialog) ChordEditor::s_cadenceDialog (); return;
+	case HM_AI: askAi (AIT_TRACK, t, -1, -1); return;
 	case -1: case 0: return;
 	}
 	g_doc.checkpoint ();
@@ -484,13 +435,14 @@ void ArrangeView::headerMenu (int t, int mx, int my)
 }
 
 // a lane's menu: what to put there, what to do with the block under the pointer
-enum { LM_KIND = 100, LM_DUP = 1, LM_DELETE, LM_SUGGEST, LM_CADENCE, LM_CHAIN, LM_TO_RIFF };
+enum { LM_KIND = 100, LM_DUP = 1, LM_DELETE, LM_SUGGEST, LM_CADENCE, LM_CHAIN, LM_TO_RIFF, LM_AI };
 void ArrangeView::laneMenu (int t, int i, double beat, int mx, int my)
 {
 	Track &tr = g_doc.p.tracks[t];
 	double at = snapBeat (beat);
 	if (i >= 0) select (t, i);
 	Popup *m = new Popup (absX (this) + mx, absY (this) + my);
+	m->add ("AI instruction...", LM_AI, g_aiInstruction != 0);
 	if (tr.type == TRACK_CHORD)
 	{
 		m->add ("A chord here", LM_KIND + M_PATTERN);
@@ -524,6 +476,7 @@ void ArrangeView::laneMenu (int t, int i, double beat, int mx, int my)
 	if (id >= LM_KIND) { insertBlock (*this, t, id - LM_KIND, at); return; }
 	switch (id)
 	{
+	case LM_AI: askAi (i >= 0 ? AIT_BLOCK : AIT_TRACK, t, i, beat); break;
 	case LM_DUP: duplicateSelected (); break;
 	case LM_DELETE: deleteSelected (); break;
 	case LM_CADENCE: if (ChordEditor::s_cadenceDialog) ChordEditor::s_cadenceDialog (); break;

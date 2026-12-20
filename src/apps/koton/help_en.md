@@ -88,11 +88,21 @@ In the **SOUND CHAIN**, **Change** picks the instrument, **+ Add an effect** ope
 - **Space** (or the Play button) plays from the cursor, and stops.
 - **Esc** stops; when nothing is playing, the cursor goes back to the start.
 - **Home** goes back to the start, even while playing.
-- A click in the ruler sets the cursor; dragging in the ruler draws a loop; a right-click in the ruler turns it on or off.
+- A click in the ruler sets the cursor; dragging in the ruler draws a loop; a right-click in the ruler opens a menu that turns it on or off (and "AI instruction for this bar...").
 - **Ctrl+L** (**Transport > Loop**) loops; with no loop drawn, it takes the selected block, otherwise the first four bars.
 - **Transport > Metronome** adds the click.
 - **Listen**, in the editor, plays the selected block alone, looping, and follows your changes.
 - In a track header: **M** mutes it, **S** solos it; drag the volume bar, and drag the **PAN** knob up or down.
+
+## The copilot
+
+**AI > Copilot** (**Ctrl+P**) opens a chat with Claude on the right, in the catalogue's place: ask it what to change in the song ("set the tempo to 92 and go to A minor", "add a bass that follows the chords for 8 bars", "a bossa nova groove on the drums", "make the piano brighter"...). It works as you would: tracks, blocks, chords, drums, plugins and their settings, effects, automation, key, meter, tempo, sections, playback. Each answer is **one undo step**: Ctrl+Z undoes everything it did for that message.
+
+- It needs **Claude Code** (package `claude-code`), signed in once in a terminal (`claude`): the copilot uses your account, no API key.
+- **Enter** sends; while it works, the button becomes **Stop**. **New** starts another conversation; the list picks the model (sonnet, opus, haiku, fable). **x** hides the panel.
+- **+** (or files dropped on the panel) joins references to the next message: images (a score, a chord chart), PDF, MIDI, `.kson`/`.sq` songs, text.
+- **AI instruction...**: right-click a track header, an empty place of a track, a block, a chord, the ruler (a bar) or the Sections line. Write what to do there: the copilot gets the exact reference (track, block, bar and beat clicked, chord in effect, section).
+- The conversation follows the song: New song, Open and Compose with AI start another one.
 
 ## Export
 
@@ -121,6 +131,7 @@ In the **SOUND CHAIN**, **Change** picks the instrument, **+ Add an effect** ope
 | Transport | Loop | Ctrl+L |
 | Transport | Metronome | |
 | View | Zoom in, Zoom out | |
+| AI | Copilot | Ctrl+P |
 | AI | Compose with AI... | |
 
 | In the arrangement | Do |
@@ -130,7 +141,7 @@ In the **SOUND CHAIN**, **Change** picks the instrument, **+ Add an effect** ope
 | Zoom | Ctrl + wheel |
 | Add a section | double-click in the Sections lane (an empty name removes it) |
 | Rename a track | double-click its header |
-| Track menu | right-click its header: Rename, Instrument or Drum kit, Collapse, Move up, Move down, Duplicate the track, Remove every block, Delete the track |
+| Track menu | right-click its header: AI instruction, Rename, Instrument or Drum kit, Collapse, Move up, Move down, Duplicate the track, Remove every block, Delete the track |
 
 ## File formats
 
@@ -147,7 +158,7 @@ Songs are in `HOME:/koton/songs` (an example song, `demo.kson`, comes with it) a
 
 - **The SoundFont**: Koton takes `/res/soundfonts/GeneralUser-GS.sf2`, otherwise the first `.sf2` of that folder, otherwise the system's General MIDI FM bank. **File > SoundFont...** chooses another one, used from the next start. The SoundFont loads in the background: until the status bar shows it, playing waits.
 - **Get a SoundFont...** downloads nothing on Korin OS: copy a `.sf2` file into `/res/soundfonts`.
-- **The AI menu** and the AI section of the catalogue answer "Not available on Korin OS".
+- **The copilot** and **Compose with AI** go through Claude Code (or an API key for Compose): see [The copilot](#the-copilot).
 - Undo and Redo cover blocks, tracks, the song and the plugins' state.
 - On a screen less than 800 pixels wide, Koton switches to pocket mode: a single view to play and mix, and shorter menus (File, Song, Transport, Compose).
 - To see all the notes of a generated part, and touch them up, use **Freeze into a riff**, then edit the riff.
