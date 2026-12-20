@@ -97,4 +97,4 @@ writebench sur le Pi après armpi .56 (/home, ext4) : fichier neuf 5,1 Mo/s (1,9
   à 1 (il était à 0 d'après la recette d'Onyx, jamais mesuré ici) ; `ampdu_tx=0` dans /etc/wifi.txt pour revenir
   (lu avant WLC_UP, gardé par cfg_save). (3) Bogue : les clés avec `_` n'étaient jamais reconnues (orr 0x20 → 0x7F).
   (4) `wifi country` en simulation faisait planter le service. Essayé seulement en simulation QEMU (wifi.txt) ;
-  rien sur la puce. Pas publié (attendre la demande).
+  rien sur la puce. Fusionné dans main et publié le 20/12 : armpi 2026.11.63 (sys/svc/wifi seul ; korin-package 747cf95).
