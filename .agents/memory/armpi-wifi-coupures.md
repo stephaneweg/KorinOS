@@ -114,3 +114,4 @@ writebench sur le Pi après armpi .56 (/home, ext4) : fichier neuf 5,1 Mo/s (1,9
   le wifi cassé. Le Wi-Fi remarche chez l'utilisateur après la réparation par init.mod. Speedtest Google du Pi
   ensuite : **37,8 Mb/s au plus bas, jusqu'à 88** (contre 60-90 après .62) : pas de gain net, irrégulier. Journal
   (« réception en une commande », « émission agrégée ») pas encore vu ; essai A/B ampdu_tx=0 à faire.
+  Mesure suivante (20/12) : **110 Mb/s** au speedtest Google, pointe **15 Mo/s** (avant : 90 Mb/s, pointe 10 Mo/s).
