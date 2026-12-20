@@ -89,8 +89,10 @@ public:
 	Selection sel;
 	int selTrack;				// the track whose header is selected (inserts go there)
 	unsigned revision;			// bumped at every change: the views and the player follow it
+	bool holdHistory;			// the copilot's turn: ONE checkpoint taken at its first edit, the others skipped
+					// (its tools reuse helpers that checkpoint): one undo step per message
 
-	Doc () : dirty (false), selTrack (0), revision (1), m_nUndo (0), m_nRedo (0) { path[0] = 0; for (int i = 0; i < MAX_UNDO; i++) m_undo[i] = m_redo[i] = 0; }
+	Doc () : dirty (false), selTrack (0), revision (1), holdHistory (false), m_nUndo (0), m_nRedo (0) { path[0] = 0; for (int i = 0; i < MAX_UNDO; i++) m_undo[i] = m_redo[i] = 0; }
 	~Doc () { clearHistory (); }
 
 	void clearHistory ()
@@ -101,6 +103,7 @@ public:
 	// before an edit: the current state goes on the undo stack
 	void checkpoint ()
 	{
+		if (holdHistory) return;
 		char *snap = snapshot ();
 		if (!snap) return;
 		if (m_nUndo == MAX_UNDO) { free (m_undo[0]); for (int i = 1; i < MAX_UNDO; i++) m_undo[i - 1] = m_undo[i]; m_nUndo--; }

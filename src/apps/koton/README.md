@@ -47,6 +47,23 @@ C++ d'Onyx, ni `kapi_*`, ni noms de compatibilité ; ce qui manque s'ajoute au k
   Avec un coffre à secrets (le PC, `docs/KEYVAULT.md`), `aiKeys` va dans le secret « ai-keys » du coffre (le même
   JSON) et quitte `settings.json` au premier démarrage.
   Différence avec Onyx (une seule clé, tapée dans le dialogue).
+* `ui/copilot.h`, `ui/copilot_tools.h` : **le copilote** (menu IA > Copilote, Ctrl+P), un chat avec Claude à droite (à la
+  place du catalogue) qui modifie la chanson. Claude est le CLI Claude Code (`claude`, trouvé comme `/bin/llm` le trouve :
+  `CLAUDECODE_CLI`, `/bin/claude`, le PATH), lancé une fois par conversation en `-p --input-format stream-json
+  --output-format stream-json`, avec `--tools ""` (ni fichiers ni shell) et les seuls outils de Koton. Ces outils sont un
+  serveur MCP **dans Koton** (type `sdk`) : le CLI les demande par des lignes `control_request` (`mcp_message` : `initialize`,
+  `tools/list`, `tools/call`) sur sa sortie, Koton répond par `control_response` sur son entrée ; ni socket ni programme
+  d'aide, les tubes sont lus sans bloquer à chaque tick de la fenêtre (`CopilotSession::tick`), les outils tournent donc sur
+  le fil de l'interface. Une trentaine d'outils (`s_tools`) : lecture (vue d'ensemble, piste, bloc au format du `.kson`,
+  notes rendues, accords, catalogues, types de blocs, greffons), chanson (tempo, tonalité/mesure/swing comme le dialogue
+  Chanson, marqueurs), pistes, automation, effets, paramètres des greffons (par leur état JSON `{"v":1,"params":{…}}`),
+  blocs (`add_module` = `newModule` comme le menu de la piste, `update_module` = fusion JSON dans `readModuleJson` /
+  `writeModuleJson` de `model.cpp`, notes, motifs de batterie, accords, cadences), transport, annulation, sélection.
+  Un message = une étape d'annulation : le premier outil qui modifie prend le `checkpoint`, `Doc::holdHistory` coupe ceux
+  des aides pendant l'outil (jamais au-delà de l'appel). Fichiers joints : images et PDF en base64, MIDI décrit en texte,
+  `.kson`/`.sq`/texte tels quels. « Instruction IA... » (clic droit : en-tête et ligne d'une piste, bloc, règle, ligne
+  Sections ; `g_aiInstruction`, `AiTarget` dans `arrange.h`) envoie au copilote la référence de l'endroit
+  (`copilotTargetPrompt`). Réglages : `copilotOpen`, `copilotModel` dans `settings.json`. Pas de copilote en mode pocket.
 * `ui/audio.h` : un thread pthread de haute priorité rend des blocs de 256 trames et les écrit par `ak_write`,
   35 ms d'avance. La SoundFont est lue par un autre thread : la fenêtre vient tout de suite, le son ensuite.
 * `ui/chrome.h` : la barre du haut place ses parties depuis la gauche (transport, position, puces, magnétisme) et depuis la

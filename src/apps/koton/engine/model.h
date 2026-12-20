@@ -388,6 +388,11 @@ bool loadProject (const char *text, unsigned long len, Project &out, char *err, 
 // Write a project as .kson (JSON, pretty); the caller frees nothing: the Writer owns the text.
 void saveProject (const Project &p, json::Writer &w);
 
+// One module as in the file (the "$type" object of an item): the copilot reads, patches and writes
+// blocks through these, so that every field the file knows is reachable without a table of its own.
+Module *readModuleJson (const json::Value &o);		// 0: an unknown "$type"
+void writeModuleJson (json::Writer &w, const Module &m);
+
 // a new Guid-like id ("xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx")
 Str newId ();
 void seedIds (unsigned seed);

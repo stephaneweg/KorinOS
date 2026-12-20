@@ -23,6 +23,7 @@
 #include "ui/ai_dialog.h"
 #include "ui/chain.h"
 #include "ui/pocket.h"		// the pocket mode on a small screen: it plays and mixes (g_pk)
+#include "ui/copilot.h"		// the copilot: a chat with Claude (Claude Code) that edits the song
 
 using namespace kui;
 
@@ -44,6 +45,7 @@ Face *g_bigFace = 0;
 PlugHost *g_plug = 0;
 void (*g_openPluginEditor) (PlugInstance *p, const char *title) = 0;
 PluginWindow *g_pluginWindow = 0;
+void (*g_aiInstruction) (const AiTarget &t) = 0;
 }
 
 static TopBar *g_top;
@@ -51,6 +53,8 @@ static Browser *g_browser;
 static EditorHost *g_host;
 static StatusBar *g_statusBar;
 static ChainPanel *g_chain;
+static CopilotPanel *g_copilot;		// (0 in pocket mode)
+static bool g_copilotOpen = false;	// it takes the browser's place
 static int g_editorH = 360;
 // POCKET on a small screen (640 x 480, no pointer): Koton plays a project and mixes it -- ui/pocket.h's one widget over
 // the window, the desktop's parts made as ever and hidden. Decided once in main; false on the desktop: nothing changes.
@@ -65,10 +69,15 @@ static void layoutMain (View &root)
 	int bodyTop = TopBar::H, bodyH = H - TopBar::H - StatusBar::H;
 	g_editorH = iclamp (g_editorH, 200, imax (200, bodyH - 180));
 	g_top->left = 0; g_top->top = 0; g_top->resizeTo (W, TopBar::H);
+	// the right side: the browser, or the copilot in its place
+	bool cop = g_copilot && g_copilotOpen;
+	int RW = cop ? (int) CopilotPanel::W : (int) Browser::W;
 	g_browser->left = W - Browser::W; g_browser->top = bodyTop; g_browser->resizeTo (Browser::W, bodyH);
-	g_host->left = 0; g_host->top = bodyTop + bodyH - g_editorH; g_host->resizeTo (W - Browser::W - ChainPanel::W, g_editorH);
-	g_chain->left = W - Browser::W - ChainPanel::W; g_chain->top = bodyTop + bodyH - g_editorH; g_chain->resizeTo (ChainPanel::W, g_editorH);
-	g_arrange->left = 0; g_arrange->top = bodyTop; g_arrange->resizeTo (W - Browser::W, bodyH - g_editorH);
+	if (!g_pk) g_browser->hidden = cop;
+	if (g_copilot) { g_copilot->hidden = !cop; g_copilot->left = W - CopilotPanel::W; g_copilot->top = bodyTop; g_copilot->resizeTo (CopilotPanel::W, bodyH); }
+	g_host->left = 0; g_host->top = bodyTop + bodyH - g_editorH; g_host->resizeTo (W - RW - ChainPanel::W, g_editorH);
+	g_chain->left = W - RW - ChainPanel::W; g_chain->top = bodyTop + bodyH - g_editorH; g_chain->resizeTo (ChainPanel::W, g_editorH);
+	g_arrange->left = 0; g_arrange->top = bodyTop; g_arrange->resizeTo (W - RW, bodyH - g_editorH);
 	g_statusBar->left = 0; g_statusBar->top = H - StatusBar::H; g_statusBar->resizeTo (W, StatusBar::H);
 	g_top->placeChildren ();
 	if (g_pk) pocket_layout ((AppWindow *) &root);
@@ -88,9 +97,10 @@ static void onSplit (int dy)
 struct Settings
 {
 	char soundfont[256], lastDir[256], aiProvider[32], aiModel[64];
+	char copilotModel[24]; bool copilotOpen = false;	// the copilot (ui/copilot.h): its model, shown at the start
 	Vec<AiKey> aiKeys;			// the API keys: several per provider (ui/ai_dialog.h)
 	AiLast aiLast;			// Compose with AI's last request
-	Settings () { soundfont[0] = 0; snprintf (lastDir, sizeof lastDir, "HOME:/koton/songs"); snprintf (aiProvider, sizeof aiProvider, "gemini"); snprintf (aiModel, sizeof aiModel, "gemini-flash-latest"); }
+	Settings () { soundfont[0] = 0; snprintf (lastDir, sizeof lastDir, "HOME:/koton/songs"); snprintf (aiProvider, sizeof aiProvider, "gemini"); snprintf (aiModel, sizeof aiModel, "gemini-flash-latest"); snprintf (copilotModel, sizeof copilotModel, "sonnet"); }
 	void load ()
 	{
 		unsigned got = 0;
@@ -104,6 +114,8 @@ struct Settings
 			snprintf (lastDir, sizeof lastDir, "%s", r["lastDir"].asStr ("HOME:/koton/songs"));
 			snprintf (aiProvider, sizeof aiProvider, "%s", r["aiProvider"].asStr ("gemini"));
 			snprintf (aiModel, sizeof aiModel, "%s", r["aiModel"].asStr ("gemini-flash-latest"));
+			snprintf (copilotModel, sizeof copilotModel, "%s", r["copilotModel"].asStr ("sonnet"));
+			copilotOpen = r["copilotOpen"].asBool (false);
 			// the keys; a settings.json of before (one "aiKey"): that key, for its provider
 			aiKeys.clear ();
 			readKeys (r["aiKeys"]);
@@ -177,6 +189,8 @@ struct Settings
 		w.key ("lastDir"); w.str (lastDir);
 		w.key ("aiProvider"); w.str (aiProvider);
 		w.key ("aiModel"); w.str (aiModel);
+		w.key ("copilotModel"); w.str (copilotModel);
+		w.key ("copilotOpen"); w.boolean (copilotOpen);
 		bool kvOk = true;
 		if (kvState && (kvState == 1 || aiKeys.size ()))	// (refused at the start, no key given since: the vault left alone)
 		{
@@ -250,6 +264,7 @@ static void afterLoad ()
 	g_audio.stopPlay ();
 	g_host->stopListening ();
 	if (g_arrange) { g_arrange->scrollBeat = 0; g_arrange->scrollY = 0; g_arrange->cursorBeat = 0; g_arrange->loopOn = false; }
+	if (g_copilot) g_copilot->newConversation ();		// (the conversation is the song's)
 	g_rebuildEditor = true;
 	refreshAll ();
 }
@@ -602,6 +617,62 @@ static void composeKind (int kind)
 static void cmdAiKeys () { AiSettings s = aiSettings (); aiEditKeys (s); }
 static void cmdCompose () { composeKind (-1); }		// (the kind last asked)
 
+// ---- the copilot ------------------------------------------------------------------------------------------------------------
+static void copilotShow (bool on, bool focus = true)
+{
+	if (!g_copilot) return;
+	if (g_copilotOpen != on)
+	{
+		g_copilotOpen = on;
+		g_settings.copilotOpen = on; g_settings.save ();
+		AppWindow *r = AppWindow::current ();
+		if (r) layoutMain (*r);
+		g_rebuildEditor = true;
+	}
+	if (on && focus) g_copilot->focusInput ();
+}
+static void cmdCopilot () { copilotShow (!g_copilotOpen); }
+static void copilotClose () { copilotShow (false); }
+static void copilotModel (const char *m) { snprintf (g_settings.copilotModel, sizeof g_settings.copilotModel, "%s", m); g_settings.save (); }
+// a tool changed the song: the views, the editor, the plugins follow
+static void copilotEdited () { g_rebuildEditor = true; refreshAll (); }
+static void copilotTurnEnd (int edits)
+{
+	if (edits) setStatus ("The copilot changed the song (Ctrl+Z undoes it).");
+	refreshAll ();
+}
+// "AI instruction..." on a place of the arrangement: what to do there, sent to the copilot with the place's reference
+static void aiInstruction (const AiTarget &t)
+{
+	if (!g_copilot) return;
+	if (g_copilot->session.busy) { message ("Koton", "The copilot is still answering: wait for it, or stop it.", UM_OK); copilotShow (true); return; }
+	Str prompt, label;
+	copilotTargetPrompt (t, "", prompt, label);
+	AiInstructionDialog *d = new AiInstructionDialog (label.c ());
+	bool ok = d->run () == 1;
+	Str what = d->instruction;
+	delete d;
+	if (!ok) return;
+	copilotTargetPrompt (t, what.c (), prompt, label);
+	copilotShow (true, false);
+	char shown[600]; snprintf (shown, sizeof shown, "[%s] %s", label.c (), what.c ());
+	g_copilot->submit (shown, prompt.c ());
+}
+// the transport and the history, for the copilot's tools
+static void cpPlay (double beat) { if (!g_audio.sf) return; if (g_arrange) g_arrange->cursorBeat = beat; playFrom (beat); }
+static void cpStop () { if (g_audio.isPlaying ()) g_audio.stopPlay (); refreshAll (); }
+static bool cpIsPlaying () { return g_audio.isPlaying (); }
+static double cpPlayhead () { return g_audio.playheadBeat (); }
+static double cpCursor () { return g_arrange ? g_arrange->cursorBeat : 0; }
+static void cpSetCursor (double b) { if (!g_arrange) return; g_arrange->cursorBeat = dmax (0, b); g_arrange->ensureVisible (g_arrange->cursorBeat); if (g_audio.isPlaying ()) g_audio.seek (g_doc, g_arrange->cursorBeat); refreshAll (); }
+static void cpGetLoop (bool *on, double *a, double *b) { *on = g_arrange && g_arrange->loopOn; *a = g_arrange ? g_arrange->loopA : 0; *b = g_arrange ? g_arrange->loopB : 0; }
+static void cpSetLoop (bool on, double a, double b) { if (!g_arrange) return; g_arrange->loopOn = on; g_arrange->loopA = a; g_arrange->loopB = b; refreshAll (); }
+static bool cpUndo () { savePluginStates (); if (!g_doc.undo ()) return false; pushPluginStates (); g_rebuildEditor = true; refreshAll (); return true; }
+static bool cpRedo () { savePluginStates (); if (!g_doc.redo ()) return false; pushPluginStates (); g_rebuildEditor = true; refreshAll (); return true; }
+static void cpSelect (int t, int i) { g_doc.selTrack = t; if (g_arrange) g_arrange->select (i >= 0 ? t : -1, i); g_rebuildEditor = true; refreshAll (); }
+static void cpSavePlugins () { savePluginStates (); }
+static void cpPushPlugins () { pushPluginStates (); if (g_chain) g_chain->rebuild (); }
+
 // ---- pocket: the view over the window, its hint line, the Menu's "not in pocket" ---------------------------------------
 static void pocket_hints (AppWindow *r)
 {
@@ -656,6 +727,7 @@ public:
 		if (g_rebuildEditor) { g_rebuildEditor = false; g_host->rebuild (); lastSel[0] = g_doc.sel.track; lastSel[1] = g_doc.sel.item; chainRebuild = true; }
 		g_host->tick ();
 		g_top->tick ();
+		if (g_copilot) g_copilot->tick ();
 		if (g_pocket) { g_pocket->tick (); pocket_hints (this); }
 		if (g_chain) g_chain->tick ();
 		if (g_plug && g_plug->available ())
@@ -701,8 +773,22 @@ public:
 	}
 	void onDrop (int x, int y, bool files, const char *data, int len) override
 	{
-		(void) x; (void) y;
+		(void) y;
 		if (!files || len <= 0) return;
+		// files dropped on the copilot: joined to its next message
+		if (g_copilot && g_copilotOpen && x >= g_copilot->left)
+		{
+			int s = 0;
+			while (s < len)
+			{
+				char p[256]; int n = 0;
+				while (s < len && data[s] && data[s] != '\n' && n < 255) p[n++] = data[s++];
+				p[n] = 0;
+				while (s < len && (data[s] == '\n' || !data[s])) s++;
+				if (n) g_copilot->addFile (p);
+			}
+			return;
+		}
 		char p[256]; int n = 0;
 		while (n < len && n < 255 && data[n] && data[n] != '\n') { p[n] = data[n]; n++; }
 		p[n] = 0;
@@ -787,6 +873,21 @@ int main (int argc, char **argv)
 	root.addChild (g_arrange);			// (last: a drag ending over another part still reaches it)
 	g_arrange->setFocus ();
 	g_host->onSplit = onSplit;
+	if (!g_pk)					// the copilot, hidden until asked (its place: the browser's)
+	{
+		g_copilot = new CopilotPanel (W - CopilotPanel::W, bodyTop, bodyH);
+		g_copilot->hidden = true;
+		g_copilot->setModel (g_settings.copilotModel);
+		g_copilot->onClose = copilotClose; g_copilot->onModel = copilotModel;
+		g_copilot->session.onEdited = copilotEdited; g_copilot->session.onTurnEnd = copilotTurnEnd;
+		root.addChild (g_copilot);
+		g_aiInstruction = aiInstruction;
+		CopilotHost &h = g_copilotHost;
+		h.play = cpPlay; h.stop = cpStop; h.isPlaying = cpIsPlaying; h.playhead = cpPlayhead; h.cursor = cpCursor; h.setCursor = cpSetCursor;
+		h.getLoop = cpGetLoop; h.setLoop = cpSetLoop; h.undo = cpUndo; h.redo = cpRedo; h.select = cpSelect;
+		h.savePlugins = cpSavePlugins; h.pushPlugins = cpPushPlugins; h.refresh = refreshAll;
+		if (g_settings.copilotOpen) { g_copilotOpen = true; layoutMain (root); }
+	}
 	if (g_pk)					// pocket: the desktop's parts hidden under the one view that plays and mixes
 	{
 		g_top->hidden = true; g_browser->hidden = true; g_host->hidden = true; g_chain->hidden = true;
@@ -856,6 +957,8 @@ int main (int argc, char **argv)
 	menu.item ("Zoom in", "^+", 0, cmdZoomIn);
 	menu.item ("Zoom out", "^-", 0, cmdZoomOut);
 	menu.menu ("AI");
+	menu.item ("Copilot", "^P", KEY_CTRL ('P'), cmdCopilot);
+	menu.separator ();
 	menu.item ("Compose with AI...", "", 0, cmdCompose);
 	menu.item ("API keys...", "", 0, cmdAiKeys);
 	menu.publish ();
@@ -867,6 +970,7 @@ int main (int argc, char **argv)
 	root.run ();
 	// the end: the engine stopped before the song and the SoundFont are freed
 	g_host->setEditor (0);
+	if (g_copilot) g_copilot->session.reset ();	// (the CLI ended with us)
 	if (g_pluginWindow) g_pluginWindow->closeMe ();
 	g_audio.shutdown ();
 	if (g_plug) { g_plug->attach (0); g_plug->shutdown (); delete g_plug; g_plug = 0; }

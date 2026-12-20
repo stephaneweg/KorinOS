@@ -59,6 +59,20 @@ void moduleLabel (const Project &p, const Module &m, char *buf, int cap)
 // ---- the thumbnails, made again when the song changes ----------------------------------------------------------
 struct Thumb { int track, item; int lo, hi; Vec<RiffNote> notes; int spq; double beats; };
 
+// ---- "AI instruction...": a place of the arrangement handed to the copilot (ui/copilot.h) ------------------
+// kind: AIT_TRACK (a track, beat < 0: the whole of it), AIT_BAR (the bar under `beat`, every track), AIT_BLOCK (an
+// item: `track`, `item`, the beat clicked in it), AIT_SECTION (the marker `marker`)
+enum { AIT_TRACK, AIT_BAR, AIT_BLOCK, AIT_SECTION };
+struct AiTarget { int kind, track, item, marker; double beat; AiTarget () : kind (AIT_TRACK), track (-1), item (-1), marker (-1), beat (-1) {} };
+extern void (*g_aiInstruction) (const AiTarget &t);	// set by the app (0: no copilot)
+// "AI instruction..." asked for a place (the copilot's panel opens with it)
+static inline void askAi (int kind, int track, int item, double beat, int marker = -1)
+{
+	if (!g_aiInstruction) return;
+	AiTarget a; a.kind = kind; a.track = track; a.item = item; a.beat = beat; a.marker = marker;
+	g_aiInstruction (a);
+}
+
 class ArrangeView : public View
 {
 public:
@@ -458,7 +472,7 @@ public:
 			if (my < RULER_H && mx >= laneX ())
 			{
 				double b = snapBeat (beatAtX (mx));
-				if (rightDown) { loopOn = !loopOn; if (onEdited) onEdited (); invalidate (true); return true; }
+				if (rightDown) { rulerMenu (beatAtX (mx), mx, my); return true; }
 				m_drag = DRAG_RULER; m_grab = b; cursorBeat = dmax (0, b);
 				if (g_audio.isPlaying () && onPlayFrom) onPlayFrom (cursorBeat);
 				invalidate (true);
@@ -466,6 +480,7 @@ public:
 			}
 			if (my >= RULER_H && my < RULER_H + MARK_H && mx >= laneX ())
 			{
+				if (rightDown) { markerMenu (beatAtX (mx), mx, my); return true; }
 				if (isDouble (mx)) addMarker (snapBeat (beatAtX (mx)));
 				return true;
 			}
@@ -658,6 +673,8 @@ public:
 	void renameTrack (int t);
 	void headerMenu (int t, int mx, int my);
 	void laneMenu (int t, int i, double beat, int mx, int my);
+	void rulerMenu (double beat, int mx, int my);
+	void markerMenu (double beat, int mx, int my);
 	void insertDefault (int t, double beat);
 	void addMarker (double beat);
 	void resizeModule (int t, int i, double beats);
