@@ -48,4 +48,4 @@ règle ouvre un menu (boucle + instruction IA) au lieu de basculer la boucle tou
 Essayé : banc sans fenêtre sous WSL (les outils, annulation, enregistrer/relire) et une vraie session claude 2.1.334
 (haiku : tempo/tonalité/accords, accord ciblé, MIDI joint) ; tools/pc/apps.sh koton (PC et ARCH=aarch64) compile.
 **Pas essayé dans Korin** (paquet claude-code + connexion du compte) ni à l'écran (le panneau n'a pas été vu).
-koton 1.0.16 publié pour le PC le 20/12 (korin-package 679fd21, KorinOS d3616aa9, pub.py --only apps/koton.app/) ; Pi non publié (build-koton.sh : onyx-cc.specs absent du sysroot) ; les mots français arrivent avec le prochain pc.
+Publié le 20/12 : koton 1.0.16 PC (korin-package 679fd21) et 1.0.11 Pi (65d6038 ; Pi construit par tools/webkit/sysroot.sh puis build-koton.sh, aide copiée à la main dans l'arbre, pub.py --pi par le Python de Windows : sous WSL, getsize après os.replace sur /mnt/c échoue) ; les mots français du copilote seuls (arbre = les 41 lignes ajoutées) dans pc 2026.11.158 (4825fd1) et armpi 2026.11.65 (4bda55d), sur la .64 : **le correctif Wi-Fi du Pi annoncé pour la .65 viendra dans la .66**.
