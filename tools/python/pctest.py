@@ -47,6 +47,10 @@ def prep(a):
     shutil.rmtree(TROOT, ignore_errors=True)
     os.makedirs(W, exist_ok=True)
     shutil.copytree(os.path.join(PC, "sysroot"), TROOT)
+    # --base DOSSIER : le système publié (les fichiers d'une archive pc-*.opk), par-dessus l'arbre construit ;
+    # les services du moment (build/svc/x86_64) ne le remplacent pas
+    if a.base:
+        shutil.copytree(a.base, TROOT, dirs_exist_ok=True)
     # Python, Vibe, agent, vibe.app, .vibe et (sans --no-tests) les essais : tools/pc/sysroot_python.sh, dans WSL
     env = "" if a.no_tests else "TESTS=1 "
     subprocess.check_call(["wsl", "sh", "-c", env + "sh tools/pc/sysroot_python.sh build/pc/pytest/root"], cwd=ROOT)
@@ -58,7 +62,7 @@ def prep(a):
                 shutil.copy(os.path.join(px, f), os.path.join(TROOT, "bin", f))
     # les services du moment (build/svc/x86_64 : netd...), plus récents que l'arbre
     sv = os.path.join(ROOT, "build", "svc", "x86_64")
-    if os.path.isdir(sv):
+    if os.path.isdir(sv) and not a.base:
         for f in os.listdir(sv):
             if os.path.isfile(os.path.join(sv, f)):
                 shutil.copy(os.path.join(sv, f), os.path.join(TROOT, "sys", "svc", f))
@@ -84,7 +88,7 @@ def prep(a):
         shutil.copytree(ov, TROOT, dirs_exist_ok=True)
     subprocess.check_call([sys.executable, "-I", os.path.join(ROOT, "tools", "pc", "mkkorindisk.py"), IMG,
                            "--layout", "zbook", "--korin-mb", str(a.mb), "--sysroot", TROOT,
-                           "--cfg", "default = korin\ntimeout = 0"])
+                           "--cfg", "default = korin\ntimeout = 0"] + (["--esp", a.esp] if a.esp else []))
     print(IMG, os.path.getsize(IMG))
 
 
@@ -313,6 +317,8 @@ def main():
     ap.add_argument("--no-tests", action="store_true")
     ap.add_argument("--overlay", action="append", default=[], help="(prep) un arbre copié par-dessus l'arbre d'essai")
     ap.add_argument("--service", action="append", default=[], help="(prep) une ligne de plus dans etc/services.txt")
+    ap.add_argument("--base", default="", help="(prep) le système publié, copié sur l'arbre construit avant le reste")
+    ap.add_argument("--esp", default="", help="(prep) d'où viennent le chargeur, kernel.elf et initrd.tar (défaut build/pc/esp)")
     ap.add_argument("--port", type=int, default=2391)
     ap.add_argument("--hostfwd", action="append", default=[])
     ap.add_argument("--smp", type=int, default=4)

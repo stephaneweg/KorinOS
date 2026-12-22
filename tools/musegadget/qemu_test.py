@@ -6,6 +6,9 @@ l'installation de l'app Muse (annonce, GATT, get_device_info, déconnexion).
   wsl sh -c "MUSE_SDK=/mnt/c/.../muse-gadget-sdk sh tools/musegadget/build.sh"
   python -I tools/musegadget/qemu_test.py [--no-prep]
 
+--base-opk ARCHIVE : démarrer sur le système publié (pc-*.opk de korin-package : son noyau, son initrd, ses
+fichiers), avec par-dessus seulement les arbres --add (les fichiers que l'on va publier : btd, btperiph...).
+
 Le réseau du SDK est coupé par un mandataire HTTPS fermé (127.0.0.1:9) : l'essai ne parle à aucun serveur.
 L'image de disque (build/pc/pytest) est effacée à la fin, sauf --keep.
 """
@@ -18,6 +21,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 MG = os.path.join(ROOT, "build", "pc", "musegadget")
 OVERLAY = os.path.join(MG, "overlay")
+BASE = os.path.join(MG, "base")
 PCTEST = os.path.join(ROOT, "tools", "python", "pctest.py")
 
 CMDS = [
@@ -36,7 +40,28 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--no-prep", action="store_true")
     ap.add_argument("--keep", action="store_true")
+    ap.add_argument("--base-opk", default="", help="le système publié (une archive pc-*.opk)")
+    ap.add_argument("--add", action="append", default=[], help="(avec --base-opk) un arbre copié par-dessus")
     a = ap.parse_args()
+    base = []
+    if a.base_opk and not a.no_prep:
+        import zipfile
+        shutil.rmtree(BASE, ignore_errors=True)
+        z = zipfile.ZipFile(a.base_opk)
+        for n in z.namelist():
+            if n.endswith("/") or n.startswith("PKG/"):
+                continue
+            if n == "EFI/Korin/korin.efi":
+                d = os.path.join(BASE, "esp", "EFI", "BOOT", "BOOTX64.EFI")
+            elif n.startswith("korin/"):
+                d = os.path.join(BASE, "esp", n)
+            else:
+                d = os.path.join(BASE, "root", n)
+            os.makedirs(os.path.dirname(d), exist_ok=True)
+            open(d, "wb").write(z.read(n))
+        base = ["--base", os.path.join(BASE, "root"), "--esp", os.path.join(BASE, "esp")]
+        for t in a.add:
+            base += ["--overlay", t]
     if not a.no_prep:
         if not os.path.isdir(os.path.join(MG, "root")):
             raise SystemExit("absent : build/pc/musegadget/root (tools/musegadget/build.sh)")
@@ -53,7 +78,7 @@ def main():
             if f.split("-")[0].split(".")[0] in ("cryptography", "cffi", "_cffi_backend", "websockets", "pycparser"):
                 (shutil.copytree if os.path.isdir(os.path.join(sp, f)) else shutil.copy)(os.path.join(sp, f),
                                                                                          os.path.join(dst, f))
-        subprocess.check_call([sys.executable, "-I", PCTEST, "prep", "--no-tests", "--overlay", OVERLAY,
+        subprocess.check_call([sys.executable, "-I", PCTEST, "prep", "--no-tests"] + base + ["--overlay", OVERLAY,
                                "--service", "/sys/svc/btd sim"])  # (btd : lancé par init2, sa sortie au journal)
     # QEMU : celui de Windows (C:\Program Files\qemu) s'il est là, sinon celui de WSL (pctest.py sous Linux, en root
     # pour KVM, avec l'edk2 de ~/korin-cloud/env.sh, tools/cloud/setup.sh : l'OVMF d'Ubuntu n'a pas de shell)
@@ -84,6 +109,7 @@ def main():
                 pass
         shutil.rmtree(os.path.join(w, "root"), ignore_errors=True)
         shutil.rmtree(OVERLAY, ignore_errors=True)
+        shutil.rmtree(BASE, ignore_errors=True)
     return rc
 
 
