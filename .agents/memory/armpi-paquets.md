@@ -149,3 +149,10 @@ de pile ; arrêt « classe 25 » dans kfree au démarrage du Pi, une fois sur de
 spotify/netflix/disneyplus/primevideo/tf1plus 1.0.2 du Pi (javascript = complet), pc 2026.11.153 (korin/kernel.elf
 de main, ktest 59/0 sous QEMU ; l'ancien noyau publié était bien plus vieux : ce noyau apporte aussi tout ce que main a
 gagné depuis, pas encore essayé sur le ZBook).
+**22/12/2026, pc 2026.11.159 et musegadget 1.0.0** (accord de l'utilisateur) : `pc` publié par `pub.py pc --tree
+build/pc/btpub --add-new --only etc/drivers.txt bin/btperiph sys/svc/btd` (le `drivers.txt` publié plus la ligne
+`usb:e0/01/01`, pas celui de l'arbre, qui porte aussi un bloc nvgpu d'une autre session). **Piège** : l'arbre
+construit sur ce PC (build/pc/sysroot, build/pc/esp) diffère du `pc` publié sur 209 fichiers (noyau, initrd, tous
+les kits ; `lib/mediakit.so` 4,7 Mo contre 7,4 publiés, sans doute amputé) alors que git ne montre presque rien
+depuis la .158 : jamais de `publish.sh` ni de `pub.py pc` sans `--only` depuis cet arbre sans comprendre l'écart.
+Essai d'un fichier sur le système publié : `tools/musegadget/qemu_test.py --base-opk` (pctest `--base`, `--esp`).

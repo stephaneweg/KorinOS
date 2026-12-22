@@ -540,7 +540,7 @@ l'appli MuseGadget ») : [docs/BLUETOOTH.md](../BLUETOOTH.md) et [docs/MUSEGADGE
 | Chargeur Intel (AX201 : `ibt-19-*.sfi`, `.ddc`) | `src/svc/btd/btintel.c` | essayé contre un chargeur simulé ; **jamais sur le ZBook** |
 | Pilote et service « bt » (transport USB HCI, contrôleur simulé) | `src/svc/btd/btd.c`, `bt.h` ; `drivers.txt` : `usb:e0/01/01` | essayé sous QEMU avec le contrôleur simulé ; transport USB **jamais essayé** (QEMU n'a pas de Bluetooth) |
 | Commande des applications | `src/bin/btperiph` | essayée sous QEMU |
-| Le gadget du SDK porté | `src/apps/musegadget`, `tools/musegadget` (correctif, construction, essais), paquet `[musegadget]` (`publish = 0`) | essayé en WSL et sous QEMU, hors radio et hors réseau |
+| Le gadget du SDK porté | `src/apps/musegadget`, `tools/musegadget` (correctif, construction, essais), paquet `musegadget` 1.0.0, **publié** le 22/12/2026 | essayé en WSL et sous QEMU, hors radio et hors réseau |
 
 Pas de « nom à choisir » ni d'app graphique : le gadget du SDK est une commande (`musegadget pair`, `run`) ; une
 app UIKit autour (§ 5, étape 5) reste à faire.
@@ -560,6 +560,9 @@ app UIKit autour (§ 5, étape 5) reste à faire.
   lecture et notification), abonnement, `get_device_info` écrit puis rendu en 2 notifications (290 octets) en
   **0,20 s** (l'app abandonne vers 3 s), nom GAP égal au nom annoncé, SMP refusé (« Pairing Not Supported »),
   déconnexion, reprise de l'annonce.
+- **QEMU PC sur le système publié** (`qemu_test.py --base-opk pc-2026.11.158.opk --add build/pc/btpub`, 22/12/2026
+  09:17) : le noyau, l'initrd et les fichiers du `pc` .158 publié, avec par-dessus les seuls btd, btperiph et
+  `drivers.txt` publiés ensuite en .159 : **18 sur 18** aussi.
 - **Jamais essayé** : la radio et le transport USB du ZBook, le chargement du micrologiciel de l'AX201, l'app Muse
   sur un vrai téléphone, l'appairage v5 complet (ECDH, confirmation dans l'app, `wifi_scan`, `pair`), les échanges
   avec l'API Muse et `musegadget run`.
@@ -569,9 +572,11 @@ app UIKit autour (§ 5, étape 5) reste à faire.
 1. Sur le ZBook : redémarrer depuis Windows (« Redémarrer », pas « Arrêter ») pour garder le micrologiciel, ou
    poser les fichiers `ibt-19-*` (licence de redistribution **non lue** : `tools/bt/ibtfw.sh`, jamais lancé) ;
    `btperiph status` puis `musegadget pair` (docs/BLUETOOTH.md, « Essayer sur le ZBook »).
-2. La clé du SDK (`mgst_`, gadgets.muse.ai) et les conditions du SDK (gadgets.muse.ai/sdk-terms), le nom
-   « MuseGadget » du paquet : **à confirmer** avant toute publication.
+2. La clé du SDK (`mgst_`, gadgets.muse.ai), à poser dans `~/.musegadget/sdk_token`. Les conditions du SDK
+   (gadgets.muse.ai/sdk-terms) et le nom « MuseGadget » : le client a fait publier le paquet sous ce nom le
+   22/12/2026.
 3. Le magasin de certificats : `musegadget` contourne la racine emSign ECC G3 pour lui seul (§ 2.3) ; retirer
    la racine de `/etc/ca-bundle` reste une décision à part.
-4. La publication du paquet (`publish = 0` dans `packages-pc.ini`) et du système qui porte btd (`pc` après
-   2026.11.158) : sur l'accord du client.
+4. Publication faite le 22/12/2026, à la demande du client : `pc` 2026.11.159 (btd, btperiph, `drivers.txt` ;
+   rien d'autre du système, par `pub.py --only`) et `musegadget` 1.0.0. btd se lance donc tout seul sur tout PC
+   à jour dès qu'un contrôleur Bluetooth USB est branché, sans avoir jamais tourné sur du vrai matériel.

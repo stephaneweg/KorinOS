@@ -87,8 +87,12 @@ ok ready connected=0 mtu=23 sim=0 addr=… manufacturer=2 owner=0
 
 ## Essayer sur le ZBook (à faire par le client)
 
-Rien de tout cela n'est encore publié (22/12/2026) : ni le système `pc` qui porte btd et btperiph, ni le paquet
-`musegadget`. D'ici là, les fichiers se posent à la main :
+**Publié le 22/12/2026** : le système `pc` 2026.11.159 porte btd, btperiph et la ligne `usb:e0/01/01` de
+`drivers.txt` (publié par `pub.py --only` : ces trois fichiers seulement, sur le `pc` .158 ; essai QEMU de bout en
+bout sur ce système publié : 18 sur 18), et le paquet `musegadget` 1.0.0. Sur le ZBook : `pkg update`, puis
+`pkg add musegadget` (il tire `python` et `vibe`), et les étapes 4 à 7 ci-dessous.
+
+Sans le dépôt (essai d'un arbre construit), les fichiers se posent à la main :
 
 1. **Construire** sur le PC de développement (WSL) : `sh tools/pc/build.sh` et `sh tools/pc/sysroot.sh` (sans
    `KORIN_TEST`), puis `MUSE_SDK=<dépôt du SDK> sh tools/musegadget/build.sh` et

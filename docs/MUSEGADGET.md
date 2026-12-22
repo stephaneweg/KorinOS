@@ -44,9 +44,10 @@ voix et vidéo (`sounddevice`, Opus), le mot d'éveil, `chat` (curses absent de 
 
 ## Paquets
 
-Entrée `[musegadget]` de `tools/pkg/packages-pc.ini`, version 1.0.0, `publish = 0` : construite à blanc le
-22/12/2026 (mkrepo.py dans un dossier jetable, sans signature) : 59 fichiers (`lib/musegadget/`,
-`bin/musegadget`), 0,2 Mo, aucune clé. Jamais publiée.
+Entrée `[musegadget]` de `tools/pkg/packages-pc.ini`, **publiée le 22/12/2026** à la demande du client
+(`pub.py musegadget --new --tree build/pc/musegadget/root`) : version 1.0.0, 58 fichiers plus le manifeste
+(`lib/musegadget/`, `bin/musegadget`), 0,2 Mo, ni `__pycache__` ni clé ; besoins `pc >= 2026.11.159, python,
+vibe, abi >= 633`. Le système `pc` 2026.11.159 (btd, btperiph, `drivers.txt`) a été publié juste avant.
 
 `cryptography`, `cffi` et `websockets`, dont le SDK a besoin, sont déjà construits pour Korin mais livrés dans
 le paquet `vibe` (tout `site-packages`) : `musegadget` demande donc `python` et `vibe`. À décider : un paquet à
