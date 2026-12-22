@@ -1,7 +1,7 @@
 """pctest : les essais de Python et de Vibe sur Korin PC x86-64 sous QEMU q35 (docs/PYTHON-PORT.md,
 « Korin PC »), l'équivalent de testimage.py + qemu_drive.py du Pi.
 
-  python -I tools/python/pctest.py prep [--mb 1600] [--no-tests]
+  python -I tools/python/pctest.py prep [--mb 1600] [--no-tests] [--overlay DOSSIER]...
       l'arbre d'essai build/pc/pytest/root : une COPIE de build/pc/sysroot (jamais modifié), puis
       tools/pc/sysroot_python.sh avec TESTS=1 (Python, Vibe, agent, vibe.app, Lib/test, les scripts d'essai
       dans HOME:/pytest), les essais de libposix de build/pc/posixtest ; telnetd lancé par services.txt, mot
@@ -74,6 +74,9 @@ def prep(a):
     if "/sys/svc/telnetd" not in s:
         s += "# essais de tools/python/pctest.py : telnet\n/sys/svc/telnetd\n"
         open(sv, "w", encoding="utf-8", newline="\n").write(s)
+    # --overlay DOSSIER : un arbre copié par-dessus (les essais d'un chantier : ses fichiers, ses scripts)
+    for ov in a.overlay:
+        shutil.copytree(ov, TROOT, dirs_exist_ok=True)
     subprocess.check_call([sys.executable, "-I", os.path.join(ROOT, "tools", "pc", "mkkorindisk.py"), IMG,
                            "--layout", "zbook", "--korin-mb", str(a.mb), "--sysroot", TROOT,
                            "--cfg", "default = korin\ntimeout = 0"])
@@ -303,6 +306,7 @@ def main():
     ap.add_argument("cmd", nargs="*")
     ap.add_argument("--mb", type=int, default=1600)
     ap.add_argument("--no-tests", action="store_true")
+    ap.add_argument("--overlay", action="append", default=[], help="(prep) un arbre copié par-dessus l'arbre d'essai")
     ap.add_argument("--port", type=int, default=2391)
     ap.add_argument("--hostfwd", action="append", default=[])
     ap.add_argument("--smp", type=int, default=4)
