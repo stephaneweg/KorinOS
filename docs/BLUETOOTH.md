@@ -12,7 +12,7 @@ au niveau du lien (SMP refusé : « Pairing Not Supported »), pas de chiffremen
 | | |
 |---|---|
 | **Vérifié (WSL, ASan + UBSan)** | l'hôte (`tools/bt/test.sh`) : initialisation du contrôleur et ses variantes (adresse aléatoire, tampons partagés, refus, contrôleur muet), annonce, découverte GATT complète, MTU, écritures (simples, sans réponse, préparées), notifications et crédits ACL, refus SMP et L2CAP, LTK, reconnexion, 40 000 PDU au hasard ; le chargeur Intel contre un chargeur simulé (fragments, ordre, adresse de démarrage, .ddc, fichier absent, TLV, refus, délais) |
-| **Vérifié (QEMU PC)** | voir [MUSEGADGET.md](MUSEGADGET.md) : btd avec le contrôleur simulé, le service « bt », btperiph, l'installation du SDK et un téléphone simulé |
+| **Vérifié (QEMU PC, 22/12/2026)** | btd avec le contrôleur simulé (lancé par init2), le service « bt », btperiph, l'installation du SDK et un téléphone simulé : 18 vérifications sur 18 ([MUSEGADGET.md](MUSEGADGET.md)) |
 | **Jamais essayé** | le transport USB réel (aucun contrôleur Bluetooth sous QEMU), le chargement du micrologiciel de l'AX201, la radio, un vrai téléphone |
 
 ## Les morceaux

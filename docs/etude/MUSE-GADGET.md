@@ -23,7 +23,8 @@ SMP. Ce n'est pas une pile Bluetooth complète.
 Le chemin le plus court passe par quatre briques :
 
 1. un pilote USB HCI avec le chargeur de micrologiciel Intel ;
-2. la partie hôte de **NimBLE** (Apache 2.0) dans un service `btd` ;
+2. la partie hôte de **NimBLE** (Apache 2.0) dans un service `btd` *(mise à jour du 22/12/2026 : un hôte BLE
+   périphérique écrit pour Korin à la place, § 9)* ;
 3. un petit pont vers Python ;
 4. un remplaçant de `ble_server.py`, environ 150 lignes, les autres modules Bluetooth du SDK étant gardés tels
    quels.
@@ -406,6 +407,11 @@ la place un **transport `korin`** qui parle à `btusb`.
 **Recommandation : NimBLE, partie hôte seulement**, dans un service `btd`. Bumble reste une option pour un essai
 rapide, si `btusb` sait exposer un flux HCI brut.
 
+**Mise à jour du 22/12/2026** : la seule copie de NimBLE à portée est celle d'Espressif, liée à FreeRTOS et à son
+journal ; l'essai de construction hors ESP-IDF a échoué (en-têtes de FreeRTOS, pools d'`os_mempool`, macros de
+journal). Un hôte limité au rôle périphérique (HCI, L2CAP à canaux fixes, ATT/GATT, refus de SMP) a été écrit à la
+place : environ 1 200 lignes, § 9.
+
 ### 4.4 La forme du service et l'API des applications
 
 ```
@@ -522,3 +528,49 @@ premier gadget mis en service sous Korin (étapes 1 à 4)**, il faut compter **2
     et [pyproject.toml](https://android.googlesource.com/platform/external/python/bumble/+/refs/heads/upstream-main/pyproject.toml)
     (miroir d'Android) ;
   - le texte de `LICENCE.ibt_firmware` n'est pas reproduit dans les résultats : **non lu**.
+
+## 9. Réalisation (nuit du 21 au 22/12/2026)
+
+Fait à la suite de l'étude, à la demande du client (« tu fais tout jusqu'à livrer et publier le stack BT et
+l'appli MuseGadget ») : [docs/BLUETOOTH.md](../BLUETOOTH.md) et [docs/MUSEGADGET.md](../MUSEGADGET.md).
+
+| Brique | Où | État |
+|---|---|---|
+| Hôte BLE périphérique (HCI, L2CAP, ATT/GATT, refus SMP) | `src/svc/btd/bthost.c` | écrit pour Korin à la place de NimBLE (§ 4.3, mise à jour) ; essayé en WSL et sous QEMU |
+| Chargeur Intel (AX201 : `ibt-19-*.sfi`, `.ddc`) | `src/svc/btd/btintel.c` | essayé contre un chargeur simulé ; **jamais sur le ZBook** |
+| Pilote et service « bt » (transport USB HCI, contrôleur simulé) | `src/svc/btd/btd.c`, `bt.h` ; `drivers.txt` : `usb:e0/01/01` | essayé sous QEMU avec le contrôleur simulé ; transport USB **jamais essayé** (QEMU n'a pas de Bluetooth) |
+| Commande des applications | `src/bin/btperiph` | essayée sous QEMU |
+| Le gadget du SDK porté | `src/apps/musegadget`, `tools/musegadget` (correctif, construction, essais), paquet `[musegadget]` (`publish = 0`) | essayé en WSL et sous QEMU, hors radio et hors réseau |
+
+Pas de « nom à choisir » ni d'app graphique : le gadget du SDK est une commande (`musegadget pair`, `run`) ; une
+app UIKit autour (§ 5, étape 5) reste à faire.
+
+### 9.1 Essais
+
+- **WSL** (`tools/bt/test.sh`, ASan et UBSan) : hôte 135 vérifications et 40 000 PDU au hasard, chargeur Intel
+  32 vérifications, 0 échec. `tools/musegadget/test_wsl.py` (le `SetupController` du SDK sur un faux btperiph) :
+  16 sur 16.
+- **QEMU PC** (`python -I tools/musegadget/qemu_test.py`, 22/12/2026 02:29) : Korin démarré (KVM de WSL), `btd sim`
+  lancé par init2, `musegadget -v pair` (sans clé SDK, réseau coupé par un mandataire fermé), et un téléphone
+  simulé (`tools/musegadget/phone_sim.py`) qui passe par le contrôleur simulé, donc par tout le chemin
+  HCI → ACL → L2CAP → ATT → service « bt » → btperiph → `ble_server_korin.py` → `ble_setup.py` du SDK :
+  **18 vérifications sur 18** — annonce (UUID du service, données 0xFFFF, nom `MuseGadgetDED7E7`), connexion,
+  MTU (185 demandée, 517 offerte), service trouvé (poignées 7 à 12 ; RX écriture avec et sans réponse, TX
+  lecture et notification), abonnement, `get_device_info` écrit puis rendu en 2 notifications (290 octets) en
+  **0,20 s** (l'app abandonne vers 3 s), nom GAP égal au nom annoncé, SMP refusé (« Pairing Not Supported »),
+  déconnexion, reprise de l'annonce.
+- **Jamais essayé** : la radio et le transport USB du ZBook, le chargement du micrologiciel de l'AX201, l'app Muse
+  sur un vrai téléphone, l'appairage v5 complet (ECDH, confirmation dans l'app, `wifi_scan`, `pair`), les échanges
+  avec l'API Muse et `musegadget run`.
+
+### 9.2 Ce qui reste au client
+
+1. Sur le ZBook : redémarrer depuis Windows (« Redémarrer », pas « Arrêter ») pour garder le micrologiciel, ou
+   poser les fichiers `ibt-19-*` (licence de redistribution **non lue** : `tools/bt/ibtfw.sh`, jamais lancé) ;
+   `btperiph status` puis `musegadget pair` (docs/BLUETOOTH.md, « Essayer sur le ZBook »).
+2. La clé du SDK (`mgst_`, gadgets.muse.ai) et les conditions du SDK (gadgets.muse.ai/sdk-terms), le nom
+   « MuseGadget » du paquet : **à confirmer** avant toute publication.
+3. Le magasin de certificats : `musegadget` contourne la racine emSign ECC G3 pour lui seul (§ 2.3) ; retirer
+   la racine de `/etc/ca-bundle` reste une décision à part.
+4. La publication du paquet (`publish = 0` dans `packages-pc.ini`) et du système qui porte btd (`pc` après
+   2026.11.158) : sur l'accord du client.
