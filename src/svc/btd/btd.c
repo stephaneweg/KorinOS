@@ -419,12 +419,18 @@ static void serve_wait(void)
 	}
 	if (evq_count) {
 		struct event *e = &evq[evq_head];
-		evq_head = (evq_head + 1) % EVQ;
-		evq_count--;
 		long req = wait_req - 1;
 		wait_req = 0;
-		/* une écriture de plus de 464 octets ne tient pas dans le message : coupée (les écritures Muse font
-		 * 163 octets au plus) */
+		/* une écriture de plus de 464 octets ne tient pas dans un message : son début part avec BT_EV_MORE et
+		 * la suite reste en tête de la file (l'app Muse écrit des morceaux à la MTU, jusqu'à 512 octets) */
+		if (e->len > 464) {
+			reply(req, e->type, e->b, e->c | BT_EV_MORE, e->d, 464);
+			memmove(e->d, e->d + 464, (u64)(e->len - 464));
+			e->len = (u16)(e->len - 464);
+			return;
+		}
+		evq_head = (evq_head + 1) % EVQ;
+		evq_count--;
 		reply(req, e->type, e->b, e->c, e->d, e->len);
 		return;
 	}

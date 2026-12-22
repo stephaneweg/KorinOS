@@ -119,6 +119,8 @@ static THREAD_ENTRY void events(void)
 {
 	static u64 m[MSG_SIZE / 8] __attribute__((aligned(16)));
 	static char t[1200];
+	static u8 w[512];        /* une écriture en morceaux (BT_EV_MORE) */
+	static int wn;
 	for (;;) {
 		if (!claimed) {
 			sys_sleep(100);
@@ -155,8 +157,15 @@ static THREAD_ENTRY void events(void)
 			snprintf(t, sizeof(t), "ev mtu %ld", b);
 			break;
 		case BT_EV_WRITE: {
-			int k = snprintf(t, sizeof(t), "ev write %ld %ld ", b, c);
-			hex_put(t + k, d, (int)n);
+			if (wn + (int)n > (int)sizeof(w))
+				wn = 0; /* (ne peut pas arriver : btd n'en garde pas plus) */
+			memcpy(w + wn, d, n);
+			wn += (int)n;
+			if (c & BT_EV_MORE)
+				continue; /* la suite au prochain événement */
+			int k = snprintf(t, sizeof(t), "ev write %ld %ld ", b, c & 0xFF);
+			hex_put(t + k, w, wn);
+			wn = 0;
 			break;
 		}
 		case BT_EV_SUBSCRIBE:

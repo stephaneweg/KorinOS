@@ -32,6 +32,8 @@
 #define BT_EV_DISCONNECT 3 /* b raison HCI */
 #define BT_EV_MTU 4        /* b MTU ATT */
 #define BT_EV_WRITE 5      /* b poignée, c 1 : avec réponse ; données : la valeur */
+#define BT_EV_MORE 0x100   /* (dans c d'un BT_EV_WRITE) la valeur continue à l'événement suivant : une valeur de plus
+                            * de 464 octets (jusqu'à 512, la MTU du téléphone) vient en deux morceaux */
 #define BT_EV_SUBSCRIBE 6  /* b poignée de la valeur, c CCCD */
 #define BT_EV_ERROR 7      /* b code ; données : texte */
 #define BT_EV_LOST 8       /* b événements perdus (le client ne lisait pas assez vite) */

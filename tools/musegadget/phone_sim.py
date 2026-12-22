@@ -156,6 +156,33 @@ if info:
     print("      device_info :", json.dumps(info)[:300], flush=True)
     check(time.monotonic() - t0 < 3, f"en {time.monotonic() - t0:.2f} s (l'app abandonne vers 3 s)")
 
+# une commande de 1 400 octets en morceaux de 512 octets, comme l'app Muse les écrit à sa MTU (jusqu'à 512 : plus
+# que les 464 d'un message du service « bt », btd les passe en deux, BT_EV_MORE) ; ici par écritures longues
+# (Prepare Write par 180 octets, puis Execute), la MTU de l'essai étant 185
+big = json.dumps({"action": "get_device_info", "pad": "x" * 1360}).encode()
+frags = [big[i:i + 509] for i in range(0, len(big), 509)]
+ok_long = True
+for i, f in enumerate(frags):
+    packet = bytes([0xFE, i, len(frags)]) + f
+    for off in range(0, len(packet), 180):
+        r = att(b"\x16" + u16(rx) + u16(off) + packet[off:off + 180])
+        ok_long &= r[:1] == b"\x17"
+    ok_long &= att(b"\x18\x01") == b"\x19"
+check(ok_long, f"écritures longues acceptées ({len(frags)} morceaux de {len(frags[0]) + 3} octets au plus)")
+info = None
+t0 = time.monotonic()
+while time.monotonic() - t0 < 5 and info is None:
+    recv(0.2)
+    while notes:
+        n = notes.pop(0)
+        if int.from_bytes(n[1:3], "little") != tx:
+            continue
+        m = asm.feed(n[3:])
+        if m and m.startswith(b"{"):
+            info = json.loads(m)
+check(info is not None and info.get("type") == "device_info",
+      f"commande de {len(big)} octets en morceaux de 512 : {(info or {}).get('type') or (info or {}).get('status')}")
+
 # le nom GAP
 r = att(b"\x08" + u16(1) + u16(0xFFFF) + u16(0x2A00))
 check(r[:1] == b"\x09" and r[4:].decode(errors="replace") == name, "nom GAP = nom annoncé")

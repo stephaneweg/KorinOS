@@ -29,7 +29,7 @@ PCTEST = os.path.join(ROOT, "tools", "python", "pctest.py")
 CMDS = [
     "ls -la /sys/svc/btd /bin/btdev /bin/musegadget /lib/musegadget/ble_server_korin.py",
     "btdev status",
-    "ls -la /bin/btperiph 2>&1 ; ls -la /etc/drivers.d ; cat /etc/drivers.d/*.txt ; grep -c e0/01 /etc/drivers.txt",
+    "ls -la /bin/btperiph 2>&1 ; ls -la /etc/drivers.d ; cat /etc/drivers.d/*.txt ; grep -c e0/01 /etc/drivers.txt ; true",
     "python3 -c 'import sys; print(sys.path); import cryptography, websockets; print(cryptography.__version__)'",
     "(HOME=/home https_proxy=http://127.0.0.1:9 HTTPS_PROXY=http://127.0.0.1:9 musegadget -v pair --timeout 120"
     " > /tmp/pair.log 2>&1 &) ; sleep 1 ; echo lancé",
