@@ -1,0 +1,14 @@
+Micrologiciel Bluetooth Intel AX201 (ZBook : USB 8087:0026, « Harrison Peak », variante 0x19, en mode chargeur au
+démarrage à froid), fichier binaire non modifié, pour btd de Korin OS (src/svc/btd/btintel.c, docs/BLUETOOTH.md),
+livré par le paquet bluetooth dans /lib/firmware/intel/.
+Source : linux-firmware, copie officielle https://gitlab.com/kernel-firmware/linux-firmware (branche main,
+22/12/2026 ; git.kernel.org refuse les clients automatiques), récupéré par tools/bt/ibtfw.sh ibt-19-0-4 avec
+l'accord du client.
+  ibt-19-0-4.sfi        <- intel/ibt-19-0-4.sfi (WHENCE, « btusb » : BT_Quasar_REL53843_22.180.2607.53843)
+      801 412 octets, sha256 2e6a2027b9eeb3aa94255f10752bb828077739104b8be6769c7500322edddfd6
+  LICENCE.ibt-firmware  <- LICENSES/LICENCE.ibt-firmware (WHENCE : « Redistributable »)
+      2 040 octets, sha256 5181b0b51efc79d5acb2c9bb92042878fdbad97a92114d4ab5e32e2b5b52fce4
+Licence : redistribution en binaire, sans modification, avec l'avis de copyright et l'avertissement (ce fichier
+de licence à côté) ; ni rétro-ingénierie, ni désassemblage. btintel ne lit que les commandes HCI du fichier
+(Secure Send, l'adresse de Write Boot Params).
+Pas de .ddc : facultatif (réglages du contrôleur), btintel garde ceux par défaut sans lui.

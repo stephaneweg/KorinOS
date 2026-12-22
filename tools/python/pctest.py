@@ -86,6 +86,14 @@ def prep(a):
     # --overlay DOSSIER : un arbre copié par-dessus (les essais d'un chantier : ses fichiers, ses scripts)
     for ov in a.overlay:
         shutil.copytree(ov, TROOT, dirs_exist_ok=True)
+    # --remove CHEMIN : un fichier ou dossier de l'arbre d'essai enlevé (un système publié n'a pas ce que l'arbre
+    # construit a de plus : l'essai d'une mise à jour par pkg)
+    for r in a.remove:
+        p = os.path.join(TROOT, r)
+        if os.path.isdir(p):
+            shutil.rmtree(p)
+        elif os.path.exists(p):
+            os.remove(p)
     subprocess.check_call([sys.executable, "-I", os.path.join(ROOT, "tools", "pc", "mkkorindisk.py"), IMG,
                            "--layout", "zbook", "--korin-mb", str(a.mb), "--sysroot", TROOT,
                            "--cfg", "default = korin\ntimeout = 0"] + (["--esp", a.esp] if a.esp else []))
@@ -107,7 +115,9 @@ def run(a):
     args = [x for x in args if x != "2G"]
     i = args.index("-m")
     args[i:i + 1] = ["-m", a.mem]
-    args += ["-drive", "if=none,id=nv,format=raw,snapshot=on,file=" + IMG.replace("\\", "/"),
+    # --persist : le disque est écrit (un essai en plusieurs démarrages : une mise à jour par pkg, son commit au
+    # démarrage suivant) ; sinon snapshot, jamais écrit
+    args += ["-drive", "if=none,id=nv,format=raw," + ("" if a.persist else "snapshot=on,") + "file=" + IMG.replace("\\", "/"),
              "-device", "nvme,serial=KORINTEST,drive=nv",
              "-device", "qemu-xhci,id=xhci", "-netdev", "user,id=un0," + fwd,
              "-device", "usb-net,bus=xhci.0,netdev=un0"] + a.qemu.split()
@@ -318,6 +328,8 @@ def main():
     ap.add_argument("--overlay", action="append", default=[], help="(prep) un arbre copié par-dessus l'arbre d'essai")
     ap.add_argument("--service", action="append", default=[], help="(prep) une ligne de plus dans etc/services.txt")
     ap.add_argument("--base", default="", help="(prep) le système publié, copié sur l'arbre construit avant le reste")
+    ap.add_argument("--remove", action="append", default=[], help="(prep) un chemin enlevé de l'arbre d'essai, à la fin")
+    ap.add_argument("--persist", action="store_true", help="(run) le disque écrit, pas en snapshot")
     ap.add_argument("--esp", default="", help="(prep) d'où viennent le chargeur, kernel.elf et initrd.tar (défaut build/pc/esp)")
     ap.add_argument("--port", type=int, default=2391)
     ap.add_argument("--hostfwd", action="append", default=[])
