@@ -47,8 +47,8 @@ diff -ruN a/musegadget/pair.py b/musegadget/pair.py
      tls.client_context()
      # BleServer needs D-Bus, which only a device that pairs has to install.
 -    from musegadget.ble_server import BleServer
-+    # Korin OS: no BlueZ; the Bluetooth stack is btd, driven through btperiph (ble_server_korin.py).
-+    if os.path.exists("/sys/svc/btd") or os.environ.get("MUSEGADGET_BTPERIPH"):
++    # Korin OS: no BlueZ; the Bluetooth stack is btd, driven through btdev (ble_server_korin.py).
++    if os.path.exists("/sys/svc/btd") or os.environ.get("MUSEGADGET_BTDEV"):
 +        from musegadget.ble_server_korin import BleServer
 +    else:
 +        from musegadget.ble_server import BleServer

@@ -35,7 +35,8 @@ static struct {
 	int resets, ddc;
 } D;
 
-static uint8_t FW[16384];
+static uint8_t FWBUF[16384];
+static uint8_t *FW = FWBUF; /* (BT_REAL_FW : le vrai fichier) */
 static long FW_LEN;
 static uint8_t DDC[64];
 static long DDC_LEN;
@@ -319,6 +320,35 @@ int main(void)
 	FW_LEN = 100;
 	reset_dev(0x06);
 	CHECK(btintel_setup(&IO, &info) == -74);
+
+	/* BT_REAL_FW=chemin : le vrai ibt-19-0-4.sfi de linux-firmware (firmware/pc/intel), envoyé tel quel au chargeur
+	 * simulé : son en-tête, ses fragments, son Write Boot Params (l'adresse de démarrage) ; sans .ddc */
+	const char *real = getenv("BT_REAL_FW");
+	if (real && *real) {
+		FILE *f = fopen(real, "rb");
+		CHECK(f != 0);
+		if (f) {
+			static uint8_t big[1 << 20];
+			long n = (long)fread(big, 1, sizeof(big), f);
+			fclose(f);
+			FW = big;
+			FW_LEN = n;
+			reset_dev(0x06);
+			have_ddc = 0;
+			r = btintel_setup(&IO, &info);
+			CHECK(r == 0);
+			CHECK(info.loaded == 1);
+			CHECK(D.bad == 0 && D.ctrl_fc09 == 0 && D.bulk_other == 0);
+			CHECK(D.max_frag <= 252);
+			CHECK(D.got_len == FW_LEN - 4);
+			CHECK(!memcmp(D.got, FW, 384) && !memcmp(D.got + 384, FW + 388, (size_t)(FW_LEN - 388)));
+			CHECK(D.resets == 1 && D.reset_addr == info.boot_addr && info.boot_addr != 0);
+			printf("btintel : %s, %ld octets, adresse de démarrage 0x%08x, %d fragments (CSS %d, clé %d, "
+			       "signature %d, données %d)\n", real, n, (unsigned)info.boot_addr,
+			       D.types[0] + D.types[1] + D.types[2] + D.types[3], D.types[0], D.types[3], D.types[2], D.types[1]);
+			FW = FWBUF;
+		}
+	}
 
 	printf("btintel : %d vérifications, %d échecs\n", checks, fails);
 	return fails ? 1 : 0;

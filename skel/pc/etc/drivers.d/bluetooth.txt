@@ -1,0 +1,5 @@
+# Les pilotes du paquet bluetooth (docs/BLUETOOTH.md), lus par hwmanager après /etc/drivers.txt
+# (même forme : « détection = pilote ») ; retiré avec le paquet.
+# USB : Bluetooth (classe e0 sans fil, sous-classe 01 RF, protocole 01 Bluetooth) -> service "bt" ;
+# btd ne sert que l'interface 0
+usb:e0/01/01 = /sys/svc/btd

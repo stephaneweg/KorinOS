@@ -4,7 +4,7 @@
 À lancer sur Korin (essai sous QEMU, tools/musegadget/qemu_test.sh) pendant que « musegadget pair » annonce :
 lit l'annonce, se connecte, négocie la MTU, découvre le service GATT par ATT, s'abonne à TX, écrit
 get_device_info (découpé, écritures avec réponse) et rassemble la réponse notifiée, lit le nom GAP, puis se
-déconnecte et vérifie que l'annonce reprend. Tout passe par btperiph (ops sim-* du service bt), btd, l'hôte
+déconnecte et vérifie que l'annonce reprend. Tout passe par btdev (ops sim-* du service bt), btd, l'hôte
 BLE et le contrôleur simulé : seule la radio manque.
 """
 import json
@@ -30,7 +30,7 @@ def check(cond, what):
     return cond
 
 
-p = subprocess.Popen(["/bin/btperiph"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
+p = subprocess.Popen(["/bin/btdev"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
 
 
 def call(c):

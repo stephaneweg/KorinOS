@@ -1,4 +1,4 @@
-# Korin OS : le serveur BLE de l'installation Muse Link, sur la pile Bluetooth de Korin (btd, btperiph)
+# Korin OS : le serveur BLE de l'installation Muse Link, sur la pile Bluetooth de Korin (btd, btdev)
 # au lieu de BlueZ et D-Bus. Même interface que musegadget/ble_server.py du SDK (open, run, stop, mtu,
 # send_packets, disconnect) ; même service GATT, mêmes annonces.
 #
@@ -30,7 +30,7 @@ PAIRED_FLAG_COMPANY_ID = 0xFFFF
 # de 160 octets (l'app Muse en négocie au moins autant).
 _ASSUMED_MTU = MAX_PACKET_BYTES + 3
 ADV_INTERVAL_MS = 100
-BTPERIPH = os.environ.get("MUSEGADGET_BTPERIPH", "/bin/btperiph")
+BTDEV = os.environ.get("MUSEGADGET_BTDEV", "/bin/btdev")
 
 
 def _uuid_le(uuid: str) -> bytes:
@@ -52,22 +52,22 @@ def advertising(local_name: str, paired_flag: int = 0) -> tuple[bytes, bytes]:
 
 
 class _Periph:
-    """btperiph : une commande à la fois (ok/err), les événements à part."""
+    """btdev : une commande à la fois (ok/err), les événements à part."""
 
     def __init__(self, on_event: Callable[[list[str]], None], on_exit: Callable[[], None]) -> None:
-        path = BTPERIPH if os.path.exists(BTPERIPH) else shutil.which("btperiph")
+        path = BTDEV if os.path.exists(BTDEV) else shutil.which("btdev")
         if not path:
-            raise BluetoothUnavailable("btperiph n'est pas installé (paquet musegadget).")
+            raise BluetoothUnavailable("btdev n'est pas installé (paquet bluetooth : pkg add bluetooth).")
         try:
             self._proc = subprocess.Popen([path], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                           stderr=subprocess.PIPE, text=True, bufsize=1)
         except OSError as exc:
-            raise BluetoothUnavailable(f"btperiph ne démarre pas : {exc}") from exc
+            raise BluetoothUnavailable(f"btdev ne démarre pas : {exc}") from exc
         self._replies: queue.Queue[str] = queue.Queue()
         self._lock = threading.Lock()
         self._on_event = on_event
         self._on_exit = on_exit
-        self._reader = threading.Thread(target=self._read, name="btperiph", daemon=True)
+        self._reader = threading.Thread(target=self._read, name="btdev", daemon=True)
         self._reader.start()
 
     def _read(self) -> None:
@@ -279,7 +279,7 @@ class BleServer:
 
     def _periph_gone(self) -> None:
         if not self._stopped.is_set():
-            log.error("btperiph s'est arrêté")
+            log.error("btdev s'est arrêté")
             self.stop()
 
     def _teardown(self) -> None:

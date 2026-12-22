@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Un faux btperiph pour essayer ble_server_korin.py et l'installation du SDK hors de Korin (WSL).
+"""Un faux btdev pour essayer ble_server_korin.py et l'installation du SDK hors de Korin (WSL).
 
-Il répond au protocole de btperiph (src/bin/btperiph) comme le ferait btd, et joue un téléphone sans radio :
+Il répond au protocole de btdev (src/bin/btdev) comme le ferait btd, et joue un téléphone sans radio :
 dès l'annonce, il se connecte, négocie la MTU, s'abonne à TX, écrit la demande get_device_info découpée comme
-l'app Muse, rassemble les notifications, puis se déconnecte. Ce qu'il a vu va en JSON dans FAKE_BTPERIPH_OUT.
+l'app Muse, rassemble les notifications, puis se déconnecte. Ce qu'il a vu va en JSON dans FAKE_BTDEV_OUT.
 Usage : tools/musegadget/test_wsl.sh
 """
 import json
@@ -15,7 +15,7 @@ import time
 sys.path.insert(0, os.environ["MUSEGADGET_LIB"])
 from musegadget.ble_framing import ChunkAssembler, encode_chunks  # noqa: E402
 
-OUT = os.environ["FAKE_BTPERIPH_OUT"]
+OUT = os.environ["FAKE_BTDEV_OUT"]
 MTU = int(os.environ.get("FAKE_MTU", "185"))
 lock = threading.Lock()
 seen = {"commands": [], "notifications": 0, "messages": [], "adv": None, "rsp": None}

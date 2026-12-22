@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Essai de ble_server_korin.py avec le SetupController du SDK, contre tools/musegadget/fake_btperiph.py (WSL).
+"""Essai de ble_server_korin.py avec le SetupController du SDK, contre tools/musegadget/fake_btdev.py (WSL).
 
   MUSEGADGET_LIB=build/pc/musegadget/root/lib python3 tools/musegadget/test_wsl.py
 
@@ -17,13 +17,13 @@ LIB = os.environ["MUSEGADGET_LIB"]
 sys.path.insert(0, LIB)
 HERE = os.path.dirname(os.path.abspath(__file__))
 work = tempfile.mkdtemp(prefix="mg-test-")
-os.environ["FAKE_BTPERIPH_OUT"] = os.path.join(work, "seen.json")
+os.environ["FAKE_BTDEV_OUT"] = os.path.join(work, "seen.json")
 os.environ["MUSEGADGET_STATE_DIR"] = os.path.join(work, "state")
-wrapper = os.path.join(work, "btperiph")
+wrapper = os.path.join(work, "btdev")
 with open(wrapper, "w") as f:
-    f.write(f"#!/bin/sh\nexec {sys.executable} {os.path.join(HERE, 'fake_btperiph.py')}\n")
+    f.write(f"#!/bin/sh\nexec {sys.executable} {os.path.join(HERE, 'fake_btdev.py')}\n")
 os.chmod(wrapper, 0o755)
-os.environ["MUSEGADGET_BTPERIPH"] = wrapper
+os.environ["MUSEGADGET_BTDEV"] = wrapper
 
 from musegadget import identity  # noqa: E402
 from musegadget.ble_server_korin import BleServer, advertising  # noqa: E402
@@ -67,7 +67,7 @@ t0 = time.monotonic()
 server.run()
 controller.stop()
 time.sleep(0.5)
-seen = json.load(open(os.environ["FAKE_BTPERIPH_OUT"]))
+seen = json.load(open(os.environ["FAKE_BTDEV_OUT"]))
 
 adv, rsp = advertising(ident.ble_name)
 check(len(adv) == 26, f"annonce de 26 octets ({len(adv)})")

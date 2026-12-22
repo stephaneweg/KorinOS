@@ -17,6 +17,9 @@
  *    xHCI au premier) ;
  *  * les périphériques du SoC d'après la carte (soc:genet, soc:wifi) et le son
  *    HDMI (hdmi0:audio) : la couche du Pi (hwmanager_aarch64.c).
+ * Les paquets ajoutent leurs lignes dans /etc/drivers.d/<paquet>.txt (même
+ *    forme), lues après drivers.txt : drivers.txt reste au paquet du système
+ *    (le Bluetooth : etc/drivers.d/bluetooth.txt du paquet bluetooth).
  * Il s'enregistre sous « hwmanager » (les annonces). Commun au Pi et au PC ; ce
  * qui touche le matériel du Pi (GPIO, boîte aux lettres, registres HDMI) est
  * dans hwmanager_aarch64.c. */
@@ -31,7 +34,7 @@
 #define DET_MAX 8   /* lignes « i2c1:... » */
 #define SONDES 30   /* essais (toutes les 2 s) */
 #define NOMS_MAX 16 /* pilotes USB retenus (notifications) */
-#define USBT_MAX 16 /* lignes « usb:... » */
+#define USBT_MAX 32 /* lignes « usb:... » */
 #define PCIT_MAX 32 /* lignes « pci:... » (le ZBook a une trentaine de fonctions) */
 #define PCIL_MAX 32 /* pilotes PCIe lancés (relances) */
 
@@ -79,14 +82,22 @@ static void table_line(char *key, char *val)
 		str_copy_n(e->key, k, 16);
 		str_copy_n(e->driver, val, 112);
 	} else if (has_prefix(key, "usb:", &k)) {
-		if (usbt_n >= USBT_MAX)
+		if (usbt_n >= USBT_MAX) {
+			say("hwmanager : trop de lignes usb:, ignorée : ");
+			say(key);
+			say("\n");
 			return;
+		}
 		struct key_entry *e = &usbt[usbt_n++];
 		str_copy_n(e->key, k, 16);
 		str_copy_n(e->driver, val, 112);
 	} else if (has_prefix(key, "pci:", &k)) { /* (l'asm la laissait tomber dans « i2c1: ») */
-		if (pcit_n >= PCIT_MAX)
+		if (pcit_n >= PCIT_MAX) {
+			say("hwmanager : trop de lignes pci:, ignorée : ");
+			say(key);
+			say("\n");
 			return;
+		}
 		struct key_entry *e = &pcit[pcit_n++];
 		str_copy_n(e->key, k, 16);
 		str_copy_n(e->driver, val, 112);
@@ -413,12 +424,38 @@ int option_word(const char *word)
 	}
 }
 
+/* les lignes des paquets : les .txt de /etc/drivers.d, après drivers.txt (à clé égale, la première lue l'emporte) */
+static void read_drivers_d(void)
+{
+	long fd = sys_open("/etc/drivers.d", O_READ);
+	if (fd < 0)
+		return;
+	static struct dirent e;
+	static char path[300];
+	while (sys_readdir(fd, &e) == 1) {
+		long n = 0;
+		while (e.name[n])
+			n++;
+		if ((e.attr & ATTR_DIR) || n < 5 || !str_eq(e.name + n - 4, ".txt"))
+			continue;
+		str_copy_n(path, "/etc/drivers.d/", sizeof path);
+		str_copy_n(path + 15, e.name, sizeof path - 15);
+		if (ini_read(path, table_line)) {
+			say("hwmanager : ");
+			say(path);
+			say("\n");
+		}
+	}
+	sys_close(fd);
+}
+
 int main(int argc, char **argv)
 {
 	(void)argc;
 	(void)argv;
 	if (!ini_read("/etc/drivers.txt", table_line)) /* la table */
 		plat_drivers_missing(table_line);
+	read_drivers_d();
 	long chan = korin_sys2(SYS_SVC_REGISTER, "hwmanager", SVF_ENDS); /* (pilotes à relancer) */
 	if (chan < 0)
 		return 1; /* (sur une erreur : init2 relance) */

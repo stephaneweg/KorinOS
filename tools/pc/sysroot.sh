@@ -61,6 +61,12 @@ for n in acpidump i2chid; do
 done
 mkdir -p "$OUT/lib/firmware"
 copy_files firmware/pc/iwlwifi "$OUT/lib/firmware"
+# le micrologiciel Bluetooth Intel (firmware/pc/intel : ibt-19-0-4.sfi, LICENCE.ibt-firmware à côté ;
+# tools/bt/ibtfw.sh) dans /lib/firmware/intel : au paquet bluetooth, pas à pc
+if [ -d firmware/pc/intel ]; then
+	mkdir -p "$OUT/lib/firmware/intel"
+	copy_files firmware/pc/intel "$OUT/lib/firmware/intel"
+fi
 # les micrologiciels de la NVIDIA (firmware/pc/nvidia : NVIDIA, redistribuables, LICENCE.nvidia à côté), avec leurs
 # dossiers comme dans linux-firmware : /lib/firmware/nvidia/tu116/acr/bl.bin (nvgpu frts)
 mkdir -p "$OUT/lib/firmware/nvidia/tu116/acr"

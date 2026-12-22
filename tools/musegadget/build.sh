@@ -40,7 +40,7 @@ Muse Gadget SDK, linux/src/musegadget, commit $(git -C "$SDK" rev-parse HEAD 2>/
 Copyright (c) Meta Platforms, Inc. and affiliates. Apache License 2.0 (LICENSE).
 
 Modified by Korin OS (2026):
-- pair.py: on Korin OS, BleServer comes from ble_server_korin.py (the btd Bluetooth stack, through btperiph)
+- pair.py: on Korin OS, BleServer comes from ble_server_korin.py (the btd Bluetooth stack, through btdev)
   instead of ble_server.py (BlueZ and D-Bus).
 - service.py: runs without its local socket (Korin OS has no named AF_UNIX sockets) and without asyncio
   signal handlers where the platform has none.

@@ -1,9 +1,9 @@
-/* btperiph - un périphérique Bluetooth LE en lignes de texte, au-dessus du service « bt » de btd
+/* btdev - un périphérique Bluetooth LE en lignes de texte, au-dessus du service « bt » de btd
  * (docs/BLUETOOTH.md). Fait pour être piloté par un programme (l'app MuseGadget, en Python) par ses
  * entrée et sortie standard ; utilisable à la main aussi.
  *
- *   btperiph            lit des commandes, une par ligne ; écrit « ok … », « err … » et les « ev … »
- *   btperiph status     l'état du contrôleur, puis sort
+ *   btdev            lit des commandes, une par ligne ; écrit « ok … », « err … » et les « ev … »
+ *   btdev status     l'état du contrôleur, puis sort
  *
  * Commandes (octets en hexadécimal, « - » : aucun) :
  *   claim | release | status | quit
@@ -394,7 +394,7 @@ int main(int argc, char **argv)
 {
 	chan = korin_sys2(SYS_SVC_OPEN, "bt", 3000);
 	if (chan < 0) {
-		err_puts("btperiph : pas de service bt (btd ne tourne pas : pas de contrôleur Bluetooth ?)\n");
+		err_puts("btdev : pas de service bt (btd ne tourne pas : pas de contrôleur Bluetooth ?)\n");
 		return 2;
 	}
 	if (argc >= 2 && str_eq(argv[1], "status")) {
