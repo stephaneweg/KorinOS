@@ -12,4 +12,6 @@ mkdir -p "$T/lib" "$T/bin"
 rm -rf "$T/lib/musegadget"
 cp -r "$R/lib/musegadget" "$T/lib/"
 cp "$R/bin/musegadget" "$T/bin/musegadget"
+# (sans les __pycache__ des essais de WSL : Python 3.14 de Korin refait les siens)
+find "$T/lib/musegadget" -name __pycache__ -type d -prune -exec rm -rf {} +
 echo "musegadget -> $T"

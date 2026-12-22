@@ -87,9 +87,25 @@ ok ready connected=0 mtu=23 sim=0 addr=… manufacturer=2 owner=0
 
 ## Essayer sur le ZBook (à faire par le client)
 
-1. Démarrer Windows, puis **Redémarrer** (pas Arrêter) vers Korin : le micrologiciel reste chargé. Ou poser le
-   `.sfi` et le `.ddc` dans `/lib/firmware/intel/`.
-2. `btperiph status` doit dire `ready` et une adresse.
-3. `musegadget pair` ([MUSEGADGET.md](MUSEGADGET.md)) ; sur le téléphone, une app de scan BLE (nRF Connect…)
+Rien de tout cela n'est encore publié (22/12/2026) : ni le système `pc` qui porte btd et btperiph, ni le paquet
+`musegadget`. D'ici là, les fichiers se posent à la main :
+
+1. **Construire** sur le PC de développement (WSL) : `sh tools/pc/build.sh` et `sh tools/pc/sysroot.sh` (sans
+   `KORIN_TEST`), puis `MUSE_SDK=<dépôt du SDK> sh tools/musegadget/build.sh` et
+   `sh tools/musegadget/sysroot.sh <dossier>`.
+2. **Copier** sur une clé USB : `build/pc/sysroot/sys/svc/btd`, `build/pc/sysroot/bin/btperiph`,
+   `<dossier>/lib/musegadget/`, `<dossier>/bin/musegadget`.
+3. **Sur le ZBook, sous Korin** : `sudo cp` de ces fichiers vers `/sys/svc/btd`, `/bin/btperiph`,
+   `/lib/musegadget/`, `/bin/musegadget` ; `pkg add python vibe` (Python et `cryptography`, `cffi`,
+   `websockets`) ; ajouter à `/etc/drivers.txt` la ligne `usb:e0/01/01 = /sys/svc/btd`.
+4. **Redémarrer depuis Windows** (« Redémarrer », pas « Arrêter ») vers Korin : le micrologiciel chargé par
+   Windows reste en place. Sinon, poser `ibt-19-*.sfi` et `.ddc` dans `/lib/firmware/intel/` (`tools/bt/ibtfw.sh`,
+   jamais lancé ; licence non lue).
+5. `btperiph status` doit dire `ready` et une adresse (`nofw` : le micrologiciel manque, son nom est donné).
+6. `musegadget pair` ([MUSEGADGET.md](MUSEGADGET.md)) ; sur le téléphone, une app de scan BLE (nRF Connect…)
    doit voir `MuseGadgetXXXXXX` et ses deux caractéristiques ; puis l'app Muse.
-4. En cas d'échec : le journal du noyau (lignes `btd :`, `btintel :`), `btperiph status`.
+7. En cas d'échec : le journal du noyau (lignes `btd :`, `btintel :`, `bthost :`), `btperiph status`.
+
+**Après publication de `pc`** : `etc/drivers.txt` est un fichier `config` du paquet (docs/PAQUETS.md) : il est
+remplacé s'il est resté tel que le paquet l'a posé ; modifié à la main, le nouveau arrive en
+`/etc/drivers.txt.new` et la ligne `usb:e0/01/01` est à recopier.

@@ -549,7 +549,8 @@ app UIKit autour (§ 5, étape 5) reste à faire.
 
 - **WSL** (`tools/bt/test.sh`, ASan et UBSan) : hôte 135 vérifications et 40 000 PDU au hasard, chargeur Intel
   32 vérifications, 0 échec. `tools/musegadget/test_wsl.py` (le `SetupController` du SDK sur un faux btperiph) :
-  16 sur 16.
+  16 sur 16. `tools/musegadget/test_trust.py` (hors ligne) : le magasin de Korin est refusé par `tls.py`, la copie
+  filtrée (121 → 118 racines) acceptée.
 - **QEMU PC** (`python -I tools/musegadget/qemu_test.py`, 22/12/2026 02:29) : Korin démarré (KVM de WSL), `btd sim`
   lancé par init2, `musegadget -v pair` (sans clé SDK, réseau coupé par un mandataire fermé), et un téléphone
   simulé (`tools/musegadget/phone_sim.py`) qui passe par le contrôleur simulé, donc par tout le chemin

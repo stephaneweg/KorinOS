@@ -1,3 +1,27 @@
+diff -ruN a/musegadget/cli.py b/musegadget/cli.py
+--- a/musegadget/cli.py	2026-12-22 02:36:17.877502000 +0100
++++ b/musegadget/cli.py	2026-12-22 02:36:22.960277200 +0100
+@@ -11,6 +11,8 @@
+ # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ # See the License for the specific language governing permissions and
+ # limitations under the License.
++#
++# Modified by Korin OS (2026): see docs/MUSEGADGET.md in the Korin OS sources.
+ 
+ """``musegadget`` command line."""
+ 
+@@ -34,8 +36,9 @@
+ 
+ def _setup_open(window: SetupWindow) -> None:
+     if not window.has_sdk_token:
+-        print("No SDK token yet. Get one at gadgets.muse.ai and run "
+-              "`bash install.sh --sdk-token mgst_…`; gadgets without one will stop pairing.",
++        print("No SDK token yet. Get one at gadgets.muse.ai and write it to "
++              f"{config.state_dir() / config.SDK_TOKEN_FILE} (or set MUSEGADGET_SDK_TOKEN); "
++              "gadgets without one will stop pairing.",
+               file=sys.stderr)
+     print(f"Setup open for {window.timeout_s // 60} minutes. In the Muse app, add a device")
+     print(f"and choose {window.ble_name}.")
 diff -ruN a/musegadget/pair.py b/musegadget/pair.py
 --- a/musegadget/pair.py	2026-12-22 02:07:09.284416588 +0100
 +++ b/musegadget/pair.py	2026-12-22 02:07:09.372416605 +0100
