@@ -47,6 +47,9 @@ def main():
     ap.add_argument("--add", action="append", default=[], help="(avec --base-opk) un arbre copié par-dessus")
     ap.add_argument("--skip", action="append", default=[], help="(avec --base-opk) un fichier de l'archive à laisser")
     ap.add_argument("--qemu", default="", help="des arguments de plus pour QEMU")
+    ap.add_argument("--cmd", action="append", default=[],
+                    help="une commande à lancer à la place de l'essai (répétable ; tools/musegadget/*.py sont dans "
+                         "/home/mgtest : --cmd \"@120 python3 /home/mgtest/net_probe.py\")")
     a = ap.parse_args()
     base = []
     if a.base_opk and not a.no_prep:
@@ -73,8 +76,8 @@ def main():
         shutil.rmtree(OVERLAY, ignore_errors=True)
         shutil.copytree(os.path.join(MG, "root"), OVERLAY)
         os.makedirs(os.path.join(OVERLAY, "home", "mgtest"), exist_ok=True)
-        shutil.copy(os.path.join(ROOT, "tools", "musegadget", "phone_sim.py"),
-                    os.path.join(OVERLAY, "home", "mgtest", "phone_sim.py"))
+        for f in ("phone_sim.py", "net_probe.py"):
+            shutil.copy(os.path.join(ROOT, "tools", "musegadget", f), os.path.join(OVERLAY, "home", "mgtest", f))
         # cryptography, cffi, websockets (et pycparser) : le site-packages construit (build/pc/python, paquet vibe)
         sp = os.path.join(ROOT, "build", "pc", "python", "site-packages")
         dst = os.path.join(OVERLAY, "devtools", "python", "lib", "python3.14", "site-packages")
@@ -91,7 +94,7 @@ def main():
         os.remove(os.path.join(ROOT, "build", "pc", "pytest", "ovmf_vars.fd"))  # (peut-être celui d'un autre edk2)
     except OSError:
         pass
-    run = ["--boot", "180", "run"] + CMDS
+    run = ["--boot", "180", "run"] + (a.cmd or CMDS)
     if os.name == "nt" and not os.path.isfile(r"C:\Program Files\qemu\qemu-system-x86_64.exe"):
         sh = ('for f in /home/*/korin-cloud/env.sh; do [ -f "$f" ] && . "$f"; done; '
               'exec python3 -I tools/python/pctest.py "$@"')
