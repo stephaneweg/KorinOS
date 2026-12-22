@@ -166,3 +166,6 @@ paquet qui reprend des fichiers de `pc` : pkg garde au commit ce qu'un autre paq
 une publication sans pousser : un clone de korin-package dont origin est un dépôt nu local (pub.py refuse si HEAD
 ≠ origin/main), `KORIN_PKG_REPO_DIR` dessus, `--no-push` ; rejeu d'une mise à jour sous QEMU en plusieurs
 démarrages : `tools/bt/update_test.py` (pctest `--persist`, `--remove`).
+Décision de l'utilisateur (23/12/2026) : le micrologiciel Intel (`ibt-19-0-4.sfi`) **reste dans le paquet
+`bluetooth`** (licence d'Intel : redistribution du binaire non modifié permise, avis joint), pas de téléchargement à
+l'installation (« fetch ») comme pour `claude`.
