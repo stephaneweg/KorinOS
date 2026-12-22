@@ -1,0 +1,71 @@
+diff -ruN a/musegadget/pair.py b/musegadget/pair.py
+--- a/musegadget/pair.py	2026-12-22 02:07:09.284416588 +0100
++++ b/musegadget/pair.py	2026-12-22 02:07:09.372416605 +0100
+@@ -11,6 +11,8 @@
+ # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ # See the License for the specific language governing permissions and
+ # limitations under the License.
++#
++# Modified by Korin OS (2026): see docs/MUSEGADGET.md in the Korin OS sources.
+ 
+ """Pair this device with the Muse app over Bluetooth and save the pairing."""
+ 
+@@ -18,6 +20,7 @@
+ 
+ import enum
+ import logging
++import os
+ import threading
+ import time
+ from dataclasses import dataclass
+@@ -152,7 +155,11 @@
+     """
+     tls.client_context()
+     # BleServer needs D-Bus, which only a device that pairs has to install.
+-    from musegadget.ble_server import BleServer
++    # Korin OS: no BlueZ; the Bluetooth stack is btd, driven through btperiph (ble_server_korin.py).
++    if os.path.exists("/sys/svc/btd") or os.environ.get("MUSEGADGET_BTPERIPH"):
++        from musegadget.ble_server_korin import BleServer
++    else:
++        from musegadget.ble_server import BleServer
+ 
+     if config.load_json(config.PAIRING_FILE) and not force:
+         return PairResult(PairOutcome.ALREADY_PAIRED)
+diff -ruN a/musegadget/service.py b/musegadget/service.py
+--- a/musegadget/service.py	2026-12-22 02:07:09.292416590 +0100
++++ b/musegadget/service.py	2026-12-22 02:07:09.372416605 +0100
+@@ -11,6 +11,8 @@
+ # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ # See the License for the specific language governing permissions and
+ # limitations under the License.
++#
++# Modified by Korin OS (2026): see docs/MUSEGADGET.md in the Korin OS sources.
+ 
+ """Keep a paired device connected to its Muse.
+ 
+@@ -1100,12 +1102,22 @@
+         service = make_service(identity=identity, executor=executor, sdk_token=sdk_token)
+         loop = asyncio.get_running_loop()
+         for signum in (signal.SIGTERM, signal.SIGINT):
+-            loop.add_signal_handler(signum, service.stop)
+-        server = await service.serve_local(config.socket_path())
++            try:
++                loop.add_signal_handler(signum, service.stop)
++            except (NotImplementedError, RuntimeError, ValueError, OSError) as exc:  # Korin OS
++                log.warning("no handler for signal %s: %s", signum, exc)
++        try:
++            server = await service.serve_local(config.socket_path())
++        except (OSError, NotImplementedError) as exc:
++            # Korin OS has no named AF_UNIX sockets: the service runs without its local socket
++            # (send-user-msg and chat can't reach it).
++            log.warning("no local socket at %s: %s", config.socket_path(), exc)
++            server = None
+         try:
+             await service.run()
+         finally:
+-            server.close()
++            if server is not None:
++                server.close()
+ 
+     reaper.start_child_reaper()
+     with error_report.watch_run(__version__):

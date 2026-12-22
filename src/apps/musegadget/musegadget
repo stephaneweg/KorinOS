@@ -1,0 +1,31 @@
+#!/bin/python3
+# musegadget : le Muse Gadget SDK (gadget Linux, « Muse Link ») sur Korin OS (docs/MUSEGADGET.md).
+#
+#   musegadget pair       ouvre l'installation Bluetooth : l'app Muse du téléphone appaire ce PC
+#   musegadget run        reste relié à la Muse et sert ses commandes
+#   musegadget info | unpair | doctor
+#
+# La clé du SDK (mgst_…) ne vient jamais d'un fichier du paquet : MUSEGADGET_SDK_TOKEN, ou le fichier sdk_token
+# du dossier d'état, écrit par l'utilisateur. L'état (identité, appairage) va dans ~/.musegadget (MUSEGADGET_STATE_DIR
+# pour un autre dossier).
+import os
+import sys
+from pathlib import Path
+
+# le paquet musegadget (le SDK corrigé pour Korin : tools/musegadget/build.sh) est dans /lib/musegadget
+sys.path.insert(0, os.environ.get("MUSEGADGET_LIB", "/lib"))
+
+home = os.environ.get("HOME") or str(Path.home())
+state = Path(os.environ.setdefault("MUSEGADGET_STATE_DIR", os.path.join(home, ".musegadget")))
+# la prise locale du service (send-user-msg, chat) : Korin n'a pas de prise AF_UNIX nommée ; le service le dit
+os.environ.setdefault("MUSEGADGET_SOCKET", str(state / "musegadget.sock"))
+
+from musegadget import korin_trust  # noqa: E402
+
+dropped = korin_trust.prepare(state)
+if dropped and os.environ.get("MUSEGADGET_VERBOSE"):
+    print("musegadget : racines écartées du magasin : " + ", ".join(sorted(set(dropped))), file=sys.stderr)
+
+from musegadget.cli import main  # noqa: E402
+
+sys.exit(main())
