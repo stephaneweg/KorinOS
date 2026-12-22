@@ -854,3 +854,15 @@ But : les fondations pour faire tourner Claude Code (puis Node.js) et les progra
       Visio (formes, connecteurs, gabarits, vsdx) ; **base de données** comme Access sur **SQLite** (concepteurs de
       tables, de requêtes avec jointures, de formulaires ; vues, états) ; **carnet de notes** comme OneNote (pages
       libres : texte, images collées, fichiers joints, URL ouvertes dans Jet).
+
+- [ ] **Nouvelles apps retenues par l'utilisateur** (23/12/2026 ; étude du marché : [etude/IDEES-APPS.md](etude/IDEES-APPS.md),
+      noms provisoires). Une étude et des maquettes pour chacune avant le code.
+      1. **Prisme** (la première, décision du 23/12) : des nœuds reliés pour des images vivantes pilotées par la
+         musique, à la TouchDesigner ;
+      2. **Métamoteur** à la Copernic Agent : plusieurs moteurs web à la fois (API officielles), résultats affinés par
+         champ lexical, recherches gardées ;
+      3. **Classeur** : les papiers de la maison lus, classés, reliés à Budget, Mail et Calendrier ;
+      4. **Manuscrit** : l'atelier des textes longs ;
+      5. **Atlas** : cartes et itinéraires hors ligne.
+      L'ordre de 2 à 5 est une proposition.
+- [ ] **WebStudio 2**, à la WebMatrix 3 (23/12/2026) : [DESIGN-WEBSTUDIO.md](DESIGN-WEBSTUDIO.md) §9, maquettes à valider.

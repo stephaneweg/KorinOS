@@ -337,3 +337,25 @@ rendue dans Chromium (aucune erreur JavaScript, captures à 1280 px). Pas vu dan
 UIKit) ; analyseurs HTML, CSS, JS, PHP, Razor à eux dans UIKit et repères dans le texte (§5.2) ; complétion (chemins,
 classes) et vérification des liens ; fichiers changés hors de l'éditeur (§5.5) ; Aller à (Ctrl+P) ; mise en page
 800 × 600 soignée ; le Pi (construction AArch64).
+
+## 9. WebStudio 2, à la WebMatrix 3 (décision du 23/12/2026)
+
+Demande de l'utilisateur, captures de WebMatrix 2 et 3 à l'appui : « faire WebStudio plus ressemblant à WebMatrix 3 ».
+Propositions acceptées ; **maquettes à valider avant de coder** :
+[maquettes/webstudio/maquettes.html](maquettes/webstudio/maquettes.html) (six écrans, Givre et Onyx Noir). Rien n'est
+encore écrit dans `src/`.
+
+**Ce qui change des réponses du §7** : le point 4 (« seulement l'arbre, pas de rail ») est **remplacé** : quatre espaces
+en bas à gauche, **Site, Fichiers, Bases de données, Rapports**, chacun avec son arbre au-dessus. L'aperçu reste dans
+Jet, à côté (point 1).
+
+| Étape | Contenu | S'appuie sur |
+|---|---|---|
+| 1 | Ruban (Accueil, Distant, Code source, et un onglet selon l'espace), accueil à grandes entrées, Nouveau site en images, quatre espaces, espace Site | `src/lib/ribbon/ribbon.h`, le serveur `webd --dev` |
+| 2 | Complétion HTML et CSS, chemins du site, Problèmes (§2.4) | UIKit (§5.2) |
+| 3 | Bases de données (SQLite du dossier du site : données, structure, SQL) et Rapports (liens, HTML, accessibilité, référencement, vitesse) | `src/lib/dbkit` |
+| 4 | Distant : FTP avec TLS, comparer, publier, récupérer, conflits à trancher | idée du 14/11 (WebStudio et FTP) |
+| 5 | PHP dans webd, puis la galerie d'apps | [WEB.md](WEB.md) §7 |
+
+Glyphes à ajouter à `tools/icons` : arrêter, redémarrer, terminal, branche. À 800 × 600, une barre de 40 px avec un menu
+remplace le ruban, et les espaces sont dans le volet.
