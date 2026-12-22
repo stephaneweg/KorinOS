@@ -538,8 +538,8 @@ l'appli MuseGadget ») : [docs/BLUETOOTH.md](../BLUETOOTH.md) et [docs/MUSEGADGE
 |---|---|---|
 | Hôte BLE périphérique (HCI, L2CAP, ATT/GATT, refus SMP) | `src/svc/btd/bthost.c` | écrit pour Korin à la place de NimBLE (§ 4.3, mise à jour) ; essayé en WSL et sous QEMU |
 | Chargeur Intel (AX201 : `ibt-19-*.sfi`, `.ddc`) | `src/svc/btd/btintel.c` | essayé contre un chargeur simulé ; **jamais sur le ZBook** |
-| Pilote et service « bt » (transport USB HCI, contrôleur simulé) | `src/svc/btd/btd.c`, `bt.h` ; `drivers.txt` : `usb:e0/01/01` | essayé sous QEMU avec le contrôleur simulé ; transport USB **jamais essayé** (QEMU n'a pas de Bluetooth) |
-| Commande des applications | `src/bin/btperiph` | essayée sous QEMU |
+| Pilote et service « bt » (transport USB HCI, contrôleur simulé) | `src/svc/btd/btd.c`, `bt.h` ; `etc/drivers.d/bluetooth.txt` : `usb:e0/01/01` ; paquet `bluetooth` | essayé sous QEMU avec le contrôleur simulé ; transport USB **jamais essayé** (QEMU n'a pas de Bluetooth) |
+| Commande des applications | `src/bin/btdev` (`btperiph` jusqu'au 22/12/2026) | essayée sous QEMU |
 | Le gadget du SDK porté | `src/apps/musegadget`, `tools/musegadget` (correctif, construction, essais), paquet `musegadget` 1.0.0, **publié** le 22/12/2026 | essayé en WSL et sous QEMU, hors radio et hors réseau |
 
 Pas de « nom à choisir » ni d'app graphique : le gadget du SDK est une commande (`musegadget pair`, `run`) ; une
@@ -569,9 +569,9 @@ app UIKit autour (§ 5, étape 5) reste à faire.
 
 ### 9.2 Ce qui reste au client
 
-1. Sur le ZBook : redémarrer depuis Windows (« Redémarrer », pas « Arrêter ») pour garder le micrologiciel, ou
-   poser les fichiers `ibt-19-*` (licence de redistribution **non lue** : `tools/bt/ibtfw.sh`, jamais lancé) ;
-   `btperiph status` puis `musegadget pair` (docs/BLUETOOTH.md, « Essayer sur le ZBook »).
+1. Sur le ZBook : `sudo pkg add bluetooth`, `sudo pkg update -a`, redémarrer (il redémarre une seconde fois
+   tout seul), puis `btdev status` et `musegadget pair` (docs/BLUETOOTH.md, « Essayer sur le ZBook ») ; le
+   micrologiciel est dans le paquet `bluetooth` (§ 9.3).
 2. La clé du SDK (`mgst_`, gadgets.muse.ai), à poser dans `~/.musegadget/sdk_token`. Les conditions du SDK
    (gadgets.muse.ai/sdk-terms) et le nom « MuseGadget » : le client a fait publier le paquet sous ce nom le
    22/12/2026.
@@ -580,3 +580,23 @@ app UIKit autour (§ 5, étape 5) reste à faire.
 4. Publication faite le 22/12/2026, à la demande du client : `pc` 2026.11.159 (btd, btperiph, `drivers.txt` ;
    rien d'autre du système, par `pub.py --only`) et `musegadget` 1.0.0. btd se lance donc tout seul sur tout PC
    à jour dès qu'un contrôleur Bluetooth USB est branché, sans avoir jamais tourné sur du vrai matériel.
+
+### 9.3 Le paquet bluetooth (22/12/2026, à la demande du client)
+
+« Un package bluetooth avec les services et utilitaires bluetooth (et pas dans pc), btperiph c'est btdev, et le
+firmware » : publié le soir même, après accord du client pour le téléchargement et la publication.
+
+- **`bluetooth` 1.0.0** : `/sys/svc/btd`, `/bin/btdev` (l'ancien `btperiph`), `/etc/drivers.d/bluetooth.txt`
+  (`usb:e0/01/01 = /sys/svc/btd`) et `/lib/firmware/intel/` : `ibt-19-0-4.sfi` (linux-firmware, copie GitLab,
+  non modifié, 801 412 octets), `LICENCE.ibt-firmware` (Intel : redistribution permise en binaire non modifié,
+  avis et clause reproduits, pas de rétro-ingénierie) et `SOURCE.txt`. Pas de `.ddc` (celui de linux-firmware
+  fait 9 octets ; sans lui le contrôleur garde ses réglages par défaut). Besoins : `pc >= 2026.11.160`.
+- **`pc` 2026.11.160** : par `pub.py --only` depuis `pc` .159 publié, trois fichiers seulement changent (le
+  manifeste, `etc/drivers.txt` revenu à celui de .158, `sys/svc/hwmanager`) et deux partent (btd, btperiph). Le
+  hwmanager lit les `.txt` de `/etc/drivers.d` après `drivers.txt` : la ligne d'un paquet arrive et part avec
+  lui. Il est construit depuis `main` et porte donc aussi a391fe3b (le balayage de l'I2C 1, sans effet sur PC :
+  `plat_i2c_present` y rend 0).
+- **`musegadget` 1.0.1** : `btdev` à la place de `btperiph` ; besoins `bluetooth, python, vibe`.
+- Essais : le chargeur Intel avec le vrai fichier contre le chargeur simulé (WSL), hwmanager et `drivers.d` sous
+  QEMU (une ligne `usb:03/01/01` de `drivers.d` a lancé le pilote du clavier), le rejeu de la mise à jour d'un PC
+  en .159 (`tools/bt/update_test.py`). **Jamais essayé** : le micrologiciel sur l'AX201, la radio.

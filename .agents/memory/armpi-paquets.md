@@ -156,3 +156,13 @@ construit sur ce PC (build/pc/sysroot, build/pc/esp) diffère du `pc` publié su
 les kits ; `lib/mediakit.so` 4,7 Mo contre 7,4 publiés, sans doute amputé) alors que git ne montre presque rien
 depuis la .158 : jamais de `publish.sh` ni de `pub.py pc` sans `--only` depuis cet arbre sans comprendre l'écart.
 Essai d'un fichier sur le système publié : `tools/musegadget/qemu_test.py --base-opk` (pctest `--base`, `--esp`).
+**22/12/2026 (soir), pc 2026.11.160, bluetooth 1.0.0, musegadget 1.0.1** (demande du client : le Bluetooth hors de
+`pc`, `btperiph` renommé `btdev`, le micrologiciel) : `pc` par `--only etc/drivers.txt sys/svc/hwmanager --drop
+bin/btperiph sys/svc/btd` (drivers.txt = celui de .158) ; `bluetooth` par `--new --tree build/pc/bluetooth/root`
+(`tools/bt/pkgroot.sh`) ; `musegadget` par `--force` (ses besoins ont changé). **`/etc/drivers.d/<paquet>.txt`** :
+hwmanager les lit après drivers.txt ; un paquet y pose sa ligne de pilote (pas dans le drivers.txt de `pc`). Un
+paquet qui reprend des fichiers de `pc` : pkg garde au commit ce qu'un autre paquet installé possède
+(`owned_elsewhere`), mais `pkg update -a` n'ajoute pas un paquet neuf : le dire au client (`pkg add`). Essayer
+une publication sans pousser : un clone de korin-package dont origin est un dépôt nu local (pub.py refuse si HEAD
+≠ origin/main), `KORIN_PKG_REPO_DIR` dessus, `--no-push` ; rejeu d'une mise à jour sous QEMU en plusieurs
+démarrages : `tools/bt/update_test.py` (pctest `--persist`, `--remove`).
