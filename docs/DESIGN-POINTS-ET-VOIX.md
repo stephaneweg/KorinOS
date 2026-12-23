@@ -28,7 +28,7 @@ Un seul modèle en mémoire : des voix (nom, batterie ou non), des notes (début
 
 | Format | Les notes | Le son | À écrire |
 |---|---|---|---|
-| `.mid` | `MidiSong` de `src/apps/media/midi.h` : notes (début, fin, touche, canal, force), instruments, mesures | `ak_dec` (synthé d'AudioKit) | la conversion ; `midi.h` passe en partage |
+| `.mid` | lecteur propre à l'app (`src/apps/musicmachine/song.cpp`) : celui de Media Player (`midi.h`) mélange les pistes, il les faut séparées | `ak_dec` (synthé d'AudioKit) | fait |
 | `.fms` | `fms_parse` de `src/apps/fmtracker/fms.h` : 8 canaux, une note à la fois, une ligne dure vitesse / 20 s | `ak_dec` | la conversion ; `fms.h` passe en partage |
 | `.kson` | le moteur de Koton : `loadProject` puis `compileSong` | le moteur de Koton (`engine.cpp`) | le moteur partagé entre les deux apps |
 
