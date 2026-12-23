@@ -21,3 +21,10 @@ The novel workshop: the outline on the left, the text in the middle, the scene o
 - Ask for a correction, a rewrite, an opinion. It changes the text only when you ask; otherwise it answers, or leaves remarks.
 - Ctrl+Z undoes at once everything a message changed.
 - It uses Claude Code (the `claude-code` package) and your account: sign in once by typing `claude` in a terminal. What it reads of the novel is sent to Claude.
+
+## The outline as cards
+
+- **Cards** (F5) shows the whole novel: one row per chapter, one card per scene, with its summary or its first words.
+- Pick up a card and put it elsewhere: a line shows where it will go. Pick up a chapter by its number or title. Esc gives up, Ctrl+Z puts things back.
+- Double-click or Enter: open the text. Arrows: go from card to card. Alt+Left, Alt+Right: move the card. Del: delete the scene.
+- The lists at the top show only the scenes to write, or those of one character.

@@ -106,6 +106,12 @@ static void imports ()
 	v = import (p, im, tmp + "/livre"); OK (v.title == "livre" && chapter_count (v) == 2 && chapter_at (v, 1)->title == "Chapitre 2" && *chapter_at (v, 2)->scenes[0].text == "Dix.");
 	// parties : plusieurs # et leurs ##
 	v = import ({ file ("c.md", "# Un\n## A\nx\n## B\ny\n# Deux\n## C\nz\n") }, im); OK (v.parts.size () == 2 && v.parts[1].title == "Deux" && chapter_count (v) == 3);
+	{ Novel m; m.parts.push_back (Part ()); m.parts.push_back (Part ()); m.parts[1].title = "II";
+	  for (int i = 0; i < 3; i++) { add_chapter (m, 0, -1, Str (1, (char) ('A' + i))); Scene s; s.title = Str (1, (char) ('a' + i)); add_scene (m, i + 1, -1, s); }
+	  auto order = [&] { Str o; for (const Part &p : m.parts) { for (const Chapter &c : p.chapters) o += c.title; o += '|'; } return o; };
+	  OK (move_chapter (m, 1, 0, 1) && order () == "BAC||"); OK (move_chapter (m, 3, 0, 0) && order () == "CBA||");
+	  OK (move_chapter (m, 2, 1, 0) && order () == "CA|B|"); OK (move_chapter (m, 1, 1, 1) && order () == "A|BC|" && scene_ids (m).size () == 3);
+	  OK (!move_chapter (m, 4, 0, 0) && !move_chapter (m, 1, 2, 0) && order () == "A|BC|"); }
 	{ Import bi; Str many = "# T\n"; for (int k = 0; k < 20; k++) many += "\n## C" + std::to_string (k) + "\n\nTexte " + std::to_string (k) + ".\n"; Novel w = import ({ file ("m.md", many) }, bi), r;
 	  Str d = tmp + "/lots"; Store st; st.opened (d, w); int turns = 0; do { OK (st.save (w, 8)); turns++; Str p; OK (st.more != read_file (d + "/novel.md", p)); } while (st.more && turns < 9);
 	  OK (turns == 3); OK (!load_novel (d, r) && scene_ids (r).size () == 20 && novel_words (r) == novel_words (w)); }

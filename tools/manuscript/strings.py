@@ -17,7 +17,7 @@ def args(src, name):            # les chaines des appels name (...), parentheses
             elif not q: d += (c == '(') - (c == ')')
             i += 1
         yield src[m.end():i - 1]
-for f in ("main.cpp", "write.cpp", "side.cpp", "home.cpp"):
+for f in ("main.cpp", "write.cpp", "side.cpp", "home.cpp", "cards.cpp"):
     s = open(A + f, encoding="utf-8").read()
     s = re.sub(r'(?m)(^|\s)//.*$', '', s)
     for n in ("TR", "popup", "lab", "ask", "ask_title", "button"):

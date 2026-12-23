@@ -79,6 +79,16 @@ bool move_scene (Novel &n, int id, int number, int at)
 	to->scenes.insert (to->scenes.begin () + place (at, to->scenes.size ()), s);
 	return true;
 }
+bool move_chapter (Novel &n, int number, int part, int at)
+{
+	Where w;
+	if (!chapter_at (n, number, &w) || part < 0 || part >= (int) n.parts.size ()) return false;
+	std::vector<Chapter> &from = n.parts[w.part].chapters, &to = n.parts[part].chapters;
+	Chapter c = from[w.chapter];
+	from.erase (from.begin () + w.chapter);
+	to.insert (to.begin () + place (at, to.size ()), c);
+	return true;
+}
 bool remove_scene (Novel &n, int id)
 {
 	Where w = find_scene (n, id);
