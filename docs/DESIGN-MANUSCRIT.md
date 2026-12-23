@@ -30,7 +30,8 @@ chaque tome à l'écran (`chapter_shown`), dans tout le roman pour les fonctions
 | `novel` `md` `import` `page` `tools` | le modèle et le dossier, une ligne de Markdown lue et écrite, l'import, la mise en lignes et le curseur, les outils du copilote : **sans UIKit** |
 | `main` `write` `side` `home` | la fenêtre et les commandes, la page et le plan, la scène et le copilote, l'accueil et l'import |
 | `cards` | le plan en fiches (§5) |
-| `git` `repo` | le dépôt git (§6) : le travail, sans UIKit ; ses dialogues |
+| `git` `origin` `repo` | le dépôt git (§6) : le travail et les fichiers d'origine, sans UIKit ; les dialogues |
+| `read` | le mode lecture (§7) |
 | `src/lib/copilot/claude` | la conversation avec Claude Code, réutilisable par une autre app (`copilot::Host` : nom, consignes, outils) |
 
 Le banc : `sh tools/manuscript/check.sh` (sous ASan, avec un faux `claude`, `fake_claude.py`) ; les textes anglais manquants :
@@ -73,8 +74,8 @@ résumé, sinon ses premiers mots. Choisir une fiche ouvre la scène dans les vo
 
 * `git.cpp` lance `/bin/git` dans un fil. Envoyer : commit des seuls fichiers du roman (sans `removed/`), `fetch`, fusion, `push`.
   Récupérer : pareil sans le `push`. Une fusion en conflit, ou qui donne un roman illisible, est défaite.
-* Un dépôt de chapitres est copié dans `HOME:/documents/manuscript`, et le roman va dans son dossier `manuscript/` : les fichiers
-  d'origine ne sont jamais changés (et ne suivent donc pas ce qu'on écrit ensuite).
+* Un dépôt de chapitres est copié dans `HOME:/documents/manuscript`, et le roman va dans son dossier `manuscript/`  : les fichiers
+  d'origine ne changent que quand on publie (ci-dessous).
 * Le compte : celui que git garde ; sinon un dialogue, et git relance l'app elle-même (`GIT_ASKPASS`) pour lire la réponse. Jamais le
   mot de passe dans une adresse ni dans un message. HTTPS seulement.
 * Essai : `python3 -I tools/git/serve.py <dossier> <port> [nom:mot de passe]`, vu de QEMU en `http://10.0.2.2:<port>/`.
