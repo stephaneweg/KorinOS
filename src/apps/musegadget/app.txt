@@ -1,0 +1,8 @@
+# Manifeste de MuseGadget, la fenêtre du gadget Muse (docs/MUSEGADGET.md, « L'app ») : paquet musegadget
+name     = MuseGadget
+category = Internet
+description = Fait de ce PC un gadget de votre Muse : son avatar, la conversation, la voix, l'appairage par Bluetooth avec l'app Muse.
+keywords = muse gadget meta assistant avatar voix bluetooth appairage conversation
+help = Installation : collez la clé du SDK (gadgets.muse.ai), puis Appairer ; dans l'app Muse du téléphone, ajoutez un gadget et choisissez le nom affiché.
+help = Une fois appairé, la fenêtre relie le PC à la Muse ; Conversation pour lui écrire, Parler pour lui parler (un casque USB).
+help = Tant qu'elle est reliée, la Muse peut lancer des commandes et des apps sur ce PC avec vos droits : fermer la fenêtre la déconnecte.
