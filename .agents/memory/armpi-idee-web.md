@@ -71,7 +71,7 @@ Piège : build/pc/apps/sdroot garde les dossiers de modèles retirés -> les eff
 faits et pas faits dans docs/DESIGN-WEBSTUDIO.md §9. Les nouveaux glyphes du ruban (`res/icons/glyph-tb-*`) sont dans le
 paquet **pc** : publier `webstudio` 2 demande aussi `pc` (et `webstudio-templates`, dont les aperçus ont changé).
 Piège trouvé en route : usbd jetait les envois USB vides sur xHCI, une trame réseau de 64 octets ne partait pas (corrigé).
-Publié le 23/12/2026 : pc 2026.11.163 et webstudio 2.0.0 (PC), manuscript 1.4.1 (PC et Pi). `webstudio-templates` 3.1.0 (les
-aperçus des modèles) est prêt mais va dans la Release : il faut la branche jetable `release-upload/…` (docs/PAQUETS.md).
+Publié le 23/12/2026 : pc 2026.11.163 et webstudio 2.0.0 (PC), manuscript 1.4.1 (PC et Pi). `webstudio-templates` 3.1.0 aussi
+(par la branche jetable `release-upload/…`, docs/PAQUETS.md), et les 12 icônes de la bureautique (PC et Pi).
 Icônes de la bureautique refaites le même jour (tools/icons/art.py) : une tuile franche par app, une forme blanche, un
 seul accent chaud ; Base, Diagram et Folio n'en avaient pas. Le modèle est celle de Manuscrit, que l'utilisateur aime.

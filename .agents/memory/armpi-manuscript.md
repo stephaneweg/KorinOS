@@ -21,3 +21,5 @@ comme Koton et KorinStudio, avec accès au manuscrit ouvert et passages référe
   traite elle-même ; F11 est pris par Elegant (diagnostic). QEMU a un clavier AZERTY : `ctrl-w` y fait Ctrl+Z ; `type:` envoie Entrée.
 * `pub.py` refuse un paquet tant que le précédent (même index) n'est pas poussé ; `tools/office/build.sh` ne copie pas `help_*.md` :
   les poser dans `build/sdroot/apps/<app>.app` avant `--pi`.
+* Question du 23/12/2026 : le copilote peut-il interroger l'auteur (« grilling ») ? En conversation oui, mais rien n'est prévu pour :
+  consigne « brièvement », pas de boutons de choix, conversation perdue à la fermeture. Un mode Entretien lui a été proposé.
