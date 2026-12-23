@@ -127,7 +127,7 @@ void git_dialog ()
 	t.author = g.novel.author;
 	bool ok = work (t, r == 1 ? "Envoi du roman..." : "Récupération des changements...");
 	bool changed = s_git.changed, sent = s_git.sent;
-	if (changed) { Str at = g.store.dir; int scene = g.scene; size_t caret = g.page.caret; open_novel (at, scene, caret); }
+	if (changed) { Str at = g.store.dir; int scene = g.scene; size_t caret = g.page.md_at (g.page.caret); open_novel (at, scene, caret); }
 	if (!ok) return;
 	ui_message ((long) TR ("Dépôt git"), (long) TR (sent ? (changed ? "Le roman est envoyé, avec les changements pris dans le dépôt." : "Le roman est envoyé.") : changed ? "Les changements du dépôt sont dans le roman." : "Tout est déjà à jour."), UM_OK);
 }

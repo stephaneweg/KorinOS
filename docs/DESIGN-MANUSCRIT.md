@@ -27,7 +27,7 @@ chaque tome à l'écran (`chapter_shown`), dans tout le roman pour les fonctions
 
 | Fichier | Rôle |
 |---|---|
-| `novel` `import` `page` `tools` | le modèle et le dossier, l'import, la mise en lignes et le curseur, les outils du copilote : **sans UIKit** |
+| `novel` `md` `import` `page` `tools` | le modèle et le dossier, une ligne de Markdown lue et écrite, l'import, la mise en lignes et le curseur, les outils du copilote : **sans UIKit** |
 | `main` `write` `side` `home` | la fenêtre et les commandes, la page et le plan, la scène et le copilote, l'accueil et l'import |
 | `cards` | le plan en fiches (§5) |
 | `git` `repo` | le dépôt git (§6) : le travail, sans UIKit ; ses dialogues |
@@ -35,6 +35,17 @@ chaque tome à l'écran (`chapter_shown`), dans tout le roman pour les fonctions
 
 Le banc : `sh tools/manuscript/check.sh` (sous ASan, avec un faux `claude`, `fake_claude.py`) ; les textes anglais manquants :
 `python3 -I tools/manuscript/strings.py`.
+
+### La page mise en forme
+
+L'utilisateur ne veut jamais voir de Markdown en écrivant (23/12/2026) : `Page` garde le texte seul, un octet de style par octet et un
+genre par paragraphe (`Block`), et refait `Page::md` à chaque changement. C'est `md` que gardent la scène, les remarques, les recherches
+et le copilote : `md_at` et `at_md` passent d'une place à l'autre.
+
+* Un paragraphe que l'on ne touche pas garde sa source au signe près ; seules les listes voisines d'un changement sont renumérotées.
+* Une espace n'a que le style commun à ses deux voisins (`even_spaces`) : « `** mot**` » ne serait pas du gras.
+* `write_line` échappe ce qui aurait l'air d'une marque ; le banc vérifie au hasard que relire `md` redonne la même page.
+* Le retrait d'un texte simple est une citation (`>`) : Markdown n'en a pas d'autre. Un intertitre neuf est un `####`.
 
 ## 4. Le copilote
 

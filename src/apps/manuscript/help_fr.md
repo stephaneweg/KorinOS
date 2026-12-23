@@ -10,7 +10,11 @@ L'atelier du roman : le plan à gauche, le texte au centre, la scène ou le copi
 
 ## Écrire
 
-- `*italique*` et `**gras**` (Ctrl+I, Ctrl+B) ; les marques ne se voient que dans le paragraphe où l'on est. `-- ` en tête de ligne donne le tiret de dialogue.
+- La barre au-dessus du texte met en forme : genre du paragraphe (texte, intertitre, citation, liste), gras (Ctrl+B), italique (Ctrl+I), barré, puces, numéros, retrait. Le menu **Format** a les mêmes commandes.
+- Sans sélection, gras, italique et barré prennent le mot où est le curseur, ou ce que vous allez taper.
+- Dans une liste : Entrée ajoute une ligne, deux fois Entrée en sort, Tab et Maj+Tab changent le retrait.
+- En tapant : `-- ` donne le tiret de dialogue, `- ` une puce, `1. ` un numéro, `> ` une citation ; Ctrl+Z si ce n'était pas voulu.
+- Les fichiers restent en Markdown, mais ses signes ne se voient jamais dans la page.
 - Ctrl+Entrée : nouvelle scène. Alt+Haut, Alt+Bas : scène précédente, suivante. F9 : seulement le texte. Ctrl+F : chercher dans tout le roman.
 - Clic droit sur une scène, un chapitre ou une partie du plan : renommer, déplacer, ajouter.
 - La bande du bas est le roman vu par la tranche : un bloc par scène, plein quand elle est relue, vide quand elle reste à écrire.

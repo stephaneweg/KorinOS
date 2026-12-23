@@ -188,8 +188,8 @@ static void lines_of (const Str &t, int x, int y, int w, int most, int step, uns
 static Str opening (const Scene &s)					// ses premiers mots, sans les marques
 {
 	Str o;
-	for (size_t i = 0; i < s.text->size () && o.size () < 260; i++) { char c = (*s.text)[i]; if (c != '*') o += c == '\n' ? ' ' : c; }
-	while (!o.empty () && s.text->size () > 260 && ((unsigned char) o.back () & 0x80)) o.pop_back ();
+	for (char c : plain_text (s.text->substr (0, 300))) o += c == '\n' ? ' ' : c;
+	while (!o.empty () && s.text->size () > 300 && ((unsigned char) o.back () & 0x80)) o.pop_back ();
 	return trim (o);
 }
 static void card (const Scene &s, int x, int y, bool cur, bool hot, bool held)

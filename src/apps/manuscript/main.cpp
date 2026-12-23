@@ -23,14 +23,15 @@ enum
 	M_UNDO, M_REDO, M_CUT, M_COPY, M_PASTE, M_ALL, M_ITALIC, M_BOLD, M_FIND,
 	M_PLAN, M_SCENE, M_COPILOT, M_FOCUS, M_BIGGER, M_SMALLER,
 	M_NSCENE, M_NCHAPTER, M_NPART, M_PREV, M_NEXT, M_PEOPLE, M_PLACES, M_TITLE,
-	M_REF, M_REFSCENE, M_REMARK, M_STOP, M_NEWTALK, M_CARDS, M_IMPORT_GIT, M_GIT, M_NBOOK
+	M_REF, M_REFSCENE, M_REMARK, M_STOP, M_NEWTALK, M_CARDS, M_IMPORT_GIT, M_GIT, M_NBOOK,
+	M_FORMAT						// + PF_*
 };
 static const char MENUS[] =
 	"MFichier\nI1\tNouveau roman...\tCtrl+N\nI2\tOuvrir un dossier de roman...\tCtrl+O\n-\nI3\tImporter des fichiers .md ou .txt...\nI4\tImporter un dossier et ses sous-dossiers...\nI38\tImporter depuis un dépôt git...\n-\n"
 	"I5\tEnregistrer\tCtrl+S\nI6\tExporter en Markdown...\nI39\tDépôt git : envoyer, récupérer...\tCtrl+G\n-\nI7\tMes romans\n"
-	"MÉdition\nI9\tAnnuler\tCtrl+Z\nI10\tRétablir\tCtrl+Y\n-\nI11\tCouper\tCtrl+X\nI12\tCopier\tCtrl+C\nI13\tColler\tCtrl+V\nI14\tTout sélectionner\tCtrl+A\n-\n"
-	"I15\tItalique\tCtrl+I\nI16\tGras\tCtrl+B\n-\nI17\tChercher dans le roman...\tCtrl+F\n"
+	"MÉdition\nI9\tAnnuler\tCtrl+Z\nI10\tRétablir\tCtrl+Y\n-\nI11\tCouper\tCtrl+X\nI12\tCopier\tCtrl+C\nI13\tColler\tCtrl+V\nI14\tTout sélectionner\tCtrl+A\n-\nI17\tChercher dans le roman...\tCtrl+F\n"
 	"MAffichage\nI37\tPlan en fiches\tF5\n-\nI18\tPlan\tF6\nI19\tCette scène\tF7\nI20\tCopilote\tF8\n-\nI21\tSeulement le texte\tF9\n-\nI22\tTexte plus grand\tCtrl++\nI23\tTexte plus petit\tCtrl+-\n"
+	"MFormat\nI16\tGras\tCtrl+B\nI15\tItalique\tCtrl+I\nI43\tBarré\n-\nI44\tTexte\nI45\tIntertitre\nI46\tCitation\nI47\tListe à puces\nI48\tListe numérotée\n-\nI50\tAugmenter le retrait\nI49\tDiminuer le retrait\n-\nI51\tEffacer la mise en forme\n"
 	"MRoman\nI24\tNouvelle scène\tCtrl+Entrée\nI25\tNouveau chapitre...\nI26\tNouvelle partie...\nI40\tNouveau tome...\n-\nI27\tScène précédente\tAlt+Haut\nI28\tScène suivante\tAlt+Bas\n-\n"
 	"I29\tPersonnages...\nI30\tLieux...\nI31\tTitre et auteur...\n"
 	"MCopilote\nI32\tRéférencer le passage\tCtrl+L\nI33\tRéférencer la scène\nI34\tAjouter une remarque...\tCtrl+M\n-\nI35\tArrêter\nI36\tNouvelle conversation\n"
@@ -116,7 +117,7 @@ void pill (int x, int y, int w, int h, const char *label, bool on, bool hot)
 }
 
 // ---- le roman ouvert ---------------------------------------------------------------------------------------------------------------
-void mark () { g.hist.mark (g.novel, { g.scene, g.page.caret }); }
+void mark () { g.hist.mark (g.novel, { g.scene, g.page.md_at (g.page.caret) }); }
 void touch () { if (!g.dirty) g.dirty = now_s (); plan_dirty (); }
 bool save_now (int most)
 {
@@ -130,7 +131,7 @@ bool save_now (int most)
 }
 static void note_place ()
 {
-	if (g.scene) remember (g.store.dir, g.scene, g.page.caret, g.day, g.base);
+	if (g.scene) remember (g.store.dir, g.scene, g.page.md_at (g.page.caret), g.day, g.base);
 }
 void open_scene (int id, size_t at, size_t len)
 {
@@ -139,8 +140,8 @@ void open_scene (int id, size_t at, size_t len)
 	if (len && g.cards) show_cards (false);			// (un passage a montrer : la page)
 	g.scene = id;
 	page_sync ();
-	g.page.go (at, false);
-	if (len) { g.page.go (at + len, true); }
+	g.page.go (g.page.at_md (at), false);
+	if (len) g.page.go (g.page.at_md (at + len), true);
 	page_reveal ();
 	cards_reveal ();
 	if (other) side_sync ();
@@ -289,6 +290,7 @@ static void find_words ()
 				size_t z = std::min (s->text->size (), h.at + h.len + 60);
 				while (z < s->text->size () && ((unsigned char) (*s->text)[z] & 0xC0) == 0x80) z++;
 				Str x = s->text->substr (a, z - a);
+				x.erase (std::remove (x.begin (), x.end (), '*'), x.end ());
 				for (char &c : x) if (c == '\n' || c == '\t') c = ' ';
 				ui_list_add (s_l, (long) (scene_label (*s) + "\t" + x).c_str (), 0);
 			}
@@ -446,12 +448,12 @@ static void edit (int what)
 }
 static void turn_back (int what)					// annuler, retablir : dans le roman
 {
-	Spot s = { g.scene, g.page.caret };
+	Spot s = { g.scene, g.page.md_at (g.page.caret) };
 	if (what == UTE_UNDO ? !g.hist.undo (g.novel, s) : !g.hist.redo (g.novel, s)) return;
 	g.touched.clear ();
 	g.scene = s.scene;
 	refresh ();
-	g.page.go (s.at, false);
+	g.page.go (g.page.at_md (s.at), false);
 	page_reveal ();
 }
 void command (int id)
@@ -474,6 +476,7 @@ void command (int id)
 	case M_ABOUT: ui_message ((long) "Manuscrit", (long) TR ("L'atelier du roman : le plan, le texte, et un copilote qui a le manuscrit sous les yeux.\n\nLe texte est composé en Literata (SIL Open Font License)."), UM_OK); break;
 	default: break;
 	}
+	if (w && id >= M_FORMAT && id < M_FORMAT + (int) PF_COUNT) page_format (id - M_FORMAT);
 	if (w) switch (id)
 	{
 	case M_SAVE: g.dirty = g.dirty ? g.dirty : 1; save_now (); note_place (); break;
@@ -484,8 +487,8 @@ void command (int id)
 	case M_COPY: edit (UTE_COPY); break;
 	case M_PASTE: edit (UTE_PASTE); break;
 	case M_ALL: edit (UTE_ALL); break;
-	case M_ITALIC: if (!g.cards) page_style ("*"); break;
-	case M_BOLD: if (!g.cards) page_style ("**"); break;
+	case M_ITALIC: page_format (PF_ITALIC); break;
+	case M_BOLD: page_format (PF_BOLD); break;
 	case M_FIND: find_words (); break;
 	case M_CARDS: show_cards (!g.cards); break;
 	case M_PLAN: if (g.cards) { g.plan = true; show_cards (false); break; } g.plan = !g.plan; g.focus = false; layout_all (); break;

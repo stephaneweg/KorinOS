@@ -216,36 +216,76 @@ static void refs ()
 	s = build_prompt (v, {}, "M", a, "sel"); OK (s.find ("<passage>\nsel") != Str::npos);
 }
 static int ten (const char *s, int n, int) { int k = 0; for (int i = 0; i < n; i++) if (((unsigned char) s[i] & 0xC0) != 0x80) k += 10; return k; }
+static Str shape (const char *md) { Shape l; parse_line (md, l); Str o = std::to_string (l.kind) + "/" + l.s + "/"; for (char c : l.st) o += (char) ('0' + c); return o; }
+static Str again (const char *md) { Shape l; parse_line (md, l); return write_line (l.kind, is_list (l.kind) ? l.indent / 4 : l.depth, l.num, l.s, l.st); }
+static void lines ()
+{
+	OK (shape ("a *b* **c** ~~d~~ ***e***") == "0/a b c d e/001020403"); OK (shape ("2 * 3 * 4") == "0/2 * 3 * 4/000000000"); OK (shape ("*a* *b*") == "0/a b/111");
+	OK (shape ("\\*a\\* **b") == "0/*a* **b/0000000"); OK (shape ("**** x") == "0/**** x/000000"); OK (shape ("**a*b*c**") == "0/abc/232"); OK (shape ("*a***b**") == "0/ab/12");
+	OK (shape ("#### Titre") == "1/Titre/00000" && shape ("#hashtag")[0] == '0' && shape ("> oui") == "2/oui/000" && shape ("- a") == "3/a/0" && shape ("    - a") == "3/a/0" && shape ("12. a") == "4/a/0" && shape ("1914. a")[0] == '0' && shape ("***") == "5//" && shape ("- - -") == "5//" && shape ("-- a")[0] == '0' && shape ("1.5 a")[0] == '0');
+	for (const char *m : { "a *b* **c** ~~d~~ ***e***", "\\- a", "1\\. a", "\\# a", "\\> a", "\\---", "> \\> a", "- \\- -", "#### # a", "    - a", "3. *a*", "\\*", "a \\\\ b", "l'*été* — « **oui** »", "> > a", "- " }) { Str r = again (m); Shape x, y; parse_line (m, x); parse_line (r, y); OK (x.s == y.s && x.st == y.st && x.kind == y.kind); OK (again (r.c_str ()) == r); }
+	OK (again ("- a") == "- a" && again ("- - -") == "***" && plain_text ("- a **b**\n\n> c") == "a b\n\nc");
+	size_t a, l; Str m = "- un **mot *de* plus** ici\nfin"; OK (find_bare (m, "mot de plus", &a, &l) && m.substr (a, l) == "mot *de* plus"); OK (find_bare (m, "un mot **de", &a, &l) && m.substr (a, l) == "un **mot *de"); OK (find_bare (m, "ici\nfin", &a, &l) && a == m.find ("ici")); OK (!find_bare (m, "rien", &a, &l) && !find_bare (m, "", &a, &l));
+}
 static void page ()
 {
-	Page p; p.measure = ten; p.width = 200; p.indent = 20;
+	{ Page z; OK (z.kind_now () == BK_TEXT && !z.style_now () && !z.md_at (0) && !z.at_md (0)); }
+	Page p; p.measure = ten; p.width = 200; p.indent = 20; p.step = 30;
 	p.set ("Un deux trois quatre cinq.\n— *Été* fini\n");
 	OK (p.paras.size () == 3 && p.paras[0].rows.size () == 2 && p.rows () == 4);		// « Un deux trois quatre » = 20
 	OK (p.paras[0].rows[0].b == 21 && p.paras[1].rows[0].x == 20);
 	int x, r; p.where (21, &x, &r); OK (x == 0 && r == 1); OK (p.hit (0, 1) == 21 && p.hit (9999, 0) == 20 && p.hit (52, 0) == 5);
-	OK (!p.paras[1].marks); size_t e = p.text.find ("Été"); p.where (e, &x, &r); OK (x == 40 && r == 2);	// (marques cachees)
-	p.go (e, false); OK (p.paras[1].marks && !p.paras[0].marks); p.where (e, &x, &r); OK (x == 50);
+	// jamais de signes, ou que soit le curseur
+	size_t e = p.text.find ("Été"); OK (p.text == "Un deux trois quatre cinq.\n— Été fini\n"); p.where (e, &x, &r); OK (x == 40 && r == 2); p.go (e, false); p.where (e, &x, &r); OK (x == 40);
+	size_t me = p.md.find ("*Été*"); OK (p.at_md (me) == e && p.at_md (me + 1) == e && p.at_md (me + 7) == e + 5 && p.md_at (e) == me && p.md_at (e + 5, true) == me + 7);
+	p.go (e + 5, true); OK (p.selection_md () == "*Été*" && p.style_now () == PS_ITALIC); p.toggle (PS_ITALIC); OK (p.md.find ("— Été fini") != Str::npos); p.toggle (PS_BOLD); OK (p.md.find ("— **Été** fini") != Str::npos && p.selection () == "Été"); p.toggle (PS_BOLD); p.toggle (PS_ITALIC);
 	p.go (0, false); p.end (false); OK (p.caret == 20); p.right (false, false); OK (p.caret == 21); p.vertical (1, false); OK (p.caret == p.paras[1].at || p.caret > 21); p.vertical (-9, false); OK (p.caret == 0);
 	p.vertical (99, false); OK (p.caret == p.text.size ()); p.left (true, false); OK (p.text.substr (p.caret) == "fini\n");
-	p.word_at (e + 1); OK (p.selection () == "Été"); p.toggle ("*"); OK (p.text.find ("— Été fini") != Str::npos && p.selection () == "Été"); p.toggle ("**"); OK (p.selection () == "**Été**"); p.toggle ("**"); OK (p.selection () == "Été");
-	p.erase (false, false); OK (p.text.find ("—  fini") != Str::npos); p.go (0, false); OK (!p.erase (false, false) && p.erase (true, true) && p.text.compare (0, 4, "deux") == 0);
+	p.word_at (e + 1); OK (p.selection () == "Été"); p.erase (false, false); OK (p.md.find ("—  fini") != Str::npos); p.go (0, false); OK (!p.erase (false, false) && p.erase (true, true) && p.text.compare (0, 4, "deux") == 0);
 	p.para_at (2); OK (p.selection () == "deux trois quatre cinq."); p.insert ("a\nb"); OK (p.text.compare (0, 4, "a\nb\n") == 0 && p.caret == 3);
 	int x0, x1; p.go (0, false); p.go (3, true); p.range (p.from (), p.to (), 0, &x0, &x1); OK (x0 == 0 && x1 == 18); p.range (p.from (), p.to (), 1, &x0, &x1); OK (x0 == 20 && x1 == 30);
 	p.set ("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"); OK (p.rows () == 3); p.set (""); OK (p.rows () == 1 && p.hit (5, 0) == 0); p.vertical (1, false); p.erase (true, false); p.insert ("é"); OK (p.caret == 2);
-	// au hasard : la mise en lignes par morceaux vaut celle refaite en entier, chaque place se retrouve
+	auto type = [&] (const char *t) { Str s = t; for (size_t i = 0; i < s.size (); ) { size_t n = utf8_next (s, i); if (s[i] == '\n') p.enter (); else { p.insert (s.substr (i, n - i)); if (strchr (" *~", s[i])) p.shortcut (); } i = n; } };
+	auto fresh = [&] (const char *m, size_t at = 0) { p.set (m, at); };
+	// taper en gras, avec des espaces
+	fresh (""); p.toggle (PS_BOLD); type ("un mot"); p.toggle (PS_BOLD); type (" fin"); OK (p.md == "**un mot** fin"); p.toggle (PS_ITALIC); type (" x"); OK (p.md == "**un mot** fin *x*");
+	fresh (""); type ("dit *oui* et **non** 2*3"); OK (p.md == "dit *oui* et **non** 2\\*3" && p.text == "dit oui et non 2*3");
+	fresh ("un mot, là"); p.go (4, false); p.toggle (PS_BOLD); OK (p.md == "un **mot**, là" && p.caret == 4 && !p.selected () && p.style_now () == PS_BOLD); p.toggle (PS_BOLD); OK (p.md == "un mot, là"); p.go (6, false); p.toggle (PS_BOLD); OK (p.md == "un mot, là" && p.style_now () == PS_BOLD);
+	// les listes
+	fresh (""); type ("- a\nb"); OK (p.md == "- a\n- b" && p.text == "a\nb"); OK (p.shift (1)); OK (p.md == "- a\n    - b" && !p.shift (1)); type ("\n"); OK (p.md == "- a\n    - b\n    - "); type ("\n"); OK (p.md == "- a\n    - b\n- "); type ("\nfin"); OK (p.md == "- a\n    - b\nfin");
+	fresh ("1. a\n2. b\n3. c"); p.go (1, false); type ("\nz"); OK (p.md == "1. a\n2. z\n3. b\n4. c"); p.go (2, false); OK (p.erase (false, false) && p.md == "1. a\nz\n1. b\n2. c"); p.go (0, false); p.go (p.text.size (), true); p.make (BK_BULLET); OK (p.md == "- a\n- z\n- b\n- c" && p.kind_now () == BK_BULLET); p.make (BK_BULLET); OK (p.md == "a\nz\nb\nc");
+	fresh ("5. a\n6. b\n- x\n  - y\n    - z"); OK (p.md == "5. a\n6. b\n- x\n  - y\n    - z" && p.paras[1].num == 6 && p.paras[4].depth == 2); p.go (1, false); type ("!"); OK (p.md == "5. a!\n6. b\n- x\n    - y\n        - z");
+	// titres, citations, traits
+	fresh ("abc"); p.make (BK_HEAD); OK (p.md == "#### abc"); p.go (3, false); type ("\nsuite"); OK (p.md == "#### abc\nsuite"); p.go (0, false); p.make (BK_HEAD); OK (p.md == "abc\nsuite"); OK (p.shift (1) && p.md == "> abc\nsuite" && p.shift (1) && p.md == ">> abc\nsuite" && p.shift (-1) && p.shift (-1) && !p.shift (-1) && p.md == "abc\nsuite");
+	fresh ("a\n***\nb"); OK (p.text == "a\n\nb"); p.go (3, false); OK (p.erase (false, false)); OK (p.md == "a\nb"); fresh ("a\n***\nb"); p.go (2, false); type ("x"); OK (p.md == "a\nx\nb");
+	fresh (""); type ("-- oui"); OK (p.md == "-- oui"); fresh (""); p.insert ("- a"); OK (p.md == "\\- a");
+	// couper, coller
+	fresh ("- a **b**\n1. c\nd"); p.go (0, false); p.go (p.text.size (), true); OK (p.copy (true) == "- a **b**\n1. c\nd" && p.copy (false) == "- a b\n\n1. c\n\nd"); Str c = p.copy (true); fresh ("x"); p.go (1, false); type ("\n"); p.paste (c); OK (p.md == "x\n" + c); p.paste ("*k*"); OK (p.md == "x\n" + c + "*k*");
+	fresh ("- abc"); p.go (1, false); p.go (2, true); c = p.copy (true); OK (c == "b"); p.erase (true, false); OK (p.md == "- ac"); p.go (0, false); p.go (2, true); p.erase (true, false); OK (p.md == "");
+	fresh ("**a**\n- b\nc"); p.go (0, false); p.go (4, true); p.clear_format (); OK (p.md == "a\nb\nc");
+	// un paragraphe que l'on ne touche pas garde sa source
+	fresh ("* a\n__x__ [y](z) **q **\nfin"); p.go (p.text.size (), false); type ("."); OK (p.md == "* a\n__x__ [y](z) **q **\nfin.");
+	// au hasard : la mise en lignes par morceaux vaut celle refaite en entier, chaque place se retrouve, et md dit la meme page
 	unsigned seed = 7; auto rnd = [&] (unsigned n) { seed = seed * 1103515245 + 12345; return (seed >> 8) % n; };
-	static const char *const W[] = { "mot ", "é", "*", "**", "\n", "\\*", "long-mot-qui-depasse-la-ligne ", " ", "— " };
+	static const char *const W[] = { "mot ", "é", "*", "**", "\n", "\\", "long-mot-qui-depasse-la-ligne ", " ", "— ", "- ", "1. ", "~~", "#", "> " };
 	int wrong = 0;
-	for (int i = 0; i < 3000; i++)
+	for (int i = 0; i < 6000; i++)
 	{
 		size_t at = rnd ((unsigned) p.text.size () + 1); while (at && at < p.text.size () && ((unsigned char) p.text[at] & 0xC0) == 0x80) at--;
 		p.go (at, rnd (4) == 0);
-		switch (rnd (6)) { case 0: p.erase (rnd (2), rnd (2)); break; case 1: p.toggle (rnd (2) ? "*" : "**"); break; case 2: p.vertical ((int) rnd (7) - 3, rnd (2)); break; default: p.insert (W[rnd (9)]); }
-		if (p.text.size () > 600) { p.go (0, false); p.go (400, true); p.erase (true, false); }
-		Page q; q.measure = ten; q.width = p.width; q.indent = p.indent; q.text = p.text; q.caret = p.caret; q.anchor = p.anchor; q.layout ();
-		if (q.rows () != p.rows () || p.caret > p.text.size () || (p.caret < p.text.size () && ((unsigned char) p.text[p.caret] & 0xC0) == 0x80)) wrong++;
-		for (size_t k = 0; k < p.paras.size (); k++) { const Para &a = p.paras[k], &b = q.paras[k]; if (a.at != b.at || a.row != b.row || a.rows.size () != b.rows.size ()) wrong++; int c = 0; for (auto &row : a.rows) { if (row.a != c) wrong++; c = row.b; } if (c != (int) a.s.size ()) wrong++; }
+		switch (rnd (12))
+		{
+		case 0: case 1: p.erase (rnd (2), rnd (2)); break; case 2: p.toggle (1 << rnd (3)); break; case 3: p.vertical ((int) rnd (7) - 3, rnd (2)); break;
+		case 4: p.make ((int) rnd (5)); break; case 5: p.shift (rnd (2) ? 1 : -1); break; case 6: p.enter (); break; case 7: { Str k = p.copy (true); p.go (0, false); if (k.size () < 60) p.paste (k); break; }
+		case 8: if (!rnd (4)) p.clear_format (); break; default: p.insert (W[rnd (14)]); if (rnd (2)) p.shortcut ();
+		}
+		if (p.text.size () > 600) { p.go (0, false); p.go (400, true); while (((unsigned char) p.text[p.caret] & 0xC0) == 0x80) p.right (false, true); p.erase (true, false); }
+		Page q; q.measure = ten; q.width = p.width; q.indent = p.indent; q.step = p.step; q.set (p.md);
+		if (q.text != p.text || q.md != p.md || q.rows () != p.rows () || q.paras.size () != p.paras.size () || p.caret > p.text.size () || (p.caret < p.text.size () && ((unsigned char) p.text[p.caret] & 0xC0) == 0x80)) { if (!wrong++) printf ("     %d :\n%s\n--\n%s\n", i, p.md.c_str (), q.text.c_str ()); break; }
+		for (size_t k = 0; k < p.paras.size (); k++) { const Para &a = p.paras[k], &b = q.paras[k]; if (a.at != b.at || a.row != b.row || a.st != b.st || a.kind != b.kind || a.depth != b.depth || a.num != b.num || a.rows.size () != b.rows.size ()) { if (!wrong++) printf ("     %d, paragraphe %d :\n%s\n", i, (int) k, p.md.c_str ()); } int c = 0; for (auto &row : a.rows) { if (row.a != c) wrong++; c = row.b; } if (c != (int) a.s.size ()) wrong++; }
 		p.where (p.caret, &x, &r); int x2, r2; p.where (p.hit (x, r), &x2, &r2); if (x2 != x || r2 != r) wrong++;
+		if (p.at_md (p.md_at (p.caret)) != p.caret) { if (!wrong++) printf ("     place %d\n%s\n", (int) p.caret, p.md.c_str ()); }
+		if (wrong) break;
 	}
 	OK (!wrong);
 }
@@ -310,7 +350,7 @@ static void git ()
 int main (int, char **v)
 {
 	tmp = v[1];
-	text (); disk (); undo (); imports (); tools (); refs (); page (); git (); talk ();
+	text (); disk (); undo (); imports (); tools (); refs (); lines (); page (); git (); talk ();
 	printf ("%d controles, %d echecs\n", n, bad);
 	return bad != 0;
 }

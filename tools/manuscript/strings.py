@@ -23,7 +23,7 @@ for f in ("main.cpp", "write.cpp", "side.cpp", "home.cpp", "cards.cpp", "repo.cp
     for n in ("TR", "popup", "lab", "ask", "ask_title", "button", "work", "label"):
         for a in args(s, n):
             for x in lits(a): want.add(x.lstrip("!") if n == "popup" else x)
-    for a in re.findall(r'(?:USES|DN)\[[^\]]*\] = \{(.*?)\};', s, re.S): want |= set(lits(a))
+    for a in re.findall(r'(?:USES|DN|KINDS|TIPS)\[[^\]]*\] = \{(.*?)\};', s, re.S): want |= set(lits(a))
     for a in re.findall(r'KINDS\[[^\]]*\] = \{(.*?)\};', s, re.S): want |= set(lits(a))
     for a in re.findall(r'struct \{ const char \*t; .*?\} B\[\] = \{(.*?)\};', s, re.S): want |= set(lits(a))
     for a in re.findall(r'\} N\[\] = \{(.*?)\};', s, re.S): want |= set(lits(a)[1::2])

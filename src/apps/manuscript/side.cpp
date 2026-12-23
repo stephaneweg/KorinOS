@@ -47,8 +47,8 @@ static void go_remark (int i)
 {
 	const Scene *s = scene_at (g.novel, g.scene);
 	if (!s || i >= (int) s->remarks.size ()) return;
-	size_t a = s->remarks[i].quote.empty () ? Str::npos : s->text->find (s->remarks[i].quote);
-	if (a != Str::npos) { open_scene (g.scene, a, s->remarks[i].quote.size ()); page_focus (); }
+	size_t a, n;
+	if (find_bare (*s->text, s->remarks[i].quote, &a, &n)) { open_scene (g.scene, a, n); page_focus (); }
 }
 static void drop_remark (int i)
 {
@@ -79,7 +79,7 @@ static void remark_menu (int i, int x, int y)
 }
 void add_remark ()
 {
-	Str q = g.page.selection ();
+	Str q = g.page.selection_md ();
 	if (q.find ('\n') != Str::npos) q = q.substr (0, q.find ('\n'));
 	char b[600] = "";
 	if (ui_ask ((long) TR ("Remarque"), (long) TR (q.empty () ? "Une remarque sur toute la scène :" : "Une remarque sur ce passage :"), (long) b, sizeof b) != 1 || trim (b).empty ()) return;
@@ -109,7 +109,7 @@ static void scene_paint (int w, int h)
 		if (s_hots.hover (8, y, w - 16, hh)) ui_rbox (8, y, w - 16, hh, 6, jet (TJ_HOVER), jet (TJ_HOVER));
 		ui_fill (12, y + 6, 2, hh - 12, jet (TJ_WARNING));
 		int ry = y + 6, my = s_y + y + 20;
-		if (!r.quote.empty ()) { ui_text_fit ((long) r.quote.c_str (), 22, ry + 12, jet (TJ_TEXT2), 13, serif (PS_ITALIC), w - 66); ry += 20; }
+		if (!r.quote.empty ()) { ui_text_fit ((long) bare (r.quote).c_str (), 22, ry + 12, jet (TJ_TEXT2), 13, serif (PS_ITALIC), w - 66); ry += 20; }
 		ui_text_wrap ((long) r.text.c_str (), 22, ry, w - 60, jet (TJ_TEXT1), F_UI (), 13, 0);
 		s_hots.add (8, y, w - 16, hh, [k] { go_remark (k); }, [k, my] { remark_menu (k, s_x + 30, my); });
 		int cx = w - 24, cy = y + 15;
@@ -259,7 +259,7 @@ void ref_selection ()
 	while (a < b && (g.page.text[a] == ' ' || g.page.text[a] == '\n')) a++;
 	while (b > a && (g.page.text[b - 1] == ' ' || g.page.text[b - 1] == '\n')) b--;
 	if (a == b) r.kind = RF_SCENE;
-	else { r.at = a; r.text = g.page.text.substr (a, b - a); }
+	else { g.page.go (a, false); g.page.go (b, true); r.at = g.page.md_at (a); r.text = g.page.selection_md (); }
 	g.page.go (g.page.caret, false);
 	add_ref (r);
 }
@@ -273,7 +273,7 @@ static void send ()
 	for (const Ref &r : g.refs) tags.push_back (ref_label (g.novel, r));
 	g.touched.clear ();
 	s_up = 0;
-	if (g.talk.send (t, build_prompt (g.novel, g.refs, t, g.scene, g.page.selection ()), tags))
+	if (g.talk.send (t, build_prompt (g.novel, g.refs, t, g.scene, g.page.selection_md ()), tags))
 	{
 		ui_w_set_text (w_ask, (long) "");
 		g.refs.clear ();
@@ -307,7 +307,7 @@ static Str screen_words ()
 {
 	const Scene *s = scene_at (g.novel, g.scene);
 	Str o = fmt ("scene ouverte : %d", g.scene) + (s ? " (" + s->title + ")" : "");
-	o += g.page.selected () ? " ; texte selectionne : " + g.page.selection () : Str (" ; rien de selectionne");
+	o += g.page.selected () ? " ; texte selectionne : " + g.page.selection_md () : Str (" ; rien de selectionne");
 	return o;
 }
 

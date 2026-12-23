@@ -127,8 +127,7 @@ static void home_paint (long, long w, long h)
 		int room = std::max (90, (int) h - y - 200);
 		for (Str *q : { &a, &b })
 		{
-			Str o;
-			for (char ch : *q) if (ch != '*' && ch != '\\') o += ch;
+			Str o = plain_text (*q);
 			while ((int) ui_text_wrap ((long) o.c_str (), 0, 0, lw, 0, serif (), 19, 1) > room / 2)
 			{
 				size_t e = o.find (". ");

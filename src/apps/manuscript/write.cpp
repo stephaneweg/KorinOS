@@ -7,19 +7,24 @@
 long g_pageView, g_planView;
 
 // ---- la page ---------------------------------------------------------------------------------------------------------------------
-enum { TOP_PAD = 34 };
+enum { TOP_PAD = 34, BAR_H = 40 };
+static long s_bar;
+static Hots s_barHots;
+static int s_bx, s_by;						// ou est la barre dans la fenetre
 static int s_w = 10, s_h = 10, s_x, s_y, s_scroll, s_colX;
 static bool s_drag, s_on = true;
 static double s_blink;
 static Hots s_hots;
 static struct { int kind; size_t caret; double t; } s_last;		// la frappe en cours : une seule annulation
 
-static int measure (const char *s, int n, int st) { return (int) ui_text_prefix ((long) s, n, g.size, serif (st)); }
+static int text_size (int st) { return st & PS_HEAD ? g.size * 5 / 4 : g.size; }
+static long text_font (int st) { return serif ((st & 3) | (st & PS_HEAD ? PS_BOLD : 0)); }
+static int measure (const char *s, int n, int st) { return (int) ui_text_prefix ((long) s, n, text_size (st), text_font (st)); }
 static int title_h () { return TOP_PAD + 22 + g.size * 2 + 14; }
 static int total_h () { return title_h () + g.page.rows () * g.page.row_h + 60 + s_h / 3; }
 static void clamp () { s_scroll = std::max (0, std::min (s_scroll, total_h () - s_h)); }
 
-void page_dirty () { ui_view_dirty (g_pageView); }
+void page_dirty () { ui_view_dirty (g_pageView); ui_view_dirty (s_bar); }
 void page_focus () { if (g.cards) { ui_w_focus (g_cardsView); return; } ui_w_focus (g_pageView); s_on = true; s_blink = now_s (); }
 static void place_text ()
 {
@@ -28,6 +33,7 @@ static void place_text ()
 	g.page.measure = measure;
 	g.page.width = std::max (col, 120);
 	g.page.indent = g.size * 3 / 2;
+	g.page.step = g.size * 8 / 5;
 	g.page.row_h = g.size * 8 / 5;
 	g.page.layout ();
 	clamp ();
@@ -38,12 +44,12 @@ void page_sync ()
 	const Scene *s = scene_at (g.novel, g.scene);
 	if (!s) return;
 	static int shown;
-	if (shown == g.scene && *s->text == g.page.text) return;
+	if (shown == g.scene && *s->text == g.page.md) return;
 	if (shown == g.scene)
 	{
 		// la meme scene, changee ailleurs : le curseur garde sa place dans ce qui n'a pas bouge
-		const Str &a = g.page.text, &b = *s->text;
-		size_t c = g.page.caret, p = 0;
+		const Str a = g.page.md, &b = *s->text;
+		size_t c = g.page.md_at (g.page.caret), p = 0;
 		while (p < a.size () && p < b.size () && a[p] == b[p]) p++;
 		if (c > p) c = a.size () - c <= b.size () ? std::max (p, b.size () - (a.size () - c)) : b.size ();
 		g.page.set (b, c);
@@ -72,10 +78,12 @@ bool page_blink ()
 	if (g.screen != SC_WRITE || ui_w_get_focus () != g_pageView || now_s () - s_blink < 0.55) return false;
 	s_blink = now_s ();
 	s_on = !s_on;
-	page_dirty ();
+	ui_view_dirty (g_pageView);
 	return true;
 }
 
+static void band (size_t a, size_t b, unsigned c);
+static void band_md (size_t a, size_t n, unsigned c) { band (g.page.at_md (a), g.page.at_md (a + n), c); }
 static void band (size_t a, size_t b, unsigned c)			// un fond sous [a, b[
 {
 	int x, r0, r1;
@@ -103,8 +111,8 @@ static void page_paint (long, long w, long h)
 	const char *t = s->title.empty () ? TR ("Scène sans titre") : s->title.c_str ();
 	ui_text_fit ((long) t, s_colX, y + 22 + g.size * 3 / 2, jet (s->title.empty () ? TJ_TEXT3 : TJ_TEXT1), g.size * 3 / 2, serif (), g.page.width);
 
-	for (const Ref &r : g.touched) { size_t a, n; if (r.scene == g.scene && ref_place (g.novel, r, &a, &n)) band (a, a + n, ui_mix (bg, jet (TJ_SUCCESS), 44)); }
-	for (const Ref &r : g.refs) { size_t a, n; if (r.scene == g.scene && ref_place (g.novel, r, &a, &n)) band (a, a + n, ui_mix (bg, jet (TJ_ACCENT), 36)); }
+	for (const Ref &r : g.touched) { size_t a, n; if (r.scene == g.scene && ref_place (g.novel, r, &a, &n)) band_md (a, n, ui_mix (bg, jet (TJ_SUCCESS), 44)); }
+	for (const Ref &r : g.refs) { size_t a, n; if (r.scene == g.scene && ref_place (g.novel, r, &a, &n)) band_md (a, n, ui_mix (bg, jet (TJ_ACCENT), 36)); }
 	if (g.page.selected ()) band (g.page.from (), g.page.to (), ui_mix (bg, jet (TJ_ACCENT), 76));
 
 	int base = g.page.row_h / 2 + g.size * 7 / 20;
@@ -120,20 +128,38 @@ static void page_paint (long, long w, long h)
 			for (const Span &sp : p.rows[k].spans)
 			{
 				if (!sp.w) continue;
-				bool mk = sp.style & PS_MARK;
-				ui_text ((long) p.s.substr ((size_t) sp.a, (size_t) (sp.b - sp.a)).c_str (), s_colX + sp.x, ry + base, jet (mk ? TJ_TEXT3 : TJ_TEXT1), g.size, serif (sp.style), 0);
+				ui_text ((long) p.s.substr ((size_t) sp.a, (size_t) (sp.b - sp.a)).c_str (), s_colX + sp.x, ry + base, jet (p.kind == BK_QUOTE ? TJ_TEXT2 : TJ_TEXT1), text_size (sp.style), text_font (sp.style), 0);
+				if (sp.style & PS_STRIKE) ui_fill (s_colX + sp.x, ry + base - g.size * 3 / 10, sp.w, 2, jet (TJ_TEXT2));
 			}
+		}
+		// ce qui tient la place des signes : puces, numeros, traits
+		int rh = g.page.row_h, step = g.page.step, all = (int) p.rows.size () * rh;
+		unsigned ink = jet (TJ_TEXT2);
+		if (p.kind == BK_RULE) ui_fill (s_colX + g.page.width / 3, py + rh / 2, g.page.width / 3, 1, jet (TJ_LINE_STRONG));
+		if (p.kind == BK_QUOTE) for (int d = 0; d < p.depth && d * step < p.x0; d++) ui_fill (s_colX + d * step + 4, py, 3, all, jet (TJ_LINE_STRONG));
+		if (p.kind == BK_BULLET)
+		{
+			int cx = s_colX + p.x0 - step * 5 / 12, cy = py + base - g.size * 3 / 10, q = std::max (3, g.size / 6);
+			if (p.depth % 3 == 2) ui_fill (cx - q, cy - q, q * 2, q * 2, ink);
+			else { ui_vp_disc (cx * 16, cy * 16, q * 16, ink); if (p.depth % 3 == 1) ui_vp_disc (cx * 16, cy * 16, q * 16 - 22, bg); }
+		}
+		if (p.kind == BK_NUMBER)
+		{
+			Str t = std::to_string (p.num) + ".";
+			ui_text ((long) t.c_str (), s_colX + p.x0 - g.size * 2 / 5 - ui_text_width ((long) t.c_str (), g.size, serif ()), py + base, ink, g.size, serif (), 0);
 		}
 	}
 	// les remarques : un trait sous le passage
 	for (const Remark &r : s->remarks)
 	{
-		size_t a = r.quote.empty () ? Str::npos : s->text->find (r.quote);
-		if (a == Str::npos) continue;
+		size_t a, len;
+		if (!find_bare (*s->text, r.quote, &a, &len)) continue;
 		int x, r0, r1, x0, x1;
+		size_t e = g.page.at_md (a + len);
+		a = g.page.at_md (a);
 		g.page.where (a, &x, &r0);
-		g.page.where (a + r.quote.size (), &x, &r1);
-		for (int k = r0; k <= r1; k++) { g.page.range (a, a + r.quote.size (), k, &x0, &x1); if (x1 > x0) ui_fill (s_colX + x0, title_h () + (k + 1) * g.page.row_h - s_scroll - 5, x1 - x0, 2, jet (TJ_WARNING)); }
+		g.page.where (e, &x, &r1);
+		for (int k = r0; k <= r1; k++) { g.page.range (a, e, k, &x0, &x1); if (x1 > x0) ui_fill (s_colX + x0, title_h () + (k + 1) * g.page.row_h - s_scroll - 5, x1 - x0, 2, jet (TJ_WARNING)); }
 	}
 	int cx, cr;
 	g.page.where (g.page.caret, &cx, &cr);
@@ -186,8 +212,8 @@ static void after ()
 {
 	Scene *s = scene_at (g.novel, g.scene);
 	if (!s) return;
-	s->text = text_of (g.page.text);
-	if (s->state == ST_TODO && !g.page.text.empty ()) { s->state = ST_DRAFT; side_sync (); }
+	s->text = text_of (g.page.md);
+	if (s->state == ST_TODO && !g.page.md.empty ()) { s->state = ST_DRAFT; side_sync (); }
 	s_last.caret = g.page.caret;
 	touch ();
 	page_reveal ();
@@ -205,6 +231,7 @@ static void type (unsigned c)
 	utf8 (c, s);
 	before (1);
 	g.page.insert (s);
+	if ((c == ' ' || c == '*' || c == '~') && g.page.shortcut ()) { s_last.kind = 0; after (); return; }
 	// « -- » en tete de paragraphe : le tiret de dialogue
 	size_t k = g.page.caret;
 	if (c == ' ' && k >= 3 && g.page.text.compare (k - 3, 3, "-- ") == 0 && (k == 3 || g.page.text[k - 4] == '\n'))
@@ -215,16 +242,17 @@ static void type (unsigned c)
 	}
 	after ();
 }
+static Str s_copied, s_copiedMd;
 void page_edit (int what)
 {
 	Page &p = g.page;
 	if (what == UTE_ALL) { p.go (0, false); p.go (p.text.size (), true); page_dirty (); return; }
 	if ((what == UTE_CUT || what == UTE_COPY) && p.selected ())
 	{
-		Str o;
-		for (char c : p.selection ()) { o += c; if (c == '\n') o += c; }	// (une ligne vide entre les paragraphes, comme ailleurs)
+		Str o = p.copy (false);
+		s_copied = o; s_copiedMd = p.copy (true);		// (colle ici, il garde sa mise en forme)
 		ui_clip_set ((long) o.data (), (long) o.size ());
-		if (what == UTE_CUT) { before (3); p.insert (""); after (); }
+		if (what == UTE_CUT) { before (3); p.erase (true, false); after (); }
 	}
 	if (what == UTE_PASTE)
 	{
@@ -232,14 +260,28 @@ void page_edit (int what)
 		long n = ui_clip_get ((long) b.data (), (long) b.size () - 1);
 		if (n <= 0) return;
 		Str in, o;
+		if (Str (b.data (), (size_t) n) == s_copied) { before (3); p.paste (s_copiedMd); after (); return; }
 		for (long i = 0; i < n && b[i]; i++) if (b[i] != '\r') in += b[i] == '\t' ? ' ' : b[i];
 		for (size_t i = 0; i < in.size (); i++) { if (in[i] == '\n' && !o.empty () && o.back () == '\n') continue; o += in[i]; }
 		before (3);
-		p.insert (o);
+		while (!o.empty () && o.back () == '\n' && o.find ('\n') + 1 == o.size ()) o.pop_back ();
+		p.paste (o);
 		after ();
 	}
 }
-void page_style (const char *m) { before (3); g.page.toggle (m); after (); page_focus (); }
+void page_format (int what)
+{
+	if (g.cards) return;
+	static const int BIT[] = { PS_BOLD, PS_ITALIC, PS_STRIKE }, KIND[] = { BK_TEXT, BK_HEAD, BK_QUOTE, BK_BULLET, BK_NUMBER };
+	if (what <= PF_STRIKE && !g.page.selected () && !g.page.in_word ()) { g.page.toggle (BIT[what]); page_focus (); page_dirty (); return; }	// (pour ce que l'on va taper)
+	before (3);
+	if (what <= PF_STRIKE) g.page.toggle (BIT[what]);
+	else if (what <= PF_NUMBER) g.page.make (KIND[what - PF_TEXT]);
+	else if (what == PF_CLEAR) g.page.clear_format ();
+	else g.page.shift (what == PF_MORE ? 1 : -1);
+	after ();
+	page_focus ();
+}
 
 static long page_key (long, long code, long ch, long mods)
 {
@@ -260,7 +302,7 @@ static long page_key (long, long code, long ch, long mods)
 	case KEY_BACKSPACE:
 	case KEY_DELETE:
 		if (p.selected ()) before (3);
-		else if (code == KEY_BACKSPACE ? !p.caret : p.caret >= p.text.size ()) return 0;
+		else if (code == KEY_BACKSPACE ? !p.caret && p.kind_now () == BK_TEXT : p.caret >= p.text.size ()) return 0;
 		else before (2);
 		p.erase (code == KEY_DELETE, ctrl);
 		after ();
@@ -268,15 +310,24 @@ static long page_key (long, long code, long ch, long mods)
 	case KEY_ENTER:
 		if (ctrl) return -1;
 		before (3);
-		p.insert ("\n");
+		p.enter ();
 		after ();
 		return 0;
-	case KEY_TAB: case KEY_ESC: return -1;
+	case KEY_TAB:						// dans une liste, une citation, ou en tete de paragraphe : le retrait
+	{
+		if (ctrl || alt) return -1;
+		int k = p.kind_now ();
+		if (!is_list (k) && k != BK_QUOTE && !p.selected () && (shift || (p.caret && p.text[p.caret - 1] != '\n'))) return 0;
+		page_format (shift ? PF_LESS : PF_MORE);
+		return 0;
+	}
+	case KEY_ESC: return -1;
 	}
 	if (ch < 32 || ch == 127 || (ctrl && !alt)) return -1;
 	type ((unsigned) ch);
 	return 0;
 }
+static void bar_leave ();
 static size_t at_point (int x, int y)
 {
 	int row = (y + s_scroll - title_h ()) / g.page.row_h;
@@ -286,21 +337,23 @@ static void page_menu (int x, int y)
 {
 	bool sel = g.page.selected ();
 	Str no = sel ? "" : "!";
-	switch (popup (g_pageView, s_x + x, s_y + y, { no + "Référencer au copilote", no + "Ajouter une remarque...", "-", no + "Couper", no + "Copier", "Coller", "-", no + "Italique", no + "Gras" }))
+	switch (popup (g_pageView, s_x + x, s_y + y, { no + "Référencer au copilote", no + "Ajouter une remarque...", "-", no + "Couper", no + "Copier", "Coller", "-", no + "Italique", no + "Gras", "Effacer la mise en forme" }))
 	{
 	case 0: ref_selection (); break;
 	case 1: add_remark (); break;
 	case 3: page_edit (UTE_CUT); break;
 	case 4: page_edit (UTE_COPY); break;
 	case 5: page_edit (UTE_PASTE); break;
-	case 7: page_style ("*"); break;
-	case 8: page_style ("**"); break;
+	case 7: page_format (PF_ITALIC); break;
+	case 8: page_format (PF_BOLD); break;
+	case 9: page_format (PF_CLEAR); break;
 	}
 }
 static long page_mouse (long v, long kind, long x, long y, long info)
 {
 	int b = (int) (info >> 8) & 0xFF, clicks = (int) info & 0xFF;
 	bool shift = (info >> 16) & UI_MOD_SHIFT;
+	if (s_barHots.mx >= 0) bar_leave ();
 	if (!s_drag)
 	{
 		s_hots.mouse (v, kind, x, y, info);
@@ -331,6 +384,97 @@ static long page_mouse (long v, long kind, long x, long y, long info)
 	return 0;
 }
 static long page_wheel (long, long n) { s_scroll -= (int) n * g.page.row_h * 3; clamp (); page_dirty (); return 0; }
+
+// ---- la barre de mise en forme --------------------------------------------------------------------------------------------------------------
+static const char *const KINDS[] = { "Texte", "Intertitre", "Citation", "Liste à puces", "Liste numérotée" };
+static const char *const TIPS[PF_COUNT] = { "Gras (Ctrl+B)", "Italique (Ctrl+I)", "Barré", 0, 0, 0, "Liste à puces", "Liste numérotée", "Diminuer le retrait (Maj+Tab)", "Augmenter le retrait (Tab)", "Effacer la mise en forme" };
+static int s_barWhat[PF_COUNT + 1], s_barX[PF_COUNT + 1], s_barN, s_tip = -1;
+static void bar_icon (int what, int x, int y, unsigned c)			// dans 16 x 16
+{
+	auto line = [&] (int a, int b, int w) { ui_fill (x + a, y + b, w, 2, c); };
+	auto stroke = [&] (int a, int b, int d, int e) { ui_vp_line ((x + a) * 16, (y + b) * 16, (x + d) * 16, (y + e) * 16, 26, c); };
+	switch (what)
+	{
+	case PF_BOLD: case PF_ITALIC: case PF_STRIKE:
+	{
+		const char *t = TR (what == PF_BOLD ? "G" : what == PF_ITALIC ? "I" : "S");
+		long f = serif (what == PF_BOLD ? PS_BOLD : what == PF_ITALIC ? PS_ITALIC : 0);
+		int w = (int) ui_text_width ((long) t, 17, f);
+		ui_text ((long) t, x + 8 - w / 2, y + 14, c, 17, f, 0);
+		if (what == PF_STRIKE) line (1, 8, 14);
+		break;
+	}
+	case PF_BULLET: for (int i = 0; i < 3; i++) { ui_vp_disc ((x + 2) * 16, (y + 3 + i * 5) * 16, 28, c); line (6, 2 + i * 5, 10); } break;
+	case PF_NUMBER:
+		for (int i = 0; i < 2; i++) { ui_text ((long) (i ? "2" : "1"), x - 1, y + 7 + i * 9, c, 9, F_BOLD (), 0); line (6, 3 + i * 9, 10); }
+		break;
+	case PF_LESS: case PF_MORE:
+		line (0, 1, 16); line (8, 5, 8); line (8, 9, 8); line (0, 13, 16);
+		if (what == PF_MORE) { stroke (1, 5, 4, 8); stroke (4, 8, 1, 11); } else { stroke (4, 5, 1, 8); stroke (1, 8, 4, 11); }
+		break;
+	case PF_CLEAR: { ui_text ((long) "T", x + 1, y + 13, c, 16, serif (), 0); stroke (10, 9, 15, 14); stroke (15, 9, 10, 14); break; }
+	}
+}
+static void bar_paint (long, long w, long h)
+{
+	Hots &H = s_barHots;
+	H.v.clear ();
+	ui_fill (0, 0, w, h, jet (TJ_SURFACE));
+	ui_fill (0, h - 1, w, 1, jet (TJ_LINE));
+	s_barN = 0;
+	const int kind = g.page.kind_now (), st = g.page.style_now (), y = 5;
+	int B = 30, gap = 2, sep = 11;
+	static const int ORDER[] = { PF_BOLD, PF_ITALIC, PF_STRIKE, -1, PF_BULLET, PF_NUMBER, -1, PF_LESS, PF_MORE, -1, PF_CLEAR };
+	int kw = 0;
+	for (const char *k : KINDS) kw = std::max (kw, (int) ui_text_width ((long) TR (k), 13, F_UI ()));
+	kw += 38;
+	auto total = [&] { int n = kw + sep; for (int o : ORDER) n += o < 0 ? sep : B + gap; return n; };
+	int all = total ();
+	if (all > w - 16) { B = 27; gap = 1; sep = 7; kw -= 8; all = total (); }	// (l'ecran du Pi)
+	int x = std::max (8, ((int) w - all) / 2);
+	// le genre du paragraphe
+	bool hot = H.hover (x, y, kw, 29);
+	ui_rbox (x, y, kw, 29, 7, jet (TJ_LINE_STRONG), jet (TJ_LINE_STRONG));
+	unsigned bg = jet (hot ? TJ_HOVER : TJ_SURFACE), ink = jet (TJ_TEXT2);
+	ui_rbox (x + 1, y + 1, kw - 2, 27, 6, bg, bg);
+	const char *kn = kind == BK_RULE ? TR ("Trait") : kind < 0 ? "" : TR (KINDS[kind]);
+	ui_text ((long) kn, x + 11, y + 19, jet (TJ_TEXT1), 13, F_UI (), 0);
+	ui_vp_line ((x + kw - 18) * 16, (y + 13) * 16, (x + kw - 14) * 16, (y + 17) * 16, 22, ink);
+	ui_vp_line ((x + kw - 14) * 16, (y + 17) * 16, (x + kw - 10) * 16, (y + 13) * 16, 22, ink);
+	H.add (x, y, kw, 29, [x]
+	{
+		int k = popup (s_bar, s_bx + x, s_by + BAR_H - 4, { KINDS[0], KINDS[1], KINDS[2], KINDS[3], KINDS[4] });
+		if (k >= 0 && k != g.page.kind_now ()) page_format (PF_TEXT + k); else page_focus ();
+	});
+	s_barWhat[s_barN] = -1; s_barX[s_barN++] = x;
+	x += kw + sep;
+	for (int o : ORDER)
+	{
+		if (o < 0) { if (x + 9 < w) ui_fill (x + sep / 2 - 1, y + 6, 1, 18, jet (TJ_LINE_STRONG)); x += sep; continue; }
+		if (x + B > w - 4) break;
+		bool on = o == PF_BOLD ? st & PS_BOLD : o == PF_ITALIC ? st & PS_ITALIC : o == PF_STRIKE ? st & PS_STRIKE : o == PF_BULLET ? kind == BK_BULLET : o == PF_NUMBER ? kind == BK_NUMBER : false;
+		unsigned c = on ? ui_mix (jet (TJ_SURFACE), jet (TJ_ACCENT), 44) : H.hover (x, y, B, 29) ? jet (TJ_HOVER) : jet (TJ_SURFACE);
+		ui_rbox (x, y, B, 29, 6, c, c);
+		bar_icon (o, x + (B - 16) / 2, y + 7, on ? accent () : jet (TJ_TEXT1));
+		H.add (x, y, B, 29, [o] { page_format (o); });
+		s_barWhat[s_barN] = o; s_barX[s_barN++] = x;
+		x += B + 2;
+	}
+}
+static void bar_leave ()							// (la souris passee sur la page : la barre n'en sait rien)
+{
+	s_barHots.mouse (s_bar, 3, 0, 0, 0);
+	s_barHots.over = s_tip = -1;
+	ui_tip_at (0, 0, 0);
+	ui_view_dirty (s_bar);
+}
+static long bar_mouse (long v, long kind, long x, long y, long info)
+{
+	s_barHots.mouse (v, kind, x, y, info);
+	int o = s_barHots.over, t = o >= 0 && o < s_barN && kind != 1 ? s_barWhat[o] : -1;
+	if (t != s_tip) { s_tip = t; if (t >= 0) ui_tip_at (s_bx + s_barX[o], s_by + BAR_H + 2, (long) TR (TIPS[t])); else ui_tip_at (0, 0, 0); }
+	return 0;
+}
 
 // ---- le plan -------------------------------------------------------------------------------------------------------------------------------
 static Hots s_planHots;
@@ -621,14 +765,20 @@ void write_init ()
 {
 	g_planView = ui_view (0, 0, 10, 10, 0);
 	ui_view_on (g_planView, (long) plan_paint, (long) plan_mouse, 0, (long) plan_wheel);
+	s_bar = ui_view (0, 0, 10, 10, 0);
+	ui_view_on (s_bar, (long) bar_paint, (long) bar_mouse, 0, 0);
 	g_pageView = ui_view (0, 0, 10, 10, UVW_FOCUS);
 	ui_view_on (g_pageView, (long) page_paint, (long) page_mouse, (long) page_key, (long) page_wheel);
 }
-void write_show (bool on) { ui_w_show (g_pageView, on); }
+void write_show (bool on) { ui_w_show (g_pageView, on); ui_w_show (s_bar, on && !g.focus); }
 void write_place (int x, int y, int w, int h, int planW)
 {
-	s_x = x; s_y = y; s_w = w; s_h = h; s_ph = h; s_py = y;
+	s_ph = h; s_py = y;
+	s_bx = x; s_by = y;
+	int py = y, ph = h;
+	if (!g.focus) { view_place (s_bar, x, y, w, BAR_H); y += BAR_H; h -= BAR_H; }
+	s_x = x; s_y = y; s_w = w; s_h = h;
 	view_place (g_pageView, x, y, w, h);
-	if (planW) view_place (g_planView, 0, y, planW, h);
+	if (planW) view_place (g_planView, 0, py, planW, ph);
 	place_text ();
 }

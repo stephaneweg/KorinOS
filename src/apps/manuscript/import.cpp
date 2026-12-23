@@ -2,6 +2,7 @@
 // import.cpp -- les lignes des fichiers, leurs genres, le roman qui en sort (import.h)
 //
 #include "import.h"
+#include "md.h"
 #include <algorithm>
 #include <dirent.h>
 #include <string.h>
@@ -585,7 +586,7 @@ Novel build_import (const Import &im)
 			{
 				if (l.kind == LK_H1 && s.text.empty ()) { s.name = heading_text (l.text); continue; }
 				if (l.kind == LK_BLANK || l.kind == LK_HEAD || l.kind == LK_SEP) continue;
-				Str t = l.kind >= LK_H1 && l.kind <= LK_H4 ? "**" + heading_text (l.text) + "**" : clean (l.text, md, none);
+				Str t = l.kind >= LK_H1 && l.kind <= LK_H4 ? "#### " + heading_text (l.text) : clean (l.text, md, none);
 				if (!t.empty ()) s.text += (s.text.empty () ? "" : "\n") + t;
 			}
 			(f.use == US_PERSON ? n.people : n.places).push_back (s);
@@ -637,7 +638,10 @@ Novel build_import (const Import &im)
 			Str t = l.kind >= LK_H1 && l.kind <= LK_H4 ? "**" + heading_text (l.text) + "**" : clean (l.text, md, note);
 			if (l.kind == LK_SEP) t = "\\*\\*\\*";
 			if (t.empty ()) continue;
-			if (starts (t, "> ")) t = t.substr (2);
+			Shape as;
+			parse_line (t, as);				// une citation, une puce, un numero : gardes, chacun son paragraphe
+			if (as.kind == BK_QUOTE && !para.empty () && starts (para, "> ")) t = t.substr ((size_t) as.start);
+			else if (as.kind == BK_BULLET ? t[0] != '-' : as.kind == BK_QUOTE || as.kind == BK_NUMBER) flush ();
 			bool dialogue = starts (t, "\xE2\x80\x94") || starts (t, "\xE2\x80\x93") || starts (t, "- ") || starts (t, "\xC2\xAB");
 			if (starts (t, "- ")) t = "\xE2\x80\x94 " + t.substr (2);
 			else if (starts (t, "-- ")) { t = "\xE2\x80\x94 " + t.substr (3); dialogue = true; }

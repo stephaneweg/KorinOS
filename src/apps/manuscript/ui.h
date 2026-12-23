@@ -99,7 +99,8 @@ void page_reveal ();
 void page_focus ();
 bool page_blink ();					// a chaque tour
 void page_edit (int what);				// UTE_*
-void page_style (const char *mark);
+enum { PF_BOLD, PF_ITALIC, PF_STRIKE, PF_TEXT, PF_HEAD, PF_QUOTE, PF_BULLET, PF_NUMBER, PF_LESS, PF_MORE, PF_CLEAR, PF_COUNT };	// (l'ordre des commandes M_FORMAT)
+void page_format (int what);
 void page_font ();
 void plan_dirty ();
 void state_dot (int x, int y, int state, unsigned c, unsigned bg);	// vide, a moitie, plein

@@ -1,7 +1,7 @@
 //
 // novel.cpp -- le modele du roman, son dossier (novel.h)
 //
-#include "novel.h"
+#include "md.h"
 #include <algorithm>
 #include <dirent.h>
 #include <errno.h>
@@ -170,7 +170,10 @@ Str scene_label (const Scene &s)
 {
 	if (!s.title.empty ()) return s.title;
 	Str o;
-	for (char c : s.text->substr (0, 200)) { if (c == '*' || c == '\\') continue; if (c == '\n') break; o += c; }
+	Shape l;
+	parse_line (s.text->substr (0, std::min (s.text->find ('\n'), (size_t) 200)), l);
+	o = l.s;
+	while (!o.empty () && s.text->size () > 200 && ((unsigned char) o.back () & 0x80)) o.pop_back ();
 	if (o.size () <= 40) return o;
 	size_t k = o.rfind (' ', 36);
 	if (k == Str::npos) { k = 36; while (k && ((unsigned char) o[k] & 0xC0) == 0x80) k--; }
@@ -205,7 +208,7 @@ int scene_words (const Scene &s)
 	{
 		for (auto k = memo.begin (); k != memo.end (); ) if (k->second.first.expired ()) k = memo.erase (k); else ++k;
 	}
-	int n = count_words (*s.text);
+	int n = count_words (plain_text (*s.text));
 	memo[s.text.get ()] = std::make_pair (std::weak_ptr<const Str> (s.text), n);
 	return n;
 }
@@ -298,12 +301,25 @@ std::vector<Hit> search (const Novel &n, const Str &what, size_t max)
 	if (w.empty ()) return v;
 	for (const Part &p : n.parts) for (const Chapter &c : p.chapters) for (const Scene &s : c.scenes)
 	{
-		std::vector<int> map;
-		Str f = fold (*s.text, &map);
+		// dans le texte tel qu'on le voit : « le **grand** fleuve » se trouve par « grand fleuve »
+		Str t;
+		std::vector<int> from, to, map;
+		int base = 0;
+		for (const Str &x : split (*s.text, '\n'))
+		{
+			Shape l;
+			parse_line (x, l);
+			if (base) { t += '\n'; from.push_back (base - 1); to.push_back (base); }
+			t += l.s;
+			for (size_t i = 0; i < l.s.size (); i++) { from.push_back (base + l.a[i]); to.push_back (base + l.b[i]); }
+			base += (int) x.size () + 1;
+		}
+		Str f = fold (t, &map);
 		for (size_t at = f.find (w); at != Str::npos; at = f.find (w, at + w.size ()))
 		{
 			size_t a = (size_t) map[at], b = (size_t) map[at + w.size ()];
-			if (b <= a) b = utf8_next (*s.text, a);
+			if (b <= a) b = utf8_next (t, a);
+			a = (size_t) from[a]; b = (size_t) to[b - 1];
 			v.push_back ({ s.id, a, b - a });
 			if (v.size () >= max) return v;
 		}

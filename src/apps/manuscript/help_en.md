@@ -10,7 +10,11 @@ The novel workshop: the outline on the left, the text in the middle, the scene o
 
 ## Write
 
-- `*italic*` and `**bold**` (Ctrl+I, Ctrl+B); the marks only show in the paragraph you are in. `-- ` at the start of a line gives the dialogue dash.
+- The bar above the text formats it: kind of paragraph (text, subheading, quote, list), bold (Ctrl+B), italic (Ctrl+I), strikethrough, bullets, numbers, indent. The **Format** menu has the same commands.
+- Without a selection, bold, italic and strikethrough apply to the word at the caret, or to what you type next.
+- In a list: Enter adds a line, Enter twice leaves it, Tab and Shift+Tab change the indent.
+- While typing: `-- ` gives the dialogue dash, `- ` a bullet, `1. ` a number, `> ` a quote; Ctrl+Z if you did not mean it.
+- The files stay in Markdown, but its signs never show on the page.
 - Ctrl+Enter: new scene. Alt+Up, Alt+Down: previous, next scene. F9: text only. Ctrl+F: search the whole novel.
 - Right-click a scene, a chapter or a part in the outline to rename, move or add.
 - The strip at the bottom is the novel seen from its edge: one block per scene, solid when reviewed, empty when still to write.

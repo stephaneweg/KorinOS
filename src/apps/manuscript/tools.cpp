@@ -2,6 +2,9 @@
 // tools.cpp -- les outils du copilote (tools.h)
 //
 #include "tools.h"
+#include "md.h"
+#include <algorithm>
+#include <ctype.h>
 #include <stdarg.h>
 #include <string.h>
 
@@ -16,7 +19,7 @@ Str Tools::system ()
 	"Tu es le copilote de Manuscrit, l'atelier de roman de KorinOS. L'auteur te parle depuis un panneau, a cote de son roman ouvert ; "
 	"tu y as acces par les outils mcp__manuscript__*, et par eux seuls.\n\n"
 	"Le roman : des parties (facultatives), des chapitres numerotes dans l'ordre de lecture, des scenes. Une scene se designe par son numero "
-	"(id), qui ne change jamais. Son texte est une suite de paragraphes numerotes depuis 1 ; *italique* et **gras**. Une scene a aussi un titre, un resume, "
+	"(id), qui ne change jamais. Son texte est une suite de paragraphes numerotes depuis 1 ; *italique*, **gras**, ~~barre~~ ; en tete de paragraphe, #### intertitre, > citation, - puce, 1. numero. L'auteur voit le texte mis en forme, jamais ces signes : ne lui en parle pas. Une scene a aussi un titre, un resume, "
 	"un etat (todo a ecrire, draft brouillon, done relue), des personnages, un lieu, un moment, une note, et des remarques accrochees a un passage.\n\n"
 	"C'est le roman de l'auteur, pas le tien :\n"
 	"- Demande d'avis, de relecture, de verification, question : ne change pas le texte. Reponds, et accroche tes observations aux passages par "
@@ -56,7 +59,7 @@ static void kv (Writer &w, const char *k, int v) { w.key (k); w.integer (v); }
 static Str paras (const Str &s)
 {
 	Str o;
-	for (const Str &l : split (s, '\n')) { Str t = trim (l); if (!t.empty ()) o += (o.empty () ? "" : "\n") + t; }
+	for (const Str &l : split (s, '\n')) { Str t = trim (l); if (!t.empty ()) o += (o.empty () ? "" : "\n") + ((t[0] == '-' || isdigit ((unsigned char) t[0])) && l[0] == ' ' ? l : t); }	// (une puce garde son retrait)
 	return o;
 }
 static int para_of (const Str &t, size_t at)
@@ -93,6 +96,7 @@ static int find_quote (const Str &t, const Str &q, size_t *at, size_t *len, size
 		n++;
 	}
 	if (n) { *at = best; *len = q.size (); return n; }
+	if (near != Str::npos && find_bare (t, q, at, len)) return 1;	// (une reference dont la mise en forme a change ; un passage a remplacer, lui, est exact)
 	std::vector<int> map;
 	Str f = fold (t, &map), g = fold (q);
 	for (size_t k = f.find (g); k != Str::npos; k = f.find (g, k + 1))
@@ -126,6 +130,7 @@ Str ref_label (const Novel &n, const Ref &r)
 	if (r.kind == RF_SCENE) { t = s ? scene_label (*s) : Str (); return t.empty () ? ch : t; }
 	t = s && !s->title.empty () ? s->title : ch;
 	Str q = r.text;
+	q.erase (std::remove (q.begin (), q.end (), '*'), q.end ());
 	for (char &c : q) if (c == '\n') c = ' ';
 	if (q.size () > 40) { size_t k = 36; while (k && ((unsigned char) q[k] & 0xC0) == 0x80) k--; q = q.substr (0, k) + "\xE2\x80\xA6"; }
 	return t + " : " + q;
