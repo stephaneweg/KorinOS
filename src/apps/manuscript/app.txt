@@ -2,9 +2,10 @@
 # l'editeur ; « Ouvrir avec » propose Manuscrit, qui l'importe.
 name     = Manuscrit
 category = Bureautique
-description = Manuscrit est un atelier pour écrire un roman : le plan en tomes, chapitres et scènes, une page calme, l'import de fichiers Markdown ou d'un dépôt git, et un copilote IA à qui l'on montre un passage pour le faire corriger ou relire.
+description = Manuscrit est un atelier pour écrire un roman : le plan en tomes, chapitres et scènes, une page calme avec sa barre de mise en forme, l'import de fichiers Markdown ou d'un dépôt git, et un copilote IA à qui l'on montre un passage pour le faire corriger ou relire.
 keywords = roman livre tome git écrire écriture auteur chapitre scène personnage markdown md copilote claude ia relecture nouvelle
 help = Fichier > Importer prend un fichier .md ou .txt, un dossier avec ses sous-dossiers (un par tome) ou un dépôt git ; chaque genre de titre se règle avant de valider.
+help = La barre au-dessus du texte met en forme (gras, italique, listes, citations) ; les fichiers restent en Markdown.
 help = Sélectionnez un passage puis Ctrl+L : il est joint au message du copilote. Ctrl+Z annule tout ce qu'un message a changé.
 help = Ctrl+G envoie le roman dans un dépôt git, ou y prend ce qui a changé.
 help = Un roman est un dossier de fichiers Markdown dans HOME:/documents/manuscript, enregistré tout seul.
