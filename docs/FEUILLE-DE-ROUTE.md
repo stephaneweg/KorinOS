@@ -857,7 +857,9 @@ But : les fondations pour faire tourner Claude Code (puis Node.js) et les progra
 
 - [ ] **Nouvelles apps retenues par l'utilisateur** (23/12/2026 ; étude du marché : [etude/IDEES-APPS.md](etude/IDEES-APPS.md),
       noms provisoires). Une étude et des maquettes pour chacune avant le code.
-      1. **Prisme** (la première, décision du 23/12) : des nœuds reliés pour des images vivantes pilotées par la
+      1. **Points et voix** (nom provisoire ; la première, décision du 23/12) : des points suivent les voix d'un
+         morceau MIDI, FM Song ou Koton, avec export MP4 ; étude `docs/DESIGN-POINTS-ET-VOIX.md`. Suite possible,
+         **Prisme** : des nœuds reliés pour des images vivantes pilotées par la
          musique, à la TouchDesigner ;
       2. **Métamoteur** à la Copernic Agent : plusieurs moteurs web à la fois (API officielles), résultats affinés par
          champ lexical, recherches gardées ;
