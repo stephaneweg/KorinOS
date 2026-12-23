@@ -169,3 +169,8 @@ démarrages : `tools/bt/update_test.py` (pctest `--persist`, `--remove`).
 Décision de l'utilisateur (23/12/2026) : le micrologiciel Intel (`ibt-19-0-4.sfi`) **reste dans le paquet
 `bluetooth`** (licence d'Intel : redistribution du binaire non modifié permise, avis joint), pas de téléchargement à
 l'installation (« fetch ») comme pour `claude`.
+**23/12/2026, bluetooth 1.0.1 puis musegadget 1.0.2** : `pub.py` se lance **sans `-I`** (la signature prend
+`cryptography` dans le site-packages de l'utilisateur) ; un paquet hors du système (`--tree build/pc/musegadget/root`)
+dont versions.ini a déjà été monté dans un commit : pub.py prend cette version et ne fait pas de commit de plus.
+Sur le ZBook (Korin, Wi-Fi de la maison), ~1 négociation TLS sur 4 avec api.muse.ai finit par un RST ou bloque
+(`tools/musegadget/net_probe.py`) ; depuis le PC Windows aucune : cause dans Korin (pilote Wi-Fi ou pile TCP) à trouver.
