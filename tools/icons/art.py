@@ -847,16 +847,30 @@ def musicmachine(ic):
         ic.fill(ic.circ(x, y, 3), 0xFFFFFF, .9)
 
 
-@icon('manuscript', 0x3E5C76, 0x1D2D44)
+@icon('manuscript', 0x14B8A6, 0x0B4F6C)
 def manuscript(ic):
-    """Manuscrit : une page de texte, et le roman vu par la tranche dessous."""
-    ic.raised(ic.rr(24, 13, 52, 54, 4), 0xFFFDF8, rim=.3)
-    w = 4 if not ic.small else 6
-    for y, x0, x1 in ((25, 40, 67), (35, 33, 67), (45, 33, 67), (55, 33, 50)):
-        ic.fill(ic.rr(x0, y - w / 2, x1 - x0, w, w / 2), 0x6B7C93)
-    ic.fill(ic.rr(54, 49, 3.4 if not ic.small else 5, 12, 1.5), 0xE07A5F)
-    for x, wd, c in ((16, 18, 0xFFFFFF), (36, 11, 0xFFFFFF), (49, 15, 0xFFFFFF), (66, 8, 0xE07A5F), (76, 8, 0x8FA3B8)):
-        ic.fill(ic.rr(x, 76, wd, 9, 1.8), c, .95)
+    """Manuscrit : un livre ouvert, dont la reliure est une plume d'or."""
+    def bez(a, b, c, d, n=24):
+        return [tuple((1 - t) ** 3 * p + 3 * (1 - t) ** 2 * t * q + 3 * (1 - t) * t * t * r + t ** 3 * e
+                      for p, q, r, e in zip(a, b, c, d)) for t in [i / n for i in range(n + 1)]]
+
+    def mirror(p):
+        return [(100 - x, y) for x, y in p][::-1]
+
+    def nib(g):  # (g : le jour laisse entre la plume et les pages)
+        h = bez((50, 85 + g * 1.8), (46 - g, 73), (34 - g, 64), (34 - g, 50)) + bez((34 - g, 50), (34 - g, 39), (41 - g, 31), (42 - g, 17 - g))
+        return ic.poly(h + mirror(h))
+    sm = ic.small
+    ic.push(0, -2.5, .95, 0)
+    page = bez((50, 37), (42, 27), (29, 24), (13, 24)) + bez((13, 70), (28, 70), (41, 74), (50, 82))
+    gap = nib(3.2 if not sm else 5)
+    ic.raised(sub(ic.soften(ic.poly(page), 2), gap), Grad(0xFFFFFF, 0xDDF5F1, 100))
+    ic.raised(sub(ic.soften(ic.poly(mirror(page)), 2), gap), Grad(0xFFFFFF, 0xC4E8E6, 100))
+    ic.raised(ic.soften(nib(0), 1.2), Grad(0xFFD166, 0xFF9F43, 90))
+    w = 3 if not sm else 5
+    ic.fill(ic.rr(50 - w / 2, 50, w, 29, w / 2), 0x0B4F6C)
+    ic.fill(ic.circ(50, 49, 5 if not sm else 7), 0x0B4F6C)
+    ic.pop()
 
 
 @icon('pdf', 0xF2595E, 0xB51E36, free=True)
