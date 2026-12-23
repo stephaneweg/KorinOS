@@ -11,6 +11,15 @@ char *str_cat(char *d, const char *s) { while ((*d = *s++)) d++; return d; }
 
 static const char *foyer = "/home/a";
 const char *home_externe(long uid) { return uid == 1001 ? "/home/b" : foyer; }
+int nom_egal_n(const char *a, const char *b, u64 n) /* (comme homes.c) */
+{
+	for (; n; n--, a++, b++) {
+		char x = *a >= 'A' && *a <= 'Z' ? *a + 32 : *a, y = *b >= 'A' && *b <= 'Z' ? *b + 32 : *b;
+		if (x != y)
+			return 0;
+	}
+	return 1;
+}
 long pid_uid(long pid) { return pid; } /* (ici, pid = uid) */
 static struct pr fiche = {.pid = 1000};
 struct pr *pid_find(long pid) { return pid == 1000 ? &fiche : 0; }
@@ -34,6 +43,12 @@ int main(int argc, char **argv)
 	essai(1000, "/home/a/GDrive/perso/Photos", 0, "/perso/Photos");
 	essai(1000, "HOME:/GDrive/perso", 0, "/perso");
 	essai(1000, "home:/GDrive/perso/Photos", 0, "/perso/Photos");
+	/* une autre casse que le point de montage */
+	essai(1000, "/home/a/gdrive/perso", 0, "/perso");
+	essai(1000, "HOME:/gdrive/PERSO/Photos", 0, "/perso/Photos");
+	essai(1000, "/home/a/gdrive/drives.ini", 0, "/root/home/a/gdrive/drives.ini");
+	essai(1000, "/home/a/gdrive/personnel", 0, "/root/home/a/gdrive/personnel");
+	essai(1000, "/TMP/Fichier.TXT", 0, "/ram0/Fichier.TXT");
 	essai(1001, "HOME:/GDrive/perso", 0, "/root/home/b/GDrive/perso"); /* (un autre compte : pas ce Drive) */
 	essai(1000, "HOME:/GDrive/personnel", 0, "/root/home/a/GDrive/personnel");
 	essai(1000, "HOME:/GDrive", 0, "/root/home/a/GDrive");

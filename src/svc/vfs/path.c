@@ -116,18 +116,30 @@ static long prefixe_composant(const char *p, const char *e)
 }
 
 /* chemin externe absolu normalisé -> son entrée (0 : aucune), *rest la suite (« /b » ou vide) :
- * le point de montage au plus long préfixe */
+ * le point de montage au plus long préfixe. Sans la casse ASCII, comme les volumes qui portent les points (fatfs ;
+ * ext4fs : le nom exact, sinon sans la casse) : « ~/gdrive/perso » ouvrait sinon le dossier vide caché sous le montage
+ * de « ~/GDrive/perso » (23/12/2026) ; deux points au même préfixe : la casse exacte d'abord */
 const char *chemin_virtuel(const char *path, const char **rest)
 {
 	const char *best = 0;
 	long bk = -1;
+	int bx = 0; /* best : la casse exacte */
 	for (int i = 0; i < MAP_MAX; i++) {
 		const char *e = chemins_v[i];
 		if (!e[0])
 			continue;
+		int x = 1;
 		long k = prefixe_composant(path, e);
-		if (k > bk) {
+		if (k < 0) {
+			u64 n = strlen(e);
+			if (!nom_egal_n(path, e, n) || (path[n] && path[n] != '/'))
+				continue;
+			k = (long)n;
+			x = 0;
+		}
+		if (k > bk || (k == bk && x > bx)) {
 			bk = k;
+			bx = x;
 			best = e;
 		}
 	}
@@ -381,11 +393,11 @@ void points_retirer(const char *vol)
 	}
 }
 
-/* chemin externe normalisé -> 1 s'il est exactement un point de montage */
+/* chemin externe normalisé -> 1 s'il est exactement un point de montage (sans la casse : chemin_virtuel) */
 int point_pris(const char *ext)
 {
 	for (int i = 0; i < MAP_MAX; i++)
-		if (chemins_v[i][0] && !strcmp(chemins_v[i], ext))
+		if (chemins_v[i][0] && strlen(chemins_v[i]) == strlen(ext) && nom_egal_n(chemins_v[i], ext, strlen(ext)))
 			return 1;
 	return 0;
 }

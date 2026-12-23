@@ -2578,7 +2578,7 @@ static void connect_server (void)
 /* ---------------------------------------------------------------------------
  *  Google Drive (docs/GDRIVE.md) : « Se connecter à Google Drive… » connecte un compte Google
  *  (oauthd, par NetKit : le navigateur s'ouvre sur la page de Google, comme dans Mail), puis monte
- *  le Drive dans le dossier du compte, HOME:/GDrive/NOM (service gdrivefs, sous l'uid du compte : source
+ *  le Drive dans le dossier du compte, HOME:/gdrive/NOM (service gdrivefs, sous l'uid du compte : source
  *  « gdrive:NOM », compte OAuth « gdrive/NOM » ; docs/etude/MONTAGES-PAR-COMPTE.md, 19/12/2026). Le montage
  *  va dans HOME:/etc/mounts.txt, que vfs remonte à chaque ouverture de la session : pas d'élévation ; le
  *  jeton, chiffré, dans HOME:/oauth.
@@ -2705,7 +2705,7 @@ static int gdrive_dialog (char *name)
 	ui_textbox_hint (wn, (long) "perso");
 	y += 46;
 	ui_label (M, y, DW - 2 * M, 110, (long) TR ("Le navigateur s'ouvre sur la page de Google : connectez-vous et "
-		"autorisez Korin. Le Drive est ensuite monté dans votre dossier personnel (GDrive), lu et écrit, et "
+		"autorisez Korin. Le Drive est ensuite monté dans votre dossier personnel (gdrive), lu et écrit, et "
 		"remonté à chaque ouverture de votre session jusqu'à ce que vous le démontiez. Aucun mot de passe n'est gardé, seulement un jeton chiffré (HOME:/oauth)."),
 		ULB_DIM | ULB_WRAP);
 	long e = ui_dialog_button (d, 0, (long) TR ("Se connecter"), 1, UB_DEFAULT, DW - 12);
@@ -2779,7 +2779,7 @@ static struct
 {
 	volatile int state;
 	int skip_auth;
-	char point[160];			/* HOME:/GDrive/NOM, en vrai chemin (« /home/a/GDrive/perso ») */
+	char point[160];			/* HOME:/gdrive/NOM, en vrai chemin (« /home/a/gdrive/perso ») */
 	long err;
 	int listed;				/* premier accès : 1 réussi */
 	const char *what;			/* message d'échec (à traduire) */
@@ -2988,7 +2988,7 @@ static void connect_gdrive (void)
 			}
 		const char *hm = getenv ("HOME");	/* (le vrai dossier du compte : vfs veut un point absolu) */
 		if (!hm || hm[0] != '/' || vfs_ch < 0 ||
-		    snprintf (gdj.point, sizeof gdj.point, "%s/GDrive/%s", hm, name) >= 63)
+		    snprintf (gdj.point, sizeof gdj.point, "%s/gdrive/%s", hm, name) >= 63)
 		{
 			ui_message ((long) TR ("Se connecter à Google Drive"),
 				    (long) TR ("Le dossier personnel est introuvable ou son chemin est trop long pour y monter le Drive."), UM_OK);

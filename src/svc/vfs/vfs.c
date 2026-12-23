@@ -510,7 +510,7 @@ static int source_reseau(const char *src)
 	return (src[0] == '/' && src[1] == '/') || !strncmp(src, "smb:", 4) || !strncmp(src, "gdrive:", 7);
 }
 
-/* un point (normalisé) dans le dossier personnel du compte : « /home/a/GDrive/perso », jamais le dossier lui-même
+/* un point (normalisé) dans le dossier personnel du compte : « /home/a/gdrive/perso », jamais le dossier lui-même
  * ni celui d'un autre (un compte dont le dossier est /home, images de développement, ne monte pas chez les autres) */
 static int point_chez_soi(long uid, const char *pt)
 {
@@ -522,7 +522,7 @@ static int point_chez_soi(long uid, const char *pt)
 }
 
 /* MOUNT d'un compte (uid autre que 0) : point sous /media/ ou /net/ (source amovible ou du réseau), ou dans son
- * propre dossier (source du réseau : /home/a/GDrive/perso, 09/12/2026) ; source pas déjà servie par un autre
+ * propre dossier (source du réseau : /home/a/gdrive/perso, 09/12/2026) ; source pas déjà servie par un autre
  * volume (une source du réseau : pas déjà servie pour ce compte) -> 0 ou E_PERM */
 static long monter_permis_uid(long uid, const char *vol, const char *src)
 {
@@ -1001,7 +1001,7 @@ static void oublier_pid(long pid)
 /* ---- sessions des comptes (docs/etude/MONTAGES-PAR-COMPTE.md, 09/12/2026) : VFS_SESSION, de l'uid 0 seulement
  * (init2 pour le bureau, telnetd, la console) : a = le compte, b = 1 ouverte / 0 fermée, c = le pid qui la porte
  * (le shell d'une connexion à distance : sa fin la ferme ; 0 : fermée par b = 0). La première session d'un compte
- * monte, sous son uid, les lignes de HOME:/etc/mounts.txt (« /home/a/GDrive/perso = gdrive:perso, gdrivefs »,
+ * monte, sous son uid, les lignes de HOME:/etc/mounts.txt (« /home/a/gdrive/perso = gdrive:perso, gdrivefs »,
  * points dans son dossier seulement) ; la fermeture de la dernière démonte les volumes du compte. */
 #define SESS_MAX 32
 static struct {
@@ -1046,7 +1046,7 @@ static long fichier_ecrire(const char *path, const char *buf, u64 len)
 
 /* migration (19/12/2026) : les lignes « netN = gdrive:NOM, gdrivefs » de /etc/mounts.txt (écrites par Fichiers
  * avant les montages par compte, avec une élévation) passent dans le HOME:/etc/mounts.txt du premier compte qui
- * ouvre une session, au point « <home>/GDrive/NOM », et sortent de /etc/mounts.txt (vfs est en uid 0 : pas
+ * ouvre une session, au point « <home>/gdrive/NOM », et sortent de /etc/mounts.txt (vfs est en uid 0 : pas
  * d'élévation). Les autres lignes (partitions, partages SMB) restent au système. */
 static char mig_sys[INI_MAX], mig_out[INI_MAX];
 static void session_migrer(const char *home, const char *upath)
@@ -1087,7 +1087,7 @@ static void session_migrer(const char *home, const char *upath)
 			if (!have && (u64)(u - sess_buf) + need < INI_MAX - 1) {
 				if (u > sess_buf && u[-1] != 10)
 					*u++ = 10;
-				u = str_cat(str_cat(str_cat(str_cat(str_cat(u, home), "/GDrive/"), name), " = "), src);
+				u = str_cat(str_cat(str_cat(str_cat(str_cat(u, home), "/gdrive/"), name), " = "), src);
 				u = str_cat(u, ", gdrivefs\n");
 			}
 			moved++;
@@ -1157,7 +1157,12 @@ static void session_monter(long uid)
 			char *root = nx ? ini_field(nx, &nx) : 0;
 			char pt[PATH_MAX];
 			long rr = E_INVAL;
-			if (key[0] == '/' && *src && svc && *svc && path_normalize("/", key, pt) && point_chez_soi(uid, pt) &&
+			int abs = key[0] == '/' && path_normalize("/", key, pt);
+			/* les lignes d'avant le 23/12/2026 disent « <home>/GDrive/NOM » : le dossier est gdrive, celui des
+			 * réglages (drives.ini) et du tampon d'envoi, que les volumes trouvaient déjà sans la casse */
+			if (abs && !strncmp(src, "gdrive:", 7) && !strncmp(pt, h, hl) && !strncmp(pt + hl, "/GDrive/", 8))
+				memcpy(pt + hl, "/gdrive/", 8);
+			if (abs && *src && svc && *svc && point_chez_soi(uid, pt) &&
 			    strlen(pt) + strlen(src) + strlen(svc) + (root ? strlen(root) : 0) + 4 < sizeof line &&
 			    !monter_permis_uid(uid, pt, src)) {
 				char *o = line;
