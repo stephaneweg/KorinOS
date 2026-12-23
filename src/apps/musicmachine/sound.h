@@ -37,7 +37,7 @@ public:
 	bool ended ();				// vrai une fois a la fin du morceau
 
 private:
-	enum { BLOCK = 512, AHEAD = 2048 };	// trames : un bloc ; ce qui attend dans le flux (46 ms)
+	enum { BLOCK = 512, AHEAD = 4096 };	// trames : un bloc ; ce qui attend dans le flux (93 ms : le son ne craque pas sur une machine chargee)
 	static void *entry (void *p) { ((Player *) p)->run (); return 0; }
 	void run ();
 	long pending ();
