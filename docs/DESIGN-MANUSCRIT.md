@@ -79,7 +79,24 @@ résumé, sinon ses premiers mots. Choisir une fiche ouvre la scène dans les vo
   mot de passe dans une adresse ni dans un message. HTTPS seulement.
 * Essai : `python3 -I tools/git/serve.py <dossier> <port> [nom:mot de passe]`, vu de QEMU en `http://10.0.2.2:<port>/`.
 
-## 7. Reste à faire
+### Publier : les changements retournent dans les fichiers d'origine (`origin.*`)
+
+* Chaque scène retient son fichier (`source:`), le roman retient les réglages de l'import (`import:`). `read_origin` relit les
+  fichiers avec eux ; `to_files` compare paragraphe par paragraphe et ne réécrit que ceux qui ont changé (le reste du fichier garde
+  ses octets : fins de ligne, puces, images). Scène neuve : dans le fichier de sa voisine ; chapitre neuf : son fichier.
+* L'ordre : récupérer (fusion git), `take_files` (ce que le dépôt a changé entre dans le roman, à trois côtés ; un paragraphe changé
+  des deux côtés garde la version du roman, l'autre en remarque), puis `to_files`, un commit de ces seuls fichiers, l'envoi. Un envoi
+  refusé défait le commit local ; si le dépôt a bougé entre-temps (`GW_AGAIN`), on reprend.
+* Le dossier `manuscript/` n'est envoyé que si on le demande, ou s'il est déjà suivi par le dépôt.
+* Roman importé avant la 1.4 : `link_sources` retrouve le fichier de chaque scène par son texte.
+* Limite : l'ordre des chapitres dans le dépôt vient du nom des fichiers ; publier ne les renomme pas.
+
+## 7. Le mode lecture (`read.cpp`)
+
+Un chapitre à la fois, coupé en pages de lignes entières ; une ou deux colonnes selon la largeur, texte justifié par `draw_row`
+(`write.cpp`), que la page d'écriture emploie aussi. Tourner la page fait suivre la scène ouverte : en sortir ramène à cet endroit.
+
+## 8. Reste à faire
 
 1. L'écran Personnages et lieux (aujourd'hui deux dialogues), le rappel sur un nom.
 2. Réviser : les remarques de tout le roman, les versions.

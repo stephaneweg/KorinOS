@@ -25,10 +25,21 @@ L'atelier du roman : le plan à gauche, le texte au centre, la scène ou le copi
 - Le plan ouvre le tome où l'on écrit ; un clic sur un autre y va. Clic droit sur un tome : renommer, déplacer, réunir au précédent.
 - À l'import d'un dossier, chaque sous-dossier devient un tome, une partie ou un chapitre, au choix. Ceux des personnages et des lieux donnent des fiches ; notes et README sont laissés de côté. Le choix se change au bout de la ligne de chaque fichier.
 
+## Lire
+
+- **Lire** (F4, ou en haut de la fenêtre) montre le roman en pages, comme un livre : deux côte à côte si la fenêtre est large.
+- Les flèches, Espace, la molette ou un clic sur un bord tournent la page ; Début et Fin vont aux bouts du chapitre.
+- **Sommaire** (F6) montre les chapitres ; Ctrl++ et Ctrl+- changent la taille du texte ; F9 enlève tout le reste.
+- Échap ou Entrée revient écrire, à la page que vous lisiez.
+
 ## Le dépôt git
 
-- **Fichier, Importer depuis un dépôt git** copie le dépôt. Si vos chapitres y sont, le roman va dans son dossier `manuscript` : vos fichiers d'origine ne changent pas.
-- **Dépôt git** (Ctrl+G) : **Envoyer** enregistre une version et l'envoie, après avoir pris ce qui a changé ailleurs ; **Récupérer** prend seulement. Pour un roman qui n'a pas de dépôt, créez-en un vide sur votre serveur et collez son adresse.
+- **Fichier, Importer depuis un dépôt git** copie le dépôt et lit vos chapitres. Vos fichiers ne changent que lorsque vous publiez.
+- **Publier sur git** (Ctrl+G) réécrit dans vos fichiers d'origine les passages changés, et eux seuls, puis les envoie. La fenêtre montre d'abord quels fichiers vont changer.
+- Ce que d'autres ont changé dans le dépôt est pris avant. Si le même passage a changé des deux côtés, votre version reste et l'autre devient une remarque de la scène. **Récupérer** prend sans envoyer.
+- Un chapitre neuf reçoit son propre fichier. L'ordre des chapitres vient du nom des fichiers : les déplacer dans le plan ne renomme rien dans le dépôt.
+- Résumés, remarques et fiches vont dans le dossier `manuscript` du dépôt si vous cochez la case.
+- Pour un roman qui n'a pas de dépôt, créez-en un vide sur votre serveur et collez son adresse.
 - Le même passage changé des deux côtés : rien n'est fusionné ni perdu, et les fichiers en cause sont nommés.
 - Il faut le paquet `git` et une adresse `https://`. Le mot de passe est le jeton d'accès créé sur le site du dépôt.
 

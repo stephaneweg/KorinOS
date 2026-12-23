@@ -23,7 +23,7 @@ enum Role { RO_TEXT, RO_TITLE, RO_PART, RO_CHAPTER, RO_SCENE, RO_SKIP, RO_NOTE, 
 
 struct Line { Str text; int kind; };
 enum Use { US_TEXT, US_SKIP, US_PERSON, US_PLACE, US_COUNT };	// un fichier : du roman, laisse, ou la fiche d'un personnage, d'un lieu
-struct Source { Str path, name; std::vector<Str> dirs; std::vector<Line> lines; bool lineIsParagraph; int use = US_TEXT; };	// dirs : ses dossiers, sous celui que l'on importe
+struct Source { Str path, name; std::vector<Str> dirs; std::vector<Line> lines; bool lineIsParagraph; int use = US_TEXT; bool crlf = false, bom = false; };	// dirs : ses dossiers, sous celui que l'on importe
 enum { MAX_DIRS = 3 };
 struct Import
 {
@@ -34,6 +34,7 @@ struct Import
 	int dirs[MAX_DIRS];		// combien de dossiers a chaque niveau
 	int fileRule;			// RO_CHAPTER (s'il n'a pas de titre de chapitre), ou RO_BOOK
 	int links;			// les liens : leur texte est garde, l'adresse va dans la note de la scene
+	int form = 0;			// comment le texte est ecrit : 0, ou comme l'app 1.2 (1), 1.3 (2) : relier leurs romans (origin.cpp)
 	Str title;			// du premier « titre », sinon du fichier ou du dossier
 };
 bool importable (const Str &path);			// .md, .markdown, .txt
@@ -41,7 +42,11 @@ void list_folder (const Str &dir, std::vector<Str> &paths);	// ses fichiers impo
 const char *read_import (const std::vector<Str> &paths, const Str &folder, Import &im);	// 0, ou pourquoi ; regles proposees
 void guess_rules (Import &im);
 void tally (Import &im);				// recompte, apres un changement de « use »
-Novel build_import (const Import &im);			// le roman selon les regles
+enum PieceKind { PK_PARA, PK_SEP, PK_SCENE, PK_CHAPTER, PK_PART, PK_BOOK };
+struct Piece { int kind, a, b; Str text; };		// ce que sont devenues les lignes [a, b] d'un fichier
+typedef std::vector<std::vector<Piece> > Trace;		// un par fichier
+Str source_path (const Source &f);			// dans le dossier importe : « tome-1/03-la-crue.md »
+Novel build_import (const Import &im, Trace *trace = 0);			// le roman selon les regles
 Str line_role_word (const Import &im, const Line &l);	// « Chapitre », « Scène »... ; vide : du texte
 
 } // namespace ms

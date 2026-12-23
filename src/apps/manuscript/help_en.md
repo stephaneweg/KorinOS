@@ -25,10 +25,21 @@ The novel workshop: the outline on the left, the text in the middle, the scene o
 - The outline opens the volume you are writing in; click another one to go there. Right-click a volume to rename it, move it or join it to the previous one.
 - When you import a folder, each subfolder becomes a volume, a part or a chapter, as you choose. Those of characters and places give sheets; notes and README are left out. Change this at the end of each file's line.
 
+## Reading
+
+- **Read** (F4, or at the top of the window) shows the novel in pages, like a book: two side by side if the window is wide.
+- The arrows, Space, the wheel or a click on a side turn the page; Home and End go to the ends of the chapter.
+- **Contents** (F6) shows the chapters; Ctrl++ and Ctrl+- change the text size; F9 removes everything else.
+- Esc or Enter goes back to writing, at the page you were reading.
+
 ## The git repository
 
-- **File, Import from a git repository** copies the repository. If your chapters are in it, the novel goes in its `manuscript` folder: your original files do not change.
-- **Git repository** (Ctrl+G): **Send** saves a version and sends it, after taking what changed elsewhere; **Get** only takes. For a novel without a repository, create an empty one on your server and paste its address.
+- **File, Import from a git repository** copies the repository and reads your chapters. Your files only change when you publish.
+- **Publish to git** (Ctrl+G) rewrites the changed passages, and only those, in your original files, then sends them. The window first shows which files will change.
+- What others changed in the repository is taken first. If the same passage changed on both sides, your version stays and the other becomes a remark of the scene. **Get** takes without sending.
+- A new chapter gets its own file. The order of chapters comes from the file names: moving them in the outline renames nothing in the repository.
+- Summaries, remarks and sheets go in the `manuscript` folder of the repository if you tick the box.
+- For a novel without a repository, create an empty one on your server and paste its address.
 - If the same passage changed on both sides, nothing is merged or lost, and the files concerned are named.
 - It needs the `git` package and an `https://` address. The password is the access token created on the repository's site.
 

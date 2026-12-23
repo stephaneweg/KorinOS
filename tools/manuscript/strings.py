@@ -17,15 +17,15 @@ def args(src, name):            # les chaines des appels name (...), parentheses
             elif not q: d += (c == '(') - (c == ')')
             i += 1
         yield src[m.end():i - 1]
-for f in ("main.cpp", "write.cpp", "side.cpp", "home.cpp", "cards.cpp", "repo.cpp"):
+for f in ("main.cpp", "write.cpp", "side.cpp", "home.cpp", "cards.cpp", "repo.cpp", "read.cpp"):
     s = open(A + f, encoding="utf-8").read()
     s = re.sub(r'(?m)(^|\s)//.*$', '', s)
-    for n in ("TR", "popup", "lab", "ask", "ask_title", "button", "work", "label"):
+    for n in ("TR", "popup", "lab", "ask", "ask_title", "button", "work", "label", "add"):
         for a in args(s, n):
             for x in lits(a): want.add(x.lstrip("!") if n == "popup" else x)
     for a in re.findall(r'(?:USES|DN|KINDS|TIPS)\[[^\]]*\] = \{(.*?)\};', s, re.S): want |= set(lits(a))
     for a in re.findall(r'KINDS\[[^\]]*\] = \{(.*?)\};', s, re.S): want |= set(lits(a))
-    for a in re.findall(r'struct \{ const char \*t; .*?\} B\[\] = \{(.*?)\};', s, re.S): want |= set(lits(a))
+    for a in re.findall(r'struct \{ const char \*t; .*?\} [BR]\[\] = \{(.*?)\};', s, re.S): want |= set(lits(a))
     for a in re.findall(r'\} N\[\] = \{(.*?)\};', s, re.S): want |= set(lits(a)[1::2])
     for a in re.findall(r'S\[\]\[2\] = \{(.*?)\};', s, re.S): want |= set(lits(a))
     for m in re.findall(r'MENUS\[\] =(.*?);\n', s, re.S):

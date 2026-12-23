@@ -65,7 +65,7 @@ static bool work (GitTask &t, const char *doing)			// l'attente, le compte s'il 
 		ui_dialog_end (d);
 		s_git.wait ();
 		if (s_git.why == GW_OK) { if (asked) { site = here; user = t.user; pass = t.pass; } return true; }
-		if (s_git.why == GW_CANCEL) return false;
+		if (s_git.why == GW_CANCEL || s_git.why == GW_AGAIN) return false;
 		if (s_git.why == GW_AUTH && !asked) { t.pass.clear (); if (!ask_account (t)) return false; asked = true; continue; }
 		Str m = TR (why ());
 		if (s_git.why != GW_NOGIT && s_git.why != GW_NET && !s_git.detail.empty ()) m += "\n\n" + s_git.detail;
@@ -89,14 +89,131 @@ void import_git ()
 	list_folder (t.dir, v);
 	if (!start_import (v, t.dir, t.dir)) remove_tree (t.dir);
 }
-void git_dialog ()
+// ---- le roman vient des fichiers d'un depot : publier leur rend ce qui a change (origin.h) ----------------------------------------------------
+static Str today ()
 {
-	Str was = git_remote (g.store.dir);
 	time_t now = time (0);
 	struct tm *l = localtime (&now);
-	Str msg = fmt (TR ("Écriture du %02d/%02d/%d"), l->tm_mday, l->tm_mon + 1, l->tm_year + 1900);
+	return fmt (TR ("Écriture du %02d/%02d/%d"), l->tm_mday, l->tm_mon + 1, l->tm_year + 1900);
+}
+static Str said (const Taken &t)
+{
+	Str o;
+	auto add = [&] (int n, const char *w) { if (n) o += (o.empty () ? "" : "\n") + fmt (TR (w), n); };
+	add (t.changed, "Scènes changées par le dépôt : %d.");
+	add (t.added, "Scènes ajoutées par le dépôt : %d.");
+	add (t.removed, "Scènes retirées par le dépôt : %d.");
+	add (t.both, "Passages changés des deux côtés : %d. Votre version reste, celle du dépôt est en remarque dans la scène.");
+	return o;
+}
+static bool take (GitTask &t, const Str &root, Taken &sum, bool &moved)	// ce que le depot a de neuf -> le roman
+{
+	Import before, after;
+	if (!read_origin (root, g.novel, before)) return false;
+	t.what = GT_GET;
+	t.files.clear ();
+	if (!work (t, "Récupération des changements...")) return false;
+	if (!s_git.changed) return true;
+	moved = true;
+	if (t.own) { Str at = g.store.dir; int scene = g.scene; size_t caret = g.page.md_at (g.page.caret); if (!open_novel (at, scene, caret)) return false; }
+	if (!read_origin (root, g.novel, after)) return false;
+	mark ();
+	Taken k = take_files (g.novel, before, after, TR ("Dans le dépôt :"));
+	sum.changed += k.changed; sum.added += k.added; sum.removed += k.removed; sum.both += k.both;
+	if (k.changed + k.added + k.removed + k.both) { refresh (); return save_now (); }
+	return true;
+}
+static bool publish_dialog (const Str &root)				// faux : ce depot n'a pas les fichiers du roman
+{
+	Import im;
+	if (!save_now ()) return true;
+	if (!read_origin (root, g.novel, im)) return false;
+	bool linked = false;
+	for (int id : scene_ids (g.novel)) linked = linked || !scene_at (g.novel, id)->source.empty ();
+	if (!linked)							// importe par une version d'avant
+	{
+		Novel n = g.novel;
+		if (!link_sources (n, im)) return false;
+		mark ();
+		g.novel = n;
+		refresh ();
+		if (!save_now () || !read_origin (root, g.novel, im)) return true;
+	}
+	Novel n = g.novel;
+	int loose = 0;
+	std::vector<FileChange> v = to_files (n, im, &loose);
+	const bool tracked = git_tracks (root, "manuscript/novel.md");
+	const int W = 600, H = 452;
+	long d = ui_dialog_begin (W, H, (long) TR ("Publier sur git"));
+	Str was = git_remote (g.store.dir);
+	ui_label (20, 50, 90, 20, (long) TR ("Adresse"), 0);
+	long a = ui_textbox (110, 44, W - 130, 30, 0);
+	ui_w_set_text (a, (long) was.c_str ());
+	ui_label (20, 88, 90, 20, (long) TR ("Message"), 0);
+	long b = ui_textbox (110, 82, W - 130, 30, 0);
+	ui_w_set_text (b, (long) today ().c_str ());
+	Str head = v.empty () ? Str (TR ("Vos fichiers du dépôt disent déjà la même chose que le roman.")) : fmt (TR (v.size () > 1 ? "%d fichiers du dépôt vont changer. Le reste de leur texte ne bouge pas." : "%d fichier du dépôt va changer. Le reste de son texte ne bouge pas."), (int) v.size ());
+	ui_label (20, 122, W - 40, 20, (long) head.c_str (), 0);
+	long l = ui_list (20, 146, W - 40, 150, UL_HEADER | UL_NOSORT);
+	ui_list_column (l, (long) TR ("Fichier"), W - 40 - 170, 0);
+	ui_list_column (l, (long) TR ("Changements"), 140, 0);
+	for (const FileChange &c : v) ui_list_add (l, (long) (c.path + "\t" + (c.fresh ? Str (TR ("Nouveau")) : fmt (TR (c.paras > 1 ? "%d passages" : "%d passage"), c.paras))).c_str (), 0);
+	long k = ui_checkbox (20, 306, W - 40, 24, (long) TR ("Envoyer aussi les résumés, remarques et fiches (dossier « manuscript »)"), tracked);
+	ui_w_enable (k, !tracked);
+	Str note = TR ("Ce que d'autres ont changé dans le dépôt est pris d'abord dans le roman.");
+	if (loose) note += " " + fmt (TR ("Scènes sans fichier dans le dépôt : %d ; elles restent dans Manuscrit."), loose);
+	ui_text_wrap ((long) note.c_str (), 20, 342, W - 40, jet (TJ_TEXT2), F_UI (), 13, 0);
+	long e = ui_dialog_button (d, 0, (long) TR ("Publier"), 1, UB_DEFAULT, W - 14);
+	e = ui_dialog_button (d, 1, (long) TR ("Récupérer"), 2, 0, e);
+	ui_dialog_button (d, 2, (long) TR ("Annuler"), 0, 0, e);
+	ui_dialog_cancel (d, 0);
+	s_box[0] = a; s_box[1] = b;
+	ui_w_focus (b);
+	long r = ui_dialog_run (d, (long) enter, 0);
+	GitTask t;
+	t.url = git_url ((const char *) ui_w_get_text (a));
+	t.message = trim ((const char *) ui_w_get_text (b));
+	t.own = tracked || ui_w_get_value (k);
+	ui_dialog_end (d);
+	if (r != 1 && r != 2) return true;
+	if (t.url.empty ()) { ui_message ((long) TR ("Dépôt git"), (long) TR ("Il faut l'adresse du dépôt."), UM_OK); return true; }
+	t.dir = g.store.dir;
+	t.root = root;
+	t.author = g.novel.author;
+	Taken sum;
+	bool moved = false, done = false;
+	int files = 0;
+	for (int turn = 0; turn < 4 && !done; turn++)			// (quelqu'un a pu publier entre les deux : on reprend)
+	{
+		if (!take (t, root, sum, moved)) return true;
+		if (r == 2) break;
+		Import now;
+		if (!read_origin (root, g.novel, now)) return true;
+		std::vector<FileChange> w = to_files (g.novel, now);
+		touch ();						// (une scene neuve sait maintenant son fichier)
+		if (!save_now ()) return true;
+		t.what = GT_SEND;
+		for (const FileChange &c : w) t.files.push_back ({ c.path, c.data });
+		files = (int) w.size ();
+		done = work (t, "Publication des chapitres...");
+		if (!done && s_git.why != GW_AGAIN) return true;
+		if (!done) continue;
+		for (const FileChange &c : w) if (c.fresh) { g.hist.clear (); break; }	// (annuler oublierait le fichier neuf)
+	}
+	Str m = r == 2 ? (moved ? "" : TR ("Tout est déjà à jour.")) : !done ? TR ("Le dépôt change sans arrêt : réessayez dans un moment.") : files ? fmt (TR (files > 1 ? "C'est publié : %d fichiers." : "C'est publié : %d fichier."), files) : Str (TR (s_git.sent ? "C'est publié." : "Tout est déjà à jour."));
+	Str s = said (sum);
+	if (m.empty () && s.empty ()) m = TR ("Le dépôt a changé, mais pas le texte du roman.");
+	ui_message ((long) TR ("Publier sur git"), (long) (m + (m.empty () || s.empty () ? "" : "\n\n") + s).c_str (), UM_OK);
+	return true;
+}
+void git_dialog ()
+{
+	const Str root = origin_root (g.store.dir);
+	if (!root.empty () && publish_dialog (root)) return;
+	Str was = git_remote (g.store.dir);
+	Str msg = today ();
 	const int W = 560;
-	long d = ui_dialog_begin (W, 262, (long) TR ("Dépôt git du roman"));
+	long d = ui_dialog_begin (W, 262, (long) TR ("Publier sur git"));
 	ui_label (20, 52, 90, 20, (long) TR ("Adresse"), 0);
 	long a = ui_textbox (110, 46, W - 130, 30, 0);
 	ui_textbox_hint (a, (long) "https://github.com/...");
@@ -106,9 +223,9 @@ void git_dialog ()
 	ui_w_set_text (b, (long) msg.c_str ());
 	const Str &dir = g.store.dir;
 	bool inside = dir.size () > 11 && dir.compare (dir.size () - 11, 11, "/manuscript") == 0 && !was.empty ();
-	ui_text_wrap ((long) TR (inside ? "Envoyer enregistre le roman dans le dossier « manuscript » du dépôt, après avoir pris ce qui y a changé. Vos fichiers d'origine n'y sont pas modifiés."
-		: "Envoyer enregistre le roman dans le dépôt, après avoir pris ce qui y a changé. Créez d'abord un dépôt vide sur votre serveur, et collez son adresse."), 20, 130, W - 40, jet (TJ_TEXT2), F_UI (), 13, 0);
-	long e = ui_dialog_button (d, 0, (long) TR ("Envoyer"), 1, UB_DEFAULT, W - 14);
+	ui_text_wrap ((long) TR (inside ? "Le roman va dans le dossier « manuscript » du dépôt, après avoir pris ce qui y a changé. Ses fichiers d'origine n'ont pas été reconnus : ils ne sont pas modifiés."
+		: "Publier enregistre le roman dans le dépôt, après avoir pris ce qui y a changé. Créez d'abord un dépôt vide sur votre serveur, et collez son adresse."), 20, 130, W - 40, jet (TJ_TEXT2), F_UI (), 13, 0);
+	long e = ui_dialog_button (d, 0, (long) TR ("Publier"), 1, UB_DEFAULT, W - 14);
 	e = ui_dialog_button (d, 1, (long) TR ("Récupérer"), 2, 0, e);
 	ui_dialog_button (d, 2, (long) TR ("Annuler"), 0, 0, e);
 	ui_dialog_cancel (d, 0);

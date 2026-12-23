@@ -1,5 +1,6 @@
 // Banc de Manuscrit sur le PC : modele, dossier, import, outils du copilote, conversation (tools/manuscript/check.sh)
 #include "import.h"
+#include "origin.h"
 #include "git.h"
 #include "page.h"
 #include "tools.h"
@@ -95,7 +96,7 @@ static void imports ()
 	OK (*c.scenes[2].text == "Fin \\* ici\xC2\xA0!");
 	OK (chapter_at (v, 3)->scenes.size () == 1);
 	// corriger une regle : les ### deviennent du texte
-	im.rule[LK_H3] = RO_TEXT; Novel r = build_import (im); OK (chapter_at (r, 2)->scenes.size () == 2 && chapter_at (r, 2)->scenes[1].text->find ("**La clé**") != Str::npos);
+	im.rule[LK_H3] = RO_TEXT; Novel r = build_import (im); OK (chapter_at (r, 2)->scenes.size () == 2 && chapter_at (r, 2)->scenes[1].text->find ("#### La clé") != Str::npos);
 	// un .txt de Windows, lignes coupees, « Chapitre N »
 	Str l; for (int i = 0; i < 6; i++) l += "Une ligne de texte coup\xE9" "e vers soixante-dix caract\xE8res pour l'essai,\r\n";
 	v = import ({ file ("b.txt", "Chapitre 1\r\n\r\n" + l + "\r\nDeuxi\xE8me * paragraphe.\r\n\r\nCHAPITRE II : La nuit\r\n\r\nFin.\r\n") }, im);
@@ -289,6 +290,81 @@ static void page ()
 	}
 	OK (!wrong);
 }
+static void keep_novel (const Str &dir, Novel &v) { Store s; s.opened (dir, v); OK (s.save (v)); }
+// ---- le roman et les fichiers du depot
+static void put_files (const Str &root, const std::vector<FileChange> &v) { for (auto &c : v) write_file (root + "/" + c.path, c.data); }
+static Scene *with (Novel &nv, const char *text) { for (int id : scene_ids (nv)) if (scene_at (nv, id)->text->find (text) != Str::npos) return scene_at (nv, id); return 0; }
+static void replace (Scene *s, const Str &a, const Str &b) { Str t = *s->text; size_t k = t.find (a); if (k == Str::npos) { printf ("     absent : %s\n", a.c_str ()); return; } s->text = text_of (t.replace (k, a.size (), b)); }
+static void origins ()
+{
+	Match m = align ({ "a", "b", "c", "d" }, { "x", "a", "c", "y", "d" }); OK (m == (Match { 1, -1, 2, 4 }));
+	Str R = tmp + "/orig";
+	for (const char *d : { "/.git", "/tome-1", "/tome-2" }) make_dirs (R + d);
+	const Str f1 = "---\ntag: x\n---\n# La crue\n\nHana _descend_ vers la berge, sans hâte et sans un mot, puis\nattend au bord, dans le froid, avant le jour qui vient, et\nregarde les barques tourner lentement au bout de leurs chaînes.\n\n- Tu viens ?\n- Non.\n\n![carte](carte.png)\n\nElle lit [le registre](http://x/y) des eaux de la vallée du haut,\ntous les soirs sans faute, puis le referme sans rien en dire.\n\nPersonne ne lui a demandé ce que disent les chiffres, ni pourquoi\nles plus vieux sont à l'encre rouge, ni qui les écrivait avant\nelle, du temps où la vanne du haut se manœuvrait à la main.\n\n***\n\nLe soir.\n\n* farine\n    * grise\n* sel\n\n> cite\n\n#### Au quai\n\nFin.\n";
+	const Str f2 = "# Le bief\r\n\r\nDeux.\r\n\r\nTrois.\r\n", f3 = "# L'aube\n\nQuatre.\n";
+	auto fresh = [&] { remove_tree (R + "/tome-1"); remove_tree (R + "/tome-2"); make_dirs (R + "/tome-1"); make_dirs (R + "/tome-2"); write_file (R + "/.git/HEAD", "x"); write_file (R + "/README.md", "# Le fleuve\n"); write_file (R + "/tome-1/01-la-crue.md", f1); write_file (R + "/tome-1/02-le-bief.md", f2); write_file (R + "/tome-2/01-l-aube.md", f3); };
+	fresh ();
+	OK (origin_root (R + "/manuscript") == R && origin_root (R).empty ());
+	Novel e; Import im; OK (read_origin (R, e, im));
+	Novel nv = build_import (im); nv.rules = pack_rules (im);
+	OK (has_books (nv) && chapter_count (nv) == 3 && with (nv, "Tu viens") && with (nv, "Tu viens")->source == "tome-1/01-la-crue.md");
+	OK (*with (nv, "farine")->text == "Le soir.\n- farine\n    - grise\n- sel\n> cite\n#### Au quai\nFin.");
+	{ Novel k; keep_novel (R + "/manuscript", nv); OK (!load_novel (R + "/manuscript", k) && same (nv, k) && k.rules == nv.rules && with (k, "farine")->source == "tome-1/01-la-crue.md"); nv = k; }
+	OK (read_origin (R, nv, im)); int loose = -1; OK (to_files (nv, im, &loose).empty () && loose == 0);
+	// un mot change : un paragraphe du fichier, le reste au signe pres
+	Novel w = nv; replace (with (w, "Tu viens"), "avant le jour", "bien avant l'aube"); auto v = to_files (w, im);
+	OK (v.size () == 1 && v[0].paras == 1 && v[0].path == "tome-1/01-la-crue.md" && !v[0].fresh);
+	OK (v[0].data == "---\ntag: x\n---\n# La crue\n\nHana *descend* vers la berge, sans hâte et sans un mot, puis\nattend au bord, dans le froid, bien avant l'aube qui vient, et\nregarde les barques tourner lentement au bout de leurs chaînes.\n" + f1.substr (f1.find ("\n- Tu viens")));
+	// un lien, un dialogue, une liste, un titre, une coupure
+	w = nv; Scene *s = with (w, "Tu viens"); replace (s, "Non.", "Oui.\n— Bien."); replace (s, "tous les soirs", "chaque soir"); replace (with (w, "farine"), "- sel", "- sel\n- **poivre**"); replace (with (w, "farine"), "Fin.", "");
+	w.parts[0].chapters[1].title = "Le grand bief"; replace (with (w, "Deux."), "Trois.", "Trois et demi."); v = to_files (w, im); OK (v.size () == 2);
+	if (v.size () == 2) { const Str &d = v[0].data; OK (d.find ("- Tu viens ?\n- Oui.\n- Bien.\n\n![carte](carte.png)\n") != Str::npos); OK (d.find ("[le registre](http://x/y)") != Str::npos && d.find ("\nchaque soir sans") != Str::npos); OK (d.find ("* sel\n* **poivre**\n\n> cite\n\n#### Au quai\n") != Str::npos && d.find ("Fin.") == Str::npos); OK (v[1].data == "# Le grand bief\r\n\r\nDeux.\r\n\r\nTrois et demi.\r\n"); }
+	put_files (R, v); { Import i2; OK (read_origin (R, w, i2)); OK (to_files (w, i2).empty ()); }
+	// une scene, un chapitre de plus ; une scene de moins
+	fresh (); w = nv; Scene t; t.text = text_of ("Neuve."); add_scene (w, 1, 1, t); add_chapter (w, 0, 1, "La clé"); t.text = text_of ("Une clé.\n— Oui."); add_scene (w, 2, 0, t); remove_scene (w, with (w, "farine")->id);
+	v = to_files (w, im, &loose); OK (v.size () == 2 && loose == 0);
+	if (v.size () == 2) { OK (v[0].data.find ("à la main.\n\n***\n\nNeuve.\n") != Str::npos && v[0].data.find ("farine") == Str::npos); OK (v[1].fresh && v[1].path == "tome-1/01b-la-cle.md" && v[1].data == "# La clé\n\nUne clé.\n\n— Oui.\n"); }
+	put_files (R, v); { Import i2; OK (read_origin (R, w, i2)); Novel k = build_import (i2); OK (chapter_count (k) == 4 && k.parts[0].chapters[1].title == "La clé" && to_files (w, i2).empty ()); }
+	// un roman importe par l'app d'avant : relie par son texte, mis aux formes d'aujourd'hui, ses changements gardes
+	fresh (); for (int form = 1; form <= 2; form++)
+	{
+		im.form = form; Novel o = build_import (im); im.form = 0; o.rules.clear (); for (int id : scene_ids (o)) scene_at (o, id)->source.clear ();
+		replace (with (o, "Tu viens"), "Non.", "Jamais."); Import i2; OK (read_origin (R, o, i2)); OK (link_sources (o, i2) == (int) scene_ids (nv).size ());
+		OK (with (o, "farine") && *with (o, "farine")->text == *with (nv, "farine")->text); OK (read_origin (R, o, i2)); v = to_files (o, i2); OK (v.size () == 1 && v[0].paras == 1 && v[0].data.find ("- Tu viens ?\n- Jamais.\n") != Str::npos); OK (!link_sources (o, i2));
+	}
+	// le depot change : dans le roman, a sa place
+	w = nv; replace (with (w, "Tu viens"), "Non.", "Jamais."); replace (with (w, "Deux."), "Deux.", "Deux ici.");
+	Str g = f1; g.replace (g.find ("Le soir."), 8, "La nuit."); write_file (R + "/tome-1/01-la-crue.md", g); write_file (R + "/tome-1/02-le-bief.md", "# Le bief noir\n\nDeux ailleurs.\n\nTrois.\n\n***\n\nPlus loin.\n"); write_file (R + "/tome-1/03-la-breche.md", "# La brèche\n\nCinq.\n"); write_file (R + "/tome-2/01-l-aube.md", "# L'aube\n\nQuatre.\n\nEt plus.\n");
+	Import after; OK (read_origin (R, w, after)); Taken k = take_files (w, im, after, "Dans le dépôt :");
+	OK (k.changed == 3 && k.added == 2 && k.both == 1 && !k.removed); OK (with (w, "Jamais.") && with (w, "La nuit.") && with (w, "Et plus.")); OK (*with (w, "Deux ici.")->text == "Deux ici.\nTrois." && with (w, "Deux ici.")->remarks.size () == 1 && with (w, "Deux ici.")->remarks[0].text == "Dans le dépôt : Deux ailleurs.");
+	OK (chapter_count (w) == 4 && w.parts[0].chapters[1].title == "Le bief noir" && w.parts[0].chapters[1].scenes.size () == 2 && w.parts[0].chapters[2].title == "La brèche" && w.parts[1].chapters.size () == 1);
+	OK (read_origin (R, w, after)); v = to_files (w, after); OK (v.size () == 2); put_files (R, v); OK (read_origin (R, w, after) && to_files (w, after).empty ());
+	OK (take_files (w, after, after, "").changed == 0);
+	write_file (R + "/tome-1/02-le-bief.md", "# Le bief noir\n\nDeux ici.\n\nTrois.\n"); Import less; OK (read_origin (R, w, less)); OK (take_files (w, after, less, "").removed == 1 && !with (w, "Plus loin"));
+	// au hasard : ce que l'on ecrit se relit pareil, et une fusion sans dispute garde les deux
+	unsigned seed = 5; auto rnd = [&] (unsigned q) { seed = seed * 1103515245 + 12345; return (seed >> 8) % q; };
+	static const char *const P[] = { "Un mot.", "— Oui.", "- puce", "    - fille", "1. un", "> cite", "#### Titre", "Le **grand** *fleuve* de l_eau", "Une phrase assez longue pour devoir être coupée à la main - et encore 12 mots de plus, voilà.", "2 \\* 3", "\\- pas une puce", "« Bonjour »", "\\# non", "3\\. non", "***", "a \\~ b" };
+	int wrong = 0;
+	for (int i = 0; i < 400 && !wrong; i++)
+	{
+		if (i % 10 == 0) { fresh (); w = nv; }
+		OK (read_origin (R, w, im));
+		for (int q = 0; q < 4; q++)
+		{
+			std::vector<int> ids = scene_ids (w); Scene *x = scene_at (w, ids[rnd ((unsigned) ids.size ())]); std::vector<Str> ps = split (*x->text, '\n');
+			size_t at = rnd ((unsigned) ps.size ());
+			switch (rnd (7)) { case 0: case 1: ps[at] = P[rnd (16)]; break; case 2: case 3: ps.insert (ps.begin () + at, P[rnd (16)]); break; case 4: if (ps.size () > 1) ps.erase (ps.begin () + at); break;
+			case 5: { Scene y; y.text = text_of (P[rnd (16)]); Where p = find_scene (w, x->id); add_scene (w, chapter_number (w, p.part, p.chapter), p.scene + 1, y); continue; } default: if (ids.size () > 5) { Where p = find_scene (w, x->id); if (w.parts[p.part].chapters[p.chapter].scenes.size () > 1) remove_scene (w, x->id); } continue; }
+			Str o; for (const Str &y : ps) o += (o.empty () ? "" : "\n") + y; x->text = text_of (o);
+		}
+		v = to_files (w, im, &loose); if (loose) { wrong++; printf ("     %d : %d scenes perdues\n", i, loose); }
+		put_files (R, v); Import i2; read_origin (R, w, i2); auto z = to_files (w, i2);
+		// (ce qui se relirait autrement : le fichier, lui, ne doit plus bouger)
+		if (!z.empty ()) { put_files (R, z); Import i3; read_origin (R, w, i3); auto y = to_files (w, i3); if (!y.empty () && y[0].data != z[0].data) { wrong++; printf ("     %d : %s\n%s\n--\n%s\n", i, y[0].path.c_str (), z[0].data.c_str (), y[0].data.c_str ()); } }
+		static int again; again += !z.empty (); if (i == 399) { OK (again < 8); if (again) printf ("     relus autrement : %d sur 400\n", again); }
+	}
+	OK (!wrong);
+}
 static bool wait (copilot::Session &s) { for (int i = 0; i < 500 && s.busy; i++) { s.tick (); usleep (10000); } return !s.busy; }
 static void talk ()
 {
@@ -310,7 +386,6 @@ static void talk ()
 // ---- git : un depot « distant » dans un dossier, deux ecrivains
 static void sh (const Str &c) { if (system (("cd '" + tmp + "' && " + c + " >/dev/null 2>&1").c_str ()) != 0) printf ("     sh : %s\n", c.c_str ()); }
 static int go (Git &g, int what, const Str &dir, const Str &url, const Str &msg = "essai") { GitTask t; t.what = what; t.dir = dir; t.url = url; t.message = msg; t.author = "Hana"; g.start (t); g.wait (); return g.why; }
-static void keep_novel (const Str &dir, Novel &v) { Store s; s.opened (dir, v); OK (s.save (v)); }
 static void git ()
 {
 	OK (git_url (" git@github.com:hana/roman.git ") == "https://github.com/hana/roman.git" && git_url ("github.com/hana/roman/") == "https://github.com/hana/roman" && git_url ("https://github.com/hana/roman/tree/main/tome-1") == "https://github.com/hana/roman");
@@ -338,6 +413,17 @@ static void git ()
 	sh ("git clone -q remote.git gc && cd gc && git rm -q -r . && mkdir t1 && echo '# Un' > t1/1.md && git add . && git -c user.name=x -c user.email=x@x commit -q -m vide && git push -q -f origin HEAD:main");
 	Str c = tmp + "/gd"; OK (go (g, GT_CLONE, c, url) == GW_OK); write_file (c + "/t1/1.md", "# Un\n\nchange\n"); Novel n2 = v; keep_novel (c + "/manuscript", n2);
 	OK (git_remote (c + "/manuscript") == url && go (g, GT_SEND, c + "/manuscript", "") == GW_OK && g.sent); OK (system (("cd " + c + " && test \"$(git status --porcelain)\" = ' M t1/1.md'").c_str ()) == 0);
+	{
+		Str u = tmp + "/or.git", p = tmp + "/oa", q = tmp + "/ob"; sh ("git init -q --bare -b main or.git && git clone -q or.git ow && cd ow && mkdir t1 && printf '# Un\n\nUn.\n\nDeux.\n' > t1/1.md && git add . && git -c user.name=x -c user.email=x@x commit -q -m un && git push -q origin HEAD:main");
+		OK (go (g, GT_CLONE, p, u) == GW_OK && go (g, GT_CLONE, q, u) == GW_OK); keep_novel (p + "/manuscript", v);
+		GitTask t; t.what = GT_SEND; t.dir = p + "/manuscript"; t.root = p; t.own = false; t.message = "chapitre"; t.files = { { "t1/1.md", "# Un\n\nUn.\n\nTrois.\n" }, { "t1/1b.md", "# Neuf\n" } };
+		g.start (t); g.wait (); OK (g.why == GW_OK && g.sent); OK (system (("cd " + p + " && test \"$(git status --porcelain)\" = '?? manuscript/' && test \"$(git show --name-only --format=%s origin/main | tr '\\n' ' ')\" = 'chapitre  t1/1.md t1/1b.md '").c_str ()) == 0); OK (!git_tracks (p, "manuscript/novel.md") && git_tracks (p, "t1/1b.md"));
+		// le depot a bouge depuis : a refaire ; un serveur qui refuse : rien ne reste a moitie
+		sh ("cd ob && git pull -q && echo x > y.md && git add . && git -c user.name=x -c user.email=x@x commit -q -m y && git push -q origin HEAD:main");
+		t.files = { { "t1/1.md", "# Un\n" }, { "t1/2.md", "# Deux\n" } }; g.start (t); g.wait (); OK (g.why == GW_AGAIN && g.changed && !g.sent && !read_file (p + "/t1/2.md", z));
+		sh ("printf '#!/bin/sh\\nexit 1\\n' > or.git/hooks/pre-receive && chmod +x or.git/hooks/pre-receive"); g.start (t); g.wait (); OK (g.why == GW_REFUSED && !g.sent && !read_file (p + "/t1/2.md", z) && read_file (p + "/t1/1.md", z) && z == "# Un\n\nUn.\n\nTrois.\n"); OK (system (("cd " + p + " && test \"$(git status --porcelain)\" = '?? manuscript/' && test $(git rev-parse HEAD) = $(git rev-parse origin/main)").c_str ()) == 0);
+		sh ("rm or.git/hooks/pre-receive"); t.own = true; g.start (t); g.wait (); OK (g.why == GW_OK && g.sent && git_tracks (p, "manuscript/novel.md")); OK (system (("cd " + p + " && test -z \"$(git status --porcelain)\"").c_str ()) == 0);
+	}
 	// un depot neuf qui a deja un README : deux histoires sans lien
 	sh ("git init -q --bare -b main r2.git && git clone -q r2.git gr && cd gr && echo x > README.md && git add . && git -c user.name=x -c user.email=x@x commit -q -m un && git push -q origin HEAD:main");
 	Str e = tmp + "/ge"; Novel n3 = v; keep_novel (e, n3); OK (go (g, GT_SEND, e, tmp + "/r2.git") == GW_OK && g.sent && read_file (e + "/README.md", z));
@@ -350,7 +436,7 @@ static void git ()
 int main (int, char **v)
 {
 	tmp = v[1];
-	text (); disk (); undo (); imports (); tools (); refs (); lines (); page (); git (); talk ();
+	text (); disk (); undo (); imports (); tools (); refs (); lines (); page (); origins (); git (); talk ();
 	printf ("%d controles, %d echecs\n", n, bad);
 	return bad != 0;
 }

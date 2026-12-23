@@ -12,9 +12,9 @@ O=$ROOT/build/manuscript-check		# (les objets restent : seul ce qui a change est
 mkdir -p "$O"
 {
 	echo 'F=-std=c++20 -DGIT=\"/usr/bin/git\" -DASKPASS=\"'"$O/check"'\" -g -O0 -MMD -Wall -Wextra -Wno-class-memaccess -fsanitize=address,undefined'" -I$A -I$L -I$ROOT/src/apps/koton"
-	echo "$O/check: $O/check.o $O/novel.o $O/import.o $O/md.o $O/page.o $O/tools.o $O/git.o $O/claude.o"
+	echo "$O/check: $O/check.o $O/novel.o $O/import.o $O/origin.o $O/md.o $O/page.o $O/tools.o $O/git.o $O/claude.o"
 	printf '\tg++ $(F) -o $@ $^ -lpthread\n'
-	for f in "$ROOT/tools/manuscript/check.cpp" "$A/novel.cpp" "$A/import.cpp" "$A/md.cpp" "$A/page.cpp" "$A/tools.cpp" "$A/git.cpp" "$L/claude.cpp"; do
+	for f in "$ROOT/tools/manuscript/check.cpp" "$A/novel.cpp" "$A/import.cpp" "$A/origin.cpp" "$A/md.cpp" "$A/page.cpp" "$A/tools.cpp" "$A/git.cpp" "$L/claude.cpp"; do
 		printf '%s/%s.o: %s\n\tg++ $(F) -c -o $@ $<\n' "$O" "$(basename "$f" .cpp)" "$f"
 	done
 	echo "-include $O/*.d"

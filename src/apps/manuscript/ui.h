@@ -8,6 +8,7 @@
 #include "git.h"
 #include "import.h"
 #include "novel.h"
+#include "origin.h"
 #include "page.h"
 #include "tools.h"
 #include <functional>
@@ -54,6 +55,7 @@ struct App
 	int screen = SC_HOME, side = SD_SCENE;
 	bool plan = true, focus = false;
 	bool cards = false;				// le plan en fiches a la place de la page
+	bool reading = false;				// le mode lecture a la place de la page
 	int otherSide = SD_NONE;			// le volet de droite de l'autre vue
 	// le roman ouvert
 	Novel novel;
@@ -104,6 +106,8 @@ void page_format (int what);
 void page_font ();
 void plan_dirty ();
 void state_dot (int x, int y, int state, unsigned c, unsigned bg);	// vide, a moitie, plein
+void draw_row (const Page &pg, const Para &p, size_t k, int x, int y, bool justify);	// une ligne d'un paragraphe, avec sa puce ou son trait
+void page_metrics (Page &pg, int width);
 bool ask (const char *title, const char *question, Str &s);
 extern long g_pageView, g_planView;
 void scene_menu (int id, long view, int x, int y);		// x, y : dans la fenetre
@@ -128,6 +132,19 @@ void cards_new ();					// un autre roman : tout montrer, depuis le debut
 bool cards_moving ();
 void show_cards (bool on);				// (main.cpp)
 extern long g_cardsView;
+
+// read.cpp : le mode lecture
+void read_init ();
+void read_place (int x, int y, int w, int h);
+void read_dirty ();
+void read_again ();					// la taille du texte a change
+void read_open (int scene, size_t at);			// s'ouvre, ou va la
+void read_turn (int by);
+void read_contents ();					// le sommaire, montre ou cache
+bool read_contents_on ();
+void read_line (Str &left, Str &right);			// ce qu'en dit la barre du bas
+void show_read (bool on);				// (main.cpp)
+extern long g_readView;
 
 // side.cpp : la scene, le copilote
 void side_init ();

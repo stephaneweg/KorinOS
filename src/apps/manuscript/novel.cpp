@@ -327,6 +327,52 @@ std::vector<Hit> search (const Novel &n, const Str &what, size_t max)
 	return v;
 }
 
+// ---- la plus longue suite commune --------------------------------------------------------------------------------------------------
+static void align_in (const std::vector<Str> &a, int a0, int a1, const std::vector<Str> &b, int b0, int b1, Match &m)
+{
+	while (a0 < a1 && b0 < b1 && a[a0] == b[b0]) m[a0++] = b0++;
+	while (a0 < a1 && b0 < b1 && a[a1 - 1] == b[b1 - 1]) m[--a1] = --b1;
+	const int n = a1 - a0, k = b1 - b0;
+	if (!n || !k) return;
+	if ((long) n * k <= 2000000)
+	{
+		std::vector<int> t ((size_t) (n + 1) * (k + 1), 0);
+		auto at = [&] (int i, int j) -> int & { return t[(size_t) i * (k + 1) + j]; };
+		for (int i = n - 1; i >= 0; i--) for (int j = k - 1; j >= 0; j--) at (i, j) = a[a0 + i] == b[b0 + j] ? at (i + 1, j + 1) + 1 : std::max (at (i + 1, j), at (i, j + 1));
+		for (int i = 0, j = 0; i < n && j < k; )
+		{
+			if (a[a0 + i] == b[b0 + j]) { m[a0 + i] = b0 + j; i++; j++; }
+			else if (at (i + 1, j) >= at (i, j + 1)) i++; else j++;
+		}
+		return;
+	}
+	// trop grand : s'appuyer sur ce qui n'est qu'une fois de chaque cote, dans l'ordre, et recommencer entre
+	std::map<Str, std::pair<int, int> > ua, ub;			// (combien, ou)
+	for (int i = a0; i < a1; i++) { auto &x = ua[a[i]]; x.first++; x.second = i; }
+	for (int j = b0; j < b1; j++) { auto &x = ub[b[j]]; x.first++; x.second = j; }
+	std::vector<std::pair<int, int> > p;
+	for (int i = a0; i < a1; i++) { auto it = ub.find (a[i]); if (ua[a[i]].first == 1 && it != ub.end () && it->second.first == 1) p.push_back ({ i, it->second.second }); }
+	std::vector<int> tail, prev (p.size (), -1);
+	for (int i = 0; i < (int) p.size (); i++)
+	{
+		auto it = std::lower_bound (tail.begin (), tail.end (), i, [&] (int x, int y) { return p[x].second < p[y].second; });
+		if (it != tail.begin ()) prev[i] = *(it - 1);
+		if (it == tail.end ()) tail.push_back (i); else *it = i;
+	}
+	if (tail.empty ()) return;
+	std::vector<int> line;
+	for (int i = tail.back (); i >= 0; i = prev[i]) line.push_back (i);
+	std::reverse (line.begin (), line.end ());
+	for (int i : line) { align_in (a, a0, p[i].first, b, b0, p[i].second, m); m[p[i].first] = p[i].second; a0 = p[i].first + 1; b0 = p[i].second + 1; }
+	align_in (a, a0, a1, b, b0, b1, m);
+}
+Match align (const std::vector<Str> &a, const std::vector<Str> &b)
+{
+	Match m (a.size (), -1);
+	align_in (a, 0, (int) a.size (), b, 0, (int) b.size (), m);
+	return m;
+}
+
 // ---- fichiers -----------------------------------------------------------------------------------------------------------------
 bool read_file (const Str &path, Str &out)
 {
@@ -464,6 +510,7 @@ static Str scene_file (const Scene &s)
 	put (o, "place", s.place);
 	put (o, "when", s.when);
 	put (o, "note", s.note);
+	put (o, "source", s.source);
 	for (const Remark &r : s.remarks) put (o, "remark", r.quote + SEP + r.text);
 	return o + s.extra + "---\n\n" + to_disk (*s.text);
 }
@@ -482,6 +529,7 @@ static void parse_scene (const Str &src, Scene &s)
 		else if (k == "place") s.place = v;
 		else if (k == "when") s.when = v;
 		else if (k == "note") s.note = v;
+		else if (k == "source") s.source = v;
 		else if (k == "remark") { Remark r; cut (v, r.quote, r.text); s.remarks.push_back (r); }
 		else keep (s.extra, kv);
 	}
@@ -545,6 +593,7 @@ const char *load_novel (const Str &dir, Novel &out)
 		if (kv.first == "title") n.title = kv.second;
 		else if (kv.first == "author") n.author = kv.second;
 		else if (kv.first == "next") n.nextId = std::max (1, atoi (kv.second.c_str ()));
+		else if (kv.first == "import") n.rules = kv.second;
 		else keep (n.extra, kv);
 	}
 	const char *bad = 0;
@@ -616,6 +665,7 @@ void Store::files (const Novel &n, std::map<Str, Str> &out)
 	put (o, "title", n.title);
 	put (o, "author", n.author);
 	put (o, "next", std::to_string (n.nextId));
+	put (o, "import", n.rules);
 	o += n.extra + "---\n";
 	for (const Part &p : n.parts)
 	{

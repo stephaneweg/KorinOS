@@ -25,20 +25,16 @@ static int total_h () { return title_h () + g.page.rows () * g.page.row_h + 60 +
 static void clamp () { s_scroll = std::max (0, std::min (s_scroll, total_h () - s_h)); }
 
 void page_dirty () { ui_view_dirty (g_pageView); ui_view_dirty (s_bar); }
-void page_focus () { if (g.cards) { ui_w_focus (g_cardsView); return; } ui_w_focus (g_pageView); s_on = true; s_blink = now_s (); }
+void page_focus () { if (g.reading) { ui_w_focus (g_readView); return; } if (g.cards) { ui_w_focus (g_cardsView); return; } ui_w_focus (g_pageView); s_on = true; s_blink = now_s (); }
 static void place_text ()
 {
 	int col = std::min (s_w - 72, g.size * 31);
 	s_colX = (s_w - col) / 2;
-	g.page.measure = measure;
-	g.page.width = std::max (col, 120);
-	g.page.indent = g.size * 3 / 2;
-	g.page.step = g.size * 8 / 5;
-	g.page.row_h = g.size * 8 / 5;
+	page_metrics (g.page, col);
 	g.page.layout ();
 	clamp ();
 }
-void page_font () { g.page.forget (); place_text (); page_reveal (); }
+void page_font () { g.page.forget (); place_text (); page_reveal (); read_again (); }
 void page_sync ()
 {
 	const Scene *s = scene_at (g.novel, g.scene);
@@ -97,6 +93,67 @@ static void band (size_t a, size_t b, unsigned c)			// un fond sous [a, b[
 		if (x1 > x0) ui_fill (s_colX + x0, y + 1, x1 - x0, g.page.row_h - 2, c);
 	}
 }
+void draw_row (const Page &pg, const Para &p, size_t k, int x, int y, bool justify)
+{
+	const Row &r = p.rows[k];
+	const int rh = pg.row_h, step = pg.step, base = rh / 2 + g.size * 7 / 20;
+	const unsigned ink = jet (TJ_TEXT2), text = jet (p.kind == BK_QUOTE ? TJ_TEXT2 : TJ_TEXT1);
+	// justifiee : le blanc qui reste se partage entre les mots (jamais la derniere ligne)
+	struct Word { Str s; int x, w, st, gaps; };
+	std::vector<Word> words;
+	int gaps = 0, end = 0;
+	if (justify && k + 1 < p.rows.size () && p.kind != BK_HEAD)
+	{
+		for (const Span &sp : r.spans) for (int a = sp.a; a < sp.b; )
+		{
+			if (p.s[a] == ' ') { gaps++; a++; continue; }
+			int b = a;
+			while (b < sp.b && p.s[b] != ' ') b++;
+			Word w = { p.s.substr ((size_t) a, (size_t) (b - a)), sp.x + measure (p.s.data () + sp.a, a - sp.a, sp.style), 0, sp.style, gaps };
+			w.w = measure (w.s.data (), (int) w.s.size (), w.st);
+			end = w.x + w.w;
+			words.push_back (w);
+			a = b;
+		}
+		gaps = words.empty () ? 0 : words.back ().gaps;
+	}
+	const int extra = pg.width - end;
+	if (gaps && extra > 0 && extra < pg.width / 4)
+		for (const Word &w : words)
+		{
+			int wx = x + w.x + extra * w.gaps / gaps;
+			ui_text ((long) w.s.c_str (), wx, y + base, text, text_size (w.st), text_font (w.st), 0);
+			if (w.st & PS_STRIKE) ui_fill (wx, y + base - g.size * 3 / 10, w.w, 2, ink);
+		}
+	else for (const Span &sp : r.spans)
+	{
+		if (!sp.w) continue;
+		ui_text ((long) p.s.substr ((size_t) sp.a, (size_t) (sp.b - sp.a)).c_str (), x + sp.x, y + base, text, text_size (sp.style), text_font (sp.style), 0);
+		if (sp.style & PS_STRIKE) ui_fill (x + sp.x, y + base - g.size * 3 / 10, sp.w, 2, ink);
+	}
+	// ce qui tient la place des signes : puces, numeros, traits
+	if (p.kind == BK_QUOTE) for (int d = 0; d < p.depth && d * step < p.x0; d++) ui_fill (x + d * step + 4, y, 3, rh, jet (TJ_LINE_STRONG));
+	if (k) return;
+	if (p.kind == BK_RULE) ui_fill (x + pg.width / 3, y + rh / 2, pg.width / 3, 1, jet (TJ_LINE_STRONG));
+	if (p.kind == BK_BULLET)
+	{
+		int cx = x + p.x0 - step * 5 / 12, cy = y + base - g.size * 3 / 10, q = std::max (3, g.size / 6);
+		if (p.depth % 3 == 2) ui_fill (cx - q, cy - q, q * 2, q * 2, ink);
+		else { ui_vp_disc (cx * 16, cy * 16, q * 16, ink); if (p.depth % 3 == 1) ui_vp_disc (cx * 16, cy * 16, q * 16 - 22, jet (TJ_SURFACE)); }
+	}
+	if (p.kind == BK_NUMBER)
+	{
+		Str t = std::to_string (p.num) + ".";
+		ui_text ((long) t.c_str (), x + p.x0 - g.size * 2 / 5 - ui_text_width ((long) t.c_str (), g.size, serif ()), y + base, ink, g.size, serif (), 0);
+	}
+}
+void page_metrics (Page &pg, int width)
+{
+	pg.measure = measure;
+	pg.width = std::max (width, 120);
+	pg.indent = g.size * 3 / 2;
+	pg.step = pg.row_h = g.size * 8 / 5;
+}
 static void page_paint (long, long w, long h)
 {
 	s_hots.v.clear ();
@@ -115,7 +172,7 @@ static void page_paint (long, long w, long h)
 	for (const Ref &r : g.refs) { size_t a, n; if (r.scene == g.scene && ref_place (g.novel, r, &a, &n)) band_md (a, n, ui_mix (bg, jet (TJ_ACCENT), 36)); }
 	if (g.page.selected ()) band (g.page.from (), g.page.to (), ui_mix (bg, jet (TJ_ACCENT), 76));
 
-	int base = g.page.row_h / 2 + g.size * 7 / 20;
+	const int base = g.page.row_h / 2 + g.size * 7 / 20;
 	for (const Para &p : g.page.paras)
 	{
 		int py = title_h () + p.row * g.page.row_h - s_scroll;
@@ -124,29 +181,7 @@ static void page_paint (long, long w, long h)
 		for (size_t k = 0; k < p.rows.size (); k++)
 		{
 			int ry = py + (int) k * g.page.row_h;
-			if (ry > h || ry + g.page.row_h < 0) continue;
-			for (const Span &sp : p.rows[k].spans)
-			{
-				if (!sp.w) continue;
-				ui_text ((long) p.s.substr ((size_t) sp.a, (size_t) (sp.b - sp.a)).c_str (), s_colX + sp.x, ry + base, jet (p.kind == BK_QUOTE ? TJ_TEXT2 : TJ_TEXT1), text_size (sp.style), text_font (sp.style), 0);
-				if (sp.style & PS_STRIKE) ui_fill (s_colX + sp.x, ry + base - g.size * 3 / 10, sp.w, 2, jet (TJ_TEXT2));
-			}
-		}
-		// ce qui tient la place des signes : puces, numeros, traits
-		int rh = g.page.row_h, step = g.page.step, all = (int) p.rows.size () * rh;
-		unsigned ink = jet (TJ_TEXT2);
-		if (p.kind == BK_RULE) ui_fill (s_colX + g.page.width / 3, py + rh / 2, g.page.width / 3, 1, jet (TJ_LINE_STRONG));
-		if (p.kind == BK_QUOTE) for (int d = 0; d < p.depth && d * step < p.x0; d++) ui_fill (s_colX + d * step + 4, py, 3, all, jet (TJ_LINE_STRONG));
-		if (p.kind == BK_BULLET)
-		{
-			int cx = s_colX + p.x0 - step * 5 / 12, cy = py + base - g.size * 3 / 10, q = std::max (3, g.size / 6);
-			if (p.depth % 3 == 2) ui_fill (cx - q, cy - q, q * 2, q * 2, ink);
-			else { ui_vp_disc (cx * 16, cy * 16, q * 16, ink); if (p.depth % 3 == 1) ui_vp_disc (cx * 16, cy * 16, q * 16 - 22, bg); }
-		}
-		if (p.kind == BK_NUMBER)
-		{
-			Str t = std::to_string (p.num) + ".";
-			ui_text ((long) t.c_str (), s_colX + p.x0 - g.size * 2 / 5 - ui_text_width ((long) t.c_str (), g.size, serif ()), py + base, ink, g.size, serif (), 0);
+			if (ry <= h && ry + g.page.row_h >= 0) draw_row (g.page, p, k, s_colX, ry, false);
 		}
 	}
 	// les remarques : un trait sous le passage

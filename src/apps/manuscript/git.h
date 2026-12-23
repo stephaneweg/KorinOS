@@ -14,13 +14,16 @@
 
 namespace ms {
 
-enum GitWhy { GW_OK, GW_NOGIT, GW_AUTH, GW_NOTFOUND, GW_NET, GW_CONFLICT, GW_REFUSED, GW_CANCEL, GW_OTHER };
+enum GitWhy { GW_OK, GW_NOGIT, GW_AUTH, GW_NOTFOUND, GW_NET, GW_CONFLICT, GW_REFUSED, GW_AGAIN, GW_CANCEL, GW_OTHER };
 enum GitWhat { GT_CLONE, GT_SEND, GT_GET };
 struct GitTask
 {
 	int what = GT_GET;
 	Str url, dir;					// l'adresse ; le dossier (GT_CLONE : a creer)
 	Str message, author;				// du commit ; author : si git n'a pas de nom regle
+	bool own = true;				// GT_SEND, GT_GET : le dossier du roman entre dans le depot
+	Str root;					// le depot, et les fichiers a y ecrire avant l'envoi (origin.h) : tous, ou aucun
+	std::vector<std::pair<Str, Str> > files;	// (chemin dans le depot, contenu)
 	Str user, pass;					// vides : ceux que git garde
 };
 class Git
@@ -45,9 +48,12 @@ private:
 	static void *body (void *me);
 	void work ();
 	bool fail (const Str &out);
+	bool put_files (const std::vector<Str> &who);	// leur commit
+	void take_back ();				// l'envoi a echoue : le depot comme avant
 	int run (const std::vector<Str> &args, Str *out = 0);	// git -C dir ... -> son code
 };
 Str git_url (const Str &typed);				// ce que l'on colle (page web, git@...) -> l'adresse https
+bool git_tracks (const Str &root, const Str &path);	// ce fichier est deja dans le depot (lu dans .git/index)
 Str git_name (const Str &url);				// le nom du depot
 Str git_remote (const Str &dir);			// l'adresse du depot de ce dossier (lue dans .git/config) ; vide : aucun
 bool remove_tree (const Str &dir);			// un clone abandonne

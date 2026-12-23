@@ -347,6 +347,8 @@ static void import_paint (long, long w, long h)
 		Str t = trim ((const char *) ui_w_get_text (w_title));
 		s_out.title = t.empty () ? Str (TR ("Sans titre")) : t;
 		Novel n = s_out;
+		if (s_clone.empty ()) { for (Part &p : n.parts) for (Chapter &c : p.chapters) for (Scene &s : c.scenes) s.source.clear (); }	// (des fichiers sans depot : rien a leur rendre)
+		else n.rules = pack_rules (s_im);
 		Str dir = s_clone;
 		s_clone.clear ();
 		create_novel (n, dir.empty () ? dir : dir + "/manuscript");

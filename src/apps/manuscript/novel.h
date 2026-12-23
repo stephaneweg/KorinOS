@@ -37,6 +37,7 @@ struct Scene
 	std::vector<Remark> remarks;
 	int state = ST_TODO;
 	Text text = text_of ("");
+	Str source;					// le fichier du depot d'ou elle vient (origin.h) ; vide : aucun
 	Str extra;					// les lignes d'en-tete que l'app ne connait pas, gardees
 };
 struct Chapter { Str title; std::vector<Scene> scenes; };
@@ -61,6 +62,7 @@ struct Novel
 	std::vector<Part> parts;
 	std::vector<Sheet> people, places;
 	int nextId = 1;
+	Str rules;					// les regles de l'import, si le roman vient d'un depot (origin.h)
 };
 
 // ---- parcours -------------------------------------------------------------------------------------------------------------
@@ -106,6 +108,8 @@ struct Hit { int scene; size_t at, len; };
 std::vector<Hit> search (const Novel &n, const Str &what, size_t max = 500);	// sans casse ni accents
 
 // ---- le dossier ----------------------------------------------------------------------------------------------------------------
+typedef std::vector<int> Match;				// pour chaque element de l'un, sa place dans l'autre, -1 : aucune
+Match align (const std::vector<Str> &a, const std::vector<Str> &b);	// la plus longue suite commune
 bool read_file (const Str &path, Str &out);
 bool write_file (const Str &path, const Str &data, bool fresh = false);	// a cote, puis renomme : jamais un fichier a moitie ecrit
 bool make_dirs (const Str &path);

@@ -24,13 +24,14 @@ enum
 	M_PLAN, M_SCENE, M_COPILOT, M_FOCUS, M_BIGGER, M_SMALLER,
 	M_NSCENE, M_NCHAPTER, M_NPART, M_PREV, M_NEXT, M_PEOPLE, M_PLACES, M_TITLE,
 	M_REF, M_REFSCENE, M_REMARK, M_STOP, M_NEWTALK, M_CARDS, M_IMPORT_GIT, M_GIT, M_NBOOK,
-	M_FORMAT						// + PF_*
+	M_FORMAT,						// + PF_*
+	M_READ = M_FORMAT + (int) PF_COUNT
 };
 static const char MENUS[] =
 	"MFichier\nI1\tNouveau roman...\tCtrl+N\nI2\tOuvrir un dossier de roman...\tCtrl+O\n-\nI3\tImporter des fichiers .md ou .txt...\nI4\tImporter un dossier et ses sous-dossiers...\nI38\tImporter depuis un dépôt git...\n-\n"
-	"I5\tEnregistrer\tCtrl+S\nI6\tExporter en Markdown...\nI39\tDépôt git : envoyer, récupérer...\tCtrl+G\n-\nI7\tMes romans\n"
+	"I5\tEnregistrer\tCtrl+S\nI6\tExporter en Markdown...\nI39\tPublier sur git...\tCtrl+G\n-\nI7\tMes romans\n"
 	"MÉdition\nI9\tAnnuler\tCtrl+Z\nI10\tRétablir\tCtrl+Y\n-\nI11\tCouper\tCtrl+X\nI12\tCopier\tCtrl+C\nI13\tColler\tCtrl+V\nI14\tTout sélectionner\tCtrl+A\n-\nI17\tChercher dans le roman...\tCtrl+F\n"
-	"MAffichage\nI37\tPlan en fiches\tF5\n-\nI18\tPlan\tF6\nI19\tCette scène\tF7\nI20\tCopilote\tF8\n-\nI21\tSeulement le texte\tF9\n-\nI22\tTexte plus grand\tCtrl++\nI23\tTexte plus petit\tCtrl+-\n"
+	"MAffichage\nI52\tLire\tF4\nI37\tPlan en fiches\tF5\n-\nI18\tPlan\tF6\nI19\tCette scène\tF7\nI20\tCopilote\tF8\n-\nI21\tSeulement le texte\tF9\n-\nI22\tTexte plus grand\tCtrl++\nI23\tTexte plus petit\tCtrl+-\n"
 	"MFormat\nI16\tGras\tCtrl+B\nI15\tItalique\tCtrl+I\nI43\tBarré\n-\nI44\tTexte\nI45\tIntertitre\nI46\tCitation\nI47\tListe à puces\nI48\tListe numérotée\n-\nI50\tAugmenter le retrait\nI49\tDiminuer le retrait\n-\nI51\tEffacer la mise en forme\n"
 	"MRoman\nI24\tNouvelle scène\tCtrl+Entrée\nI25\tNouveau chapitre...\nI26\tNouvelle partie...\nI40\tNouveau tome...\n-\nI27\tScène précédente\tAlt+Haut\nI28\tScène suivante\tAlt+Bas\n-\n"
 	"I29\tPersonnages...\nI30\tLieux...\nI31\tTitre et auteur...\n"
@@ -137,6 +138,7 @@ void open_scene (int id, size_t at, size_t len)
 {
 	if (!scene_at (g.novel, id)) return;
 	bool other = id != g.scene;
+	if (g.reading) { if (len) show_read (false); else { read_open (id, at); return; } }
 	if (len && g.cards) show_cards (false);			// (un passage a montrer : la page)
 	g.scene = id;
 	page_sync ();
@@ -186,6 +188,7 @@ static void begin_novel (const Str &dir, const Novel &n, const Store &st, int sc
 	g.base = day == today ? base : novel_words (g.novel);
 	g.scene = 0;
 	if (g.cards) { g.cards = false; std::swap (g.side, g.otherSide); }
+	g.reading = false;
 	cards_new ();
 	go_screen (SC_WRITE);
 	open_scene (scene, at);
@@ -425,8 +428,20 @@ static void step (int by)
 	for (size_t i = 0; i < ids.size (); i++)
 		if (ids[i] == g.scene && (int) i + by >= 0 && (int) i + by < (int) ids.size ()) { open_scene (ids[i + by]); return; }
 }
+void show_read (bool on)
+{
+	if (g.reading == on) return;
+	if (on && g.cards) show_cards (false);
+	g.reading = on;
+	g.focus = false;
+	size_t at = g.page.md_at (g.page.caret);
+	layout_all ();
+	if (on) read_open (g.scene, at); else { side_sync (); page_reveal (); }
+	page_focus ();
+}
 void show_cards (bool on)
 {
+	if (g.reading) { g.reading = false; }
 	if (g.cards != on) std::swap (g.side, g.otherSide);
 	g.cards = on;
 	g.focus = false;
@@ -441,8 +456,9 @@ void undo () { turn_back (UTE_UNDO); }
 static void edit (int what)
 {
 	long f = ui_w_get_focus ();
-	if (g.screen == SC_WRITE && f != g_pageView && f != g_cardsView && f) { if (ui_textarea_edit (f, what)) side_event (f, UN_CHANGE); return; }
+	if (g.screen == SC_WRITE && f != g_pageView && f != g_cardsView && f != g_readView && f) { if (ui_textarea_edit (f, what)) side_event (f, UN_CHANGE); return; }
 	if (g.screen != SC_WRITE) return;
+	if (g.reading) return;
 	if (what != UTE_UNDO && what != UTE_REDO) { if (!g.cards) page_edit (what); return; }
 	turn_back (what);
 }
@@ -476,6 +492,14 @@ void command (int id)
 	case M_ABOUT: ui_message ((long) "Manuscrit", (long) TR ("L'atelier du roman : le plan, le texte, et un copilote qui a le manuscrit sous les yeux.\n\nLe texte est composé en Literata (SIL Open Font License)."), UM_OK); break;
 	default: break;
 	}
+	if (w && g.reading) switch (id)					// en lisant, rien ne change le texte
+	{
+	case M_FOCUS: g.focus = !g.focus; layout_all (); page_focus (); redraw_all (); return;
+	case M_PLAN: read_contents (); page_focus (); redraw_all (); return;
+	case M_SCENE: case M_COPILOT: show_read (false); if (g.side == (id == M_SCENE ? SD_SCENE : SD_COPILOT)) { redraw_all (); return; } break;
+	case M_NSCENE: case M_NCHAPTER: case M_NPART: case M_NBOOK: case M_REF: case M_REFSCENE: case M_REMARK: show_read (false); break;
+	default: if (id >= M_FORMAT && id < M_READ) return; break;
+	}
 	if (w && id >= M_FORMAT && id < M_FORMAT + (int) PF_COUNT) page_format (id - M_FORMAT);
 	if (w) switch (id)
 	{
@@ -487,8 +511,9 @@ void command (int id)
 	case M_COPY: edit (UTE_COPY); break;
 	case M_PASTE: edit (UTE_PASTE); break;
 	case M_ALL: edit (UTE_ALL); break;
-	case M_ITALIC: page_format (PF_ITALIC); break;
-	case M_BOLD: page_format (PF_BOLD); break;
+	case M_ITALIC: if (!g.reading) page_format (PF_ITALIC); break;
+	case M_BOLD: if (!g.reading) page_format (PF_BOLD); break;
+	case M_READ: show_read (!g.reading); break;
 	case M_FIND: find_words (); break;
 	case M_CARDS: show_cards (!g.cards); break;
 	case M_PLAN: if (g.cards) { g.plan = true; show_cards (false); break; } g.plan = !g.plan; g.focus = false; layout_all (); break;
@@ -538,7 +563,20 @@ static void head_paint (long, long w, long h)
 	H.add (8, 9, 28, 28, [] { command (M_HOME); });
 	int x = (int) w - FRAME_CAP_W - 12;
 	struct { const char *t; bool on; int id; } B[] = { { "Copilote", g.side == SD_COPILOT, M_COPILOT }, { "Cette scène", g.side == SD_SCENE, M_SCENE }, { "Plan", g.plan, M_PLAN } };
-	for (auto &b : B)
+	if (g.reading)						// le sommaire, la taille
+	{
+		struct { const char *t; bool on; int id; } R[] = { { "A+", false, M_BIGGER }, { "A\xE2\x88\x92", false, M_SMALLER }, { "Sommaire", read_contents_on (), M_PLAN } };
+		for (auto &b : R)
+		{
+			const char *t = TR (b.t);
+			int bw = (int) ui_text_width ((long) t, 13, F_UI ()) + 24, id = b.id;
+			x -= bw;
+			pill (x, 9, bw, 28, t, b.on, H.hover (x, 9, bw, 28));
+			H.add (x, 9, bw, 28, [id] { command (id); });
+			x -= 6;
+		}
+	}
+	else for (auto &b : B)
 	{
 		if (g.cards && b.id == M_PLAN) continue;
 		const char *t = TR (b.t);
@@ -550,17 +588,18 @@ static void head_paint (long, long w, long h)
 	}
 	const char *t = g.novel.title.empty () ? TR ("Sans titre") : g.novel.title.c_str ();
 	// au milieu : ecrire, ou voir tout le plan
-	const char *tab[2] = { TR ("Écrire"), TR ("Fiches") };
-	int tw[2], all = 20;
-	for (int i = 0; i < 2; i++) all += tw[i] = (int) ui_text_width ((long) tab[i], 14, F_BOLD ()) + 4;
+	const char *tab[3] = { TR ("Écrire"), TR ("Fiches"), TR ("Lire") };
+	int tw[3], all = 40;
+	for (int i = 0; i < 3; i++) all += tw[i] = (int) ui_text_width ((long) tab[i], 14, F_BOLD ()) + 4;
 	int tx = std::min (std::max (((int) w - all) / 2, 48 + (int) ui_text_width ((long) t, 17, serif ()) + 28), x - all - 20);
 	ui_text_fit ((long) t, 48, 29, jet (TJ_TEXT1), 17, serif (), std::max (tx - 68, 20));
-	for (int i = 0; i < 2; i++)
+	const int now = g.reading ? 2 : g.cards ? 1 : 0;
+	for (int i = 0; i < 3; i++)
 	{
-		bool on = g.cards == (i == 1), hot = H.hover (tx - 8, 0, tw[i] + 16, (int) h - 1);
+		bool on = now == i, hot = H.hover (tx - 8, 0, tw[i] + 16, (int) h - 1);
 		ui_text ((long) tab[i], tx + 2, 28, jet (on || hot ? TJ_TEXT1 : TJ_TEXT2), 14, on ? F_BOLD () : F_UI (), 0);
 		if (on) ui_fill (tx, h - 3, tw[i], 3, jet (TJ_ACCENT));
-		else H.add (tx - 8, 0, tw[i] + 16, (int) h - 1, [i] { show_cards (i == 1); });
+		else H.add (tx - 8, 0, tw[i] + 16, (int) h - 1, [i] { if (i == 2) show_read (true); else if (i == 1 || g.cards) show_cards (i == 1); else show_read (false); });
 		tx += tw[i] + 20;
 	}
 }
@@ -619,6 +658,7 @@ static void strip_paint (long, long w, long h)
 		l = fmt (TR ("Scènes : %d, chapitres : %d"), (int) ids.size (), chapter_count (g.novel));
 		if (!g.failed) r = fmt (TR ("À écrire : %d"), todo);
 	}
+	if (g.reading) { Str rr; read_line (l, rr); if (!g.failed) r = rr; }
 	int lw = (int) ui_text_width ((long) l.c_str (), 12, F_UI ()), rw = (int) ui_text_width ((long) r.c_str (), 12, F_UI ());
 	ui_text ((long) l.c_str (), 16, 24, jet (TJ_TEXT2), 12, F_UI (), 0);
 	ui_text ((long) r.c_str (), w - 16 - rw, 24, jet (g.failed ? TJ_DANGER : TJ_TEXT2), 12, F_UI (), 0);
@@ -635,12 +675,13 @@ void layout_all ()
 	bool wr = g.screen == SC_WRITE, f = g.focus;
 	ui_w_show (s_head, wr);
 	ui_w_show (s_strip, wr && !f);
-	write_show (wr && !g.cards);
+	write_show (wr && !g.cards && !g.reading);
+	ui_w_show (g_readView, wr && g.reading);
 	ui_w_show (g_cardsView, wr && g.cards);
 	home_show (g.screen == SC_HOME);
 	import_show (g.screen == SC_IMPORT);
 	bool small = w < 1100;					// (l'ecran 1024 du Pi : des volets plus etroits)
-	int sw = small ? 312 : SIDE_W, side = wr && !f && g.side != SD_NONE ? sw : 0, plan = wr && !f && !g.cards && g.plan ? (small ? 212 : PLAN_W) : 0;
+	int sw = small ? 312 : SIDE_W, side = wr && !f && !g.reading && g.side != SD_NONE ? sw : 0, plan = wr && !f && !g.cards && !g.reading && g.plan ? (small ? 212 : PLAN_W) : 0;
 	if (w - side - plan < 360) plan = 0;
 	ui_w_show (g_planView, plan > 0);
 	ui_w_show (g_sideView, side > 0);
@@ -649,7 +690,8 @@ void layout_all ()
 		int hh = f ? 32 : HEAD_H, bottom = f ? 0 : STRIP_H;
 		view_place (s_head, 0, 0, w, hh);
 		view_place (s_strip, 0, h - STRIP_H, w, STRIP_H);
-		if (g.cards) cards_place (0, hh, w - side, h - hh - bottom);
+		if (g.reading) read_place (0, hh, w, h - hh - bottom);
+		else if (g.cards) cards_place (0, hh, w - side, h - hh - bottom);
 		else write_place (plan, hh, w - plan - side, h - hh - bottom, plan);
 		side_place (w - sw, HEAD_H, sw, h - HEAD_H - STRIP_H);
 	}
@@ -673,6 +715,7 @@ static void redraw_now ()
 	page_dirty ();
 	plan_dirty ();
 	cards_dirty ();
+	read_dirty ();
 	side_dirty ();
 	ui_w_draw (0);
 	ui_update_all ();
@@ -698,6 +741,7 @@ static bool handle (long t)
 			id = key == KEY_ENTER ? M_NSCENE : key == 0x2E || key == 0x57 ? M_BIGGER : key == 0x2D || key == 0x56 ? M_SMALLER : -1;
 		if (id < 0 && (mods & UI_MOD_ALT)) id = key == KEY_UP ? M_PREV : key == KEY_DOWN ? M_NEXT : -1;
 		if (id < 0 && key == KEY_ESC && g.focus) id = M_FOCUS;
+		if (id < 0 && key == KEY_ESC && g.reading) id = M_READ;
 		if (id > 0) { int c = (int) id; later ([c] { command (c); }); }
 	}
 	return true;
@@ -720,6 +764,7 @@ int main (int argc, char **argv)
 	s_strip = ui_view (0, 0, 10, 10, 0); ui_view_on (s_strip, (long) strip_paint, (long) strip_mouse, 0, 0);
 	write_init ();
 	cards_init ();
+	read_init ();
 	side_init ();
 	home_init ();
 	ui_menu ((long) MENUS);

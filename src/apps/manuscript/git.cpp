@@ -76,6 +76,7 @@ Str git_remote (const Str &dir)
 	}
 	return "";
 }
+bool git_tracks (const Str &root, const Str &path) { Str s; return read_file (root + "/.git/index", s) && s.find (path) != Str::npos; }
 bool remove_tree (const Str &dir)
 {
 	DIR *d = opendir (dir.c_str ());
@@ -163,6 +164,46 @@ bool Git::fail (const Str &out)						// -> faux ; why et detail d'apres ce que g
 	return false;
 }
 
+// ---- les fichiers d'origine --------------------------------------------------------------------------------------------------------
+bool Git::put_files (const std::vector<Str> &who)
+{
+	Str o;
+	std::vector<Str> add = { "add", "--" }, com = who, tail;
+	for (auto &f : m_t.files)
+	{
+		Str p = m_t.root + "/" + f.first;
+		if (!write_file (p, f.second)) { detail = f.first; why = GW_OTHER; for (auto &g : m_t.files) { run ({ "checkout", "--quiet", "--", ":(top,literal)" + g.first }); if (&g == &f) break; } return false; }
+		tail.push_back (":(top,literal)" + f.first);
+	}
+	add.insert (add.end (), tail.begin (), tail.end ());
+	for (const Str &x : { Str ("commit"), Str ("--quiet"), Str ("-m"), m_t.message.empty () ? Str ("Manuscrit") : m_t.message, Str ("--") }) com.push_back (x);
+	com.insert (com.end (), tail.begin (), tail.end ());
+	if (run (add, &o) != 0 || run (com, &o) != 0)
+	{
+		bool cut = m_stop;
+		m_stop = false;
+		std::vector<Str> un = { "reset", "--quiet", "--" };
+		un.insert (un.end (), tail.begin (), tail.end ());
+		run (un);
+		for (auto &f : m_t.files) if (run ({ "checkout", "--quiet", "--", ":(top,literal)" + f.first }) != 0) unlink ((m_t.root + "/" + f.first).c_str ());
+		m_stop = cut;
+		return fail (o);
+	}
+	return true;
+}
+void Git::take_back ()							// les changements restent dans le roman : l'envoi suivant les refait
+{
+	bool cut = m_stop;
+	m_stop = false;
+	run ({ "reset", "--quiet", "--soft", "HEAD~1" });
+	for (auto &f : m_t.files)
+	{
+		run ({ "reset", "--quiet", "--", ":(top,literal)" + f.first });
+		if (run ({ "checkout", "--quiet", "--", ":(top,literal)" + f.first }) != 0) unlink ((m_t.root + "/" + f.first).c_str ());
+	}
+	m_stop = cut;
+}
+
 // ---- le travail ------------------------------------------------------------------------------------------------------------------
 void Git::work ()
 {
@@ -186,8 +227,8 @@ void Git::work ()
 	if (run ({ "config", "user.email" }, &o) != 0) { who.push_back ("-c"); who.push_back ("user.email=manuscrit@localhost"); }
 	auto as = [&] (std::vector<Str> v) { v.insert (v.begin (), who.begin (), who.end ()); return v; };
 	// 1. ce qui a change dans le roman : un commit (removed/ reste ici)
-	if (run ({ "add", "-A", "--", ".", ":(exclude)removed" }, &o) != 0) { fail (o); return; }
-	int diff = run ({ "diff", "--cached", "--quiet", "--", "." }, &o);
+	if (m_t.own && run ({ "add", "-A", "--", ".", ":(exclude)removed" }, &o) != 0) { fail (o); return; }
+	int diff = !m_t.own ? 0 : run ({ "diff", "--cached", "--quiet", "--", "." }, &o);
 	if (diff == 1)
 	{
 		if (run (as ({ "commit", "--quiet", "-m", m_t.message.empty () ? Str ("Manuscrit") : m_t.message, "--", "." }), &o) != 0) { fail (o); return; }
@@ -219,8 +260,13 @@ void Git::work ()
 	}
 	// 3. l'envoi
 	if (m_t.what != GT_SEND) return;
+	if (!m_t.files.empty ())
+	{
+		if (changed) { why = GW_AGAIN; return; }		// (les fichiers viennent de changer : a refaire d'apres eux)
+		if (!put_files (who)) return;
+	}
 	if (remote && run ({ "rev-parse", "HEAD", there }, &o) == 0) { std::vector<Str> v = split (trim (o), '\n'); if (v.size () == 2 && v[0] == v[1]) return; }
-	if (run ({ "push", "--quiet", "-u", "origin", "HEAD:refs/heads/" + branch }, &o) != 0) { fail (o); return; }
+	if (run ({ "push", "--quiet", "-u", "origin", "HEAD:refs/heads/" + branch }, &o) != 0) { fail (o); if (!m_t.files.empty ()) take_back (); return; }
 	sent = true;
 }
 void *Git::body (void *me) { Git *g = (Git *) me; g->work (); if (g->m_stop) g->why = GW_CANCEL; g->m_run = false; return 0; }

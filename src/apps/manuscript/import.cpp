@@ -278,6 +278,8 @@ const char *read_import (const std::vector<Str> &paths, const Str &folder, Impor
 		if (s.find ('\0') != Str::npos) return "Un des fichiers n'est pas du texte.";
 		for (size_t i = 0; i < s.size (); i++) { if (s[i] == '\r') { if (i + 1 >= s.size () || s[i + 1] != '\n') t += '\n'; } else t += s[i]; }
 		f.path = p;
+		f.crlf = s.find ("\r\n") != Str::npos;
+		f.bom = raw.compare (0, 3, "\xEF\xBB\xBF") == 0;
 		f.name = base_of (p);
 		if (!folder.empty () && p.compare (0, folder.size (), folder) == 0)
 		{
@@ -474,17 +476,27 @@ Str line_role_word (const Import &im, const Line &l)
 
 // ---- le roman ---------------------------------------------------------------------------------------------------------------------
 // une ligne de texte Markdown -> la notre : *italique*, **gras**, sans echappements ; les liens deviennent leur texte
-static Str clean (const Str &s, bool md, Str &note)
+static Str clean (const Str &s, bool md, Str &note, int form)
 {
 	if (!md) { Str o; for (char c : s) { if (c == '*' || c == '\\') o += '\\'; o += c; } return trim (o); }
-	Str o;
+	Str o, lead;
+	if (!form)							// une puce, un numero gardent leur retrait
+	{
+		size_t k = 0;
+		while (k < s.size () && (s[k] == ' ' || s[k] == '\t')) { lead += s[k] == '\t' ? "    " : " "; k++; }
+		Shape l;
+		parse_line (s, l);
+		if (!is_list (l.kind)) lead.clear ();
+	}
+	const size_t first = std::min (s.find_first_not_of (" \t"), s.size ());
 	for (size_t i = 0; i < s.size (); i++)
 	{
 		char c = s[i];
 		if (c == '\\' && i + 1 < s.size () && ispunct ((unsigned char) s[i + 1]))
 		{
 			char d = s[++i];
-			if (d == '*' || d == '\\') o += '\\';
+			bool sign = !form && (d == '~' || (i == first + 1 && strchr ("#->+", d)) || (d == '.' && i > first + 1 && s.find_first_not_of ("0123456789", first) == i - 1));	// (en tete : du texte, pas une puce)
+			if (d == '*' || d == '\\' || sign) o += '\\';
 			o += d;
 			continue;
 		}
@@ -517,10 +529,17 @@ static Str clean (const Str &s, bool md, Str &note)
 		}
 		o += c;
 	}
-	return trim (o);
+	o = trim (o);
+	return o.empty () ? o : lead + o;
 }
 
-Novel build_import (const Import &im)
+Str source_path (const Source &f)
+{
+	Str o;
+	for (const Str &d : f.dirs) o += d + "/";
+	return o + f.name;
+}
+Novel build_import (const Import &im, Trace *trace)
 {
 	Novel n;
 	n.title = im.title;
@@ -528,14 +547,18 @@ Novel build_import (const Import &im)
 	Str sceneTitle;
 	bool open = false;			// une scene a deja un titre ou du texte
 	const Source *in = 0;			// le fichier que l'on lit
+	int pa = 0, pb = 0, no = 0, ln = 0;	// les lignes du paragraphe en cours ; le fichier, la ligne
+	std::vector<Str> from;			// de quel fichier vient chaque chapitre
+	if (trace) trace->assign (im.files.size (), {});
+	auto piece = [&] (int kind, const Str &t, int a, int b) { if (trace) (*trace)[no].push_back ({ kind, a, b, t }); };
 	int inChapter = -1;			// le niveau de dossiers qui est un chapitre (-1 : aucun)
 	auto chapter = [&] () -> Chapter &
 	{
 		if (n.parts.empty ()) n.parts.push_back (Part ());
-		if (n.parts.back ().chapters.empty ()) n.parts.back ().chapters.push_back (Chapter ());
+		if (n.parts.back ().chapters.empty ()) { n.parts.back ().chapters.push_back (Chapter ()); from.push_back (in ? source_path (*in) : Str ()); }
 		return n.parts.back ().chapters.back ();
 	};
-	auto flush = [&] () { if (!para.empty ()) { body += (body.empty () ? "" : "\n") + para; para.clear (); } };
+	auto flush = [&] () { if (!para.empty ()) { piece (PK_PARA, para, pa, pb); body += (body.empty () ? "" : "\n") + para; para.clear (); } };
 	auto end_scene = [&] ()
 	{
 		flush ();
@@ -547,6 +570,7 @@ Novel build_import (const Import &im)
 			s.note = note;
 			s.state = body.empty () ? ST_TODO : ST_DRAFT;
 			s.text = text_of (body);
+			if (in) s.source = source_path (*in);
 			chapter ().scenes.push_back (s);
 		}
 		body.clear (); note.clear (); sceneTitle.clear (); open = false;
@@ -572,9 +596,11 @@ Novel build_import (const Import &im)
 		Chapter c;
 		c.title = t;
 		n.parts.back ().chapters.push_back (c);
+		from.push_back (in ? source_path (*in) : Str ());
 	};
 	for (const Source &f : im.files)
 	{
+		no = (int) (&f - &im.files[0]);
 		bool md = ext_of (f.path) != "txt", any = false;
 		if (f.use == US_SKIP) continue;
 		if (f.use != US_TEXT)					// une fiche : son titre est le nom, le reste la description
@@ -586,7 +612,7 @@ Novel build_import (const Import &im)
 			{
 				if (l.kind == LK_H1 && s.text.empty ()) { s.name = heading_text (l.text); continue; }
 				if (l.kind == LK_BLANK || l.kind == LK_HEAD || l.kind == LK_SEP) continue;
-				Str t = l.kind >= LK_H1 && l.kind <= LK_H4 ? "#### " + heading_text (l.text) : clean (l.text, md, none);
+				Str t = l.kind >= LK_H1 && l.kind <= LK_H4 ? "**" + heading_text (l.text) + "**" : clean (l.text, md, none, 1);
 				if (!t.empty ()) s.text += (s.text.empty () ? "" : "\n") + t;
 			}
 			(f.use == US_PERSON ? n.people : n.places).push_back (s);
@@ -601,8 +627,11 @@ Novel build_import (const Import &im)
 			if (im.dirRule[i] == RO_CHAPTER) inChapter = i;
 			if (i < from || im.dirRule[i] == RO_SKIP) continue;
 			Str t = pretty (f.dirs[i], false);
+			end_scene ();
+			in = &f;
 			if (im.dirRule[i] == RO_BOOK) new_book (t); else if (im.dirRule[i] == RO_PART) new_part (t); else new_chapter (t);
 		}
+		end_scene ();
 		in = &f;
 		if (im.fileRule == RO_BOOK) new_book (pretty (f.name, true));
 		// un fichier sans titre de chapitre en est un, au nom du fichier (sauf s'il est seul)
@@ -614,10 +643,11 @@ Novel build_import (const Import &im)
 		for (const Line &l : f.lines)
 		{
 			int r = im.rule[l.kind];
+			ln = (int) (&l - &f.lines[0]);
 			if (l.kind == LK_BLANK) { flush (); continue; }
-			if (l.kind == LK_SEP && r == RO_SCENE) { end_scene (); continue; }
+			if (l.kind == LK_SEP && r == RO_SCENE) { end_scene (); piece (PK_SEP, "", ln, ln); continue; }
 			if (r == RO_SKIP) { flush (); continue; }
-			if (r == RO_NOTE) { flush (); Str t; clean (l.text, md, note); continue; }
+			if (r == RO_NOTE) { flush (); Str t; clean (l.text, md, note, im.form); continue; }
 			if (r == RO_TITLE) { flush (); continue; }
 			if (r == RO_BOOK || r == RO_PART || r == RO_CHAPTER || r == RO_SCENE)
 			{
@@ -625,27 +655,41 @@ Novel build_import (const Import &im)
 				bool first = fresh;
 				fresh = false;
 				// « # Tome 1 : ... » en tete du dossier du tome : son titre, pas un chapitre de plus
-				if (n.parts.size () && n.parts.back ().opens && n.parts.back ().chapters.empty () && body.empty () && para.empty () && !open && says_book (t)) { n.parts.back ().book = t; continue; }
-				if (r == RO_BOOK) { new_book (t); continue; }
-				if (r == RO_PART) { new_part (t); continue; }
-				if (r == RO_CHAPTER && inChapter < 0) { new_chapter (t); continue; }
-				if (first && inChapter >= 0) { flush (); sceneTitle = t; continue; }
+				if (n.parts.size () && n.parts.back ().opens && n.parts.back ().chapters.empty () && body.empty () && para.empty () && !open && says_book (t)) { piece (PK_BOOK, t, ln, ln); n.parts.back ().book = t; continue; }
+				if (r == RO_BOOK) { new_book (t); piece (PK_BOOK, t, ln, ln); continue; }
+				if (r == RO_PART) { new_part (t); piece (PK_PART, t, ln, ln); continue; }
+				if (r == RO_CHAPTER && inChapter < 0) { new_chapter (t); piece (PK_CHAPTER, t, ln, ln); continue; }
+				if (first && inChapter >= 0) { flush (); sceneTitle = t; piece (PK_SCENE, t, ln, ln); continue; }
 				end_scene (); sceneTitle = t; open = true;
+				piece (PK_SCENE, t, ln, ln);
 				continue;
 			}
 			fresh = false;
 			// du texte
-			Str t = l.kind >= LK_H1 && l.kind <= LK_H4 ? "**" + heading_text (l.text) + "**" : clean (l.text, md, note);
+			Str t = l.kind >= LK_H1 && l.kind <= LK_H4 ? (im.form ? "**" + heading_text (l.text) + "**" : "#### " + heading_text (l.text)) : clean (l.text, md, note, im.form);
 			if (l.kind == LK_SEP) t = "\\*\\*\\*";
 			if (t.empty ()) continue;
-			Shape as;
-			parse_line (t, as);				// une citation, une puce, un numero : gardes, chacun son paragraphe
-			if (as.kind == BK_QUOTE && !para.empty () && starts (para, "> ")) t = t.substr ((size_t) as.start);
-			else if (as.kind == BK_BULLET ? t[0] != '-' : as.kind == BK_QUOTE || as.kind == BK_NUMBER) flush ();
+			if (im.form == 1) { if (starts (t, "> ")) t = t.substr (2); }
+			else
+			{
+				Shape as;
+				parse_line (t, as);			// une citation, une puce, un numero : gardes, chacun son paragraphe
+				if (as.kind == BK_QUOTE && !para.empty () && starts (para, "> ")) t = t.substr ((size_t) as.start);
+				else if (as.kind == BK_BULLET ? trim (t)[0] != '-' : as.kind == BK_QUOTE || as.kind == BK_NUMBER)
+				{
+					flush ();
+					if (as.kind == BK_BULLET && !im.form) t[t.find_first_not_of (' ')] = '-';
+				}
+				else if (as.kind == BK_BULLET) t = trim (t);	// (« - Bonjour » : un dialogue)
+			}
+			bool item = !im.form && l.kind == LK_TEXT && strchr ("*+", trim (l.text)[0]) && starts (trim (t), "- ");	// (une puce, elle)
 			bool dialogue = starts (t, "\xE2\x80\x94") || starts (t, "\xE2\x80\x93") || starts (t, "- ") || starts (t, "\xC2\xAB");
-			if (starts (t, "- ")) t = "\xE2\x80\x94 " + t.substr (2);
+			if (item) ;
+			else if (starts (t, "- ")) t = "\xE2\x80\x94 " + t.substr (2);
 			else if (starts (t, "-- ")) { t = "\xE2\x80\x94 " + t.substr (3); dialogue = true; }
 			if (!para.empty () && (f.lineIsParagraph || dialogue || hard || l.kind != LK_TEXT)) flush ();
+			if (para.empty ()) pa = ln;
+			pb = ln;
 			para += (para.empty () ? "" : " ") + t;
 			hard = l.text.size () > 1 && ((l.text[l.text.size () - 1] == ' ' && l.text[l.text.size () - 2] == ' ') || l.text.back () == '\\');
 			if (l.kind != LK_TEXT) flush ();
@@ -654,6 +698,14 @@ Novel build_import (const Import &im)
 		if (im.files.size () > 1) end_scene ();
 	}
 	end_scene ();
+	{
+		size_t k = 0;						// (un chapitre sans texte : sa scene vide vient aussi du fichier)
+		for (Part &p : n.parts) for (Chapter &c : p.chapters)
+		{
+			if (c.scenes.empty ()) { Scene s; s.id = n.nextId++; if (k < from.size ()) s.source = from[k]; c.scenes.push_back (s); }
+			k++;
+		}
+	}
 	chapter ();
 	// « Tome 2 : La breche » en deuxieme : « La breche », l'app dit le rang ; un autre rang reste ecrit
 	int rank = 0;
