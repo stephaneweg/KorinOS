@@ -6,6 +6,7 @@
 #   lib/musegadget/LICENSE     la licence du SDK ; NOTICE.korin : ce que Korin a changé
 #   bin/musegadget             la commande (#!/bin/python3) ; bin/akpipe : le son de la voix (AudioKit)
 #   apps/musegadget.app/       la fenêtre (src/apps/musegadget/main.c, construite par tools/pc/apps.sh)
+#   apps/musechat.app/         Muse Chat, la conversation avec l'avatar (src/apps/musechat, docs/MUSECHAT.md)
 # tools/pc/sysroot.sh n'en sait rien : tools/musegadget/sysroot.sh <arbre> le copie dans un arbre (essais, paquet).
 #
 #   MUSE_SDK=/chemin/du/dépôt sh tools/musegadget/build.sh
@@ -61,11 +62,12 @@ cp -r "$OUT/src/musegadget" "$R/lib/"
 cp src/apps/musegadget/musegadget "$R/bin/musegadget"
 chmod 755 "$R/bin/musegadget"
 # la fenêtre (tools/pc/apps.sh musegadget) et akpipe, le son pour la voix (tools/bin/build_c.sh akpipe)
-for f in build/pc/apps/sdroot/apps/musegadget.app/main build/bin/x86_64/akpipe; do
-	[ -f "$f" ] || { echo "musegadget : $f manque (sh tools/pc/apps.sh musegadget ; sh tools/bin/build_c.sh akpipe)" >&2; exit 1; }
+# et Muse Chat, la conversation avec l'avatar aux yeux cyan (tools/pc/apps.sh musechat, docs/MUSECHAT.md)
+for f in build/pc/apps/sdroot/apps/musegadget.app/main build/pc/apps/sdroot/apps/musechat.app/main build/bin/x86_64/akpipe; do
+	[ -f "$f" ] || { echo "musegadget : $f manque (sh tools/pc/apps.sh musegadget musechat ; sh tools/bin/build_c.sh akpipe)" >&2; exit 1; }
 done
 mkdir -p "$R/apps"
-cp -r build/pc/apps/sdroot/apps/musegadget.app "$R/apps/"
+cp -r build/pc/apps/sdroot/apps/musegadget.app build/pc/apps/sdroot/apps/musechat.app "$R/apps/"
 cp build/bin/x86_64/akpipe "$R/bin/akpipe"
 python3 -m py_compile "$R/bin/musegadget"
 find "$R" -name __pycache__ -prune -exec rm -rf {} +

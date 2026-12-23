@@ -1,0 +1,17 @@
+# Les mots de Muse Chat en anglais : texte des sources = traduction (ui_tr_load).
+curieux = curious
+perplexe = puzzled
+amusé = amused
+fâché = angry
+amoureux = in love
+je réfléchis... = thinking...
+content = happy
+avatar = avatar
+Muse réfléchit... = Muse is thinking...
+Moi = Me
+Prêt. Écris-moi quelque chose ! = Ready. Write me something!
+Écris à Muse... (essaie : sois amoureux) = Write to Muse... (try: be in love)
+Envoyer = Send
+Salut ! Je suis Muse, dans une fenêtre Korin. Demande-moi quelque chose, ou dis-moi : sois fâché, sois amoureux, sois amusé, sois curieux, sois perplexe. = Hi! I'm Muse, in a Korin window. Ask me anything, or tell me: be angry, be in love, be amused, be curious, be puzzled.
+pas de réponse, code du programme d'aide = no reply, helper exit code
+Prêt. = Ready.

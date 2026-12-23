@@ -1,0 +1,8 @@
+# Manifeste de Muse Chat, une conversation de bureau avec la Muse et son avatar aux yeux cyan (docs/MUSECHAT.md)
+name     = Muse Chat
+category = Internet
+description = Écrit à votre Muse dans une fenêtre : l'historique de la conversation et un avatar aux deux yeux cyan qui change d'expression (content, curieux, perplexe, amusé, fâché, amoureux).
+keywords = muse chat avatar yeux conversation assistant ia expression
+help = Écrivez un message puis Entrée ou Envoyer ; la Muse répond dans l'historique, l'avatar réfléchit pendant l'attente (jusqu'à deux minutes).
+help = Demandez une humeur pour changer les yeux : sois fâché, sois amoureux, sois amusé, sois curieux, sois perplexe.
+help = Il faut un PC déjà appairé à la Muse (paquet musegadget, commande musegadget pair) ; Muse Chat parle dans une conversation à part, pas dans le chat principal.
