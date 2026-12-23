@@ -58,7 +58,8 @@ même si la machine est lente. Cela demande un dessin qui ne dépend que de l'in
 1. **Le modèle et les lecteurs** (fait le 23/12) : MIDI, FMS, KSON en notes ; banc sous Linux sur les démos de Koton et les
    59 morceaux de FM Tracker.
 2. **L'app** (faite le 23/12, essayée sous QEMU, paquet `musicmachine`) : fenêtre, vue Fils, son synchronisé sur la position jouée (`ak_position`), déplacement.
-3. **Perles, Ronde**, volet des voix, palettes, plein écran.
+3. **Perles, Ronde** (faites le 23/12, Ctrl+1 à 3) ; restent le volet des voix, les palettes, le plein écran (F11 est pris
+   par Elegant).
 4. **`mp4enc`** : construction pour le PC puis le Pi, essai comparé x264 / OpenH264.
 5. **Exporter** : dialogue, formats d'image, avancement ; fichier relu dans Media Player et sur un autre appareil.
 6. Plus tard : « Voir en images » dans Koton, FM Tracker et Arabesque ; un MP3 ou un micro (rythme et graves/aigus

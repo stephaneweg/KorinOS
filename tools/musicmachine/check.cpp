@@ -50,19 +50,27 @@ int main (int argc, char **argv)
 		for (const Voice &v : s.voices) { notes += v.notes.size (); lines += v.lines.size (); size_t n = 0; for (const Line &l : v.lines) n += l.size (); lost += v.notes.size () - n; }
 		if (shot)
 		{
-			render (P, s, at);
+			render (P, s, at, (View) (getenv ("VIEW") ? atoi (getenv ("VIEW")) : 0));	// VIEW=0..2 : Fils, Perles, Ronde
 			FILE *f = fopen (shot, "wb");
 			fprintf (f, "P6\n%d %d\n255\n", w, h);
 			for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { uint32_t c = px[(size_t) y * P.stride + x]; fputc (c >> 16 & 255, f); fputc (c >> 8 & 255, f); fputc (c & 255, f); }
 			fclose (f);
 			continue;
 		}
-		auto t0 = std::chrono::steady_clock::now ();
-		int frames = 0;
-		for (double t = -0.5; t < s.length + 1; t += 0.37, frames++) render (P, s, t);
-		double ms = std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now () - t0).count () / frames;
-		printf ("%-24s %6.1f s  %2zu voix %2zu fils %5zu notes (%zu sans fil) %4zu coups  touches %d..%d  %.1f ms/image%s\n", base, s.length,
-			s.voices.size (), lines, notes, lost, s.drums.size (), s.low, s.high, ms, s.missing ? "  (greffons manquants)" : "");
+		double ms[NVIEWS];
+		for (int y = 0; y < h; y++) for (int x = w; x < P.stride; x++) px[(size_t) y * P.stride + x] = 0x5A5A5A5A;
+		for (int k = 0; k < NVIEWS; k++)
+		{
+			auto t0 = std::chrono::steady_clock::now ();
+			int frames = 0;
+			for (double t = -0.5; t < s.length + 1; t += 1.11, frames++) render (P, s, t, (View) k);
+			ms[k] = std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now () - t0).count () / frames;
+		}
+		bool out = false;
+		for (int y = 0; y < h; y++) for (int x = w; x < P.stride; x++) out |= px[(size_t) y * P.stride + x] != 0x5A5A5A5A;
+		if (out) { printf ("%-24s DESSINE HORS DE L'IMAGE\n", base); bad++; }
+		printf ("%-24s %6.1f s  %2zu voix %2zu fils %5zu notes (%zu sans fil) %4zu coups  touches %d..%d  %.1f %.1f %.1f ms/image%s\n", base, s.length,
+			s.voices.size (), lines, notes, lost, s.drums.size (), s.low, s.high, ms[0], ms[1], ms[2], s.missing ? "  (greffons manquants)" : "");
 	}
 	return bad != 0;
 }

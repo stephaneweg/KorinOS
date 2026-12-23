@@ -7,7 +7,7 @@
 //   sound.*  le son, et l'horloge que suit l'image
 //   koton_*  le moteur de Koton, compile tel quel
 //
-// La fenetre : l'image, et dessous une barre (Lire, la position, le volume, Ouvrir).
+// La fenetre : l'image, et dessous une barre (Lire, la vue, la position, le volume, Ouvrir).
 //
 #include "scene.h"
 #include "sound.h"
@@ -23,11 +23,12 @@ using namespace mm;
 #define EXAMPLE	APPDIR "canon.mid"
 
 enum { BAR = 56, MARGIN = 12, STEPS = 10000 };		// la barre ; les crans de la glissiere de position
-enum { M_OPEN = 1, M_EXAMPLE, M_PLAY, M_START, M_BACK, M_FORWARD, M_ABOUT };
+enum { M_OPEN = 1, M_EXAMPLE, M_PLAY, M_START, M_BACK, M_FORWARD, M_ABOUT, M_THREADS, M_BEADS, M_ROUND };
 static const char *const MENUS =
 	"MFichier\n" "I1\tOuvrir...\tCtrl+O\n" "I2\tOuvrir l'exemple\n"
 	"MLecture\n" "I3\tLire ou mettre en pause\tCtrl+P\n" "I4\tRevenir au début\tCtrl+D\n" "-\n"
 	"I5\tReculer de 5 secondes\n" "I6\tAvancer de 5 secondes\n"
+	"MAffichage\n" "I8\tFils\tCtrl+1\n" "I9\tPerles\tCtrl+2\n" "I10\tRonde\tCtrl+3\n"
 	"MAide\n" "I7\tÀ propos de MusicMachine\n";
 
 static struct ui_vars ui;
@@ -36,7 +37,7 @@ static unsigned jet (int tj) { return s_jet[tj / 4] & 0xFFFFFF; }
 
 static Song g_song;
 static Player g_player;
-static long g_play, g_pos, g_vol, g_open;
+static long g_play, g_view, g_pos, g_vol, g_open;
 static bool g_dirty = true, g_wasOn;
 static double g_dragged;			// quand la glissiere a ete tiree
 static char g_dir[260] = "HOME:/", g_time[40];
@@ -81,7 +82,7 @@ static void frame ()
 	int w = (int) ui.w, h = view_h ();
 	if (w < 8 || h < 8) return;
 	Pixels px = { (uint32_t *) ui.surf, w, w, h };
-	render (px, g_song, g_player.position ());
+	render (px, g_song, g_player.position (), (View) ui_w_get_value (g_view));
 	long room = w - FRAME_CAP_W - 2 * MARGIN - 20;
 	if (g_song.format == F_NONE)
 	{
@@ -107,7 +108,7 @@ static void frame ()
 }
 
 // ---- la barre --------------------------------------------------------------------------------------------------------------
-enum { PLAY_W = 96, OPEN_W = 104, VOL_W = 110, TIME_W = 92, ROW_H = 32 };
+enum { PLAY_W = 96, VIEW_W = 190, OPEN_W = 104, VOL_W = 110, TIME_W = 92, ROW_H = 32 };
 static long time_x () { return ui.w - MARGIN - OPEN_W - MARGIN - VOL_W - MARGIN - TIME_W; }
 
 static void draw_time (bool force)
@@ -129,6 +130,8 @@ static void place ()
 	ui_fill (0, view_h (), ui.w, 1, jet (TJ_LINE));
 	ui_w_move (g_play, x, y, PLAY_W, ROW_H);
 	x += PLAY_W + MARGIN;
+	ui_w_move (g_view, x, y, VIEW_W, ROW_H);
+	x += VIEW_W + MARGIN;
 	ui_w_move (g_pos, x, y, time_x () - MARGIN - x, ROW_H);
 	ui_w_move (g_vol, ui.w - MARGIN - OPEN_W - MARGIN - VOL_W, y, VOL_W, ROW_H);
 	ui_w_move (g_open, ui.w - MARGIN - OPEN_W, y, OPEN_W, ROW_H);
@@ -161,7 +164,6 @@ static void toggle ()
 	if (g_song.format == F_NONE) return;
 	if (!g_player.playing () && g_player.position () >= g_song.length) g_player.seek (0);
 	g_player.play (!g_player.playing ());
-	g_dirty = true;
 	g_dirty = true;
 }
 static void seek (double s) { g_player.seek (s); g_dirty = true; }
@@ -212,6 +214,7 @@ static void command (long id)
 	case M_START: seek (0); break;
 	case M_BACK: seek (g_player.position () - 5); break;
 	case M_FORWARD: seek (g_player.position () + 5); break;
+	case M_THREADS: case M_BEADS: case M_ROUND: ui_w_set_value (g_view, id - M_THREADS); g_dirty = true; break;
 	case M_ABOUT:
 		ui_message ((long) "MusicMachine", (long) TR ("La musique en images : un point suit chaque voix d'un morceau MIDI, FM Song ou Koton."), UM_OK);
 		redraw (0, 0);
@@ -229,6 +232,7 @@ static bool handle (long t)				// faux : quitter
 	if (t == WEV_THEME) { redraw (0, 0); return true; }
 	if (w == g_play && code == UN_ACTIVATE) toggle ();
 	else if (w == g_open && code == UN_ACTIVATE) choose ();
+	else if (w == g_view && code == UN_CHANGE) g_dirty = true;
 	else if (w == g_vol && code == UN_CHANGE) g_player.volume ((int) ui_w_get_value (g_vol));
 	else if (w == g_pos && code == UN_CHANGE) { g_dragged = clock_now (); seek ((double) ui_w_get_value (g_pos) / STEPS * g_song.length); }
 	else if (t == WEV_MOUSE && kind == 1 && !taken && y >= 32 && y < view_h () && x >= 0) toggle ();	// (un clic dans l'image)
@@ -257,9 +261,10 @@ int main (int argc, char **argv)
 	ui_screen ((long) scr);
 	long w = scr[0] - 120 < 1100 ? scr[0] - 120 : 1100, h = scr[1] - scr[2] - scr[3] - 90 < 660 ? scr[1] - scr[2] - scr[3] - 90 : 660;
 	if (ui_window_ex (-1, -1, w, h, (long) "MusicMachine", WF_RESIZABLE | WF_GLYPH_LIGHT) <= 0) return 1;
-	ui_min_size (560, 340);
+	ui_min_size (780, 340);
 	ui_on_resize ((long) redraw, 0);
 	g_play = ui_pushbutton (0, 0, PLAY_W, ROW_H, (long) TR ("Lire"), UB_DEFAULT);
+	g_view = ui_segmented (0, 0, VIEW_W, ROW_H, (long) TR ("Fils|Perles|Ronde"));
 	g_pos = ui_slider (0, 0, 100, ROW_H, 0, STEPS, 0);
 	g_vol = ui_slider (0, 0, VOL_W, ROW_H, 0, 100, 80);
 	g_open = ui_pushbutton (0, 0, OPEN_W, ROW_H, (long) TR ("Ouvrir..."), 0);

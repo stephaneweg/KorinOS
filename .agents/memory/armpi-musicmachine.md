@@ -8,8 +8,7 @@ metadata:
 ---
 
 **MusicMachine** (`src/apps/musicmachine`, nom choisi par l'utilisateur le 22/12) : un point par voix, la vue « Fils »,
-son synchronisé. Étude et étapes : `docs/DESIGN-POINTS-ET-VOIX.md`. Étapes 1 et 2 faites. Restent : vues Perles et
-Ronde, panneau des voix, palettes, plein écran (3) ; `mp4enc` (4) ; export MP4 (5) ; hôte des greffons de Koton
+son synchronisé. Étude et étapes : `docs/DESIGN-POINTS-ET-VOIX.md`. Étapes 1 et 2 faites. Vues Perles et Ronde faites le 23/12 (après la 1.0). Restent : panneau des voix, palettes, plein écran (3) ; `mp4enc` (4) ; export MP4 (5) ; hôte des greffons de Koton
 (neons.kson et rituel.kson ont des pistes ni montrées ni jouées, l'app le dit).
 
 - L'image est une fonction pure du temps (`scene.cpp`), pour que l'export reprenne la même.
