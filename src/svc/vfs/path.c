@@ -170,22 +170,8 @@ char *chemin_externe(const char *s, char *o)
 	return o + 1;
 }
 
-/* le dossier personnel de l'utilisateur de pid, forme interne, dans out (PATH_MAX) -> 1, 0 sans
- * volume système : celui de son compte dans /etc/users.ini (homes.c, d'après l'uid que le noyau donne
- * pour ce pid) ; « /home » sans users.ini. Plus tard, un home sur le réseau (« /net/<serveur>/<nom> »)
- * passera par le même chemin. */
-static long home_interne(long pid, char *out)
-{
-	const char *rest;
-	const char *e = chemin_virtuel(home_externe(pid_uid(pid)), &rest);
-	if (!e)
-		return 0;
-	out[0] = 0;
-	str_cat(str_cat(out, e + MAP_PHYS), rest);
-	return 1;
-}
-
-/* « HOME: » au début du chemin (sans casse) ? -> longueur du préfixe (5), sinon 0 */
+/* « HOME: » au début du chemin (sans casse) ? -> longueur du préfixe (5), sinon 0. Le dossier est celui du compte de
+ * pid dans /etc/users.ini (home_externe, homes.c), « /home » sans users.ini. */
 static u64 prefixe_home(const char *p)
 {
 	if ((p[0] | 0x20) == 'h' && (p[1] | 0x20) == 'o' && (p[2] | 0x20) == 'm' && (p[3] | 0x20) == 'e' &&
@@ -304,17 +290,19 @@ long resoudre(long pid, const char *path, char *out)
 {
 	char tmp[PATH_MAX], ext[PATH_MAX];
 	u64 h = prefixe_home(path);
-	if (h) { /* « HOME:/a » : le dossier personnel, forme interne */
-		if (!home_interne(pid, tmp))
+	if (h) { /* « HOME:/a » : le dossier personnel, puis comme un chemin absolu : par la table des montages
+		  * (23/12/2026 ; traduit d'emblée en forme interne, « HOME:/GDrive/perso » donnait le dossier vide
+		  * caché sous le montage du Drive) */
+		const char *home = home_externe(pid_uid(pid));
+		if (home[0] != '/') /* (users.ini mal écrit) */
 			return E_NOENT;
-		u64 n = strlen(tmp), r = strlen(path + h);
+		u64 n = strlen(home), r = strlen(path + h);
 		if (n + r + 2 >= PATH_MAX)
 			return E_INVAL;
+		memcpy(tmp, home, n);
 		tmp[n++] = '/';
 		memcpy(tmp + n, path + h, r + 1);
-		if (!path_normalize(dossier_defaut, tmp, out))
-			return E_INVAL;
-		return out[1] ? 0 : E_NOENT; /* (« .. » jusqu'au-dessus des volumes) */
+		return resoudre(pid, tmp, out);
 	}
 	const char *cible;
 	u64 a = prefixe_alias(path, &cible);

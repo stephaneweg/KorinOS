@@ -153,6 +153,14 @@ l'ouverture de la session, retirée de `/etc/mounts.txt`, puis le montage est te
 gdrivefs sur le Pi). **Pas essayé** : le montage réel dans le dossier (PC, faux Drive), la fermeture de la session ;
 **sur le ZBook** : après la mise à jour et un redémarrage, le Drive doit apparaître dans `HOME:/GDrive/perso`.
 
+**`HOME:/GDrive/perso` dans le shell (23/12/2026)** : vfs traduisait `HOME:/…` directement vers le volume système, sans
+la table des montages : `ls HOME:/GDrive/perso` montrait le dossier vide caché sous le montage (rien, sans erreur), et
+un fichier écrit par ce chemin y restait, sans partir chez Google. Fichiers, lui, prend `/home/<compte>/GDrive/perso`.
+`HOME:/` passe maintenant par les montages, comme un chemin absolu (`resoudre`, `src/svc/vfs/path.c`). Essais :
+`sh src/svc/vfs/test/run.sh` (Linux), et Korin PC sous QEMU (compte uid 1000, bash, `gdrivefs`, faux serveur) avec
+l'ancien et le nouveau vfs. **Reste** : sur un volume système en FAT32, un point de montage écrit dans une autre casse
+(`~/gdrive/perso`) mène encore au dossier vide : la table des montages compare la casse, pas FAT32.
+
 ## Vérifié
 
 - **Linux (16-17/11, ASan et UBSan, puis ThreadSanitizer)** : 148 vérifications sur 148 contre `gdrivesrv.py` : listes en plusieurs pages,
