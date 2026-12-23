@@ -180,7 +180,7 @@ static bool among (const Str &e, const char *list)			// « html htm css »
 	size_t n = e.size ();
 	for (const char *p = list; n && *p; )
 	{
-		const char *q = strchrnul (p, ' ');
+		const char *q = p + strcspn (p, " ");
 		if ((size_t) (q - p) == n && !strncmp (p, e.c_str (), n)) return true;
 		p = *q ? q + 1 : q;
 	}

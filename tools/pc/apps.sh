@@ -343,6 +343,11 @@ build_one () { # nom
 		[ -f "$ROOT/build/pc/dbkit/lib/libdbkit.a" ] || { note "base : pas construite (DBKit absent : sh tools/dbkit/build.sh)"; return 0; }
 		FLAGS="$FLAGS -I$ROOT/src/lib/dbkit -I$ROOT/src/lib/dbforms"
 		EXTRA="$ROOT/build/pc/dbkit/lib/libdbkit.a" ;;
+	webstudio)	# (les bases du site par DBKit, l'envoi FTP et les rapports par OpenSSL ; son banc : tools/webstudio/check.sh)
+		[ -f "$ROOT/build/pc/dbkit/lib/libdbkit.a" ] || { note "webstudio : pas construite (DBKit absent : sh tools/dbkit/build.sh)"; return 0; }
+		[ -f "$OSSL/lib/libssl.a" ] || { note "webstudio : pas construite (OpenSSL $ARCH absent : $TPHINT)"; return 0; }
+		FLAGS="$FLAGS -I$ROOT/src/lib/dbkit -I$OSSL/include"
+		EXTRA="$ROOT/build/pc/dbkit/lib/libdbkit.a -L$OSSL/lib -lssl -lcrypto" ;;
 	control)	# (hôte de dlopen : les volets installés par des paquets, sys/applets/*.so, prennent son cadre et ses relais)
 		LINKX=-rdynamic ;;
 	mail|telegram|courier|pocketqi|budget|pkg|pkgd|llm|jamendo|folio)	# (OpenSSL : tools/pc/thirdparty.sh openssl ; pkgman passe par pkg)

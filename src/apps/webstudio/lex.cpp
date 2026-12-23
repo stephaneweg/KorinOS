@@ -16,7 +16,7 @@ bool in_words (const char *list, const Str &w)
 	if (!n) return false;
 	for (const char *p = list; *p; )
 	{
-		const char *q = strchrnul (p, ' ');
+		const char *q = p + strcspn (p, " ");
 		if ((size_t) (q - p) == n && !memcmp (p, w.data (), n)) return true;
 		p = *q ? q + 1 : q;
 	}

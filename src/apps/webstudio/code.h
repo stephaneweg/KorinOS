@@ -30,6 +30,7 @@ public:
 	// les couleurs
 	const std::vector<Tok> &toks (int line);
 	int state (int line);				// a l'entree de la ligne
+	Lang lang_at_line (int line) { return lang_in (lang, state (line), "", 0); }	// au debut de la ligne
 	Lang here ();					// le langage la ou est le curseur
 
 	// des places

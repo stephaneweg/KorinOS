@@ -1,1558 +1,591 @@
 //
-// WebStudio -- l'outil de développement web de Korin (docs/DESIGN-WEBSTUDIO.md) : un site est un dossier ; on l'écrit,
-// le serveur de Korin le sert (webd --dev, docs/WEB.md), F5 l'ouvre dans Jet, chaque enregistrement recharge la page.
+// main.cpp -- WebStudio 2 : des sites web, de l'editeur au serveur (docs/DESIGN-WEBSTUDIO.md)
 //
-//   * l'accueil (aucun site) : Nouveau site, Ouvrir un dossier, les récents, les sites du serveur de ce PC ;
-//   * l'espace de travail : à gauche l'arbre seul (double-clic : déplier un dossier, ouvrir un fichier), au centre les
-//     onglets et le code, en bas le journal du serveur et la recherche dans le site, la barre d'état ;
-//   * menus dans la barre de menus d'Elegant ; raccourcis de VS Code là où ils existent.
+// La fenetre : le ruban, le volet et ses quatre espaces (Site, Fichiers, Bases de donnees, Rapports), ce que l'on fait au
+// milieu, la barre d'etat. Le moteur (base, code, site, sync, repo, data, report...) ne connait pas UIKit : son banc est
+// tools/webstudio/check.sh. PC seulement : le serveur est webd.
 //
-// C++ sur UIKit, appels ui_* directs, couleurs par les jetons du thème (aucune en dur). Les couleurs du code : HTML par
-// l'analyseur XML d'UIKit, CSS et JavaScript par celui de C# (en attendant des analyseurs à eux dans UIKit).
-//
-// MIT License -- Copyright (c) 2026 Stéphane Wegener.
-//
-#include <dirent.h>
-#include <errno.h>
-#include <fcntl.h>
-#include <poll.h>
+#include "ui.h"
 #include <signal.h>
-#include <spawn.h>
-#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
-#include <sys/stat.h>
-#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
-#include <initializer_list>
-#include <uikit.h>
-#include "starters.h"
 
-extern char **environ;
+struct ui_vars ui;
+App g;
+rb::Ribbon g_rib;
+static long s_status;
+static Hots s_hots;
+static Str s_message;
+static double s_messageAt;
+static bool s_redraw, s_quit;
+static std::vector<std::function<void ()> > s_later;
+static int s_tabRemote, s_tabSource, s_tabTable, s_tabQuery, s_tabReport;
+static double secs () { struct timespec t; clock_gettime (CLOCK_MONOTONIC, &t); return (double) t.tv_sec + (double) t.tv_nsec / 1e9; }
+void later (std::function<void ()> f) { s_later.push_back (f); }
+void redraw_all () { s_redraw = true; }
+void status (const Str &s) { s_message = s; s_messageAt = secs (); ui_view_dirty (s_status); }
 
-#define TR(s)		((const char *) ui_tr ((long) (s)))
-#define WEBD		"/bin/webd"
-#define JET		"/apps/jet.app/main"
-#define GIT		"/bin/git"
-#define TERMINAL	"/apps/terminal.app/main"
-#define SETTINGS	"HOME:/webstudio.ini"
-#define SITES_DIR	"HOME:/sites"
-#define SITES_INI	"/etc/web/sites.ini"
-#define TEMPLATES	"/apps/webstudio.app/templates"	/* le paquet webstudio-templates */
+static const char MENUS[] =
+	"MFichier\nI1\tNouveau site...\nI2\tOuvrir un dossier...\tCtrl+O\nI3\tDepuis un serveur...\n-\nI4\tNouveau fichier...\tCtrl+N\nI5\tNouveau dossier...\nI13\tAjouter des fichiers...\n-\n"
+	"I8\tEnregistrer\tCtrl+S\nI9\tTout enregistrer\tCtrl+Maj+S\n-\nI10\tFermer l'onglet\tCtrl+W\nI11\tFermer le site\nI12\tQuitter\n"
+	"MÉdition\nI30\tAnnuler\tCtrl+Z\nI31\tRétablir\tCtrl+Y\n-\nI32\tCouper\tCtrl+X\nI33\tCopier\tCtrl+C\nI34\tColler\tCtrl+V\nI35\tTout sélectionner\tCtrl+A\n-\n"
+	"I36\tChercher\tCtrl+F\nI37\tRemplacer\tCtrl+H\nI38\tChercher dans le site...\tCtrl+Maj+F\n-\nI39\tAller à la ligne...\tCtrl+G\nI40\tAller à un fichier...\tCtrl+P\n-\nI41\tCommenter\tCtrl+/\nI42\tMettre en forme\n"
+	"MAffichage\nI66\tSite\tCtrl+1\nI67\tFichiers\tCtrl+2\nI68\tBases de données\tCtrl+3\nI69\tRapports\tCtrl+4\n-\nI60\tVolet\tCtrl+B\nI61\tPanneau du bas\tCtrl+J\nI62\tNuméros de ligne\n-\nI45\tTexte plus grand\nI46\tTexte plus petit\n"
+	"MSite\nI80\tVoir dans Jet\tF5\nI81\tDémarrer le serveur\nI82\tArrêter le serveur\tMaj+F5\nI83\tRedémarrer le serveur\n-\nI84\tPublier...\nI103\tComparer avec le serveur\nI101\tRéglages de publication...\n-\nI105\tServir ce site sur ce PC...\nI85\tOuvrir un terminal ici\nI86\tPalette...\nI172\tNouveau rapport\n"
+	"MAide\nI185\tÀ propos de WebStudio\n";
 
-namespace ws {
+static void build_ribbon ()
+{
+	rb::Ribbon &r = g_rib;
+	r.create (&ui, "WebStudio");
+	r.qat (M_SAVE, "glyph-tb-save", "Enregistrer (Ctrl+S)");
+	r.qat (M_UNDO, "glyph-tb-undo", "Annuler (Ctrl+Z)");
+	r.qat (M_REDO, "glyph-tb-redo", "Rétablir (Ctrl+Y)");
+	r.file_command ("Accueil", "glyph-place-home", M_VIEWHOME);
+	r.file_command ("Nouveau site", "glyph-tb-new", M_NEWSITE);
+	r.file_command ("Ouvrir un dossier", "glyph-tb-open", M_OPENDIR);
+	r.file_command ("Depuis un serveur", "glyph-tb-import", M_SERVERSITE);
+	r.file_sep ();
+	r.file_command ("Tout enregistrer", "glyph-tb-save", M_SAVEALL);
+	r.file_command ("Fermer le site", "glyph-tb-cross", M_CLOSESITE);
+	r.on_layout = layout_all;
 
-static struct ui_vars ui;
-static const unsigned *s_jet;
-static inline unsigned jet (int off) { return s_jet[off / 4] & 0xFFFFFF; }
-static int ctl_h () { return (int) ui_metric (UMT_CTL); }
-static int imin (int a, int b) { return a < b ? a : b; }
-static int imax (int a, int b) { return a > b ? a : b; }
-static void cpy (char *d, const char *s, size_t n) { snprintf (d, n, "%s", s ? s : ""); }
-
-enum { DOC_MAX = 32, NODE_MAX = 3000, RECENT_MAX = 8, HIT_MAX = 400, LOG_MAX = 400, CAP_W = 110 };
-enum { K_PLAIN, K_HTML, K_CSS, K_JS };
-
-struct Doc { char path[512]; char rel[300]; long ed; bool dirty; int kind; };
-struct Node { char path[512]; long id; bool dir; };
-struct Hit { int doc_node; int line; };
-
-static char g_root[512];		// le site ouvert ("" : l'accueil)
-static char g_name[128];
-static Doc g_docs[DOC_MAX];
-static int g_ndocs, g_cur = -1;
-static Node *g_nodes;
-static int g_nnodes;
-static Hit g_hits[HIT_MAX];
-static char g_hitpath[HIT_MAX][300];
-static int g_nhits;
-static char g_recent[RECENT_MAX][512];
-static int g_nrecent;
-static bool g_quit, g_bottom = true, g_treeShown = true;
-static int g_bottomTab;			// 0 serveur, 1 recherche
-
-// le serveur (webd --dev) et Jet
-static pid_t g_srv = -1, g_jet = -1;
-static int g_srvIn = -1, g_srvOut = -1, g_port;
-static char g_srvBuf[4096];
-static int g_srvLen;
-
-// les widgets
-static long w_site, w_srv, b_srv, b_jet, b_pub;				// la barre du haut
-static long h_title, h_sub, h_new, h_open, h_recentT, h_recent, h_servedT, h_served, h_hint;	// l'accueil
-static long w_tree, w_tabs, w_seg, w_log, w_hits, w_status, w_pos;	// l'espace de travail
-
-static int TOP_H, TABS_H, ST_H, TREE_W, BOT_H;
-
-// ---- les fichiers -----------------------------------------------------------------------------------------------------
-static bool file_exists (const char *p) { struct stat st; return stat (p, &st) == 0; }
-static bool is_dir (const char *p) { struct stat st; return stat (p, &st) == 0 && S_ISDIR (st.st_mode); }
-static void join (char *o, size_t n, const char *a, const char *b)
-{
-	size_t l = strlen (a);
-	snprintf (o, n, "%s%s%s", a, l && a[l - 1] != '/' ? "/" : "", b);
-}
-static const char *base_name (const char *p) { const char *s = strrchr (p, '/'); return s ? s + 1 : p; }
-static bool has_ci (const char *s, const char *w)	// (s contient w, sans la casse)
-{
-	size_t n = strlen (w);
-	for (; *s; s++) if (!strncasecmp (s, w, n)) return true;
-	return false;
-}
-static const char *ext_of (const char *p) { const char *b = base_name (p), *d = strrchr (b, '.'); return d ? d + 1 : ""; }
-
-static char *read_file (const char *path, long *len)
-{
-	FILE *f = fopen (path, "rb");
-	if (!f) return 0;
-	fseek (f, 0, SEEK_END);
-	long n = ftell (f);
-	fseek (f, 0, SEEK_SET);
-	char *b = (char *) malloc ((size_t) n + 1);
-	if (b && fread (b, 1, (size_t) n, f) != (size_t) n) { free (b); b = 0; }
-	fclose (f);
-	if (b) b[n] = 0;
-	if (len) *len = n;
-	return b;
-}
-static bool write_file (const char *path, const char *text)
-{
-	FILE *f = fopen (path, "wb");
-	if (!f) return false;
-	size_t n = strlen (text);
-	bool ok = fwrite (text, 1, n, f) == n;
-	return fclose (f) == 0 && ok;
-}
-static void mkdirs (const char *path)
-{
-	char t[512];
-	cpy (t, path, sizeof t);
-	for (char *p = t + 1; *p; p++)
-		if (*p == '/') { *p = 0; mkdir (t, 0755); *p = '/'; }
-	mkdir (t, 0755);
-}
-static int kind_of (const char *p)
-{
-	const char *e = ext_of (p);
-	if (!strcasecmp (e, "html") || !strcasecmp (e, "htm") || !strcasecmp (e, "xml") || !strcasecmp (e, "svg") ||
-		!strcasecmp (e, "php") || !strcasecmp (e, "cshtml") || !strcasecmp (e, "razor")) return K_HTML;
-	if (!strcasecmp (e, "css")) return K_CSS;
-	if (!strcasecmp (e, "js") || !strcasecmp (e, "mjs") || !strcasecmp (e, "json") || !strcasecmp (e, "cs") ||
-		!strcasecmp (e, "ts")) return K_JS;
-	return K_PLAIN;
-}
-static bool is_text (const char *p)
-{
-	static const char *const T[] = { "html", "htm", "css", "js", "mjs", "json", "xml", "svg", "txt", "md", "php", "cs",
-		"cshtml", "razor", "ts", "ini", "csv", "map", "webmanifest", "htaccess", 0 };
-	const char *e = ext_of (p);
-	for (int i = 0; T[i]; i++) if (!strcasecmp (e, T[i])) return true;
-	return false;
-}
-static void rel_of (const char *path, char *o, size_t n)
-{
-	size_t l = strlen (g_root);
-	const char *r = !strncmp (path, g_root, l) ? path + l : path;
-	while (*r == '/') r++;
-	cpy (o, r, n);
-}
-
-// une commande (sortie et erreurs dans out) -> son code de sortie
-static int run (const char *const *argv, char *out, size_t cap, const char *cwd = 0)
-{
-	if (out && cap) out[0] = 0;
-	int p[2];
-	if (pipe (p) != 0) return -1;
-	posix_spawn_file_actions_t fa;
-	posix_spawn_file_actions_init (&fa);
-	posix_spawn_file_actions_adddup2 (&fa, p[1], 1);
-	posix_spawn_file_actions_adddup2 (&fa, p[1], 2);
-	posix_spawn_file_actions_addclose (&fa, p[0]);
-	char old[512] = "";
-	if (cwd) { if (!getcwd (old, sizeof old)) old[0] = 0; chdir (cwd); }
-	pid_t pid;
-	int r = posix_spawn (&pid, argv[0], &fa, 0, (char *const *) argv, environ);
-	if (cwd && old[0]) chdir (old);
-	posix_spawn_file_actions_destroy (&fa);
-	close (p[1]);
-	size_t n = 0;
-	char sink[512];
-	if (r == 0)
-		for (ssize_t k; (k = read (p[0], out && n + 1 < cap ? out + n : sink, out && n + 1 < cap ? cap - 1 - n : sizeof sink)) > 0;)
-			if (out && n + 1 < cap) n += (size_t) k;
-	close (p[0]);
-	if (out && cap) out[n] = 0;
-	if (r != 0) { if (out) snprintf (out, cap, "%s : %s", argv[0], strerror (r)); return -1; }
-	int st = 0;
-	waitpid (pid, &st, 0);
-	return WIFEXITED (st) ? WEXITSTATUS (st) : -1;
-}
-static pid_t launch (const char *const *argv, const char *cwd = 0)
-{
-	char old[512] = "";
-	if (cwd) { if (!getcwd (old, sizeof old)) old[0] = 0; chdir (cwd); }
-	pid_t pid;
-	int r = posix_spawn (&pid, argv[0], 0, 0, (char *const *) argv, environ);
-	if (cwd && old[0]) chdir (old);
-	return r == 0 ? pid : -1;
-}
-
-// ---- les réglages : les sites récents ------------------------------------------------------------------------------------
-static void settings_save ()
-{
-	char t[RECENT_MAX * 530 + 200];
-	int n = snprintf (t, sizeof t, "# WebStudio : les sites récents, le plus récent d'abord\n");
-	for (int i = 0; i < g_nrecent; i++) n += snprintf (t + n, sizeof t - (size_t) n, "recent = %s\n", g_recent[i]);
-	mkdir ("HOME:", 0755);
-	write_file (SETTINGS, t);
-}
-static void settings_load ()
-{
-	char *t = read_file (SETTINGS, 0);
-	g_nrecent = 0;
-	for (char *l = t; l && *l && g_nrecent < RECENT_MAX;) {
-		char *e = strchr (l, '\n');
-		if (e) *e = 0;
-		if (!strncmp (l, "recent = ", 9) && is_dir (l + 9)) cpy (g_recent[g_nrecent++], l + 9, sizeof g_recent[0]);
-		l = e ? e + 1 : 0;
-	}
-	free (t);
-}
-static void recent_push (const char *dir)
-{
-	int k = g_nrecent;
-	for (int i = 0; i < g_nrecent; i++) if (!strcmp (g_recent[i], dir)) k = i;
-	if (k == g_nrecent && g_nrecent < RECENT_MAX) g_nrecent++;
-	if (k >= RECENT_MAX) k = RECENT_MAX - 1;
-	for (int i = k; i > 0; i--) memcpy (g_recent[i], g_recent[i - 1], sizeof g_recent[0]);
-	cpy (g_recent[0], dir, sizeof g_recent[0]);
-	settings_save ();
-}
-
-// ---- la barre d'état ------------------------------------------------------------------------------------------------------
-static void status (const char *s) { ui_w_set_text (w_status, (long) s); ui_w_draw (w_status); }
-static void status_pos ()
-{
-	char t[160] = "";
-	if (g_cur >= 0) {
-		long col = 0, ln = uikit_textarea_caret (g_docs[g_cur].ed, &col);
-		static const char *const K[] = { "Texte", "HTML", "CSS", "JavaScript" };
-		snprintf (t, sizeof t, "Ln %ld, Col %ld    UTF-8    %s", ln + 1, col + 1, K[g_docs[g_cur].kind]);
-	}
-	ui_w_set_text (w_pos, (long) t);
-	ui_w_draw (w_pos);
-}
-
-// ---- le serveur : webd --dev ----------------------------------------------------------------------------------------------
-static void srv_show ()
-{
-	char t[200];
-	if (!g_root[0]) t[0] = 0;
-	else if (g_srv > 0 && g_port) snprintf (t, sizeof t, "\xE2\x97\x8F %s  http://localhost:%d", TR ("En marche"), g_port);
-	else if (g_srv > 0) snprintf (t, sizeof t, "%s", TR ("Démarrage..."));
-	else snprintf (t, sizeof t, "\xE2\x97\x8B %s", TR ("Serveur arrêté"));
-	ui_w_set_text (w_srv, (long) t);
-	ui_w_set_text (b_srv, (long) TR (g_srv > 0 ? "Arrêter" : "Démarrer"));
-	ui_w_draw (0);
-}
-static void srv_stop ()
-{
-	if (g_srv <= 0) return;
-	if (g_srvIn >= 0) { write (g_srvIn, "quit\n", 5); close (g_srvIn); }
-	g_srvIn = -1;
-	for (int i = 0; i < 20 && waitpid (g_srv, 0, WNOHANG) == 0; i++) usleep (50000);
-	if (waitpid (g_srv, 0, WNOHANG) == 0) { kill (g_srv, SIGTERM); waitpid (g_srv, 0, 0); }
-	if (g_srvOut >= 0) close (g_srvOut);
-	g_srvOut = -1;
-	g_srv = -1;
-	g_port = 0;
-	g_srvLen = 0;
-	srv_show ();
-}
-static bool srv_start ()
-{
-	if (g_srv > 0 || !g_root[0]) return g_srv > 0;
-	if (!file_exists (WEBD)) {
-		ui_message ((long) "WebStudio", (long) TR ("Le serveur web de Korin n'est pas installé : installez le paquet « Serveur web » (webd) dans Logiciels."), UM_OK);
-		return false;
-	}
-	int in[2], out[2];
-	if (pipe (in) != 0) return false;
-	if (pipe (out) != 0) { close (in[0]); close (in[1]); return false; }
-	posix_spawn_file_actions_t fa;
-	posix_spawn_file_actions_init (&fa);
-	posix_spawn_file_actions_adddup2 (&fa, in[0], 0);
-	posix_spawn_file_actions_adddup2 (&fa, out[1], 1);
-	posix_spawn_file_actions_adddup2 (&fa, out[1], 2);
-	posix_spawn_file_actions_addclose (&fa, in[1]);
-	posix_spawn_file_actions_addclose (&fa, out[0]);
-	const char *argv[] = { WEBD, "--dev", g_root, "--port", "8080", 0 };
-	int r = posix_spawn (&g_srv, WEBD, &fa, 0, (char *const *) argv, environ);
-	posix_spawn_file_actions_destroy (&fa);
-	close (in[0]);
-	close (out[1]);
-	if (r != 0) { close (in[1]); close (out[0]); g_srv = -1; status (TR ("Le serveur n'a pas démarré.")); return false; }
-	g_srvIn = in[1];
-	g_srvOut = out[0];
-	fcntl (g_srvOut, F_SETFL, fcntl (g_srvOut, F_GETFL) | O_NONBLOCK);
-	g_port = 0;
-	srv_show ();
-	return true;
-}
-static void srv_reload () { if (g_srvIn >= 0) write (g_srvIn, "reload\n", 7); }
-
-// une ligne de webd --dev : « # listen N », « # ... », ou heure, méthode, chemin, code, octets, ms, remarque
-static void srv_line (char *l)
-{
-	if (!strncmp (l, "# listen ", 9)) { g_port = atoi (l + 9); srv_show (); return; }
-	if (l[0] == '#' || !l[0]) return;
-	char *f[7] = { 0 };
-	int n = 0;
-	for (char *p = l; p && n < 7; n++) { f[n] = p; p = strchr (p, '\t'); if (p) *p++ = 0; }
-	if (n < 6) return;
-	char row[700];
-	snprintf (row, sizeof row, "%s\t%s\t%s\t%s\t%s\t%s ms\t%s", f[0], f[1], f[2], f[3], f[4], f[5], n > 6 && f[6] ? f[6] : "");
-	if (ui_list_count (w_log) >= LOG_MAX) ui_list_remove (w_log, 0);
-	long i = ui_list_add (w_log, (long) row, atoi (f[3]));
-	ui_w_set_value (w_log, i);
-	if (g_bottom && g_bottomTab == 0) ui_w_draw (w_log);
-}
-static void srv_poll ()
-{
-	if (g_srv <= 0) return;
-	if (waitpid (g_srv, 0, WNOHANG) == g_srv) {	// (parti : port pris partout, webd absent, erreur)
-		g_srv = -1;
-		if (g_srvIn >= 0) close (g_srvIn);
-		g_srvIn = -1;
-	}
-	for (;;) {
-		if (g_srvOut < 0) break;
-		ssize_t k = read (g_srvOut, g_srvBuf + g_srvLen, sizeof g_srvBuf - 1 - (size_t) g_srvLen);
-		if (k <= 0) break;
-		g_srvLen += (int) k;
-		g_srvBuf[g_srvLen] = 0;
-		char *s = g_srvBuf, *e;
-		while ((e = strchr (s, '\n'))) { *e = 0; srv_line (s); s = e + 1; }
-		g_srvLen = (int) strlen (s);
-		memmove (g_srvBuf, s, (size_t) g_srvLen + 1);
-		if (g_srvLen >= (int) sizeof g_srvBuf - 1) g_srvLen = 0;
-	}
-	if (g_srv <= 0) { if (g_srvOut >= 0) close (g_srvOut); g_srvOut = -1; g_port = 0; srv_show (); }
-}
-
-// ---- l'arbre ----------------------------------------------------------------------------------------------------------------
-struct Ent { char name[256]; bool dir; };
-static int ent_cmp (const void *a, const void *b)
-{
-	const Ent *x = (const Ent *) a, *y = (const Ent *) b;
-	if (x->dir != y->dir) return x->dir ? -1 : 1;
-	return strcasecmp (x->name, y->name);
-}
-static void tree_dir (const char *dir, long parent, int depth)
-{
-	DIR *d = opendir (dir);
-	if (!d) return;
-	Ent *e = (Ent *) malloc (sizeof (Ent) * 512);
-	int n = 0;
-	for (struct dirent *de; e && n < 512 && (de = readdir (d));) {
-		if (de->d_name[0] == '.') continue;	// (.git, .webstudio...)
-		cpy (e[n].name, de->d_name, sizeof e[n].name);
-		char p[512];
-		join (p, sizeof p, dir, de->d_name);
-		e[n].dir = is_dir (p);
-		n++;
-	}
-	closedir (d);
-	qsort (e, (size_t) n, sizeof (Ent), ent_cmp);
-	for (int i = 0; i < n && g_nnodes < NODE_MAX; i++) {
-		Node &nd = g_nodes[g_nnodes];
-		join (nd.path, sizeof nd.path, dir, e[i].name);
-		nd.dir = e[i].dir;
-		nd.id = ui_tree_add (w_tree, parent, (long) e[i].name, g_nnodes + 1);
-		g_nnodes++;
-		if (nd.dir && depth < 12) tree_dir (nd.path, nd.id, depth + 1);
-	}
-	free (e);
-}
-static void tree_load ()
-{
-	ui_tree_clear (w_tree);
-	g_nnodes = 0;
-	if (g_root[0]) tree_dir (g_root, -1, 0);
-	ui_w_draw (w_tree);
-}
-static Node *tree_sel ()
-{
-	long id = ui_w_get_value (w_tree);
-	for (int i = 0; i < g_nnodes; i++) if (g_nodes[i].id == id) return &g_nodes[i];
-	return 0;
-}
-// le dossier où créer : celui choisi, celui du fichier choisi, sinon la racine
-static void target_dir (char *o, size_t n)
-{
-	Node *s = tree_sel ();
-	if (!s) { cpy (o, g_root, n); return; }
-	cpy (o, s->path, n);
-	if (!s->dir) { char *sl = strrchr (o, '/'); if (sl) *sl = 0; }
-}
-
-// ---- les documents ----------------------------------------------------------------------------------------------------------
-static long is_js_word (long w, long n)
-{
-	static const char *const K[] = { "function", "return", "const", "let", "var", "if", "else", "for", "while", "do",
-		"switch", "case", "break", "continue", "new", "class", "extends", "import", "export", "from", "default", "async",
-		"await", "try", "catch", "finally", "throw", "typeof", "instanceof", "in", "of", "this", "null", "undefined",
-		"true", "false", "yield", "delete", "void", "static", "get", "set", "super", 0 };
-	for (int i = 0; K[i]; i++) if ((long) strlen (K[i]) == n && !strncmp ((const char *) w, K[i], (size_t) n)) return 1;
-	return 0;
-}
-static void relayout ();
-static void repaint ();
-static void refresh_tabs ()
-{
-	ui_list_clear (w_tabs);
-	int sel = -1;
-	for (int i = 0; i < g_ndocs; i++) {
-		char t[300];
-		snprintf (t, sizeof t, "%s%s", base_name (g_docs[i].path), g_docs[i].dirty ? " \xE2\x80\xA2" : "");
-		ui_tabstrip_add (w_tabs, (long) t, i);
-		if (i == g_cur) sel = i;
-	}
-	ui_w_set_value (w_tabs, sel);
-	ui_w_draw (w_tabs);
-}
-static void show_doc (int i)
-{
-	for (int k = 0; k < g_ndocs; k++) ui_w_show (g_docs[k].ed, k == i);
-	g_cur = i;
-	refresh_tabs ();
-	relayout ();
-	if (i >= 0) ui_w_focus (g_docs[i].ed);
-	status_pos ();
-	repaint ();
-}
-static int doc_find (const char *path)
-{
-	for (int i = 0; i < g_ndocs; i++) if (!strcmp (g_docs[i].path, path)) return i;
-	return -1;
-}
-static int open_doc (const char *path)
-{
-	int i = doc_find (path);
-	if (i >= 0) { show_doc (i); return i; }
-	if (!is_text (path)) {
-		// (une image, une police... : dans Jet si le serveur tourne)
-		char m[700];
-		snprintf (m, sizeof m, "%s\n%s", base_name (path), TR ("Ce fichier n'est pas du texte : WebStudio ne l'ouvre pas (F5 le montre dans Jet)."));
-		ui_message ((long) "WebStudio", (long) m, UM_OK);
-		return -1;
-	}
-	if (g_ndocs >= DOC_MAX) { status (TR ("Trop d'onglets ouverts : fermez-en un.")); return -1; }
-	long len = 0;
-	char *t = read_file (path, &len);
-	if (!t) { status (TR ("Le fichier ne peut pas être lu.")); return -1; }
-	Doc &d = g_docs[g_ndocs];
-	memset (&d, 0, sizeof d);
-	cpy (d.path, path, sizeof d.path);
-	rel_of (path, d.rel, sizeof d.rel);
-	d.kind = kind_of (path);
-	long fl = UTF_MONO | UTA_LINENUM | UTA_VSCROLL | UTA_HSCROLL;
-	if (d.kind == K_HTML) fl |= UTA_CODE | UTA_XML;
-	else if (d.kind == K_CSS || d.kind == K_JS) fl |= UTA_CODE | UTA_CS;
-	d.ed = ui_textarea (0, 0, 100, 100, fl);
-	if (d.kind == K_JS) ui_textarea_keywords (d.ed, (long) is_js_word);
-	ui_w_set_text (d.ed, (long) t);
-	free (t);
-	g_ndocs++;
-	show_doc (g_ndocs - 1);
-	return g_ndocs - 1;
-}
-static bool save_doc (int i)
-{
-	if (i < 0 || i >= g_ndocs) return true;
-	Doc &d = g_docs[i];
-	if (!write_file (d.path, (const char *) ui_w_get_text (d.ed))) {
-		char m[700];
-		snprintf (m, sizeof m, "%s\n%s", d.path, TR ("ne peut pas être écrit."));
-		ui_message ((long) "WebStudio", (long) m, UM_OK);
-		return false;
-	}
-	d.dirty = false;
-	return true;
-}
-static void save_current ()
-{
-	if (g_cur < 0) return;
-	if (save_doc (g_cur)) {
-		refresh_tabs ();
-		srv_reload ();
-		char m[400];
-		snprintf (m, sizeof m, "%s %s", g_docs[g_cur].rel, TR ("enregistré"));
-		status (m);
-	}
-}
-static void save_all ()
-{
-	bool any = false;
-	for (int i = 0; i < g_ndocs; i++) if (g_docs[i].dirty && save_doc (i)) any = true;
-	refresh_tabs ();
-	if (any) { srv_reload (); status (TR ("Tout est enregistré")); }
-}
-// -> false : annulé
-static bool close_doc (int i)
-{
-	if (i < 0 || i >= g_ndocs) return true;
-	if (g_docs[i].dirty) {
-		char q[600];
-		snprintf (q, sizeof q, "%s « %s » ?", TR ("Enregistrer les changements de"), base_name (g_docs[i].path));
-		long r = ui_message ((long) "WebStudio", (long) q, UM_YESNOCANCEL);
-		if (r == 0) return false;
-		if (r == 1 && !save_doc (i)) return false;
-		if (r == 1) srv_reload ();
-	}
-	ui_w_destroy (g_docs[i].ed);
-	memmove (&g_docs[i], &g_docs[i + 1], sizeof (Doc) * (size_t) (g_ndocs - i - 1));
-	g_ndocs--;
-	int c = g_cur > i ? g_cur - 1 : g_cur == i ? imin (i, g_ndocs - 1) : g_cur;
-	show_doc (c);
-	return true;
-}
-
-// ---- l'accueil et le site --------------------------------------------------------------------------------------------------
-static void home_fill ()
-{
-	ui_list_clear (h_recent);
-	for (int i = 0; i < g_nrecent; i++) {
-		char row[700];
-		snprintf (row, sizeof row, "%s\t%s", base_name (g_recent[i]), g_recent[i]);
-		ui_list_add (h_recent, (long) row, i);
-	}
-	// les sites du serveur web de ce PC (/etc/web/sites.ini)
-	ui_list_clear (h_served);
-	char *t = read_file (SITES_INI, 0);
-	char name[128] = "", root[512] = "", binds[400] = "";
-	bool en = true;
-	auto flush = [&] () {
-		if (!name[0]) return;
-		char row[1200];
-		snprintf (row, sizeof row, "%s\t%s\t%s\t%s", name, root, binds, TR (en ? "actif" : "désactivé"));
-		ui_list_add (h_served, (long) row, 0);
-		name[0] = root[0] = binds[0] = 0;
-		en = true;
-	};
-	for (char *l = t; l && *l;) {
-		char *e = strchr (l, '\n');
-		if (e) *e = 0;
-		while (*l == ' ' || *l == '\t') l++;
-		if (!strncmp (l, "[site ", 6)) { flush (); cpy (name, l + 6, sizeof name); char *b = strchr (name, ']'); if (b) *b = 0; }
-		else if (!strncmp (l, "root", 4) && strchr (l, '=')) cpy (root, strchr (l, '=') + 2, sizeof root);
-		else if (!strncmp (l, "bind", 4) && strchr (l, '='))
-			snprintf (binds + strlen (binds), sizeof binds - strlen (binds), "%s%s", binds[0] ? ", " : "", strchr (l, '=') + 2);
-		else if (!strncmp (l, "enabled", 7) && strchr (l, '=')) en = atoi (strchr (l, '=') + 1) != 0;
-		l = e ? e + 1 : 0;
-	}
-	flush ();
-	free (t);
-}
-static void title_update ()
-{
-	char t[200];
-	if (g_root[0]) snprintf (t, sizeof t, "WebStudio \xE2\x80\x94 %s", g_name);
-	else snprintf (t, sizeof t, "WebStudio");
-	ui_title ((long) t);
-	ui_w_set_text (w_site, (long) (g_root[0] ? g_name : ""));
-}
-static bool close_site ()
-{
-	while (g_ndocs > 0) { g_cur = g_ndocs - 1; if (!close_doc (g_ndocs - 1)) return false; }
-	srv_stop ();
-	g_root[0] = 0;
-	g_name[0] = 0;
-	ui_list_clear (w_log);
-	ui_list_clear (w_hits);
-	tree_load ();
-	home_fill ();
-	title_update ();
-	relayout ();
-	repaint ();
-	return true;
-}
-static void open_site (const char *dir)
-{
-	if (!is_dir (dir)) { status (TR ("Ce dossier n'existe pas.")); return; }
-	if (g_root[0] && !close_site ()) return;
-	cpy (g_root, dir, sizeof g_root);
-	size_t l = strlen (g_root);
-	while (l > 1 && g_root[l - 1] == '/' && g_root[l - 2] != ':') g_root[--l] = 0;
-	cpy (g_name, base_name (g_root), sizeof g_name);
-	recent_push (g_root);
-	title_update ();
-	tree_load ();
-	relayout ();
-	// la page d'accueil du site, si elle est là
-	char p[600];
-	join (p, sizeof p, g_root, "index.html");
-	if (file_exists (p)) open_doc (p);
-	srv_start ();
-	repaint ();
-	status (TR ("Site ouvert. F5 : le voir dans Jet ; Ctrl+S : enregistrer (la page se recharge)."));
-}
-
-// ---- les modèles de site (paquet webstudio-templates : TEMPLATES/<id>/, template.ini : name, description, order) ----
-// une palette : « palette = id | Nom | #c1 #c2 ... » dans template.ini ; TEMPLATES/<id>/palettes/<pal>.css devient
-// css/palette.css du site (des variables CSS ; sa première ligne dit « webstudio-palette: <modèle>/<pal> »)
-enum { PAL_MAX = 8, PAL_COLS = 6 };
-struct Pal { char id[32]; char name[48]; unsigned col[PAL_COLS]; int ncol; };
-struct Tpl { char id[64]; char name[80]; char desc[400]; int order; Pal pal[PAL_MAX]; int npal; };
-enum { TPL_MAX = 48, BUILTIN = 3 };
-static Tpl g_tpl[TPL_MAX];
-static int g_ntpl;
-static const char *const BUILTIN_IDS[BUILTIN] = { "empty", "page", "showcase" };
-static const char *const BUILTIN_NAMES[BUILTIN] = { "Vide", "Page simple (HTML, CSS, JS)", "Site vitrine (plusieurs pages)" };
-static const char *const BUILTIN_DESC[BUILTIN] = {
-	"Un dossier et un index.html minimal.",
-	"Une page, sa feuille de style et son script.",
-	"Quatre pages au menu commun (accueil, services, contact, page 404) et une feuille de style.",
-};
-static int tpl_cmp (const void *a, const void *b)
-{
-	const Tpl *x = (const Tpl *) a, *y = (const Tpl *) b;
-	return x->order != y->order ? x->order - y->order : strcasecmp (x->name, y->name);
-}
-static bool pal_parse (Pal &p, char *v)
-{
-	memset (&p, 0, sizeof p);
-	char *f[3] = { v, 0, 0 };
-	for (int i = 1; i < 3; i++) { f[i] = f[i - 1] ? strchr (f[i - 1], '|') : 0; if (f[i]) *f[i]++ = 0; }
-	for (int i = 0; i < 3; i++) {
-		if (!f[i]) return false;
-		while (*f[i] == ' ') f[i]++;
-		for (size_t l = strlen (f[i]); l && f[i][l - 1] == ' ';) f[i][--l] = 0;
-	}
-	cpy (p.id, f[0], sizeof p.id);
-	cpy (p.name, f[1], sizeof p.name);
-	for (char *c = strchr (f[2], '#'); c && p.ncol < PAL_COLS; c = strchr (c + 1, '#'))
-		p.col[p.ncol++] = (unsigned) strtoul (c + 1, 0, 16) & 0xFFFFFF;
-	return p.id[0] && p.name[0];
-}
-static void templates_load ()
-{
-	g_ntpl = 0;
-	DIR *d = opendir (TEMPLATES);
-	for (struct dirent *e; d && g_ntpl < TPL_MAX && (e = readdir (d));) {
-		if (e->d_name[0] == '.') continue;
-		char ini[600];
-		snprintf (ini, sizeof ini, TEMPLATES "/%s/template.ini", e->d_name);
-		char *t = read_file (ini, 0);
-		if (!t) continue;
-		Tpl &tp = g_tpl[g_ntpl];
-		memset (&tp, 0, sizeof tp);
-		cpy (tp.id, e->d_name, sizeof tp.id);
-		cpy (tp.name, e->d_name, sizeof tp.name);
-		tp.order = 1000;
-		for (char *l = t; l && *l;) {
-			char *nl = strchr (l, '\n');
-			if (nl) *nl = 0;
-			char *eq = strchr (l, '=');
-			if (*l != '#' && eq) {
-				char *k = l, *v = eq + 1;
-				*eq = 0;
-				while (*v == ' ') v++;
-				for (char *z = eq - 1; z >= k && (*z == ' ' || *z == '\t'); z--) *z = 0;
-				size_t vl = strlen (v);
-				while (vl && (v[vl - 1] == '\r' || v[vl - 1] == ' ')) v[--vl] = 0;
-				if (!strcmp (k, "name")) cpy (tp.name, v, sizeof tp.name);
-				else if (!strcmp (k, "description")) cpy (tp.desc, v, sizeof tp.desc);
-				else if (!strcmp (k, "order")) tp.order = atoi (v);
-				else if (!strcmp (k, "palette") && tp.npal < PAL_MAX) pal_parse (tp.pal[tp.npal], v) && tp.npal++;
-			}
-			l = nl ? nl + 1 : 0;
-		}
-		free (t);
-		g_ntpl++;
-	}
-	if (d) closedir (d);
-	qsort (g_tpl, (size_t) g_ntpl, sizeof (Tpl), tpl_cmp);
-}
-// un fichier du modèle : un texte voit {{SITE}}, {{YEAR}}, {{INITIAL}} remplacés ; le reste est copié tel quel
-static bool tpl_file (const char *src, const char *dst, const char *site)
-{
-	long n = 0;
-	char *t = read_file (src, &n);
-	if (!t) return false;
-	FILE *f = fopen (dst, "wb");
-	if (!f) { free (t); return false; }
-	if (!is_text (src)) fwrite (t, 1, (size_t) n, f);
-	else {
-		time_t now = time (0);
-		struct tm tm;
-		gmtime_r (&now, &tm);
-		char year[8], initial[8];
-		snprintf (year, sizeof year, "%d", tm.tm_year + 1900);
-		// la première lettre, entière en UTF-8 (« É » tient sur deux octets), en capitale si elle est ASCII
-		size_t il = 1;
-		while (site[0] && il < 4 && ((unsigned char) site[il] & 0xC0) == 0x80) il++;
-		if (!site[0]) il = 0;
-		memcpy (initial, site, il);
-		initial[il] = 0;
-		if (initial[0] >= 'a' && initial[0] <= 'z') initial[0] -= 32;
-		for (char *p = t; *p;) {
-			const char *v = 0;
-			int k = 0;
-			if (!strncmp (p, "{{SITE}}", 8)) { v = site; k = 8; }
-			else if (!strncmp (p, "{{YEAR}}", 8)) { v = year; k = 8; }
-			else if (!strncmp (p, "{{INITIAL}}", 11)) { v = initial; k = 11; }
-			if (v) { fputs (v, f); p += k; }
-			else fputc (*p++, f);
-		}
-	}
-	free (t);
-	return fclose (f) == 0;
-}
-static void tpl_copy (const char *src, const char *dst, const char *site, bool top = true)
-{
-	mkdirs (dst);
-	DIR *d = opendir (src);
-	for (struct dirent *e; d && (e = readdir (d));) {
-		if (!strcmp (e->d_name, ".") || !strcmp (e->d_name, "..") || !strcmp (e->d_name, "template.ini")) continue;
-		if (top && !strcmp (e->d_name, "palettes")) continue;	// (la palette choisie seulement : css/palette.css)
-		char a[700], b[700];
-		join (a, sizeof a, src, e->d_name);
-		join (b, sizeof b, dst, e->d_name);
-		if (is_dir (a)) tpl_copy (a, b, site, false);
-		else tpl_file (a, b, site);
-	}
-	if (d) closedir (d);
-}
-
-static bool name_ok (const char *n)
-{
-	if (!*n) return false;
-	for (; *n; n++)
-		if (!((*n >= 'a' && *n <= 'z') || (*n >= 'A' && *n <= 'Z') || (*n >= '0' && *n <= '9') || *n == '-' || *n == '_' || *n == '.'))
-			return false;
-	return true;
-}
-static void make_file (const char *dir, const char *name, const char *fmt, const char *a = "", const char *b = "")
-{
-	char p[600], t[8192];
-	join (p, sizeof p, dir, name);
-	char *sl = strrchr (p, '/');
-	if (sl) { *sl = 0; mkdirs (p); *sl = '/'; }
-	snprintf (t, sizeof t, fmt, a, b);
-	write_file (p, t);
-}
-// la palette <pal> du modèle t dans le site dir : TEMPLATES/<id>/palettes/<pal>.css -> dir/css/palette.css
-static bool pal_apply (const Tpl &t, int pal, const char *dir)
-{
-	if (pal < 0 || pal >= t.npal) return false;
-	char src[600], dst[600], css[600];
-	snprintf (src, sizeof src, TEMPLATES "/%s/palettes/%s.css", t.id, t.pal[pal].id);
-	join (css, sizeof css, dir, "css");
-	mkdirs (css);
-	join (dst, sizeof dst, css, "palette.css");
-	return tpl_file (src, dst, base_name (dir));
-}
-// le modèle et la palette d'un site : la première ligne de css/palette.css (« webstudio-palette: modèle/palette »)
-static int site_template (const char *dir, char *pal, size_t n)
-{
-	char p[600];
-	join (p, sizeof p, dir, "css/palette.css");
-	char *t = read_file (p, 0);
-	if (!t) return -1;
-	int r = -1;
-	const char *m = strstr (t, "webstudio-palette:");
-	if (m && m - t < 400) {
-		m += 18;
-		while (*m == ' ') m++;
-		char id[64] = "";
-		size_t i = 0;
-		while (m[i] && m[i] != '/' && i < sizeof id - 1) { id[i] = m[i]; i++; }
-		id[i] = 0;
-		if (m[i] == '/') {
-			const char *q = m + i + 1;
-			size_t k = 0;
-			while (q[k] && q[k] != ' ' && q[k] != '*' && q[k] != '\n' && k < n - 1) { pal[k] = q[k]; k++; }
-			pal[k] = 0;
-			for (int j = 0; j < g_ntpl; j++) if (!strcmp (g_tpl[j].id, id)) r = j;
-		}
-	}
-	free (t);
-	return r;
-}
-static void open_site (const char *dir);
-// le site : créé dans SITES_DIR/<nom> depuis le modèle (0..BUILTIN-1 : intégrés ; puis g_tpl) -> false (message dit)
-static bool create_site (const char *name, int model, int pal, bool git, bool pub)
-{
-	if (!name_ok (name)) { ui_message ((long) TR ("Nouveau site"), (long) TR ("Le nom : lettres, chiffres, - _ et . seulement."), UM_OK); return false; }
-	char dir[512];
-	mkdirs (SITES_DIR);
-	join (dir, sizeof dir, SITES_DIR, name);
-	if (file_exists (dir)) { ui_message ((long) TR ("Nouveau site"), (long) TR ("Un dossier de ce nom existe déjà dans HOME:/sites."), UM_OK); return false; }
-	mkdirs (dir);
-	if (model >= BUILTIN && model - BUILTIN < g_ntpl) {
-		char src[600];
-		snprintf (src, sizeof src, TEMPLATES "/%s", g_tpl[model - BUILTIN].id);
-		tpl_copy (src, dir, name);
-		pal_apply (g_tpl[model - BUILTIN], pal, dir);
-	} else if (model == 0) make_file (dir, "index.html", T_EMPTY_INDEX, name, name);
-	else if (model == 1) {
-		make_file (dir, "index.html", T_PAGE_INDEX, name, name);
-		make_file (dir, "css/style.css", T_STYLE);
-		make_file (dir, "js/app.js", T_SCRIPT);
-	} else {
-		static const struct { const char *file, *title, *body; } P[] = {
-			{ "index.html", "Accueil", "    <h1>Bienvenue</h1>\n    <p>La page d'accueil du site.</p>\n" },
-			{ "services.html", "Services", "    <h1>Services</h1>\n    <p>Ce que nous proposons.</p>\n" },
-			{ "contact.html", "Contact", "    <h1>Contact</h1>\n    <p>Écrivez-nous.</p>\n" },
-			{ "404.html", "Page introuvable", "    <h1>Page introuvable</h1>\n    <p><a href=\"/\">Retour à l'accueil</a></p>\n" },
-		};
-		for (unsigned i = 0; i < sizeof P / sizeof P[0]; i++) {
-			char head[4096], t[8192], title[200], p[600];
-			snprintf (title, sizeof title, "%s \xE2\x80\x94 %s", P[i].title, name);
-			snprintf (head, sizeof head, T_SHOP_HEAD, title, name);
-			snprintf (t, sizeof t, "%s%s%s", head, P[i].body, T_SHOP_FOOT);
-			join (p, sizeof p, dir, P[i].file);
-			write_file (p, t);
-		}
-		make_file (dir, "css/style.css", T_STYLE);
-	}
-	static char out[2000];
-	if (git && file_exists (GIT)) {
-		const char *a1[] = { GIT, "init", "-q", "-b", "main", 0 };
-		run (a1, out, sizeof out, dir);
-	}
-	if (pub) {
-		const char *a2[] = { WEBD, "site", "add", name, dir, "http://*:80", 0 };
-		if (run (a2, out, sizeof out) != 0) ui_message ((long) TR ("Nouveau site"), (long) out, UM_OK);
-	}
-	open_site (dir);
-	return true;
-}
-static long g_dlgModel, g_dlgDesc, g_dlgPal, g_dlgSw, g_dlgPalLbl;
-static const Tpl *g_dlgTpl;	// (Site › Palette : le modèle du site ouvert)
-// les pastilles de la palette choisie : des bandes côte à côte, un filet autour
-static void pal_swatch ()
-{
-	const Tpl *t = g_dlgTpl;
-	if (!t) {
-		int m = (int) ui_w_get_value (g_dlgModel);
-		t = m >= BUILTIN && m - BUILTIN < g_ntpl ? &g_tpl[m - BUILTIN] : 0;
-	}
-	int v = (int) ui_w_get_value (g_dlgPal);
-	const Pal *p = t && v >= 0 && v < t->npal ? &t->pal[v] : 0;
-	long w = 0, h = 0;
-	unsigned *px = (unsigned *) uikit_canvas_pixels (g_dlgSw, &w, &h);
-	if (!px) return;
-	unsigned face = jet (TJ_FACE), line = jet (TJ_LINE);
-	for (long i = 0; i < w * h; i++) px[i] = face;
-	if (p && p->ncol) {
-		long cw = w / p->ncol;
-		for (long y = 0; y < h; y++)
-			for (long x = 0; x < cw * p->ncol; x++)
-				px[y * w + x] = (y == 0 || y == h - 1 || x == 0 || x == cw * p->ncol - 1) ? line : p->col[x / cw];
-	}
-	ui_w_draw (g_dlgSw);
-}
-// la liste des palettes du modèle choisi (aucune : la liste est grisée)
-static void pal_fill ()
-{
-	int m = (int) ui_w_get_value (g_dlgModel);
-	const Tpl *t = m >= BUILTIN && m - BUILTIN < g_ntpl ? &g_tpl[m - BUILTIN] : 0;
-	ui_list_clear (g_dlgPal);
-	if (t && t->npal) for (int i = 0; i < t->npal; i++) ui_list_add (g_dlgPal, (long) t->pal[i].name, i);
-	else ui_list_add (g_dlgPal, (long) TR ("Celle du modèle"), 0);
-	ui_w_set_value (g_dlgPal, 0);
-	ui_w_enable (g_dlgPal, t && t->npal > 1);
-	ui_w_draw (g_dlgPal);
-	pal_swatch ();
-}
-static void model_desc ()
-{
-	int m = (int) ui_w_get_value (g_dlgModel);
-	const char *d = m < BUILTIN ? TR (BUILTIN_DESC[m]) : m - BUILTIN < g_ntpl ? g_tpl[m - BUILTIN].desc : "";
-	char t[600];
-	if (!g_ntpl) snprintf (t, sizeof t, "%s\n%s", d, TR ("D'autres modèles (portfolio, restaurant, blog, CV...) : paquet « Modèles de sites » dans Logiciels."));
-	else cpy (t, d, sizeof t);
-	ui_w_set_text (g_dlgDesc, (long) t);
-	ui_w_draw (g_dlgDesc);
-}
-static long dlg_event (long, long w, long code)
-{
-	if (w == g_dlgModel && code == UN_CHANGE) { model_desc (); pal_fill (); }
-	if (w == g_dlgPal && code == UN_CHANGE) pal_swatch ();
-	return 0;
-}
-static void cmd_new_site ()
-{
-	templates_load ();
-	enum { DW = 560, DH = 420 };
-	long d = ui_dialog_begin (DW, DH, (long) TR ("Nouveau site"));
-	int y = 16, h = ctl_h ();
-	ui_label (16, y, 120, h, (long) TR ("Nom"), 0);
-	long eName = ui_textbox (140, y, DW - 156, h, 0);
-	ui_w_set_text (eName, (long) "mon-site");
-	y += h + 10;
-	ui_label (16, y, 120, h, (long) TR ("Modèle"), 0);
-	char items[4096] = "";
-	for (int i = 0; i < BUILTIN; i++) snprintf (items + strlen (items), sizeof items - strlen (items), "%s%s", i ? "|" : "", TR (BUILTIN_NAMES[i]));
-	for (int i = 0; i < g_ntpl; i++) snprintf (items + strlen (items), sizeof items - strlen (items), "|%s", g_tpl[i].name);
-	g_dlgModel = ui_dropdown (140, y, DW - 156, h, (long) items);
-	ui_w_set_value (g_dlgModel, g_ntpl ? BUILTIN : 1);
-	y += h + 8;
-	g_dlgDesc = ui_label (140, y, DW - 156, 3 * 20, (long) "", ULB_WRAP | ULB_DIM);
-	model_desc ();
-	y += 3 * 20 + 10;
-	ui_label (16, y, 120, h, (long) TR ("Palette"), 0);
-	g_dlgPal = ui_dropdown (140, y, 200, h, 0);
-	g_dlgSw = ui_canvas (352, y + 3, DW - 368, h - 6);
-	g_dlgTpl = 0;
-	pal_fill ();
-	y += h + 10;
-	ui_label (16, y, 120, h, (long) TR ("Dossier"), 0);
-	ui_label (140, y, DW - 156, h, (long) SITES_DIR "/<nom>", ULB_DIM);
-	y += h + 10;
-	long cGit = file_exists (GIT) ? ui_checkbox (140, y, DW - 156, h, (long) TR ("Créer un dépôt git"), 1) : 0;
-	if (cGit) y += h + 6;
-	long cPub = ui_checkbox (140, y, DW - 156, h, (long) TR ("Ajouter aussi au serveur web de ce PC"), 0);
-	long x = ui_dialog_button (d, 0, (long) TR ("Créer le site"), 1, UB_DEFAULT, DW - 12);
-	ui_dialog_button (d, 1, (long) TR ("Annuler"), 0, 0, x);
-	ui_dialog_cancel (d, 0);
-	ui_w_focus (eName);
-	long ok = ui_dialog_run (d, (long) dlg_event, 0);
-	char name[100];
-	cpy (name, (const char *) ui_w_get_text (eName), sizeof name);
-	int model = (int) ui_w_get_value (g_dlgModel), pal = (int) ui_w_get_value (g_dlgPal);
-	bool git = cGit && ui_w_get_value (cGit), pub = ui_w_get_value (cPub);
-	ui_dialog_end (d);
-	repaint ();
-	if (ok == 1) create_site (name, model, pal, git, pub);
-}
-// Site › Palette : une autre palette du modèle du site ouvert (css/palette.css est remplacé)
-static void cmd_palette ()
-{
-	if (!g_root[0]) return;
-	templates_load ();
-	char cur[32] = "";
-	int t = site_template (g_root, cur, sizeof cur);
-	if (t < 0 || g_tpl[t].npal < 1) {
-		ui_message ((long) TR ("Palette"), (long) TR ("Ce site n'a pas de palette : il ne vient pas d'un modèle qui en propose (ou css/palette.css a perdu sa première ligne)."), UM_OK);
-		repaint ();
-		return;
-	}
-	const Tpl &tp = g_tpl[t];
-	enum { DW = 480, DH = 206 };
-	long d = ui_dialog_begin (DW, DH, (long) TR ("Palette du site"));
-	int y = 16, h = ctl_h ();
-	char m[200];
-	snprintf (m, sizeof m, "%s %s", TR ("Modèle :"), tp.name);
-	ui_label (16, y, DW - 32, h, (long) m, ULB_DIM);
-	y += h + 10;
-	ui_label (16, y, 100, h, (long) TR ("Palette"), 0);
-	g_dlgTpl = &tp;
-	g_dlgModel = 0;
-	g_dlgPal = ui_dropdown (120, y, 180, h, 0);
-	for (int i = 0; i < tp.npal; i++) ui_list_add (g_dlgPal, (long) tp.pal[i].name, i);
-	int sel = 0;
-	for (int i = 0; i < tp.npal; i++) if (!strcmp (tp.pal[i].id, cur)) sel = i;
-	ui_w_set_value (g_dlgPal, sel);
-	g_dlgSw = ui_canvas (312, y + 3, DW - 328, h - 6);
-	y += h + 10;
-	ui_label (16, y, DW - 32, 2 * 20, (long) TR ("css/palette.css est remplacé : vos changements de couleurs dans ce fichier sont perdus."), ULB_WRAP | ULB_DIM);
-	long x = ui_dialog_button (d, 0, (long) TR ("Appliquer"), 1, UB_DEFAULT, DW - 12);
-	ui_dialog_button (d, 1, (long) TR ("Annuler"), 0, 0, x);
-	ui_dialog_cancel (d, 0);
-	pal_swatch ();
-	long ok = ui_dialog_run (d, (long) dlg_event, 0);
-	int pal = (int) ui_w_get_value (g_dlgPal);
-	ui_dialog_end (d);
-	g_dlgTpl = 0;
-	repaint ();
-	if (ok != 1) return;
-	char p[600];
-	join (p, sizeof p, g_root, "css/palette.css");
-	int di = doc_find (p);
-	if (di >= 0 && !close_doc (di)) return;	// (ouvert : enregistré ou abandonné, puis relu)
-	if (!pal_apply (tp, pal, g_root)) { ui_message ((long) TR ("Palette"), (long) TR ("La palette n'a pas pu être écrite."), UM_OK); repaint (); return; }
-	if (di >= 0) open_doc (p);
-	srv_reload ();
-	char st[200];
-	snprintf (st, sizeof st, "%s %s", TR ("Palette :"), tp.pal[pal].name);
-	status (st);
-}
-static void cmd_open_folder ()
-{
-	char dir[512];
-	cpy (dir, g_root[0] ? g_root : SITES_DIR, sizeof dir);
-	mkdirs (SITES_DIR);
-	if (!ui_folder_choose ((long) dir, (long) dir, sizeof dir)) { repaint (); return; }
-	open_site (dir);
-}
-
-// ---- Jet ---------------------------------------------------------------------------------------------------------------------
-static void url_of_current (char *o, size_t n)
-{
-	char rel[600] = "";
-	if (g_cur >= 0 && g_docs[g_cur].kind == K_HTML) cpy (rel, g_docs[g_cur].rel, sizeof rel);
-	if (!strcasecmp (base_name (rel), "index.html")) rel[strlen (rel) - strlen ("index.html")] = 0;
-	size_t k = (size_t) snprintf (o, n, "http://localhost:%d/", g_port);
-	for (const char *p = rel; *p && k + 4 < n; p++) {
-		if (*p == ' ') k += (size_t) snprintf (o + k, n - k, "%%20");
-		else o[k++] = *p;
-	}
-	o[k] = 0;
-}
-static void cmd_view ()
-{
-	if (!g_root[0]) return;
-	if (g_srv <= 0 && !srv_start ()) return;
-	for (int i = 0; i < 60 && !g_port && g_srv > 0; i++) { usleep (50000); srv_poll (); }
-	if (!g_port) { status (TR ("Le serveur ne répond pas encore : réessayez F5.")); return; }
-	if (g_jet > 0 && kill (g_jet, 0) == 0 && waitpid (g_jet, 0, WNOHANG) == 0) {
-		srv_reload ();				// (Jet est ouvert : la page se recharge)
-		status (TR ("Page rechargée dans Jet."));
-		return;
-	}
-	if (!file_exists (JET)) { ui_message ((long) "WebStudio", (long) TR ("Jet n'est pas installé."), UM_OK); return; }
-	char url[800];
-	url_of_current (url, sizeof url);
-	const char *argv[] = { JET, url, 0 };
-	g_jet = launch (argv);
-	status (g_jet > 0 ? url : TR ("Jet ne peut pas être lancé."));
-}
-
-// ---- les fichiers du site ---------------------------------------------------------------------------------------------------
-static void cmd_new_file (bool folder)
-{
-	if (!g_root[0]) return;
-	char dir[512], name[200] = "";
-	target_dir (dir, sizeof dir);
-	if (!folder) cpy (name, "page.html", sizeof name);
-	if (!ui_ask ((long) TR (folder ? "Nouveau dossier" : "Nouveau fichier"), (long) TR ("Nom (un sous-dossier : css/a.css) :"), (long) name, sizeof name)) { repaint (); return; }
-	repaint ();
-	if (!name[0] || strstr (name, "..") || name[0] == '/' || strchr (name, ':')) { status (TR ("Ce nom ne convient pas.")); return; }
-	char p[700];
-	join (p, sizeof p, dir, name);
-	if (file_exists (p)) { status (TR ("Ce fichier existe déjà.")); return; }
-	if (folder) mkdirs (p);
-	else {
-		char *sl = strrchr (p, '/');
-		if (sl) { *sl = 0; mkdirs (p); *sl = '/'; }
-		char t[1024] = "";
-		if (kind_of (p) == K_HTML) snprintf (t, sizeof t, T_NEW_HTML, base_name (p));
-		write_file (p, t);
-	}
-	tree_load ();
-	if (!folder) open_doc (p);
-	srv_reload ();
-}
-static void cmd_rename ()
-{
-	Node *s = tree_sel ();
-	if (!s) { status (TR ("Choisissez d'abord un fichier ou un dossier dans l'arbre.")); return; }
-	char name[200], from[512];
-	cpy (from, s->path, sizeof from);
-	cpy (name, base_name (from), sizeof name);
-	if (!ui_ask ((long) TR ("Renommer"), (long) TR ("Nouveau nom :"), (long) name, sizeof name) || !name_ok (name)) { repaint (); return; }
-	char to[600];
-	cpy (to, from, sizeof to);
-	char *sl = strrchr (to, '/');
-	if (sl) snprintf (sl + 1, sizeof to - (size_t) (sl + 1 - to), "%s", name);
-	if (rename (from, to) != 0) { status (TR ("Le renommage a échoué.")); repaint (); return; }
-	int d = doc_find (from);
-	if (d >= 0) { cpy (g_docs[d].path, to, sizeof g_docs[d].path); rel_of (to, g_docs[d].rel, sizeof g_docs[d].rel); refresh_tabs (); }
-	tree_load ();
-	repaint ();
-}
-static void remove_tree (const char *p)
-{
-	if (is_dir (p)) {
-		DIR *d = opendir (p);
-		for (struct dirent *e; d && (e = readdir (d));) {
-			if (!strcmp (e->d_name, ".") || !strcmp (e->d_name, "..")) continue;
-			char c[600];
-			join (c, sizeof c, p, e->d_name);
-			remove_tree (c);
-		}
-		if (d) closedir (d);
-		rmdir (p);
-	} else
-		unlink (p);
-}
-static void cmd_delete ()
-{
-	Node *s = tree_sel ();
-	if (!s) { status (TR ("Choisissez d'abord un fichier ou un dossier dans l'arbre.")); return; }
-	char p[512], q[700];
-	cpy (p, s->path, sizeof p);
-	snprintf (q, sizeof q, "%s « %s »%s ?", TR ("Supprimer"), base_name (p), s->dir ? TR (" et tout ce qu'il contient") : "");
-	if (!ui_message ((long) "WebStudio", (long) q, UM_YESNO)) { repaint (); return; }
-	for (int i = g_ndocs - 1; i >= 0; i--)
-		if (!strncmp (g_docs[i].path, p, strlen (p))) { g_docs[i].dirty = false; close_doc (i); }
-	remove_tree (p);
-	tree_load ();
-	srv_reload ();
-	repaint ();
-}
-
-// ---- la recherche ---------------------------------------------------------------------------------------------------------
-static char g_find[200];
-static void cmd_find ()
-{
-	if (g_cur < 0) return;
-	if (!ui_ask ((long) TR ("Rechercher"), (long) TR ("Texte :"), (long) g_find, sizeof g_find)) { repaint (); return; }
-	repaint ();
-	if (!ui_textarea_find (g_docs[g_cur].ed, (long) g_find)) status (TR ("Introuvable."));
-	ui_w_focus (g_docs[g_cur].ed);
-}
-static void find_in (const char *dir)
-{
-	DIR *d = opendir (dir);
-	for (struct dirent *e; d && g_nhits < HIT_MAX && (e = readdir (d));) {
-		if (e->d_name[0] == '.') continue;
-		char p[600];
-		join (p, sizeof p, dir, e->d_name);
-		if (is_dir (p)) { find_in (p); continue; }
-		if (!is_text (p)) continue;
-		char *t = read_file (p, 0);
-		int ln = 0;
-		for (char *l = t; l && *l && g_nhits < HIT_MAX; ln++) {
-			char *nl = strchr (l, '\n');
-			if (nl) *nl = 0;
-			if (has_ci (l, g_find)) {
-				char rel[300], row[900], line[200];
-				rel_of (p, rel, sizeof rel);
-				while (*l == ' ' || *l == '\t') l++;
-				cpy (line, l, sizeof line);
-				for (char *c = line; *c; c++) if (*c == '\t') *c = ' ';
-				snprintf (row, sizeof row, "%s\t%d\t%s", rel, ln + 1, line);
-				cpy (g_hitpath[g_nhits], p, sizeof g_hitpath[0]);
-				g_hits[g_nhits].line = ln;
-				ui_list_add (w_hits, (long) row, g_nhits);
-				g_nhits++;
-			}
-			l = nl ? nl + 1 : 0;
-		}
-		free (t);
-	}
-	if (d) closedir (d);
-}
-static void set_bottom (int tab);
-static void cmd_find_site ()
-{
-	if (!g_root[0]) return;
-	if (!ui_ask ((long) TR ("Rechercher dans le site"), (long) TR ("Texte :"), (long) g_find, sizeof g_find) || !g_find[0]) { repaint (); return; }
-	ui_list_clear (w_hits);
-	g_nhits = 0;
-	find_in (g_root);
-	g_bottom = true;
-	set_bottom (1);
-	char m[200];
-	snprintf (m, sizeof m, "%d %s", g_nhits, TR (g_nhits == 1 ? "résultat" : "résultats"));
-	status (m);
-}
-static void goto_line (int doc, int line)
-{
-	const char *t = (const char *) ui_w_get_text (g_docs[doc].ed);
-	long off = 0;
-	for (int l = 0; l < line && t[off]; off++) if (t[off] == '\n') l++;
-	ui_textarea_goto (g_docs[doc].ed, off);
-	ui_w_focus (g_docs[doc].ed);
-	status_pos ();
-}
-
-// ---- Git, Publier, Terminal -----------------------------------------------------------------------------------------------
-static void cmd_git ()
-{
-	if (!g_root[0]) return;
-	if (!file_exists (GIT)) { ui_message ((long) "Git", (long) TR ("Git n'est pas installé (paquet git)."), UM_OK); return; }
-	static char out[4000];
-	char gd[600];
-	join (gd, sizeof gd, g_root, ".git");
-	if (!is_dir (gd)) {
-		if (ui_message ((long) "Git", (long) TR ("Ce site n'a pas de dépôt git. En créer un ?"), UM_YESNO)) {
-			const char *a[] = { GIT, "init", "-q", "-b", "main", 0 };
-			run (a, out, sizeof out, g_root);
-			status (TR ("Dépôt git créé (branche main)."));
-		}
-		repaint ();
-		return;
-	}
-	const char *s[] = { GIT, "status", "--short", "--branch", 0 };
-	run (s, out, sizeof out, g_root);
-	char q[4400];
-	snprintf (q, sizeof q, "%s\n\n%s", out[0] ? out : "", TR ("Valider tous les changements ?"));
-	if (!ui_message ((long) "Git", (long) q, UM_YESNO)) { repaint (); return; }
-	char msg[300] = "";
-	if (!ui_ask ((long) "Git", (long) TR ("Message de la validation :"), (long) msg, sizeof msg) || !msg[0]) { repaint (); return; }
-	save_all ();
-	const char *a[] = { GIT, "add", "-A", 0 };
-	run (a, out, sizeof out, g_root);
-	const char *c[] = { GIT, "commit", "-q", "-m", msg, 0 };
-	int r = run (c, out, sizeof out, g_root);
-	repaint ();
-	if (r != 0) ui_message ((long) "Git", (long) (out[0] ? out : TR ("La validation a échoué.")), UM_OK);
-	else status (TR ("Changements validés."));
-}
-static void cmd_publish ()
-{
-	if (!g_root[0]) return;
-	if (!file_exists (WEBD)) { ui_message ((long) TR ("Publier"), (long) TR ("Le serveur web n'est pas installé (paquet webd)."), UM_OK); return; }
-	char bind[200] = "http://*:80";
-	if (!ui_ask ((long) TR ("Publier sur le serveur web de ce PC"), (long) TR ("Liaison du site (http://*:80, https://nom.exemple) :"), (long) bind, sizeof bind)) { repaint (); return; }
-	save_all ();
-	static char out[2000];
-	// /etc/web/sites.ini est au système (E72) : webd est lancé élevé (la carte d'authd), puis l'uid revient
-	uid_t was = getuid ();
-	if (was != 0 && ui_elevate ((long) TR ("Webstudio veut publier ce site sur le serveur web du PC")) != 0)
+	r.tab ("Accueil");
+	r.group ("Site", "glyph-tb-play");
 	{
-		ui_message ((long) TR ("Publier"), (long) TR ("Autorisation refusée."), UM_OK);
-		repaint ();
-		return;
+		rb::Item &i = r.large (M_VIEW, "glyph-tb-play", "Lancer", "Enregistre tout et montre la page dans Jet (F5)", rb::F_SPLIT | rb::F_ACCENT);
+		r.menu (i, M_VIEW, "Voir cette page"); r.menu (i, M_VIEWHOME + 1000, "Voir l'accueil du site");
 	}
-	const char *a[] = { WEBD, "site", "add", g_name, g_root, bind, 0 };
-	int r = run (a, out, sizeof out);
-	if (r != 0 && strstr (out, "existe")) {	// (déjà publié : la liaison seulement)
-		const char *b[] = { WEBD, "site", "bind", g_name, "add", bind, 0 };
-		r = run (b, out, sizeof out);
+	r.large (M_PUBLISH, "glyph-tb-export", "Publier", "Envoie au serveur distant ce qui a changé");
+	r.small (M_START, "glyph-tb-play", "Démarrer", "Démarre le serveur du site");
+	r.small (M_STOP, "glyph-tb-stop", "Arrêter", "Arrête le serveur du site (Maj+F5)");
+	r.small (M_RESTART, "glyph-tb-restart", "Redémarrer", "Redémarre le serveur du site");
+	r.group ("Fichiers", "glyph-tb-file");
+	{
+		rb::Item &i = r.large (M_NEWFILE, "glyph-tb-new", "Nouveau", "Un nouveau fichier (Ctrl+N)", rb::F_SPLIT);
+		r.menu (i, M_NEWPAGE, "Page HTML..."); r.menu (i, M_NEWCSS, "Feuille de style..."); r.menu (i, M_NEWJS, "Script..."); r.menu (i, M_NEWFILE, "Autre fichier..."); r.sep (i); r.menu (i, M_NEWDIR, "Dossier..."); r.menu (i, M_NEWDB, "Base de données...");
 	}
-	if (was != 0)
-		setuid (was);
-	char m[2400];
-	snprintf (m, sizeof m, "%s\n\n%s", out, TR (r == 0 ? "Le site est dans Réglages › Serveur web ; le serveur doit être démarré." : "La publication a échoué."));
-	ui_message ((long) TR ("Publier"), (long) m, UM_OK);
-	repaint ();
-}
-static void cmd_terminal ()
-{
-	if (!g_root[0]) return;
-	const char *a[] = { TERMINAL, 0 };
-	if (launch (a, g_root) <= 0) status (TR ("Le Terminal ne peut pas être lancé."));
-}
-// un 404 du journal : créer le fichier qui manque
-static void log_activate ()
-{
-	long v = ui_w_get_value (w_log);
-	long code = 0;
-	const char *row = (const char *) uikit_list_get (w_log, v, &code);
-	if (!row || code != 404) return;
-	char path[600] = "";
-	const char *f = row;
-	for (int k = 0; k < 2 && f; k++) { f = strchr (f, '\t'); if (f) f++; }
-	if (!f) return;
-	const char *e = strchr (f, '\t');
-	snprintf (path, sizeof path, "%.*s", (int) (e ? e - f : (long) strlen (f)), f);
-	if (path[0] != '/' || strstr (path, "..") || !strcmp (path, "/favicon.ico")) return;
-	char q[700];
-	snprintf (q, sizeof q, "%s %s ?", TR ("Créer"), path + 1);
-	if (!ui_message ((long) "WebStudio", (long) q, UM_YESNO)) { repaint (); return; }
-	char p[700], t[1024] = "";
-	join (p, sizeof p, g_root, path + 1);
-	char *sl = strrchr (p, '/');
-	if (sl) { *sl = 0; mkdirs (p); *sl = '/'; }
-	if (kind_of (p) == K_HTML) snprintf (t, sizeof t, T_NEW_HTML, base_name (p));
-	write_file (p, t);
-	tree_load ();
-	if (is_text (p)) open_doc (p);
-	repaint ();
+	r.small (M_GOFILE, "glyph-tb-open", "Aller à...", "Ouvre un fichier du site par son nom (Ctrl+P)");
+	r.small (M_ADDFILES, "glyph-tb-import", "Ajouter...", "Copie des fichiers dans le site");
+	r.small (M_SAVEALL, "glyph-tb-save", "Tout enregistrer", "Enregistre tous les fichiers (Ctrl+Maj+S)");
+	r.group ("Presse-papiers", "glyph-tb-paste");
+	r.large (M_PASTE, "glyph-tb-paste", "Coller", "Coller (Ctrl+V)");
+	r.small (M_CUT, "glyph-tb-cut", "Couper", "Couper (Ctrl+X)");
+	r.small (M_COPY, "glyph-tb-copy", "Copier", "Copier (Ctrl+C)");
+	r.group ("Édition", "glyph-tb-find");
+	r.small (M_FIND, "glyph-tb-find", "Chercher", "Chercher dans ce fichier (Ctrl+F)");
+	r.small (M_REPLACE, "glyph-tb-replace", "Remplacer", "Remplacer dans ce fichier (Ctrl+H)");
+	r.small (M_FINDSITE, "glyph-tb-globe", "Dans le site...", "Chercher et remplacer dans tous les fichiers (Ctrl+Maj+F)");
+	r.small (M_GOTO, "glyph-tb-numbers", "Aller à la ligne...", "Ctrl+G");
+	r.small (M_COMMENT, "glyph-tb-comment", "Commenter", "Met ou retire un commentaire (Ctrl+/)");
+	r.small (M_FORMAT, "glyph-tb-indent", "Mettre en forme", "Refait le retrait des lignes (Maj+Alt+F)");
+	r.group ("Affichage", "glyph-tb-eye");
+	r.small (M_PANE, "glyph-tb-navpane", "Volet", "Le volet de gauche (Ctrl+B)", rb::F_TOGGLE);
+	r.small (M_BOTTOM, "glyph-tb-footer", "Panneau du bas", "Journal, recherche, problèmes (Ctrl+J)", rb::F_TOGGLE);
+	r.small (M_NUMBERS, "glyph-tb-numbers", "Numéros de ligne", 0, rb::F_TOGGLE);
+	r.group ("Outils", "glyph-tb-terminal");
+	r.large (M_TERMINAL, "glyph-tb-terminal", "Terminal", "Un terminal dans le dossier du site");
+	r.large (M_PALETTE, "glyph-tb-theme", "Palette...", "Les couleurs du modèle de ce site");
+
+	s_tabRemote = r.tab ("Distant");
+	r.group ("Serveur", "glyph-tb-globe");
+	r.large (M_REMOTESET, "glyph-gear", "Réglages...", "Où publier ce site");
+	r.large (M_REMOTETEST, "glyph-tb-check", "Tester la connexion", "Se connecte, sans rien envoyer");
+	r.large (M_PUBLICSITE, "glyph-tb-globe", "Ouvrir le site public", "Le site en ligne, dans Jet");
+	r.group ("Échanger", "glyph-tb-export");
+	r.large (M_PUBLISH, "glyph-tb-export", "Publier", "Envoie au serveur ce qui a changé", rb::F_ACCENT);
+	r.large (M_PULLFILES, "glyph-tb-import", "Récupérer", "Prend ce qui a changé sur le serveur");
+	r.large (M_COMPARE, "glyph-tb-find", "Comparer", "Ce qui diffère entre ce dossier et le serveur");
+	r.group ("Ce PC", "glyph-tb-server");
+	r.large (M_LOCALWEB, "glyph-tb-server", "Serveur web...", "Servir ce site depuis ce PC, même quand WebStudio est fermé");
+
+	s_tabSource = r.tab ("Code source");
+	r.group ("Dépôt", "glyph-tb-branch");
+	r.large (M_SOURCE, "glyph-tb-branch", "Changements", "Ce qui a changé depuis le dernier commit");
+	r.small (M_BRANCH, "glyph-tb-branch", "Branche...", "Passer à une autre branche");
+	r.small (M_NEWBRANCH, "glyph-tb-new", "Nouvelle branche...");
+	r.small (M_HISTORY, "glyph-tb-datetime", "Historique...", "Les derniers commits");
+	r.group ("Changements", "glyph-tb-check");
+	r.large (M_COMMIT, "glyph-tb-check", "Valider", "Un commit des fichiers cochés", rb::F_ACCENT);
+	r.large (M_REVERT, "glyph-tb-undo", "Annuler", "Rend au fichier choisi son texte du dernier commit");
+	r.group ("Synchroniser", "glyph-tb-export");
+	r.large (M_PUSH, "glyph-tb-export", "Pousser", "Envoie les commits au serveur");
+	r.large (M_PULL, "glyph-tb-import", "Tirer", "Prend les commits du serveur");
+	r.small (M_SOURCEREAD, "glyph-tb-restart", "Actualiser");
+
+	s_tabTable = r.tab ("Table", true);
+	r.group ("Affichage", "glyph-tb-table");
+	r.large (M_DATA, "glyph-tb-table", "Données", "Les lignes de la table", rb::F_TOGGLE);
+	r.large (M_STRUCT, "glyph-tb-design", "Structure", "Ses colonnes", rb::F_TOGGLE);
+	r.group ("Lignes", "glyph-tb-plus");
+	r.large (M_ADDROW, "glyph-tb-plus", "Nouvelle ligne");
+	r.large (M_DROPROW, "glyph-tb-trash", "Supprimer", "Supprime la ligne choisie");
+	r.small (M_SORT, "glyph-tb-sorter", "Trier", "Trie par la colonne choisie");
+	r.small (M_FILTER, "glyph-tb-filter", "Filtrer...", "Seulement les lignes qui contiennent un texte");
+	r.small (M_ADDCOL, "glyph-tb-addfield", "Nouvelle colonne...");
+	r.group ("Base", "glyph-tb-database");
+	r.large (M_NEWTABLE, "glyph-tb-table", "Nouvelle table...");
+	r.large (M_NEWQUERY, "glyph-tb-query", "Nouvelle requête", "Du SQL sur cette base");
+	r.small (M_CSVIN, "glyph-tb-import", "Importer un CSV...");
+	r.small (M_CSVOUT, "glyph-tb-export", "Exporter en CSV...");
+	r.small (M_INBASE, "glyph-tb-database", "Ouvrir dans Base", "Tables, formulaires, états : l'app Base");
+
+	s_tabQuery = r.tab ("Requête", true);
+	r.group ("Requête", "glyph-tb-query");
+	r.large (M_RUNQUERY, "glyph-tb-play", "Exécuter", "Exécute la requête, ou le texte sélectionné (F5)", rb::F_ACCENT);
+	r.large (M_NEWQUERY, "glyph-tb-new", "Nouvelle requête");
+	r.large (M_SAVEQUERY, "glyph-tb-save", "Enregistrer...", "Garde la requête avec le site");
+	r.group ("Résultat", "glyph-tb-table");
+	r.large (M_TOPAGE, "glyph-tb-code", "Copier pour la page", "Le résultat, en tableau HTML, dans le presse-papiers");
+	r.large (M_CSVOUT, "glyph-tb-export", "Exporter en CSV...");
+
+	s_tabReport = r.tab ("Rapport", true);
+	r.group ("Rapport", "glyph-tb-report");
+	r.large (M_REPORT, "glyph-tb-report", "Nouveau rapport", "Lit toutes les pages du site et dit ce qui ne va pas", rb::F_ACCENT);
+	r.large (M_REPORTWEB, "glyph-tb-globe", "Autre adresse...", "Le rapport d'un site en ligne");
+	r.group ("Montrer", "glyph-tb-filter");
+	r.small (M_RERR, "glyph-tb-stop", "Erreurs", 0, rb::F_TOGGLE);
+	r.small (M_RWARN, "glyph-tb-comment", "Avertissements", 0, rb::F_TOGGLE);
+	r.small (M_RNOTE, "glyph-tb-notes", "Conseils", 0, rb::F_TOGGLE);
+	r.group ("Résultat", "glyph-tb-right");
+	r.large (M_RGO, "glyph-tb-right", "Aller à la ligne", "Ouvre la page à l'endroit de la remarque");
+	r.large (M_RCSV, "glyph-tb-export", "Exporter en CSV...");
 }
 
-// ---- la mise en page ----------------------------------------------------------------------------------------------------
-static void set_bottom (int tab)
+// ---- la barre d'etat ---------------------------------------------------------------------------------------------------------------------------
+static void status_paint (long, long w, long h)
 {
-	g_bottomTab = tab;
-	ui_w_set_value (w_seg, tab);
-	relayout ();
-	repaint ();
+	s_hots.clear ();
+	ui_fill (0, 0, w, h, jet (TJ_FACE));
+	ui_fill (0, 0, w, 1, jet (TJ_LINE));
+	const unsigned c = jet (TJ_TEXT2);
+	int x = 14, base = (int) h / 2 + 5, r = (int) w - 24;
+	if (!g.site.open ()) { text (s_message.empty () ? Str (TR ("Prêt")) : s_message, x, base, c, 12, 0, (int) w - 40); return; }
+	auto item = [&] (const Str &t, std::function<void ()> f, unsigned dot, const char *gl) {
+		int tw = text_w (t, 12) + (dot ? 16 : 0) + (gl ? 20 : 0);
+		if (x + tw > w - 40) return;
+		if (f && s_hots.hover (x - 6, 2, tw + 12, (int) h - 3)) ui_rbox (x - 6, 3, tw + 12, h - 5, 5, jet (TJ_HOVER), jet (TJ_HOVER));
+		if (f) s_hots.add (x - 6, 2, tw + 12, (int) h - 3, f);
+		int tx = x;
+		if (dot) { ui_vp_disc ((x + 5) * 16, h * 8, 66, dot - 1); tx += 16; }
+		if (gl) { glyph (gl, x, (int) h / 2 - 7, 14, c); tx += 20; }
+		text (t, tx, base, c, 12);
+		x += tw + 22;
+	};
+	if (srv_port ()) item (fmt ("localhost:%d", srv_port ()), [] { command (M_VIEW); }, jet (TJ_SUCCESS) + 1, 0);
+	else item (srv_on () ? TR ("Démarrage...") : TR ("Serveur arrêté"), [] { command (srv_on () ? M_STOP : M_START); }, jet (srv_on () ? TJ_WARNING : TJ_TEXT3) + 1, 0);
+	Str b = branch_text ();
+	if (!b.empty ()) item (b, [] { command (M_SOURCE); }, 0, "glyph-tb-branch");
+	if (g_remoteJob.busy ()) item (g_remoteJob.what (), [] { command (M_REMOTE); }, 0, "glyph-tb-export");
+	if (Doc *d = g.code ())
+	{
+		static const char *const L[] = { "Texte", "HTML", "CSS", "JavaScript", "JSON", "Markdown", "SQL", "INI", "PHP", "C" };
+		Str e = ext_of (d->rel);
+		for (char &k : e) if (k >= 'a' && k <= 'z') k -= 32;
+		Str t = d->code.lang == L_HTML ? Str (L[1]) : d->code.lang == L_TEXT ? Str (TR (L[0])) : e;
+		Str p = fmt (TR ("Li %d, col %d"), d->code.caret.line + 1, d->code.cells (d->code.caret.line, d->code.caret.col) + 1);
+		int tw = text_w (t, 12), pw = text_w (p, 12);
+		text (t, r - tw, base, c, 12);
+		if (s_hots.hover (r - tw - 28 - pw, 2, pw + 12, (int) h - 3)) ui_rbox (r - tw - 28 - pw, 3, pw + 12, h - 5, 5, jet (TJ_HOVER), jet (TJ_HOVER));
+		text (p, r - tw - 22 - pw, base, c, 12);
+		s_hots.add (r - tw - 28 - pw, 2, pw + 12, (int) h - 3, [] { go_line (); });
+		r -= tw + pw + 50;
+	}
+	if (!s_message.empty () && r - x > 40) text (s_message, x, base, jet (TJ_TEXT1), 12, 0, r - x);
 }
-static void relayout ()
+static long status_mouse (long v, long k, long x, long y, long i) { s_hots.mouse (v, k, x, y, i); return 0; }
+
+// ---- la place de chaque chose --------------------------------------------------------------------------------------------------------------------
+static long s_image;							// une image ouverte, « Distant » : ce qui n'est pas du code
+static void image_paint (long, long w, long h)
 {
-	int W = (int) ui.w, H = (int) ui.h, h = ctl_h ();
-	bool home = !g_root[0];
-	// la barre du haut (les 110 px de droite : les glyphes de la fenêtre)
-	int y = (TOP_H - h) / 2;
-	ui_w_move (w_site, 12, y, 200, h);
-	ui_w_move (w_srv, 220, y, 280, h);
-	ui_w_move (b_srv, 506, y, 96, h);
-	ui_w_move (b_jet, 608, y, 150, h);
-	ui_w_move (b_pub, imax (764, W - CAP_W - 110), y, 104, h);
-	for (long w : { w_srv, b_srv, b_jet, b_pub }) ui_w_show (w, !home);
-	ui_w_show (w_site, !home);
-	// l'accueil
-	for (long w : { h_title, h_sub, h_new, h_open, h_recentT, h_recent, h_servedT, h_served, h_hint }) ui_w_show (w, home);
-	if (home) {
-		int cw = imin (960, W - 48), x = (W - cw) / 2, top = imax (TOP_H + 20, (H - 560) / 3);
-		int lw = imin (320, cw / 3), rx = x + lw + 40, rw = cw - lw - 40;
-		ui_w_move (h_title, x, top, lw, 36);
-		ui_w_move (h_sub, x, top + 40, lw, 44);
-		ui_w_move (h_new, x, top + 100, lw, h + 8);
-		ui_w_move (h_open, x, top + 108 + h + 8, lw, h + 8);
-		ui_w_move (h_hint, x, top + 130 + 2 * (h + 8), lw, 80);
-		ui_w_move (h_recentT, rx, top, rw, 24);
-		ui_w_move (h_recent, rx, top + 28, rw, 220);
-		ui_w_move (h_servedT, rx, top + 264, rw, 24);
-		ui_w_move (h_served, rx, top + 292, rw, imax (120, H - ST_H - 20 - (top + 292)));
-	}
-	// l'espace de travail
-	ui_w_show (w_tree, !home && g_treeShown);
-	ui_w_show (w_tabs, !home);
-	ui_w_show (w_seg, !home && g_bottom);
-	ui_w_show (w_log, !home && g_bottom && g_bottomTab == 0);
-	ui_w_show (w_hits, !home && g_bottom && g_bottomTab == 1);
-	int tw = g_treeShown ? imin (TREE_W, W / 4) : 0;
-	int bh = g_bottom ? imin (BOT_H, H / 3) : 0;
-	int mainH = H - TOP_H - ST_H;
-	if (!home) {
-		if (tw) ui_w_move (w_tree, 0, TOP_H, tw, mainH);
-		int cx = tw ? tw + 1 : 0, cw = W - cx;
-		ui_w_move (w_tabs, cx, TOP_H, cw, TABS_H);
-		int ey = TOP_H + TABS_H, eh = mainH - TABS_H - bh;
-		for (int i = 0; i < g_ndocs; i++) ui_w_move (g_docs[i].ed, cx, ey, cw, eh);
-		if (bh) {
-			int by = ey + eh;
-			ui_w_move (w_seg, cx + 8, by + 4, 220, h);
-			ui_w_move (w_log, cx, by + h + 8, cw, bh - h - 8);
-			ui_w_move (w_hits, cx, by + h + 8, cw, bh - h - 8);
-		}
-	}
-	for (int i = 0; i < g_ndocs; i++) ui_w_show (g_docs[i].ed, !home && i == g_cur);
-	ui_w_move (w_status, 12, H - ST_H + 2, W / 2, ST_H - 4);
-	ui_w_move (w_pos, W / 2, H - ST_H + 2, W / 2 - 12, ST_H - 4);
+	ui_fill (0, 0, w, h, jet (TJ_SURFACE));
+	Doc *d = g.doc ();
+	if (!d || d->kind != DK_IMAGE) return;
+	Str info = d->rel;
+	if (d->iw) info += fmt ("   %d x %d", d->iw, d->ih);
+	info += "   " + size_text (d->size);
+	text (info, 16, 25, jet (TJ_TEXT2), 13, 0, (int) w - 32);
+	if (!d->image) { text (TR ("Cette image ne peut pas être montrée."), 16, 60, jet (TJ_TEXT1), 13); return; }
+	int W = (int) w - 48, H = (int) h - 72, iw = std::max (1, d->iw), ih = std::max (1, d->ih);
+	double k = std::min (1.0, std::min ((double) W / iw, (double) H / ih));
+	int a = std::max (1, (int) (iw * k)), b = std::max (1, (int) (ih * k)), x = 24 + (W - a) / 2, y = 48 + (H - b) / 2;
+	unsigned c1 = jet (TJ_SURFACE), c2 = jet (TJ_SUNKEN);
+	for (int j = 0; j < b; j += 10) for (int i = 0; i < a; i += 10) ui_fill (x + i, y + j, std::min (10, a - i), std::min (10, b - j), (i + j) / 10 & 1 ? c2 : c1);	// (le damier de la transparence)
+	ui_image_draw (d->image, x, y, a, b);
+	ui_frame (x - 1, y - 1, a + 2, b + 2, jet (TJ_LINE));
 }
-static void repaint ()
+enum { STATUS_H = 28, TABS_H = 36 };
+static int s_splitY = -1, s_splitX, s_splitW;					// le bord du panneau du bas, a tirer
+void layout_all ()
 {
-	int W = (int) ui.w, H = (int) ui.h;
-	ui_fill (0, 0, W, H, jet (TJ_FACE));
-	ui_fill (0, TOP_H - 1, W, 1, jet (TJ_LINE));
-	ui_fill (0, H - ST_H, W, ST_H, jet (TJ_BAR));
-	ui_fill (0, H - ST_H, W, 1, jet (TJ_LINE));
-	if (g_root[0]) {
-		int tw = g_treeShown ? imin (TREE_W, W / 4) : 0;
-		if (tw) ui_fill (tw, TOP_H, 1, H - TOP_H - ST_H, jet (TJ_LINE));
-		if (g_cur < 0) {			// (aucun onglet : ce qu'on peut faire)
-			int cx = tw + 1, cw = W - cx, y = TOP_H + TABS_H + 40;
-			const char *L[] = { "Double-clic sur un fichier de l'arbre : l'ouvrir.", "F5 : voir le site dans Jet ; Ctrl+S : enregistrer, la page se recharge.",
-				"Ctrl+Maj+F : rechercher dans le site.", 0 };
-			for (int i = 0; L[i]; i++) {
-				const char *s = TR (L[i]);
-				int w = (int) ui_text_width ((long) s, 13, (long) ui.font);
-				ui_text ((long) s, cx + (cw - w) / 2, y + 24 * i, jet (TJ_TEXT3), 13, (long) ui.font, cw);
-			}
-		}
-	}
+	const int w = ui.w, h = ui.h;
+	g_rib.place (w, h);
+	int top = g_rib.height (), H = h - top - STATUS_H;
+	bool site = g.screen == SC_SITE, files = site && g.space == SP_FILES;
+	bool pane = site && g.pane;
+	int pw = pane ? w < 900 ? 200 : 236 : 0, x = pw, W = w - pw;
+	home_show (!site);
+	ui_w_show (g_pane, pane);
+	if (!site) home_place (0, top, w, H);
+	view_place (g_pane, 0, top, std::max (pw, 1), H);
+	view_place (s_status, 0, h - STATUS_H, w, STATUS_H);
+	int bh = files && g.bottom ? std::max (90, std::min (g.bottomH, H - TABS_H - 120)) : 0;
+	if (H - TABS_H - bh < 110) bh = 0;
+	Doc *d = g.doc ();
+	bool tabs = files && !g.docs.empty ();
+	ui_w_show (g_tabs, tabs);
+	int th = tabs ? TABS_H : 0, cy = top + th, ch = H - th - bh;
+	view_place (g_tabs, x, top, W, TABS_H);
+	editor_place (x, cy, W, ch);
+	editor_show (files);
+	view_place (s_image, x, cy, W, ch);
+	ui_w_show (s_image, files && ((d && d->kind == DK_IMAGE) || !d));
+	view_place (g_remoteView, x, cy, W, ch);
+	ui_w_show (g_remoteView, files && d && d->kind == DK_REMOTE);
+	source_place (x, cy, W, ch);
+	source_show (files && d && d->kind == DK_SOURCE);
+	if (site && g.space == SP_SITE) panel_place (x + 24, top + 60, W - 48, H - 84);
+	else panel_place (x, h - STATUS_H - bh, W, std::max (bh, 34));
+	panel_show (bh > 0);
+	s_splitY = bh ? h - STATUS_H - bh : -1; s_splitX = x; s_splitW = W;
+	view_place (g_siteView, x, top, W, H);
+	ui_w_show (g_siteView, site && g.space == SP_SITE);
+	data_place (x, top, W, H);
+	data_show (site && g.space == SP_DATA);
+	view_place (g_reportView, x, top, W, H);
+	ui_w_show (g_reportView, site && g.space == SP_REPORT);
+	redraw_all ();
+}
+static void redraw_now ()
+{
+	s_redraw = false;
+	for (long v : { g_pane, g_tabs, g_edit, g_panel, g_home, g_siteView, g_dataView, g_reportView, g_remoteView, g_sourceView, s_status, s_image, g_rib.handle (), g_sql.view }) ui_view_dirty (v);
 	ui_w_draw (0);
 	ui_update_all ();
 }
-static long on_resize (long, long) { relayout (); repaint (); return 0; }
+static long resized (long, long) { ui_fill (0, 0, ui.w, ui.h, jet (TJ_FACE)); layout_all (); return 0; }
 
-// ---- les menus ------------------------------------------------------------------------------------------------------------
-enum { M_NEWSITE = 1, M_OPENDIR, M_NEWFILE, M_NEWDIR, M_RENAME, M_DELETE, M_SAVE, M_SAVEALL, M_CLOSETAB, M_CLOSESITE, M_QUIT,
-	M_UNDO = 20, M_REDO, M_CUT, M_COPY, M_PASTE, M_ALL, M_FIND, M_FINDSITE,
-	M_TREE = 40, M_BOTTOM, M_LOG, M_HITS,
-	M_VIEW = 50, M_STOP, M_PUBLISH, M_GIT, M_TERMINAL, M_PALETTE };
-static const char MENUS[] =
-	"MFichier\n"
-	"I1\tNouveau site...\tCtrl+N\n" "I2\tOuvrir un dossier...\tCtrl+O\n" "-\n"
-	"I3\tNouveau fichier...\n" "I4\tNouveau dossier...\n" "I5\tRenommer...\n" "I6\tSupprimer...\n" "-\n"
-	"I7\tEnregistrer\tCtrl+S\n" "I8\tEnregistrer tout\tCtrl+Maj+S\n" "I9\tFermer l'onglet\tCtrl+W\n" "I10\tFermer le site\n" "-\n"
-	"I11\tQuitter\tCtrl+Q\n"
-	"MÉdition\n"
-	"I20\tAnnuler\tCtrl+Z\n" "I21\tRétablir\tCtrl+Y\n" "-\n" "I22\tCouper\tCtrl+X\n" "I23\tCopier\tCtrl+C\n" "I24\tColler\tCtrl+V\n"
-	"I25\tTout sélectionner\tCtrl+A\n" "-\n" "I26\tRechercher...\tCtrl+F\n" "I27\tRechercher dans le site...\tCtrl+Maj+F\n"
-	"MAffichage\n"
-	"I40c\tArbre des fichiers\tCtrl+B\n" "I41c\tPanneau du bas\tCtrl+J\n" "-\n" "I42\tJournal du serveur\n" "I43\tRésultats de la recherche\n"
-	"MSite\n"
-	"I50\tVoir dans Jet\tF5\n" "I51\tArrêter le serveur\tMaj+F5\n" "-\n" "I52\tPublier sur le serveur web de ce PC...\n"
-	"I53\tGit...\n" "I54\tOuvrir un terminal ici\n" "-\n" "I55\tPalette...\n";
-
-static void edit (long op)
+void ribbon_state ()
 {
-	if (g_cur < 0) return;
-	if (ui_textarea_edit (g_docs[g_cur].ed, op) == UN_CHANGE && !g_docs[g_cur].dirty) { g_docs[g_cur].dirty = true; refresh_tabs (); }
-}
-static void cmd_quit ()
-{
-	if (close_site ()) g_quit = true;
-}
-static void command (int id)
-{
-	switch (id) {
-	case M_NEWSITE: cmd_new_site (); break;
-	case M_OPENDIR: cmd_open_folder (); break;
-	case M_NEWFILE: cmd_new_file (false); break;
-	case M_NEWDIR: cmd_new_file (true); break;
-	case M_RENAME: cmd_rename (); break;
-	case M_DELETE: cmd_delete (); break;
-	case M_SAVE: save_current (); break;
-	case M_SAVEALL: save_all (); break;
-	case M_CLOSETAB: close_doc (g_cur); break;
-	case M_CLOSESITE: close_site (); break;
-	case M_QUIT: cmd_quit (); break;
-	case M_UNDO: edit (UTE_UNDO); break;
-	case M_REDO: edit (UTE_REDO); break;
-	case M_CUT: edit (UTE_CUT); break;
-	case M_COPY: edit (UTE_COPY); break;
-	case M_PASTE: edit (UTE_PASTE); break;
-	case M_ALL: edit (UTE_ALL); break;
-	case M_FIND: cmd_find (); break;
-	case M_FINDSITE: cmd_find_site (); break;
-	case M_TREE: g_treeShown = !g_treeShown; ui_menu_state (M_TREE, g_treeShown ? UMS_CHECKED : 0); relayout (); repaint (); break;
-	case M_BOTTOM: g_bottom = !g_bottom; ui_menu_state (M_BOTTOM, g_bottom ? UMS_CHECKED : 0); relayout (); repaint (); break;
-	case M_LOG: g_bottom = true; set_bottom (0); break;
-	case M_HITS: g_bottom = true; set_bottom (1); break;
-	case M_VIEW: cmd_view (); break;
-	case M_STOP: srv_stop (); status (TR ("Serveur arrêté.")); break;
-	case M_PUBLISH: cmd_publish (); break;
-	case M_GIT: cmd_git (); break;
-	case M_TERMINAL: cmd_terminal (); break;
-	case M_PALETTE: cmd_palette (); break;
+	const bool s = g.screen == SC_SITE;
+	Doc *c = g.code ();
+	bool q = s && g.space == SP_DATA && data_kind () == 3, t = s && g.space == SP_DATA && data_kind () && !q;
+	static const int SITE[] = { M_VIEW, M_PUBLISH, M_NEWFILE, M_GOFILE, M_ADDFILES, M_SAVEALL, M_FINDSITE, M_PANE, M_BOTTOM, M_NUMBERS, M_TERMINAL, M_PALETTE, M_REMOTESET, M_REMOTETEST, M_PUBLICSITE, M_PULLFILES, M_COMPARE, M_LOCALWEB,
+		M_SOURCE, M_BRANCH, M_NEWBRANCH, M_HISTORY, M_COMMIT, M_REVERT, M_PUSH, M_PULL, M_SOURCEREAD, M_CLOSESITE };
+	for (int i : SITE) g_rib.set_enabled (i, s);
+	for (int i : { M_PASTE, M_CUT, M_COPY, M_UNDO, M_REDO, M_FIND, M_REPLACE, M_GOTO, M_COMMENT, M_FORMAT, M_SAVE }) g_rib.set_enabled (i, c || (q && (i == M_PASTE || i == M_CUT || i == M_COPY || i == M_UNDO || i == M_REDO || i == M_SAVE)));
+	if (s)
+	{
+		g_rib.set_enabled (M_START, !srv_on ()); g_rib.set_enabled (M_STOP, srv_on ()); g_rib.set_enabled (M_RESTART, srv_on ());
+		Str a, b;
+		g_rib.set_enabled (M_PALETTE, palette_of (g.site.root, a, b));
+		g_rib.set_enabled (M_PUBLICSITE, !g_sync.set.url.empty ());
+		g_rib.set_enabled (M_REMOTETEST, g_sync.set.set () && !g_remoteJob.busy ()); g_rib.set_enabled (M_PULLFILES, g_sync.set.set () && !g_remoteJob.busy ()); g_rib.set_enabled (M_COMPARE, g_sync.set.set () && !g_remoteJob.busy ()); g_rib.set_enabled (M_PUBLISH, !g_remoteJob.busy ());
+		for (int i : { M_BRANCH, M_NEWBRANCH, M_HISTORY, M_COMMIT, M_REVERT, M_PULL, M_PUSH }) g_rib.set_enabled (i, g_repo.repo);
 	}
+	else for (int i : { M_START, M_STOP, M_RESTART }) g_rib.set_enabled (i, false);
+	g_rib.set_on (M_PANE, g.pane); g_rib.set_on (M_BOTTOM, g.bottom); g_rib.set_on (M_NUMBERS, g.numbers);
+	g_rib.set_on (M_DATA, data_kind () == 1); g_rib.set_on (M_STRUCT, data_kind () == 2);
+	g_rib.set_enabled (M_ADDROW, data_kind () == 1); g_rib.set_enabled (M_DROPROW, data_kind () == 1); g_rib.set_enabled (M_SORT, data_kind () == 1); g_rib.set_enabled (M_FILTER, data_kind () == 1);
+	static int was = -1;
+	int now = t ? 1 : q ? 2 : s && g.space == SP_REPORT ? 3 : 0;
+	g_rib.show_tab (s_tabTable, t, now != was); g_rib.show_tab (s_tabQuery, q, now != was); g_rib.show_tab (s_tabReport, now == 3, now != was);
+	was = now;
+	Str title = s ? g.name + " : WebStudio" : Str ("WebStudio");
+	g_rib.set_title (title.c_str ());
+	ui_view_dirty (s_status);
 }
-static int g_keyHid;
-static void control (long w, long code)
+void go_space (int k)
 {
-	if (w == h_new && code == UN_ACTIVATE) cmd_new_site ();
-	else if (w == h_open && code == UN_ACTIVATE) cmd_open_folder ();
-	else if (w == h_recent && code == UN_ACTIVATE) {
-		long v = ui_w_get_value (h_recent);
-		if (v >= 0 && v < g_nrecent) { char d[512]; cpy (d, g_recent[v], sizeof d); open_site (d); }
-	} else if (w == h_served && code == UN_ACTIVATE) {
-		long v = ui_w_get_value (h_served);
-		const char *row = (const char *) uikit_list_get (h_served, v, 0);
-		const char *r = row ? strchr (row, '\t') : 0;
-		if (r) { char d[512]; cpy (d, r + 1, sizeof d); char *e = strchr (d, '\t'); if (e) *e = 0; open_site (d); }
-	} else if (w == b_srv && code == UN_ACTIVATE) { if (g_srv > 0) srv_stop (); else srv_start (); }
-	else if (w == b_jet && code == UN_ACTIVATE) cmd_view ();
-	else if (w == b_pub && code == UN_ACTIVATE) cmd_publish ();
-	else if (w == w_tree && code == UN_ACTIVATE) {	// (double-clic sur un fichier ; un dossier se déplie seul)
-		Node *s = tree_sel ();
-		if (s && !s->dir) open_doc (s->path);
-	} else if (w == w_tabs && code == UN_CHANGE) {
-		long v = ui_w_get_value (w_tabs);
-		if (v >= 0 && v < g_ndocs && v != g_cur) show_doc ((int) v);
-	} else if (w == w_tabs && code == UN_CLOSE) close_doc ((int) ui_tabstrip_closing (w_tabs));
-	else if (w == w_seg && code == UN_CHANGE) set_bottom ((int) ui_w_get_value (w_seg));
-	else if (w == w_log && code == UN_ACTIVATE) log_activate ();
-	else if (w == w_hits && code == UN_ACTIVATE) {
-		long v = ui_w_get_value (w_hits);
-		if (v >= 0 && v < g_nhits) { int d = open_doc (g_hitpath[v]); if (d >= 0) goto_line (d, g_hits[v].line); }
-	} else if (code == UN_CHANGE)
-		for (int i = 0; i < g_ndocs; i++)
-			if (g_docs[i].ed == w) {
-				if (!g_docs[i].dirty) { g_docs[i].dirty = true; refresh_tabs (); }
-				return;
-			}
+	if (g.screen != SC_SITE) return;
+	g.space = k;
+	if (k == SP_DATA) data_open ();
+	if (k == SP_REPORT) report_open ();
+	layout_all ();
+	ribbon_state ();
+	if (k == SP_FILES && g.code ()) ui_w_focus (g_code.view);
 }
 
-static void build_window ()
+// ---- ouvrir, fermer un site ------------------------------------------------------------------------------------------------------------------------
+static Ini s_ini;
+Strs recent_sites () { Strs v; for (const Str &s : s_ini.all ("recent")) if (is_dir (s)) v.push_back (s); return v; }
+static void settings_save ()
 {
-	s_jet = (const unsigned *) ui_tokens ();
-	int h = ctl_h ();
-	TOP_H = h + 20; TABS_H = h + 4; ST_H = 26; TREE_W = ui.w < 1000 ? 200 : 280; BOT_H = 220;
-	w_site = ui_label (0, 0, 10, h, (long) "", ULB_BOLD);
-	w_srv = ui_label (0, 0, 10, h, (long) "", 0);
-	b_srv = ui_pushbutton (0, 0, 96, h, (long) TR ("Arrêter"), 0);
-	b_jet = ui_pushbutton (0, 0, 150, h, (long) TR ("Voir dans Jet (F5)"), UB_DEFAULT);
-	ui_w_tip (b_jet, (long) TR ("Lance le serveur si besoin et ouvre la page dans Jet ; ensuite, chaque enregistrement la recharge."));
-	b_pub = ui_pushbutton (0, 0, 104, h, (long) TR ("Publier..."), 0);
-	ui_w_tip (b_pub, (long) TR ("Ajoute ce site au serveur web de ce PC (Réglages › Serveur web)."));
-
-	h_title = ui_label (0, 0, 10, 36, (long) "WebStudio", ULB_TITLE);
-	h_sub = ui_label (0, 0, 10, 44, (long) TR ("Écrire un site, le servir sur Korin, le voir tout de suite."), ULB_WRAP | ULB_DIM);
-	h_new = ui_pushbutton (0, 0, 10, h, (long) TR ("Nouveau site...  (Ctrl+N)"), UB_DEFAULT);
-	h_open = ui_pushbutton (0, 0, 10, h, (long) TR ("Ouvrir un dossier...  (Ctrl+O)"), 0);
-	h_hint = ui_label (0, 0, 10, 80, (long) TR ("Les sites vont dans HOME:/sites. Un site est un simple dossier : tout dossier s'ouvre."), ULB_WRAP | ULB_DIM);
-	h_recentT = ui_label (0, 0, 10, 24, (long) TR ("Récents"), ULB_BOLD);
-	h_recent = ui_list (0, 0, 10, 10, UL_HEADER | UL_NOSORT);
-	ui_list_column (h_recent, (long) TR ("Site"), 180, 0);
-	ui_list_column (h_recent, (long) TR ("Dossier"), 420, 0);
-	h_servedT = ui_label (0, 0, 10, 24, (long) TR ("Sur le serveur web de ce PC"), ULB_BOLD);
-	h_served = ui_list (0, 0, 10, 10, UL_HEADER | UL_NOSORT);
-	ui_list_column (h_served, (long) TR ("Site"), 110, 0);
-	ui_list_column (h_served, (long) TR ("Dossier"), 200, 0);
-	ui_list_column (h_served, (long) TR ("Liaisons"), 190, 0);
-	ui_list_column (h_served, (long) TR ("État"), 80, 0);
-
-	w_tree = ui_tree (0, 0, 10, 10);
-	w_tabs = ui_tabstrip (0, 0, 10, TABS_H, UTS_CLOSE);
-	w_seg = ui_segmented (0, 0, 220, h, (long) TR ("Serveur|Recherche"));
-	w_log = ui_list (0, 0, 10, 10, UL_HEADER | UL_NOSORT);
-	static const struct { const char *t; int w; long f; } LC[] = { { "Heure", 80, 0 }, { "Méthode", 80, 0 }, { "Chemin", 320, 0 },
-		{ "Code", 60, 0 }, { "Octets", 90, ULC_RIGHT }, { "Durée", 70, ULC_RIGHT }, { "Remarque", 260, 0 } };
-	for (auto &c : LC) ui_list_column (w_log, (long) TR (c.t), c.w, c.f);
-	ui_w_tip (w_log, (long) TR ("Double-clic sur un 404 : créer le fichier qui manque."));
-	w_hits = ui_list (0, 0, 10, 10, UL_HEADER | UL_NOSORT);
-	ui_list_column (w_hits, (long) TR ("Fichier"), 260, 0);
-	ui_list_column (w_hits, (long) TR ("Ligne"), 60, ULC_RIGHT);
-	ui_list_column (w_hits, (long) TR ("Texte"), 600, 0);
-	w_status = ui_label (0, 0, 10, 20, (long) "", ULB_DIM);
-	w_pos = ui_label (0, 0, 10, 20, (long) "", ULB_DIM | ULB_RIGHT);
-	ui_menu ((long) MENUS);
-	ui_menu_state (M_TREE, UMS_CHECKED);
-	ui_menu_state (M_BOTTOM, UMS_CHECKED);
+	Strs r = recent_sites ();
+	Ini n;
+	for (size_t i = 0; i < r.size () && i < 12; i++) n.v.push_back ({ "recent", r[i] });
+	n.set ("size", num (g.size)); n.set ("numbers", g.numbers ? "1" : "0"); n.set ("panel", num (g.bottomH));
+	n.set ("author", s_ini.get ("author"));
+	s_ini = n;
+	n.save (SETTINGS);
+}
+static void place_save ()						// ce qui etait ouvert, dans le site
+{
+	Ini n;
+	for (auto &d : g.docs) if (d->kind == DK_CODE || d->kind == DK_IMAGE) n.v.push_back ({ "open", d->rel });
+	Doc *d = g.doc ();
+	if (d && !d->rel.empty ()) n.set ("current", d->rel);
+	n.save (g.site.path (".webstudio/session.ini"));
+}
+bool open_site (const Str &dir)
+{
+	if (!is_dir (dir)) { tell ("WebStudio", Str (TR ("Ce dossier n'existe plus :")) + "\n" + dir); return false; }
+	if (!close_site ()) return false;
+	g.site = Site ();
+	g.site.root = dir;
+	while (g.site.root.size () > 1 && g.site.root.back () == '/') g.site.root.pop_back ();
+	g.site.scan ();
+	g.name = base_name (g.site.root);
+	g.screen = SC_SITE;
+	g.space = SP_FILES;
+	g_sitePage = 0;
+	Strs r = { g.site.root };
+	for (const Str &s : recent_sites ()) if (s != g.site.root) r.push_back (s);
+	Ini keep = s_ini;
+	s_ini.v.clear ();
+	for (const Str &s : r) s_ini.v.push_back ({ "recent", s });
+	s_ini.set ("author", keep.get ("author"));
+	settings_save ();
+	pane_reset ();
+	remote_open ();
+	source_read ();
+	report_open ();
+	Ini s;
+	s.load (g.site.path (".webstudio/session.ini"));
+	for (const Str &f : s.all ("open")) if (g.site.file (f) && !is_database (f)) open_file (f);
+	Str cur = s.get ("current");
+	if (g.docs.empty ()) for (const char *p : { "index.html", "index.php", "index.htm", "public/index.html" }) if (g.site.file (p)) { cur = p; break; }
+	if (!cur.empty () && g.site.file (cur)) open_file (cur);
+	layout_all ();
+	ribbon_state ();
+	status (fmt (TR ("%d fichiers, %s"), g.site.count (), size_text (g.site.total ()).c_str ()));
+	return true;
+}
+bool close_site ()
+{
+	if (!g.site.open ()) return true;
+	Strs open;
+	place_save ();
+	Str root = g.site.root;
+	if (!close_docs ()) return false;
+	srv_stop ();
+	remote_closed (); source_closed (); data_closed (); report_closed ();
+	g_requests.clear ();
+	g.site = Site ();
+	g.docs.clear ();
+	g.cur = -1;
+	g.screen = SC_HOME;
+	home_go (0);
+	layout_all ();
+	ribbon_state ();
+	return true;
 }
 
-} // namespace ws
+// ---- les commandes -----------------------------------------------------------------------------------------------------------------------------------
+static void edit_command (int what)
+{
+	long f = ui_w_get_focus ();
+	if (f == g_code.view) g_code.edit (what);
+	else if (f == g_sql.view) g_sql.edit (what);
+	else if (g.code ()) { ui_w_focus (g_code.view); g_code.edit (what); }
+	else if (g_sql.code) { ui_w_focus (g_sql.view); g_sql.edit (what); }
+}
+void command (int id)
+{
+	const bool s = g.screen == SC_SITE;
+	Doc *c = g.code ();
+	switch (id)
+	{
+	case M_NEWSITE: if (close_site ()) { home_go (1); layout_all (); } return;
+	case M_SERVERSITE: server_site_dialog (); return;
+	case M_OPENDIR: { char p[1024] = ""; make_dirs (SITES_DIR); if (ui_folder_choose ((long) SITES_DIR, (long) p, sizeof p) == 1) open_site (p); redraw_all (); return; }
+	case M_VIEWHOME: case M_CLOSESITE: close_site (); return;
+	case M_QUIT: if (close_site ()) s_quit = true; return;
+	case M_ABOUT: tell ("WebStudio", Str ("WebStudio 2.0\n\n") + TR ("Des sites web, de l'éditeur au serveur, dans Korin OS.")); return;
+	}
+	if (!s) return;
+	switch (id)
+	{
+	case M_NEWFILE: ask_file ("", false); break;
+	case M_NEWPAGE: ask_file ("page.html", false); break;
+	case M_NEWCSS: ask_file ("style.css", false); break;
+	case M_NEWJS: ask_file ("script.js", false); break;
+	case M_NEWDIR: ask_file ("", true); break;
+	case M_NEWDB: ask_file (".data/site.db", false); break;
+	case M_ADDFILES: { char p[1024] = ""; ui_file_filter (0); if (ui_file_open ((long) "HOME:/", (long) p, sizeof p) == 1) add_files ({ p }, pane_dir ()); redraw_all (); break; }
+	case M_RENAME: rename_file (pane_file ()); break;
+	case M_DELETE: delete_file (pane_file ()); break;
+	case M_SAVE:
+		if (g.space == SP_DATA && data_kind () == 3) { data_command (M_SAVEQUERY); break; }
+		if (c && save_doc (c)) { site_changed (); srv_reload (); status (Str (TR ("Enregistré :")) + " " + c->rel); tabs_dirty (); }
+		break;
+	case M_SAVEALL: save_all (); break;
+	case M_CLOSETAB: if (g.space == SP_FILES) close_doc (g.cur); break;
+	case M_UNDO: edit_command (UTE_UNDO); break;
+	case M_REDO: edit_command (UTE_REDO); break;
+	case M_CUT: edit_command (UTE_CUT); break;
+	case M_COPY: edit_command (UTE_COPY); break;
+	case M_PASTE: edit_command (UTE_PASTE); break;
+	case M_ALL: edit_command (UTE_ALL); break;
+	case M_FIND: find_show (true); break;
+	case M_REPLACE: find_show (true, true); break;
+	case M_FINDSITE: find_in_site (); break;
+	case M_GOTO: go_line (); break;
+	case M_GOFILE: go_file (); break;
+	case M_COMMENT: if (c) { c->code.comment (); g_code.edited (); } break;
+	case M_FORMAT: if (c) { c->code.format (); g_code.edited (); } break;
+	case M_NEXTTAB: case M_PREVTAB: if (g.space != SP_FILES) go_space (SP_FILES); if (int n = (int) g.docs.size ()) show_doc ((g.cur + (id == M_NEXTTAB ? 1 : n - 1)) % n); break;
+	case M_BIGGER: g.size = std::min (24, g.size + 1); g_code.reveal (); settings_save (); break;
+	case M_SMALLER: g.size = std::max (10, g.size - 1); g_code.reveal (); settings_save (); break;
+	case M_PANE: g.pane = !g.pane; layout_all (); break;
+	case M_BOTTOM: g.bottom = !g.bottom; layout_all (); break;
+	case M_NUMBERS: g.numbers = !g.numbers; g_code.dirty (); settings_save (); break;
+	case M_SPSITE: case M_SPFILES: case M_SPDATA: case M_SPREPORT: go_space (id - M_SPSITE); break;
+	case M_VIEW: if (g.space == SP_DATA && data_kind () == 3) data_command (M_RUNQUERY); else view_in_jet (); break;
+	case M_VIEWHOME + 1000: view_in_jet (true); break;
+	case M_START: srv_start (); break;
+	case M_STOP: srv_stop (); break;
+	case M_RESTART: srv_stop (); srv_start (); break;
+	case M_TERMINAL: if (launch ({ TERMINAL }, real_path (g.site.root)) <= 0) status (TR ("Le terminal ne peut pas être lancé.")); break;
+	case M_PALETTE: palette_dialog (); break;
+	case M_PUBLISH: remote_publish (); break;
+	case M_REMOTE: if (g_sync.set.set ()) open_page (DK_REMOTE, "Distant"); else remote_dialog (); break;
+	case M_REMOTESET: remote_dialog (); break;
+	case M_REMOTETEST: remote_test (); break;
+	case M_PUBLICSITE: if (!g_sync.set.url.empty ()) open_url (g_sync.set.url); break;
+	case M_COMPARE: case M_PULLFILES: remote_compare (true); break;
+	case M_LOCALWEB: serve_dialog (); break;
+	case M_REPORT: report_run (); break;
+	case M_REPORTWEB: case M_RPRINT: case M_RCSV: case M_RGO: case M_RERR: case M_RWARN: case M_RNOTE: report_command (id); break;
+	default:
+		if (id >= M_SOURCE && id <= M_SOURCEREAD) source_command (id);
+		else if (id >= M_DATA && id <= M_TOPAGE) data_command (id);
+	}
+	ribbon_state ();
+}
 
-using namespace ws;
+static bool shortcut (int hid, int mods, int ch)
+{
+	bool ctrl = (mods & UI_MOD_CTRL) != 0, shift = (mods & UI_MOD_SHIFT) != 0, alt = (mods & UI_MOD_ALT) != 0;
+	int id = 0;
+	if (hid == KEY_TAB && ctrl) id = shift ? M_PREVTAB : M_NEXTTAB;
+	else if (hid == 0x3E) id = shift ? M_STOP : M_VIEW;
+	else if (ctrl && !alt && hid >= 0x1E && hid <= 0x21) id = M_SPSITE + hid - 0x1E;
+	else if (ctrl && !alt && (ch == '/' || ch == ':' || hid == 0x54)) id = M_COMMENT;
+	else if (ctrl && !alt && (hid == 0x2E || hid == 0x57)) id = M_BIGGER;
+	else if (ctrl && !alt && (hid == 0x2D || hid == 0x56)) id = M_SMALLER;
+	else if (alt && shift && !ctrl && (ch == 'f' || ch == 'F' || hid == 0x09)) id = M_FORMAT;
+	else if (hid == 0x3C) { later ([] { find_next (false); }); return true; }	// F3
+	else if (ctrl && (hid == KEY_ENTER || hid == KEY_ESC)) return true;		// (UIKit les lirait Ctrl+E)
+	if (!id) return false;
+	later ([id] { command (id); });
+	return true;
+}
+static bool handle (long t)
+{
+	if (t == WEV_CLOSE) { later ([] { command (M_QUIT); }); return true; }
+	if (t == WEV_MENU) { int id = (int) ui_ev_field (&ui, EV_CODE); later ([id] { command (id); }); return true; }
+	if (t == WEV_DROP)
+	{
+		static char b[65536];
+		long kind = 0, n = uikit_drop_get (b, sizeof b - 1, &kind);
+		if (n > 0 && kind == UDT_FILES)
+		{
+			b[n] = 0;
+			Strs f;
+			for (const Str &x : split (b, '\n')) if (!trim (x).empty ()) f.push_back (trim (x));
+			Str dir = g.site.open () ? pane_dir () : Str ();
+			later ([f, dir] { if (g.site.open ()) add_files (f, dir); else if (!f.empty () && is_dir (f[0])) open_site (f[0]); });
+		}
+		return true;
+	}
+	// le bord du panneau du bas se tire
+	static bool split = false;
+	if (t == WEV_MOUSE)
+	{
+		int x = (int) ui_ev_field (&ui, EV_X), y = (int) ui_ev_field (&ui, EV_Y), k = (int) ui_ev_field (&ui, EV_KIND);
+		if (split && k == 0) { g.bottomH = std::max (90, (int) ui.h - STATUS_H - y); layout_all (); return true; }
+		if (split && k == 2) { split = false; settings_save (); return true; }
+		if (k == 1 && s_splitY >= 0 && x >= s_splitX && x < s_splitX + s_splitW && y >= s_splitY - 3 && y <= s_splitY + 3) { split = true; return true; }
+	}
+	bool down = t == WEV_KEY && ui_ev_field (&ui, EV_KIND);
+	int hid = down ? (int) ui_ev_field (&ui, EV_CODE) : 0, mods = down ? (int) ui_ev_field (&ui, EV_MODS) : 0, ch = down ? (int) ui_ev_field (&ui, EV_CHAR) : 0;
+	if (down && g.screen == SC_SITE && ((hid == KEY_TAB && (mods & UI_MOD_CTRL)) || hid == 0x3E) && shortcut (hid, mods, ch)) return true;
+	long code = 0, taken = 0, w = uikit_w_event (&code, &taken);
+	if (t == WEV_THEME) { layout_all (); return true; }
+	if (t == WEV_FOCUS && ui_ev_field (&ui, EV_KIND)) later ([] { docs_look (); ribbon_state (); });
+	if (code)
+	{
+		int id = g_rib.event (w, code);
+		if (id > 0) { later ([id] { command (id); }); return true; }
+		if (home_event (w, code) || editor_event (w, code) || panel_event (w, code) || data_event (w, code) || source_event (w, code)) return true;
+	}
+	if (down && !taken && !editor_key (hid, mods) && !g_rib.key (hid, mods) && !shortcut (hid, mods, ch))
+	{
+		long id = ui_menu_key (0);
+		if (id > 0) { int c = (int) id; later ([c] { command (c); }); }
+	}
+	else if (down && taken) ui_view_dirty (s_status);
+	return true;
+}
 
 int main (int argc, char **argv)
 {
+	if (getenv ("WEBSTUDIO_GIT_PASS")) return git_answer (argc > 1 ? argv[1] : 0);	// (git demande le nom, le mot de passe)
 	if (!uikit_open (&ui)) return 1;
 	signal (SIGPIPE, SIG_IGN);
-	g_nodes = (Node *) calloc (NODE_MAX, sizeof (Node));
-	settings_load ();
+	ui_tr_load ((long) fmt (APPDIR "lang-%s.txt", (const char *) ui_lang ()).c_str ());
+	s_ini.load (SETTINGS);
+	g.size = std::max (10, std::min (24, atoi (s_ini.get ("size", "14").c_str ())));
+	g.numbers = s_ini.get ("numbers", "1") != "0";
+	g.bottomH = std::max (90, atoi (s_ini.get ("panel", "190").c_str ()));
 	long scr[4] = { 1280, 800, 0, 0 };
 	ui_screen ((long) scr);
-	int ww = imin (1500, (int) scr[0] - 16), wh = imin (940, (int) (scr[1] - scr[3]) - imax ((int) scr[2], 60) - 16);
-	if (ui_window_ex (8, scr[3] + 4, ww, wh, (long) "WebStudio", WF_RESIZABLE) <= 0) return 1;
+	long w = std::min (scr[0] - 60, 1440l), h = std::min (scr[1] - scr[2] - scr[3] - 50, 900l);
+	if (ui_window_ex (-1, -1, w, h, (long) "WebStudio", WF_RESIZABLE) <= 0) return 1;
+	if (scr[0] <= 1280) ui_maximize ();
 	ui_min_size (640, 420);
-	ui_on_resize ((long) on_resize, 0);
-	build_window ();
-	home_fill ();
-	title_update ();
-	relayout ();
-	repaint ();
-	if (argc > 3 && !strcmp (argv[1], "--new")) {	// webstudio --new NOM MODELE [PALETTE] (empty, page, showcase, ou un modèle installé)
-		templates_load ();
-		int m = -1;
-		for (int i = 0; i < BUILTIN; i++) if (!strcmp (argv[3], BUILTIN_IDS[i])) m = i;
-		for (int i = 0; i < g_ntpl; i++) if (!strcmp (argv[3], g_tpl[i].id)) m = BUILTIN + i;
-		if (m < 0) status (TR ("Ce modèle n'est pas installé."));
-		else {
-			int pal = 0;
-			if (argc > 4 && m >= BUILTIN)
-				for (int i = 0; i < g_tpl[m - BUILTIN].npal; i++) if (!strcmp (argv[4], g_tpl[m - BUILTIN].pal[i].id)) pal = i;
-			create_site (argv[2], m, pal, false, false);
-		}
-	} else if (argc > 1 && is_dir (argv[1])) open_site (argv[1]);
-
-	long lastCaret = -1;
-	while (!g_quit) {
-		long t = ui_event (50);
-		if (t == WEV_CLOSE) { cmd_quit (); continue; }
-		if (t == WEV_MENU) command ((int) ui_ev_field (&ui, EV_CODE));
-		else if (t > 0) {
-			bool press = t == WEV_KEY && ui_ev_field (&ui, EV_KIND) != 0;
-			g_keyHid = press && (ui_ev_field (&ui, EV_MODS) & UI_MOD_CTRL) ? ui_ev_field (&ui, EV_CODE) : 0;
-			long code = 0, taken = 0;
-			long w = uikit_w_event (&code, &taken);
-			if (code) control (w, code);
-			if (press) {
-				long id = ui_menu_key (0);
-				bool editop = id >= M_UNDO && id <= M_ALL;	// (ce que l'éditeur fait lui-même : pas deux fois)
-				if (id >= 0 && !(editop && taken)) command ((int) id);
-			}
-		} else
-			ui_w_idle ();
-		srv_poll ();
-		if (g_cur >= 0) {
-			long col = 0, ln = uikit_textarea_caret (g_docs[g_cur].ed, &col);
-			if (ln * 100000 + col != lastCaret) { lastCaret = ln * 100000 + col; status_pos (); }
-		}
+	ui_on_resize ((long) resized, 0);
+	ui_menu ((long) MENUS);
+	if (ui.h < 640) g.bottom = false;
+	if (ui.w < 760) g.pane = false;
+	build_ribbon ();
+	s_status = ui_view (0, 0, 10, 10, 0); ui_view_on (s_status, (long) status_paint, (long) status_mouse, 0, 0);
+	s_image = ui_view (0, 0, 10, 10, 0); ui_view_on (s_image, (long) image_paint, 0, 0, 0);
+	home_init (); pane_init (); tabs_init (); editor_init (); panel_init (); site_init (); remote_init (); source_init (); data_init (); report_init ();
+	layout_all ();
+	ribbon_state ();
+	redraw_now ();
+	if (argc > 3 && !strcmp (argv[1], "--new")) new_site (argv[2], argv[3], argc > 4 ? argv[4] : "", false, false);	// webstudio --new NOM MODELE [PALETTE]
+	else if (argc > 1)
+	{
+		Str p = argv[1];
+		if (is_dir (p)) open_site (p);
+		else if (exists (p) && open_site (dir_name (p))) open_file (base_name (p));
 	}
-	srv_stop ();
+	while (!s_quit)
+	{
+		long t = ui_event (60);
+		if (t > 0) handle (t);
+		else ui_w_idle ();
+		std::vector<std::function<void ()> > now;
+		now.swap (s_later);
+		for (auto &f : now) { f (); s_redraw = true; }
+		srv_poll ();
+		docs_tick ();
+		remote_tick ();
+		source_tick ();
+		report_tick ();
+		data_tick ();
+		home_tick ();
+		g_code.tick ();
+		g_sql.tick ();
+		if (!s_message.empty () && secs () - s_messageAt > 8) { s_message.clear (); ui_view_dirty (s_status); }
+		if (s_redraw) redraw_now ();
+		ui_view_flush ();
+	}
 	return 0;
 }
