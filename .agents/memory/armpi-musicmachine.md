@@ -13,6 +13,7 @@ son synchronisé. Étude et étapes : `docs/DESIGN-POINTS-ET-VOIX.md`. Étapes 1
 
 - L'image est une fonction pure du temps (`scene.cpp`), pour que l'export reprenne la même.
 - Pas de clé `opens` dans `app.txt` : elle prendrait .mid, .fms et .kson à Media Player et Koton.
+- 1.1.0 publiée le 23/12/2026 (PC et Pi) : vues Fils, Perles et Ronde. Reste : export MP4, voix, palettes, plein écran.
 - Banc sur Linux : `tools/musicmachine/check.sh`.
 - QEMU : le synthé de Koton décroche sans SoundFont aussi bien dans Koton que dans MusicMachine (émulateur, pas l'app).
   Sous QEMU raspi4b la carte SD se lit à 0,28 Mo/s : la SoundFont de 31 Mo prend des minutes, « Chargement du son... »
