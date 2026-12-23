@@ -51,7 +51,7 @@ Entrée `[musegadget]` de `tools/pkg/packages-pc.ini`, **publiée le 22/12/2026*
 vibe, abi >= 633`. Le système `pc` 2026.11.159 (btd, btperiph, `drivers.txt`) a été publié juste avant.
 **Version 1.0.1** (22/12/2026) : `btperiph` renommé `btdev` ; besoins `bluetooth, python, vibe` (le Bluetooth a
 quitté `pc` pour son paquet, [BLUETOOTH.md](BLUETOOTH.md)).
-**Version 1.0.2** (23/12/2026, pas encore publiée) : la recherche des VM reprise après une connexion coupée
+**Version 1.0.2** (publiée le 23/12/2026 ; sur le ZBook : `sudo pkg update musegadget`) : la recherche des VM reprise après une connexion coupée
 (`muse_api.py` ci-dessus). La cause des coupures (Korin sur le ZBook en Wi-Fi : pilote ou pile TCP) reste à
 trouver : depuis un PC Windows, aucun RST sur 80 essais.
 
