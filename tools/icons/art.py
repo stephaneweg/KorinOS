@@ -847,6 +847,18 @@ def musicmachine(ic):
         ic.fill(ic.circ(x, y, 3), 0xFFFFFF, .9)
 
 
+@icon('manuscript', 0x3E5C76, 0x1D2D44)
+def manuscript(ic):
+    """Manuscrit : une page de texte, et le roman vu par la tranche dessous."""
+    ic.raised(ic.rr(24, 13, 52, 54, 4), 0xFFFDF8, rim=.3)
+    w = 4 if not ic.small else 6
+    for y, x0, x1 in ((25, 40, 67), (35, 33, 67), (45, 33, 67), (55, 33, 50)):
+        ic.fill(ic.rr(x0, y - w / 2, x1 - x0, w, w / 2), 0x6B7C93)
+    ic.fill(ic.rr(54, 49, 3.4 if not ic.small else 5, 12, 1.5), 0xE07A5F)
+    for x, wd, c in ((16, 18, 0xFFFFFF), (36, 11, 0xFFFFFF), (49, 15, 0xFFFFFF), (66, 8, 0xE07A5F), (76, 8, 0x8FA3B8)):
+        ic.fill(ic.rr(x, 76, wd, 9, 1.8), c, .95)
+
+
 @icon('pdf', 0xF2595E, 0xB51E36, free=True)
 def pdf(ic):
     """Un document PDF en objet : la feuille, une image, deux lignes, la bande rouge."""

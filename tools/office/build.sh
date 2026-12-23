@@ -16,7 +16,7 @@ OUT=$ROOT/build/office
 JOBS=${JOBS:-8}
 # (terminal ... arkanoid : les apps passées de l'assembleur au C, docs/etude/PC-PILOTES.md « Apps asm en C » : leur main
 # remplace celui de l'asm sur la carte ; 2048 ... tetris : les apps d'Onyx refaites depuis leur source, « Apps d'Onyx en C/C++ » ; l'asm reste dans src/apps, assemblé par build.ps1, jusqu'à sa validation sur le Pi)
-[ $# -gt 0 ] || set -- letters sheet slides folio diagram cardfile media circuits basic qbasic qbstudio gpiolab turtle cosmozoom irc mail telegram courier calendar notes paint pdf photos vector printd archiver iconedit disks pinball critters arabesque pocketqi help imageview screenshot budget 	terminal files welcome editor viewer calculator uidemo builder mediaplayer mixer music piano recorder targets bubbles arkanoid 	2048 clock control fmtracker musicmachine freecell gamelib invaders mandelbrot pipes same snake solitaire taskman tetris weather asteroids jamendo relics undervault morpho drums imgmount
+[ $# -gt 0 ] || set -- letters sheet slides folio diagram cardfile media circuits basic qbasic qbstudio gpiolab turtle cosmozoom irc mail telegram courier calendar notes paint pdf photos vector printd archiver iconedit disks pinball critters arabesque pocketqi help imageview screenshot budget 	terminal files welcome editor viewer calculator uidemo builder mediaplayer mixer music piano recorder targets bubbles arkanoid 	2048 clock control fmtracker musicmachine manuscript freecell gamelib invaders mandelbrot pipes same snake solitaire taskman tetris weather asteroids jamendo relics undervault morpho drums imgmount
 mkdir -p "$OUT"
 sed -E "s#/[^ ]*/build/posix#$ROOT/build/posix#g" "$ROOT/build/posix/lib/posix.specs" > "$OUT/posix.specs"
 
@@ -46,6 +46,8 @@ for app; do
 		SSL="$ROOT/prebuilt/mesa/lib/libglkit.a" ;;
 	musicmachine)	# (le moteur de Koton, inclus par ses koton_*.cpp : ui/json.hpp)
 		FLAGS="$FLAGS -I$ROOT/src/apps/koton" ;;
+	manuscript)	# (src/lib/copilot, compilée avec l'app ; ui/json.hpp de Koton)
+		FLAGS="$FLAGS -I$ROOT/src/lib/copilot -I$ROOT/src/apps/koton" ;;
 	base)	# (la base de donnees : DBKit avec SQLite, ARCH=aarch64 sh tools/dbkit/build.sh ; comme tools/pc/apps.sh)
 		FLAGS="$FLAGS -I$ROOT/src/lib/dbkit -I$ROOT/src/lib/dbforms"
 		SSL="$ROOT/build/dbkit/lib/libdbkit.a" ;;
@@ -69,7 +71,7 @@ for app; do
 		# (data/ : des fichiers poses a cote du programme, jamais compiles)
 		# (applet/ : un volet de Reglages, construit a part ; mame/ : inclus par cpu.cpp de win16 ; web/ : servi tel quel)
 		{ find . -name '*.c' -o -name '*.cpp' | sed 's#^\./##' | grep -v '^data/' | grep -v '^applet/' | grep -v '^mame/' | grep -v '^web/'
-		  case $app in vibe|claude|mai) ls "$ROOT"/src/lib/acp/*.c ;; terracube) echo "$ROOT/src/lib/acp/json.c" ;; esac; } | while read -r f; do
+		  case $app in vibe|claude|mai) ls "$ROOT"/src/lib/acp/*.c ;; manuscript) ls "$ROOT"/src/lib/copilot/*.cpp ;; terracube) echo "$ROOT/src/lib/acp/json.c" ;; esac; } | while read -r f; do
 			# (une source hors du dossier de l'app : son .o sous son seul nom)
 			case $f in /*) o=$O/$(echo "$f" | sed 's#.*/##; s/\.[a-z]*$//').o ;; *) o=$O/$(echo "$f" | sed 's/\.[a-z]*$//').o ;; esac
 			echo "all: $o"

@@ -1,0 +1,555 @@
+//
+// write.cpp -- la page ou l'on ecrit, et le plan a sa gauche
+//
+#include "ui.h"
+#include <algorithm>
+
+long g_pageView, g_planView;
+
+// ---- la page ---------------------------------------------------------------------------------------------------------------------
+enum { TOP_PAD = 34 };
+static int s_w = 10, s_h = 10, s_x, s_y, s_scroll, s_colX;
+static bool s_drag, s_on = true;
+static double s_blink;
+static Hots s_hots;
+static struct { int kind; size_t caret; double t; } s_last;		// la frappe en cours : une seule annulation
+
+static int measure (const char *s, int n, int st) { return (int) ui_text_prefix ((long) s, n, g.size, serif (st)); }
+static int title_h () { return TOP_PAD + 22 + g.size * 2 + 14; }
+static int total_h () { return title_h () + g.page.rows () * g.page.row_h + 60 + s_h / 3; }
+static void clamp () { s_scroll = std::max (0, std::min (s_scroll, total_h () - s_h)); }
+
+void page_dirty () { ui_view_dirty (g_pageView); }
+void page_focus () { ui_w_focus (g_pageView); s_on = true; s_blink = now_s (); }
+static void place_text ()
+{
+	int col = std::min (s_w - 72, g.size * 31);
+	s_colX = (s_w - col) / 2;
+	g.page.measure = measure;
+	g.page.width = std::max (col, 120);
+	g.page.indent = g.size * 3 / 2;
+	g.page.row_h = g.size * 8 / 5;
+	g.page.layout ();
+	clamp ();
+}
+void page_font () { g.page.forget (); place_text (); page_reveal (); }
+void page_sync ()
+{
+	const Scene *s = scene_at (g.novel, g.scene);
+	if (!s) return;
+	static int shown;
+	if (shown == g.scene && *s->text == g.page.text) return;
+	if (shown == g.scene)
+	{
+		// la meme scene, changee ailleurs : le curseur garde sa place dans ce qui n'a pas bouge
+		const Str &a = g.page.text, &b = *s->text;
+		size_t c = g.page.caret, p = 0;
+		while (p < a.size () && p < b.size () && a[p] == b[p]) p++;
+		if (c > p) c = a.size () - c <= b.size () ? std::max (p, b.size () - (a.size () - c)) : b.size ();
+		g.page.set (b, c);
+	}
+	else { g.page.set (*s->text, 0); s_scroll = 0; }
+	shown = g.scene;
+	s_last.kind = 0;
+	clamp ();
+	page_dirty ();
+}
+void page_reveal ()
+{
+	int x, row;
+	g.page.where (g.page.caret, &x, &row);
+	int y = title_h () + row * g.page.row_h, m = g.page.row_h * 2;
+	if (row == 0) { if (s_scroll > y - m) s_scroll = 0; }
+	else if (y - m < s_scroll) s_scroll = y - m;
+	if (y + g.page.row_h + m > s_scroll + s_h) s_scroll = y + g.page.row_h + m - s_h;
+	clamp ();
+	s_on = true;
+	s_blink = now_s ();
+	page_dirty ();
+}
+bool page_blink ()
+{
+	if (g.screen != SC_WRITE || ui_w_get_focus () != g_pageView || now_s () - s_blink < 0.55) return false;
+	s_blink = now_s ();
+	s_on = !s_on;
+	page_dirty ();
+	return true;
+}
+
+static void band (size_t a, size_t b, unsigned c)			// un fond sous [a, b[
+{
+	int x, r0, r1;
+	g.page.where (a, &x, &r0);
+	g.page.where (b, &x, &r1);
+	for (int r = r0; r <= r1; r++)
+	{
+		int y = title_h () + r * g.page.row_h - s_scroll, x0, x1;
+		if (y > s_h || y + g.page.row_h < 0) continue;
+		g.page.range (a, b, r, &x0, &x1);
+		if (x1 > x0) ui_fill (s_colX + x0, y + 1, x1 - x0, g.page.row_h - 2, c);
+	}
+}
+static void page_paint (long, long w, long h)
+{
+	s_hots.v.clear ();
+	unsigned bg = jet (TJ_SURFACE);
+	ui_fill (0, 0, w, h, bg);
+	const Scene *s = scene_at (g.novel, g.scene);
+	if (!s) return;
+	Where at = find_scene (g.novel, g.scene);
+	const Chapter &ch = g.novel.parts[at.part].chapters[at.chapter];
+	int y = TOP_PAD - s_scroll;
+	Str c = fmt (TR ("Chapitre %d"), chapter_number (g.novel, at.part, at.chapter)) + (ch.title.empty () ? Str () : ", " + ch.title);
+	ui_text_fit ((long) c.c_str (), s_colX, y + 12, jet (TJ_TEXT2), 13, F_UI (), g.page.width);
+	const char *t = s->title.empty () ? TR ("Scène sans titre") : s->title.c_str ();
+	ui_text_fit ((long) t, s_colX, y + 22 + g.size * 3 / 2, jet (s->title.empty () ? TJ_TEXT3 : TJ_TEXT1), g.size * 3 / 2, serif (), g.page.width);
+
+	for (const Ref &r : g.touched) { size_t a, n; if (r.scene == g.scene && ref_place (g.novel, r, &a, &n)) band (a, a + n, ui_mix (bg, jet (TJ_SUCCESS), 44)); }
+	for (const Ref &r : g.refs) { size_t a, n; if (r.scene == g.scene && ref_place (g.novel, r, &a, &n)) band (a, a + n, ui_mix (bg, jet (TJ_ACCENT), 36)); }
+	if (g.page.selected ()) band (g.page.from (), g.page.to (), ui_mix (bg, jet (TJ_ACCENT), 76));
+
+	int base = g.page.row_h / 2 + g.size * 7 / 20;
+	for (const Para &p : g.page.paras)
+	{
+		int py = title_h () + p.row * g.page.row_h - s_scroll;
+		if (py > h) break;
+		if (py + (int) p.rows.size () * g.page.row_h < 0) continue;
+		for (size_t k = 0; k < p.rows.size (); k++)
+		{
+			int ry = py + (int) k * g.page.row_h;
+			if (ry > h || ry + g.page.row_h < 0) continue;
+			for (const Span &sp : p.rows[k].spans)
+			{
+				if (!sp.w) continue;
+				bool mk = sp.style & PS_MARK;
+				ui_text ((long) p.s.substr ((size_t) sp.a, (size_t) (sp.b - sp.a)).c_str (), s_colX + sp.x, ry + base, jet (mk ? TJ_TEXT3 : TJ_TEXT1), g.size, serif (sp.style), 0);
+			}
+		}
+	}
+	// les remarques : un trait sous le passage
+	for (const Remark &r : s->remarks)
+	{
+		size_t a = r.quote.empty () ? Str::npos : s->text->find (r.quote);
+		if (a == Str::npos) continue;
+		int x, r0, r1, x0, x1;
+		g.page.where (a, &x, &r0);
+		g.page.where (a + r.quote.size (), &x, &r1);
+		for (int k = r0; k <= r1; k++) { g.page.range (a, a + r.quote.size (), k, &x0, &x1); if (x1 > x0) ui_fill (s_colX + x0, title_h () + (k + 1) * g.page.row_h - s_scroll - 5, x1 - x0, 2, jet (TJ_WARNING)); }
+	}
+	int cx, cr;
+	g.page.where (g.page.caret, &cx, &cr);
+	if (g.page.text.empty () && ui_w_get_focus () != g_pageView)
+		ui_text ((long) TR ("Écrivez ici."), s_colX, title_h () - s_scroll + base, jet (TJ_TEXT3), g.size, serif (PS_ITALIC), 0);
+	int cy = title_h () + cr * g.page.row_h - s_scroll;
+	if (s_on && ui_w_get_focus () == g_pageView) ui_fill (s_colX + cx - 1, cy + (g.page.row_h - g.size * 5 / 4) / 2, 2, g.size * 5 / 4, jet (TJ_ACCENT));
+
+	// la suite du roman, au bout du texte
+	std::vector<int> ids = scene_ids (g.novel);
+	for (size_t i = 0; i + 1 < ids.size (); i++)
+	{
+		if (ids[i] != g.scene) continue;
+		const Scene *n = scene_at (g.novel, ids[i + 1]);
+		Str l = Str (TR ("Scène suivante")) + (scene_label (*n).empty () ? "" : " : " + scene_label (*n));
+		int ny = title_h () + g.page.rows () * g.page.row_h + 28 - s_scroll, nw = (int) ui_text_width ((long) l.c_str (), 13, F_UI ()), id = ids[i + 1];
+		ui_text_fit ((long) l.c_str (), s_colX, ny + 14, s_hots.hover (s_colX, ny, nw, 20) ? accent () : jet (TJ_TEXT2), 13, F_UI (), g.page.width);
+		s_hots.add (s_colX, ny, nw, 20, [id] { open_scene (id); page_focus (); });
+	}
+	// une selection : la joindre au copilote d'un clic
+	if (g.page.selected () && !s_drag)
+	{
+		const char *l = TR ("Référencer au copilote");
+		int bw = (int) ui_text_width ((long) l, 13, F_UI ()) + 24, bx = std::max (8, std::min (s_colX + cx + 6, (int) w - bw - 8));
+		int x0, r0, by;
+		g.page.where (g.page.from (), &x0, &r0);
+		by = g.page.caret == g.page.to () ? cy + g.page.row_h + 4 : title_h () + r0 * g.page.row_h - s_scroll - 34;
+		by = std::max (6, std::min (by, (int) h - 36));
+		bool hot = s_hots.hover (bx, by, bw, 28);
+		ui_rbox (bx - 1, by - 1, bw + 2, 30, 8, jet (TJ_LINE_STRONG), jet (TJ_LINE_STRONG));
+		unsigned c0 = hot ? jet (TJ_ACCENT) : jet (TJ_RAISED);
+		ui_rbox (bx, by, bw, 28, 7, c0, c0);
+		ui_text ((long) l, bx + 12, by + 19, jet (hot ? TJ_ACCENT_INK : TJ_TEXT1), 13, F_UI (), 0);
+		s_hots.add (bx, by, bw, 28, [] { ref_selection (); });
+	}
+	// l'ascenseur, discret
+	int all = total_h ();
+	if (all > h) { int bh = std::max (24, (int) (h * h / all)); ui_rbox (w - 7, 2 + (h - 4 - bh) * s_scroll / std::max (1, all - (int) h), 4, bh, 2, jet (TJ_LINE_STRONG), jet (TJ_LINE_STRONG)); }
+}
+
+// ---- ecrire --------------------------------------------------------------------------------------------------------------------------
+static void before (int kind)						// 1 : frappe, 2 : effacement, 3 : a part
+{
+	double t = now_s ();
+	if (kind == 3 || kind != s_last.kind || g.page.caret != s_last.caret || t - s_last.t > 1.5) mark ();
+	s_last.kind = kind;
+	s_last.t = t;
+}
+static void after ()
+{
+	Scene *s = scene_at (g.novel, g.scene);
+	if (!s) return;
+	s->text = text_of (g.page.text);
+	if (s->state == ST_TODO && !g.page.text.empty ()) { s->state = ST_DRAFT; side_sync (); }
+	s_last.caret = g.page.caret;
+	touch ();
+	page_reveal ();
+}
+static void utf8 (unsigned c, Str &o)
+{
+	if (c < 0x80) o += (char) c;
+	else if (c < 0x800) { o += (char) (0xC0 | c >> 6); o += (char) (0x80 | (c & 63)); }
+	else if (c < 0x10000) { o += (char) (0xE0 | c >> 12); o += (char) (0x80 | (c >> 6 & 63)); o += (char) (0x80 | (c & 63)); }
+	else { o += (char) (0xF0 | c >> 18); o += (char) (0x80 | (c >> 12 & 63)); o += (char) (0x80 | (c >> 6 & 63)); o += (char) (0x80 | (c & 63)); }
+}
+static void type (unsigned c)
+{
+	Str s;
+	utf8 (c, s);
+	before (1);
+	g.page.insert (s);
+	// « -- » en tete de paragraphe : le tiret de dialogue
+	size_t k = g.page.caret;
+	if (c == ' ' && k >= 3 && g.page.text.compare (k - 3, 3, "-- ") == 0 && (k == 3 || g.page.text[k - 4] == '\n'))
+	{
+		g.page.go (k - 3, false);
+		g.page.go (k, true);
+		g.page.insert ("\xE2\x80\x94 ");
+	}
+	after ();
+}
+void page_edit (int what)
+{
+	Page &p = g.page;
+	if (what == UTE_ALL) { p.go (0, false); p.go (p.text.size (), true); page_dirty (); return; }
+	if ((what == UTE_CUT || what == UTE_COPY) && p.selected ())
+	{
+		Str o;
+		for (char c : p.selection ()) { o += c; if (c == '\n') o += c; }	// (une ligne vide entre les paragraphes, comme ailleurs)
+		ui_clip_set ((long) o.data (), (long) o.size ());
+		if (what == UTE_CUT) { before (3); p.insert (""); after (); }
+	}
+	if (what == UTE_PASTE)
+	{
+		std::vector<char> b (4 << 20);
+		long n = ui_clip_get ((long) b.data (), (long) b.size () - 1);
+		if (n <= 0) return;
+		Str in, o;
+		for (long i = 0; i < n && b[i]; i++) if (b[i] != '\r') in += b[i] == '\t' ? ' ' : b[i];
+		for (size_t i = 0; i < in.size (); i++) { if (in[i] == '\n' && !o.empty () && o.back () == '\n') continue; o += in[i]; }
+		before (3);
+		p.insert (o);
+		after ();
+	}
+}
+void page_style (const char *m) { before (3); g.page.toggle (m); after (); page_focus (); }
+
+static long page_key (long, long code, long ch, long mods)
+{
+	Page &p = g.page;
+	bool ctrl = (mods & UI_MOD_CTRL) != 0, shift = (mods & UI_MOD_SHIFT) != 0, alt = (mods & UI_MOD_ALT) != 0;
+	if (alt && !ctrl && (code == KEY_UP || code == KEY_DOWN)) return -1;
+	int pg = std::max (1, s_h / p.row_h - 2);
+	switch (code)
+	{
+	case KEY_LEFT: p.left (ctrl, shift); page_reveal (); return 0;
+	case KEY_RIGHT: p.right (ctrl, shift); page_reveal (); return 0;
+	case KEY_UP: p.vertical (-1, shift); page_reveal (); return 0;
+	case KEY_DOWN: p.vertical (1, shift); page_reveal (); return 0;
+	case KEY_PGUP: p.vertical (-pg, shift); page_reveal (); return 0;
+	case KEY_PGDN: p.vertical (pg, shift); page_reveal (); return 0;
+	case KEY_HOME: if (ctrl) p.go (0, shift); else p.home (shift); page_reveal (); return 0;
+	case KEY_END: if (ctrl) p.go (p.text.size (), shift); else p.end (shift); page_reveal (); return 0;
+	case KEY_BACKSPACE:
+	case KEY_DELETE:
+		if (p.selected ()) before (3);
+		else if (code == KEY_BACKSPACE ? !p.caret : p.caret >= p.text.size ()) return 0;
+		else before (2);
+		p.erase (code == KEY_DELETE, ctrl);
+		after ();
+		return 0;
+	case KEY_ENTER:
+		if (ctrl) return -1;
+		before (3);
+		p.insert ("\n");
+		after ();
+		return 0;
+	case KEY_TAB: case KEY_ESC: return -1;
+	}
+	if (ch < 32 || ch == 127 || (ctrl && !alt)) return -1;
+	type ((unsigned) ch);
+	return 0;
+}
+static size_t at_point (int x, int y)
+{
+	int row = (y + s_scroll - title_h ()) / g.page.row_h;
+	return y + s_scroll < title_h () ? 0 : g.page.hit (x - s_colX, row);
+}
+static void page_menu (int x, int y)
+{
+	bool sel = g.page.selected ();
+	Str no = sel ? "" : "!";
+	switch (popup (g_pageView, s_x + x, s_y + y, { no + "Référencer au copilote", no + "Ajouter une remarque...", "-", no + "Couper", no + "Copier", "Coller", "-", no + "Italique", no + "Gras" }))
+	{
+	case 0: ref_selection (); break;
+	case 1: add_remark (); break;
+	case 3: page_edit (UTE_CUT); break;
+	case 4: page_edit (UTE_COPY); break;
+	case 5: page_edit (UTE_PASTE); break;
+	case 7: page_style ("*"); break;
+	case 8: page_style ("**"); break;
+	}
+}
+static long page_mouse (long v, long kind, long x, long y, long info)
+{
+	int b = (int) (info >> 8) & 0xFF, clicks = (int) info & 0xFF;
+	bool shift = (info >> 16) & UI_MOD_SHIFT;
+	if (!s_drag)
+	{
+		s_hots.mouse (v, kind, x, y, info);
+		if (s_hots.over >= 0) return 0;
+		ui_w_cursor (v, UC_TEXT);
+	}
+	if (kind == 1 && (b & 1))
+	{
+		size_t at = at_point ((int) x, (int) y);
+		if (clicks == 2) g.page.word_at (at);
+		else if (clicks >= 3) g.page.para_at (at);
+		else { g.page.go (at, shift); s_drag = true; }
+		s_last.kind = 0;
+		s_on = true;
+		s_blink = now_s ();
+		page_dirty ();
+	}
+	else if (kind == 1 && (b & 2))
+	{
+		size_t at = at_point ((int) x, (int) y);
+		if (!g.page.selected () || at < g.page.from () || at > g.page.to ()) g.page.go (at, false);
+		int px = (int) x, py = (int) y;
+		later ([px, py] { page_menu (px, py); });
+		page_dirty ();
+	}
+	else if (kind == 0 && s_drag && (b & 1)) { g.page.go (at_point ((int) x, (int) y), true); page_reveal (); }
+	else if (kind == 2 && s_drag) { s_drag = false; page_dirty (); }
+	return 0;
+}
+static long page_wheel (long, long n) { s_scroll -= (int) n * g.page.row_h * 3; clamp (); page_dirty (); return 0; }
+
+// ---- le plan -------------------------------------------------------------------------------------------------------------------------------
+static Hots s_planHots;
+static int s_planScroll, s_planH, s_ph = 10, s_py;
+void plan_dirty () { ui_view_dirty (g_planView); }
+static void dot (int x, int y, int st, unsigned c)			// vide, a moitie, plein
+{
+	ui_vp_disc (x * 16, y * 16, 5 * 16, c);
+	if (st == ST_DONE) return;
+	ui_vp_disc (x * 16, y * 16, 60, jet (TJ_SUNKEN));
+	if (st == ST_DRAFT) ui_fill (x - 4, y - 4, 4, 8, c);
+}
+static bool ask (const char *title, const char *q, Str &s)
+{
+	char b[300];
+	snprintf (b, sizeof b, "%s", s.c_str ());
+	if (ui_ask ((long) TR (title), (long) TR (q), (long) b, sizeof b) != 1) return false;
+	s = trim (b);
+	return true;
+}
+void new_scene (int after)
+{
+	Where w = find_scene (g.novel, after);
+	if (!w.ok ()) return;
+	mark ();
+	int id = add_scene (g.novel, chapter_number (g.novel, w.part, w.chapter), w.scene + 1, Scene ());
+	touch ();
+	open_scene (id);
+	page_focus ();
+}
+static void new_chapter_in (int part, int at)
+{
+	Str t;
+	if (!ask ("Nouveau chapitre", "Titre du chapitre :", t)) return;
+	mark ();
+	int k = add_chapter (g.novel, part, at, t), id = add_scene (g.novel, k, 0, Scene ());
+	touch ();
+	open_scene (id);
+	page_focus ();
+}
+void new_chapter (int after) { Where w; if (chapter_at (g.novel, after, &w)) new_chapter_in (w.part, w.chapter + 1); }
+void new_part ()
+{
+	Str t;
+	if (!ask ("Nouvelle partie", "Titre de la partie :", t)) return;
+	mark ();
+	Part p;
+	p.title = t;
+	g.novel.parts.push_back (p);
+	int k = add_chapter (g.novel, (int) g.novel.parts.size () - 1, 0, ""), id = add_scene (g.novel, k, 0, Scene ());
+	touch ();
+	open_scene (id);
+}
+void scene_menu (int id, long view, int x, int y)
+{
+	Where w = find_scene (g.novel, id);
+	if (!w.ok ()) return;
+	int k = chapter_number (g.novel, w.part, w.chapter), last = (int) g.novel.parts[w.part].chapters[w.chapter].scenes.size () - 1;
+	bool top = w.scene == 0 && k == 1, end = w.scene == last && k == chapter_count (g.novel);
+	switch (popup (view, x, y, { "Renommer la scène...", "Nouvelle scène après", Str (top ? "!" : "") + "Monter", Str (end ? "!" : "") + "Descendre", "-", "Référencer au copilote", "-", "Supprimer la scène..." }))
+	{
+	case 0:
+	{
+		Str t = scene_at (g.novel, id)->title;
+		if (ask ("Scène", "Titre de la scène :", t)) { mark (); scene_at (g.novel, id)->title = t; touch (); side_sync (); }
+		break;
+	}
+	case 1: new_scene (id); break;
+	case 2:
+		mark ();
+		if (w.scene) move_scene (g.novel, id, k, w.scene - 1); else move_scene (g.novel, id, k - 1, -1);
+		touch ();
+		break;
+	case 3:
+		mark ();
+		if (w.scene < last) move_scene (g.novel, id, k, w.scene + 1); else move_scene (g.novel, id, k + 1, 0);
+		touch ();
+		break;
+	case 5: { Ref r; r.kind = RF_SCENE; r.scene = id; add_ref (r); break; }
+	case 7:
+		if (scene_ids (g.novel).size () < 2) { ui_message ((long) "Manuscrit", (long) TR ("Un roman garde au moins une scène."), UM_OK); break; }
+		if (scene_words (*scene_at (g.novel, id)) && ui_message ((long) "Manuscrit", (long) TR ("Supprimer cette scène et son texte ? Ctrl+Z la rend."), UM_OKCANCEL) != 1) break;
+		mark ();
+		remove_scene (g.novel, id);
+		refresh ();
+		break;
+	}
+}
+static void chapter_menu (int k, int x, int y)
+{
+	Where w;
+	Chapter *c = chapter_at (g.novel, k, &w);
+	if (!c) return;
+	int n = (int) g.novel.parts[w.part].chapters.size ();
+	int pick = popup (g_planView, x, y, { "Renommer le chapitre...", "Nouvelle scène", "Nouveau chapitre après...", Str (w.chapter ? "" : "!") + "Monter", Str (w.chapter + 1 < n ? "" : "!") + "Descendre", "-", "Référencer au copilote", "-", Str (c->scenes.empty () ? "" : "!") + "Supprimer le chapitre vide" });
+	switch (pick)
+	{
+	case 0: { Str t = c->title; if (ask ("Chapitre", "Titre du chapitre :", t)) { mark (); chapter_at (g.novel, k)->title = t; touch (); } break; }
+	case 1: { mark (); int id = add_scene (g.novel, k, -1, Scene ()); touch (); open_scene (id); page_focus (); break; }
+	case 2: new_chapter (k); break;
+	case 3: case 4:
+	{
+		mark ();
+		std::vector<Chapter> &v = g.novel.parts[w.part].chapters;
+		std::swap (v[w.chapter], v[w.chapter + (pick == 3 ? -1 : 1)]);
+		touch ();
+		break;
+	}
+	case 6: { Ref r; r.kind = RF_CHAPTER; r.scene = k; add_ref (r); break; }
+	case 8: mark (); { std::vector<Chapter> &v = g.novel.parts[w.part].chapters; v.erase (v.begin () + w.chapter); } touch (); break;
+	}
+}
+static void part_menu (int p, int x, int y)
+{
+	switch (popup (g_planView, x, y, { "Renommer la partie...", "Nouveau chapitre..." }))
+	{
+	case 0: { Str t = g.novel.parts[p].title; if (ask ("Partie", "Titre de la partie :", t)) { mark (); g.novel.parts[p].title = t; touch (); } break; }
+	case 1: new_chapter_in (p, -1); break;
+	}
+}
+static void plan_paint (long, long w, long h)
+{
+	Hots &H = s_planHots;
+	H.v.clear ();
+	ui_fill (0, 0, w, h, jet (TJ_SUNKEN));
+	ui_clip (0, 40, w, h - 40);
+	Where cur = find_scene (g.novel, g.scene);
+	int y = 44 - s_planScroll, k = 0, y0 = y;
+	bool parts = g.novel.parts.size () > 1 || (g.novel.parts.size () && !g.novel.parts[0].title.empty ());
+	unsigned on = ui_mix (jet (TJ_SUNKEN), jet (TJ_ACCENT), 40);
+	auto row = [&] (int hh, bool sel, std::function<void ()> run, std::function<void ()> menu)
+	{
+		int top = std::max (y, 40);
+		if (sel) ui_fill (0, y, w - 1, hh, on);
+		else if (H.hover (0, top, (int) w - 1, y + hh - top)) ui_fill (0, y, w - 1, hh, jet (TJ_HOVER));
+		if (y + hh > 40) H.add (0, top, (int) w - 1, y + hh - top, run, menu);
+	};
+	for (size_t p = 0; p < g.novel.parts.size (); p++)
+	{
+		if (parts)
+		{
+			int pi = (int) p, yy = s_py + y + 30;
+			y += 8;
+			row (28, false, nullptr, [pi, yy] { part_menu (pi, 40, yy); });
+			ui_text_fit ((long) (g.novel.parts[p].title.empty () ? TR ("Sans titre") : g.novel.parts[p].title.c_str ()), 16, y + 19, jet (TJ_TEXT1), 15, serif (PS_BOLD), w - 28);
+			y += 28;
+		}
+		for (size_t c = 0; c < g.novel.parts[p].chapters.size (); c++)
+		{
+			const Chapter &ch = g.novel.parts[p].chapters[c];
+			bool here = cur.part == (int) p && cur.chapter == (int) c;
+			int words = 0, first = ch.scenes.empty () ? 0 : ch.scenes[0].id, n = ++k, yy = s_py + y + 26;
+			for (const Scene &s : ch.scenes) words += scene_words (s);
+			auto menu = [n, yy] { chapter_menu (n, 40, yy); };
+			std::function<void ()> open = menu;
+			if (first) open = [first] { open_scene (first); page_focus (); };
+			row (28, false, open, menu);
+			Str num = std::to_string (k), ws = words ? number (words) : Str ();
+			long f = here ? F_BOLD () : F_UI ();
+			int nw = (int) ui_text_width ((long) num.c_str (), 13, f), ww = (int) ui_text_width ((long) ws.c_str (), 12, f);
+			ui_text ((long) num.c_str (), 34 - nw, y + 19, jet (TJ_TEXT2), 13, f, 0);
+			ui_text_fit ((long) (ch.title.empty () ? TR ("Sans titre") : ch.title.c_str ()), 42, y + 19, jet (ch.title.empty () ? TJ_TEXT3 : TJ_TEXT1), 13, f, w - 42 - ww - 20);
+			ui_text ((long) ws.c_str (), w - 12 - ww, y + 19, jet (TJ_TEXT2), 12, f, 0);
+			y += 28;
+			if (!here) continue;					// les scenes du chapitre ouvert seulement
+			for (const Scene &s : ch.scenes)
+			{
+				int id = s.id, sy = s_py + y + 26;
+				bool sel = id == g.scene;
+				row (28, sel, [id] { open_scene (id); page_focus (); }, [id, sy] { scene_menu (id, g_planView, 60, sy); });
+				dot (47, y + 14, s.state, sel ? accent () : jet (TJ_TEXT2));
+				Str sw = scene_words (s) ? number (scene_words (s)) : Str ();
+				int aw = (int) ui_text_width ((long) sw.c_str (), 12, F_UI ());
+				ui_text_fit ((long) (scene_label (s).empty () ? TR ("Scène sans titre") : scene_label (s).c_str ()), 60, y + 19, sel ? accent () : jet (s.title.empty () ? TJ_TEXT2 : TJ_TEXT1), 13, F_UI (), w - 60 - aw - 20);
+				ui_text ((long) sw.c_str (), w - 12 - aw, y + 19, sel ? accent () : jet (TJ_TEXT2), 12, F_UI (), 0);
+				y += 28;
+			}
+		}
+	}
+	s_planH = y - y0 + 60;
+	ui_clip (0, 0, 0, 0);
+	ui_text ((long) TR ("Plan"), 16, 26, jet (TJ_TEXT1), 13, F_BOLD (), 0);
+	int px = (int) w - 38;
+	if (H.hover (px, 8, 26, 26)) ui_rbox (px, 8, 26, 26, 6, jet (TJ_HOVER), jet (TJ_HOVER));
+	ui_fill (px + 7, 20, 12, 2, jet (TJ_TEXT2));
+	ui_fill (px + 12, 15, 2, 12, jet (TJ_TEXT2));
+	H.add (px, 8, 26, 26, [px]
+	{
+		switch (popup (g_planView, px - 80, s_py + 36, { "Nouvelle scène", "Nouveau chapitre...", "Nouvelle partie..." }))
+		{
+		case 0: new_scene (g.scene); break;
+		case 1: { Where q = find_scene (g.novel, g.scene); new_chapter (chapter_number (g.novel, q.part, q.chapter)); break; }
+		case 2: new_part (); break;
+		}
+	});
+	ui_fill (w - 1, 0, 1, h, jet (TJ_LINE));
+}
+static long plan_mouse (long v, long k, long x, long y, long i) { return s_planHots.mouse (v, k, x, y, i); }
+static long plan_wheel (long, long n)
+{
+	s_planScroll = std::max (0, std::min (s_planScroll - (int) n * 56, s_planH - s_ph + 40));
+	plan_dirty ();
+	return 0;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------
+void write_init ()
+{
+	g_planView = ui_view (0, 0, 10, 10, 0);
+	ui_view_on (g_planView, (long) plan_paint, (long) plan_mouse, 0, (long) plan_wheel);
+	g_pageView = ui_view (0, 0, 10, 10, UVW_FOCUS);
+	ui_view_on (g_pageView, (long) page_paint, (long) page_mouse, (long) page_key, (long) page_wheel);
+}
+void write_show (bool on) { ui_w_show (g_pageView, on); }
+void write_place (int x, int y, int w, int h, int planW)
+{
+	s_x = x; s_y = y; s_w = w; s_h = h; s_ph = h; s_py = y;
+	view_place (g_pageView, x, y, w, h);
+	if (planW) view_place (g_planView, 0, y, planW, h);
+	place_text ();
+}

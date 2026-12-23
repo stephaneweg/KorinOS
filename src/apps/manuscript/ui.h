@@ -1,0 +1,133 @@
+//
+// ui.h -- ce que les ecrans de Manuscrit partagent
+//
+#ifndef _manuscript_ui_h
+#define _manuscript_ui_h
+
+#include "claude.h"
+#include "import.h"
+#include "novel.h"
+#include "page.h"
+#include "tools.h"
+#include <functional>
+#include <stdio.h>
+#include <string.h>
+#include <uikit.h>
+
+using namespace ms;
+
+#define TR(s)	((const char *) ui_tr ((long) (s)))
+#define APPDIR	"/apps/manuscript.app/"
+#define HOMEDIR	"HOME:/documents/manuscript"
+
+extern struct ui_vars ui;
+unsigned jet (int tj);
+unsigned accent ();					// l'accent pour du texte : lisible aussi sur un theme sombre
+inline long F_UI () { return (long) ui.font; }
+inline long F_BOLD () { return (long) ui.font_b; }
+long serif (int style = 0);				// PS_ITALIC | PS_BOLD
+double now_s ();
+Str fmt (const char *f, ...) __attribute__ ((format (printf, 1, 2)));
+Str number (int n);					// 47 471
+
+// des zones cliquables d'une vue dessinee a la main
+struct Hot { int x, y, w, h; std::function<void ()> run; std::function<void ()> menu; };
+struct Hots
+{
+	std::vector<Hot> v;
+	int over = -1;
+	void add (int x, int y, int w, int h, std::function<void ()> run, std::function<void ()> menu = nullptr) { v.push_back ({ x, y, w, h, run, menu }); }
+	bool hover (int x, int y, int w, int h) const;	// la souris est sur cette zone (au dernier passage)
+	long mouse (long view, long kind, long x, long y, long info);
+	int mx = -1, my = -1;
+};
+void later (std::function<void ()> f);			// dialogues et menus : apres l'evenement, hors des fonctions des vues
+int popup (long view, int x, int y, const std::vector<Str> &items);	// « - » : un trait ; un '!' en tete : grise ; -1 : abandon
+void view_place (long view, int x, int y, int w, int h);
+void pill (int x, int y, int w, int h, const char *label, bool on, bool hot);	// un bouton dessine
+
+enum Screen { SC_HOME, SC_WRITE, SC_IMPORT };
+enum Side { SD_NONE, SD_SCENE, SD_COPILOT };
+struct App
+{
+	int screen = SC_HOME, side = SD_SCENE;
+	bool plan = true, focus = false;
+	// le roman ouvert
+	Novel novel;
+	Store store;
+	History hist;
+	int scene = 0;
+	Page page;
+	double dirty = 0;				// heure du premier changement non enregistre (0 : rien)
+	bool failed = false;				// le dernier enregistrement a echoue
+	int base = 0, day = 0;				// mots au debut de la journee
+	std::vector<Ref> touched;			// ce que le copilote vient de changer
+	// le copilote
+	std::vector<Ref> refs;				// joints au prochain message
+	Tools tools;
+	copilot::Session talk { tools };
+	int size = 19;					// taille du texte
+};
+extern App g;
+
+// main.cpp
+void go_screen (int screen);
+void layout_all ();
+void redraw_all ();
+void command (int id);
+bool open_novel (const Str &dir, int scene = 0, size_t at = 0);
+void close_novel ();
+void create_novel (Novel &n);				// un roman neuf, dans son dossier, puis ouvert
+void open_scene (int id, size_t at = 0, size_t len = 0);
+void touch ();						// le roman a change : a enregistrer, a redessiner
+void mark ();						// une etape d'annulation, avant un changement
+bool save_now (int most = 0);
+void undo ();
+void refresh ();					// le roman a change sous l'ecran (annulation, copilote)
+
+// write.cpp : la page et le plan
+void write_init ();
+void write_place (int x, int y, int w, int h, int planW);
+void write_show (bool on);
+void page_sync ();					// la scene ouverte -> la page
+void page_dirty ();
+void page_reveal ();
+void page_focus ();
+bool page_blink ();					// a chaque tour
+void page_edit (int what);				// UTE_*
+void page_style (const char *mark);
+void page_font ();
+void plan_dirty ();
+extern long g_pageView, g_planView;
+void scene_menu (int id, long view, int x, int y);
+void new_scene (int after);
+void new_chapter (int after);
+void new_part ();
+
+// side.cpp : la scene, le copilote
+void side_init ();
+void side_place (int x, int y, int w, int h);
+void side_sync ();
+void side_dirty ();
+bool side_event (long w, long code);
+bool side_key ();					// Entree dans la question
+void side_tick ();
+void add_ref (const Ref &r, bool ask = true);		// joint au prochain message
+void ref_selection ();
+void add_remark ();
+void copilot_focus ();
+extern long g_sideView;
+
+// home.cpp : mes romans, l'import
+void home_init ();
+void home_place (int x, int y, int w, int h);
+void home_reload ();
+void home_show (bool on);
+void import_show (bool on);
+bool home_event (long w, long code);
+void start_import (const std::vector<Str> &paths, const Str &folder);
+void remember (const Str &dir, int scene, size_t at, int day, int base);
+void recall (const Str &dir, int *scene, size_t *at, int *day, int *base);
+void draw_edge (const Novel &n, int current, int x, int y, int w, int h, Hots *hots);	// la tranche
+
+#endif
