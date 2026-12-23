@@ -735,90 +735,182 @@ def archiver(ic):
     ic.fill(ic.rr(48, 67, 4, 8, 2), 0x77767B)
 
 
-@icon('calendar', 0xFF6B5E, 0xCC2437, free=True)
+# --- bureautique --------------------------------------------------------------------------------------------------
+# Une famille (23/12/2026, sur le modele de Manuscrit) : une tuile franche par app, une forme blanche simple, un seul
+# accent chaud (GOLD ou EMBER). Rien de plus fin que 5 % en petit.
+GOLD = Grad(0xFFD166, 0xFF9F43, 90)
+EMBER = Grad(0xFF9A5A, 0xFF5A4A, 90)
+
+
+def sheet_of(ic, x, y, w, h, tint, r=7):
+    """La feuille blanche de la famille ; rend son masque."""
+    m = ic.rr(x, y, w, h, r)
+    ic.raised(m, Grad(0xFFFFFF, tint, 100))
+    return m
+
+
+def bars(ic, rows, color, w=5.0):
+    """Des lignes de texte : (x0, x1, y)."""
+    w = w if not ic.small else w * 1.45
+    for x0, x1, y in rows:
+        ic.fill(ic.rr(x0, y - w / 2, x1 - x0, w, w / 2), color)
+
+
+@icon('letters', 0x3D8BFF, 0x1540B0)
+def letters(ic):
+    """Le traitement de texte : une page, son titre, ses lignes, le curseur."""
+    sheet_of(ic, 22, 13, 56, 67, 0xDCE8FF)
+    if ic.small:
+        bars(ic, ((32, 56, 27), (32, 68, 43), (32, 50, 59)), 0x8DB4F5)
+        ic.fill(ic.rr(56, 50, 7, 19, 3), EMBER)
+        return
+    bars(ic, ((32, 54, 26),), 0x2F6FE0, 7)
+    bars(ic, ((32, 68, 40), (32, 68, 51), (32, 50, 62)), 0xA9C6F7)
+    ic.fill(ic.rr(55, 54.5, 4.6, 16, 2.3), EMBER)
+
+
+@icon('sheet', 0x2CC67A, 0x0B6B42)
+def sheet(ic):
+    """Le tableur : des cellules, l'une d'elles choisie, avec sa poignee."""
+    m = sheet_of(ic, 14, 16, 72, 63, 0xD9F5E5)
+    n = 3
+    ic.fill(inter(m, ic.rr(14, 16, 72, 15, 0)), 0x9FE3C0)
+    g = 2.2 if not ic.small else 4
+    for x in (38, 62):
+        ic.fill(inter(m, ic.rr(x - g / 2, 16, g, 63)), 0x3FB57C, .55)
+    for y in (31, 47, 63):
+        ic.fill(inter(m, ic.rr(14, y - g / 2, 72, g)), 0x3FB57C, .55)
+    ic.raised(ic.rr(37, 45.5, 26, 19, 4), GOLD, rim=.3)
+
+
+@icon('slides', 0xFF9A3D, 0xC2410C)
+def slides(ic):
+    """Les presentations : la diapositive en cours, la suivante derriere, un graphique qui monte."""
+    ic.fill(ic.soften(ic.rr(24, 14, 60, 48, 7), .4), 0xFFFFFF, .5)
+    sheet_of(ic, 13, 23, 66, 52, 0xFFE8D6)
+    w = 10 if not ic.small else 12
+    for x, h, c in ((23, 14, 0xFFC08A), (40, 23, 0xFF9A4D), (57, 34, None)):
+        ic.fill(ic.rr(x, 66 - h, w, h, 3), c if c else Grad(0xF4511E, 0xC2300C, 90))
+
+
+@icon('calendar', 0xFF6B5E, 0xB81F3C)
 def calendar(ic):
-    """Le calendrier en objet (Adwaita) : une page blanche, sa bande rouge, ses anneaux, son épaisseur."""
-    m = ic.rr(14, 14, 72, 70, 9)
-    obj(ic, m, Grad(0xFFFFFF, 0xF1F0EF, 90), 0xB5B3AF, 6)
-    ic.fill(inter(m, ic.rr(10, 10, 80, 22, 0)), Grad(0xF0453A, 0xD92B2B, 90))
-    for x in (32, 68):
-        ic.fill(ic.rr(x - 3.5, 8, 7, 15, 3.5), 0x77767B)
+    """Le calendrier : un mois, ses anneaux, le jour choisi."""
+    m = sheet_of(ic, 16, 19, 68, 61, 0xFFE3E0, 8)
+    ic.fill(inter(m, ic.rr(16, 19, 68, 15, 0)), 0xFFB9B2)
+    for x in (33, 67):
+        ic.raised(ic.rr(x - 3.5, 11, 7, 15, 3.5), 0xFFFFFF, rim=.3)
+    if ic.small:
+        for x, y in ((25, 42), (43, 42), (61, 42), (25, 59)):
+            ic.fill(ic.rr(x, y, 13, 11, 3), 0xF0A7A2)
+        ic.fill(ic.rr(43, 57, 32, 16, 4), GOLD)
+        return
     for r in range(3):
         for c in range(4):
-            if r == 2 and c == 3:
+            if r == 2 and c > 1:
                 continue
-            k = 0xE01B24 if (r, c) == (1, 2) else 0x9A9996
-            ic.fill(ic.rr(22.5 + c * 14.6, 41 + r * 13, 10, 9, 2.2), k)
+            ic.fill(ic.rr(24 + c * 13.8, 41 + r * 12, 10, 8, 2.6), 0xF3B4AF)
+    ic.raised(ic.rr(50, 51, 14, 13, 4), GOLD, rim=.3)
 
 
-# --- bureautique --------------------------------------------------------------------------------------------------
-@icon('letters', 0x4C93F5, 0x1E50C6, free=True)
-def letters(ic):
-    """Un document de texte en objet, ses lignes bleues."""
-    adw_doc(ic, 18, 8, 64, 80)
-    lines(ic, 28, 28, 44, 6, 9.4, 3.6, 0x3584E4, .55)
-
-
-@icon('sheet', 0x3CC87F, 0x0E7E54, free=True)
-def sheet(ic):
-    """Le tableur : une feuille en objet, sa grille, l'en-tête vert."""
-    m = ic.rr(10, 14, 80, 72, 7)
-    obj(ic, m, Grad(0xFFFFFF, 0xF6F5F4, 90), 0xC0BFBC, 5)
-    ic.fill(inter(m, ic.rr(8, 12, 84, 15, 0)), Grad(0x33D17A, 0x2EC27E, 90))
-    ic.fill(inter(m, ic.rr(8, 12, 16, 76, 0)), 0x2EC27E, .85)
-    ic.fill(ic.rr(25, 42, 21, 14, 0), 0xC4F2D3)
-    ic.fill(ic.rr(47, 56, 21, 14, 0), 0xC4F2D3)
-    for x in (24, 46, 68):
-        ic.fill(ic.rr(x, 14, 1.2, 72), 0x9A9996, .7)
-    for y in (27, 41, 55, 69):
-        ic.fill(ic.rr(10, y, 80, 1.2), 0x9A9996, .7)
-
-
-@icon('slides', 0xFF9A45, 0xDC4A17, free=True)
-def slides(ic):
-    """La présentation : un tableau en objet sur son chevalet, un camembert orange."""
-    ic.fill(ic.line([(50, 68), (36, 90)], 4.4), 0x77767B)
-    ic.fill(ic.line([(50, 68), (64, 90)], 4.4), 0x77767B)
-    obj(ic, ic.rr(10, 14, 80, 56, 6), Grad(0xFFFFFF, 0xF6F5F4, 90), 0xC0BFBC, 4)
-    obj(ic, ic.rr(7, 9, 86, 8, 4), 0x5E5C64, 0x3D3846, 2.5, sh=0)
-    ic.fill(ic.circ(34, 43, 15), 0xDEDDDA)
-    ic.fill(ic.poly(ic.ell_pts(34, 43, 15, 15, -90, 30) + [(34, 43)]), Grad(0xFFA348, 0xFF7800, 90))
-    if not ic.small:
-        lines(ic, 56, 33, 26, 3, 9, 4, 0xC0BFBC)
-
-
-@icon('cardfile', 0xE8B23A, 0xB0701A)
-def cardfile(ic):
-    for i, c in enumerate((0xF6A06A, 0x7CC2F0, 0xFFFFFF)):
-        y = 15 + i * 12
-        m = add(ic.rr(15, y + 8, 70, 84 - y - 8, 5), ic.rr(22 + i * 19, y, 20, 14, 4))
-        ic.raised(ic.soften(m, .6), Grad(c, dark(c, .07), 100), rim=.35)
-    lines(ic, 25, 58, 50, 3, 7.4, 3.2, 0x9FB0C2)
-
-
-@icon('budget', 0x4FD08F, 0x0F8A5C)
-def budget(ic):
-    # le portefeuille : deux billets qui depassent, le rabat, une piece doree
-    for i, c in enumerate((0xC9F2D9, 0xE6FAEE)):
-        ic.push(0, 0, 1, -8 + i * 10, (50, 40))
-        ic.raised(ic.rr(24 + i * 6, 18 + i * 3, 44, 30, 3), Grad(c, dark(c, .08), 100), rim=.3)
-        ic.pop()
-    ic.raised(ic.rr(16, 34, 68, 48, 8), Grad(0xFFFFFF, 0xE9EEF3, 100))
-    ic.fill(ic.rr(54, 46, 30, 22, 6), Grad(0xDCE4EC, 0xC5D0DB, 100))
-    ic.raised(ic.circ(66, 57, 7.5 if not ic.small else 9), Grad(0xFFE07A, 0xF2A922, 100), rim=.3)
-    if not ic.small:
-        ic.fill(ic.ring(66, 57, 4.4, 1.4), 0xD98A10, .8)
-
-
-@icon('notes', 0xFFD84D, 0xEFA41B, free=True)
+@icon('notes', 0xFFCB3D, 0xC77700)
 def notes(ic):
-    """Le bloc-notes en objet : les feuilles jaunes, la reliure, les spirales."""
-    obj(ic, ic.rr(18, 16, 64, 72, 6), Grad(0xFFFBE0, 0xFFF4B8, 90), 0xE5A50A, 5)
-    ic.fill(ic.rr(18, 16, 64, 13, 5), Grad(0xF6D32D, 0xF5C211, 90))
-    for i in range(5 if not ic.small else 3):
-        x = 28 + i * (11 if not ic.small else 22)
-        obj(ic, ic.rr(x - 1.8, 9, 3.6, 15, 1.8), 0xDEDDDA, 0x77767B, 1.2, sh=0)
-    lines(ic, 28, 42, 44, 4, 10, 3, 0xD7B85A)
+    """Le bloc-notes : une feuille au coin decolle."""
+    m = sub(ic.rr(20, 15, 60, 65, 7), ic.poly([(60, 81), (81, 60), (81, 81)]))
+    ic.raised(m, Grad(0xFFFFFF, 0xFFF1C4, 100))
+    ic.raised(ic.soften(ic.poly([(60, 80), (60, 65), (65, 60), (80, 60)]), .8), EMBER, rim=.3)
+    bars(ic, ((31, 69, 31), (31, 69, 44), (31, 50, 57)) if not ic.small else ((31, 69, 32), (31, 52, 50)), 0xE0A62B)
+
+
+@icon('folio', 0xA465FF, 0x4C1D95)
+def folio(ic):
+    """Le carnet : sa couverture, ses onglets de section, le ruban qui garde la page."""
+    for y, c in ((24, 0xFFD166), (40, 0xFF8A5B), (56, 0x7FE0D0)):
+        ic.fill(ic.rr(70, y, 15, 12, 3.5), c)
+    ic.raised(ic.rr(20, 12, 57, 70, 8), Grad(0xFFFFFF, 0xEBDDFF, 100))
+    ic.fill(inter(ic.rr(20, 12, 57, 70, 8), ic.rr(20, 12, 13, 70, 0)), 0xC9A6FF)
+    x = 47 if not ic.small else 44
+    w = 13 if not ic.small else 18
+    ic.fill(ic.poly([(x, 12), (x + w, 12), (x + w, 44), (x + w / 2, 36), (x, 44)]), Grad(0x9B5CFF, 0x6D28D9, 90))
+
+
+@icon('cardfile', 0xE0954F, 0x7A3E12)
+def cardfile(ic):
+    """Le fichier de fiches : trois fiches a onglet, l'une derriere l'autre."""
+    for i, c in enumerate((0xFFC98F, 0xFFE4C4, 0xFFFFFF)):
+        y = 14 + i * 14
+        m = add(ic.rr(14, y + 9, 72, 80 - y - 9, 6), ic.rr(14 + i * 23, y, 26, 18, 5))
+        ic.raised(ic.soften(m, .6), Grad(c, dark(c, .06), 100), rim=.3)
+    if ic.small:
+        ic.fill(ic.rr(26, 60, 34, 8, 4), 0xE0954F)
+        return
+    ic.fill(ic.circ(29, 65, 6.5), EMBER)
+    bars(ic, ((42, 74, 61), (42, 62, 70)), 0xE3B083)
+
+
+@icon('budget', 0x8CCB2A, 0x3B6E0B)
+def budget(ic):
+    """Le budget : le portefeuille et sa piece d'or."""
+    ic.raised(ic.rr(24, 17, 46, 34, 5), Grad(0xE6F6C4, 0xC5E58A, 100), rim=.3)
+    ic.raised(ic.rr(14, 28, 70, 51, 9), Grad(0xFFFFFF, 0xEAF6D2, 100))
+    ic.fill(ic.rr(56, 42, 30, 23, 8), 0x6FAE1C)
+    ic.raised(ic.circ(68, 53.5, 7.5 if not ic.small else 9), GOLD, rim=.3)
+
+
+@icon('base', 0xE2489B, 0x7A1452)
+def base(ic):
+    """Les bases de donnees : un cylindre en trois etages, celui du haut en or."""
+    ic.push(0, 1, .88, 0)
+    for y, p, t in ((58, Grad(0xFFFFFF, 0xF7CFE4, 100), 0xFFFFFF), (39, Grad(0xFFFFFF, 0xF7CFE4, 100), 0xFFFFFF),
+                    (20, GOLD, 0xFFE7A8)):
+        ic.raised(add(ic.rr(20, y, 60, 13, 0), ic.ell(50, y, 30, 9), ic.ell(50, y + 13, 30, 9)), p, rim=.2)
+        if y == 20:
+            ic.fill(ic.ell(50, y, 30, 9), t)
+    ic.pop()
+
+
+@icon('diagram', 0x2BC4EC, 0x0A5C8F)
+def diagram(ic):
+    """Les diagrammes : deux formes et une decision, reliees."""
+    w = 5 if not ic.small else 7.5
+    ic.push(0, .5, .93, 0)
+    ic.fill(ic.line([(50, 32), (50, 46), (28, 46), (28, 60)], w), 0xE3F8FF)
+    ic.fill(ic.line([(50, 32), (50, 46), (72, 46), (72, 60)], w), 0xE3F8FF)
+    ic.raised(ic.soften(ic.poly([(50, 9), (70, 26), (50, 43), (30, 26)]), 1.6), GOLD, rim=.3)
+    ic.raised(ic.rr(13, 57, 30, 22, 6), WHITE)
+    ic.raised(ic.rr(57, 57, 30, 22, 11), WHITE)
+    ic.pop()
+
+
+@icon('cortex', 0x3B4C86, 0x121A3A)
+def cortex(ic):
+    """Le second cerveau : des notes reliees autour d'une idee (aussi l'icone de Cortex.exe, tools/cortex/icon.py)."""
+    pts = ((22, 27), (76, 23), (18, 66), (56, 80), (84, 59))
+    w = 4.4 if not ic.small else 7
+    ic.push(-.5, -3, .9, 0)
+    for a in pts:
+        ic.fill(ic.line([(50, 48), a], w), 0x9DB4FF, .85)
+    if not ic.small:
+        ic.fill(ic.line([pts[0], pts[2], pts[3], pts[4], pts[1]], 2.6), 0x9DB4FF, .4)
+    for x, y in pts:
+        ic.raised(ic.circ(x, y, 7.5 if not ic.small else 10), Grad(0xFFFFFF, 0xD3DDFF, 100), rim=.3)
+    ic.raised(ic.circ(50, 48, 15 if not ic.small else 17), GOLD, rim=.3)
+    ic.pop()
+
+
+@icon('pdf', 0x5B6B82, 0x1E293B)
+def pdf(ic):
+    """La visionneuse PDF : une page, son image rouge."""
+    m = sub(ic.rr(22, 13, 56, 67, 7), ic.poly([(62, 11), (80, 11), (80, 29)]))
+    ic.raised(m, Grad(0xFFFFFF, 0xE2E8F0, 100))
+    ic.fill(ic.poly([(62, 13), (78, 29), (66, 29), (62, 25)]), 0xB4C0D0)
+    f = ic.rr(30, 35, 40, 27, 5) if not ic.small else ic.rr(28, 33, 44, 34, 5)
+    ic.fill(f, Grad(0xFF6A5F, 0xD91E36, 90))
+    ic.fill(inter(f, ic.poly([(26, 66), (42, 45), (53, 58), (60, 50), (76, 68)])), 0xFFFFFF, .88)
+    ic.fill(ic.circ(61, 42, 3.6), 0xFFD166)
+    if not ic.small:
+        bars(ic, ((30, 58, 70),), 0xB4C0D0)
+        bars(ic, ((30, 50, 25),), 0xB4C0D0)
 
 
 @icon('arabesque', 0x8A5BE8, 0x2A3FA8)
@@ -871,15 +963,6 @@ def manuscript(ic):
     ic.fill(ic.rr(50 - w / 2, 50, w, 29, w / 2), 0x0B4F6C)
     ic.fill(ic.circ(50, 49, 5 if not sm else 7), 0x0B4F6C)
     ic.pop()
-
-
-@icon('pdf', 0xF2595E, 0xB51E36, free=True)
-def pdf(ic):
-    """Un document PDF en objet : la feuille, une image, deux lignes, la bande rouge."""
-    adw_doc(ic, 18, 8, 64, 80)
-    ic.fill(ic.rr(28, 28, 44, 26, 3), Grad(0xF66151, 0xC01C28, 110))
-    ic.fill(ic.poly([(28, 54), (41, 39), (49, 47), (58, 36), (72, 54)]), 0xA51D2D, .8)
-    lines(ic, 28, 62, 44, 2, 9, 3.6, 0xC0BFBC)
 
 
 @icon('photos', 0xFBC6E0, 0xA585EA, free=True)
