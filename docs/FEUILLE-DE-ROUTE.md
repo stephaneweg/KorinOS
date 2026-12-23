@@ -860,7 +860,7 @@ But : les fondations pour faire tourner Claude Code (puis Node.js) et les progra
       1. **MusicMachine** (« Points et voix » ; en cours, 23/12) : des points suivent les voix d'un morceau MIDI, FM Song
          ou Koton, avec export MP4 ; étude [DESIGN-POINTS-ET-VOIX.md](DESIGN-POINTS-ET-VOIX.md). Suite possible,
          **Prisme** : des nœuds reliés pour des images vivantes pilotées par la musique, à la TouchDesigner ;
-      2. **Manuscrit** (première version le 23/12, pas publiée) : l'atelier du roman, import `.md` et `.txt`, copilote IA
+      2. **Manuscrit** (1.0.0 publiée le 23/12) : l'atelier du roman, import `.md` et `.txt`, copilote IA
          à qui l'on référence des passages ; la suite dans [DESIGN-MANUSCRIT.md](DESIGN-MANUSCRIT.md) §5 ;
       3. **Métamoteur** à la Copernic Agent : plusieurs moteurs web à la fois (API officielles), résultats affinés par
          champ lexical, recherches gardées ;

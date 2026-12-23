@@ -4,7 +4,7 @@ Commencé le 23/12/2026, `src/apps/manuscript`, `docs/DESIGN-MANUSCRIT.md`. Dema
 comme Koton et KorinStudio, avec accès au manuscrit ouvert et passages référencés pour des modifications ou des relectures.
 
 * Essayé dans QEMU (PC et Pi) avec un FAUX `claude` ; jamais avec le vrai compte dans Korin, ni sur une vraie machine.
-* Pas publié : à la demande de l'utilisateur seulement.
+* Publié le 23/12/2026 : manuscript 1.0.0, PC et Pi. Les versions suivantes, à sa demande seulement.
 * Le moteur du copilote est `src/lib/copilot` (Koton garde sa copie, `ui/copilot.h`).
 * Pièges : UIKit lit un raccourci de menu par sa première lettre (« Ctrl+Entrée » = Ctrl+E, « Alt+Haut » = Alt+H) : l'app les
   traite elle-même ; F11 est pris par Elegant (diagnostic). QEMU a un clavier AZERTY : `ctrl-w` y fait Ctrl+Z ; `type:` envoie Entrée.

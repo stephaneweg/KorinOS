@@ -170,4 +170,4 @@
 - [armpi-pocketterm.md](armpi-pocketterm.md) : le PocketTerm35 (GT911 en I2C 1, batterie inconnue, balayage I2C de hwmanager)
 - [Ruban bureautique](armpi-ruban-bureautique.md) — Letters, Sheet, Slides, Base : ruban à la Microsoft 365 (src/lib/ribbon), 17/12/2026 ; publié PC et Pi le 19/12 ; dans main le 19/12
 - [MusicMachine](armpi-musicmachine.md) — musique en images (MIDI, FMS, KSON), publiée le 23/12 ; restent autres vues et export MP4
-- [Manuscrit](armpi-manuscript.md) — atelier de roman avec copilote IA, première version le 23/12, pas publiée ; vrai Claude non essayé dans Korin
+- [Manuscrit](armpi-manuscript.md) — atelier de roman avec copilote IA, 1.0.0 publiée le 23/12 ; vrai Claude non essayé dans Korin
