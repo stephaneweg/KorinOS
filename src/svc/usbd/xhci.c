@@ -735,7 +735,9 @@ long xh_bulk(long dev, unsigned ep, unsigned mps, void *data, unsigned len)
 		return E_NODEV;
 	if (!slot_ok(slot))
 		return E_NODEV;
-	if (!len)
+	/* (un envoi vide part : c'est lui qui finit un transfert multiple de la taille de paquet ; il était jeté, et une trame
+	 * de 64 octets attendait la suivante dans la carte réseau USB : 20 s de silence au milieu d'un dialogue FTP) */
+	if (!len && (ep & 0x80))
 		return 0;
 	if (len > BULK_MAX)
 		return E_INVAL;
