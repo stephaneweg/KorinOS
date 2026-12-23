@@ -52,6 +52,8 @@ struct App
 {
 	int screen = SC_HOME, side = SD_SCENE;
 	bool plan = true, focus = false;
+	bool cards = false;				// le plan en fiches a la place de la page
+	int otherSide = SD_NONE;			// le volet de droite de l'autre vue
 	// le roman ouvert
 	Novel novel;
 	Store store;
@@ -98,11 +100,27 @@ void page_edit (int what);				// UTE_*
 void page_style (const char *mark);
 void page_font ();
 void plan_dirty ();
+void state_dot (int x, int y, int state, unsigned c, unsigned bg);	// vide, a moitie, plein
+bool ask (const char *title, const char *question, Str &s);
 extern long g_pageView, g_planView;
-void scene_menu (int id, long view, int x, int y);
+void scene_menu (int id, long view, int x, int y);		// x, y : dans la fenetre
+void scene_delete (int id);
+void chapter_menu (int k, int x, int y);
+void part_menu (int p, int x, int y);
 void new_scene (int after);
 void new_chapter (int after);
 void new_part ();
+
+// cards.cpp : le plan en fiches
+void cards_init ();
+void cards_place (int x, int y, int w, int h);
+void cards_reveal ();					// la fiche de la scene ouverte
+void cards_dirty ();
+void cards_tick ();
+void cards_new ();					// un autre roman : tout montrer, depuis le debut
+bool cards_moving ();
+void show_cards (bool on);				// (main.cpp)
+extern long g_cardsView;
 
 // side.cpp : la scene, le copilote
 void side_init ();

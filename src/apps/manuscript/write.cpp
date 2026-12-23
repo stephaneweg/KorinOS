@@ -20,7 +20,7 @@ static int total_h () { return title_h () + g.page.rows () * g.page.row_h + 60 +
 static void clamp () { s_scroll = std::max (0, std::min (s_scroll, total_h () - s_h)); }
 
 void page_dirty () { ui_view_dirty (g_pageView); }
-void page_focus () { ui_w_focus (g_pageView); s_on = true; s_blink = now_s (); }
+void page_focus () { if (g.cards) { ui_w_focus (g_cardsView); return; } ui_w_focus (g_pageView); s_on = true; s_blink = now_s (); }
 static void place_text ()
 {
 	int col = std::min (s_w - 72, g.size * 31);
@@ -337,14 +337,14 @@ static long page_wheel (long, long n) { s_scroll -= (int) n * g.page.row_h * 3; 
 static Hots s_planHots;
 static int s_planScroll, s_planH, s_ph = 10, s_py;
 void plan_dirty () { ui_view_dirty (g_planView); }
-static void dot (int x, int y, int st, unsigned c)			// vide, a moitie, plein
+void state_dot (int x, int y, int st, unsigned c, unsigned bg)
 {
 	ui_vp_disc (x * 16, y * 16, 5 * 16, c);
 	if (st == ST_DONE) return;
-	ui_vp_disc (x * 16, y * 16, 60, jet (TJ_SUNKEN));
+	ui_vp_disc (x * 16, y * 16, 60, bg);
 	if (st == ST_DRAFT) ui_fill (x - 4, y - 4, 4, 8, c);
 }
-static bool ask (const char *title, const char *q, Str &s)
+bool ask (const char *title, const char *q, Str &s)
 {
 	char b[300];
 	snprintf (b, sizeof b, "%s", s.c_str ());
@@ -385,6 +385,18 @@ void new_part ()
 	touch ();
 	open_scene (id);
 }
+void scene_delete (int id)
+{
+	if (!scene_at (g.novel, id)) return;
+	if (scene_ids (g.novel).size () < 2) { ui_message ((long) "Manuscrit", (long) TR ("Un roman garde au moins une scène."), UM_OK); return; }
+	if (scene_words (*scene_at (g.novel, id)) && ui_message ((long) "Manuscrit", (long) TR ("Supprimer cette scène et son texte ? Ctrl+Z la rend."), UM_OKCANCEL) != 1) return;
+	std::vector<int> ids = scene_ids (g.novel);			// (la voisine prend la place)
+	size_t at = std::find (ids.begin (), ids.end (), id) - ids.begin ();
+	mark ();
+	remove_scene (g.novel, id);
+	if (g.scene == id) g.scene = at + 1 < ids.size () ? ids[at + 1] : ids[at - 1];
+	refresh ();
+}
 void scene_menu (int id, long view, int x, int y)
 {
 	Where w = find_scene (g.novel, id);
@@ -412,15 +424,11 @@ void scene_menu (int id, long view, int x, int y)
 		break;
 	case 5: { Ref r; r.kind = RF_SCENE; r.scene = id; add_ref (r); break; }
 	case 7:
-		if (scene_ids (g.novel).size () < 2) { ui_message ((long) "Manuscrit", (long) TR ("Un roman garde au moins une scène."), UM_OK); break; }
-		if (scene_words (*scene_at (g.novel, id)) && ui_message ((long) "Manuscrit", (long) TR ("Supprimer cette scène et son texte ? Ctrl+Z la rend."), UM_OKCANCEL) != 1) break;
-		mark ();
-		remove_scene (g.novel, id);
-		refresh ();
+		scene_delete (id);
 		break;
 	}
 }
-static void chapter_menu (int k, int x, int y)
+void chapter_menu (int k, int x, int y)
 {
 	Where w;
 	Chapter *c = chapter_at (g.novel, k, &w);
@@ -444,7 +452,7 @@ static void chapter_menu (int k, int x, int y)
 	case 8: mark (); { std::vector<Chapter> &v = g.novel.parts[w.part].chapters; v.erase (v.begin () + w.chapter); } touch (); break;
 	}
 }
-static void part_menu (int p, int x, int y)
+void part_menu (int p, int x, int y)
 {
 	switch (popup (g_planView, x, y, { "Renommer la partie...", "Nouveau chapitre..." }))
 	{
@@ -502,7 +510,7 @@ static void plan_paint (long, long w, long h)
 				int id = s.id, sy = s_py + y + 26;
 				bool sel = id == g.scene;
 				row (28, sel, [id] { open_scene (id); page_focus (); }, [id, sy] { scene_menu (id, g_planView, 60, sy); });
-				dot (47, y + 14, s.state, sel ? accent () : jet (TJ_TEXT2));
+				state_dot (47, y + 14, s.state, sel ? accent () : jet (TJ_TEXT2), sel ? on : jet (TJ_SUNKEN));
 				Str sw = scene_words (s) ? number (scene_words (s)) : Str ();
 				int aw = (int) ui_text_width ((long) sw.c_str (), 12, F_UI ());
 				ui_text_fit ((long) (scene_label (s).empty () ? TR ("Scène sans titre") : scene_label (s).c_str ()), 60, y + 19, sel ? accent () : jet (s.title.empty () ? TJ_TEXT2 : TJ_TEXT1), 13, F_UI (), w - 60 - aw - 20);

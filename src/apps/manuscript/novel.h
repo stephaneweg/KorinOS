@@ -70,6 +70,7 @@ int add_scene (Novel &n, int chapterNumber, int at, const Scene &s);	// at < 0 :
 bool move_scene (Novel &n, int id, int chapterNumber, int at);		// at : place voulue dans le chapitre une fois la scene retiree
 bool remove_scene (Novel &n, int id);
 int add_chapter (Novel &n, int part, int at, const Str &title);		// -> numero de lecture
+bool move_chapter (Novel &n, int number, int part, int at);	// at : place voulue dans la partie une fois le chapitre retire
 Sheet *sheet_named (std::vector<Sheet> &v, const Str &name);
 
 Str scene_label (const Scene &s);			// son titre, sinon ses premiers mots ; vide : rien d'ecrit

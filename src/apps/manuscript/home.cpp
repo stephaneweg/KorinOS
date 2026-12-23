@@ -132,6 +132,7 @@ static void home_paint (long, long w, long h)
 	}
 	y += 20;
 	button (H, left, y, "Reprendre l'écriture", true, [] { if (!s_items.empty ()) { Str d = s_items[0].dir; open_novel (d); } });
+	button (H, left + (int) ui_text_width ((long) TR ("Reprendre l'écriture"), 14, F_BOLD ()) + 46, y, "Voir le plan", false, [] { if (!s_items.empty ()) { Str d = s_items[0].dir; if (open_novel (d)) show_cards (true); } });
 	y += 62;
 	draw_edge (i.n, id, left, y, lw, 15, 0);
 	int written = 0, todo = 0;

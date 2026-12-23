@@ -21,3 +21,10 @@ L'atelier du roman : le plan à gauche, le texte au centre, la scène ou le copi
 - Demandez une correction, une reprise, un avis. Il ne change le texte que si vous le demandez ; sinon il répond, ou laisse des remarques.
 - Ctrl+Z annule d'un coup tout ce qu'un message a changé.
 - Il utilise Claude Code (le paquet `claude-code`) et votre compte : connectez-vous une fois en tapant `claude` dans un terminal. Ce qu'il lit du roman est envoyé à Claude.
+
+## Le plan en fiches
+
+- **Fiches** (F5) montre tout le roman : une rangée par chapitre, une fiche par scène, avec son résumé ou ses premiers mots.
+- Prenez une fiche et posez-la ailleurs : un trait montre où elle ira. Un chapitre se prend par son numéro ou son titre. Échap abandonne, Ctrl+Z remet en place.
+- Double clic ou Entrée : ouvrir le texte. Flèches : passer d'une fiche à l'autre. Alt+Gauche, Alt+Droite : déplacer la fiche. Suppr : supprimer la scène.
+- Les listes du haut ne montrent que les scènes à écrire, ou celles d'un personnage.

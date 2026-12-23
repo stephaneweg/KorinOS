@@ -25,6 +25,7 @@ personnages, lieu, moment, note, remarques), puis son texte. Son numéro ne chan
 |---|---|
 | `novel` `import` `page` `tools` | le modèle et le dossier, l'import, la mise en lignes et le curseur, les outils du copilote : **sans UIKit** |
 | `main` `write` `side` `home` | la fenêtre et les commandes, la page et le plan, la scène et le copilote, l'accueil et l'import |
+| `cards` | le plan en fiches (§5) |
 | `src/lib/copilot/claude` | la conversation avec Claude Code, réutilisable par une autre app (`copilot::Host` : nom, consignes, outils) |
 
 Le banc : `sh tools/manuscript/check.sh` (sous ASan, avec un faux `claude`, `fake_claude.py`) ; les textes anglais manquants :
@@ -40,9 +41,18 @@ Le banc : `sh tools/manuscript/check.sh` (sous ASan, avec un faux `claude`, `fak
   une seule fois. Un outil refusé ne laisse rien derrière lui.
 * Un message, une étape d'annulation. Les passages changés restent teintés jusqu'au message suivant.
 
-## 5. Reste à faire
+## 5. Le plan en fiches
 
-1. Le plan en fiches (déplacer à la souris), l'écran Personnages et lieux (aujourd'hui deux dialogues), le rappel sur un nom.
+L'onglet « Fiches » (F5) prend la place de la page : une rangée par chapitre (qui passe à la ligne), une fiche par scène, avec son
+résumé, sinon ses premiers mots. Choisir une fiche ouvre la scène dans les volets de droite ; double clic ou Entrée va au texte.
+
+* À la souris : une fiche (`move_scene`) ou un chapitre pris par son titre (`move_chapter`, d'une partie à l'autre aussi). Un trait
+  montre la place, une étiquette la dit, le bord de la vue fait défiler. La place se calcule sur le vrai plan, même filtré.
+* Chaque vue garde son volet de droite (`App::otherSide`). Un passage à montrer (recherche, copilote) ramène à la page.
+
+## 6. Reste à faire
+
+1. L'écran Personnages et lieux (aujourd'hui deux dialogues), le rappel sur un nom.
 2. Réviser : les remarques de tout le roman, les versions (git).
 3. Exporter en docx, pdf, epub (`docx.h`, `odt.h`, `pdfwrite.h` de Letters) ; aujourd'hui, un seul `.md`. Importer docx et odt.
 4. Voir la fin de la scène précédente au-dessus du texte ; joindre des fichiers au copilote.
