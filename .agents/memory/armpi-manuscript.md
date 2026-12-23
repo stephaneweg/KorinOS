@@ -11,7 +11,7 @@ comme Koton et KorinStudio, avec accès au manuscrit ouvert et passages référe
   on ne sait pas si sa machine en a plus de 128. Ensuite : export docx, pdf, epub.
 * Page mise en forme (façon Word, barre d'outils, menu Format ; jamais de signes Markdown à l'écran, demande de l'utilisateur) : faite le
   23/12, publiée en 1.3.0 (PC et Pi). L'import de son dépôt de roman a marché chez lui (tomes, parties, chapitres).
-* 1.4 (faite le 23/12/2026, pas encore publiée) : « Publier sur git » réécrit les passages changés dans les fichiers d'origine
+* 1.4.0 (publiée le 23/12/2026, PC et Pi) : « Publier sur git » réécrit les passages changés dans les fichiers d'origine
   (`origin.*`), et mode lecture (F4, `read.cpp`) ; les deux demandés par l'utilisateur. Corrige aussi un défaut de la 1.3.0 :
   les titres gardés dans le texte à l'import devenaient du gras au lieu d'intertitres.
 * Essai de git sous QEMU à plusieurs machines : une publication avec fusion prend près d'une minute, ce n'est pas un blocage.
