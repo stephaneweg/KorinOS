@@ -33,6 +33,62 @@ ADV_INTERVAL_MS = 100
 BTDEV = os.environ.get("MUSEGADGET_BTDEV", "/bin/btdev")
 
 
+INCOMPLETE_AFTER_S = 3.0
+
+
+class _RxTrace:
+    """Le journal des écritures du téléphone : leur taille et leur morceau (0xFE, rang, total), jamais leur
+    contenu, qui porte des jetons. Il dit aussi quand un message en morceaux reste incomplet, ce que
+    ChunkAssembler du SDK tait."""
+
+    def __init__(self, after_s: float = INCOMPLETE_AFTER_S) -> None:
+        self._after_s = after_s
+        self._lock = threading.Lock()
+        self._got = 0      # morceaux reçus du message en cours
+        self._total = 0    # 0 : pas de message en morceaux en cours
+        self._timer: threading.Timer | None = None
+
+    def write(self, value: bytes, with_rsp: bool) -> None:
+        how = "requête" if with_rsp else "commande"
+        if len(value) < 3 or value[0] != 0xFE:
+            log.info("BLE : écriture de %d octets (%s)", len(value), how)
+            return
+        index, total = value[1], value[2]
+        log.info("BLE : écriture de %d octets (%s), morceau %d/%d", len(value), how, index + 1, total)
+        with self._lock:
+            if self._total and index == 0:
+                log.warning("BLE : message précédent incomplet (%d/%d morceaux)", self._got, self._total)
+            elif self._total and (total != self._total or index != self._got):
+                log.warning("BLE : morceau %d/%d hors d'ordre (attendu %d/%d)", index + 1, total, self._got + 1,
+                            self._total)
+            if index == 0 or total != self._total:
+                self._got, self._total = 0, total
+            self._got = index + 1
+            self._cancel()
+            if self._got >= self._total:
+                self._got = self._total = 0
+                return
+            self._timer = threading.Timer(self._after_s, self._late)
+            self._timer.daemon = True
+            self._timer.start()
+
+    def reset(self) -> None:
+        with self._lock:
+            self._cancel()
+            self._got = self._total = 0
+
+    def _cancel(self) -> None:
+        if self._timer is not None:
+            self._timer.cancel()
+            self._timer = None
+
+    def _late(self) -> None:
+        with self._lock:
+            if self._total:
+                log.warning("BLE : message incomplet, %d/%d morceaux reçus (plus rien depuis %.0f s)",
+                            self._got, self._total, self._after_s)
+
+
 def _uuid_le(uuid: str) -> bytes:
     return bytes.fromhex(uuid.replace("-", ""))[::-1]
 
@@ -137,6 +193,7 @@ class BleServer:
         self._rx_handle = 0
         self._tx_handle = 0
         self._connected = False
+        self._trace = _RxTrace()
 
     # -- Transport --------------------------------------------------------------
 
@@ -233,6 +290,7 @@ class BleServer:
             if int(words[1]) != self._rx_handle:
                 return
             value = b"" if words[3] == "-" else bytes.fromhex(words[3])
+            self._trace.write(value, words[2] == "1")
             self._on_write(value)
         elif kind == "mtu" and len(words) >= 2:
             with self._lock:
@@ -243,6 +301,7 @@ class BleServer:
             self._connected = True
         elif kind == "disconnect":
             log.info("appareil déconnecté (raison %s)", words[1] if len(words) > 1 else "?")
+            self._trace.reset()
             with self._lock:
                 self._mtu = _ASSUMED_MTU
             if self._connected:
