@@ -257,6 +257,7 @@ int main (int argc, char **argv)
 	completion ();
 	templates ();
 	more ();
+	yet_more ();
 	printf ("%d controles, %d fautes\n", g_ok + g_bad, g_bad);
 	return g_bad ? 1 : 0;
 }

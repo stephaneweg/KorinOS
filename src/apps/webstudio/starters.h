@@ -1,9 +1,9 @@
 //
-// templates.h -- WebStudio : les fichiers des modèles de site (Nouveau site) et d'un fichier neuf.
+// starters.h -- WebStudio : les fichiers des modèles de site (Nouveau site) et d'un fichier neuf.
 // Un « %s » : le nom du site.
 //
-#ifndef _webstudio_templates_h
-#define _webstudio_templates_h
+#ifndef _webstudio_starters_h
+#define _webstudio_starters_h
 
 namespace ws {
 
@@ -110,6 +110,7 @@ static const char T_NEW_HTML[] =
 	"<html lang=\"fr\">\n"
 	"<head>\n"
 	"  <meta charset=\"utf-8\">\n"
+	"  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"
 	"  <title>%s</title>\n"
 	"</head>\n"
 	"<body>\n"
