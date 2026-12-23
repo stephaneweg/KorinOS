@@ -54,7 +54,7 @@ quitté `pc` pour son paquet, [BLUETOOTH.md](BLUETOOTH.md)).
 **Version 1.0.2** (publiée le 23/12/2026 ; sur le ZBook : `sudo pkg update musegadget`) : la recherche des VM reprise après une connexion coupée
 (`muse_api.py` ci-dessus). La cause des coupures (Korin sur le ZBook en Wi-Fi : pilote ou pile TCP) reste à
 trouver : depuis un PC Windows, aucun RST sur 80 essais.
-**Version 1.0.3** (à publier) : `ble_server_korin.py` écrit la taille et le rang de morceau de chaque écriture du téléphone (« BLE : écriture de N octets (commande), morceau i/n », jamais le contenu, qui porte des jetons) et signale un message en morceaux resté incomplet ; le SDK tait ces pertes. Pour l'appairage qui s'arrête après `TX wifi_scan_result` sur le ZBook (23/12/2026) : il dira si le téléphone envoie la commande `provision_v2` et si un morceau manque. Essai : `tools/musegadget/test_rx_trace.py`.
+**Version 1.0.3** (publiée le 23/12/2026 ; `sudo pkg update musegadget`) : `ble_server_korin.py` écrit la taille et le rang de morceau de chaque écriture du téléphone (« BLE : écriture de N octets (commande), morceau i/n », jamais le contenu, qui porte des jetons) et signale un message en morceaux resté incomplet ; le SDK tait ces pertes. Pour l'appairage qui s'arrête après `TX wifi_scan_result` sur le ZBook (23/12/2026) : il dira si le téléphone envoie la commande `provision_v2` et si un morceau manque. Essai : `tools/musegadget/test_rx_trace.py`.
 
 `cryptography`, `cffi` et `websockets`, dont le SDK a besoin, sont déjà construits pour Korin mais livrés dans
 le paquet `vibe` (tout `site-packages`) : `musegadget` demande donc `python` et `vibe`. À décider : un paquet à

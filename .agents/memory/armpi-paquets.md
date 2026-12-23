@@ -174,3 +174,8 @@ l'installation (« fetch ») comme pour `claude`.
 dont versions.ini a déjà été monté dans un commit : pub.py prend cette version et ne fait pas de commit de plus.
 Sur le ZBook (Korin, Wi-Fi de la maison), ~1 négociation TLS sur 4 avec api.muse.ai finit par un RST ou bloque
 (`tools/musegadget/net_probe.py`) ; depuis le PC Windows aucune : cause dans Korin (pilote Wi-Fi ou pile TCP) à trouver.
+**23/12/2026, musegadget 1.0.3** (korin-package cdbddd4) : journal des écritures BLE (taille, morceau i/n, jamais le
+contenu) et des messages en morceaux incomplets, pour l'appairage qui s'arrête après `TX wifi_scan_result` (la
+commande `provision_v2` du téléphone n'arrive pas : à éclaircir avec ce journal). Avant `pub.py --tree
+build/pc/musegadget/root` : effacer le `__pycache__` qu'y laisse test_wsl.py. `build.sh` sans `MUSE_SDK` clone le SDK
+dans `build/pc/musegadget/sdk` (un téléchargement : demander d'abord) ; ce clone, en LF, change la taille de LICENSE.
