@@ -7,6 +7,7 @@
 #define _manuscript_tools_h
 
 #include "claude.h"
+#include "interview.h"
 #include "novel.h"
 #include <functional>
 
@@ -34,15 +35,18 @@ public:
 	std::function<Str ()> selection;		// l'etat de l'ecran, en mots
 	std::function<const char * (const char *)> translate;
 	int edits = 0;					// de ce message
+	int phase = IV_OFF;				// l'entretien (interview.h) : avant l'accord de l'auteur, rien ne s'ecrit
+	const std::vector<Interview> *interviews = 0;
+	std::function<void (const Str &, const std::vector<Str> &)> asked;	// une question a l'auteur, et des reponses toutes pretes
 
 	const char *name () override { return "manuscript"; }
 	Str system () override;
 	void list (json::Writer &w) override;
 	bool call (const Str &tool, const json::Value &args, Str &text) override;
-	void turn (bool begins) override { if (begins) { edits = 0; m_marked = false; } }
+	void turn (bool begins) override { if (begins) { edits = 0; m_marked = m_asked = false; } }
 	const char *tr (const char *s) override { return translate ? translate (s) : s; }
 private:
-	bool m_marked = false;
+	bool m_marked = false, m_asked = false;
 };
 
 } // namespace ms

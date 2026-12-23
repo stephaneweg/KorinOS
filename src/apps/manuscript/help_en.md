@@ -50,6 +50,13 @@ The novel workshop: the outline on the left, the text in the middle, the scene o
 - Ctrl+Z undoes at once everything a message changed.
 - It uses Claude Code (the `claude-code` package) and your account: sign in once by typing `claude` in a terminal. What it reads of the novel is sent to Claude.
 
+## The interview
+
+- **Copilot > Interview**: the copilot asks you about the plot, the world, a scene, a character or a subject of yours. It first reads what is already written.
+- One question at a time: click an answer, or write your own. **Skip this question** changes the angle.
+- **Finish** asks for a summary: what is decided, what is still open, and where to file it. Nothing is written in the novel before you agree, and the text of the scenes is never touched.
+- The interview is kept in the novel's `interviews` folder: you can close the app and resume it later.
+
 ## The outline as cards
 
 - **Cards** (F5) shows the whole novel: one row per chapter, one card per scene, with its summary or its first words.

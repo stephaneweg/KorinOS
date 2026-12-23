@@ -71,6 +71,8 @@ struct App
 	std::vector<Ref> refs;				// joints au prochain message
 	Tools tools;
 	copilot::Session talk { tools };
+	std::vector<Interview> interviews;		// du roman ouvert (interview.h)
+	int iv = -1;					// celui en cours
 	int size = 19;					// taille du texte
 };
 extern App g;
@@ -158,7 +160,21 @@ void add_ref (const Ref &r, bool ask = true);		// joint au prochain message
 void ref_selection ();
 void add_remark ();
 void copilot_focus ();
+void side_menu ();					// le menu de l'entretien, dans le volet
+void talk_send (const Str &shown, const Str &prompt, const std::vector<Str> &tags);
+void new_talk ();					// une nouvelle conversation
 extern long g_sideView;
+
+// asking.cpp : l'entretien
+void asking_open ();					// le roman vient de s'ouvrir
+void asking_pause ();
+void asking_menu (int x, int y);			// x, y : dans la fenetre
+Str asking_prompt (const Str &answer, const Str &message);	// ce qui part vraiment
+void asking_asked (const Str &q, const std::vector<Str> &choices);
+void asking_turn_end ();
+int asking_rows (int y, int w, bool measure, Hots &H);
+int asking_band (int y, int w, bool measure, Hots &H);
+int asking_start (int y, int w, int wx, int wy, Hots &H);
 
 // home.cpp : mes romans, l'import
 void home_init ();

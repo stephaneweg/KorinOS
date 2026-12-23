@@ -50,6 +50,13 @@ L'atelier du roman : le plan à gauche, le texte au centre, la scène ou le copi
 - Ctrl+Z annule d'un coup tout ce qu'un message a changé.
 - Il utilise Claude Code (le paquet `claude-code`) et votre compte : connectez-vous une fois en tapant `claude` dans un terminal. Ce qu'il lit du roman est envoyé à Claude.
 
+## L'entretien
+
+- **Copilote > Entretien** : le copilote vous interroge sur l'intrigue, l'univers, une scène, un personnage ou un sujet à vous. Il lit d'abord ce qui est déjà écrit.
+- Une question à la fois : cliquez une réponse, ou écrivez la vôtre. **Passer cette question** change d'angle.
+- **Terminer** demande le bilan : ce qui est décidé, ce qui reste ouvert, et où le ranger. Rien n'est écrit dans le roman avant votre accord, et le texte des scènes n'est jamais touché.
+- L'entretien est gardé dans le dossier `interviews` du roman : vous pouvez fermer l'app et le reprendre plus tard.
+
 ## Le plan en fiches
 
 - **Fiches** (F5) montre tout le roman : une rangée par chapitre, une fiche par scène, avec son résumé ou ses premiers mots.

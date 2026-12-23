@@ -163,7 +163,7 @@ bool Session::send (const std::string &shown, const std::string &prompt, const s
 	{
 		std::string why;
 		if (!start (why)) { add (ERROR, why); return false; }
-		if (msgs.size () > 1) add (INFO, m_host.tr ("(nouvelle session de Claude : elle ne se souvient pas de ce qui précède)"));
+		if (msgs.size () > 1 && !recalled) add (INFO, m_host.tr ("(nouvelle session de Claude : elle ne se souvient pas de ce qui précède)"));
 		line (std::string ("{\"type\":\"control_request\",\"request_id\":\"init\",\"request\":{\"subtype\":\"initialize\",\"sdkMcpServers\":[\"") + m_host.name () + "\"]}}");
 	}
 	json::Writer w (false);
@@ -173,7 +173,7 @@ bool Session::send (const std::string &shown, const std::string &prompt, const s
 	w.endArr (); w.endObj (); w.endObj ();
 	if (m_ready) line (w.data ());
 	else m_pending.push_back (w.data ());
-	busy = true; m_delta = false; m_stopAt = 0;
+	busy = true; m_delta = false; m_stopAt = 0; recalled = false;
 	m_host.turn (true);
 	return true;
 }

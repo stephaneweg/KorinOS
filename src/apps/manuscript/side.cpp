@@ -146,7 +146,7 @@ static Str tool_words (const Str &t)
 		{ "get_places", "a lu les lieux" }, { "get_selection", "a regardé l'écran" }, { "show", "a montré un passage" }, { "replace_text", "a changé un passage" }, { "insert_text", "a ajouté du texte" },
 		{ "update_scene", "a complété une fiche de scène" }, { "add_scene", "a ajouté une scène" }, { "move_scene", "a déplacé une scène" }, { "delete_scene", "a supprimé une scène" },
 		{ "add_chapter", "a ajouté un chapitre" }, { "rename_chapter", "a renommé un chapitre" }, { "set_person", "a complété un personnage" }, { "set_place", "a complété un lieu" },
-		{ "add_remark", "a laissé une remarque" }, { "remove_remark", "a retiré une remarque" } };
+		{ "add_remark", "a laissé une remarque" }, { "remove_remark", "a retiré une remarque" }, { "ask_question", "a posé une question" }, { "get_interviews", "a relu les entretiens" } };
 	Str n = t.substr (1, t.find (' ') == Str::npos ? Str::npos : t.find (' ') - 1);
 	for (auto &x : N) if (n == x.k) return Str (TR (x.v)) + (t[0] == '!' ? " : " + Str (TR ("refusé, il recommence")) : Str ());
 	return n;
@@ -167,6 +167,7 @@ static int draw_msg (const copilot::Msg &m, int y, int w, bool measure)	// -> sa
 	}
 	if (m.role == copilot::TOOL)
 	{
+		if (m.text == "+ask_question") return 0;	// (la question se voit)
 		if (!measure) { Str t = tool_words (m.text); ui_vp_disc (22 * 16, (y + 8) * 16, 40, jet (m.text[0] == '!' ? TJ_WARNING : TJ_SUCCESS)); ui_text_fit ((long) t.c_str (), 32, y + 12, jet (TJ_TEXT2), 12, F_UI (), cw - 16); }
 		return 16;
 	}
@@ -184,9 +185,12 @@ static void copilot_paint (int w, int)
 {
 	int top = 48, bottom = ask_top () - 6;
 	ui_fill (0, top - 1, w, 1, jet (TJ_LINE));
+	const int band = asking_band (top, w, true, s_hots);
+	top += band;
 	std::vector<int> hs;
 	int all = 12;
-	for (const copilot::Msg &m : g.talk.msgs) { hs.push_back (draw_msg (m, 0, w, true)); all += hs.back () + 10; }
+	for (const copilot::Msg &m : g.talk.msgs) { hs.push_back (draw_msg (m, 0, w, true)); if (hs.back ()) all += hs.back () + 10; }
+	if (!g.talk.msgs.empty ()) all += asking_rows (0, w, true, s_hots);
 	if (g.talk.busy) all += 22;
 	s_talkH = all; s_viewH = bottom - top;
 	s_up = std::max (0, std::min (s_up, all - s_viewH));
@@ -196,6 +200,7 @@ static void copilot_paint (int w, int)
 		int y = top + 16;
 		y += (int) ui_text_wrap ((long) TR ("Le copilote a votre manuscrit sous les yeux. Sélectionnez un passage et référencez-le (Ctrl+L), puis demandez : une correction, une reprise, un avis."), 16, y, w - 32, jet (TJ_TEXT1), F_UI (), 14, 0) + 10;
 		y += (int) ui_text_wrap ((long) TR ("Il ne change le texte que si vous le lui demandez, et Ctrl+Z annule tout ce qu'un message a fait."), 16, y, w - 32, jet (TJ_TEXT2), F_UI (), 13, 0) + 18;
+		y += asking_start (y, w, s_x, s_y, s_hots);
 		static const char *const S[][2] = {
 			{ "Relire cette scène", "Relis cette scène comme un premier lecteur. Laisse des remarques sur les passages qui accrochent, sans changer le texte, puis dis-moi l'essentiel." },
 			{ "Chercher les incohérences", "Cherche les incohérences du roman : noms, âges, dates, lieux, détails physiques. Cite les deux passages." },
@@ -216,11 +221,13 @@ static void copilot_paint (int w, int)
 	else
 	{
 		int y = top + 12 + std::min (0, s_viewH - all) + s_up;
-		for (size_t i = 0; i < hs.size (); i++) { if (y + hs[i] >= top && y < bottom) draw_msg (g.talk.msgs[i], y, w, false); y += hs[i] + 10; }
+		for (size_t i = 0; i < hs.size (); i++) { if (y + hs[i] >= top && y < bottom) draw_msg (g.talk.msgs[i], y, w, false); if (hs[i]) y += hs[i] + 10; }
+		asking_rows (y, w, false, s_hots);
 		if (g.talk.busy)
 			for (int i = 0; i < 3; i++) { int k = (int) (now_s () * 3) % 3; ui_vp_disc ((22 + i * 12) * 16, (y + 8) * 16, 52, jet (i == k ? TJ_ACCENT : TJ_LINE_STRONG)); }
 	}
 	ui_clip (0, 0, 0, 0);
+	if (band) asking_band (top - band, w, false, s_hots);
 	ui_fill (0, bottom, w, 1, jet (TJ_LINE));
 	int x = 12, y = ask_top () + 2;
 	for (size_t i = 0; i < g.refs.size (); i++)
@@ -263,22 +270,29 @@ void ref_selection ()
 	g.page.go (g.page.caret, false);
 	add_ref (r);
 }
+void talk_send (const Str &shown, const Str &prompt, const std::vector<Str> &tags)
+{
+	save_now ();
+	g.touched.clear ();
+	s_up = 0;
+	s_hots.mx = s_hots.my = -1;				// (ce qui viendra sous la souris n'est pas ce qu'on vient de cliquer)
+	g.talk.send (shown, prompt, tags);
+	layout_all ();
+}
+void new_talk () { asking_pause (); g.talk.reset (); s_up = 0; side_dirty (); }
+void side_menu () { copilot_focus (); asking_menu (s_x + 16, s_y + 56); }
 static void send ()
 {
 	if (g.talk.busy) { g.talk.interrupt (); return; }
 	Str t = trim ((const char *) ui_w_get_text (w_ask));
 	if (t.empty ()) return;
-	save_now ();
 	std::vector<Str> tags;
 	for (const Ref &r : g.refs) tags.push_back (ref_label (g.novel, r));
-	g.touched.clear ();
-	s_up = 0;
-	if (g.talk.send (t, build_prompt (g.novel, g.refs, t, g.scene, g.page.selection_md ()), tags))
-	{
-		ui_w_set_text (w_ask, (long) "");
-		g.refs.clear ();
-	}
-	layout_all ();
+	Str p = asking_prompt (t, build_prompt (g.novel, g.refs, t, g.scene, g.page.selection_md ()));
+	ui_w_set_text (w_ask, (long) "");
+	g.refs.clear ();
+	talk_send (t, p, tags);
+	if (!g.talk.busy) ui_w_set_text (w_ask, (long) t.c_str ());	// (pas parti : le message revient)
 }
 bool side_key ()
 {
@@ -297,6 +311,7 @@ void side_tick ()
 	{
 		s_busy = busy;
 		ui_w_set_text (w_send, (long) TR (busy ? "Arrêter" : "Envoyer"));
+		if (!busy) asking_turn_end ();
 		if (!busy && g.tools.edits)
 			g.talk.msgs.push_back ({ copilot::INFO, fmt (TR (g.tools.edits > 1 ? "%d changements. Ctrl+Z les annule d'un coup." : "%d changement. Ctrl+Z l'annule."), g.tools.edits), {} });
 		side_dirty ();
@@ -348,12 +363,12 @@ bool side_event (long w, long code)
 	if (code == UN_CHANGE)
 		for (long c : { w_title, w_sum, w_people, w_place, w_when, w_note, w_state }) if (w == c) { apply (w); return true; }
 	if (w == w_send && code == UN_ACTIVATE) { send (); return true; }
-	if (w == w_newTalk && code == UN_ACTIVATE) { g.talk.reset (); s_up = 0; redraw_all (); return true; }
+	if (w == w_newTalk && code == UN_ACTIVATE) { new_talk (); redraw_all (); return true; }
 	if (w == w_addScene && code == UN_ACTIVATE) { Ref r; r.kind = RF_SCENE; r.scene = g.scene; add_ref (r); return true; }
 	if (w == w_model && code == UN_CHANGE)
 	{
 		int k = (int) ui_w_get_value (w_model);
-		if (k >= 0 && k < 4 && g.talk.model != MODELS[k]) { g.talk.model = MODELS[k]; g.talk.reset (); redraw_all (); }
+		if (k >= 0 && k < 4 && g.talk.model != MODELS[k]) { g.talk.model = MODELS[k]; new_talk (); redraw_all (); }
 		return true;
 	}
 	return false;
@@ -382,6 +397,7 @@ void side_init ()
 	g.tools.novel = &g.novel;
 	g.tools.before = [] { mark (); };
 	g.tools.changed = [] { refresh (); };
+	g.tools.asked = asking_asked;
 	g.tools.selection = screen_words;
 	g.tools.translate = [] (const char *s) { return TR (s); };
 	g.tools.show = [] (int id, size_t at, size_t len)

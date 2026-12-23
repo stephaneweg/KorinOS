@@ -58,6 +58,17 @@ et le copilote : `md_at` et `at_md` passent d'une place à l'autre.
   une seule fois. Un outil refusé ne laisse rien derrière lui.
 * Un message, une étape d'annulation. Les passages changés restent teintés jusqu'au message suivant.
 
+### L'entretien (`interview.cpp`, `asking.cpp`, 1.5.0)
+
+Le copilote interroge l'auteur, une question à la fois, par l'outil `ask_question` (la question, des réponses à cliquer).
+
+* **Quatre phases** (`Tools::phase`) : hors entretien, questions, bilan, rangement. Pendant les questions et le bilan, `Tools::call` refuse tout
+  outil qui change le roman ; au rangement, seuls `set_person`, `set_place`, `update_scene` et `add_remark` passent. C'est l'app qui
+  verrouille, pas la consigne.
+* **Le journal** : `interviews/0001-sujet.md`, écrit à chaque question et à chaque réponse. Claude Code ne garde pas la conversation : à la
+  reprise, le message emporte ce qui a déjà été dit (`interview_prompt`). `get_interviews` le relit plus tard.
+* Une question posée sans l'outil est reconnue à la fin du message (un « ? ») et entre au journal, sans boutons.
+
 ## 5. Le plan en fiches
 
 L'onglet « Fiches » (F5) prend la place de la page : une rangée par chapitre (qui passe à la ligne), une fiche par scène, avec son

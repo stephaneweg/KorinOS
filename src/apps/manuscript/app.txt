@@ -7,6 +7,7 @@ keywords = roman livre tome git écrire écriture auteur chapitre scène personn
 help = Fichier > Importer prend un fichier .md ou .txt, un dossier avec ses sous-dossiers (un par tome) ou un dépôt git ; chaque genre de titre se règle avant de valider.
 help = La barre au-dessus du texte met en forme (gras, italique, listes, citations) ; les fichiers restent en Markdown.
 help = Sélectionnez un passage puis Ctrl+L : il est joint au message du copilote. Ctrl+Z annule tout ce qu'un message a changé.
+help = Copilote > Entretien : le copilote vous interroge sur votre roman, une question à la fois, puis range vos réponses si vous êtes d'accord.
 help = Ctrl+G publie sur git : les passages changés retournent dans vos fichiers d'origine.
 help = F4 ouvre le mode lecture : le roman en pages, comme un livre.
 help = Un roman est un dossier de fichiers Markdown dans HOME:/documents/manuscript, enregistré tout seul.

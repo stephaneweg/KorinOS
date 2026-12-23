@@ -25,7 +25,7 @@ enum
 	M_NSCENE, M_NCHAPTER, M_NPART, M_PREV, M_NEXT, M_PEOPLE, M_PLACES, M_TITLE,
 	M_REF, M_REFSCENE, M_REMARK, M_STOP, M_NEWTALK, M_CARDS, M_IMPORT_GIT, M_GIT, M_NBOOK,
 	M_FORMAT,						// + PF_*
-	M_READ = M_FORMAT + (int) PF_COUNT
+	M_READ = M_FORMAT + (int) PF_COUNT, M_INTERVIEW
 };
 static const char MENUS[] =
 	"MFichier\nI1\tNouveau roman...\tCtrl+N\nI2\tOuvrir un dossier de roman...\tCtrl+O\n-\nI3\tImporter des fichiers .md ou .txt...\nI4\tImporter un dossier et ses sous-dossiers...\nI38\tImporter depuis un dépôt git...\n-\n"
@@ -35,7 +35,7 @@ static const char MENUS[] =
 	"MFormat\nI16\tGras\tCtrl+B\nI15\tItalique\tCtrl+I\nI43\tBarré\n-\nI44\tTexte\nI45\tIntertitre\nI46\tCitation\nI47\tListe à puces\nI48\tListe numérotée\n-\nI50\tAugmenter le retrait\nI49\tDiminuer le retrait\n-\nI51\tEffacer la mise en forme\n"
 	"MRoman\nI24\tNouvelle scène\tCtrl+Entrée\nI25\tNouveau chapitre...\nI26\tNouvelle partie...\nI40\tNouveau tome...\n-\nI27\tScène précédente\tAlt+Haut\nI28\tScène suivante\tAlt+Bas\n-\n"
 	"I29\tPersonnages...\nI30\tLieux...\nI31\tTitre et auteur...\n"
-	"MCopilote\nI32\tRéférencer le passage\tCtrl+L\nI33\tRéférencer la scène\nI34\tAjouter une remarque...\tCtrl+M\n-\nI35\tArrêter\nI36\tNouvelle conversation\n"
+	"MCopilote\nI32\tRéférencer le passage\tCtrl+L\nI33\tRéférencer la scène\nI34\tAjouter une remarque...\tCtrl+M\n-\nI53\tEntretien...\nI35\tArrêter\nI36\tNouvelle conversation\n"
 	"M*\nI8\tÀ propos de Manuscrit\n";
 
 // ---- aides ---------------------------------------------------------------------------------------------------------------------
@@ -189,6 +189,7 @@ static void begin_novel (const Str &dir, const Novel &n, const Store &st, int sc
 	g.scene = 0;
 	if (g.cards) { g.cards = false; std::swap (g.side, g.otherSide); }
 	g.reading = false;
+	asking_open ();
 	cards_new ();
 	go_screen (SC_WRITE);
 	open_scene (scene, at);
@@ -201,7 +202,8 @@ void close_novel ()
 	if (g.store.dir.empty ()) return;
 	if (!save_now ()) ui_message ((long) "Manuscrit", (long) TR ("Les derniers changements n'ont pas pu être enregistrés dans le dossier du roman."), UM_OK);
 	note_place ();
-	g.talk.reset ();
+	new_talk ();
+	g.interviews.clear ();
 	g.refs.clear ();
 	g.touched.clear ();
 	g.hist.clear ();
@@ -497,7 +499,7 @@ void command (int id)
 	case M_FOCUS: g.focus = !g.focus; layout_all (); page_focus (); redraw_all (); return;
 	case M_PLAN: read_contents (); page_focus (); redraw_all (); return;
 	case M_SCENE: case M_COPILOT: show_read (false); if (g.side == (id == M_SCENE ? SD_SCENE : SD_COPILOT)) { redraw_all (); return; } break;
-	case M_NSCENE: case M_NCHAPTER: case M_NPART: case M_NBOOK: case M_REF: case M_REFSCENE: case M_REMARK: show_read (false); break;
+	case M_NSCENE: case M_NCHAPTER: case M_NPART: case M_NBOOK: case M_REF: case M_REFSCENE: case M_REMARK: case M_INTERVIEW: show_read (false); break;
 	default: if (id >= M_FORMAT && id < M_READ) return; break;
 	}
 	if (w && id >= M_FORMAT && id < M_FORMAT + (int) PF_COUNT) page_format (id - M_FORMAT);
@@ -541,7 +543,8 @@ void command (int id)
 	case M_REFSCENE: { Ref r; r.kind = RF_SCENE; r.scene = g.scene; add_ref (r); break; }
 	case M_REMARK: add_remark (); break;
 	case M_STOP: g.talk.interrupt (); break;
-	case M_NEWTALK: g.talk.reset (); side_dirty (); break;
+	case M_NEWTALK: new_talk (); break;
+	case M_INTERVIEW: side_menu (); break;
 	}
 	redraw_all ();
 }

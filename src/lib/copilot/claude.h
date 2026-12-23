@@ -40,12 +40,14 @@ public:
 	unsigned rev = 1;				// change avec msgs
 	bool busy = false;
 	std::string model = "sonnet";
+	bool recalled = false;			// l'app a rappele elle-meme ce qui precede dans le message qui part
 
 	explicit Session (Host &h) : m_host (h) {}
 	~Session () { stop (); }
 	void reset ();					// une nouvelle conversation
 	bool send (const std::string &shown, const std::string &prompt, const std::vector<std::string> &refs);
 	void interrupt ();
+	bool alive () const { return m_pid > 0; }	// faux : le prochain message ouvre une session qui ne se souvient de rien
 	void tick ();
 private:
 	Host &m_host;

@@ -44,7 +44,18 @@ while True:
         while read().get("request", {}).get("subtype") != "interrupt": pass
         out({"type": "result", "subtype": "error_during_execution", "is_error": True}); continue
     if "CONNEXION" in p: out({"type": "result", "subtype": "success", "is_error": True, "result": "Invalid API key"}); continue
-    if "<passage>" in p:                    # corriger le premier passage reference, puis une remarque
+    if p.startswith("[Entretien"):          # une question, une seule, et rien d'ecrit avant l'accord
+        kind = p.split("]")[0]
+        t, bad = tool("set_person", name="Bruno", role="frere"); assert bad == ("ranger" not in kind), t
+        if "bilan" in kind: say("Bruno est le frere. Je rangerais cela dans sa fiche.")
+        elif "ranger" in kind:
+            t, bad = tool("insert_text", scene=1, text="Une phrase."); assert bad
+            say("C'est range.")
+        elif "SANS OUTIL" in p: say("Et pourquoi lui ?")
+        else:
+            t, bad = tool("ask_question", question="Que veut Bruno%s ?" % (" encore" if "Reponse :" in p else ""), choices=["La cle", "Partir", " "]); assert not bad, t
+            t, bad = tool("ask_question", question="Et ensuite ?"); assert bad
+    elif "<passage>" in p:                    # corriger le premier passage reference, puis une remarque
         q = p.split("<passage>\n")[1].split("\n</passage>")[0]
         sc = int(p.split("scene ")[1].split()[0])
         t, bad = tool("get_scene", scene=sc); assert not bad and q.split("\n")[0][:10] in t

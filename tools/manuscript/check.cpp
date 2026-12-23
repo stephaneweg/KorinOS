@@ -383,6 +383,26 @@ static void talk ()
 	s.reset (); OK (s.msgs.empty () && !s.busy);
 	setenv ("CLAUDECODE_CLI", "/nulle/part", 1); OK (!s.send ("a", "a", {}) || (wait (s) && true)); OK (s.msgs.back ().role == copilot::ERROR && s.msgs.back ().text.find ("claude-code") != Str::npos);
 }
+// ---- l'entretien : son fichier, ce qui est refuse avant l'accord, la reprise
+static void interview ()
+{
+	Interview i; i.topic = "Élise :\nses peurs"; i.asked = { { "Que craint-elle ?", { "L'eau", "Son frère" }, "L'eau.\n\n- pas la crue\n## surtout la nuit" }, { "Pourquoi ?", {}, "" } };
+	auto eq = [] (const Interview &a, const Interview &b) { bool k = a.topic == b.topic && a.summary == b.summary && a.done == b.done && a.asked.size () == b.asked.size (); for (size_t j = 0; k && j < a.asked.size (); j++) k = a.asked[j].question == b.asked[j].question && a.asked[j].choices == b.asked[j].choices && a.asked[j].answer == b.asked[j].answer; return k; };
+	Interview j = interview_of (interview_text (i)); i.topic = "Élise : ses peurs"; OK (eq (i, j)); OK (j.waiting () && j.answers () == 1);
+	j.summary = "# Décidé\n\n- l'eau\n\n## Ouvert\n\n> pourquoi"; j.asked[1].answer = "Enfant."; j.done = true; OK (eq (j, interview_of (interview_text (j)))); OK (!j.waiting () && j.answers () == 2);
+	Str d = tmp + "/iv"; make_dirs (d); OK (load_interviews (d).empty ()); OK (save_interview (d, i) && i.file == "interviews/0001-elise-ses-peurs.md"); OK (save_interview (d, i)); OK (save_interview (d, j) && j.file == "interviews/0002-elise-ses-peurs.md");
+	auto v = load_interviews (d); OK (v.size () == 2 && eq (v[0], i) && eq (v[1], j) && v[1].file == j.file); remove_interview (d, i); OK (load_interviews (d).size () == 1);
+	OK (interview_prompt (IV_ASK, i, false, "x").find ("Deja dit") == Str::npos); OK (interview_prompt (IV_ASK, i, true, "x").find ("pas la crue") != Str::npos); OK (interview_prompt (IV_SUM, j, true, "x").rfind ("[Entretien : bilan] Sujet : Élise", 0) == 0);
+	int a; Novel v2 = sample (a); size_t people = v2.people.size (); std::vector<Interview> all = { j }; Tools t; t.novel = &v2; t.interviews = &all; Str q, ans; std::vector<Str> ch; int asked = 0;
+	t.asked = [&] (const Str &x, const std::vector<Str> &c) { q = x; ch = c; asked++; };
+	copilot::Session s (t); t.phase = IV_ASK;
+	OK (s.send ("a", interview_prompt (IV_ASK, i, false, "Interroge-moi."), {}) && wait (s)); OK (q == "Que veut Bruno ?" && ch == std::vector<Str> ({ "La cle", "Partir" }) && asked == 1 && v2.people.size () == people && !t.edits);
+	OK (s.alive ()); s.reset (); OK (!s.alive ()); s.recalled = true; s.msgs.push_back ({ copilot::AI, "avant", {} });
+	OK (s.send ("a", interview_prompt (IV_ASK, i, true, "Reprenons."), {}) && wait (s)); OK (q == "Que veut Bruno encore ?" && asked == 2); for (auto &m : s.msgs) OK (m.role != copilot::INFO && m.role != copilot::ERROR);
+	t.phase = IV_SUM; OK (s.send ("a", interview_prompt (IV_SUM, i, false, ""), {}) && wait (s) && s.msgs.back ().role == copilot::AI && v2.people.size () == people);
+	t.phase = IV_STORE; Str was = *scene_at (v2, a)->text; OK (s.send ("a", interview_prompt (IV_STORE, i, false, ""), {}) && wait (s) && s.msgs.back ().text == "C'est range." && sheet_named (v2.people, "Bruno") && *scene_at (v2, a)->text == was);
+	json::Doc none; none.parse ("{}"); OK (t.call ("get_interviews", none.root (), ans) && ans.find ("Enfant.") != Str::npos);
+}
 // ---- git : un depot « distant » dans un dossier, deux ecrivains
 static void sh (const Str &c) { if (system (("cd '" + tmp + "' && " + c + " >/dev/null 2>&1").c_str ()) != 0) printf ("     sh : %s\n", c.c_str ()); }
 static int go (Git &g, int what, const Str &dir, const Str &url, const Str &msg = "essai") { GitTask t; t.what = what; t.dir = dir; t.url = url; t.message = msg; t.author = "Hana"; g.start (t); g.wait (); return g.why; }
@@ -436,7 +456,7 @@ static void git ()
 int main (int, char **v)
 {
 	tmp = v[1];
-	text (); disk (); undo (); imports (); tools (); refs (); lines (); page (); origins (); git (); talk ();
+	text (); disk (); undo (); imports (); tools (); refs (); lines (); page (); origins (); git (); interview (); talk ();
 	printf ("%d controles, %d echecs\n", n, bad);
 	return bad != 0;
 }
