@@ -89,6 +89,57 @@ bool move_chapter (Novel &n, int number, int part, int at)
 	to.insert (to.begin () + place (at, to.size ()), c);
 	return true;
 }
+bool has_books (const Novel &n) { return n.parts.size () && n.parts[0].opens; }
+int book_first (const Novel &n, int p) { while (p > 0 && !n.parts[p].opens) p--; return p; }
+int book_end (const Novel &n, int p) { for (p++; p < (int) n.parts.size () && !n.parts[p].opens; ) p++; return p; }
+int book_number (const Novel &n, int p) { int k = 0; for (int i = 0; i <= p && i < (int) n.parts.size (); i++) k += n.parts[i].opens; return k; }
+int chapter_shown (const Novel &n, int p, int c)
+{
+	for (int i = book_first (n, p); i < p; i++) c += (int) n.parts[i].chapters.size ();
+	return c + 1;
+}
+bool part_shown (const Novel &n, int p) { return !n.parts[p].title.empty () || book_end (n, p) - book_first (n, p) > 1; }
+void start_book (Novel &n, int p, int c, const Str &title)
+{
+	if (p < 0 || p >= (int) n.parts.size ()) return;
+	if (c > 0 && c < (int) n.parts[p].chapters.size ())		// au milieu d'une partie : elle se coupe
+	{
+		Part q;
+		std::vector<Chapter> &v = n.parts[p].chapters;
+		q.chapters.assign (v.begin () + c, v.end ());
+		v.erase (v.begin () + c, v.end ());
+		n.parts.insert (n.parts.begin () + ++p, q);
+	}
+	n.parts[0].opens = true;					// (ce qui precede devient le premier tome)
+	n.parts[p].opens = true;
+	n.parts[p].book = title;
+}
+bool join_book (Novel &n, int p)
+{
+	p = book_first (n, p);
+	if (p <= 0) return false;
+	n.parts[p].opens = false;
+	n.parts[p].book.clear ();
+	int a = book_first (n, p), e = book_end (n, p);
+	bool titles = false;						// des parties sans titre ne sont plus separees par rien : une seule
+	for (int i = a; i < e; i++) titles = titles || !n.parts[i].title.empty ();
+	if (!titles) for (; e > a + 1; e--)
+	{
+		std::vector<Chapter> &v = n.parts[a].chapters, &w = n.parts[a + 1].chapters;
+		v.insert (v.end (), w.begin (), w.end ());
+		n.parts.erase (n.parts.begin () + a + 1);
+	}
+	if (book_end (n, 0) == (int) n.parts.size () && n.parts[0].book.empty ()) n.parts[0].opens = false;
+	return true;
+}
+bool move_book (Novel &n, int p, int by)
+{
+	int a = book_first (n, p), e = book_end (n, p), z = by < 0 ? a - 1 : e;
+	if (!has_books (n) || z < 0 || z >= (int) n.parts.size ()) return false;
+	if (by < 0) { int b = book_first (n, z); std::rotate (n.parts.begin () + b, n.parts.begin () + a, n.parts.begin () + e); }
+	else std::rotate (n.parts.begin () + a, n.parts.begin () + e, n.parts.begin () + book_end (n, z));
+	return true;
+}
 bool remove_scene (Novel &n, int id)
 {
 	Where w = find_scene (n, id);
@@ -483,18 +534,26 @@ const char *load_novel (const Str &dir, Novel &out)
 	const char *bad = 0;
 	std::map<int, bool> seen;
 	int top = 1;
+	Part next;						// (le tome annonce, pour la partie qui vient)
+	auto add = [&] (const Str &title) { next.title = title; n.parts.push_back (next); next = Part (); };
 	for (const Str &raw : split (body, '\n'))
 	{
 		Str l = trim (raw);
-		if (l.compare (0, 3, "## ") == 0)
+		if (l.compare (0, 7, "**Book:") == 0 && l.size () >= 9 && l.compare (l.size () - 2, 2, "**") == 0)
 		{
-			if (n.parts.empty ()) n.parts.push_back (Part ());
+			if (next.opens) add ("");
+			next.opens = true;
+			next.book = trim (l.substr (7, l.size () - 9));
+		}
+		else if (l.compare (0, 3, "## ") == 0)
+		{
+			if (n.parts.empty () || next.opens) add ("");
 			Chapter c;
 			c.title = trim (l.substr (3));
 			n.parts.back ().chapters.push_back (c);
 		}
-		else if (l == "##") { if (n.parts.empty ()) n.parts.push_back (Part ()); n.parts.back ().chapters.push_back (Chapter ()); }
-		else if (l == "#" || l.compare (0, 2, "# ") == 0) { Part p; p.title = trim (l.substr (1)); n.parts.push_back (p); }
+		else if (l == "##") { if (n.parts.empty () || next.opens) add (""); n.parts.back ().chapters.push_back (Chapter ()); }
+		else if (l == "#" || l.compare (0, 2, "# ") == 0) add (trim (l.substr (1)));
 		else if (l.compare (0, 3, "- [") == 0)
 		{
 			size_t k = l.rfind ("](");
@@ -512,12 +571,14 @@ const char *load_novel (const Str &dir, Novel &out)
 			s.title.clear ();
 			parse_scene (txt, s);
 			top = std::max (top, id + 1);
-			if (n.parts.empty ()) n.parts.push_back (Part ());
+			if (n.parts.empty () || next.opens) add ("");
 			if (n.parts.back ().chapters.empty ()) n.parts.back ().chapters.push_back (Chapter ());
 			n.parts.back ().chapters.back ().scenes.push_back (s);
 		}
 	}
 	if (bad) return bad;
+	if (next.opens) add ("");
+	for (const Part &p : n.parts) if (p.opens) { n.parts[0].opens = true; break; }
 	n.nextId = std::max (n.nextId, top);
 	read_sheets (dir + "/characters", n.people);
 	read_sheets (dir + "/places", n.places);
@@ -542,6 +603,7 @@ void Store::files (const Novel &n, std::map<Str, Str> &out)
 	o += n.extra + "---\n";
 	for (const Part &p : n.parts)
 	{
+		if (p.opens) o += "\n**Book: " + p.book + "**\n";
 		if (n.parts.size () > 1 || !p.title.empty ()) o += "\n# " + p.title + "\n";
 		for (const Chapter &c : p.chapters)
 		{
@@ -632,13 +694,17 @@ Str export_markdown (const Novel &n)
 {
 	Str o = "# " + n.title + "\n";
 	if (!n.author.empty ()) o += "\n" + n.author + "\n";
-	bool parts = n.parts.size () > 1 || (!n.parts.empty () && !n.parts[0].title.empty ());
+	bool books = has_books (n), parts = false;
+	for (size_t i = 0; i < n.parts.size (); i++) parts = parts || part_shown (n, (int) i);
+	const Str sub = books ? "#" : "";				// (un cran de plus sous les tomes)
+	int book = 0;
 	for (const Part &p : n.parts)
 	{
-		if (parts) o += "\n## " + p.title + "\n";
+		if (p.opens) { book++; o += "\n## " + (p.book.empty () ? "Tome " + std::to_string (book) : p.book) + "\n"; }
+		if (parts) o += "\n" + sub + "## " + p.title + "\n";
 		for (const Chapter &c : p.chapters)
 		{
-			o += Str (parts ? "\n### " : "\n## ") + c.title + "\n";
+			o += "\n" + sub + (parts ? "### " : "## ") + c.title + "\n";
 			bool first = true;
 			for (const Scene &s : c.scenes)
 			{

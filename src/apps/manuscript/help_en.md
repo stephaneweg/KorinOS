@@ -4,7 +4,7 @@ The novel workshop: the outline on the left, the text in the middle, the scene o
 
 ## Start
 
-- **New novel** gives a blank page; **Import** takes a `.md` or `.txt` file, or a folder with one file per chapter.
+- **New novel** gives a blank page; **Import** takes a `.md` or `.txt` file, a folder with its subfolders, or a git repository.
 - Before importing, each kind of line (`#`, `##`, `###`, `***`...) gets a role, which you can change on the right. Your files are only read.
 - A novel is a folder in `HOME:/documents/manuscript`: one Markdown file per scene, the outline in `novel.md`. It saves itself.
 
@@ -14,6 +14,19 @@ The novel workshop: the outline on the left, the text in the middle, the scene o
 - Ctrl+Enter: new scene. Alt+Up, Alt+Down: previous, next scene. F9: text only. Ctrl+F: search the whole novel.
 - Right-click a scene, a chapter or a part in the outline to rename, move or add.
 - The strip at the bottom is the novel seen from its edge: one block per scene, solid when reviewed, empty when still to write.
+
+## Volumes
+
+- A novel can have several volumes: **Novel, New volume**, or right-click a chapter, then **Start a volume here**. Chapters are numbered within each volume.
+- The outline opens the volume you are writing in; click another one to go there. Right-click a volume to rename it, move it or join it to the previous one.
+- When you import a folder, each subfolder becomes a volume, a part or a chapter, as you choose. Those of characters and places give sheets; notes and README are left out. Change this at the end of each file's line.
+
+## The git repository
+
+- **File, Import from a git repository** copies the repository. If your chapters are in it, the novel goes in its `manuscript` folder: your original files do not change.
+- **Git repository** (Ctrl+G): **Send** saves a version and sends it, after taking what changed elsewhere; **Get** only takes. For a novel without a repository, create an empty one on your server and paste its address.
+- If the same passage changed on both sides, nothing is merged or lost, and the files concerned are named.
+- It needs the `git` package and an `https://` address. The password is the access token created on the repository's site.
 
 ## The copilot
 

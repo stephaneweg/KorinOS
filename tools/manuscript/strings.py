@@ -17,12 +17,13 @@ def args(src, name):            # les chaines des appels name (...), parentheses
             elif not q: d += (c == '(') - (c == ')')
             i += 1
         yield src[m.end():i - 1]
-for f in ("main.cpp", "write.cpp", "side.cpp", "home.cpp", "cards.cpp"):
+for f in ("main.cpp", "write.cpp", "side.cpp", "home.cpp", "cards.cpp", "repo.cpp"):
     s = open(A + f, encoding="utf-8").read()
     s = re.sub(r'(?m)(^|\s)//.*$', '', s)
-    for n in ("TR", "popup", "lab", "ask", "ask_title", "button"):
+    for n in ("TR", "popup", "lab", "ask", "ask_title", "button", "work", "label"):
         for a in args(s, n):
             for x in lits(a): want.add(x.lstrip("!") if n == "popup" else x)
+    for a in re.findall(r'(?:USES|DN)\[[^\]]*\] = \{(.*?)\};', s, re.S): want |= set(lits(a))
     for a in re.findall(r'KINDS\[[^\]]*\] = \{(.*?)\};', s, re.S): want |= set(lits(a))
     for a in re.findall(r'struct \{ const char \*t; .*?\} B\[\] = \{(.*?)\};', s, re.S): want |= set(lits(a))
     for a in re.findall(r'\} N\[\] = \{(.*?)\};', s, re.S): want |= set(lits(a)[1::2])
@@ -31,10 +32,11 @@ for f in ("main.cpp", "write.cpp", "side.cpp", "home.cpp", "cards.cpp"):
         for l in "".join(lits(m)).split("\n"):
             if l[:1] in "M" and l != "M*": want.add(l[1:])
             elif l[:1] == "I": want.add(l.split("\t")[1])
-want |= set(x for f in ("novel.cpp", "import.cpp") for x in lits("\n".join(re.findall(r'(?:return|bad =) (?:"[^\n]*");', open(A + f, encoding="utf-8").read()))) if " " in x and x.endswith("."))
-want |= {"Titre", "Partie", "Chapitre", "Scène", "Laissé", "Note"}
+want |= set(x for f in ("novel.cpp", "import.cpp", "repo.cpp") for x in lits("\n".join(re.findall(r'(?:return|bad =) (?:"[^\n]*");', open(A + f, encoding="utf-8").read()))) if " " in x and x.endswith("."))
+want |= {"Titre", "Partie", "Chapitre", "Scène", "Laissé", "Note", "Tome"}
 c = open(R + "/src/lib/copilot/claude.cpp", encoding="utf-8").read()
 for a in args(c, r"m_host\.tr"): want |= set(lits(a))
+want.discard("/manuscript")
 have = {}
 p = A + "data/lang-en.txt"
 if os.path.exists(p):

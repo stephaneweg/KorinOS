@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <dirent.h>
 #include <stdlib.h>
+#include <sys/stat.h>
 
 // ---- ou l'on en etait : HOME:/documents/manuscript/.recent, un roman par ligne (dossier, scene, place, jour, mots du matin) ---------------
 struct Seen { Str dir; int scene; size_t at; int day, base; };
@@ -38,6 +39,12 @@ void recall (const Str &dir, int *scene, size_t *at, int *day, int *base)
 // ---- mes romans --------------------------------------------------------------------------------------------------------------------
 struct Item { Str dir; Novel n; int scene; size_t at; };
 static std::vector<Item> s_items;
+Str novel_in (const Str &dir)
+{
+	struct stat st;
+	for (const char *w : { "", "/manuscript" }) if (stat ((dir + w + "/novel.md").c_str (), &st) == 0) return dir + w;
+	return "";
+}
 static long s_home, s_import;
 static Hots s_hots, s_iHots;
 static int s_w = 10, s_h = 10;
@@ -50,8 +57,9 @@ void home_reload ()
 	{
 		while (struct dirent *e = readdir (d))
 		{
-			Str p = Str (HOMEDIR "/") + e->d_name;
-			bool in = e->d_name[0] == '.';
+			if (e->d_name[0] == '.') continue;
+			Str p = novel_in (Str (HOMEDIR "/") + e->d_name);
+			bool in = p.empty ();
 			for (const Seen &s : v) if (s.dir == p) in = true;
 			if (!in) v.push_back ({ p, 0, 0, 0, 0 });
 		}
@@ -82,15 +90,16 @@ static void home_paint (long, long w, long h)
 	H.v.clear ();
 	ui_fill (0, 0, w, h, jet (TJ_FACE));
 	int left = std::max (40, (int) w * 7 / 100), top = std::max (56, (int) h / 9);
-	auto fresh = [] { command (1); }; auto file = [] { command (3); }; auto folder = [] { command (4); };
+	auto fresh = [] { command (1); }; auto file = [] { command (3); }; auto folder = [] { command (4); }; auto repo = [] { command (38); };
 	if (s_items.empty ())
 	{
 		ui_text ((long) TR ("Votre roman commence ici."), left, top + 34, jet (TJ_TEXT1), 36, serif (), w - left * 2);
 		int y = top + 60;
-		y += (int) ui_text_wrap ((long) TR ("Partez d'une page blanche, ou importez ce que vous avez déjà : un fichier Markdown ou texte, ou un dossier avec un fichier par chapitre. Vos fichiers ne sont que lus."), left, y, std::min ((int) w - left * 2, 560), jet (TJ_TEXT2), F_UI (), 15, 0) + 24;
+		y += (int) ui_text_wrap ((long) TR ("Partez d'une page blanche, ou importez ce que vous avez déjà : un fichier Markdown ou texte, un dossier avec un fichier par chapitre et un sous-dossier par tome, ou un dépôt git. Vos fichiers ne sont que lus."), left, y, std::min ((int) w - left * 2, 560), jet (TJ_TEXT2), F_UI (), 15, 0) + 24;
 		int x = button (H, left, y, "Nouveau roman", true, fresh);
 		x = button (H, x + 12, y, "Importer un fichier...", false, file);
-		button (H, x + 12, y, "Importer un dossier...", false, folder);
+		x = button (H, x + 12, y, "Importer un dossier...", false, folder);
+		if (x + 240 < w) button (H, x + 12, y, "Depuis un dépôt git...", false, repo); else button (H, left, y + 48, "Depuis un dépôt git...", false, repo);
 		return;
 	}
 	const Item &i = s_items[0];
@@ -105,8 +114,7 @@ static void home_paint (long, long w, long h)
 	if (s)
 	{
 		Where p = find_scene (i.n, id);
-		const Chapter &c = i.n.parts[p.part].chapters[p.chapter];
-		Str l = fmt (TR ("Chapitre %d"), chapter_number (i.n, p.part, p.chapter)) + (c.title.empty () ? "" : ", " + c.title) + (s->title.empty () ? "" : ". " + s->title);
+		Str l = chapter_label (i.n, p) + (s->title.empty () ? "" : ". " + s->title);
 		ui_text_fit ((long) l.c_str (), left, y, jet (TJ_TEXT2), 14, F_UI (), lw);
 		y += 28;
 		// la fin de ce qui etait ecrit au curseur : deux paragraphes, coupes par le haut a une phrase
@@ -167,7 +175,9 @@ static void home_paint (long, long w, long h)
 	}
 	button (H, x, y, "Nouveau roman", false, fresh);
 	int e = button (H, x, y + 48, "Importer un fichier...", false, file);
-	if (e + 200 < w) button (H, e + 12, y + 48, "Importer un dossier...", false, folder); else button (H, x, y + 96, "Importer un dossier...", false, folder);
+	int row = y + 48;
+	if (e + 200 < w) e = button (H, e + 12, row, "Importer un dossier...", false, folder); else e = button (H, x, row += 48, "Importer un dossier...", false, folder);
+	button (H, x, row + 48, "Depuis un dépôt git...", false, repo);
 }
 static long home_mouse (long v, long k, long x, long y, long i) { return s_hots.mouse (v, k, x, y, i); }
 
@@ -175,27 +185,59 @@ static long home_mouse (long v, long k, long x, long y, long i) { return s_hots.
 static Import s_im;
 static Novel s_out;
 static std::vector<std::pair<int, int> > s_rows;				// (fichier, ligne ; -1 : le nom du fichier)
-static long w_title, w_rule[LK_COUNT];
+static Str s_clone;							// le depot copie pour cet import : le roman ira dans son « manuscript/ »
+static long w_title, w_rule[LK_COUNT], w_dir[MAX_DIRS], w_file;
+static const int DIR_ROLES[] = { RO_SKIP, RO_BOOK, RO_PART, RO_CHAPTER };
 static int s_first, s_planTop;
 enum { LEFT = 250, RIGHT = 330, TOP = 46, FOOT = 60, ROW = 22 };
 static const char *const KINDS[LK_COUNT] = { "", "", "Titres #", "Titres ##", "Titres ###", "Titres #### et plus", "Séparateurs", "Lignes « Chapitre... »", "Images", "Tableaux", "Balises HTML", "En-tête du fichier" };
 
 static void rebuild () { s_out = build_import (s_im); redraw_all (); ui_view_dirty (s_import); }
-void start_import (const std::vector<Str> &paths, const Str &folder)
+static void list_rows ()						// un fichier laisse, ou une fiche : son nom seulement
+{
+	s_rows.clear ();
+	for (size_t f = 0; f < s_im.files.size (); f++)
+	{
+		s_rows.push_back ({ (int) f, -1 });
+		if (s_im.files[f].use == US_TEXT) for (size_t l = 0; l < s_im.files[f].lines.size (); l++) s_rows.push_back ({ (int) f, (int) l });
+	}
+}
+bool start_import (const std::vector<Str> &paths, const Str &folder, const Str &clone)
 {
 	Import im;
 	const char *e = read_import (paths, folder, im);
-	if (e) { ui_message ((long) TR ("Importer un roman"), (long) TR (e), UM_OK); return; }
+	if (e) { ui_message ((long) TR ("Importer un roman"), (long) TR (e), UM_OK); return false; }
+	drop_import ();
 	close_novel ();
+	s_clone = clone;
 	s_im = im;
-	s_rows.clear ();
-	for (size_t f = 0; f < im.files.size (); f++) { s_rows.push_back ({ (int) f, -1 }); for (size_t l = 0; l < im.files[f].lines.size (); l++) s_rows.push_back ({ (int) f, (int) l }); }
+	list_rows ();
 	s_first = s_planTop = 0;
 	ui_w_set_text (w_title, (long) im.title.c_str ());
 	for (int k = 0; k < LK_COUNT; k++) if (w_rule[k]) ui_w_set_value (w_rule[k], im.rule[k]);
+	for (int i = 0; i < MAX_DIRS; i++) for (int k = 0; k < 4; k++) if (DIR_ROLES[k] == im.dirRule[i]) ui_w_set_value (w_dir[i], k);
+	ui_w_set_value (w_file, im.fileRule == RO_BOOK);
 	go_screen (SC_IMPORT);
 	rebuild ();
+	return true;
 }
+void drop_import ()
+{
+	if (!s_clone.empty ()) remove_tree (s_clone);
+	s_clone.clear ();
+}
+static const char *const USES[US_COUNT] = { "Roman", "Laissé de côté", "Personnage", "Lieu" };
+static void choose_use (int f, int x, int y)
+{
+	int r = popup (s_import, x, y, { USES[0], USES[1], USES[2], USES[3] });
+	if (r < 0 || f >= (int) s_im.files.size ()) return;
+	s_im.files[f].use = r;
+	tally (s_im);
+	list_rows ();
+	layout_all ();							// (des regles paraissent, ou s'en vont)
+	rebuild ();
+}
+static bool many () { int n = 0; for (const Source &f : s_im.files) n += f.use == US_TEXT; return n > 1; }
 static int shown_rows () { return (s_h - TOP - FOOT - 16) / ROW; }
 static void import_paint (long, long w, long h)
 {
@@ -209,10 +251,11 @@ static void import_paint (long, long w, long h)
 	ui_fill (0, TOP, LEFT, bottom - TOP, jet (TJ_SUNKEN));
 	ui_clip (0, TOP, LEFT, bottom - TOP);
 	int y = TOP + 8 - s_planTop, k = 0;
-	bool parts = s_out.parts.size () > 1 || (s_out.parts.size () && !s_out.parts[0].title.empty ());
-	for (const Part &p : s_out.parts)
+	for (size_t pi = 0; pi < s_out.parts.size (); pi++)
 	{
-		if (parts) { ui_text_fit ((long) (p.title.empty () ? TR ("Sans titre") : p.title.c_str ()), 16, y + 22, jet (TJ_TEXT1), 15, serif (PS_BOLD), LEFT - 24); y += 32; }
+		const Part &p = s_out.parts[pi];
+		if (p.opens) { ui_text_fit ((long) book_label (s_out, (int) pi).c_str (), 12, y + 24, jet (TJ_TEXT1), 17, serif (PS_BOLD), LEFT - 20); y += 34; k = 0; }
+		if (part_shown (s_out, (int) pi)) { ui_text_fit ((long) (p.title.empty () ? TR ("Sans titre") : p.title.c_str ()), 16, y + 22, jet (TJ_TEXT1), 15, serif (PS_BOLD), LEFT - 24); y += 32; }
 		for (const Chapter &c : p.chapters)
 		{
 			Str n = std::to_string (++k), s = fmt (TR (c.scenes.size () > 1 ? "%d scènes" : "%d scène"), (int) c.scenes.size ());
@@ -232,7 +275,22 @@ static void import_paint (long, long w, long h)
 	{
 		auto [f, l] = s_rows[s_first + i];
 		int ry = TOP + 8 + i * ROW;
-		if (l < 0) { ui_text_fit ((long) s_im.files[f].name.c_str (), x + 16, ry + 16, jet (TJ_TEXT1), 13, F_BOLD (), cw - 32); continue; }
+		if (l < 0)
+		{
+			const Source &sf = s_im.files[f];
+			Str path;
+			for (const Str &d : sf.dirs) path += d + "/";
+			path += sf.name;
+			const char *u = TR (USES[sf.use]);
+			int uw = (int) ui_text_width ((long) u, 12, F_UI ()) + 32, ux = x + cw - uw - 10, fi = f;
+			ui_text_fit ((long) path.c_str (), x + 16, ry + 16, jet (sf.use == US_SKIP ? TJ_TEXT3 : TJ_TEXT1), 13, F_BOLD (), cw - uw - 40);
+			if (H.hover (ux, ry, uw, ROW)) ui_rbox (ux, ry, uw, ROW, 6, jet (TJ_HOVER), jet (TJ_HOVER));
+			ui_text ((long) u, ux + 8, ry + 15, sf.use == US_TEXT ? jet (TJ_TEXT2) : accent (), 12, F_UI (), 0);
+			ui_vp_line ((ux + uw - 18) * 16, (ry + 9) * 16, (ux + uw - 14) * 16, (ry + 13) * 16, 20, jet (TJ_TEXT2));
+			ui_vp_line ((ux + uw - 14) * 16, (ry + 13) * 16, (ux + uw - 10) * 16, (ry + 9) * 16, 20, jet (TJ_TEXT2));
+			H.add (ux, ry, uw, ROW, [fi, ux, ry] { choose_use (fi, ux, ry + ROW); });
+			continue;
+		}
 		const Line &ln = s_im.files[f].lines[l];
 		Str role = line_role_word (s_im, ln), num = std::to_string (l + 1), t = ln.text.substr (0, 400);
 		while (!t.empty () && t.size () == 400 && ((unsigned char) t.back () & 0x80)) t.pop_back ();
@@ -260,6 +318,18 @@ static void import_paint (long, long w, long h)
 		ui_text ((long) c.c_str (), x + 176 - ui_text_width ((long) c.c_str (), 12, F_UI ()), y + 20, jet (TJ_TEXT2), 12, F_UI (), 0);
 		y += 38;
 	}
+	static const char *const DN[MAX_DIRS] = { "Dossiers", "Sous-dossiers", "Dossiers plus bas" };
+	auto label = [&] (const char *t, int n)
+	{
+		ui_text_fit ((long) TR (t), x + 16, y + 20, jet (TJ_TEXT1), 13, F_UI (), 130);
+		Str c = std::to_string (n);
+		ui_text ((long) c.c_str (), x + 176 - ui_text_width ((long) c.c_str (), 12, F_UI ()), y + 20, jet (TJ_TEXT2), 12, F_UI (), 0);
+		y += 38;
+	};
+	int texts = 0;
+	for (const Source &f : s_im.files) texts += f.use == US_TEXT;
+	for (int i = 0; i < MAX_DIRS; i++) if (s_im.dirs[i]) label (DN[i], s_im.dirs[i]);
+	if (texts > 1) label ("Fichiers", texts);
 	y += 8;
 	Str info = any ? TR ("Changez ce que devient un genre de ligne : la règle vaut pour tous les fichiers, et le plan suit aussitôt.") : TR ("Aucun titre ni séparateur reconnu : chaque fichier devient un chapitre d'une seule scène.");
 	if (s_im.links) info += Str ("\n\n") + fmt (TR ("Liens : %d. Leur texte reste, les adresses vont dans les notes des scènes."), s_im.links);
@@ -268,16 +338,21 @@ static void import_paint (long, long w, long h)
 	// en bas
 	ui_fill (0, bottom, w, 1, jet (TJ_LINE));
 	Str sum = fmt (TR ("Chapitres : %d, scènes : %d, mots : %s. Vos fichiers ne sont que lus."), chapter_count (s_out), (int) scene_ids (s_out).size (), number (novel_words (s_out)).c_str ());
-	ui_text ((long) sum.c_str (), 20, bottom + 35, jet (TJ_TEXT1), 13, F_UI (), 0);
+	int books = s_out.parts.size () ? book_number (s_out, (int) s_out.parts.size () - 1) : 0;
+	if (books) sum = fmt (TR ("Tomes : %d"), books) + ", " + sum;
+	if (books) { size_t k = sum.find (", ") + 2; if (k < sum.size () && sum[k] >= 'A' && sum[k] <= 'Z') sum[k] += 32; }
+	ui_text_fit ((long) sum.c_str (), 20, bottom + 35, jet (TJ_TEXT1), 13, F_UI (), w - 360);
 	int b1 = (int) ui_text_width ((long) TR ("Importer le roman"), 14, F_BOLD ()) + 34, b2 = (int) ui_text_width ((long) TR ("Annuler"), 14, F_UI ()) + 34;
 	button (H, (int) w - 20 - b1, bottom + 12, "Importer le roman", true, []
 	{
 		Str t = trim ((const char *) ui_w_get_text (w_title));
 		s_out.title = t.empty () ? Str (TR ("Sans titre")) : t;
 		Novel n = s_out;
-		create_novel (n);
+		Str dir = s_clone;
+		s_clone.clear ();
+		create_novel (n, dir.empty () ? dir : dir + "/manuscript");
 	});
-	button (H, (int) w - 20 - b1 - 12 - b2, bottom + 12, "Annuler", false, [] { go_screen (SC_HOME); });
+	button (H, (int) w - 20 - b1 - 12 - b2, bottom + 12, "Annuler", false, [] { drop_import (); go_screen (SC_HOME); });
 }
 static long import_mouse (long v, long k, long x, long y, long i) { return s_iHots.mouse (v, k, x, y, i); }
 static long import_wheel (long, long n)
@@ -291,6 +366,8 @@ bool home_event (long w, long code)
 {
 	if (code != UN_CHANGE) return false;
 	for (int k = LK_H1; k < LK_COUNT; k++) if (w == w_rule[k]) { s_im.rule[k] = (int) ui_w_get_value (w); rebuild (); return true; }
+	for (int i = 0; i < MAX_DIRS; i++) if (w == w_dir[i]) { s_im.dirRule[i] = DIR_ROLES[ui_w_get_value (w) & 3]; rebuild (); return true; }
+	if (w == w_file) { s_im.fileRule = ui_w_get_value (w) ? RO_BOOK : RO_CHAPTER; rebuild (); return true; }
 	return false;
 }
 
@@ -305,9 +382,12 @@ void home_init ()
 	ui_w_set_parent (w_title, s_import);
 	for (int k = LK_H1; k < LK_COUNT; k++)
 	{
-		w_rule[k] = ui_dropdown (0, 0, 10, 30, (long) TR ("Texte|Titre|Partie|Chapitre|Scène|Laisser|Note"));	// (l'ordre de Role)
+		w_rule[k] = ui_dropdown (0, 0, 10, 30, (long) TR ("Texte|Titre|Partie|Chapitre|Scène|Laisser|Note|Tome"));	// (l'ordre de Role)
 		ui_w_set_parent (w_rule[k], s_import);
 	}
+	for (int i = 0; i < MAX_DIRS; i++) { w_dir[i] = ui_dropdown (0, 0, 10, 30, (long) TR ("Rien|Tome|Partie|Chapitre")); ui_w_set_parent (w_dir[i], s_import); }	// (l'ordre de DIR_ROLES)
+	w_file = ui_dropdown (0, 0, 10, 30, (long) TR ("Chapitre|Tome"));
+	ui_w_set_parent (w_file, s_import);
 }
 void home_show (bool on) { ui_w_show (s_home, on); }
 void import_show (bool on)
@@ -315,6 +395,8 @@ void import_show (bool on)
 	ui_w_show (s_import, on);
 	ui_w_show (w_title, on);
 	for (int k = LK_H1; k < LK_COUNT; k++) ui_w_show (w_rule[k], on && s_im.count[k] > 0);
+	for (int i = 0; i < MAX_DIRS; i++) ui_w_show (w_dir[i], on && s_im.dirs[i] > 0);
+	ui_w_show (w_file, on && many ());
 }
 void home_place (int x, int y, int w, int h)
 {
@@ -324,4 +406,6 @@ void home_place (int x, int y, int w, int h)
 	int rx = w - RIGHT, ry = TOP + 82;
 	ui_w_move (w_title, rx + 16, TOP + 32, RIGHT - 32, 30);
 	for (int k = LK_H1; k < LK_COUNT; k++) if (s_im.count[k]) { ui_w_move (w_rule[k], rx + 186, ry, RIGHT - 186 - 16, 30); ry += 38; }
+	for (int i = 0; i < MAX_DIRS; i++) if (s_im.dirs[i]) { ui_w_move (w_dir[i], rx + 186, ry, RIGHT - 186 - 16, 30); ry += 38; }
+	if (many ()) ui_w_move (w_file, rx + 186, ry, RIGHT - 186 - 16, 30);
 }

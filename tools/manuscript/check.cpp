@@ -1,5 +1,6 @@
 // Banc de Manuscrit sur le PC : modele, dossier, import, outils du copilote, conversation (tools/manuscript/check.sh)
 #include "import.h"
+#include "git.h"
 #include "page.h"
 #include "tools.h"
 #include <stdio.h>
@@ -121,6 +122,46 @@ static void imports ()
 	v = import ({ file ("d.md", "Juste du texte.") }, im); OK (chapter_count (v) == 1 && *chapter_at (v, 1)->scenes[0].text == "Juste du texte.");
 	v = import ({ file ("vide.md", "") }, im); OK (scene_ids (v).size () == 1);
 	OK (read_import ({ file ("z.md", Str ("a\0b", 3)) }, "", im) != 0); OK (read_import ({}, "", im) != 0); OK (read_import ({ tmp + "/absent.md" }, "", im) != 0);
+	// ---- plusieurs tomes : des dossiers, imbriques
+	auto from = [&] (const Str &d) { std::vector<Str> q; list_folder (tmp + "/" + d, q); return import (q, im, tmp + "/" + d); };
+	auto shape = [&] (const Novel &m) { Str o; for (const Part &q : m.parts) { if (q.opens) o += "[" + q.book + "]"; if (!q.title.empty ()) o += "(" + q.title + ")"; for (const Chapter &c : q.chapters) { o += c.title + ":" + std::to_string (c.scenes.size ()) + ";"; } } return o; };
+	#define SHAPE(m, want) { Str is = shape (m); if (is != want) printf ("     %s\n", is.c_str ()); OK (is == want); }
+	file ("saga/README.md", "# La saga du fleuve\n\nLe dépôt."); file ("saga/.git/x.md", "non");
+	file ("saga/tome-1-les-vannes/00-titre.md", "# Tome 1 : Les Vannes\n"); file ("saga/tome-1-les-vannes/02-la-crue.md", "# La crue\n\nEau.\n\n***\n\nBoue.\n"); file ("saga/tome-1-les-vannes/01-l-aube.md", "# L'aube\n\nJour.\n");
+	file ("saga/tome-2/01.md", "# Reprise\n\nOui.\n"); file ("saga/tome-10/fin.md", "Rien d'autre.\n");
+	file ("saga/personnages/hana.md", "# Hana Korr\n\nLa cadette.\n\n- têtue\n"); file ("saga/lieux/ecluse.md", "Au nord.\n"); file ("saga/notes/idees.md", "secret");
+	v = from ("saga"); SHAPE (v, "[Les Vannes]L'aube:1;La crue:2;[]Reprise:1;[Tome 10]Fin:1;");
+	OK (v.title == "La saga du fleuve" && v.people.size () == 1 && v.people[0].name == "Hana Korr" && v.people[0].text.find ("têtue") != Str::npos && v.places.size () == 1 && v.places[0].name == "Ecluse");
+	OK (chapter_shown (v, 1, 0) == 1 && chapter_number (v, 1, 0) == 3 && book_number (v, 2) == 3 && !part_shown (v, 1));
+	OK (search (v, "secret").empty () && search (v, "Le dépôt").empty ());
+	for (Source &f : im.files) if (f.name == "idees.md") f.use = US_TEXT;
+	tally (im); OK (search (build_import (im), "secret").size () == 1);
+	Novel saga = v;
+	{ // le dossier, relu ; les tomes que l'on deplace, joint, coupe
+		Store st; Str d = tmp + "/saga.out"; st.opened (d, v); OK (st.save (v));
+		Novel b; OK (!load_novel (d, b)); SHAPE (b, shape (v)); OK (b.parts[0].opens && b.people.size () == 1);
+		OK (move_book (b, 2, -1)); SHAPE (b, "[Les Vannes]L'aube:1;La crue:2;[Tome 10]Fin:1;[]Reprise:1;"); OK (!move_book (b, 0, -1) && !move_book (b, 2, 1) && move_book (b, 0, 1) && b.parts[0].opens);
+		OK (move_book (b, 1, -1)); OK (join_book (b, 1)); SHAPE (b, "[Les Vannes]L'aube:1;La crue:2;Fin:1;[]Reprise:1;"); OK (b.parts.size () == 2 && !join_book (b, 0));
+		start_book (b, 0, 2, "Deux"); SHAPE (b, "[Les Vannes]L'aube:1;La crue:2;[Deux]Fin:1;[]Reprise:1;");
+		b.parts[0].book = ""; join_book (b, 1); join_book (b, 1); OK (!has_books (b)); SHAPE (b, "L'aube:1;La crue:2;Fin:1;Reprise:1;");
+		start_book (b, 0, 1, "Suite"); OK (has_books (b) && b.parts.size () == 2 && b.parts[0].book.empty ());
+		Store s2; s2.opened (tmp + "/n2", b); s2.save (b); Novel c; OK (!load_novel (tmp + "/n2", c)); SHAPE (c, "[]L'aube:1;[Suite]La crue:2;Fin:1;Reprise:1;");
+	}
+	file ("one.md", export_markdown (saga)); v = import ({ tmp + "/one.md" }, im); SHAPE (v, "[Les Vannes]L'aube:1;La crue:2;[]Reprise:1;[Tome 10]Fin:1;"); OK (v.title == saga.title);
+	file ("r/Livre I/1.md", "a"); file ("r/Livre V/1.md", "e"); file ("r/Livre IX/1.md", "i"); file ("r/Livre IV/1.md", "d"); v = from ("r"); SHAPE (v, "[]1:1;[Livre IV]1:1;[Livre V]1:1;[Livre IX]1:1;");
+	// un fichier par tome
+	file ("t/tome1.md", "# Les Vannes\n## Un\na\n## Deux\nb\n"); file ("t/tome2.md", "# La Brèche\n## Un\nc\n"); v = from ("t"); SHAPE (v, "[Les Vannes]Un:1;Deux:1;[La Brèche]Un:1;");
+	file ("u/Tome 1.md", "# Un\na\n# Deux\nb\n"); file ("u/Tome 2 - La Brèche.md", "# Un\nc\n# Deux\nd\n"); v = from ("u"); SHAPE (v, "[]Un:1;Deux:1;[La Brèche]Un:1;Deux:1;");
+	// tome / partie / chapitre / scene.md ; des dossiers sans nom parlant ; un seul dossier ne dit rien
+	file ("w/Livre I/Partie 1/Chapitre 1/a.md", "x"); file ("w/Livre I/Partie 1/Chapitre 1/b.md", "# La clé\n\ny"); file ("w/Livre I/Partie 2/Chapitre 2/a.md", "z"); file ("w/Livre II/Partie 1/Chapitre 1/a.md", "t");
+	v = from ("w"); SHAPE (v, "[](Partie 1)Chapitre 1:2;(Partie 2)Chapitre 2:1;[](Partie 1)Chapitre 1:1;"); OK (chapter_at (v, 1)->scenes[1].title == "La clé" && chapter_at (v, 1)->scenes[0].title == "A");
+	file ("x/manuscrit/les-vannes/1.md", "x"); file ("x/manuscrit/les-vannes/2.md", "x"); file ("x/manuscrit/la-breche/1.md", "y"); v = from ("x"); OK (im.dirRule[0] == RO_SKIP && im.dirRule[1] == RO_BOOK); SHAPE (v, "[La breche]1:1;[Les vannes]1:1;2:1;");
+	im.dirRule[1] = RO_PART; SHAPE (build_import (im), "(La breche)1:1;(Les vannes)1:1;2:1;"); im.dirRule[1] = RO_SKIP; SHAPE (build_import (im), "1:1;1:1;2:1;");
+	// un seul fichier, avec ses tomes
+	v = import ({ file ("k.md", "# T\n## Tome 1 : A\n### Un\na\n### Deux\nb\n## Tome 2 : B\n### Un\nc\n") }, im); SHAPE (v, "[A]Un:1;Deux:1;[B]Un:1;"); OK (v.title == "T");
+	v = import ({ file ("k2.md", "# Tome 1\n## Partie 1\n### Chapitre 1\na\n# Tome 2\n## Partie 1\n### Chapitre 1\nb\n") }, im); SHAPE (v, "[](Partie 1)Chapitre 1:1;[](Partie 1)Chapitre 1:1;");
+	{ Tools t; t.novel = &saga; Str out; json::Doc d; d.parse ("{}"); OK (t.call ("get_outline", d.root (), out) && out.find ("\"book_title\":\"Les Vannes\"") != Str::npos && out.find ("\"number_in_book\":1") != Str::npos);
+	  Ref r; r.kind = RF_CHAPTER; r.scene = 3; OK (ref_label (saga, r) == "T2, 1. Reprise"); Str p = build_prompt (saga, { r }, "x", 0, ""); OK (p.find ("chapitre 3 (pour l'auteur : T2, 1. Reprise)") != Str::npos); }
 	// aller-retour : le roman exporte se reimporte pareil
 	Novel w = import ({ file ("e.md", "# T\n\n## Un\n\nA.\n\n***\n\nB.\n\n## Deux\n\nC.\n") }, im), z = import ({ file ("f.md", export_markdown (w)) }, im);
 	OK (export_markdown (w) == export_markdown (z) && scene_ids (z).size () == 3);
@@ -226,10 +267,50 @@ static void talk ()
 	s.reset (); OK (s.msgs.empty () && !s.busy);
 	setenv ("CLAUDECODE_CLI", "/nulle/part", 1); OK (!s.send ("a", "a", {}) || (wait (s) && true)); OK (s.msgs.back ().role == copilot::ERROR && s.msgs.back ().text.find ("claude-code") != Str::npos);
 }
+// ---- git : un depot « distant » dans un dossier, deux ecrivains
+static void sh (const Str &c) { if (system (("cd '" + tmp + "' && " + c + " >/dev/null 2>&1").c_str ()) != 0) printf ("     sh : %s\n", c.c_str ()); }
+static int go (Git &g, int what, const Str &dir, const Str &url, const Str &msg = "essai") { GitTask t; t.what = what; t.dir = dir; t.url = url; t.message = msg; t.author = "Hana"; g.start (t); g.wait (); return g.why; }
+static void keep_novel (const Str &dir, Novel &v) { Store s; s.opened (dir, v); OK (s.save (v)); }
+static void git ()
+{
+	OK (git_url (" git@github.com:hana/roman.git ") == "https://github.com/hana/roman.git" && git_url ("github.com/hana/roman/") == "https://github.com/hana/roman" && git_url ("https://github.com/hana/roman/tree/main/tome-1") == "https://github.com/hana/roman");
+	OK (git_name ("https://github.com/hana/roman.git") == "roman" && git_url ("/tmp/x") == "/tmp/x");
+	setenv ("GIT_CONFIG_NOSYSTEM", "1", 1); setenv ("HOME", tmp.c_str (), 1);
+	Str url = tmp + "/remote.git", a = tmp + "/ga", b = tmp + "/gb";
+	sh ("git init -q --bare -b main remote.git");
+	Git g;
+	Novel v; v.title = "Le fleuve"; add_chapter (v, 0, -1, "Un"); Scene s; s.title = "A"; s.text = text_of ("Un.\nDeux.\nTrois."); int id = add_scene (v, 1, -1, s); s.title = "B"; int id2 = add_scene (v, 1, -1, s);
+	keep_novel (a, v); make_dirs (a + "/removed"); write_file (a + "/removed/x.md", "x");
+	OK (go (g, GT_SEND, a, url) == GW_OK && g.sent && !g.changed); OK (git_remote (a) == url);
+	OK (go (g, GT_SEND, a, url) == GW_OK && !g.sent);			// (rien de neuf)
+	OK (go (g, GT_CLONE, b, url) == GW_OK); Novel w; OK (!load_novel (b, w) && same (v, w)); Str z; OK (!read_file (b + "/removed/x.md", z));
+	// chacun change une scene : une fusion
+	scene_at (w, id)->text = text_of ("Un.\nDeux.\nTrois et demi."); keep_novel (b, w); OK (go (g, GT_SEND, b, "") == GW_OK && g.sent);
+	scene_at (v, id2)->text = text_of ("Tout autre."); keep_novel (a, v);
+	OK (go (g, GT_GET, a, "") == GW_OK && g.changed && !g.sent); OK (!load_novel (a, v)); OK (*scene_at (v, id)->text == "Un.\nDeux.\nTrois et demi." && *scene_at (v, id2)->text == "Tout autre.");
+	OK (go (g, GT_SEND, a, "") == GW_OK && g.sent && !g.changed);
+	// la meme phrase des deux cotes : rien n'est perdu, l'app le dit
+	OK (go (g, GT_GET, b, "") == GW_OK && !load_novel (b, w));
+	scene_at (w, id)->text = text_of ("Version B."); keep_novel (b, w); OK (go (g, GT_SEND, b, "") == GW_OK);
+	scene_at (v, id)->text = text_of ("Version A."); keep_novel (a, v); OK (go (g, GT_SEND, a, "") == GW_CONFLICT && g.detail.find ("scenes/") != Str::npos && !g.sent);
+	OK (!load_novel (a, v) && *scene_at (v, id)->text == "Version A."); OK (system (("test ! -e " + a + "/.git/MERGE_HEAD").c_str ()) == 0);
+	// un depot d'autre chose : le roman dans manuscript/, le reste intact, meme modifie
+	sh ("git clone -q remote.git gc && cd gc && git rm -q -r . && mkdir t1 && echo '# Un' > t1/1.md && git add . && git -c user.name=x -c user.email=x@x commit -q -m vide && git push -q -f origin HEAD:main");
+	Str c = tmp + "/gd"; OK (go (g, GT_CLONE, c, url) == GW_OK); write_file (c + "/t1/1.md", "# Un\n\nchange\n"); Novel n2 = v; keep_novel (c + "/manuscript", n2);
+	OK (git_remote (c + "/manuscript") == url && go (g, GT_SEND, c + "/manuscript", "") == GW_OK && g.sent); OK (system (("cd " + c + " && test \"$(git status --porcelain)\" = ' M t1/1.md'").c_str ()) == 0);
+	// un depot neuf qui a deja un README : deux histoires sans lien
+	sh ("git init -q --bare -b main r2.git && git clone -q r2.git gr && cd gr && echo x > README.md && git add . && git -c user.name=x -c user.email=x@x commit -q -m un && git push -q origin HEAD:main");
+	Str e = tmp + "/ge"; Novel n3 = v; keep_novel (e, n3); OK (go (g, GT_SEND, e, tmp + "/r2.git") == GW_OK && g.sent && read_file (e + "/README.md", z));
+	// les refus
+	OK (go (g, GT_CLONE, tmp + "/gx", tmp + "/absent.git") == GW_NOTFOUND); if (g.why != GW_NOTFOUND) printf ("     %d %s\n", g.why, g.detail.c_str ());
+	OK (go (g, GT_CLONE, tmp + "/gy", "http://127.0.0.1:9/x.git") == GW_NET);
+	OK (remove_tree (c) && !read_file (c + "/t1/1.md", z));
+	setenv ("MANUSCRIPT_GIT_USER", "hana", 1); OK (git_answer ("Username for 'https://x': ") == 0); OK (git_answer ("Password: ") == 1);
+}
 int main (int, char **v)
 {
 	tmp = v[1];
-	text (); disk (); undo (); imports (); tools (); refs (); page (); talk ();
+	text (); disk (); undo (); imports (); tools (); refs (); page (); git (); talk ();
 	printf ("%d controles, %d echecs\n", n, bad);
 	return bad != 0;
 }

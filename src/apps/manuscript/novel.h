@@ -2,7 +2,7 @@
 // novel.h -- le roman : son modele, son dossier, ses annulations. Sans UIKit (banc : tools/manuscript/check.sh).
 //
 // Un roman est un dossier de fichiers Markdown que l'on peut lire et corriger sans l'app :
-//   novel.md                 le titre, l'auteur, puis le plan : « # Partie », « ## Chapitre », « - [Scene](scenes/0007-la-cle.md) »
+//   novel.md                 le titre, l'auteur, puis le plan : « **Book: Tome** », « # Partie », « ## Chapitre », « - [Scene](scenes/0007-la-cle.md) »
 //   scenes/0007-la-cle.md    un en-tete (titre, etat, resume...) puis le texte, un paragraphe par bloc
 //   characters/*.md, places/*.md
 // Le numero d'une scene ne change jamais ; la deplacer ne touche que novel.md.
@@ -40,7 +40,13 @@ struct Scene
 	Str extra;					// les lignes d'en-tete que l'app ne connait pas, gardees
 };
 struct Chapter { Str title; std::vector<Scene> scenes; };
-struct Part { Str title; std::vector<Chapter> chapters; };	// title vide : un roman sans parties
+struct Part						// title vide : un roman (un tome) sans parties
+{
+	Str title;
+	std::vector<Chapter> chapters;
+	bool opens = false;				// un tome commence a cette partie, et va jusqu'a la suivante qui en ouvre un
+	Str book;					// son titre
+};
 struct Detail { Str key, value; };
 struct Sheet						// un personnage ou un lieu
 {
@@ -70,6 +76,16 @@ int add_scene (Novel &n, int chapterNumber, int at, const Scene &s);	// at < 0 :
 bool move_scene (Novel &n, int id, int chapterNumber, int at);		// at : place voulue dans le chapitre une fois la scene retiree
 bool remove_scene (Novel &n, int id);
 int add_chapter (Novel &n, int part, int at, const Str &title);		// -> numero de lecture
+// les tomes : aucun, ou tout le roman en est fait (la premiere partie en ouvre un)
+bool has_books (const Novel &n);
+int book_first (const Novel &n, int part);		// la premiere partie du tome (0 sans tomes)
+int book_end (const Novel &n, int part);		// la partie apres la derniere du tome
+int book_number (const Novel &n, int part);		// depuis 1 ; 0 : pas de tomes
+int chapter_shown (const Novel &n, int part, int chapter);	// le numero que lit l'auteur : il repart a 1 a chaque tome
+bool part_shown (const Novel &n, int part);		// son titre se montre : elle en a un, ou le tome a plusieurs parties
+void start_book (Novel &n, int part, int chapter, const Str &title);	// un tome commence a ce chapitre (chapter 0 : a cette partie)
+bool join_book (Novel &n, int part);			// le tome de cette partie rejoint le precedent
+bool move_book (Novel &n, int part, int by);		// by -1, +1
 bool move_chapter (Novel &n, int number, int part, int at);	// at : place voulue dans la partie une fois le chapitre retire
 Sheet *sheet_named (std::vector<Sheet> &v, const Str &name);
 

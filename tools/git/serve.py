@@ -1,6 +1,6 @@
 """Serveur HTTP de depots git pour les essais de git sous QEMU (docs/GIT.md), sur le PC.
 
-  python3 -I tools/git/serve.py <dossier des depots> <port>
+  python3 -I tools/git/serve.py <dossier des depots> <port> [nom:mot de passe]
 
 Chaque depot nu de <dossier> est servi :
   * en HTTP « intelligent » par `git http-backend` (clone, fetch, push : http.receivepack est
@@ -9,6 +9,7 @@ Chaque depot nu de <dossier> est servi :
     `git update-server-info` dans le depot).
 Vu de QEMU (reseau « user ») : http://10.0.2.2:<port>/<depot>.git
 """
+import base64
 import http.server
 import os
 import subprocess
@@ -16,6 +17,7 @@ import sys
 
 RACINE = os.path.abspath(sys.argv[1])
 PORT = int(sys.argv[2])
+COMPTE = sys.argv[3] if len(sys.argv) > 3 else None    # un depot prive : 401 sans ce compte
 
 
 class Gestion(http.server.BaseHTTPRequestHandler):
@@ -47,6 +49,11 @@ class Gestion(http.server.BaseHTTPRequestHandler):
             return
         n = int(self.headers.get("Content-Length") or 0)
         corps = self.rfile.read(n) if n else b""
+        if COMPTE and self.headers.get("Authorization") != "Basic " + base64.b64encode(COMPTE.encode()).decode():
+            self.send_response(401)
+            self.send_header("WWW-Authenticate", 'Basic realm="essai"')
+            self.end_headers()
+            return
         env = dict(os.environ, GIT_PROJECT_ROOT=RACINE, GIT_HTTP_EXPORT_ALL="1",
                    REQUEST_METHOD=self.command, PATH_INFO=chemin, QUERY_STRING=requete,
                    CONTENT_TYPE=self.headers.get("Content-Type", ""),

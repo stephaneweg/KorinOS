@@ -8,7 +8,7 @@
 long g_cardsView;
 enum { BAR = 48, PAD = 20, LABEL = 172, GAP = 14, PLUS = 40 };
 struct Cell { int id, k, index, x, y; };				// en coordonnees du contenu (sous la barre, avant defilement)
-struct Band { int k, part, chapter, y, h, head, cells, first; };		// k : numero de lecture (0 : une partie sans chapitre) ; head : haut du titre de partie, -1
+struct Band { int k, part, chapter, y, h, head, cells, first, book; };	// k : numero de lecture (0 : une partie sans chapitre) ; head, book : haut du titre de partie, de tome, -1
 static std::vector<Cell> s_cells;
 static std::vector<Band> s_rows;
 static Hots s_hots;
@@ -36,19 +36,20 @@ static void arrange ()
 	int cols = std::max (1, (room + GAP) / (least + GAP));
 	s_cw = std::min ((room + GAP) / cols - GAP, s_small ? 220 : 280);
 	s_ch = s_small ? 64 : 132;
-	bool parts = g.novel.parts.size () > 1 || (g.novel.parts.size () && !g.novel.parts[0].title.empty ());
-	int y = 6, k = 0;
+	int y = 6, k = 0, book = -1;
 	for (size_t p = 0; p < g.novel.parts.size (); p++)
 	{
-		int head = -1;
-		if (parts) { head = y; y += 42; }
+		int head = -1, y0 = y;
+		if (g.novel.parts[p].opens) book = 0;			// (son titre : au-dessus de sa premiere rangee montree)
+		if (book == 0) { book = y; y += 50; }
+		if (part_shown (g.novel, (int) p)) { head = y; y += 42; }
 		size_t made = s_rows.size ();
 		for (size_t c = 0; c < g.novel.parts[p].chapters.size (); c++)
 		{
 			const Chapter &ch = g.novel.parts[p].chapters[c];
 			int n = 0;
 			k++;
-			Band r = { k, (int) p, (int) c, y, 0, head, 0, (int) s_cells.size () };
+			Band r = { k, (int) p, (int) c, y, 0, head, 0, (int) s_cells.size (), book };
 			for (size_t i = 0; i < ch.scenes.size (); i++)
 			{
 				if (!shown (ch.scenes[i])) continue;
@@ -60,18 +61,18 @@ static void arrange ()
 			r.h = std::max (std::max (1, (n + cols - 1) / cols) * (s_ch + GAP), 92);
 			s_rows.push_back (r);
 			y += r.h + 4;
-			head = -1;
+			head = book = -1;
 		}
 		if (s_rows.size () > made) continue;
-		if (filtered ()) { if (parts) y -= 42; }			// (rien a montrer dans cette partie)
-		else { s_rows.push_back ({ 0, (int) p, 0, y, 40, head, 0, (int) s_cells.size () }); y += 44; }
+		if (filtered ()) { y = y0; if (book > 0) book = 0; }		// (rien a montrer dans cette partie)
+		else { s_rows.push_back ({ 0, (int) p, 0, y, 40, head, 0, (int) s_cells.size (), book }); y += 44; book = -1; }
 	}
 	s_all = y + 24;
 	s_scroll = std::max (0, std::min (s_scroll, s_all - (s_h - BAR)));
 }
 
 // ---- ou ira ce que l'on tient -------------------------------------------------------------------------------------------------------
-struct Drop { bool ok = false, same = false; int k = 0, at = 0, part = 0, x = 0, y = 0; };	// at : une fois la scene (le chapitre) retiree
+struct Drop { bool ok = false, same = false; int k = 0, at = 0, part = 0, x = 0, y = 0, shown = 0; };	// at : une fois la scene (le chapitre) retiree
 static Drop drop_scene ()
 {
 	Drop d;
@@ -87,6 +88,7 @@ static Drop drop_scene ()
 	if (!row || !w.ok ()) return d;
 	d.ok = true;
 	d.k = row->k;
+	d.shown = chapter_shown (g.novel, row->part, row->chapter);
 	d.x = PAD + LABEL - 9; d.y = row->y;
 	if (row->cells)
 	{
@@ -120,7 +122,8 @@ static Drop drop_chapter ()
 		if (my < r.y + r.h / 2 || !r.k) { t = &r; break; }
 		prev = &r;
 	}
-	if (t && t->k && t->head >= 0 && prev && my < t->head + 20) t = 0;	// (au-dessus du titre d'une partie : a la fin de la precedente)
+	int top = !t ? -1 : t->book >= 0 ? t->book : t->head;
+	if (t && t->k && top >= 0 && prev && my < top + 20) t = 0;	// (au-dessus du titre d'une partie, d'un tome : a la fin de la precedente)
 	if (t) { d.part = t->part; d.at = t->chapter; d.y = t->y - 6; }
 	else { d.part = prev->part; d.at = prev->chapter + 1; d.y = prev->y + prev->h - 4; }
 	if (d.part == w.part)
@@ -129,7 +132,7 @@ static Drop drop_chapter ()
 		d.same = d.at == w.chapter;
 	}
 	int n = 0;
-	for (int p = 0; p < d.part; p++) n += (int) g.novel.parts[p].chapters.size () - (p == w.part);
+	for (int p = book_first (g.novel, d.part); p < d.part; p++) n += (int) g.novel.parts[p].chapters.size () - (p == w.part);
 	d.k = n + d.at + 1;
 	return d;
 }
@@ -269,13 +272,21 @@ static void cards_paint (long, long w, long h)
 			ui_fill (PAD + tw + 14, y + 21, std::max (0, (int) w - PAD * 2 - tw - 14), 1, jet (TJ_LINE_STRONG));
 			hot (PAD, y + 6, tw, 30, [p, y] { part_menu (p, s_x + PAD, s_y + y + 38); });
 		}
+		if (r.book >= 0 && r.book + o + 50 > BAR && r.book + o < h)
+		{
+			Str t = book_label (g.novel, r.part);
+			int y = r.book + o, tw = std::min ((int) ui_text_width ((long) t.c_str (), 26, serif ()), (int) w - 60), p = book_first (g.novel, r.part);
+			if (over (PAD - 8, y + 8, tw + 16, 38)) ui_rbox (PAD - 8, y + 8, tw + 16, 38, 7, jet (TJ_HOVER), jet (TJ_HOVER));
+			ui_text_fit ((long) t.c_str (), PAD, y + 36, jet (TJ_TEXT1), 26, serif (), tw + 2);
+			hot (PAD - 8, y + 8, tw + 16, 38, [p, y] { book_menu (p, s_x + PAD, s_y + y + 48); });
+		}
 		int y = r.y + o;
 		if (y + r.h < BAR || y > h || !r.k) continue;
 		const Chapter &ch = g.novel.parts[r.part].chapters[r.chapter];
 		if (over (8, y, LABEL + 2, 84)) ui_rbox (8, y, LABEL + 2, 84, 7, jet (TJ_HOVER), jet (TJ_HOVER));
 		int words = 0;
 		for (const Scene &s : ch.scenes) words += scene_words (s);
-		ui_text ((long) std::to_string (r.k).c_str (), PAD, y + 28, jet (TJ_TEXT1), 26, serif (), 0);
+		ui_text ((long) std::to_string (chapter_shown (g.novel, r.part, r.chapter)).c_str (), PAD, y + 28, jet (TJ_TEXT1), 26, serif (), 0);
 		ui_text_fit ((long) (ch.title.empty () ? TR ("Sans titre") : ch.title.c_str ()), PAD, y + 52, jet (ch.title.empty () ? TJ_TEXT3 : TJ_TEXT1), 16, serif (), LABEL - 18);
 		ui_text ((long) (words ? fmt (TR ("%s mots"), number (words).c_str ()) : Str (TR ("à écrire"))).c_str (), PAD, y + 72, jet (TJ_TEXT2), 12, F_UI (), 0);
 		int k = r.k, last = r.cells ? r.first + r.cells - 1 : -1;
@@ -311,7 +322,7 @@ static void cards_paint (long, long w, long h)
 		Drop d = drop_scene ();
 		if (d.ok && !d.same) ui_rbox (d.x, d.y + o, 4, s_ch, 2, jet (TJ_ACCENT), jet (TJ_ACCENT));
 		if (const Scene *s = scene_at (g.novel, s_drag.id)) card (*s, s_drag.mx - s_drag.gx, s_drag.my - s_drag.gy, false, false, true);
-		if (d.ok) tip (d.same ? Str (TR ("Reste à sa place")) : fmt (TR ("Sera la scène %d du chapitre %d"), d.at + 1, d.k));
+		if (d.ok) tip (d.same ? Str (TR ("Reste à sa place")) : fmt (TR ("Sera la scène %d du chapitre %d"), d.at + 1, d.shown));
 	}
 	if (s_drag.kind == 4)
 	{

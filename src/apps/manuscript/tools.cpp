@@ -104,6 +104,11 @@ static int find_quote (const Str &t, const Str &q, size_t *at, size_t *len, size
 }
 
 // ---- les references -----------------------------------------------------------------------------------------------------------
+static Str shown (const Novel &n, const Where &w)		// le numero que lit l'auteur : « 3 », « T2, 3 »
+{
+	int b = book_number (n, w.part);
+	return (b ? "T" + std::to_string (b) + ", " : Str ()) + std::to_string (chapter_shown (n, w.part, w.chapter));
+}
 Str ref_label (const Novel &n, const Ref &r)
 {
 	Str t;
@@ -111,11 +116,13 @@ Str ref_label (const Novel &n, const Ref &r)
 	if (r.kind == RF_CHAPTER)
 	{
 		Chapter *c = chapter_at (const_cast<Novel &> (n), r.scene);
-		return std::to_string (r.scene) + (c && !c->title.empty () ? ". " + c->title : Str ());
+		Where w;
+		if (c) chapter_at (const_cast<Novel &> (n), r.scene, &w);
+		return (c ? shown (n, w) : std::to_string (r.scene)) + (c && !c->title.empty () ? ". " + c->title : Str ());
 	}
 	const Scene *s = scene_at (n, r.scene);
 	Where w = find_scene (n, r.scene);
-	Str ch = w.ok () ? "Ch. " + std::to_string (chapter_number (n, w.part, w.chapter)) : Str ("?");
+	Str ch = w.ok () ? (has_books (n) ? Str () : Str ("Ch. ")) + shown (n, w) : Str ("?");
 	if (r.kind == RF_SCENE) { t = s ? scene_label (*s) : Str (); return t.empty () ? ch : t; }
 	t = s && !s->title.empty () ? s->title : ch;
 	Str q = r.text;
@@ -133,7 +140,8 @@ static Str scene_words_for (const Novel &n, int id)
 	Where w = find_scene (n, id);
 	if (!w.ok ()) return "scene inconnue";
 	const Chapter &c = n.parts[w.part].chapters[w.chapter];
-	return "scene " + std::to_string (id) + " « " + c.scenes[w.scene].title + " », chapitre " + std::to_string (chapter_number (n, w.part, w.chapter)) + " « " + c.title + " »";
+	return "scene " + std::to_string (id) + " « " + c.scenes[w.scene].title + " », chapitre " + std::to_string (chapter_number (n, w.part, w.chapter)) + " « " + c.title + " »"
+		+ (has_books (n) ? " (pour l'auteur : tome " + std::to_string (book_number (n, w.part)) + ", chapitre " + std::to_string (chapter_shown (n, w.part, w.chapter)) + ")" : Str ());
 }
 Str build_prompt (const Novel &n, const std::vector<Ref> &refs, const Str &message, int open, const Str &sel)
 {
@@ -147,7 +155,7 @@ Str build_prompt (const Novel &n, const std::vector<Ref> &refs, const Str &messa
 			o += std::to_string (++k) + ". ";
 			if (r.kind == RF_PERSON) o += "personnage « " + r.text + " » (get_people)\n";
 			else if (r.kind == RF_PLACE) o += "lieu « " + r.text + " » (get_places)\n";
-			else if (r.kind == RF_CHAPTER) o += "chapitre " + ref_label (n, r) + " (get_scene pour chacune de ses scenes)\n";
+			else if (r.kind == RF_CHAPTER) o += "chapitre " + std::to_string (r.scene) + (has_books (n) ? " (pour l'auteur : " + ref_label (n, r) + ")" : ref_label (n, r).substr (std::to_string (r.scene).size ())) + " (get_scene pour chacune de ses scenes)\n";
 			else if (r.kind == RF_SCENE) o += scene_words_for (n, r.scene) + ", toute la scene (get_scene)\n";
 			else
 			{
@@ -200,13 +208,15 @@ static bool t_outline (Ctx &c)
 	c.w.beginObj ();
 	kv (c.w, "title", c.n.title); kv (c.w, "author", c.n.author); kv (c.w, "words", novel_words (c.n));
 	c.w.key ("parts"); c.w.beginArr ();
-	int k = 0;
+	int k = 0, book = 0, in = 0;
 	for (const Part &p : c.n.parts)
 	{
-		c.w.beginObj (); kv (c.w, "title", p.title); c.w.key ("chapters"); c.w.beginArr ();
+		c.w.beginObj ();
+		if (p.opens) { kv (c.w, "book", ++book); kv (c.w, "book_title", p.book); in = 0; }
+		kv (c.w, "title", p.title); c.w.key ("chapters"); c.w.beginArr ();
 		for (const Chapter &ch : p.chapters)
 		{
-			c.w.beginObj (); kv (c.w, "chapter", ++k); kv (c.w, "title", ch.title); c.w.key ("scenes"); c.w.beginArr ();
+			c.w.beginObj (); kv (c.w, "chapter", ++k); if (book) kv (c.w, "number_in_book", ++in); kv (c.w, "title", ch.title); c.w.key ("scenes"); c.w.beginArr ();
 			for (const Scene &s : ch.scenes) { c.w.beginObj (); w_scene (c.w, s, false); c.w.endObj (); }
 			c.w.endArr (); c.w.endObj ();
 		}
@@ -442,7 +452,7 @@ static bool t_remove_remark (Ctx &c)
 	",\"details\":{\"type\":\"array\",\"description\":\"facts to remember; an empty value removes one\",\"items\":{\"type\":\"object\",\"properties\":{\"key\":{\"type\":\"string\"},\"value\":{\"type\":\"string\"}},\"required\":[\"key\",\"value\"]}}", "\"name\"")
 static const struct { const char *name; bool edits; const char *desc, *schema; bool (*run) (Ctx &); } TOOLS[] =
 {
-	{ "get_outline", false, "The whole novel at a glance: parts, chapters (numbered), scenes (id, title, state, words, summary, people, place). Not the text.", OBJ ("", ""), t_outline },
+	{ "get_outline", false, "The whole novel at a glance: parts, chapters (numbered), scenes (id, title, state, words, summary, people, place). Not the text. A part with 'book' opens that volume, which runs until the next one; 'chapter' is the number the tools take, 'number_in_book' the one the author sees.", OBJ ("", ""), t_outline },
 	{ "get_scene", false, "One scene: its sheet, its remarks and its text, each paragraph as 'number| text' (the number is not part of the text).",
 		OBJ (P_SCENE P ("from", "integer", "first paragraph") P ("to", "integer", "last paragraph"), "\"scene\""), t_scene },
 	{ "search", false, "Every place where words appear in the novel's text (case and accents ignored), with an excerpt.",

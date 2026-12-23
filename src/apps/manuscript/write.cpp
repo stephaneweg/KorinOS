@@ -97,9 +97,8 @@ static void page_paint (long, long w, long h)
 	const Scene *s = scene_at (g.novel, g.scene);
 	if (!s) return;
 	Where at = find_scene (g.novel, g.scene);
-	const Chapter &ch = g.novel.parts[at.part].chapters[at.chapter];
 	int y = TOP_PAD - s_scroll;
-	Str c = fmt (TR ("Chapitre %d"), chapter_number (g.novel, at.part, at.chapter)) + (ch.title.empty () ? Str () : ", " + ch.title);
+	Str c = chapter_label (g.novel, at);
 	ui_text_fit ((long) c.c_str (), s_colX, y + 12, jet (TJ_TEXT2), 13, F_UI (), g.page.width);
 	const char *t = s->title.empty () ? TR ("Scène sans titre") : s->title.c_str ();
 	ui_text_fit ((long) t, s_colX, y + 22 + g.size * 3 / 2, jet (s->title.empty () ? TJ_TEXT3 : TJ_TEXT1), g.size * 3 / 2, serif (), g.page.width);
@@ -380,10 +379,48 @@ void new_part ()
 	mark ();
 	Part p;
 	p.title = t;
-	g.novel.parts.push_back (p);
-	int k = add_chapter (g.novel, (int) g.novel.parts.size () - 1, 0, ""), id = add_scene (g.novel, k, 0, Scene ());
+	int at = has_books (g.novel) ? book_end (g.novel, std::max (0, find_scene (g.novel, g.scene).part)) : (int) g.novel.parts.size ();	// (a la fin de ce tome)
+	g.novel.parts.insert (g.novel.parts.begin () + at, p);
+	int k = add_chapter (g.novel, at, 0, ""), id = add_scene (g.novel, k, 0, Scene ());
 	touch ();
 	open_scene (id);
+}
+Str book_label (const Novel &n, int part)
+{
+	part = book_first (n, part);
+	const Str &t = n.parts[part].book;
+	Str k = fmt (TR ("Tome %d"), book_number (n, part)), f = fold (t);
+	if (t.empty ()) return k;
+	for (const char *w : { "tome ", "livre ", "volume ", "book " }) if (f.compare (0, strlen (w), w) == 0) return t;
+	return k + " : " + t;
+}
+Str chapter_label (const Novel &n, const Where &w)
+{
+	const Str &t = n.parts[w.part].chapters[w.chapter].title;
+	return (has_books (n) ? fmt (TR ("Tome %d"), book_number (n, w.part)) + ", " : Str ()) + fmt (TR ("Chapitre %d"), chapter_shown (n, w.part, w.chapter)) + (t.empty () ? Str () : ", " + t);
+}
+static void new_book_after (int part)					// apres le tome de cette partie
+{
+	Str t;
+	if (!ask ("Nouveau tome", "Titre du tome :", t)) return;
+	mark ();
+	int at = has_books (g.novel) ? book_end (g.novel, part) : (int) g.novel.parts.size ();
+	g.novel.parts.insert (g.novel.parts.begin () + at, Part ());
+	start_book (g.novel, at, 0, t);
+	int k = add_chapter (g.novel, at, 0, ""), id = add_scene (g.novel, k, 0, Scene ());
+	touch ();
+	open_scene (id);
+}
+void new_book () { new_book_after (std::max (0, find_scene (g.novel, g.scene).part)); }
+static void book_here (int part, int chapter)				// un tome commence a ce chapitre
+{
+	Str t = chapter ? Str () : g.novel.parts[part].title;		// (une partie importee qui est un tome : son titre)
+	bool was = !t.empty ();
+	if (!ask ("Nouveau tome", "Titre du tome :", t)) return;
+	mark ();
+	if (was && t == g.novel.parts[part].title) g.novel.parts[part].title.clear ();
+	start_book (g.novel, part, chapter, t);
+	touch ();
 }
 void scene_delete (int id)
 {
@@ -434,7 +471,7 @@ void chapter_menu (int k, int x, int y)
 	Chapter *c = chapter_at (g.novel, k, &w);
 	if (!c) return;
 	int n = (int) g.novel.parts[w.part].chapters.size ();
-	int pick = popup (g_planView, x, y, { "Renommer le chapitre...", "Nouvelle scène", "Nouveau chapitre après...", Str (w.chapter ? "" : "!") + "Monter", Str (w.chapter + 1 < n ? "" : "!") + "Descendre", "-", "Référencer au copilote", "-", Str (c->scenes.empty () ? "" : "!") + "Supprimer le chapitre vide" });
+	int pick = popup (g_planView, x, y, { "Renommer le chapitre...", "Nouvelle scène", "Nouveau chapitre après...", Str (w.chapter ? "" : "!") + "Monter", Str (w.chapter + 1 < n ? "" : "!") + "Descendre", "-", "Référencer au copilote", "-", Str (c->scenes.empty () ? "" : "!") + "Supprimer le chapitre vide", Str (w.chapter || w.part ? "" : "!") + "Commencer un tome ici..." });
 	switch (pick)
 	{
 	case 0: { Str t = c->title; if (ask ("Chapitre", "Titre du chapitre :", t)) { mark (); chapter_at (g.novel, k)->title = t; touch (); } break; }
@@ -449,15 +486,30 @@ void chapter_menu (int k, int x, int y)
 		break;
 	}
 	case 6: { Ref r; r.kind = RF_CHAPTER; r.scene = k; add_ref (r); break; }
+	case 9: book_here (w.part, w.chapter); break;
 	case 8: mark (); { std::vector<Chapter> &v = g.novel.parts[w.part].chapters; v.erase (v.begin () + w.chapter); } touch (); break;
 	}
 }
 void part_menu (int p, int x, int y)
 {
-	switch (popup (g_planView, x, y, { "Renommer la partie...", "Nouveau chapitre..." }))
+	switch (popup (g_planView, x, y, { "Renommer la partie...", "Nouveau chapitre...", "-", Str (p && !g.novel.parts[p].opens ? "" : "!") + "Commencer un tome ici..." }))
 	{
 	case 0: { Str t = g.novel.parts[p].title; if (ask ("Partie", "Titre de la partie :", t)) { mark (); g.novel.parts[p].title = t; touch (); } break; }
 	case 1: new_chapter_in (p, -1); break;
+	case 3: book_here (p, 0); break;
+	}
+}
+void book_menu (int p, int x, int y)
+{
+	bool last = book_end (g.novel, p) == (int) g.novel.parts.size ();
+	int pick = popup (g_planView, x, y, { "Renommer le tome...", "Nouveau chapitre...", "Nouveau tome après...", Str (p ? "" : "!") + "Monter", Str (last ? "!" : "") + "Descendre", "-", Str (p ? "" : "!") + "Réunir au tome précédent" });
+	switch (pick)
+	{
+	case 0: { Str t = g.novel.parts[p].book; if (ask ("Tome", "Titre du tome :", t)) { mark (); g.novel.parts[p].book = t; touch (); } break; }
+	case 1: new_chapter_in (book_end (g.novel, p) - 1, -1); break;
+	case 2: new_book_after (p); break;
+	case 3: case 4: mark (); move_book (g.novel, p, pick == 3 ? -1 : 1); touch (); break;
+	case 6: mark (); join_book (g.novel, p); touch (); break;
 	}
 }
 static void plan_paint (long, long w, long h)
@@ -468,7 +520,8 @@ static void plan_paint (long, long w, long h)
 	ui_clip (0, 40, w, h - 40);
 	Where cur = find_scene (g.novel, g.scene);
 	int y = 44 - s_planScroll, k = 0, y0 = y;
-	bool parts = g.novel.parts.size () > 1 || (g.novel.parts.size () && !g.novel.parts[0].title.empty ());
+	const bool books = has_books (g.novel);
+	const int open = books && cur.ok () ? book_first (g.novel, cur.part) : 0;	// (seul le tome ouvert montre ses chapitres)
 	unsigned on = ui_mix (jet (TJ_SUNKEN), jet (TJ_ACCENT), 40);
 	auto row = [&] (int hh, bool sel, std::function<void ()> run, std::function<void ()> menu)
 	{
@@ -479,7 +532,24 @@ static void plan_paint (long, long w, long h)
 	};
 	for (size_t p = 0; p < g.novel.parts.size (); p++)
 	{
-		if (parts)
+		if (g.novel.parts[p].opens)
+		{
+			int pi = (int) p, yy = s_py + y + 42, words = 0, first = 0;
+			for (int i = pi; i < book_end (g.novel, pi); i++) for (const Chapter &ch : g.novel.parts[i].chapters) for (const Scene &s : ch.scenes) { words += scene_words (s); if (!first) first = s.id; }
+			if (p) y += 6;
+			auto menu = [pi, yy] { book_menu (pi, 40, yy); };
+			row (34, false, first && pi != open ? std::function<void ()> ([first] { open_scene (first); }) : menu, menu);
+			Str ws = words ? number (words) : Str ();
+			int ww = (int) ui_text_width ((long) ws.c_str (), 12, F_UI ()), cy = y + 17;
+			unsigned ink = jet (TJ_TEXT2);				// le chevron : ouvert, replie
+			if (pi == open) { ui_vp_line (14 * 16, (cy - 2) * 16, 18 * 16, (cy + 2) * 16, 22, ink); ui_vp_line (18 * 16, (cy + 2) * 16, 22 * 16, (cy - 2) * 16, 22, ink); }
+			else { ui_vp_line (16 * 16, (cy - 4) * 16, 20 * 16, cy * 16, 22, ink); ui_vp_line (20 * 16, cy * 16, 16 * 16, (cy + 4) * 16, 22, ink); }
+			ui_text_fit ((long) book_label (g.novel, pi).c_str (), 30, y + 23, jet (TJ_TEXT1), 16, serif (PS_BOLD), w - 30 - ww - 20);
+			ui_text ((long) ws.c_str (), w - 12 - ww, y + 22, jet (TJ_TEXT2), 12, F_UI (), 0);
+			y += 34;
+		}
+		if (books && book_first (g.novel, (int) p) != open) { k += (int) g.novel.parts[p].chapters.size (); continue; }
+		if (part_shown (g.novel, (int) p))
 		{
 			int pi = (int) p, yy = s_py + y + 30;
 			y += 8;
@@ -497,7 +567,7 @@ static void plan_paint (long, long w, long h)
 			std::function<void ()> open = menu;
 			if (first) open = [first] { open_scene (first); page_focus (); };
 			row (28, false, open, menu);
-			Str num = std::to_string (k), ws = words ? number (words) : Str ();
+			Str num = std::to_string (chapter_shown (g.novel, (int) p, (int) c)), ws = words ? number (words) : Str ();
 			long f = here ? F_BOLD () : F_UI ();
 			int nw = (int) ui_text_width ((long) num.c_str (), 13, f), ww = (int) ui_text_width ((long) ws.c_str (), 12, f);
 			ui_text ((long) num.c_str (), 34 - nw, y + 19, jet (TJ_TEXT2), 13, f, 0);
@@ -528,11 +598,12 @@ static void plan_paint (long, long w, long h)
 	ui_fill (px + 12, 15, 2, 12, jet (TJ_TEXT2));
 	H.add (px, 8, 26, 26, [px]
 	{
-		switch (popup (g_planView, px - 80, s_py + 36, { "Nouvelle scène", "Nouveau chapitre...", "Nouvelle partie..." }))
+		switch (popup (g_planView, px - 80, s_py + 36, { "Nouvelle scène", "Nouveau chapitre...", "Nouvelle partie...", "Nouveau tome..." }))
 		{
 		case 0: new_scene (g.scene); break;
 		case 1: { Where q = find_scene (g.novel, g.scene); new_chapter (chapter_number (g.novel, q.part, q.chapter)); break; }
 		case 2: new_part (); break;
+		case 3: new_book (); break;
 		}
 	});
 	ui_fill (w - 1, 0, 1, h, jet (TJ_LINE));

@@ -5,6 +5,7 @@
 #include "ui.h"
 #include <algorithm>
 #include <stdarg.h>
+#include <stdlib.h>
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
@@ -22,15 +23,15 @@ enum
 	M_UNDO, M_REDO, M_CUT, M_COPY, M_PASTE, M_ALL, M_ITALIC, M_BOLD, M_FIND,
 	M_PLAN, M_SCENE, M_COPILOT, M_FOCUS, M_BIGGER, M_SMALLER,
 	M_NSCENE, M_NCHAPTER, M_NPART, M_PREV, M_NEXT, M_PEOPLE, M_PLACES, M_TITLE,
-	M_REF, M_REFSCENE, M_REMARK, M_STOP, M_NEWTALK, M_CARDS
+	M_REF, M_REFSCENE, M_REMARK, M_STOP, M_NEWTALK, M_CARDS, M_IMPORT_GIT, M_GIT, M_NBOOK
 };
 static const char MENUS[] =
-	"MFichier\nI1\tNouveau roman...\tCtrl+N\nI2\tOuvrir un dossier de roman...\tCtrl+O\n-\nI3\tImporter des fichiers .md ou .txt...\nI4\tImporter un dossier de chapitres...\n-\n"
-	"I5\tEnregistrer\tCtrl+S\nI6\tExporter en Markdown...\n-\nI7\tMes romans\n"
+	"MFichier\nI1\tNouveau roman...\tCtrl+N\nI2\tOuvrir un dossier de roman...\tCtrl+O\n-\nI3\tImporter des fichiers .md ou .txt...\nI4\tImporter un dossier et ses sous-dossiers...\nI38\tImporter depuis un dépôt git...\n-\n"
+	"I5\tEnregistrer\tCtrl+S\nI6\tExporter en Markdown...\nI39\tDépôt git : envoyer, récupérer...\tCtrl+G\n-\nI7\tMes romans\n"
 	"MÉdition\nI9\tAnnuler\tCtrl+Z\nI10\tRétablir\tCtrl+Y\n-\nI11\tCouper\tCtrl+X\nI12\tCopier\tCtrl+C\nI13\tColler\tCtrl+V\nI14\tTout sélectionner\tCtrl+A\n-\n"
 	"I15\tItalique\tCtrl+I\nI16\tGras\tCtrl+B\n-\nI17\tChercher dans le roman...\tCtrl+F\n"
 	"MAffichage\nI37\tPlan en fiches\tF5\n-\nI18\tPlan\tF6\nI19\tCette scène\tF7\nI20\tCopilote\tF8\n-\nI21\tSeulement le texte\tF9\n-\nI22\tTexte plus grand\tCtrl++\nI23\tTexte plus petit\tCtrl+-\n"
-	"MRoman\nI24\tNouvelle scène\tCtrl+Entrée\nI25\tNouveau chapitre...\nI26\tNouvelle partie...\n-\nI27\tScène précédente\tAlt+Haut\nI28\tScène suivante\tAlt+Bas\n-\n"
+	"MRoman\nI24\tNouvelle scène\tCtrl+Entrée\nI25\tNouveau chapitre...\nI26\tNouvelle partie...\nI40\tNouveau tome...\n-\nI27\tScène précédente\tAlt+Haut\nI28\tScène suivante\tAlt+Bas\n-\n"
 	"I29\tPersonnages...\nI30\tLieux...\nI31\tTitre et auteur...\n"
 	"MCopilote\nI32\tRéférencer le passage\tCtrl+L\nI33\tRéférencer la scène\nI34\tAjouter une remarque...\tCtrl+M\n-\nI35\tArrêter\nI36\tNouvelle conversation\n"
 	"M*\nI8\tÀ propos de Manuscrit\n";
@@ -207,17 +208,17 @@ void close_novel ()
 	g.failed = false;
 	ui_title ((long) "Manuscrit");
 }
-static Str free_dir (const Str &title)
+Str free_dir (const Str &title)
 {
 	Str s = slug (title), d = Str (HOMEDIR "/") + (s.empty () ? Str ("novel") : s), t = d;
 	struct stat st;
 	for (int i = 2; stat (t.c_str (), &st) == 0; i++) t = d + "-" + std::to_string (i);
 	return t;
 }
-void create_novel (Novel &n)
+void create_novel (Novel &n, Str dir)
 {
 	Store st;
-	Str dir = free_dir (n.title);
+	if (dir.empty ()) dir = free_dir (n.title);
 	st.opened (dir, n);
 	if (!st.save (n, 8)) { ui_message ((long) "Manuscrit", (long) fmt (TR ("Le dossier %s n'a pas pu être créé."), dir.c_str ()).c_str (), UM_OK); return; }
 	close_novel ();
@@ -408,6 +409,8 @@ static void import_folder ()
 	if (ui_folder_choose ((long) "HOME:/", (long) p, sizeof p) != 1) return;
 	Str d = p;
 	while (d.size () > 1 && d.back () == '/') d.pop_back ();
+	Str own = novel_in (d);
+	if (!own.empty () && ui_message ((long) TR ("Importer un roman"), (long) TR ("Ce dossier est déjà un roman de Manuscrit. L'ouvrir tel quel ?"), UM_YESNO)) { open_novel (own); return; }
 	std::vector<Str> v;
 	list_folder (d, v);
 	start_import (v, d);
@@ -461,11 +464,12 @@ void command (int id)
 	{
 		char p[512] = "";
 		make_dirs (HOMEDIR);
-		if (ui_folder_choose ((long) HOMEDIR, (long) p, sizeof p) == 1) { Str d = p; while (d.size () > 1 && d.back () == '/') d.pop_back (); open_novel (d); }
+		if (ui_folder_choose ((long) HOMEDIR, (long) p, sizeof p) == 1) { Str d = p; while (d.size () > 1 && d.back () == '/') d.pop_back (); Str in = novel_in (d); open_novel (in.empty () ? d : in); }
 		break;
 	}
 	case M_IMPORT: import_files (); break;
 	case M_IMPORT_DIR: import_folder (); break;
+	case M_IMPORT_GIT: import_git (); break;
 	case M_HOME: if (g.screen != SC_HOME) { close_novel (); go_screen (SC_HOME); } break;
 	case M_ABOUT: ui_message ((long) "Manuscrit", (long) TR ("L'atelier du roman : le plan, le texte, et un copilote qui a le manuscrit sous les yeux.\n\nLe texte est composé en Literata (SIL Open Font License)."), UM_OK); break;
 	default: break;
@@ -493,6 +497,8 @@ void command (int id)
 	case M_NSCENE: new_scene (g.scene); break;
 	case M_NCHAPTER: { Where p = find_scene (g.novel, g.scene); new_chapter (chapter_number (g.novel, p.part, p.chapter)); break; }
 	case M_NPART: new_part (); break;
+	case M_NBOOK: new_book (); break;
+	case M_GIT: git_dialog (); break;
 	case M_PREV: step (-1); break;
 	case M_NEXT: step (1); break;
 	case M_PEOPLE: sheets (false); break;
@@ -696,6 +702,7 @@ static bool handle (long t)
 
 int main (int argc, char **argv)
 {
+	if (getenv ("MANUSCRIPT_GIT_PASS")) return git_answer (argc > 1 ? argv[1] : 0);	// (git demande le nom, le mot de passe)
 	if (!uikit_open (&ui)) return 1;
 	ui_tr_load ((long) fmt (APPDIR "lang-%s.txt", (const char *) ui_lang ()).c_str ());
 	s_jet = (const unsigned *) ui_tokens ();
@@ -738,6 +745,7 @@ int main (int argc, char **argv)
 		if (s_redraw) redraw_now ();
 		ui_view_flush ();
 	}
+	drop_import ();
 	close_novel ();
 	return 0;
 }

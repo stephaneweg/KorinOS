@@ -11,10 +11,10 @@ chmod +x "$ROOT/tools/manuscript/fake_claude.py"
 O=$ROOT/build/manuscript-check		# (les objets restent : seul ce qui a change est recompile)
 mkdir -p "$O"
 {
-	echo 'F=-std=c++20 -g -O0 -MMD -Wall -Wextra -Wno-class-memaccess -fsanitize=address,undefined'" -I$A -I$L -I$ROOT/src/apps/koton"
-	echo "$O/check: $O/check.o $O/novel.o $O/import.o $O/page.o $O/tools.o $O/claude.o"
-	printf '\tg++ $(F) -o $@ $^\n'
-	for f in "$ROOT/tools/manuscript/check.cpp" "$A/novel.cpp" "$A/import.cpp" "$A/page.cpp" "$A/tools.cpp" "$L/claude.cpp"; do
+	echo 'F=-std=c++20 -DGIT=\"/usr/bin/git\" -DASKPASS=\"'"$O/check"'\" -g -O0 -MMD -Wall -Wextra -Wno-class-memaccess -fsanitize=address,undefined'" -I$A -I$L -I$ROOT/src/apps/koton"
+	echo "$O/check: $O/check.o $O/novel.o $O/import.o $O/page.o $O/tools.o $O/git.o $O/claude.o"
+	printf '\tg++ $(F) -o $@ $^ -lpthread\n'
+	for f in "$ROOT/tools/manuscript/check.cpp" "$A/novel.cpp" "$A/import.cpp" "$A/page.cpp" "$A/tools.cpp" "$A/git.cpp" "$L/claude.cpp"; do
 		printf '%s/%s.o: %s\n\tg++ $(F) -c -o $@ $<\n' "$O" "$(basename "$f" .cpp)" "$f"
 	done
 	echo "-include $O/*.d"

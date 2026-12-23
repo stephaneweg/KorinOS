@@ -15,6 +15,10 @@ Commencé le 23/12/2026. L'app est `src/apps/manuscript` ; les maquettes, `docs/
 `- [Scène](scenes/0007-la-cle.md)`), `scenes/`, `characters/`, `places/`, `removed/`. Une scène a un en-tête (titre, état, résumé,
 personnages, lieu, moment, note, remarques), puis son texte. Son numéro ne change jamais.
 
+Un **tome** est une suite de parties : la première porte `**Book: Titre**` avant son `# Partie` (`Part::opens`, `Part::book`) ; une
+version plus ancienne ignore cette ligne. Dès qu'il y en a un, la première partie du roman en ouvre un. Les chapitres se comptent dans
+chaque tome à l'écran (`chapter_shown`), dans tout le roman pour les fonctions et les outils du copilote.
+
 * Enregistré deux secondes après un changement ; seuls les fichiers changés sont écrits, à côté puis renommés, le plan en dernier.
 * Rien n'est effacé : une scène supprimée va dans `removed/`, et la version d'un fichier changé par un autre programme aussi (`other-…`).
 * Une scène que le plan cite et qui ne se lit pas arrête l'ouverture (sinon l'enregistrement suivant perdrait son texte).
@@ -26,6 +30,7 @@ personnages, lieu, moment, note, remarques), puis son texte. Son numéro ne chan
 | `novel` `import` `page` `tools` | le modèle et le dossier, l'import, la mise en lignes et le curseur, les outils du copilote : **sans UIKit** |
 | `main` `write` `side` `home` | la fenêtre et les commandes, la page et le plan, la scène et le copilote, l'accueil et l'import |
 | `cards` | le plan en fiches (§5) |
+| `git` `repo` | le dépôt git (§6) : le travail, sans UIKit ; ses dialogues |
 | `src/lib/copilot/claude` | la conversation avec Claude Code, réutilisable par une autre app (`copilot::Host` : nom, consignes, outils) |
 
 Le banc : `sh tools/manuscript/check.sh` (sous ASan, avec un faux `claude`, `fake_claude.py`) ; les textes anglais manquants :
@@ -50,10 +55,23 @@ résumé, sinon ses premiers mots. Choisir une fiche ouvre la scène dans les vo
   montre la place, une étiquette la dit, le bord de la vue fait défiler. La place se calcule sur le vrai plan, même filtré.
 * Chaque vue garde son volet de droite (`App::otherSide`). Un passage à montrer (recherche, copilote) ramène à la page.
 
-## 6. Reste à faire
+## 6. L'import d'un dossier, et le dépôt git
+
+`list_folder` descend dans les sous-dossiers, dans l'ordre naturel (« Livre IX » après « Livre V »). Chaque niveau de dossiers a une règle
+(tome, partie, chapitre, rien), devinée d'après les noms, et chaque fichier un usage : roman, personnage, lieu, laissé de côté.
+
+* `git.cpp` lance `/bin/git` dans un fil. Envoyer : commit des seuls fichiers du roman (sans `removed/`), `fetch`, fusion, `push`.
+  Récupérer : pareil sans le `push`. Une fusion en conflit, ou qui donne un roman illisible, est défaite.
+* Un dépôt de chapitres est copié dans `HOME:/documents/manuscript`, et le roman va dans son dossier `manuscript/` : les fichiers
+  d'origine ne sont jamais changés (et ne suivent donc pas ce qu'on écrit ensuite).
+* Le compte : celui que git garde ; sinon un dialogue, et git relance l'app elle-même (`GIT_ASKPASS`) pour lire la réponse. Jamais le
+  mot de passe dans une adresse ni dans un message. HTTPS seulement.
+* Essai : `python3 -I tools/git/serve.py <dossier> <port> [nom:mot de passe]`, vu de QEMU en `http://10.0.2.2:<port>/`.
+
+## 7. Reste à faire
 
 1. L'écran Personnages et lieux (aujourd'hui deux dialogues), le rappel sur un nom.
-2. Réviser : les remarques de tout le roman, les versions (git).
+2. Réviser : les remarques de tout le roman, les versions.
 3. Exporter en docx, pdf, epub (`docx.h`, `odt.h`, `pdfwrite.h` de Letters) ; aujourd'hui, un seul `.md`. Importer docx et odt.
 4. Voir la fin de la scène précédente au-dessus du texte ; joindre des fichiers au copilote.
 5. Koton pourrait passer à `src/lib/copilot`.

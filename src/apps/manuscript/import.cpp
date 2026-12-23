@@ -6,6 +6,8 @@
 #include <dirent.h>
 #include <string.h>
 #include <strings.h>
+#include <stdlib.h>
+#include <sys/stat.h>
 
 namespace ms {
 
@@ -45,15 +47,123 @@ static bool natural_less (const Str &a, const Str &b)
 	}
 	return x.size () - i < y.size () - j;
 }
-void list_folder (const Str &dir, std::vector<Str> &paths)
+// ---- ce que disent les noms ------------------------------------------------------------------------------------------------------
+static const char *const W_BOOK[] = { "tome", "livre", "book", "volume", "vol", 0 }, *const W_PART[] = { "partie", "part", 0 },
+	*const W_CHAPTER[] = { "chapitre", "chapter", "chap", "ch", 0 };
+static int number_of (const Str &w)					// 3, III, trois ; 0 : pas un nombre
+{
+	static const char *const N[] = { "un", "deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf", "dix" }, *const E[] = { "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten" };
+	if (w.empty ()) return 0;
+	bool num = true, rom = true;
+	for (char c : w) { if (!digit (c)) num = false; if (!strchr ("ivxl", c)) rom = false; }
+	if (num) return atoi (w.c_str ());
+	for (int i = 0; i < 10; i++) if (w == N[i] || w == E[i]) return i + 1;
+	if (!rom) return 0;
+	int v = 0, last = 0;
+	for (size_t i = w.size (); i-- > 0; ) { int x = w[i] == 'i' ? 1 : w[i] == 'v' ? 5 : w[i] == 'x' ? 10 : 50; if (x < last) v -= x; else { v += x; last = x; } }
+	return v;
+}
+// « Tome 2 : La breche », « tome-2-la-breche » -> 2, et ou commence « La breche » ; 0 : ce n'est pas dit
+static int ranked (const Str &s, const char *const *words, size_t *rest = 0)
+{
+	std::vector<int> map;
+	Str f = fold (s, &map);
+	for (int i = 0; words[i]; i++)
+	{
+		size_t k = strlen (words[i]);
+		if (f.compare (0, k, words[i]) != 0) continue;
+		size_t a = k;
+		while (a < f.size () && strchr (" -_.", f[a])) a++;
+		if (a == k && !(a < f.size () && digit (f[a]))) continue;
+		size_t e = a;
+		if (e < f.size () && digit (f[e])) while (e < f.size () && digit (f[e])) e++;
+		else while (e < f.size () && f[e] >= 'a' && f[e] <= 'z') e++;
+		int n = number_of (f.substr (a, e - a));
+		if (!n) continue;
+		if (rest)
+		{
+			size_t b = (size_t) map[e];
+			for (;;)
+			{
+				if (b < s.size () && strchr (" -_.:,", s[b])) b++;
+				else if (s.compare (b, 3, "\xE2\x80\x94") == 0 || s.compare (b, 3, "\xE2\x80\x93") == 0) b += 3;
+				else if (s.compare (b, 2, "\xC2\xA0") == 0) b += 2;
+				else break;
+			}
+			*rest = b;
+		}
+		return n;
+	}
+	return 0;
+}
+static int any_rank (const Str &s, int *kind)
+{
+	const char *const *const W[] = { W_BOOK, W_PART, W_CHAPTER };
+	for (*kind = 0; *kind < 3; ++*kind) if (int n = ranked (s, W[*kind])) return n;
+	return 0;
+}
+static bool rank_less (const Str &a, const Str &b)			// « Livre IX » apres « Livre V », « Tome trois » apres « Tome deux »
+{
+	int x, y, n = any_rank (a, &x), m = any_rank (b, &y);
+	return n && m && x == y && n != m ? n < m : natural_less (a, b);
+}
+static void walk (const Str &dir, std::vector<Str> &paths, int depth)
 {
 	DIR *d = opendir (dir.c_str ());
 	if (!d) return;
-	std::vector<Str> v;
-	while (struct dirent *e = readdir (d)) { Str n = e->d_name; if (n[0] != '.' && importable (n)) v.push_back (n); }
+	std::vector<std::pair<Str, bool> > v;				// (nom, dossier)
+	const Str base = dir.back () == '/' ? dir : dir + "/";
+	while (struct dirent *e = readdir (d))
+	{
+		Str n = e->d_name;
+		if (n[0] == '.') continue;				// (.git, .obsidian...)
+		struct stat st;
+		if (stat ((base + n).c_str (), &st) != 0) continue;
+		if (S_ISDIR (st.st_mode)) { if (depth < 8) v.push_back ({ n, true }); }
+		else if (importable (n)) v.push_back ({ n, false });
+	}
 	closedir (d);
-	std::sort (v.begin (), v.end (), natural_less);
-	for (const Str &n : v) paths.push_back ((dir.back () == '/' ? dir : dir + "/") + n);
+	std::sort (v.begin (), v.end (), [] (auto &a, auto &b) { return rank_less (a.first, b.first); });
+	for (auto &x : v)
+	{
+		if (paths.size () >= 3000) return;
+		if (x.second) walk (base + x.first, paths, depth + 1); else paths.push_back (base + x.first);
+	}
+}
+void list_folder (const Str &dir, std::vector<Str> &paths) { walk (dir, paths, 0); }
+
+// un nom de fichier ou de dossier -> un titre : « 03-la-crue.md » -> « La crue »
+static Str pretty (const Str &file, bool ext)
+{
+	Str t = ext ? file.substr (0, file.rfind ('.')) : file;
+	size_t a = 0;
+	while (a < t.size () && digit (t[a])) a++;
+	size_t b = a;
+	while (b < t.size () && strchr (" -_.", t[b])) b++;
+	if (a && b > a && b < t.size ()) t = t.substr (b);
+	if (t.find (' ') == Str::npos)
+	{
+		for (char &c : t) if (c == '_' || c == '-') c = ' ';
+		if (!t.empty () && t[0] >= 'a' && t[0] <= 'z') t[0] -= 32;
+	}
+	t = trim (t);
+	return t.empty () ? file : t;
+}
+static bool one_of (const Str &w, std::initializer_list<const char *> l) { for (const char *x : l) if (w == x) return true; return false; }
+static int guess_use (const Source &f)
+{
+	for (const Str &d : f.dirs)
+	{
+		Str w = fold (d);
+		size_t a = 0;
+		while (a < w.size () && (digit (w[a]) || strchr (" -_.", w[a]))) a++;
+		w = w.substr (a);
+		if (one_of (w, { "personnages", "personnage", "characters", "character", "people" })) return US_PERSON;
+		if (one_of (w, { "lieux", "lieu", "places", "locations", "settings" })) return US_PLACE;
+		if (one_of (w, { "notes", "note", "archive", "archives", "recherches", "research", "docs", "doc", "fiches", "templates", "removed", "corbeille", "trash", "node_modules" })) return US_SKIP;
+	}
+	Str w = fold (f.name.substr (0, f.name.rfind ('.')));
+	return one_of (w, { "readme", "lisezmoi", "license", "licence", "changelog", "contributing", "agents", "claude", "todo", "notes", "synopsis", "sommaire", "summary", "index" }) ? US_SKIP : US_TEXT;
 }
 
 // ---- le genre d'une ligne -----------------------------------------------------------------------------------------------------
@@ -168,6 +278,13 @@ const char *read_import (const std::vector<Str> &paths, const Str &folder, Impor
 		for (size_t i = 0; i < s.size (); i++) { if (s[i] == '\r') { if (i + 1 >= s.size () || s[i + 1] != '\n') t += '\n'; } else t += s[i]; }
 		f.path = p;
 		f.name = base_of (p);
+		if (!folder.empty () && p.compare (0, folder.size (), folder) == 0)
+		{
+			std::vector<Str> v = split (p.substr (folder.size ()), '/');
+			v.pop_back ();
+			for (const Str &d : v) if (!d.empty ()) f.dirs.push_back (d);
+		}
+		f.use = guess_use (f);
 		bool md = ext_of (p) != "txt", blank = true, head = false;
 		std::vector<Str> ls = split (t, '\n');
 		if (md && trim (ls[0]) == "---")			// (un en-tete YAML, s'il est ferme)
@@ -189,8 +306,12 @@ const char *read_import (const std::vector<Str> &paths, const Str &folder, Impor
 		im.files.push_back (f);
 	}
 	if (im.files.empty ()) return "Aucun fichier .md ou .txt à importer.";
+	bool some = false;
+	for (const Source &f : im.files) some = some || f.use == US_TEXT;
+	if (!some) for (Source &f : im.files) f.use = US_TEXT;		// (un README seul : c'est lui)
 	im.title = folder.empty () ? im.files[0].name.substr (0, im.files[0].name.rfind ('.')) : base_of (folder);
 	guess_rules (im);
+
 	return 0;
 }
 
@@ -207,24 +328,74 @@ static Str heading_text (const Str &raw)
 	while (l.size () > 2 && (l[0] == '*' || l[0] == '_') && l.back () == l[0]) l = trim (l.substr (1, l.size () - 2));
 	return l;
 }
-void guess_rules (Import &im)
+static bool says_book (const Str &t) { return ranked (t, W_BOOK) > 0; }
+void tally (Import &im)
 {
 	for (int &c : im.count) c = 0;
-	int filesWithH1 = 0;
-	bool firstIsTitle = false, textBeforeH2 = false;
-	for (size_t f = 0; f < im.files.size (); f++)
+	im.links = 0;
+	std::vector<Str> seen[MAX_DIRS];
+	for (int &c : im.dirs) c = 0;
+	for (const Source &f : im.files)
 	{
-		int h1 = 0;
-		bool sawH2 = false;
-		for (const Line &l : im.files[f].lines)
+		if (f.use != US_TEXT) continue;
+		Str p;
+		for (int i = 0; i < MAX_DIRS && i < (int) f.dirs.size (); i++)
+		{
+			p += "/" + f.dirs[i];
+			if (std::find (seen[i].begin (), seen[i].end (), p) == seen[i].end ()) { seen[i].push_back (p); im.dirs[i]++; }
+		}
+		for (const Line &l : f.lines)
 		{
 			im.count[l.kind]++;
+			if (l.kind == LK_TEXT) for (size_t k = l.text.find ("]("); k != Str::npos; k = l.text.find ("](", k + 2)) im.links++;
+		}
+	}
+}
+// ce qu'est chaque niveau de dossiers : ce que dit la plupart de leurs noms, sinon tome, puis partie, puis chapitre
+static void guess_dirs (Import &im)
+{
+	int least = 0;							// 1 : un tome est deja dit plus haut, 2 : une partie
+	for (int i = 0; i < MAX_DIRS; i++)
+	{
+		int all = 0, b = 0, p = 0, c = 0;
+		im.dirRule[i] = RO_SKIP;
+		for (const Source &f : im.files)
+		{
+			if (f.use != US_TEXT || (int) f.dirs.size () <= i) continue;
+			all++;
+			b += ranked (f.dirs[i], W_BOOK) > 0; p += ranked (f.dirs[i], W_PART) > 0; c += ranked (f.dirs[i], W_CHAPTER) > 0;
+		}
+		if (!all) continue;
+		int ro = b * 2 > all ? RO_BOOK : p * 2 > all ? RO_PART : c * 2 > all ? RO_CHAPTER : 0;
+		if (!ro && im.dirs[i] < 2) continue;			// (« chapitres/ », « src/ » : un seul dossier ne dit rien)
+		if (!ro) ro = least == 0 ? RO_BOOK : least == 1 ? RO_PART : RO_CHAPTER;
+		if ((ro == RO_BOOK && least > 0) || (ro == RO_PART && least > 1) || least > 2) continue;
+		im.dirRule[i] = ro;
+		least = ro == RO_BOOK ? 1 : ro == RO_PART ? 2 : 3;
+	}
+}
+void guess_rules (Import &im)
+{
+	tally (im);
+	guess_dirs (im);
+	int filesWithH1 = 0, texts = 0, tomes = 0, most = 0;
+	const Source *lead = 0;						// le premier fichier du roman
+	for (const Source &f : im.files) if (f.use == US_TEXT) { if (!lead) lead = &f; texts++; tomes += says_book (f.name); }
+	bool firstIsTitle = false, textBeforeH2 = false;
+	for (const Source &f : im.files)
+	{
+		if (f.use != US_TEXT) continue;
+		int h1 = 0;
+		bool sawH2 = false, first = &f == lead;
+		for (const Line &l : f.lines)
+		{
 			if (l.kind == LK_H1) h1++;
 			if (l.kind == LK_H2) sawH2 = true;
-			if (!f && h1 && !sawH2 && l.kind == LK_TEXT) textBeforeH2 = textBeforeH2 || trim (l.text).size () > 120;
+			if (first && h1 && !sawH2 && l.kind == LK_TEXT) textBeforeH2 = textBeforeH2 || trim (l.text).size () > 120;
 		}
 		if (h1) filesWithH1++;
-		if (!f && h1 == 1) firstIsTitle = true;
+		most = std::max (most, h1);
+		if (first && h1 == 1) firstIsTitle = true;
 	}
 	int *r = im.rule, h1 = im.count[LK_H1], h2 = im.count[LK_H2], h3 = im.count[LK_H3];
 	r[LK_BLANK] = RO_SKIP; r[LK_TEXT] = RO_TEXT;
@@ -237,19 +408,24 @@ void guess_rules (Import &im)
 		r[LK_H3] = parts ? RO_CHAPTER : RO_SCENE;
 		if (parts) r[LK_H4] = RO_SCENE;
 	}
+	else if (texts > 1 && most == 1 && im.dirRule[0] != RO_SKIP) ;	// (des dossiers, un # par fichier : ses chapitres)
 	else if (h1 && h2 >= h1 && (h1 > 1 || filesWithH1 == 1)) { r[LK_H1] = RO_PART; r[LK_H2] = RO_CHAPTER; r[LK_H3] = RO_SCENE; }
 	else if (!h1 && h2) { bool parts = h3 > h2; r[LK_H2] = parts ? RO_PART : RO_CHAPTER; r[LK_H3] = parts ? RO_CHAPTER : RO_SCENE; }
 	else if (!h1 && !h2) r[LK_H3] = RO_CHAPTER;
 	// des titres qui se nomment eux-memes (« ## Chapitre 3 », « ### Scène 2 ») disent leur rang
-	static const char *const WORDS[3][3] = { { "partie ", "part ", "livre " }, { "chapitre ", "chapter ", "prologue" }, { "scene ", "tableau ", "sequence " } };
-	int said[3] = { 0, 0, 0 };				// genre de ligne qui se dit partie, chapitre, scene
+	static const char *const WORDS[3][3] = { { "partie ", "part ", "partie " }, { "chapitre ", "chapter ", "prologue" }, { "scene ", "tableau ", "sequence " } };
+	int said[4] = { 0, 0, 0, 0 };				// genre de ligne qui se dit partie, chapitre, scene, tome
 	for (int k = LK_H1; k <= LK_H4; k++)
-		for (int ro = 0; ro < 3; ro++)
+		for (int ro = 0; ro < 4; ro++)
 		{
 			int n = 0;
-			for (const Source &f : im.files) for (const Line &l : f.lines)
-				if (l.kind == k) { Str t = fold (heading_text (l.text)) + " "; for (const char *w : WORDS[ro]) if (starts (t, w)) { n++; break; } }
-			if (n * 2 > im.count[k]) said[ro] = k;
+			for (const Source &f : im.files) if (f.use == US_TEXT) for (const Line &l : f.lines)
+				if (l.kind == k)
+				{
+					Str h = heading_text (l.text), t = fold (h) + " ";
+					if (ro == 3) n += says_book (h); else for (const char *w : WORDS[ro]) if (starts (t, w)) { n++; break; }
+				}
+			if (n * 2 > im.count[k] && (ro < 3 || im.count[k] > 1)) said[ro] = k;
 		}
 	if (said[1])
 	{
@@ -261,18 +437,35 @@ void guess_rules (Import &im)
 	}
 	if (said[0]) r[said[0]] = RO_PART;
 	if (said[2]) r[said[2]] = RO_SCENE;
+	if (said[3])						// des titres « Tome 1 » : ce qui suit descend d'un cran
+	{
+		int b = said[3];
+		if (b > LK_H1 && im.count[b - 1] == 1) r[b - 1] = RO_TITLE;
+		r[b] = RO_BOOK;
+		if (!said[0] && !said[1] && b < LK_H4)
+		{
+			bool parts = b + 2 <= LK_H4 && im.count[b + 2] > im.count[b + 1] && im.count[b + 1] > im.count[b];
+			r[b + 1] = parts ? RO_PART : RO_CHAPTER;
+			if (b + 2 <= LK_H4) r[b + 2] = parts ? RO_CHAPTER : RO_SCENE;
+			if (b + 3 <= LK_H4) r[b + 3] = parts ? RO_SCENE : RO_TEXT;
+		}
+	}
+	im.fileRule = RO_CHAPTER;				// un fichier par tome : son seul #, s'il en a un, est le titre du tome
+	if (texts > 1 && tomes * 2 > texts && im.dirRule[0] == RO_SKIP && !said[3])
+	{
+		if (most == 1 && filesWithH1 == texts && h2) { r[LK_H1] = RO_BOOK; if (!said[1]) { r[LK_H2] = RO_CHAPTER; r[LK_H3] = RO_SCENE; } }
+		else im.fileRule = RO_BOOK;
+	}
 	r[LK_CHAPTER] = h1 + h2 + h3 ? RO_TEXT : RO_CHAPTER;
 	r[LK_SEP] = RO_SCENE;
 	r[LK_IMAGE] = RO_NOTE; r[LK_TABLE] = RO_TEXT; r[LK_HTML] = RO_SKIP; r[LK_HEAD] = RO_SKIP;
-	im.links = 0;
-	for (const Source &f : im.files) for (const Line &l : f.lines)
-		if (l.kind == LK_TEXT) for (size_t k = l.text.find ("]("); k != Str::npos; k = l.text.find ("](", k + 2)) im.links++;
-	if (r[LK_H1] == RO_TITLE)
-		for (const Line &l : im.files[0].lines) if (l.kind == LK_H1) { im.title = heading_text (l.text); break; }
+	auto first_of = [&] (const Source &f, int kind) { for (const Line &l : f.lines) if (l.kind == kind) { im.title = heading_text (l.text); return; } };
+	for (int k = LK_H1; k <= LK_H4; k++) if (r[k] == RO_TITLE && lead) { first_of (*lead, k); return; }
+	for (const Source &f : im.files) if (f.use == US_SKIP && f.dirs.empty () && fold (f.name).compare (0, 6, "readme") == 0) first_of (f, LK_H1);	// (le depot dit le titre)
 }
 Str line_role_word (const Import &im, const Line &l)
 {
-	static const char *const W[RO_COUNT] = { "", "Titre", "Partie", "Chapitre", "Scène", "Laissé", "Note" };
+	static const char *const W[RO_COUNT] = { "", "Titre", "Partie", "Chapitre", "Scène", "Laissé", "Note", "Tome" };
 	if (l.kind == LK_BLANK) return "";
 	if (l.kind == LK_TEXT) return "";
 	return W[im.rule[l.kind]];
@@ -333,6 +526,8 @@ Novel build_import (const Import &im)
 	Str para, body, note;
 	Str sceneTitle;
 	bool open = false;			// une scene a deja un titre ou du texte
+	const Source *in = 0;			// le fichier que l'on lit
+	int inChapter = -1;			// le niveau de dossiers qui est un chapitre (-1 : aucun)
 	auto chapter = [&] () -> Chapter &
 	{
 		if (n.parts.empty ()) n.parts.push_back (Part ());
@@ -355,19 +550,65 @@ Novel build_import (const Import &im)
 		}
 		body.clear (); note.clear (); sceneTitle.clear (); open = false;
 	};
+	auto new_part = [&] (const Str &t) { end_scene (); Part p; p.title = t; n.parts.push_back (p); };
+	auto new_book = [&] (const Str &t)
+	{
+		end_scene ();
+		if (n.parts.size () && !n.parts[0].opens)		// ce qui precede le premier tome : un tome aussi, s'il y a du texte
+		{
+			bool some = false;
+			for (const Part &p : n.parts) some = some || p.chapters.size ();
+			if (some) n.parts[0].opens = true; else n.parts.clear ();
+		}
+		Part p;
+		p.opens = true; p.book = t;
+		n.parts.push_back (p);
+	};
+	auto new_chapter = [&] (const Str &t)
+	{
+		end_scene ();
+		if (n.parts.empty ()) n.parts.push_back (Part ());
+		Chapter c;
+		c.title = t;
+		n.parts.back ().chapters.push_back (c);
+	};
 	for (const Source &f : im.files)
 	{
 		bool md = ext_of (f.path) != "txt", any = false;
-		// un fichier sans titre de chapitre en est un, au nom du fichier (sauf s'il est seul)
-		for (const Line &l : f.lines) { int r = im.rule[l.kind]; if (r == RO_CHAPTER || r == RO_PART) any = true; }
-		if (!any && im.files.size () > 1)
+		if (f.use == US_SKIP) continue;
+		if (f.use != US_TEXT)					// une fiche : son titre est le nom, le reste la description
 		{
-			end_scene ();
-			if (n.parts.empty ()) n.parts.push_back (Part ());
-			Chapter c;
-			c.title = f.name.substr (0, f.name.rfind ('.'));
-			n.parts.back ().chapters.push_back (c);
+			Sheet s;
+			Str none;
+			s.name = pretty (f.name, true);
+			for (const Line &l : f.lines)
+			{
+				if (l.kind == LK_H1 && s.text.empty ()) { s.name = heading_text (l.text); continue; }
+				if (l.kind == LK_BLANK || l.kind == LK_HEAD || l.kind == LK_SEP) continue;
+				Str t = l.kind >= LK_H1 && l.kind <= LK_H4 ? "**" + heading_text (l.text) + "**" : clean (l.text, md, none);
+				if (!t.empty ()) s.text += (s.text.empty () ? "" : "\n") + t;
+			}
+			(f.use == US_PERSON ? n.people : n.places).push_back (s);
+			continue;
 		}
+		// les dossiers ou l'on entre : du premier niveau qui change
+		int from = 0;
+		if (in) while (from < (int) f.dirs.size () && from < (int) in->dirs.size () && f.dirs[from] == in->dirs[from]) from++;
+		inChapter = -1;
+		for (int i = 0; i < MAX_DIRS && i < (int) f.dirs.size (); i++)
+		{
+			if (im.dirRule[i] == RO_CHAPTER) inChapter = i;
+			if (i < from || im.dirRule[i] == RO_SKIP) continue;
+			Str t = pretty (f.dirs[i], false);
+			if (im.dirRule[i] == RO_BOOK) new_book (t); else if (im.dirRule[i] == RO_PART) new_part (t); else new_chapter (t);
+		}
+		in = &f;
+		if (im.fileRule == RO_BOOK) new_book (pretty (f.name, true));
+		// un fichier sans titre de chapitre en est un, au nom du fichier (sauf s'il est seul)
+		for (const Line &l : f.lines) { int r = im.rule[l.kind]; if (r == RO_CHAPTER || r == RO_PART || r == RO_BOOK) any = true; }
+		if (inChapter >= 0) { end_scene (); sceneTitle = pretty (f.name, true); open = true; }	// (dans un dossier-chapitre, un fichier est une scene)
+		else if (!any && im.files.size () > 1 && im.fileRule != RO_BOOK) new_chapter (pretty (f.name, true));
+		bool fresh = true;		// rien encore de ce fichier
 		bool hard = false;		// la ligne d'avant finissait par une coupe voulue
 		for (const Line &l : f.lines)
 		{
@@ -377,17 +618,21 @@ Novel build_import (const Import &im)
 			if (r == RO_SKIP) { flush (); continue; }
 			if (r == RO_NOTE) { flush (); Str t; clean (l.text, md, note); continue; }
 			if (r == RO_TITLE) { flush (); continue; }
-			if (r == RO_PART) { end_scene (); Part p; p.title = heading_text (l.text); n.parts.push_back (p); continue; }
-			if (r == RO_CHAPTER)
+			if (r == RO_BOOK || r == RO_PART || r == RO_CHAPTER || r == RO_SCENE)
 			{
-				end_scene ();
-				if (n.parts.empty ()) n.parts.push_back (Part ());
-				Chapter c;
-				c.title = heading_text (l.text);
-				n.parts.back ().chapters.push_back (c);
+				Str t = heading_text (l.text);
+				bool first = fresh;
+				fresh = false;
+				// « # Tome 1 : ... » en tete du dossier du tome : son titre, pas un chapitre de plus
+				if (n.parts.size () && n.parts.back ().opens && n.parts.back ().chapters.empty () && body.empty () && para.empty () && !open && says_book (t)) { n.parts.back ().book = t; continue; }
+				if (r == RO_BOOK) { new_book (t); continue; }
+				if (r == RO_PART) { new_part (t); continue; }
+				if (r == RO_CHAPTER && inChapter < 0) { new_chapter (t); continue; }
+				if (first && inChapter >= 0) { flush (); sceneTitle = t; continue; }
+				end_scene (); sceneTitle = t; open = true;
 				continue;
 			}
-			if (r == RO_SCENE) { end_scene (); sceneTitle = heading_text (l.text); open = true; continue; }
+			fresh = false;
 			// du texte
 			Str t = l.kind >= LK_H1 && l.kind <= LK_H4 ? "**" + heading_text (l.text) + "**" : clean (l.text, md, note);
 			if (l.kind == LK_SEP) t = "\\*\\*\\*";
@@ -406,6 +651,16 @@ Novel build_import (const Import &im)
 	}
 	end_scene ();
 	chapter ();
+	// « Tome 2 : La breche » en deuxieme : « La breche », l'app dit le rang ; un autre rang reste ecrit
+	int rank = 0;
+	for (Part &p : n.parts) if (p.opens) { size_t k = 0; rank++; if (ranked (p.book, W_BOOK, &k) == rank) { p.book = p.book.substr (k); if (!p.book.empty () && p.book[0] >= 'a' && p.book[0] <= 'z') p.book[0] -= 32; } }
+	// un tome dont les chapitres sont tous dans des parties : pas de partie vide devant
+	for (size_t i = 0; i + 1 < n.parts.size (); )
+	{
+		Part &p = n.parts[i];
+		if (p.opens && p.title.empty () && p.chapters.empty () && !n.parts[i + 1].opens) { n.parts[i + 1].opens = true; n.parts[i + 1].book = p.book; n.parts.erase (n.parts.begin () + i); }
+		else i++;
+	}
 	// une partie sans titre et vide, avant la premiere : rien
 	if (n.parts.size () > 1 && n.parts[0].title.empty () && n.parts[0].chapters.empty ()) n.parts.erase (n.parts.begin ());
 	// un chapitre sans scene en recoit une vide : on peut y ecrire

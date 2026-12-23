@@ -5,6 +5,7 @@
 #define _manuscript_ui_h
 
 #include "claude.h"
+#include "git.h"
 #include "import.h"
 #include "novel.h"
 #include "page.h"
@@ -79,7 +80,8 @@ void redraw_all ();
 void command (int id);
 bool open_novel (const Str &dir, int scene = 0, size_t at = 0);
 void close_novel ();
-void create_novel (Novel &n);				// un roman neuf, dans son dossier, puis ouvert
+void create_novel (Novel &n, Str dir = "");		// un roman neuf, dans son dossier (vide : au nom du titre), puis ouvert
+Str free_dir (const Str &title);			// un dossier de roman qui n'existe pas encore
 void open_scene (int id, size_t at = 0, size_t len = 0);
 void touch ();						// le roman a change : a enregistrer, a redessiner
 void mark ();						// une etape d'annulation, avant un changement
@@ -110,6 +112,10 @@ void part_menu (int p, int x, int y);
 void new_scene (int after);
 void new_chapter (int after);
 void new_part ();
+void new_book ();
+void book_menu (int p, int x, int y);			// p : la premiere partie du tome
+Str book_label (const Novel &n, int part);		// « Tome 2 : La Breche »
+Str chapter_label (const Novel &n, const Where &w);	// « Tome 2, chapitre 3, La crue »
 
 // cards.cpp : le plan en fiches
 void cards_init ();
@@ -143,7 +149,13 @@ void home_reload ();
 void home_show (bool on);
 void import_show (bool on);
 bool home_event (long w, long code);
-void start_import (const std::vector<Str> &paths, const Str &folder);
+bool start_import (const std::vector<Str> &paths, const Str &folder, const Str &clone = "");	// clone : le depot qu'on vient de copier (le roman ira dedans)
+void drop_import ();					// l'import abandonne
+Str novel_in (const Str &dir);				// le roman de ce dossier : lui, ou son « manuscript/ » ; vide : aucun
+
+// repo.cpp : le depot git
+void import_git ();
+void git_dialog ();
 void remember (const Str &dir, int scene, size_t at, int day, int base);
 void recall (const Str &dir, int *scene, size_t *at, int *day, int *base);
 void draw_edge (const Novel &n, int current, int x, int y, int w, int h, Hots *hots);	// la tranche
