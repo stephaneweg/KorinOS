@@ -44,6 +44,8 @@ Modified by Korin OS (2026):
   instead of ble_server.py (BlueZ and D-Bus).
 - service.py: runs without its local socket (Korin OS has no named AF_UNIX sockets) and without asyncio
   signal handlers where the platform has none.
+- muse_api.py: the VM lookup is tried 3 times (4.5 s each) when no HTTP answer came (a connection reset or a
+  stalled TLS handshake).
 Added by Korin OS: ble_server_korin.py, korin_trust.py (a copy of the system trust store without the roots
 tls.py distrusts, through SSL_CERT_FILE). The launcher is /bin/musegadget.
 EOF

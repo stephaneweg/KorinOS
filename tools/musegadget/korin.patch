@@ -1,6 +1,6 @@
 diff -ruN a/musegadget/cli.py b/musegadget/cli.py
---- a/musegadget/cli.py	2026-12-22 02:36:17.877502000 +0100
-+++ b/musegadget/cli.py	2026-12-22 02:36:22.960277200 +0100
+--- a/musegadget/cli.py	2026-12-23 00:28:53.307952600 +0100
++++ b/musegadget/cli.py	2026-12-23 01:07:35.104501700 +0100
 @@ -11,6 +11,8 @@
  # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  # See the License for the specific language governing permissions and
@@ -22,9 +22,68 @@ diff -ruN a/musegadget/cli.py b/musegadget/cli.py
                file=sys.stderr)
      print(f"Setup open for {window.timeout_s // 60} minutes. In the Muse app, add a device")
      print(f"and choose {window.ble_name}.")
+diff -ruN a/musegadget/muse_api.py b/musegadget/muse_api.py
+--- a/musegadget/muse_api.py	2026-12-23 00:28:53.359098900 +0100
++++ b/musegadget/muse_api.py	2026-12-23 01:07:49.054578100 +0100
+@@ -11,6 +11,8 @@
+ # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ # See the License for the specific language governing permissions and
+ # limitations under the License.
++#
++# Modified by Korin OS (2026): see docs/MUSEGADGET.md in the Korin OS sources.
+ 
+ """Client for the Muse device API: leased VM lookup and wake."""
+ 
+@@ -41,6 +43,11 @@
+ REFRESH_PATH = "/device_token/refresh"
+ WAKE_PATH = "/vm/wake"
+ FETCH_TIMEOUT_S = 15   # the VM lookup's socket timeout (callers may bound the whole lookup by it)
++# Korin OS: the lookup is tried FETCH_ATTEMPTS times when no HTTP answer came (a connection reset or a stalled TLS
++# handshake: seen on a ZBook on Wi-Fi), each try within FETCH_ATTEMPT_TIMEOUT_S, all within FETCH_TIMEOUT_S.
++FETCH_ATTEMPTS = 3
++FETCH_ATTEMPT_TIMEOUT_S = 4.5
++FETCH_RETRY_PAUSE_S = 0.25
+ WAKE_TIMEOUT_S = 10
+ RETRY_AFTER_MAX_S = 86400        # the longest Retry-After taken (retry_after_s())
+ CLOCK_SET_AFTER_S = 1704067200   # 2024-01-01: a clock earlier than this isn't set
+@@ -212,16 +219,24 @@
+     req.add_header("Authorization", f"Bearer {access_token}")
+     req.add_header("X-API-Version", "1.0.0")
+     req.add_header("User-Agent", user_agent())
+-    try:
+-        with _open(req, FETCH_TIMEOUT_S) as resp:
+-            status = resp.getcode()
+-            data = json.loads(resp.read())
+-    except urllib.error.HTTPError as exc:
+-        log.error("VM fetch failed: HTTP %d", exc.code)
+-        return [], exc.code
+-    except (urllib.error.URLError, http.client.HTTPException, json.JSONDecodeError, UnicodeError, OSError) as exc:
+-        log.error("VM fetch failed: %s", exc)
+-        return [], None
++    for attempt in range(1, FETCH_ATTEMPTS + 1):
++        try:
++            with _open(req, FETCH_ATTEMPT_TIMEOUT_S) as resp:
++                status = resp.getcode()
++                data = json.loads(resp.read())
++            break
++        except urllib.error.HTTPError as exc:
++            log.error("VM fetch failed: HTTP %d", exc.code)
++            return [], exc.code
++        except (json.JSONDecodeError, UnicodeError) as exc:
++            log.error("VM fetch failed: %s", exc)
++            return [], None
++        except (urllib.error.URLError, http.client.HTTPException, OSError) as exc:
++            if attempt == FETCH_ATTEMPTS:
++                log.error("VM fetch failed: %s", exc)
++                return [], None
++            log.warning("VM fetch: no answer (%s); trying again (%d/%d)", exc, attempt + 1, FETCH_ATTEMPTS)
++            time.sleep(FETCH_RETRY_PAUSE_S)
+ 
+     if not isinstance(data, dict):
+         log.error("VM fetch: unexpected response type %s", type(data).__name__)
 diff -ruN a/musegadget/pair.py b/musegadget/pair.py
---- a/musegadget/pair.py	2026-12-22 02:07:09.284416588 +0100
-+++ b/musegadget/pair.py	2026-12-22 02:07:09.372416605 +0100
+--- a/musegadget/pair.py	2026-12-23 00:28:53.404433200 +0100
++++ b/musegadget/pair.py	2026-12-23 01:07:35.115975400 +0100
 @@ -11,6 +11,8 @@
  # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  # See the License for the specific language governing permissions and
@@ -56,8 +115,8 @@ diff -ruN a/musegadget/pair.py b/musegadget/pair.py
      if config.load_json(config.PAIRING_FILE) and not force:
          return PairResult(PairOutcome.ALREADY_PAIRED)
 diff -ruN a/musegadget/service.py b/musegadget/service.py
---- a/musegadget/service.py	2026-12-22 02:07:09.292416590 +0100
-+++ b/musegadget/service.py	2026-12-22 02:07:09.372416605 +0100
+--- a/musegadget/service.py	2026-12-23 00:28:53.453615900 +0100
++++ b/musegadget/service.py	2026-12-23 01:07:35.130615400 +0100
 @@ -11,6 +11,8 @@
  # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
  # See the License for the specific language governing permissions and

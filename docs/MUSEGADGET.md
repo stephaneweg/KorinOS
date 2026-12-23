@@ -33,6 +33,7 @@ Le SDK est repris tel quel (commit `dfff3ea`, Apache 2.0, licence et avis dans `
 | `ble_server_korin.py` (ajouté) | le serveur BLE de l'installation sur `btdev` : même service GATT (`7fdd3d1c-…`, RX en écriture avec et sans réponse, TX en lecture et notification), même annonce que BlueZ pour `ble_server.py` (drapeaux, UUID de 128 bits, données du fabricant `0xFFFF` = drapeau d'appairage, nom en réponse au scan et en nom GAP), notifications espacées de 50 ms, MTU supposée 163 avant la négociation |
 | `pair.py` (corrigé) | prend `ble_server_korin` quand `/sys/svc/btd` existe |
 | `service.py` (corrigé) | tourne sans sa prise locale (Korin n'a pas de prise `AF_UNIX` nommée : `send-user-msg` et `chat` ne joignent pas le service) et sans gestionnaire de signaux asyncio là où il n'y en a pas |
+| `muse_api.py` (corrigé) | la recherche des VM (`fetch_vms`) est reprise 3 fois (4,5 s chacune, 15 s en tout comme avant) quand aucune réponse HTTP n'est venue : sur le ZBook en Wi-Fi, sous Korin, environ une négociation TLS sur quatre avec `api.muse.ai` finit par un RST ou ne finit pas (23/12/2026, `net_probe.py`), et l'installation échouait (« VM fetch failed : handshake timed out »). Un 401 ou une réponse illisible n'est pas repris. Essai : `tools/musegadget/test_fetch_retry.py` |
 | `cli.py` (corrigé) | sans clé, le message dit où l'écrire (`~/.musegadget/sdk_token` ou `MUSEGADGET_SDK_TOKEN`) au lieu de `install.sh`, absent de Korin |
 | `korin_trust.py` (ajouté) | le magasin de certificats : `/etc/ca-bundle` contient encore « emSign ECC Root CA - G3 », que le SDK juge compromise (il refuse alors toute connexion). La commande donne au SDK une copie sans les racines que `tls.py` récuse (`~/.musegadget/trust/ca-bundle.pem`, par `SSL_CERT_FILE`) ; `/etc/ca-bundle` n'est pas touché et la vérification du SDK reste entière |
 
@@ -50,6 +51,9 @@ Entrée `[musegadget]` de `tools/pkg/packages-pc.ini`, **publiée le 22/12/2026*
 vibe, abi >= 633`. Le système `pc` 2026.11.159 (btd, btperiph, `drivers.txt`) a été publié juste avant.
 **Version 1.0.1** (22/12/2026) : `btperiph` renommé `btdev` ; besoins `bluetooth, python, vibe` (le Bluetooth a
 quitté `pc` pour son paquet, [BLUETOOTH.md](BLUETOOTH.md)).
+**Version 1.0.2** (23/12/2026, pas encore publiée) : la recherche des VM reprise après une connexion coupée
+(`muse_api.py` ci-dessus). La cause des coupures (Korin sur le ZBook en Wi-Fi : pilote ou pile TCP) reste à
+trouver : depuis un PC Windows, aucun RST sur 80 essais.
 
 `cryptography`, `cffi` et `websockets`, dont le SDK a besoin, sont déjà construits pour Korin mais livrés dans
 le paquet `vibe` (tout `site-packages`) : `musegadget` demande donc `python` et `vibe`. À décider : un paquet à
