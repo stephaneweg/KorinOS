@@ -7,7 +7,7 @@ Fichiers › Se connecter à Google Drive… marche sur le ZBook depuis pc 2026.
 débit (3 à 5 Mo/s) est celui du Wi-Fi d'`iwl` (802.11a/g, débit fixe), en cours d'amélioration.*
 
 Le Drive de l'utilisateur monté dans son dossier. Dans **Fichiers** : **Volume › Se connecter à Google Drive…**, un
-nom (`perso`), puis la page de Google dans Jet ; le Drive est monté sur `HOME:/GDrive/perso` (`/home/<compte>/GDrive/perso`),
+nom (`perso`), puis la page de Google dans Jet ; le Drive est monté sur `HOME:/gdrive/perso` (`/home/<compte>/gdrive/perso`),
 **sans élévation**, et remonté à chaque ouverture de la session du compte (`HOME:/etc/mounts.txt`, lu par vfs ;
 démonté à la fermeture). **Depuis le 19/12/2026** (avant : `/net/netN` et `/etc/mounts.txt`, ce qui demandait une
 élévation, et le Drive remonté au démarrage par vfs en uid 0, sans les jetons du compte : erreur -13 jusqu'à un
@@ -16,11 +16,11 @@ démontage et un remontage à la main) ; voir « Montages par compte » plus bas
 ```sh
 oauth setup gdrive/perso provider=google        # une fois : le client de Korin (docs/OAUTH.md)
 oauth browser gdrive/perso                      # une fois : se connecter à son compte Google
-mount /home/moi/GDrive/perso gdrive:perso gdrivefs   # (un point dans son dossier : sans élévation)
-ls /home/moi/GDrive/perso
-cp /home/moi/GDrive/perso/Photos/vacances.jpg /tmp/
-cp rapport.pdf /home/moi/GDrive/perso/Documents/     # envoyé à Google à la fermeture
-df /home/moi/GDrive/perso                            # « Google Drive (adresse) », quota et place libre
+mount /home/moi/gdrive/perso gdrive:perso gdrivefs   # (un point dans son dossier : sans élévation)
+ls /home/moi/gdrive/perso
+cp /home/moi/gdrive/perso/Photos/vacances.jpg /tmp/
+cp rapport.pdf /home/moi/gdrive/perso/Documents/     # envoyé à Google à la fermeture
+df /home/moi/gdrive/perso                            # « Google Drive (adresse) », quota et place libre
 ```
 
 `gdrive:NOM` prend le compte OAuth `gdrive/NOM` d'oauthd ; gdrivefs ne voit jamais que des jetons d'accès
@@ -122,8 +122,8 @@ JSON). Le faux serveur sait aussi créer, `PATCH`, ouvrir des sessions d'envoi, 
 Fichiers (`src/apps/files/main.c`, section « Google Drive ») : le menu n'apparaît que si `/sys/svc/gdrivefs` existe ;
 le dialogue demande un nom, crée le compte `gdrive/NOM` (`oauth_setup`, fournisseur `google`, le client livré par
 Korin), vérifie un compte déjà connecté par `oauth_token`, sinon ouvre Jet sur l'adresse d'`oauth_browser_begin` et
-attend `oauth_browser_poll` (une fois par seconde, minuterie du dialogue) ; puis `VFS_MOUNT` sur `$HOME/GDrive/NOM`,
-un premier `opendir`, et la ligne `$HOME/GDrive/NOM = gdrive:NOM, gdrivefs` dans `HOME:/etc/mounts.txt` (retirée au
+attend `oauth_browser_poll` (une fois par seconde, minuterie du dialogue) ; puis `VFS_MOUNT` sur `$HOME/gdrive/NOM`,
+un premier `opendir`, et la ligne `$HOME/gdrive/NOM = gdrive:NOM, gdrivefs` dans `HOME:/etc/mounts.txt` (retirée au
 démontage).
 
 ## Montages par compte (19/12/2026)
@@ -141,17 +141,29 @@ redémarrage, le Drive ne revenait pas (« -13 » dans la barre d'état) et mont
   fermeture (avant d'arrêter les process du compte : gdrivefs finit ses envois). telnetd ne l'envoie pas encore.
 * **Au démarrage**, les lignes `gdrive:` de `/etc/mounts.txt` ne sont plus montées (en uid 0, gdrivefs n'avait pas
   de jeton). **Migration** : à l'ouverture de la première session, vfs les déplace dans le `HOME:/etc/mounts.txt` du
-  compte, au point `<home>/GDrive/NOM`, et les retire de `/etc/mounts.txt` (journal : « vfs : migration :
+  compte, au point `<home>/gdrive/NOM`, et les retire de `/etc/mounts.txt` (journal : « vfs : migration :
   gdrive:perso de /etc/mounts.txt vers /home/…/etc/mounts.txt »). Les partages SMB restent au système (comptes dans
   `/etc/smbfs.ini`) : étape 4 de l'étude.
-* **Fichiers** : monte sur `$HOME/GDrive/NOM`, écrit `HOME:/etc/mounts.txt` ; démonter retire la ligne (une ancienne
+* **Fichiers** : monte sur `$HOME/gdrive/NOM`, écrit `HOME:/etc/mounts.txt` ; démonter retire la ligne (une ancienne
   ligne encore dans `/etc/mounts.txt` demande l'élévation, une fois).
 
 Essayé sous QEMU raspi4b (même vfs, même init2 ; la carte d'essai, compte de dossier `/home`) : la ligne `net0 =
 gdrive:perso, gdrivefs` de `/etc/mounts.txt` est sautée au démarrage, déplacée dans `/home/etc/mounts.txt` à
 l'ouverture de la session, retirée de `/etc/mounts.txt`, puis le montage est tenté sous le compte (-2 : pas de
 gdrivefs sur le Pi). **Pas essayé** : le montage réel dans le dossier (PC, faux Drive), la fermeture de la session ;
-**sur le ZBook** : après la mise à jour et un redémarrage, le Drive doit apparaître dans `HOME:/GDrive/perso`.
+**sur le ZBook** : après la mise à jour et un redémarrage, le Drive doit apparaître dans `HOME:/gdrive/perso`.
+
+**Le Drive vide dans le shell (23/12/2026)** : deux causes, le même effet (`ls` n'affichait rien, sans erreur : le
+dossier vide caché sous le montage ; un fichier écrit là n'était pas envoyé à Google) :
+
+* **la casse** : le point de montage était `GDrive/perso`, mais le dossier `gdrive` (réglages, tampon d'envoi) existait
+  déjà et ext4fs comme fatfs trouvent un nom sans la casse : sur le disque, c'était `gdrive/perso`, que la table des
+  montages, sensible à la casse, ne reconnaissait pas. Le point est maintenant `gdrive/NOM` (une ancienne ligne
+  `GDrive` de `HOME:/etc/mounts.txt` est montée là, par vfs), et la table compare sans la casse ASCII ;
+* **`HOME:/…`** était traduit vers le volume système sans la table des montages ; il y passe maintenant.
+
+Essais : `sh src/svc/vfs/test/run.sh` (Linux) ; Korin PC sous QEMU (`/` en FAT32 et en ext4, compte uid 1000, bash,
+gdrivefs, faux serveur), ancien et nouveau vfs comparés.
 
 ## Vérifié
 

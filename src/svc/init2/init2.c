@@ -629,7 +629,7 @@ static int startup_attendu;
 
 /* la session du bureau ouverte ou fermée, dite à vfs (docs/etude/MONTAGES-PAR-COMPTE.md, 19/12/2026) : à
  * l'ouverture, il monte sous l'uid du compte les lignes de HOME:/etc/mounts.txt (Google Drive dans
- * HOME:/GDrive/<nom>, avec les jetons de son oauthd) ; à la fermeture, il démonte les volumes du compte. La fermeture
+ * HOME:/gdrive/<nom>, avec les jetons de son oauthd) ; à la fermeture, il démonte les volumes du compte. La fermeture
  * passe avant plat_logout : gdrivefs, qui tourne sous ce compte, finit ses envois au lieu d'être arrêté avec lui */
 static long sess_vfs_uid; /* (le compte dont la session est dite ouverte à vfs ; 0 : aucune) */
 static void vfs_session(long uid, int open)
