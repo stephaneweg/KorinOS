@@ -76,7 +76,7 @@ def main():
         shutil.rmtree(OVERLAY, ignore_errors=True)
         shutil.copytree(os.path.join(MG, "root"), OVERLAY)
         os.makedirs(os.path.join(OVERLAY, "home", "mgtest"), exist_ok=True)
-        for f in ("phone_sim.py", "net_probe.py"):
+        for f in ("phone_sim.py", "net_probe.py", "fake_bridge.py"):
             shutil.copy(os.path.join(ROOT, "tools", "musegadget", f), os.path.join(OVERLAY, "home", "mgtest", f))
         # cryptography, cffi, websockets (et pycparser) : le site-packages construit (build/pc/python, paquet vibe)
         sp = os.path.join(ROOT, "build", "pc", "python", "site-packages")
@@ -97,7 +97,7 @@ def main():
     run = ["--boot", "180", "run"] + (a.cmd or CMDS)
     if os.name == "nt" and not os.path.isfile(r"C:\Program Files\qemu\qemu-system-x86_64.exe"):
         sh = ('for f in /home/*/korin-cloud/env.sh; do [ -f "$f" ] && . "$f"; done; '
-              'exec python3 -I tools/python/pctest.py "$@"')
+              'exec python3 -u -I tools/python/pctest.py "$@"')
         rc = subprocess.call(["wsl", "-u", "root", "--cd", ROOT, "--exec", "sh", "-c", sh, "sh",
                               "--qemu=-accel kvm " + a.qemu] + run)
     else:

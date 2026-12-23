@@ -581,7 +581,7 @@ static void screen_draw (void)
 	uint32_t *dst = uikit_canvas_pixels (w_cv, &cw, &ch);
 	if (!dst || cw < CV || ch < CV || !g_dist) return;
 	float t = (float) (now () - g_t0);
-	unsigned bg = jet (TJ_FACE), bezel = mix (jet (TJ_DARK), 0, 40), accent = jet (TJ_ACCENT);
+	unsigned bg = jet (TJ_FACE), bezel = mix (jet (TJ_DARK), bg, 70), accent = jet (TJ_ACCENT);
 	unsigned ring = g_state == S_CONNECTED ? accent : g_state == S_ERROR ? jet (TJ_DANGER)
 		: g_state == S_STOPPED ? jet (TJ_LINE) : jet (TJ_WARNING);
 	if (g_voice == V_LISTENING) ring = jet (TJ_SUCCESS);
@@ -753,8 +753,7 @@ static void setup_texts (void)
 		: TR ("Aucune clé : créez-la sur gadgets.muse.ai, puis collez-la ici.");
 	ui_w_set_text (w_keystate, (long) ks);
 	char b[400];
-	snprintf (b, sizeof b, TR ("Nom Bluetooth : %s · nœud : %s · MuseGadget %s"), *g_ble ? g_ble : "?", *g_node ? g_node : "?",
-		*g_version ? g_version : "?");
+	snprintf (b, sizeof b, TR ("Nom Bluetooth : %s · nœud : %s"), *g_ble ? g_ble : "?", *g_node ? g_node : "?");
 	ui_w_set_text (w_ble, (long) b);
 	ui_w_enable (w_pair, !g_pairing && !strcmp (g_token, "set"));
 	ui_w_enable (w_cancel, g_pairing);
@@ -1010,8 +1009,8 @@ static void lay_out (void)
 	y += CTL + 4;
 	ui_w_move (w_keystate, x, y, rw, lh);
 	y += lh + 12;
-	ui_w_move (w_ble, x, y, rw, lh);
-	y += lh + 2;
+	ui_w_move (w_ble, x, y, rw, 2 * lh);
+	y += 2 * lh + 2;
 	ui_w_move (w_help, x, y, rw, 3 * lh);
 	y += 3 * lh + 4;
 	int b1 = (int) ui_text_width ((long) TR ("Appairer"), PX, f_ui ()) + 32, b2 = (int) ui_text_width ((long) TR ("Annuler"), PX, f_ui ()) + 32;
@@ -1149,7 +1148,7 @@ int main (void)
 	ui_textbox_hint (w_key, (long) TR ("collez la clé de gadgets.muse.ai"));
 	w_bkey = ui_pushbutton (0, 0, 80, CTL, (long) TR ("Enregistrer"), 0);
 	w_keystate = ui_label (0, 0, 10, 20, (long) "", ULB_DIM);
-	w_ble = ui_label (0, 0, 10, 20, (long) "", 0);
+	w_ble = ui_label (0, 0, 10, 20, (long) "", ULB_WRAP);
 	w_help = ui_label (0, 0, 10, 40, (long) TR ("Appairer ouvre le Bluetooth : dans l'app Muse du téléphone, ajoutez un gadget, "
 		"choisissez ce nom, confirmez, puis prenez « réseau actuel » pour le Wi-Fi. Le PC doit déjà être en ligne."), ULB_DIM | ULB_WRAP);
 	w_pair = ui_pushbutton (0, 0, 80, CTL, (long) TR ("Appairer"), UB_DEFAULT);
