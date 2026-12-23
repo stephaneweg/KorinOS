@@ -1,0 +1,2 @@
+// (le moteur de Koton, compile ici tel quel : song.cpp et sound.cpp s'en servent)
+#include "../koton/engine/theory.cpp"

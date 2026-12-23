@@ -857,14 +857,14 @@ But : les fondations pour faire tourner Claude Code (puis Node.js) et les progra
 
 - [ ] **Nouvelles apps retenues par l'utilisateur** (23/12/2026 ; étude du marché : [etude/IDEES-APPS.md](etude/IDEES-APPS.md),
       noms provisoires). Une étude et des maquettes pour chacune avant le code.
-      1. **Points et voix** (nom provisoire ; la première, décision du 23/12) : des points suivent les voix d'un
-         morceau MIDI, FM Song ou Koton, avec export MP4 ; étude `docs/DESIGN-POINTS-ET-VOIX.md`. Suite possible,
-         **Prisme** : des nœuds reliés pour des images vivantes pilotées par la
-         musique, à la TouchDesigner ;
-      2. **Métamoteur** à la Copernic Agent : plusieurs moteurs web à la fois (API officielles), résultats affinés par
+      1. **MusicMachine** (« Points et voix » ; en cours, 23/12) : des points suivent les voix d'un morceau MIDI, FM Song
+         ou Koton, avec export MP4 ; étude [DESIGN-POINTS-ET-VOIX.md](DESIGN-POINTS-ET-VOIX.md). Suite possible,
+         **Prisme** : des nœuds reliés pour des images vivantes pilotées par la musique, à la TouchDesigner ;
+      2. **Manuscrit** (la suivante, décision du 23/12) : l'atelier des textes longs, d'abord pour écrire un roman ;
+         import d'un roman existant depuis des fichiers (`.md` en premier) ;
+      3. **Métamoteur** à la Copernic Agent : plusieurs moteurs web à la fois (API officielles), résultats affinés par
          champ lexical, recherches gardées ;
-      3. **Classeur** : les papiers de la maison lus, classés, reliés à Budget, Mail et Calendrier ;
-      4. **Manuscrit** : l'atelier des textes longs ;
+      4. **Classeur** : les papiers de la maison lus, classés, reliés à Budget, Mail et Calendrier ;
       5. **Atlas** : cartes et itinéraires hors ligne.
-      L'ordre de 2 à 5 est une proposition.
-- [ ] **WebStudio 2**, à la WebMatrix 3 (23/12/2026) : [DESIGN-WEBSTUDIO.md](DESIGN-WEBSTUDIO.md) §9, maquettes à valider.
+      L'ordre de 3 à 5 est une proposition.
+- [ ] **WebStudio 2**, à la WebMatrix 3 (23/12/2026) : [DESIGN-WEBSTUDIO.md](DESIGN-WEBSTUDIO.md) §9, maquettes validées le 23/12.

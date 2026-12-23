@@ -53,7 +53,7 @@ KEEP_GOING=${KEEP_GOING:-0}
 ALL="letters sheet slides folio diagram base cardfile media circuits basic qbasic qbstudio gpiolab turtle cosmozoom irc mail telegram
 courier calendar notes paint pdf photos printd archiver iconedit disks pinball critters arabesque pocketqi help imageview
 screenshot budget ndsemu nesemu gbemu gbaemu snesemu n64emu gcemu n3dsemu terminal files welcome editor viewer calculator uidemo builder mediaplayer mixer music piano
-recorder targets bubbles arkanoid pkgman pkg pkgd webd smbd smbfs oauthd keyvault gdrivefs taskd webstudio koton llm vibe claude mai forge
+recorder targets bubbles arkanoid pkgman pkg pkgd webd smbd smbfs oauthd keyvault gdrivefs taskd webstudio koton musicmachine llm vibe claude mai forge
 2048 clock control fmtracker freecell gamelib invaders mandelbrot pipes same snake solitaire taskman vmmanager tetris installer weather asteroids parkingjam jamendo spotify netflix disneyplus tf1plus primevideo terracube relics undervault win16 morpho drums imgmount"
 # (le Pi : les services du PC qu'il n'a pas encore)
 # (pkgapplet : le volet Logiciels de Réglages seul, sys/applets/pkg.so ; l'app pkgman du Pi vient de tools/pkg/build.sh)
@@ -381,6 +381,8 @@ build_one () { # nom
 		TK=""
 		for t in TKDESTEP TKDEIGES TKDESTL TKXCAF TKVCAF TKV3d TKService TKCAF TKLCAF TKCDF TKDE TKXSBase TKFillet 			TKOffset TKFeat TKBool TKBO TKPrim TKHLR TKMesh TKShHealing TKTopAlgo TKGeomAlgo TKBRep TKGeomBase TKG3d 			TKG2d TKMath TKernel; do [ -f "$OCL/lib$t.a" ] && TK="$TK -l$t"; done
 		EXTRA="-L$OCL -L$CAO/planegcs/lib -Wl,--start-group $TK -lplanegcs -Wl,--end-group" ;;
+	musicmachine)	# (le moteur de Koton, inclus par ses koton_*.cpp : ui/json.hpp)
+		FLAGS="$FLAGS -I$ROOT/src/apps/koton" ;;
 	cosmozoom)	# (GpuKit par GlKit sur le PC : gk_gl_attach)
 		glkit_extra gk || return 0 ;;
 	morpho)	# (l'animal de compagnie en 3D : GpuKit par GlKit sur le PC quand GlKit est construit, gk_gl_attach ; sinon le

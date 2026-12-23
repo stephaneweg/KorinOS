@@ -341,7 +341,7 @@ classes) et vérification des liens ; fichiers changés hors de l'éditeur (§5.
 ## 9. WebStudio 2, à la WebMatrix 3 (décision du 23/12/2026)
 
 Demande de l'utilisateur, captures de WebMatrix 2 et 3 à l'appui : « faire WebStudio plus ressemblant à WebMatrix 3 ».
-Propositions acceptées ; **maquettes à valider avant de coder** :
+Propositions acceptées, **maquettes validées le 23/12** :
 [maquettes/webstudio/maquettes.html](maquettes/webstudio/maquettes.html) (six écrans, Givre et Onyx Noir). Rien n'est
 encore écrit dans `src/`.
 

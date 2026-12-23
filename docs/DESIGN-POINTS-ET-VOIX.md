@@ -1,6 +1,6 @@
-# Points et voix (nom provisoire) : la musique en images
+# MusicMachine : la musique en images (« Points et voix »)
 
-Étude du 23/12/2026. Rien n'est encore codé pour Korin. L'essai est une page web :
+Étude du 23/12/2026 ; l'app est `src/apps/musicmachine` (étapes 1 et 2 du §5). L'essai est une page web :
 `docs/maquettes/points-et-voix/index.html` (à ouvrir dans un navigateur).
 
 ## 1. Ce que l'utilisateur a décidé
@@ -8,7 +8,7 @@
 * Des points suivent les voix d'un morceau : ils avancent et pulsent en rythme, leur hauteur suit les notes. L'essai plaît.
 * L'app ouvre **MIDI** (`.mid`), **FM Song** (`.fms`, FM Tracker) et **Koton Studio** (`.kson`).
 * Elle **exporte en MP4**, l'image et le son ensemble.
-* Le nom est à trouver. Propositions : Sillage, Contrepoint, Luciole.
+* Elle s'appelle **MusicMachine**.
 
 Cette app prend la place de « Prisme » en tête des nouvelles apps ; les nœuds à relier attendront.
 

@@ -1,0 +1,8 @@
+# Manifeste de MusicMachine, la musique en images. Sans cle « opens » : ses formats s'ouvrent d'abord dans Media Player
+# (mid, fms) et dans Koton (kson), et la premiere app qui les declare serait prise par defaut ; « Ouvrir avec » la propose.
+name     = MusicMachine
+category = Musique
+description = MusicMachine montre un morceau MIDI, FM Song ou Koton en images : un point suit chaque voix, avance et pulse en rythme, et sa hauteur suit les notes.
+keywords = musique image animation visualiser visualisation voix notes midi fms kson koton canon points
+help = Fichier > Ouvrir (Ctrl+O) prend un morceau MIDI, FM Song (FM Tracker) ou Koton ; Fichier > Ouvrir l'exemple rend le canon de Pachelbel.
+help = Espace, ou un clic dans l'image, lit ou met en pause ; les flèches gauche et droite se déplacent de 5 secondes, Début revient au début.

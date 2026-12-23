@@ -834,6 +834,19 @@ def arabesque(ic):
     ic.fill(ic.poly([(74, 40), (86, 46), (86, 53), (74, 48)]), 0xFFFFFF)
 
 
+@icon('musicmachine', 0x15494B, 0x0A2224)
+def musicmachine(ic):
+    """MusicMachine : trois voix qui avancent, chacune un point et sa trace."""
+    w = 4.4 if not ic.small else 7
+    for c, pts in ((0xFFD166, [(12, 38), (30, 38), (38, 24), (62, 24)]), (0xFF7A59, [(12, 58), (24, 58), (32, 46), (46, 46), (54, 54), (72, 54)]),
+                   (0x7FD8FF, [(12, 78), (34, 78), (42, 72), (56, 72)])):
+        ic.fill(ic.line(pts, w), c, .75)
+        x, y = pts[-1]
+        ic.fill(ic.circ(x, y, 12), c, .25)
+        ic.fill(ic.circ(x, y, 7.4), c)
+        ic.fill(ic.circ(x, y, 3), 0xFFFFFF, .9)
+
+
 @icon('pdf', 0xF2595E, 0xB51E36, free=True)
 def pdf(ic):
     """Un document PDF en objet : la feuille, une image, deux lignes, la bande rouge."""
