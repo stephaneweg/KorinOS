@@ -10,7 +10,7 @@ comme Koton et KorinStudio, avec accès au manuscrit ouvert et passages référe
 * « Pas dans Bureautique » : le lanceur s'arrêtait à 128 apps (`AP_MAX`, porté à 250), corrigé dans pc 2026.11.162 et armpi 2026.11.67, publiés ;
   on ne sait pas si sa machine en a plus de 128. Ensuite : export docx, pdf, epub.
 * Page mise en forme (façon Word, barre d'outils, menu Format ; jamais de signes Markdown à l'écran, demande de l'utilisateur) : faite le
-  23/12 après la 1.2.0, publiée seulement à sa demande. L'import de son dépôt de roman a marché chez lui (tomes, parties, chapitres).
+  23/12, publiée en 1.3.0 (PC et Pi). L'import de son dépôt de roman a marché chez lui (tomes, parties, chapitres).
 * `ui_rbox (…, c1, c2)` : c1 et c2 sont un dégradé, pas un fond et un bord.
 * Le moteur du copilote est `src/lib/copilot` (Koton garde sa copie, `ui/copilot.h`).
 * Pièges : UIKit lit un raccourci de menu par sa première lettre (« Ctrl+Entrée » = Ctrl+E, « Alt+Haut » = Alt+H) : l'app les
