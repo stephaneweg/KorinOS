@@ -43,7 +43,9 @@ public:
 	bool look (Job &j, const Str &rel, Str &far);	// le fichier du serveur, pour le voir a cote
 	void pull (Job &j);				// « Depuis un serveur » : tout prendre dans un dossier neuf
 	bool test (Job &j);
+	pthread_mutex_t &lock () { return m_mx; }	// `changes`, pendant qu'un fil travaille
 private:
+	pthread_mutex_t m_mx = PTHREAD_MUTEX_INITIALIZER;
 	struct Base { Str hash; long long size = 0, time = 0, farSize = 0, farTime = 0; };
 	std::map<Str, Base> m_base;
 	void load_base ();

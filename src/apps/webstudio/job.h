@@ -10,6 +10,16 @@
 
 namespace ws {
 
+class Hold							// un verrou, le temps d'un bloc
+{
+public:
+	explicit Hold (pthread_mutex_t &m) : m_m (m) { pthread_mutex_lock (&m_m); }
+	~Hold () { pthread_mutex_unlock (&m_m); }
+	Hold (const Hold &) = delete;
+private:
+	pthread_mutex_t &m_m;
+};
+
 class Job
 {
 public:

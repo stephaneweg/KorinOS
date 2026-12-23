@@ -1,9 +1,12 @@
 # Manifeste de WebStudio, l'outil de développement web (docs/DESIGN-WEBSTUDIO.md)
 name     = WebStudio
 category = Développement
-description = WebStudio écrit des sites web : un site est un dossier ; le serveur de Korin le sert, F5 l'ouvre dans Jet et chaque enregistrement recharge la page.
-keywords = web site html css javascript serveur développement éditeur page internet webmatrix
-help = Fichier > Nouveau site crée un site dans HOME:/sites à partir d'un modèle (douze thèmes de plus avec le paquet Modèles de sites, chacun avec ses palettes) ; Site > Palette change les couleurs d'un site ; Ouvrir un dossier ouvre n'importe quel dossier.
-help = F5 (Voir dans Jet) lance le serveur du site et ouvre la page dans Jet ; Ctrl+S enregistre et la page se recharge.
-help = Double-clic dans l'arbre : un dossier se déplie, un fichier s'ouvre. Ctrl+Maj+F cherche dans tout le site.
-help = Le journal du serveur est en bas ; double-clic sur un 404 : créer le fichier qui manque. Site > Publier ajoute le site au serveur web de ce PC.
+description = WebStudio fait des sites web, de l'éditeur au serveur : modèles, éditeur HTML, CSS et JavaScript qui complète et corrige, serveur local, bases SQLite, rapports, publication par FTP et git.
+keywords = web site html css javascript serveur développement éditeur page internet webmatrix ftp publier git sqlite base sql référencement rapport
+help = Nouveau site part d'une page vide ou d'un modèle complet (douze avec le paquet Modèles de sites), avec ses couleurs ; Ouvrir un dossier prend n'importe quel site ; Depuis un serveur récupère un site par FTP ou clone un dépôt git.
+help = F5 enregistre, lance le serveur du site et montre la page dans Jet ; chaque enregistrement (Ctrl+S) recharge la page.
+help = L'éditeur propose balises, attributs, classes, couleurs et fichiers du site (Ctrl+Espace) ; Ctrl+clic suit un lien ou une classe ; clic droit sur un problème souligné : le corriger.
+help = Ctrl+P va à un fichier par son nom, Ctrl+Maj+F cherche dans tout le site.
+help = Bases de données : les tables d'un fichier SQLite dans une grille, des requêtes SQL, l'import et l'export CSV.
+help = Rapports : WebStudio lit chaque page et dit ce qui ne va pas, pourquoi, et comment le corriger.
+help = Distant publie par FTP chiffré : rien n'est envoyé ni effacé sans être montré d'abord. Code source valide, pousse et tire avec git.

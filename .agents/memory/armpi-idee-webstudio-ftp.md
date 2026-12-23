@@ -21,3 +21,6 @@ conflits quand un fichier a changé des deux côtés.
 
 Lien : DESIGN-WEBSTUDIO.md prévoit déjà « Publier vers une autre machine (FTP, SFTP, autre Korin) » pour plus tard.
 Voir [[armpi-idee-web]], [[armpi-idee-ftpfs]].
+
+**Fait le 23/12/2026** dans WebStudio 2 : FTP et FTP chiffré (pas SFTP), comparaison des deux côtés, mot de passe dans le
+coffre, réglages dans `.webstudio/` du site.

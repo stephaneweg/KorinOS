@@ -104,7 +104,7 @@
 - [Vibe avec Kimi K3](armpi-vibe-kimi.md) — pour plus tard : Vibe sur Korin avec le modèle Kimi K3, une fois le système au point
 - [Idée Godot](armpi-idee-godot.md) — Godot 4 sur Korin pour faire des jeux qui ciblent Korin ; plateforme korin, renderer Compatibility, à la fin du plan, après le GPU NVIDIA (avant le noyau du Pi en C)
 - [Installer D: sans QEMU](armpi-installer-sans-qemu.md) — pour les essais sur le ZBook : construire, vérifier, installer directement ; jamais annoncer une installation non vérifiée
-- [Serveur web maison et WebStudio](armpi-idee-web.md) — 14/11 : serveur maison (pas Apache), PHP et .NET, éditeur WebStudio ; avant SDL dans le plan du PC ; WebStudio en C++ natif, étude docs/DESIGN-WEBSTUDIO.md (aperçu dans Jet à côté) ; serveur webd fait et publié (paquet PC webd 1.0.0, 14/11)
+- [Serveur web maison et WebStudio](armpi-idee-web.md) — 14/11 : serveur maison (pas Apache), PHP et .NET, éditeur WebStudio ; avant SDL dans le plan du PC ; WebStudio en C++ natif, étude docs/DESIGN-WEBSTUDIO.md (aperçu dans Jet à côté) ; serveur webd fait et publié (paquet PC webd 1.0.0, 14/11) ; WebStudio 2 (à la WebMatrix 3) écrit le 23/12
 - [Serveur web maison et WebStudio](armpi-idee-web.md) — 14/11 : serveur maison (pas Apache), PHP et .NET, éditeur WebStudio ; avant SDL dans le plan du PC
 - [Idée : libs tierces dans /gcc](armpi-idee-libs-gcc.md) — quand stable : livrer zlib, OpenSSL, curl, SQLite, Skia, Mesa… avec le GCC de l'OS pour les apps compilées dans Korin
 - [Idée : CAO native](armpi-idee-cao.md) — fin du plan : successeur de 3DForge sur OpenCASCADE + PlaneGCS, interface de 3DForge gardée, façon Fusion/Shapr3D
@@ -117,7 +117,7 @@
 - [claude-acp](armpi-claude-acp.md) — 14/11 : agent Python sur la clé d'API (100 $ de l'abonnement Max), ACP, agent --claude ; jiter en Python pur ; posé à la main sur D: ; 05/12 : MCP en stdio et CLAUDE_ACP_BRIEF (Cortex)
 - [mai-acp](armpi-mai-acp.md) — 19/11 : agent générique compatible OpenAI (oai_acp sur claude_acp), profil MAI (Foundry), app MAI, agent --mai ; MAI-Code-1.1-Flash retiré le 9/12 ; données sous ~/.local ; **mis de côté le 20/11** (pas disponible en Belgique), paquet non publié
 - [Partage SMB](armpi-smb.md) — 15/11 : smbd (C sur le serveur de libsmb2) et smbfs (client vfs), korin.patch (dont bug de signature des composées fragmentées), docs/SMB.md
-- [Idée : WebStudio et FTP](armpi-idee-webstudio-ftp.md) — plus tard : ouvrir un site FTP synchronisé en local, bouton Publier (paramètres demandés puis gardés), bouton Synchroniser dans la liste des fichiers
+- [Idée : WebStudio et FTP](armpi-idee-webstudio-ftp.md) — fait dans WebStudio 2 (23/12) : ouvrir un site FTP synchronisé en local, bouton Publier (paramètres demandés puis gardés), bouton Synchroniser dans la liste des fichiers
 - [Godot](armpi-godot.md) — Godot 4.7.2 sur Korin PC, tools/godot ; éditeur, démo, export essayés sous QEMU le 15/11 ; ZBook/Pi pas encore ; export depuis Godot Windows par préréglage Linux + modèle Korin
 - [Multi-utilisateur](armpi-multi-utilisateur.md) — 15/11 : /home/<nom>, utilisateur system seul sur SYS:, sudo/authd, pkgd démon, /sbin ; étapes 1-4 et 6 faites sur le PC (17/11), vfs encore en access = log
 - [Branche future main](armpi-branche-future-main.md) — 15/11 : claude/x86-64-pc deviendra main ; ne pas ménager les autres branches pour les gros chantiers

@@ -209,7 +209,7 @@ void CodeView::paint_offer ()
 	if (pick < first) first = pick;
 	if (pick >= first + rows) first = pick - rows + 1;
 	int w = 280;
-	for (int i = first; i < first + rows; i++) w = std::max (w, 60 + text_w (offer.items[(size_t) i].text, 13, F_MONO ()) + text_w (offer.items[(size_t) i].info, 12));
+	for (int i = first; i < first + rows; i++) w = std::max (w, 60 + text_w (offer.items[(size_t) i].text, 13, F_MONO ()) + text_w (TR (offer.items[(size_t) i].info.c_str ()), 12));
 	w = std::min (w, std::min (560, W - 20));
 	int hgt = rows * R + 8, x = std::max (4, std::min (m_caretX - (int) (offer.typed.size () * cw) - 32, W - w - 16)), y = m_caretY + rh + 2;
 	if (y + hgt > H && m_caretY - hgt - 2 > 0) y = m_caretY - hgt - 2;
@@ -227,9 +227,10 @@ void CodeView::paint_offer ()
 		if (im) draw_image (im, x + 9, ry + 3, 20, 20);
 		else if (it.kind == IT_COLOR && it.color != 0xFFFFFFFF) box (x + 11, ry + 6, 14, 14, 3, it.color & 0xFFFFFF, jet (TJ_LINE_STRONG));
 		else glyph (G[it.kind], x + 10, ry + 5, 16, jet (TJ_TEXT3));
-		int iw = text_w (it.info, 12), tr = w - 48 - (it.info.empty () ? 0 : std::min (iw, w / 2) + 16);
+		const Str info = it.info.empty () ? Str () : Str (TR (it.info.c_str ()));
+		int iw = text_w (info, 12), tr = w - 48 - (it.info.empty () ? 0 : std::min (iw, w / 2) + 16);
 		text (it.text, x + 36, ry + 18, jet (TJ_TEXT1), 13, F_MONO (), tr);
-		if (!it.info.empty ()) { int m = std::min (iw, w / 2); text (it.info, x + w - 12 - m, ry + 18, jet (TJ_TEXT3), 12, 0, m); }
+		if (!it.info.empty ()) { int m = std::min (iw, w / 2); text (info, x + w - 12 - m, ry + 18, jet (TJ_TEXT3), 12, 0, m); }
 	}
 	if (n > rows) { int th = std::max (14, (hgt - 8) * rows / n), ty = y + 4 + (hgt - 8 - th) * first / std::max (1, n - rows); unsigned c = jet (TJ_LINE_STRONG); ui_rbox (x + w - 6, ty, 3, th, 1, c, c); }
 }

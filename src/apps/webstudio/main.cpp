@@ -30,7 +30,7 @@ void status (const Str &s) { s_message = s; s_messageAt = secs (); ui_view_dirty
 static const char MENUS[] =
 	"MFichier\nI1\tNouveau site...\nI2\tOuvrir un dossier...\tCtrl+O\nI3\tDepuis un serveur...\n-\nI4\tNouveau fichier...\tCtrl+N\nI5\tNouveau dossier...\nI13\tAjouter des fichiers...\n-\n"
 	"I8\tEnregistrer\tCtrl+S\nI9\tTout enregistrer\tCtrl+Maj+S\n-\nI10\tFermer l'onglet\tCtrl+W\nI11\tFermer le site\nI12\tQuitter\n"
-	"MÉdition\nI30\tAnnuler\tCtrl+Z\nI31\tRétablir\tCtrl+Y\n-\nI32\tCouper\tCtrl+X\nI33\tCopier\tCtrl+C\nI34\tColler\tCtrl+V\nI35\tTout sélectionner\tCtrl+A\n-\n"
+	"MÉdition\nI30\tAnnuler la frappe\tCtrl+Z\nI31\tRétablir\tCtrl+Y\n-\nI32\tCouper\tCtrl+X\nI33\tCopier\tCtrl+C\nI34\tColler\tCtrl+V\nI35\tTout sélectionner\tCtrl+A\n-\n"
 	"I36\tChercher\tCtrl+F\nI37\tRemplacer\tCtrl+H\nI38\tChercher dans le site...\tCtrl+Maj+F\n-\nI39\tAller à la ligne...\tCtrl+G\nI40\tAller à un fichier...\tCtrl+P\n-\nI41\tCommenter\tCtrl+/\nI42\tMettre en forme\n"
 	"MAffichage\nI66\tSite\tCtrl+1\nI67\tFichiers\tCtrl+2\nI68\tBases de données\tCtrl+3\nI69\tRapports\tCtrl+4\n-\nI60\tVolet\tCtrl+B\nI61\tPanneau du bas\tCtrl+J\nI62\tNuméros de ligne\n-\nI45\tTexte plus grand\nI46\tTexte plus petit\n"
 	"MSite\nI80\tVoir dans Jet\tF5\nI81\tDémarrer le serveur\nI82\tArrêter le serveur\tMaj+F5\nI83\tRedémarrer le serveur\n-\nI84\tPublier...\nI103\tComparer avec le serveur\nI101\tRéglages de publication...\n-\nI105\tServir ce site sur ce PC...\nI85\tOuvrir un terminal ici\nI86\tPalette...\nI172\tNouveau rapport\n"
@@ -109,7 +109,7 @@ static void build_ribbon ()
 	r.small (M_HISTORY, "glyph-tb-datetime", "Historique...", "Les derniers commits");
 	r.group ("Changements", "glyph-tb-check");
 	r.large (M_COMMIT, "glyph-tb-check", "Valider", "Un commit des fichiers cochés", rb::F_ACCENT);
-	r.large (M_REVERT, "glyph-tb-undo", "Annuler", "Rend au fichier choisi son texte du dernier commit");
+	r.large (M_REVERT, "glyph-tb-undo", "Annuler les changements", "Rend au fichier choisi son texte du dernier commit");
 	r.group ("Synchroniser", "glyph-tb-export");
 	r.large (M_PUSH, "glyph-tb-export", "Pousser", "Envoie les commits au serveur");
 	r.large (M_PULL, "glyph-tb-import", "Tirer", "Prend les commits du serveur");

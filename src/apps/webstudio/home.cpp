@@ -2,6 +2,7 @@
 // home.cpp -- l'accueil : les sites, un site neuf d'apres un modele, un site qui est deja sur un serveur
 //
 #include "ui.h"
+#include "net.h"
 #include <map>
 #include <string.h>
 #include <time.h>
@@ -110,6 +111,18 @@ static void start (int w, int h)
 		text (TR (C[i].t), x + 60, y + 34, jet (TJ_TEXT1), 16, F_BOLD (), cw - 72);
 		wrapped (TR (C[i].d), x + 60, y + 46, cw - 76, jet (TJ_TEXT2), 12);
 		s_hots.add (x, y, cw, ch, [id] { command (id); });
+	}
+	if (g_remoteJob.busy ())						// un site qui arrive d'un serveur
+	{
+		y += ch + 16;
+		box (x0, y, W, 52, 10, jet (TJ_RAISED), jet (TJ_LINE));
+		int bw = s_hots.button (x0 + W - 16 - text_w (TR ("Arrêter"), 13) - 24, y + 11, TR ("Arrêter"), [] { g_remoteJob.stop = true; });
+		const int span = 120, at = (int) (now () * 90) % (span + 40) - 40;	// (sa duree n'est pas connue : un trait qui passe)
+		ui_rbox (x0 + 18, y + 23, span, 6, 3, jet (TJ_SUNKEN), jet (TJ_SUNKEN));
+		int a = std::max (0, at), b = std::min (span, at + 40);
+		if (b - a > 5) ui_rbox (x0 + 18 + a, y + 23, b - a, 6, 3, jet (TJ_ACCENT), jet (TJ_ACCENT));
+		text (g_remoteJob.what (), x0 + span + 34, y + 31, jet (TJ_TEXT1), 13, 0, W - span - bw - 80);
+		y -= ch - 52;
 	}
 	y += ch + 40;
 	text (TR ("Mes sites"), x0, y, jet (TJ_TEXT1), 18, F_BOLD ());
@@ -253,7 +266,7 @@ bool home_event (long w, long code)
 	if (w == s_name) { if (code == UN_ACTIVATE) later (create); return true; }
 	return w == s_git || w == s_db;
 }
-void home_tick () {}
+void home_tick () { static bool was; bool b = g_remoteJob.busy (); if (s_on && s_page == 0 && (b || was)) ui_view_dirty (g_home); was = b; }
 
 // ---- la palette d'un site fait d'apres un modele ------------------------------------------------------------------------------------------------------
 static std::vector<Palette> s_pals;
@@ -274,6 +287,13 @@ static void pal_paint (long, long w, long h)
 	}
 }
 static long pal_mouse (long v, long k, long, long y, long) { if (k == 1 && y / 44 < (long) s_pals.size ()) { s_pick = (int) y / 44; ui_view_dirty (v); } return 0; }
+static long pal_key (long v, long hid, long, long)
+{
+	if (hid != KEY_UP && hid != KEY_DOWN) return -1;
+	s_pick = std::max (0, std::min ((int) s_pals.size () - 1, s_pick + (hid == KEY_UP ? -1 : 1)));
+	ui_view_dirty (v);
+	return 0;
+}
 void palette_dialog ()
 {
 	Str id, cur;
@@ -288,7 +308,8 @@ void palette_dialog ()
 	int h = (int) s_pals.size () * 44;
 	long d = ui_dialog_begin (420, h + 80, (long) TR ("Palette"));
 	long v = ui_view (16, 14, 388, h, 0);
-	ui_view_on (v, (long) pal_paint, (long) pal_mouse, 0, 0);
+	ui_view_on (v, (long) pal_paint, (long) pal_mouse, (long) pal_key, 0);
+	ui_w_focus (v);
 	long e = ui_dialog_button (d, 0, (long) TR ("Appliquer"), 1, UB_DEFAULT, 406);
 	ui_dialog_button (d, 1, (long) TR ("Annuler"), 0, 0, e);
 	ui_dialog_cancel (d, 0);

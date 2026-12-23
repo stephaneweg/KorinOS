@@ -49,6 +49,13 @@ class Gestion(http.server.BaseHTTPRequestHandler):
             return
         n = int(self.headers.get("Content-Length") or 0)
         corps = self.rfile.read(n) if n else b""
+        # (au-dela de http.postBuffer, 1 Mo, git envoie par morceaux, sans annoncer la taille)
+        while "chunked" in (self.headers.get("Transfer-Encoding") or "").lower():
+            k = int(self.rfile.readline().split(b";")[0], 16)
+            corps += self.rfile.read(k)
+            self.rfile.readline()
+            if not k:
+                break
         if COMPTE and self.headers.get("Authorization") != "Basic " + base64.b64encode(COMPTE.encode()).decode():
             self.send_response(401)
             self.send_header("WWW-Authenticate", 'Basic realm="essai"')

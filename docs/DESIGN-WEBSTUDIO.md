@@ -342,8 +342,8 @@ classes) et vérification des liens ; fichiers changés hors de l'éditeur (§5.
 
 Demande de l'utilisateur, captures de WebMatrix 2 et 3 à l'appui : « faire WebStudio plus ressemblant à WebMatrix 3 ».
 Propositions acceptées, **maquettes validées le 23/12** :
-[maquettes/webstudio/maquettes.html](maquettes/webstudio/maquettes.html) (six écrans, Givre et Onyx Noir). Rien n'est
-encore écrit dans `src/`.
+[maquettes/webstudio/maquettes.html](maquettes/webstudio/maquettes.html) (six écrans, Givre et Onyx Noir).
+**Étapes 1 à 4 faites le 23/12** (état plus bas).
 
 **Ce qui change des réponses du §7** : le point 4 (« seulement l'arbre, pas de rail ») est **remplacé** : quatre espaces
 en bas à gauche, **Site, Fichiers, Bases de données, Rapports**, chacun avec son arbre au-dessus. L'aperçu reste dans
@@ -359,3 +359,22 @@ Jet, à côté (point 1).
 
 Glyphes à ajouter à `tools/icons` : arrêter, redémarrer, terminal, branche. À 800 × 600, une barre de 40 px avec un menu
 remplace le ruban, et les espaces sont dans le volet.
+
+### État (23/12/2026, WebStudio 2.0.0)
+
+Réécriture complète, dans `src/apps/webstudio/`. **Le moteur ne connaît pas l'écran** et se vérifie sur un Linux
+(`sh tools/webstudio/check.sh`, 6 337 contrôles) : `lex`, `markup`, `code` (le texte), `site`, `complete`, `check` et
+`report` (les règles), `net`, `ftp`, `sync`, `repo` (git), `data` (SQLite), `starter`. L'écran : `ui.h` (l'état partagé),
+`main` (menus, ruban, commandes), `draw`, `home`, `pane`, `docs`, `editor`, `panel`, `server`, `siteview`, `dataview`,
+`reportview`, `remote`, `source`. Textes anglais : `data/lang-en.txt` ; `tools/webstudio/strings.py` dit ce qui manque.
+
+**Essayé sous QEMU PC** (1280 × 800, Givre ; Onyx Noir et l'anglais en passant) : accueil, nouveau site, complétion,
+problèmes, recherche, palette, renommer un fichier, serveur local, grille d'une base et requête SQL, rapport, réglages
+FTP, certificat inconnu, comparer et publier par FTP chiffré, git (créer, valider, pousser, historique, cloner).
+**Pas encore essayé** : la page dans Jet et son rechargement (Jet n'est pas dans l'image d'essai), le coffre des mots de
+passe (service absent de l'image), récupérer par FTP, tirer, les branches et les différences à l'écran, l'import CSV,
+« Servir ce site », l'écran de 800 × 600, et le vrai PC.
+
+**Pièges** : `ui_w_move` prend toujours des coordonnées de fenêtre, même pour un enfant (`put_on`) ; la liste des
+changements d'un échange est refaite par un fil (`Sync::lock`). Pour essayer le réseau : `tools/webstudio/ftpd.py` et
+`tools/git/serve.py`, vus de QEMU à 10.0.2.2. **Reste** : l'étape 5.

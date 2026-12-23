@@ -132,7 +132,7 @@ int popup (long view, int x, int y, const Strs &items)
 	return (int) ui_popup_local (vx + x, vy + y, (long) b.data (), w);
 }
 void tell (const Str &t, const Str &m) { ui_message ((long) TR (t.c_str ()), (long) m.c_str (), UM_OK); redraw_all (); }
-bool sure (const Str &t, const Str &q) { bool r = ui_message ((long) TR (t.c_str ()), (long) q.c_str (), UM_OKCANCEL) == 1; redraw_all (); return r; }
+bool sure (const Str &t, const Str &q) { bool r = ui_message ((long) TR (t.c_str ()), (long) replaced (q, " ?", "\xC2\xA0?").c_str (), UM_OKCANCEL) == 1; redraw_all (); return r; }
 bool ask (const Str &t, const Str &q, Str &s)
 {
 	char b[1024];

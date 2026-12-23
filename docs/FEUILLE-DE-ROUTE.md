@@ -867,4 +867,5 @@ But : les fondations pour faire tourner Claude Code (puis Node.js) et les progra
       4. **Classeur** : les papiers de la maison lus, classés, reliés à Budget, Mail et Calendrier ;
       5. **Atlas** : cartes et itinéraires hors ligne.
       L'ordre de 3 à 5 est une proposition.
-- [ ] **WebStudio 2**, à la WebMatrix 3 (23/12/2026) : [DESIGN-WEBSTUDIO.md](DESIGN-WEBSTUDIO.md) §9, maquettes validées le 23/12.
+- [ ] **WebStudio 2**, à la WebMatrix 3 (23/12/2026) : [DESIGN-WEBSTUDIO.md](DESIGN-WEBSTUDIO.md) §9 ; étapes 1 à 4
+      faites (version 2.0.0) ; reste PHP dans webd et la galerie d'apps.

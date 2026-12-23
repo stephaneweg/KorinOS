@@ -255,7 +255,7 @@ void rename_file (const Str &rel)
 		Str l;
 		for (size_t i = 0; i < users.size () && i < 8; i++) l += "\n    " + users[i];
 		if (users.size () > 8) l += "\n    ...";
-		if (ui_message ((long) TR ("Renommer"), (long) (fmt (TR ("%d fichier(s) mènent à « %s ». Corriger leurs liens ?"), (int) users.size (), rel.c_str ()) + "\n" + l).c_str (), UM_YESNO) == 1)
+		if (ui_message ((long) TR ("Renommer"), (long) (replaced (fmt (TR ("%d fichier(s) mènent à « %s ». Corriger leurs liens ?"), (int) users.size (), rel.c_str ()), " ?", "\xC2\xA0?") + "\n" + l).c_str (), UM_YESNO) == 1)
 			for (const Str &u : users)
 			{
 				Str t, o;

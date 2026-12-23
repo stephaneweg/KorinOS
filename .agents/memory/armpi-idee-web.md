@@ -67,3 +67,7 @@ maker, project, stage ; palettes pour les 12 (css/palette.css + palettes/<id>.cs
 WebStudio 1.1.0 : liste et pastilles dans Nouveau site, Site › Palette…, --new NOM MODELE PALETTE. Outils (scratchpad,
 pas dans le dépôt) : engine.py (les couleurs d'un CSS -> variables, vérifié pixel à pixel), mock.py (captures « Orbe »).
 Piège : build/pc/apps/sdroot garde les dossiers de modèles retirés -> les effacer avant sysroot_apps.
+**23/12/2026 : WebStudio 2 écrit** (à la WebMatrix 3, réécriture complète, carte blanche de l'utilisateur) : état, essais
+faits et pas faits dans docs/DESIGN-WEBSTUDIO.md §9. Les nouveaux glyphes du ruban (`res/icons/glyph-tb-*`) sont dans le
+paquet **pc** : publier `webstudio` 2 demande aussi `pc` (et `webstudio-templates`, dont les aperçus ont changé).
+Piège trouvé en route : usbd jetait les envois USB vides sur xHCI, une trame réseau de 64 octets ne partait pas (corrigé).

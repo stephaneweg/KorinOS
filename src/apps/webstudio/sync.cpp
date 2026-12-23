@@ -118,7 +118,7 @@ static Str today () { time_t t = ::time (0); struct tm *m = localtime (&t); retu
 
 void Sync::compare (Job &j)
 {
-	changes.clear ();
+	{ Hold h (m_mx); changes.clear (); }
 	Ftp f;
 	if (!begin (j, f)) return;
 	load_base ();
@@ -181,7 +181,7 @@ void Sync::compare (Job &j)
 	for (auto b = m_base.begin (); b != m_base.end (); ) if (!near.count (b->first) && !far.count (b->first)) b = m_base.erase (b); else ++b;
 	save_base ();
 	std::stable_sort (v.begin (), v.end (), [] (const Change &a, const Change &b) { return a.rel < b.rel; });
-	changes = v;
+	{ Hold h (m_mx); changes = v; }
 	when = today ();
 	end (f, true);
 }
@@ -252,6 +252,7 @@ void Sync::apply (Job &j)
 	bool stopped = j.stop;
 	end (f, ok);
 	if (stopped && !ok) { error = FE_NET; netError = NE_STOP; }
+	Hold h (m_mx);
 	changes.erase (std::remove_if (changes.begin (), changes.end (), [] (const Change &c) { return c.act == -1; }), changes.end ());
 }
 bool Sync::look (Job &j, const Str &rel, Str &far) { Ftp f; return begin (j, f) && end (f, f.get (rel, far)); }

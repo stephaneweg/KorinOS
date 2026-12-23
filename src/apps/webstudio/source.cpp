@@ -86,7 +86,7 @@ static bool ready ()							// un depot : sinon le proposer
 	if (!g_repo.git) { g_repo.why = GW_NOGIT; g_repo.detail.clear (); trouble (); return false; }
 	if (g_repo.repo) return true;
 	if (sure ("Code source", TR ("Ce site n'a pas de dépôt git. En créer un ?\n\nIl garde l'histoire de chaque fichier, et permet de l'envoyer sur GitHub ou un autre serveur.")))
-		work (TR ("Création du dépôt..."), [] { return g_repo.create (); }, [] { status (TR ("Le dépôt est créé.")); });
+		work (TR ("Création du dépôt..."), [] { return g_repo.create (); }, [] { status (TR ("Le dépôt est créé.")); open_page (DK_SOURCE, "Code source"); });
 	return false;
 }
 static bool has_server ()

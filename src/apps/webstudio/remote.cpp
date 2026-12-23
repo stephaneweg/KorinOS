@@ -200,6 +200,7 @@ static void paint (long, long w, long h)
 	s_hots.clear ();
 	ui_fill (0, 0, w, h, jet (TJ_SURFACE));
 	const Settings &s = g_sync.set;
+	Hold hold (g_sync.lock ());						// (le fil d'un echange refait la liste)
 	const std::vector<Change> &C = g_sync.changes;
 	const bool busy = g_remoteJob.busy ();
 	int n = planned (), y = HEAD - s_scroll.pos, W = (int) w;
@@ -217,7 +218,7 @@ static void paint (long, long w, long h)
 		Str z = size_text (c.kind == CH_GONE || c.kind == CH_FAR_NEW ? c.farSize : c.size);
 		text (z, cSize + 70 - text_w (z, 12), y + 20, jet (TJ_TEXT2), 12);
 		text (TR (kind_name (c.kind)), cKind, y + 20, c.kind == CH_BOTH ? tone (TJ_DANGER) : jet (TJ_TEXT2), 13, 0, 180);
-		text (TR (act_name (c.act)), cAct, y + 20, c.act == DO_DROP_FAR || c.act == DO_DROP_HERE ? tone (TJ_DANGER) : on ? accent () : jet (TJ_TEXT3), 13, 0, 150);
+		text (c.act < 0 ? TR ("Fait") : TR (act_name (c.act)), cAct, y + 20, c.act == DO_DROP_FAR || c.act == DO_DROP_HERE ? tone (TJ_DANGER) : on ? accent () : jet (TJ_TEXT3), 13, 0, 150);
 		chevron (W - 26, y + 15, true, jet (TJ_TEXT2));
 		s_hots.add (0, y, cAct - 10, RH, [i] { if (i < g_sync.changes.size () && !g_remoteJob.busy ()) { Change &c = g_sync.changes[i]; c.act = c.act == DO_NOTHING ? acts (c)[0] : DO_NOTHING; } }, [i, y] { act_menu (i, s_hots.mx, y + RH); });
 		s_hots.add (cAct - 10, y, 190, RH, [i, y, cAct] { act_menu (i, cAct - 10, y + RH); });
@@ -331,7 +332,7 @@ void remote_tick ()
 		if (S.netError != NE_STOP) tell ("Publication", trouble (S.error, S.netError, S.detail));
 		else status (TR ("Arrêté."));
 	}
-	else if (op == OP_TEST) status (TR ("La connexion fonctionne."));
+	else if (op == OP_TEST) tell ("WebStudio", TR ("La connexion fonctionne."));
 	else if (op == OP_COMPARE) { s_compared = true; status (S.changes.empty () ? Str (TR ("Tout est à jour des deux côtés.")) : fmt (TR ("%d différence(s)"), (int) S.changes.size ())); }
 	else if (op == OP_APPLY)
 	{
