@@ -21,5 +21,7 @@ comme Koton et KorinStudio, avec accès au manuscrit ouvert et passages référe
   traite elle-même ; F11 est pris par Elegant (diagnostic). QEMU a un clavier AZERTY : `ctrl-w` y fait Ctrl+Z ; `type:` envoie Entrée.
 * `pub.py` refuse un paquet tant que le précédent (même index) n'est pas poussé ; `tools/office/build.sh` ne copie pas `help_*.md` :
   les poser dans `build/sdroot/apps/<app>.app` avant `--pi`.
-* 1.5.0 (23/12/2026, écrite à sa demande) : l'**entretien** (« grilling ») : `ask_question`, journal `interviews/*.md`, bilan, rangement après
+* 1.5.0 (publiée le 23/12/2026, PC et Pi) : l'**entretien** (« grilling ») : `ask_question`, journal `interviews/*.md`, bilan, rangement après
   accord seulement (verrou dans `Tools::call`). Vérifié contre un faux Claude (banc et QEMU), pas encore avec le vrai.
+* Publier pour le Pi : `tools/office/build.sh` construit dans `build/office/sdroot`, `pub.py --pi` lit `build/sdroot` : copier `main` de l'un à
+  l'autre, sinon l'ancien programme part (vu à l'essai à blanc de la 1.5.0).
