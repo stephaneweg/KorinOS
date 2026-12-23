@@ -7,7 +7,7 @@
 
 #include "svclib.h"
 
-#define AP_MAX 128
+#define AP_MAX 250 /* (une place tient sur un octet, 0xFF : aucune) ; au-delà, une app ne paraît nulle part */
 #define AP_NOM 32 /* nom (paquet sans .app) */
 #define AP_LIB 40 /* libellé UTF-8 */
 #define CA_MAX 24

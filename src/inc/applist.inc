@@ -9,7 +9,7 @@
 ;	bl applis_load ; ap_n applications, ca_n categories
 ; ============================================================================
 
-AP_MAX		= 128
+AP_MAX		= 250			; (sur un octet, comme applist.h)
 AP_NOM		= 32			; nom (paquet sans .app)
 AP_LIB		= 40			; libelle UTF-8
 CA_MAX		= 24
