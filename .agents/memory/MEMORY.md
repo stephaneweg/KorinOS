@@ -169,3 +169,4 @@
 - [Installateur du Pi](armpi-installateur-pi.md) — 08/12 : KorinPiInstaller (Rust, egui) pour Windows, devenu KorinInstaller 1.1.0 (PC ou Pi) le 09/12, carte FAT32 + ext4, réglages, paquets ; publié le 09/12 (Release + site), vérifié sous QEMU (aussi en mode paquets), pas encore sous Windows ni sur une vraie carte
 - [armpi-pocketterm.md](armpi-pocketterm.md) : le PocketTerm35 (GT911 en I2C 1, batterie inconnue, balayage I2C de hwmanager)
 - [Ruban bureautique](armpi-ruban-bureautique.md) — Letters, Sheet, Slides, Base : ruban à la Microsoft 365 (src/lib/ribbon), 17/12/2026 ; publié PC et Pi le 19/12 ; dans main le 19/12
+- [MusicMachine](armpi-musicmachine.md) — musique en images (MIDI, FMS, KSON), publiée le 23/12 ; restent autres vues et export MP4 ; Manuscrit ensuite (maquettes à valider)

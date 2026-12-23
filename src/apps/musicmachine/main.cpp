@@ -162,6 +162,7 @@ static void toggle ()
 	if (!g_player.playing () && g_player.position () >= g_song.length) g_player.seek (0);
 	g_player.play (!g_player.playing ());
 	g_dirty = true;
+	g_dirty = true;
 }
 static void seek (double s) { g_player.seek (s); g_dirty = true; }
 
@@ -272,7 +273,7 @@ int main (int argc, char **argv)
 
 	for (bool run = true; run; )
 	{
-		bool on = g_player.playing ();
+		bool on = g_player.playing () && g_player.ready ();		// (le son se charge : l'image attend, sans se redessiner)
 		if (on || g_dirty) frame ();
 		if (g_player.ended ()) { g_player.seek (0); g_dirty = true; }
 		show_state ();

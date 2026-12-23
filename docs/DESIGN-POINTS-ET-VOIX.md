@@ -55,9 +55,9 @@ même si la machine est lente. Cela demande un dessin qui ne dépend que de l'in
 
 ## 5. Étapes
 
-1. **Le modèle et les lecteurs** : MIDI, FMS, KSON en notes ; banc sous Linux sur les démos de Koton et les
+1. **Le modèle et les lecteurs** (fait le 23/12) : MIDI, FMS, KSON en notes ; banc sous Linux sur les démos de Koton et les
    59 morceaux de FM Tracker.
-2. **L'app** : fenêtre, vue Fils, son synchronisé sur la position jouée (`ak_position`), déplacement.
+2. **L'app** (faite le 23/12, essayée sous QEMU, paquet `musicmachine`) : fenêtre, vue Fils, son synchronisé sur la position jouée (`ak_position`), déplacement.
 3. **Perles, Ronde**, volet des voix, palettes, plein écran.
 4. **`mp4enc`** : construction pour le PC puis le Pi, essai comparé x264 / OpenH264.
 5. **Exporter** : dialogue, formats d'image, avancement ; fichier relu dans Media Player et sur un autre appareil.
