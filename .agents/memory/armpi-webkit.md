@@ -88,7 +88,7 @@ finissent proprement. Adresse dans la zone des kits et bibliothèques (ASLR) : �
 de Fichiers vers une zone de saisie de fichiers d'une page) pour la rattacher à une fonction.
 
 **02/12/2026, Messenger lent** : WebSockets `wss` de Jet, les messages arrivés groupés restaient dans les tampons TLS
-jusqu'au paquet suivant ; envoi retardé de 20 ms. Patch 0021 (essayé sur le ZBook avec le SDK 1.4.8, pas publié) ;
+jusqu'au paquet suivant ; envoi retardé de 20 ms. Patch 0021 (essayé sur le ZBook avec le SDK 1.4.8, publié dans jet 1.4.24) ;
 essai : tools/webkit/tests/latency/run.sh ; docs/WEBKIT.md « Messenger lent ».
 Même jour : Messenger restait en chargement (aussi avec 1.4.22) : dans un worker, `WebAssembly.instantiate` ne
 répondait jamais (boucle du fil jamais tournée : patch 0022, `OS(ONYX)` à côté de `OS(WINDOWS)`) ; après, le code PIN
@@ -99,11 +99,14 @@ fil prototypée dans tools/webkit/tests/latency/tcache.c) ; numberOfProcessorCor
 que sous Linux ».
 02/12 (suite) : le premier 0023 faisait mourir le processus réseau à la relecture du cache (pas de lien physique ;
 fileTimes sans branche) : corrigé et commité (branche claude/jet-messenger). libposix : réserve par thread
-(malloc_cache.c) et verrous à attente active, essayés sur le ZBook, commités (c1617780), **pas publiés** (docs/POSIX.md).
+(malloc_cache.c) et verrous à attente active, essayés sur le ZBook, commités (c1617780), publiés dans gcc 1.0.17 PC (docs/POSIX.md).
 Piège des essais : netd garde le port d'un serveur qui vient de finir ; les messages d'abort des process de Jet sont
 au journal du noyau, pas dans la sortie.
 
-02/12 (arrêt) : état et reste à faire dans docs/agents/JET-MESSENGER.md. self_path par /proc/self/exe : écrit, pas compilé.
+02/12 (arrêt) : état et reste à faire dans docs/agents/JET-MESSENGER.md. self_path par /proc/self/exe : compilé, sans effet pour un chemin relatif (chdir ("/") de main.cpp avant).
+24/12/2026 : **jet 1.4.24 et gcc 1.0.17 publiés pour le PC** (cloud, essayés sous QEMU : ws/wss, feat, cache disque ; pas
+sur le ZBook). Pièges : les pages d'essai doivent être en https depuis l'invité (10.0.2.2 n'est pas une origine sûre) ; construit
+sans build/pc/linux/cdmhost, pub.py garde cdmhost et cdmupdate déjà publiés.
 **08/12/2026, menu du clic droit (jet 1.4.23, fe9f38d3, publié 8f21992a)** : demande de l'utilisateur (copier texte
 et image, ouvrir dans un nouvel onglet, enregistrer sous). WebKit a ENABLE_CONTEXT_MENUS 0 : le menu est fait dans
 main.cpp (cx_*), d'après engine_hit_urls et un script (texte choisi, champ) ; octets par engine_resource

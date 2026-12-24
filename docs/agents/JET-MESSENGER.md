@@ -1,6 +1,7 @@
 # Jet : Messenger et la vitesse (02/12/2026) : où on en est
 
-Session sur le ZBook, interrompue (ordinateur coupé). Branche `claude/jet-messenger`, **rien de poussé ni publié**.
+Session sur le ZBook, interrompue (ordinateur coupé). **Publié pour le PC le 24/12/2026** : jet 1.4.24 (patchs 0021 à
+0023) et gcc 1.0.17 (libposix neuve), construits dans le cloud et essayés sous QEMU. Le Pi : pas construit.
 Les mesures et les causes : `docs/WEBKIT.md` (« Messenger lent ») et `docs/POSIX.md` (« La réserve par thread »).
 
 ## Fait
@@ -11,8 +12,8 @@ Les mesures et les causes : `docs/WEBKIT.md` (« Messenger lent ») et `docs/POS
 | Worker : `WebAssembly.instantiate` sans réponse (messagerie chiffrée bloquée) | patch 0022 | ZBook, `feat.sh`, Messenger |
 | Cache disque toujours vide, puis processus réseau mort en le relisant | patch 0023 (les deux) | ZBook, `many.sh` |
 | Modèle de cache d'un navigateur | `engine_webkit.cpp` | ZBook |
-| libposix : réserve par thread de malloc, verrous à attente active | `malloc_cache.c`, `pthread*.c` | ZBook : `test/malloctest.c`, `posixtest` ; **pas** `dl`, **pas** le Pi |
-| Jet retrouve son fichier par `/proc/self/exe` | `engine_webkit.cpp` (`self_path`) | **pas compilé** |
+| libposix : réserve par thread de malloc, verrous à attente active | `malloc_cache.c`, `pthread*.c` | ZBook : `test/malloctest.c`, `posixtest` ; QEMU PC : les mêmes, avec `dl` et `posixtest-cxx` ; **pas** le Pi |
+| Jet retrouve son fichier par `/proc/self/exe` | `engine_webkit.cpp` (`self_path`) | QEMU : **sans effet pour un chemin relatif** (voir « Reste ») |
 
 L'utilisateur : avec tous les correctifs (hors `self_path`), les conversations arrivaient instantanément.
 
@@ -26,9 +27,11 @@ conversation restait très long : à remesurer avec la bonne version avant d'y c
 
 ## Reste
 
-1. Compiler `engine_webkit.cpp` (`tools/webkit/local/jetcc.sh`), relier, essayer.
-2. Cloud : construire et publier **Jet 1.4.23** (patchs jusqu'à 0023) et le paquet **gcc** (libposix neuve) ;
-   corriger `std::filesystem::space` dans libstdc++ ; envisager `-Werror=return-type`.
+1. `self_path` : `main.cpp` fait `chdir ("/")` avant le premier appel, et libposix ne déduit le chemin du programme
+   qu'à ce moment : `./main` lancé d'un autre dossier retombe sur `/apps/jet.app/main`. Lire `/proc/self/exe` avant
+   le `chdir`. En attendant, lancer un Jet d'essai par son chemin complet.
+2. Pi : reconstruire et publier jet et gcc, après un essai de la réserve de malloc sur la carte. Le paquet `pc` et les
+   autres programmes gardent l'ancienne libposix (liée en statique) jusqu'à leur reconstruction. Aussi : corriger `std::filesystem::space` dans libstdc++ ; envisager `-Werror=return-type`.
 3. Idées non faites : `poll` de libposix sur un ensemble mêlé (environ 5 ms par attente), netd (vu à 96 % d'un
    cœur), `WTF::numberOfProcessorCores` qui rend 1, défilement sur un fil à part.
 
