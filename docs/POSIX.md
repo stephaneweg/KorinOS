@@ -664,3 +664,35 @@ jusqu'à 255 caractères dans le système de fichiers, mais un chemin passe par 
 * `posixtest file` dans un dossier de `/` sur la vraie carte (20 réussis attendus, comme sous QEMU).
 * `posixtest ipc` (27 réussis attendus : canaux, mémoire partagée, un fils tué ; la charge mesure la
   vitesse réelle des anneaux sur quatre cœurs).
+
+## La réserve par thread de malloc, et les verrous (02/12/2026)
+
+newlib a un seul tas sous un seul verrou, et `lock_word` (`pthread_sync.c`) endormait le thread à la première
+rencontre puis réveillait **tous** les dormeurs : dès deux threads, chaque `malloc` + `free` coûtait dix fois plus.
+
+* **Les verrous** (tous les mutex, les verrous de newlib) : 100 tours d'attente active (`pause`, `yield` sur le Pi)
+  avant le futex ; la sortie ne réveille qu'un dormeur.
+* **`malloc_cache.c`** : `malloc`, `free`, `calloc` de libposix gardent par thread des blocs de 1 Ko au plus
+  (classes de 16 octets, 16 Ko ou 128 blocs par classe, 512 Ko par thread), remplis et rendus par lots sous une
+  seule prise du verrou, rendus au tas à la fin du thread (référence faible depuis `pthread.c`). Les blocs restent
+  ceux de newlib : `realloc`, `memalign`, `_malloc_r` se mélangent. Un programme qui apporte son `malloc` garde le
+  sien.
+
+Mesures (ZBook, `tools/webkit/tests/latency/mallocbench.c`, un malloc + free par thread) :
+
+| threads | avant | après |
+|---|---|---|
+| 1 | 47 ns | 10 ns |
+| 2 | 500 ns | 20 ns |
+| 4 | 1581 ns | 33 ns |
+| 8 | 3761 ns | 96 ns |
+
+Essais dans Korin : `test/malloctest.c` (blocs vérifiés échangés entre 12 threads, 1000 threads sans que le tas
+grandisse, `fork` pendant que 4 threads allouent, mutex) : 0 échec ; `posixtest` : tous les groupes passent, aux
+deux échecs près que la libposix d'avant a aussi sur le PC (nombre de cœurs et `RLIMIT_NOFILE` du Pi) ; `dl` pas
+essayé (le g++ de Korin refuse `-rdynamic`). Jet relié avec : 4 workers qui allouent 740-970 → 200-220 ms, un DOM de
+6000 éléments 132 → 115 ms. **Pas essayé sur le Pi. Pas publié** (paquets `pc` et `gcc` à reconstruire).
+
+Construire libposix dans Korin : `tools/posix/build.sh` avec un `gcc` qui écarte les en-têtes de la libposix
+installée (`-nostdinc`, `*cpp` vidé), puis lier avec `-B` un dossier dont le fichier `specs` désigne la neuve.
+

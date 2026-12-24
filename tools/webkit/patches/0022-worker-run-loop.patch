@@ -1,0 +1,16 @@
+Korin: workers: cycle the run loop of the thread (the generic WTF run loop, as on Windows): the deferred work of
+JavaScriptCore never ran in a worker, so an asynchronous WebAssembly.instantiate never settled (Messenger).
+
+--- a/Source/WebCore/workers/WorkerRunLoop.cpp
++++ b/Source/WebCore/workers/WorkerRunLoop.cpp
+@@ -291,7 +291,9 @@
+ 
+     CheckedPtr script = context->script();
+ 
+-#if OS(WINDOWS)
++// Korin: the generic run loop of this port, as on Windows. Without the cycle, the run loop timers of a worker's
++// thread never fire: the deferred work of JavaScriptCore (an asynchronous WebAssembly.instantiate never settled).
++#if OS(WINDOWS) || OS(ONYX)
+     RunLoop::cycle();
+ 
+     if (script) {

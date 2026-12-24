@@ -87,6 +87,23 @@ une adresse nulle (« process 65 (jet) arrêté : exception 14 … à 571b01a9ab
 finissent proprement. Adresse dans la zone des kits et bibliothèques (ASLR) : à reproduire sous QEMU (glisser-déposer
 de Fichiers vers une zone de saisie de fichiers d'une page) pour la rattacher à une fonction.
 
+**02/12/2026, Messenger lent** : WebSockets `wss` de Jet, les messages arrivés groupés restaient dans les tampons TLS
+jusqu'au paquet suivant ; envoi retardé de 20 ms. Patch 0021 (essayé sur le ZBook avec le SDK 1.4.8, pas publié) ;
+essai : tools/webkit/tests/latency/run.sh ; docs/WEBKIT.md « Messenger lent ».
+Même jour : Messenger restait en chargement (aussi avec 1.4.22) : dans un worker, `WebAssembly.instantiate` ne
+répondait jamais (boucle du fil jamais tournée : patch 0022, `OS(ONYX)` à côté de `OS(WINDOWS)`) ; après, le code PIN
+s'affiche. SDK 1.4.8 sur le ZBook : un essai à jour demande les surfaces (0017), les sources de Jet et skia-dev.
+Même jour, lenteur face à Linux : cache HTTP disque toujours vide (std::filesystem::space non implémenté ; patch 0023
++ modèle de cache navigateur) ; malloc très lent à plusieurs fils (verrou de libposix sans attente active ; réserve par
+fil prototypée dans tools/webkit/tests/latency/tcache.c) ; numberOfProcessorCores rend 1. docs/WEBKIT.md « Plus lent
+que sous Linux ».
+02/12 (suite) : le premier 0023 faisait mourir le processus réseau à la relecture du cache (pas de lien physique ;
+fileTimes sans branche) : corrigé et commité (branche claude/jet-messenger). libposix : réserve par thread
+(malloc_cache.c) et verrous à attente active, essayés sur le ZBook, commités (c1617780), **pas publiés** (docs/POSIX.md).
+Piège des essais : netd garde le port d'un serveur qui vient de finir ; les messages d'abort des process de Jet sont
+au journal du noyau, pas dans la sortie.
+
+02/12 (arrêt) : état et reste à faire dans docs/agents/JET-MESSENGER.md. self_path par /proc/self/exe : écrit, pas compilé.
 **08/12/2026, menu du clic droit (jet 1.4.23, fe9f38d3, publié 8f21992a)** : demande de l'utilisateur (copier texte
 et image, ouvrir dans un nouvel onglet, enregistrer sous). WebKit a ENABLE_CONTEXT_MENUS 0 : le menu est fait dans
 main.cpp (cx_*), d'après engine_hit_urls et un script (texte choisi, champ) ; octets par engine_resource

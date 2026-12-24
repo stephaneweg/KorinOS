@@ -1,0 +1,51 @@
+<!doctype html><meta charset="utf-8"><title>jetbench</title><body style="font:14px sans-serif"><h3>Essai de latence de Jet</h3><pre id="log"></pre><div id="anim" style="width:20px;height:20px;background:currentColor"></div>
+<script>
+const out = s => { document.getElementById('log').textContent += s + '\n'; return fetch('/result', {method:'POST', body:s}).catch(()=>{}); };
+const now = () => performance.now();
+const stats = a => { a = a.slice().sort((x,y)=>x-y); return `médiane ${a[a.length>>1].toFixed(1)} ms, p90 ${a[Math.floor(a.length*.9)].toFixed(1)}, max ${a[a.length-1].toFixed(1)} (${a.length})`; };
+const timeout = (p, ms) => Promise.race([p, new Promise((_, r) => setTimeout(() => r(new Error('délai')), ms))]);
+async function loop(n, f) { const t = []; for (let i = 0; i < n; i++) { const a = now(); await f(i); t.push(now() - a); } return stats(t); }
+function open(url) { return new Promise((ok, ko) => { const w = new WebSocket(url); w.binaryType = 'arraybuffer'; w.onopen = () => ok(w); w.onerror = () => ko(new Error('ws ' + url)); }); }
+const next = w => new Promise(ok => w.onmessage = e => ok(e.data));
+async function wsTests(url, label) {
+  const w = await timeout(open(url), 8000);
+  await out(`${label} écho 40 o : ` + await loop(60, async () => { const p = next(w); w.send('echo:' + 'a'.repeat(35)); await p; await new Promise(r => setTimeout(r, 7)); }));
+  for (const size of [8000, 16000, 20000, 40000, 100000, 400000]) {
+    const a = now(); let got = null, tick = null;
+    await new Promise(ok => { w.onmessage = e => { if (e.data === 'tick') { tick = now() - a; ok(); } else got = now() - a; }; w.send('big:' + size); setTimeout(ok, 8000); });
+    await out(`${label} message de ${size} o : reçu en ${got === null ? '—' : got.toFixed(1) + ' ms'} (relance du serveur à ${tick === null ? '—' : tick.toFixed(0) + ' ms'})`);
+  }
+  for (const [n, len] of [[5, 100], [20, 1500]]) {
+    const a = now(); const t = []; 
+    await new Promise(ok => { w.onmessage = e => { if (e.data === 'tick') ok(); else t.push(now() - a); }; w.send(`burst:${n}:${len}`); setTimeout(ok, 8000); });
+    await out(`${label} rafale de ${n} messages (${len} o) en un envoi : ${t.length} reçus, premier ${t[0]?.toFixed(1)} ms, dernier ${t[t.length-1]?.toFixed(1)} ms`);
+  }
+  w.close();
+}
+const req = r => new Promise((ok, ko) => { r.onsuccess = () => ok(r.result); r.onerror = () => ko(r.error); });
+const done = t => new Promise((ok, ko) => { t.oncomplete = ok; t.onabort = t.onerror = () => ko(t.error); });
+async function idb() {
+  const o = indexedDB.open('jetbench', 1); o.onupgradeneeded = () => o.result.createObjectStore('s');
+  const db = await timeout(req(o), 10000), v = 'x'.repeat(1000);
+  await out('IndexedDB écriture (1 transaction, 1 Ko) : ' + await loop(60, async i => { const t = db.transaction('s', 'readwrite'); t.objectStore('s').put(v, i); await done(t); }));
+  await out('IndexedDB écriture relâchée : ' + await loop(60, async i => { const t = db.transaction('s', 'readwrite', {durability:'relaxed'}); t.objectStore('s').put(v, i); await done(t); }));
+  await out('IndexedDB lecture (1 transaction) : ' + await loop(60, async i => { await req(db.transaction('s').objectStore('s').get(i)); }));
+  db.close(); indexedDB.deleteDatabase('jetbench');
+}
+async function main() {
+  let a = now(), x = 0; for (let i = 0; i < 3e8; i++) x = (x + i * 7) | 0; await out(`JS : boucle de 3e8 en ${(now()-a).toFixed(0)} ms (${x})`);
+  await out('setTimeout(0) : ' + await loop(60, () => new Promise(r => setTimeout(r, 0))));
+  await out('setTimeout(10) : ' + await loop(40, () => new Promise(r => setTimeout(r, 10))));
+  const mc = new MessageChannel(); await out('MessageChannel : ' + await loop(200, () => new Promise(r => { mc.port1.onmessage = r; mc.port2.postMessage(1); })));
+  const wk = new Worker('/worker.js'); await timeout(new Promise(r => { wk.onmessage = r; wk.postMessage(0); }), 5000);
+  await out('Worker aller-retour : ' + await loop(200, () => new Promise(r => { wk.onmessage = r; wk.postMessage(1); })));
+  await out('requestAnimationFrame : ' + await loop(90, () => new Promise(r => requestAnimationFrame(r))));
+  await out('fetch local : ' + await loop(60, async () => { await (await fetch('/ping')).text(); }));
+  await out('localStorage.setItem 1 Ko : ' + await loop(60, i => { localStorage.setItem('jb' + i, 'x'.repeat(1000)); })); localStorage.clear();
+  await out('crypto.subtle.digest : ' + await loop(60, () => crypto.subtle.digest('SHA-256', new Uint8Array(1000))));
+  for (const [u, l] of [['ws://127.0.0.1:18080/ws', 'ws'], ['wss://127.0.0.1:18443/ws', 'wss']]) try { await wsTests(u, l); } catch (e) { await out(l + ' : ' + e.message); }
+  try { await idb(); } catch (e) { await out('IndexedDB : ' + e); }
+  await out('FIN');
+}
+main().catch(e => out('ERREUR ' + e));
+</script>

@@ -81,12 +81,32 @@ static int valid_ts (const struct timespec *ts)
 	return ts != 0 && ts->tv_nsec >= 0 && ts->tv_nsec < 1000000000L;
 }
 
+/* un moment d'attente active : un verrou tenu quelques dizaines de ns (malloc, une file) se libere avant que le
+ * thread ait fini de s'endormir ; s'endormir tout de suite coutait un appel au noyau, un reveil et une migration a
+ * chaque rencontre */
+#define SPINS		100
+
+static inline void relax (void)
+{
+#if defined(__x86_64__)
+	__builtin_ia32_pause ();
+#else
+	__asm__ volatile ("yield");
+#endif
+}
+
 /* the internal lock (a bare "mutex 2" word) */
 static int lock_word (volatile unsigned *l, clockid_t clock, const struct timespec *abs)
 {
 	unsigned c = 0;
 	if (cas (l, 0, 1))
 		return 0;
+	for (int i = 0; i < SPINS; i++)
+	{
+		relax ();
+		if (__atomic_load_n (l, __ATOMIC_RELAXED) == 0 && cas (l, 0, 1))
+			return 0;
+	}
 	c = LOAD (l);
 	if (c != 2)
 		c = XCHG (l, 2);
@@ -108,8 +128,10 @@ static int lock_word (volatile unsigned *l, clockid_t clock, const struct timesp
 
 static void unlock_word (volatile unsigned *l)
 {
+	/* un seul dormeur reveille : il reprend le mot a 2, sa sortie reveillera le suivant (avant : tous, qui se
+	 * disputaient le verrou et se rendormaient) */
 	if (XCHG (l, 0) == 2)
-		__posix_futex_wake (l);
+		__armpi_sys2 (SYS_FUTEX_WAKE, l, 1);
 }
 
 void __posix_lock (volatile unsigned *l) { lock_word (l, CLOCK_REALTIME, 0); }

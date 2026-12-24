@@ -880,13 +880,20 @@ static void mediaKeySystemPermission (WKPageRef, WKSecurityOriginRef origin, WKS
 extern "C" char *program_invocation_name;
 extern "C" char **environ;
 
-// This program's file: argv[0] when it is a path (a start from the shell), else the app's place (a
-// start from the dock or `run web` may give the name only).
+// This program's file: argv[0] when it is a full path, else /proc/self/exe (a start by a relative path or by the name
+// alone: another Jet than the installed one must not start the web and network processes of the installed one; Jet
+// changes its folder to /, so a relative argv[0] is of no use), else the app's place.
 static const char *self_path ()
 {
 	const char *a = program_invocation_name;
 	if (a && (strchr (a, ':') || a[0] == '/')) return a;
-	return "/apps/jet.app/main";
+	static char exe[1024];
+	if (!exe[0]) {
+		ssize_t n = readlink ("/proc/self/exe", exe, sizeof exe - 1);
+		if (n <= 0 || exe[0] != '/') strcpy (exe, "/apps/jet.app/main");
+		else exe[n] = 0;
+	}
+	return exe;
 }
 
 // The GPU compositor (WebKit's USE(GRAPHICS_LAYER_ONYX): docs/08), asked for before engine_init: the
@@ -1123,6 +1130,9 @@ int engine_tab_new (const char *typed)
 	WKContextConfigurationSetNetworkProcessPath (cc, self);
 	WKRelease (self);
 	t->context = WKContextCreateWithConfiguration (cc);
+	// a web browser: the large caches (memory, back / forward, disk up to 1 GB) ; the default is that of a document
+	// viewer in an application (75 MB on disk)
+	WKContextSetCacheModel (t->context, kWKCacheModelPrimaryWebBrowser);
 	WKRelease (cc);
 
 	WKPageConfigurationRef pc = WKPageConfigurationCreate ();

@@ -1,0 +1,139 @@
+Korin: WebSocket (curl): read until CURLE_AGAIN (TLS records already buffered were left until the next packet of the
+server) and wake the stream thread when there is something to send (it waited up to 20 ms).
+
+--- a/Source/WebCore/platform/network/curl/CurlStream.cpp
++++ b/Source/WebCore/platform/network/curl/CurlStream.cpp
+@@ -133,27 +133,29 @@
+ 
+ void CurlStream::tryToReceive()
+ {
+-    if (!m_curlHandle)
+-        return;
++    // Korin: read until CURLE_AGAIN. One read gives one TLS record at most, and the records that follow it may
++    // already be in the buffers of curl and OpenSSL: the socket is then empty, select() stays silent, and they
++    // would wait for the next packet of the server (messages of a chat seconds late).
++    while (m_curlHandle) {
++        Vector<uint8_t> receiveBuffer(kReceiveBufferSize);
++        size_t bytesReceived = 0;
+ 
+-    Vector<uint8_t> receiveBuffer(kReceiveBufferSize);
+-    size_t bytesReceived = 0;
++        auto errorCode = m_curlHandle->receive(receiveBuffer.mutableSpan().data(), kReceiveBufferSize, bytesReceived);
++        if (errorCode != CURLE_OK) {
++            if (errorCode != CURLE_AGAIN)
++                notifyFailure(errorCode);
++            return;
++        }
+ 
+-    auto errorCode = m_curlHandle->receive(receiveBuffer.mutableSpan().data(), kReceiveBufferSize, bytesReceived);
+-    if (errorCode != CURLE_OK) {
+-        if (errorCode != CURLE_AGAIN)
+-            notifyFailure(errorCode);
+-        return;
+-    }
++        // 0 bytes indicates a closed connection.
++        if (!bytesReceived)
++            destroyHandle();
+ 
+-    // 0 bytes indicates a closed connection.
+-    if (!bytesReceived)
+-        destroyHandle();
+-
+-    receiveBuffer.resize(bytesReceived);
+-    m_scheduler.callClientOnMainThread(m_streamID, [streamID = m_streamID, buffer = SharedBuffer::create(WTF::move(receiveBuffer))](Client& client) {
+-        client.didReceiveData(streamID, buffer);
+-    });
++        receiveBuffer.resize(bytesReceived);
++        m_scheduler.callClientOnMainThread(m_streamID, [streamID = m_streamID, buffer = SharedBuffer::create(WTF::move(receiveBuffer))](Client& client) {
++            client.didReceiveData(streamID, buffer);
++        });
++    }
+ }
+ 
+ void CurlStream::tryToSend()
+--- a/Source/WebCore/platform/network/curl/CurlStreamScheduler.cpp
++++ b/Source/WebCore/platform/network/curl/CurlStreamScheduler.cpp
+@@ -30,8 +30,49 @@
+ 
+ #if USE(CURL)
+ 
++#include <atomic>
++#include <netinet/in.h>
++#include <sys/socket.h>
++#include <unistd.h>
++
+ namespace WebCore {
+ 
++// Korin: a task for the worker thread (a message to send) waited for the end of its select(), up to 20 ms. A UDP
++// socket of the loopback connected to itself wakes it: a socket of netd like the streams, so that one wait of
++// netd covers them all (a socketpair would make poll() of libposix look at the streams only now and then).
++// One scheduler per process (CurlContext).
++static std::atomic<int> s_wakeSocket { -1 };
++static std::atomic<bool> s_wakePending { false };
++
++static void createWakeSocket()
++{
++    if (s_wakeSocket >= 0)
++        return;
++
++    int fd = ::socket(AF_INET, SOCK_DGRAM, 0);
++    if (fd < 0)
++        return;
++
++    struct sockaddr_in address { };
++    address.sin_family = AF_INET;
++    address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
++    socklen_t length = sizeof address;
++    if (::bind(fd, reinterpret_cast<struct sockaddr*>(&address), sizeof address)
++        || ::getsockname(fd, reinterpret_cast<struct sockaddr*>(&address), &length)
++        || ::connect(fd, reinterpret_cast<struct sockaddr*>(&address), length)) {
++        ::close(fd); // (without it: the 20 ms of select(), as before)
++        return;
++    }
++    s_wakeSocket = fd;
++}
++
++static void wakeWorkerThread()
++{
++    int fd = s_wakeSocket;
++    if (fd >= 0 && !s_wakePending.exchange(true))
++        ::send(fd, "w", 1, 0);
++}
++
+ WTF_MAKE_TZONE_ALLOCATED_IMPL(CurlStreamScheduler);
+ 
+ CurlStreamScheduler::CurlStreamScheduler()
+@@ -94,7 +135,9 @@
+         m_taskQueue.append(WTF::move(task));
+     }
+ 
++    createWakeSocket();
+     startThreadIfNeeded();
++    wakeWorkerThread();
+ }
+ 
+ void CurlStreamScheduler::callClientOnMainThread(CurlStreamID streamID, Function<void(CurlStream::Client&)>&& task)
+@@ -178,9 +221,22 @@
+             for (auto& stream : m_streamList.values())
+                 stream->appendMonitoringFd(readfds, writefds, exceptfds, maxfd);
+ 
+-            if (maxfd >= 0)
++            int wakeSocket = s_wakeSocket;
++            if (maxfd >= 0) {
++                if (wakeSocket >= 0) {
++                    FD_SET(wakeSocket, &readfds);
++                    if (maxfd < wakeSocket)
++                        maxfd = wakeSocket;
++                }
+                 rc = ::select(maxfd + 1, &readfds, &writefds, &exceptfds, &timeout);
++            }
+         } while (rc == -1 && errno == EINTR);
++
++        if (int wakeSocket = s_wakeSocket; rc > 0 && wakeSocket >= 0 && FD_ISSET(wakeSocket, &readfds)) {
++            char byte[8];
++            ::recv(wakeSocket, byte, sizeof byte, MSG_DONTWAIT);
++            s_wakePending = false; // (the tasks appended before this are run at the top of the loop)
++        }
+ 
+         for (auto& stream : m_streamList.values())
+             stream->tryToTransfer(readfds, writefds, exceptfds);

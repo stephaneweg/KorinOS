@@ -753,6 +753,92 @@ première fois. Écartés en chemin : l'horloge, les arguments de la page, le JI
   `variables` des requêtes graphql (sa forme seulement), et la réponse d'erreur de la requête qui le portait (adresses
   et numéros masqués).
 
+## Messenger lent : les WebSockets chiffrés (02/12/2026)
+
+Retour du ZBook : Facebook marche, Messenger réagit avec retard, même avec le JIT complet. Mesuré par
+`tools/webkit/tests/latency/run.sh` (dans Korin : un serveur local en `ws` et `wss`, une page qui chronomètre) :
+
+| Jet sur le ZBook | 1.4.22 | avec le patch 0021 |
+|---|---|---|
+| `wss` : 5 messages reçus d'un seul envoi, le dernier | **3012 ms** (au paquet suivant du serveur) | 5 ms |
+| `wss` : 20 messages de 1500 octets, le dernier | **3010 ms** | 7 ms |
+| écho d'un petit message (`ws`, `wss`) | 21 ms | 11 ms |
+
+* **La cause** (`CurlStream::tryToReceive`) : une seule lecture par réveil de `select`. Elle rend un enregistrement
+  TLS au plus ; les suivants, déjà dans les tampons de curl et d'OpenSSL, ne réveillent plus `select` (la socket est
+  vide) et attendaient que le serveur envoie autre chose. En `ws` (sans TLS), rien de tel.
+* **L'envoi** (`CurlStreamScheduler`) : un message à envoyer attendait la fin du `select` en cours (20 ms au plus).
+  Le fil est maintenant réveillé par une socket UDP de la boucle locale connectée à elle-même (une socket de netd,
+  comme les flux : une seule attente ; un `socketpair` obligerait `poll` à sonder).
+* **`patches/0021-websocket-tls-records-wake.patch`**. Essayé avec le SDK 1.4.8 (les deux objets recompilés par
+  `jetbuild`) ; au repos, un WebSocket ouvert ne fait pas tourner le process réseau (0,3 % d'un cœur). Pas encore
+  publié.
+* Pour relier avec ce SDK sur le ZBook : `CDMWidevineOnyx.cpp.o` (essai du 24/11) demande un `cdmclient.cpp`
+  recompilé à côté de `libonyxav.a`, et la liaison dans `/home` a échoué (« File too large ») : liée sans symboles
+  (`-Wl,-s`) dans `/tmp`.
+* **Reste** : dans `poll` de libposix, un ensemble mêlé (canal du noyau et sockets : le fil HTTP de curl) regarde les
+  sockets de plus en plus rarement (1 à 16 ms) : une réponse après 9 ms est vue à 14,9 ms, contre 9,9 ms pour une
+  socket seule (mesure en Python).
+
+### Messenger bloqué : les workers (patch 0022)
+
+Mesuré ensuite sur `facebook.com/messages`, avec Jet 1.4.22 comme avec le binaire d'essai : la boîte de dialogue de la
+messagerie chiffrée restait en chargement, les aperçus des discussions gris, le processus web presque au repos.
+`tools/webkit/tests/latency/feat.sh` (workers, verrous, stockage, WebAssembly, sur le serveur local) : dans un worker
+(dédié, blob, partagé), **`WebAssembly.instantiate` ne répondait jamais**.
+
+* **La cause** (`WorkerDedicatedRunLoop::runInMode`) : la boucle du fil d'un worker n'est tournée que sous Windows
+  (`RunLoop::cycle`), macOS (CF) et GLib. Ici, la boucle générique de WTF n'était jamais tournée : les minuteurs de
+  JavaScriptCore dans un worker (son travail différé) ne partaient pas.
+* **`patches/0022-worker-run-loop.patch`** : `OS(ONYX)` fait comme Windows. Après : WebAssembly répond en 0 à 1 ms
+  dans les trois sortes de workers ; Messenger affiche la demande du code PIN.
+* Toujours absent : `navigator.storage` (donc OPFS). Pas vu nécessaire à ce stade.
+
+**Relier avec le SDK 1.4.8 un Jet d'essai au niveau d'aujourd'hui** (sinon page blanche, puis pas de texte) :
+`0017-security-surface-grant-cdm-paths` (la partie `DrawingAreaProxy...Onyx.cpp`) et `0020` appliqués et recompilés,
+`jetcc.sh main engine_webkit webapp`, `present.c` et `glue/webkit2_armpi.c` recompilés, et la Skia du paquet
+`skia-dev` (`/devtools/gcc/lib/libskia.a` : polices de `/res/fonts`). Sans WOFF2 (0019).
+
+### Plus lent que sous Linux : deux causes mesurées (02/12/2026)
+
+**1. Aucun cache HTTP sur disque.** `std::filesystem::space` du libstdc++ de Korin répond « Function not implemented »
+(`statvfs`, lui, répond) : `FileSystem::volumeFreeSpace` de WTF ne rendait rien, la capacité du cache disque était
+nulle, et chaque page retéléchargeait tout. Patch **`0023-volume-space-statvfs.patch`** ; Jet demande en plus le
+modèle de cache d'un navigateur (`WKContextSetCacheModel (..., kWKCacheModelPrimaryWebBrowser)`). À corriger aussi
+dans la construction de libstdc++ (tout programme C++ de Korin).
+
+**La première version du patch 0023 était dangereuse** : le cache activé, **le processus réseau mourait (`abort`) en
+relisant une entrée**, les chargements en cours échouaient (`internallyFailedLoadTimerFired` au journal du noyau),
+puis il était relancé. La vérification d'alors (« plus redemandé au serveur ») ne le voyait pas. Deux défauts d'un
+chemin qui n'avait jamais servi, corrigés dans le même patch :
+
+* les corps de plus de 16 Ko étaient rangés à part et reliés à leur entrée par un **lien physique**, que Korin n'a
+  pas (`link` : `EPERM`) : ils restent maintenant dans l'entrée ;
+* `NetworkCache::fileTimes` n'avait **aucune branche** pour ce port et sortait sans rien rendre (comportement
+  indéfini) à chaque relecture (`-Werror=return-type` à envisager dans la construction).
+
+Vérifié par `many.sh` (6 lancements sur le même profil : 2 demandes au serveur en tout, une ressource de 6 Mo
+intacte, tous les processus finis avec le code 0). Les entrées écrites par la première version sont à effacer
+(`~/jet/cache/network/Version 18/Records` et `Blobs`).
+
+**2. malloc avec plusieurs fils** (`mallocbench.c`, un malloc + free ; WebKit est construit avec `USE_SYSTEM_MALLOC`) :
+
+| fils | libposix aujourd'hui | verrou qui tourne (`spinlock.c`) | réserve par fil (`tcache.c`) |
+|---|---|---|---|
+| 1 | 47 ns | 42 ns | 6 ns |
+| 2 | 500 ns | 230 ns | 8 ns |
+| 4 | 1581 ns | 726 ns | 11 ns |
+| 8 | 3761 ns | 1809 ns | 13 ns |
+
+`lock_word` (`pthread_sync.c`) endort le fil à la première contention, sans tourner, et `unlock_word` réveille tous
+les dormeurs. `tcache.c` est un **prototype** (les blocs gardés par un fil qui finit sont perdus) ; Jet relié avec
+(`--wrap=malloc,--wrap=free`) : DOM de 6000 éléments 132 → 117 ms, rien de changé pour 4 workers qui allouent des
+objets JavaScript. La vraie correction : dans libposix (verrou et réserve par fil), pour tous les programmes.
+
+**Aussi relevé** : `WTF::numberOfProcessorCores` n'a pas de branche `OS(ONYX)` et rend **1** (`hardwareConcurrency`
+dit 4) ; avec `WTF_numberOfProcessorCores=16`, pas d'écart mesuré par `perf.html`. Pendant le chargement de
+Messenger : netd à 96 % d'un cœur sur un relevé (à examiner).
+
 ## https : le fichier des autorités (30/10/2026)
 
 `/etc/ca-bundle` (le paquet Mozilla, repris d'Onyx ; `skel/sd0/etc`) : curl est construit avec ce
