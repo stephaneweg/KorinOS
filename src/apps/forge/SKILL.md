@@ -151,5 +151,5 @@ du dessus, puis `pattern feature=<perçage> mode=circular axis=z center=[0,0,0] 
 * Forge est lente sous QEMU (une opération : jusqu'à quelques secondes) ; ne pas relancer un outil qui tarde.
 * Exporter pour l'utilisateur : `forge_export path="/home/documents/piece.step"` (ses données sont dans `/home`) ;
   STL pour l'impression 3D, STEP pour une autre CAO.
-* Forge n'enregistre pas encore son document (étape 5 de la CAO) : exporter en STEP pour garder la pièce, et
-  rappeler à l'utilisateur que l'historique est perdu à la fermeture.
+* Le document est un fichier `.forge` (l'historique) que l'utilisateur enregistre lui-même (Ctrl+S) : aucun outil ne le fait.
+  Le lui rappeler quand la pièce est finie. Un STEP ou un STL garde la forme, pas l'historique.

@@ -1013,6 +1013,7 @@ std::string t_new_document (const Args &a)
 	g_doc.feats.clear ();
 	g_doc.params.clear ();
 	g_doc.bar = 0;
+	g_undo.back ().name = g_doc.name;	// (annuler rend aussi son nom à l'ancien document)
 	g_doc.name = a.str ("name", TR ("Sans titre"));
 	ui_w_set_text (w_doc, (long) g_doc.name.c_str ());
 	rebuild ();
@@ -1430,6 +1431,27 @@ std::string toolsList ()
 	return JO ().raw ("tools", a.end ()).end ();
 }
 
+// un outil, ses erreurs attrapées -> vrai si fait ; text : ce qu'il rend, ou l'erreur (la capture va dans g_image)
+bool runTool (const ToolDef &t, const json_t *args, std::string &text)
+{
+	bool ok = true;
+	try {
+		text = t.fn (Args { args && args->kind == JSON_OBJ ? args : nullptr });
+	} catch (const ToolErr &x) {
+		text = x.msg, ok = false;
+	} catch (const Standard_Failure &x) {
+#if OCC_VERSION_HEX >= 0x080000
+		text = std::string ("OpenCASCADE: ") + x.what (), ok = false;
+#else
+		text = std::string ("OpenCASCADE: ") + x.GetMessageString (), ok = false;	// (OCCT 7 : le port Linux, linux-ports)
+#endif
+	} catch (const std::exception &x) {
+		text = std::string ("error: ") + x.what (), ok = false;
+	}
+	if (!ok) status ((std::string (TR ("Agent : ")) + t.name + " — " + text).c_str ());
+	return ok;
+}
+
 std::string toolCall (const json_t *params)
 {
 	std::string name = json_gets (params, "name");
@@ -1441,21 +1463,7 @@ std::string toolCall (const json_t *params)
 	std::string text;
 	bool err = false;
 	if (!t) text = "unknown tool: " + name, err = true;
-	else
-		try {
-			text = t->fn (Args { args && args->kind == JSON_OBJ ? args : nullptr });
-		} catch (const ToolErr &x) {
-			text = x.msg, err = true;
-		} catch (const Standard_Failure &x) {
-#if OCC_VERSION_HEX >= 0x080000
-			text = std::string ("OpenCASCADE: ") + x.what (), err = true;
-#else
-			text = std::string ("OpenCASCADE: ") + x.GetMessageString (), err = true;	// (OCCT 7 : le port Linux, linux-ports)
-#endif
-		} catch (const std::exception &x) {
-			text = std::string ("error: ") + x.what (), err = true;
-		}
-	if (err) status ((std::string (TR ("Agent : ")) + name + " — " + text).c_str ());
+	else err = !runTool (*t, args, text);
 	JA content;
 	if (!g_image.empty () && !err) content.add (JO ().str ("type", "image").str ("data", g_image).str ("mimeType", "image/png").end ());
 	content.add (JO ().str ("type", "text").str ("text", text).end ());

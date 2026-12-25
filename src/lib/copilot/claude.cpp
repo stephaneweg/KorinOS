@@ -23,6 +23,26 @@ static double now ()
 	clock_gettime (CLOCK_MONOTONIC, &t);
 	return (double) t.tv_sec + (double) t.tv_nsec / 1e9;
 }
+std::string base64 (const void *p, size_t n)
+{
+	static const char T[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+	const unsigned char *b = (const unsigned char *) p;
+	std::string o;
+	o.reserve ((n + 2) / 3 * 4);
+	for (size_t i = 0; i < n; i += 3)
+	{
+		unsigned v = (unsigned) b[i] << 16 | (i + 1 < n ? (unsigned) b[i + 1] << 8 : 0) | (i + 2 < n ? b[i + 2] : 0);
+		o += T[v >> 18]; o += T[v >> 12 & 63];
+		o += i + 1 < n ? T[v >> 6 & 63] : '='; o += i + 2 < n ? T[v & 63] : '=';
+	}
+	return o;
+}
+static void source (json::Writer &w, const char *kind, const std::string &mime, const std::string &data)	// un bloc image ou document
+{
+	w.beginObj (); w.key ("type"); w.str (kind); w.key ("source");
+	w.beginObj (); w.key ("type"); w.str ("base64"); w.key ("media_type"); w.str (mime.c_str ()); w.key ("data"); w.str (data.c_str ()); w.endObj ();
+	w.endObj ();
+}
 static bool is (const json::Value &v, const char *s) { return !strcmp (v.asStr (""), s); }
 
 // ---- le process ------------------------------------------------------------------------------------------------------------
@@ -153,7 +173,7 @@ void Session::reset ()
 	m_ready = false;
 	rev++;
 }
-bool Session::send (const std::string &shown, const std::string &prompt, const std::vector<std::string> &refs)
+bool Session::send (const std::string &shown, const std::string &prompt, const std::vector<std::string> &refs, const std::vector<File> &files)
 {
 	if (busy) return false;
 	msgs.push_back ({ USER, shown, refs });
@@ -169,6 +189,7 @@ bool Session::send (const std::string &shown, const std::string &prompt, const s
 	json::Writer w (false);
 	w.beginObj (); w.key ("type"); w.str ("user"); w.key ("message");
 	w.beginObj (); w.key ("role"); w.str ("user"); w.key ("content"); w.beginArr ();
+	for (const File &f : files) source (w, f.mime == "application/pdf" ? "document" : "image", f.mime, f.data);
 	w.beginObj (); w.key ("type"); w.str ("text"); w.key ("text"); w.str (prompt.c_str ()); w.endObj ();
 	w.endArr (); w.endObj (); w.endObj ();
 	if (m_ready) line (w.data ());
@@ -260,10 +281,13 @@ void Session::mcp (const char *id, const json::Value &m)
 		else if (!strcmp (method, "tools/call"))
 		{
 			std::string tool = m["params"]["name"].asStr (""), text;
+			m_host.image.clear ();
 			bool ok = m_host.call (tool, m["params"]["arguments"], text);
 			add (TOOL, std::string (ok ? "+" : "!") + tool + (ok ? "" : " : " + text));
 			w.key ("result"); w.beginObj ();
-			w.key ("content"); w.beginArr (); w.beginObj (); w.key ("type"); w.str ("text"); w.key ("text"); w.str (text.c_str ()); w.endObj (); w.endArr ();
+			w.key ("content"); w.beginArr ();
+			if (!m_host.image.empty ()) { w.beginObj (); w.key ("type"); w.str ("image"); w.key ("data"); w.str (m_host.image.c_str ()); w.key ("mimeType"); w.str ("image/png"); w.endObj (); m_host.image.clear (); }
+			w.beginObj (); w.key ("type"); w.str ("text"); w.key ("text"); w.str (text.c_str ()); w.endObj (); w.endArr ();
 			if (!ok) { w.key ("isError"); w.boolean (true); }
 			w.endObj ();
 		}

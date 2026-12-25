@@ -19,6 +19,7 @@
 //   forge                la pièce d'exemple
 //   forge --selftest [s] les mêmes, puis des vérifications écrites sur la sortie (essais sous QEMU) ; code 0 si tout
 //                        passe ; s : la fenêtre reste ouverte s secondes ensuite (gestes et captures)
+//   forge --selftest s partie   base, handles, regions ou copilot : une partie seule (l'essai entier dure des minutes sous QEMU)
 //   --mcp [port]         (avec l'une ou l'autre) le pilotage par un agent dès le départ (mcp.cpp, mcptools.inc), port
 //                        7311 par défaut ; --mcp-token t : le jeton demandé (sans : celui gardé, dans le coffre à
 //                        secrets ou HOME:/forge/mcp.txt, mcpToken ; « - » : aucun). Sinon : Fichier > Piloter par un agent (MCP).
@@ -49,12 +50,15 @@
 #include <Standard_Failure.hxx>
 #include <Standard_Version.hxx>
 #include <TopExp_Explorer.hxx>
+#define json acp_json	// (son « struct json » : le nom de l'espace json:: de Koton, que le copilote emploie)
 #include "json.h"
+#undef json
 #include "agent.h"
 #include "mcp.h"
 #include "model.h"
 #include "render.h"
 #include "../../lib/keyvault/keyvault.h"
+#include "panel.h"
 
 using namespace forge;
 
@@ -106,15 +110,19 @@ struct Snap {
 	std::vector<Feature> feats;
 	int bar;
 	std::vector<std::pair<std::string, std::string>> params;
+	int turn = 0;			// gardé pendant ce message du copilote (0 : par l'utilisateur) ; réunis à la fin (copilot.inc)
+	std::string name;		// le nom du document d'avant, si l'étape en a commencé un autre (new_document)
 };
+int g_snapTurn;
 std::vector<Snap> g_undo, g_redo;
 bool g_dirty;				// changé depuis l'ouverture ou le dernier enregistrement
 std::string g_path;			// le fichier du document ("" : pas encore enregistré)
 void pushUndo ()
 {
 	g_dirty = true;
-	g_undo.push_back ({ g_doc.feats, g_doc.bar, g_doc.params });
-	if (g_undo.size () > 100) g_undo.erase (g_undo.begin ());
+	g_undo.push_back ({ g_doc.feats, g_doc.bar, g_doc.params, g_snapTurn });
+	if (g_undo.size () > 100)	// (le début d'un message du copilote reste : c'est lui qu'on retrouve en annulant)
+		g_undo.erase (g_undo.begin () + (g_undo[0].turn && g_undo[0].turn == g_undo[1].turn));
 	g_redo.clear ();
 }
 
@@ -452,8 +460,26 @@ void featSet (Feature &f, int i, double v)
 	}
 }
 
+// la colonne de droite : les propriétés, ou le copilote (copilot.inc) ; une commande ou une esquisse reprend les propriétés
+long w_side;
+bool g_copOn;
+const int COP_W = 340;
+int g_panelMode = -1;		// ce qui est en place : 0 propriétés, 1 copilote, 2 propriétés sans les onglets (commande, esquisse)
+int panelMode () { return g_cmd.tool != T_NONE || g_sm.on ? 2 : g_copOn; }
+void panelPlace ();
+void copilotDirty ();
+
 void panelUpdate ()
 {
+	if (panelMode () != g_panelMode) panelPlace ();
+	if (g_panelMode == 1) {
+		int W = (int) ui.w, H = (int) ui.h;
+		ui_fill (W - PW + 1, TB_H, PW - 1, H - TB_H - ST_H, jet (TJ_FACE));
+		ui_w_draw (0);
+		copilotDirty ();
+		ui_update (W - PW, TB_H, PW, H - TB_H - ST_H);
+		return;
+	}
 	Info in;
 	showCmdWidgets (false);
 	showEditWidgets (0, false);
@@ -2442,10 +2468,12 @@ bool g_dragged, g_overView;
 
 // genre : 0 déplacement, 1 appui, 2 relâché, 3 sortie ; x, y dans la vue ; boutons : 1 gauche, 2 droit, 4 milieu
 bool g_trace;
+bool copilotIdle ();
 void viewMouse (int kind, int x, int y, int buttons, bool shift)
 {
 	if (g_trace) fprintf (stderr, "forge : souris %d (%d, %d) boutons %d, commande %d étape %d\n", kind, x, y, buttons, (int) g_cmd.tool, g_cmd.stage);
 	if (kind == 1) {
+		if (copilotIdle ()) ui_w_focus (0);	// (rien d'écrit au copilote : les touches reviennent à la vue)
 		g_downX = x, g_downY = y, g_btn = buttons, g_dragged = false;
 		g_mx = x, g_my = y;
 		if (buttons & 4) g_view.panFrom (x, y);	// (le point pris reste sous le pointeur)
@@ -3014,11 +3042,14 @@ void stepEdit (int i)
 	else status (TR ("Cette étape n'a pas de valeur à changer : supprimez-la et refaites-la."));
 }
 
+void docLabels ();
 void undo (bool redo)
 {
 	auto &from = redo ? g_redo : g_undo, &to = redo ? g_undo : g_redo;
 	if (from.empty ()) return;
-	to.push_back ({ g_doc.feats, g_doc.bar, g_doc.params });
+	to.push_back ({ g_doc.feats, g_doc.bar, g_doc.params, from.back ().turn, from.back ().name.empty () ? "" : g_doc.name });
+	const bool other = !from.back ().name.empty ();
+	if (other) g_doc.name = from.back ().name;
 	g_dirty = true;
 	g_doc.feats = from.back ().feats;
 	g_doc.bar = from.back ().bar;
@@ -3027,6 +3058,7 @@ void undo (bool redo)
 	g_selStep = -1;
 	g_sels.clear ();
 	rebuild ();
+	if (other) g_view.fit (g_doc), docLabels ();
 	refreshAll ();
 	status (TR (redo ? "Rétabli." : "Annulé."));
 }
@@ -3047,8 +3079,10 @@ void docLabels ()
 }
 
 // un document neuf dans la fenêtre : la commande, l'esquisse, l'historique d'annulation et les choix repartent de zéro
+void copilotNewDoc ();
 void docInstall (const Doc &d, const std::string &path)
 {
+	copilotNewDoc ();
 	if (g_sm.on) skLeave (false);
 	if (g_cmd.tool != T_NONE) cmdEnd ();
 	g_doc = d;
@@ -3164,18 +3198,15 @@ void docOpen ()
 
 // ---- la mise en page --------------------------------------------------------------------------------------------
 
-void relayout ()
+void copilotPlace (int x, int y, int w, int h, bool on);
+
+// les contrôles de la colonne de droite, selon ce qu'elle montre
+void panelPlace ()
 {
-	g_prevZ.clear (), g_prevMarks.clear ();
-	int W = (int) ui.w, H = (int) ui.h, h = (int) ui_metric (UMT_CTL);
-	TB_H = h + 24, TL_H = 56, ST_H = 26, PW = W >= 1200 ? 320 : 260;
-	VX = 0, VY = TB_H, VW = imax (200, W - PW), VH = imax (160, H - TB_H - TL_H - ST_H);
-	ui_w_move (w_doc, 16, 8, 150, 20);
-	ui_w_move (w_docsub, 16, 28, 150, 16);
-	ui_w_move (w_mode, 172, (TB_H - h) / 2, 220, h);
-	ui_w_move (w_export, W - 96 - 120, (TB_H - h) / 2, 108, h);
-	ui_w_move (w_tl, 0, VY + VH, VW, TL_H);
-	int px = W - PW + 20, pw = PW - 40, y = TB_H + 18;
+	const int W = (int) ui.w, H = (int) ui.h, h = (int) ui_metric (UMT_CTL);
+	g_panelMode = panelMode ();
+	int px = W - PW + 20, pw = PW - 40, tabs = g_panelMode == 2 ? 0 : h + 12, y = TB_H + 18 + tabs;
+	ui_w_move (w_side, px - 8, TB_H + 10, pw + 16, h);
 	ui_w_move (p_title, px, y, pw, 26);
 	ui_w_move (p_sub, px, y + 26, pw, 36);
 	ui_w_move (p_sec, px, y + 66, pw, 20);
@@ -3212,6 +3243,31 @@ void relayout ()
 	ui_w_move (skb[SKB_CANCEL], px, ay + h + 6, cw4, h);
 	ui_w_move (skb[SKB_DONE], px + cw4 + 8, ay + h + 6, pw - cw4 - 8, h);
 	ui_w_move (p_hint, px, H - ST_H - 110, pw, 96);
+	ui_w_show (w_side, g_panelMode != 2);
+	ui_w_set_value (w_side, g_panelMode == 1);
+	if (g_panelMode == 1) {
+		showCmdWidgets (false);
+		showEditWidgets (0, false);
+		for (long w : { w_pmode, w_paxis, b_usemax, b_ctarget, b_ctools, w_cop, c_keep, e_param, b_param, w_sktools, p_hint }) ui_w_show (w, false);
+		for (int i = 0; i < SKB_N; i++) ui_w_show (skb[i], false);
+	}
+	for (long w : { p_title, p_sub, p_sec, p_state }) ui_w_show (w, g_panelMode != 1);
+	for (int i = 0; i < 8; i++) ui_w_show (p_name[i], g_panelMode != 1), ui_w_show (p_val[i], g_panelMode != 1);
+	copilotPlace (W - PW, TB_H + h + 16, PW, H - ST_H - TB_H - h - 16, g_panelMode == 1);
+}
+
+void relayout ()
+{
+	g_prevZ.clear (), g_prevMarks.clear ();
+	int W = (int) ui.w, H = (int) ui.h, h = (int) ui_metric (UMT_CTL);
+	TB_H = h + 24, TL_H = 56, ST_H = 26, PW = g_copOn ? COP_W : W >= 1200 ? 320 : 260;
+	VX = 0, VY = TB_H, VW = imax (200, W - PW), VH = imax (160, H - TB_H - TL_H - ST_H);
+	ui_w_move (w_doc, 16, 8, 150, 20);
+	ui_w_move (w_docsub, 16, 28, 150, 16);
+	ui_w_move (w_mode, 172, (TB_H - h) / 2, 220, h);
+	ui_w_move (w_export, W - 96 - 120, (TB_H - h) / 2, 108, h);
+	ui_w_move (w_tl, 0, VY + VH, VW, TL_H);
+	panelPlace ();
 	ui_w_move (w_status, 12, H - ST_H + 3, W * 3 / 5, ST_H - 6);
 	ui_w_move (w_stats, W * 3 / 5, H - ST_H + 3, W - W * 3 / 5 - 12, ST_H - 6);
 	if (g_surf) ui_surface_move (g_surf, VX, VY, VW, VH);
@@ -3247,7 +3303,7 @@ const char MENUS[] =
 	"I13c\tPiloter par un agent (MCP)…\n" "-\n" "I9\tQuitter\tCtrl+Q\n"
 	"MÉdition\n" "I10\tAnnuler l'étape\tCtrl+Z\n" "I11\tRétablir l'étape\tCtrl+Y\n" "-\n" "I12\tSupprimer l'étape\n"
 	"MAffichage\n" "I20\tVue de face\tAlt+1\n" "I21\tVue de dessus\tAlt+2\n" "I22\tVue de droite\tAlt+3\n"
-	"I23\tVue isométrique\tAlt+0\n" "-\n" "I24\tAjuster\tF6\n" "-\n" "I25c\tArêtes\n" "I26c\tGrille\n" "-\n" "I27c\tPerspective\tAlt+5\n" "I28c\tOrthographique\tAlt+6\n" "-\n" "I45c\tAccrochage 1 mm\n" "I46c\tAccrochage 5 mm\n" "I47c\tAccrochage 10 mm\n"
+	"I23\tVue isométrique\tAlt+0\n" "-\n" "I24\tAjuster\tF6\n" "-\n" "I25c\tArêtes\n" "I26c\tGrille\n" "-\n" "I27c\tPerspective\tAlt+5\n" "I28c\tOrthographique\tAlt+6\n" "-\n" "I45c\tAccrochage 1 mm\n" "I46c\tAccrochage 5 mm\n" "I47c\tAccrochage 10 mm\n" "-\n" "I48\tCopilote\tF8\n"
 	"MCréer\n" "I37\tEsquisse (S)\n" "I38\tExtrusion (E)\n" "I39\tRévolution\n" "I41\tPerçage (H)\n" "-\n" "I30\tBoîte (B)\n" "I31\tCylindre\n" "-\n" "I32\tPousser/tirer (Q)\n"
 	"MModifier\n" "I33\tCongé (F ; double-clic : la chaîne)\n" "I34\tChanfrein (Maj+F)\n" "-\n" "I35\tCombiner\n" "-\n" "I42\tCoque\n" "I43\tRéseau\n" "I44\tSymétrie\n"
 	"MAide\n" "I40\tNaviguer dans la vue\n";
@@ -3342,6 +3398,7 @@ void cubeMenu ()
 }
 
 void mcpMenu ();
+void copShow (bool on);
 
 void command (int id)
 {
@@ -3378,12 +3435,15 @@ void command (int id)
 	case 43: cmdStart (T_PATTERN); break;
 	case 44: cmdStart (T_MIRROR); break;
 	case 40: hintIdle (); break;
+	case 48: copShow (!g_copOn); break;
 	case 45: case 46: case 47: setSnap (id == 45 ? 1 : id == 46 ? 5 : 10); break;
 	}
 }
 
+bool copilotEvent (long w, long code);
 void control (long w, long code)
 {
+	if (copilotEvent (w, code)) return;
 	if (code == UN_ACTIVATE)
 		for (int i = 0; i < SKB_N; i++)
 			if (w == skb[i]) {
@@ -3486,6 +3546,7 @@ void control (long w, long code)
 	}
 }
 
+void copilotInit ();
 void buildWindow ()
 {
 	palette ();
@@ -3548,6 +3609,9 @@ void buildWindow ()
 		"Constr. (X)", "Supprimer", "Annuler", "Terminer" };
 	for (int i = 0; i < SKB_N; i++) skb[i] = ui_pushbutton (0, 0, 10, h, (long) TR (SKN[i]), i == SKB_DONE ? UB_DEFAULT : 0);
 	p_hint = ui_label (0, 0, 10, 96, (long) TR ("Clic : choisir ; Maj+clic : plusieurs arêtes. Une étape de la frise : ses valeurs ; la barre bleue se glisse. Ctrl+Z : annuler."), ULB_WRAP | ULB_DIM);
+	w_side = ui_segmented (0, 0, 10, h, (long) TR ("Propriétés|Copilote"));
+	ui_w_tip (w_side, (long) TR ("Copilote (F8) : dire à Claude ce qu'il faut modéliser ou changer"));
+	copilotInit ();
 	w_status = ui_label (0, 0, 10, 20, (long) "", ULB_DIM);
 	w_stats = ui_label (0, 0, 10, 20, (long) "", ULB_DIM | ULB_RIGHT);
 	ui_menu ((long) MENUS);
@@ -3562,6 +3626,28 @@ void buildWindow ()
 // ---- le pilotage par un agent (MCP) ------------------------------------------------------------------------------
 
 #include "mcptools.inc"
+
+// ---- le copilote ---------------------------------------------------------------------------------------------------
+
+#include "copilot.inc"
+
+void copilotInit ()
+{
+	g_copHost.onAsk = [] (const std::string &q, const std::vector<std::string> &c) { g_cop.asked (q, c); };
+	g_cop.init (&ui);
+}
+void copilotPlace (int x, int y, int w, int h, bool on) { g_cop.place (x, y, w, h, on); }
+void copilotDirty () { g_cop.dirty (); }
+bool copilotIdle () { return g_copOn && g_cop.idle (); }
+void copilotNewDoc () { copNewDoc (); }
+bool copilotEvent (long w, long code)
+{
+	if (w == w_side) {
+		if (code == UN_CHANGE) copShow (ui_w_get_value (w_side) == 1);
+		return true;
+	}
+	return g_cop.event (w, code);
+}
 
 const int MCP_PORT = 7311;
 const char *const MCP_CONF = "HOME:/forge/mcp.txt";
@@ -3710,7 +3796,8 @@ void mcpMenu ()
 void loop (double untilMs)
 {
 	while (!g_quit && (!untilMs || nowMs () < untilMs)) {
-		long t = ui_event (g_camDirty || g_cmdDirty ? 0 : 50);
+		g_cop.tick ();			// (les outils du copilote : entre deux événements)
+		long t = ui_event (g_camDirty || g_cmdDirty ? 0 : g_talk.busy ? 15 : 50);
 		if (mcp::running () && mcp::poll (mcpHandle)) continue;	// (un message d'un agent : traité entre deux événements)
 		if (t <= 0 && (g_camDirty || g_cmdDirty)) {	// (la file vide : l'image, une seule pour tous les mouvements reçus)
 			if (g_cmdDirty) {
@@ -3747,6 +3834,7 @@ void loop (double untilMs)
 			if (press && cmdKey (ui_ev_field (&ui, EV_CODE), ui_ev_field (&ui, EV_CHAR))) continue;
 			if (!press) continue;
 		}
+		if (press && g_cop.key ()) continue;
 		long code = 0, taken = 0;
 		long w = uikit_w_event (&code, &taken);
 		if (code) control (w, code);
@@ -4491,6 +4579,9 @@ void regionTests ()
 	refreshAll ();
 }
 
+#include "coptest.inc"
+
+std::string g_testPart;		// « base » : ce qui suit, sans les poignées, les régions ni le copilote
 int selftest (double buildMs)
 {
 	char s[240];
@@ -4993,10 +5084,12 @@ int selftest (double buildMs)
 		check ("cube de vue : une face en orthographique, tourner ou Maison rend la perspective", face && orbit && alt3 && iso, s);
 		g_view.fit (g_doc);
 	}
+	if (!g_testPart.empty ()) return fails ? 1 : 0;
 	handleTests ();
 	handleTests2 ();
 	regionTests ();
 	select (Pick ());
+	copilotTests ();
 	g_snap = 5;	// (le réglage d'origine)
 	printf ("forge : %s\n", fails ? "FAIL" : "PASS");
 	return fails ? 1 : 0;
@@ -5047,11 +5140,19 @@ int main (int argc, char **argv)
 	if (!openArg.empty ()) docOpenPath (openArg);
 	if (mcpPort) mcpStart (mcpPort, tokGiven ? (mcpTok == "-" ? "" : mcpTok) : mcpToken (), true);
 	if (test) {
-		int r = selftest (t1 - t0);
+		setvbuf (stdout, nullptr, _IOLBF, 0);	// (chaque ligne dès qu'elle est sue)
+		g_testPart = argc > 3 ? argv[3] : "";	// (une partie seule : elles tournent en parallèle ; sans : tout)
+		int r = 0;
+		if (g_testPart == "copilot") copilotTests ();
+		else if (g_testPart == "handles") handleTests (), handleTests2 ();
+		else if (g_testPart == "regions") regionTests ();
+		else r = selftest (t1 - t0);
+		if (!g_testPart.empty ()) r = fails != 0, printf ("forge : %s (%s)\n", r ? "FAIL" : "PASS", g_testPart.c_str ());
 		if (argc > 2) loop (nowMs () + atoi (argv[2]) * 1000.0);
 		return r;
 	}
 	loop (0);
+	g_talk.reset ();
 	mcp::stop ();
 	return 0;
 }

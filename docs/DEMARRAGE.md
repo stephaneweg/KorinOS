@@ -8,6 +8,7 @@ Korin lance ses programmes en trois temps (docs/MICRO-NOYAU.md) :
 | init2 (`src/svc/init2/init2.c`) | `busd`, `authd`, `hwmanager`, `hidmanager`, Elegant, puis les **services** | `/etc/services.txt` | uid 0 |
 | Elegant (`src/sys/elegant/desktop.c`, `pocket.c`) | les **programmes de la session** du bureau | `/etc/session`, `/etc/session.poche` (mode poche) | la session |
 | init2, une fois la session ouverte | les programmes de l'utilisateur | `HOME:/etc/startup.txt`, sinon `/etc/startup.txt` | la session |
+| init2, juste après | les programmes que les **paquets** ajoutent à la session (Manuel par défaut) | `/etc/startup.d/<paquet>.txt` | la session |
 
 Chaque fichier a une ligne par programme : `chemin [arguments]` ; `#` commente.
 
@@ -30,6 +31,13 @@ telle qu'elle est dans ce fichier, dans une liste.
 | Automatique | dans aucune liste : lancé au démarrage | lancé à l'ouverture de la session |
 | Manuel | `/etc/services.manual` : lancé quand un service qui en a besoin démarre (`/etc/services.deps`), ou par Démarrer | `session.manual` : seulement par Démarrer |
 | Désactivé | `/etc/services.off` (ou la ligne en commentaire) : jamais lancé, même comme dépendance ; init2 refuse `INIT_OP_SVC_START` | `session.off` |
+
+**`/etc/startup.d/<paquet>.txt`** (depuis `pc` 2026.11.165) : un paquet y pose les programmes qu'il propose à la
+session (le paquet `musegadget` : `musegadget run`), sans toucher à `startup.txt`. Une ligne `chemin [arguments]`
+par programme ; `name =` et `description =` donnent le nom et la description que Réglages montre pour la ligne de
+programme qui suit. Ces programmes sont **Manuel** par défaut : init2 ne lance une ligne que si elle est dans
+`session.auto` (personnel, écrit par Réglages quand l'utilisateur choisit Automatique) et ni dans `session.off` ni
+dans `session.manual`. Ainsi, installer un paquet ne lance rien de lui-même au démarrage.
 
 Les listes des services s'écrivent avec l'élévation (authd) ; celles de la session sont personnelles
 (`HOME:/etc/`, sinon `/etc/` : `conf_path`), lues par Elegant et init2 (startup.txt).

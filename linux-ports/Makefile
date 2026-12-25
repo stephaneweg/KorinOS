@@ -92,10 +92,11 @@ OCCI    := /usr/include/opencascade
 PGCS    := $(B)/cao/host/planegcs
 FG_F    := $(OPT) -g0 -pthread -std=gnu++20 $(WARN) -Wno-sign-compare -Wno-unused-result -Wno-class-memaccess -Wno-format-overflow \
 	-Wno-dangling-reference -Wno-overloaded-virtual -Icommon -Icommon/include -I$(SRC)/kits/uikit/include -I$(GEN) -I$(SRC)/lib/acp \
-	-I$(FG) -isystem $(OCCI) -I$(PGCS)/include -isystem /usr/include/eigen3
+	-I$(SRC)/lib/copilot -I$(SRC)/apps/koton -I$(FG) -isystem $(OCCI) -I$(PGCS)/include -isystem /usr/include/eigen3
 FG_SRC  := $(wildcard $(FG)/*.cpp)
-FG_OBJ  := $(patsubst $(FG)/%.cpp,$(B)/forge/%.o,$(FG_SRC)) $(B)/forge/linux_main.o $(B)/forge/occt_paths.o $(B)/acp/json.o
-FG_HDR  := $(wildcard $(FG)/*.h $(FG)/*.inc)
+FG_OBJ  := $(patsubst $(FG)/%.cpp,$(B)/forge/%.o,$(FG_SRC)) $(B)/forge/linux_main.o $(B)/forge/occt_paths.o $(B)/acp/json.o \
+	$(B)/forge/copilot/claude.o $(B)/forge/copilot/panel.o
+FG_HDR  := $(wildcard $(FG)/*.h $(FG)/*.inc $(SRC)/lib/copilot/*.h)
 # (les toolkits d'OCCT de tools/pc/apps.sh, ceux de Fedora en .so)
 OCCT_TK := TKDESTEP TKDEIGES TKDESTL TKXCAF TKVCAF TKV3d TKService TKCAF TKLCAF TKCDF TKDE TKXSBase TKFillet TKOffset TKFeat \
 	TKBool TKBO TKPrim TKHLR TKMesh TKShHealing TKTopAlgo TKGeomAlgo TKBRep TKGeomBase TKG3d TKG2d TKMath TKernel
@@ -230,6 +231,9 @@ $(B)/forge/linux_main.o: forge/linux_main.cpp $(HDRS)
 $(B)/forge/occt_paths.o: forge/occt_paths.cpp common/korin_port.h
 	@mkdir -p $(dir $@)
 	$(CXX) $(OPT) -g0 -Icommon -c $< -o $@
+$(B)/forge/copilot/%.o: $(SRC)/lib/copilot/%.cpp $(wildcard $(SRC)/lib/copilot/*.h) $(HDRS)
+	@mkdir -p $(dir $@)
+	$(CXX) $(FG_F) -c $< -o $@
 $(B)/forge/%.o: $(FG)/%.cpp $(FG_HDR) $(HDRS) $(PGCS)/lib/libplanegcs.a
 	@mkdir -p $(dir $@)
 	$(CXX) $(FG_F) -c $< -o $@

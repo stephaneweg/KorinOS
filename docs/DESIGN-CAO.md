@@ -1018,3 +1018,29 @@ vérifications MCP contre un faux serveur). Pas essayé avec le vrai Claude Code
   au Terminal ;
 * la version est reconstruite sur l'arbre unique (`HOME:/forge/mcp.txt`, export dans `HOME:/forge/`). La 1.3.0,
   construite sur l'ancien arbre, ne gardait pas son jeton, qui changeait donc à chaque départ.
+
+## 17. Le copilote (25/12/2026, forge 1.4.0)
+
+À la demande de l'utilisateur, « à la manière du copilote de Manuscrit ». La colonne de droite a deux onglets,
+**Propriétés** et **Copilote** (F8) ; une commande ou une esquisse reprend la colonne le temps qu'elle dure.
+
+* **La conversation** : Claude Code (`claude -p`, le compte de l'utilisateur) par `src/lib/copilot/claude.{h,cpp}`, comme
+  Manuscrit. Nouveau dans cette base : une image dans la réponse d'un outil (`Host::image`), des images et des PDF joints
+  à un message (`File`). **Le volet** est neuf et commun à toute app UIKit : `src/lib/copilot/panel.{h,cpp}` (`PanelHost`).
+  Manuscrit garde le sien, qui a l'entretien.
+* **Les outils** : ceux du serveur MCP (`mcptools.inc`), servis directement, sans port ni jeton, plus `ask_question` (une
+  question avec des réponses à cliquer ; plus aucun outil jusqu'à la réponse). Les consignes sont celles du copilote, puis
+  `SKILL.md` sans sa partie 1. Écrire les schémas par `json::Writer::value`, jamais `raw` après une clé : la virgule
+  suivante manque et Claude ne voit aucun outil.
+* **Désigner** : le choix de la vue ou de la frise part avec chaque message ; « + Sélection » l'y joint pour de bon. La
+  géométrie est gardée (centre, aire, longueur), et les numéros du moment sont retrouvés à l'envoi.
+* **Une demande, une annulation** : `Snap::turn` marque les états gardés par un message, `copJoinUndo` les réunit à la fin.
+  Annuler `new_document` rend aussi le nom du document (`Snap::name`).
+* **Garde-fous** (`CopHost::guard`), qu'un agent branché par MCP n'a pas : `undo` ne défait que le message en cours,
+  `export` n'écrase aucun fichier, `new_document` oublie le chemin de l'ancien document (Ctrl+S demande un nom).
+  Une capture laisse la caméra de l'utilisateur en place.
+
+**Essais** sous QEMU PC : `forge --selftest`, 84 vérifications (14 du copilote, `coptest.inc`) ; une partie seule par
+`--selftest 1 base|handles|regions|copilot`, à lancer en parallèle avec un `KORIN_PC_DEBUGLOG` par machine. Une conversation
+avec un faux Claude : question, réponse cliquée, support modélisé, refus rattrapé, annulation, face et image jointes.
+Pas essayé : le vrai Claude, un vrai PC, le port Linux (Makefile modifié, pas construit).
