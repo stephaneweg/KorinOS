@@ -6,6 +6,7 @@
 #   lib/musegadget/LICENSE     la licence du SDK ; NOTICE.korin : ce que Korin a changé
 #   bin/musegadget             la commande (#!/bin/python3)
 #   etc/startup.d/musegadget.txt  « musegadget run » dans Réglages > Démarrage (Manuel par défaut)
+#   apps/musesetup.app/        l'assistant d'appairage, « MuseGadget » (src/apps/musesetup, tools/pc/apps.sh musesetup)
 #   apps/musechat.app/         Muse Chat, la conversation avec l'avatar (src/apps/musechat, docs/MUSECHAT.md)
 # tools/pc/sysroot.sh n'en sait rien : tools/musegadget/sysroot.sh <arbre> le copie dans un arbre (essais, paquet).
 #
@@ -58,11 +59,13 @@ chmod 755 "$R/bin/musegadget"
 # le service dans Réglages > Démarrage (Manuel par défaut ; init2 lit /etc/startup.d, docs/DEMARRAGE.md)
 mkdir -p "$R/etc/startup.d"
 sed 's/\r$//' src/apps/musegadget/startup.txt >"$R/etc/startup.d/musegadget.txt"
-# Muse Chat, la conversation avec l'avatar aux yeux cyan (tools/pc/apps.sh musechat, docs/MUSECHAT.md)
-f=build/pc/apps/sdroot/apps/musechat.app/main
-[ -f "$f" ] || { echo "musegadget : $f manque (sh tools/pc/apps.sh musechat)" >&2; exit 1; }
+# l'assistant d'appairage et Muse Chat, la conversation avec l'avatar aux yeux cyan (docs/MUSECHAT.md)
+for a in musesetup musechat; do
+	f=build/pc/apps/sdroot/apps/$a.app/main
+	[ -f "$f" ] || { echo "musegadget : $f manque (sh tools/pc/apps.sh musesetup musechat)" >&2; exit 1; }
+done
 mkdir -p "$R/apps"
-cp -r build/pc/apps/sdroot/apps/musechat.app "$R/apps/"
+cp -r build/pc/apps/sdroot/apps/musesetup.app build/pc/apps/sdroot/apps/musechat.app "$R/apps/"
 python3 -m py_compile "$R/bin/musegadget"
 find "$R" -name __pycache__ -prune -exec rm -rf {} +
 echo "musegadget : $(find "$R" -type f | wc -l) fichiers dans $R"

@@ -1,19 +1,25 @@
 # MuseGadget (Muse Link sur Korin PC)
 
-État au 24/12/2026 (docs/MUSEGADGET.md) :
+État au 26/12/2026 (docs/MUSEGADGET.md) :
 - Sur le ZBook, l'appairage avec l'app Muse Android a réussi le 23/12 (bluetooth 1.0.1, musegadget 1.0.3) ;
   `musegadget run` sert la Muse : commandes, lancement d'apps, captures par le MCP de Korin.
-- Avant, l'appairage restait bloqué après `TX wifi_scan_result` (la commande `provision_v2` n'arrivait pas). La
-  cause n'est pas connue : c'était passager. La 1.0.3 note chaque écriture BLE (taille, morceau i/n) pour le
-  dire la prochaine fois.
-- 1.1.0 (commitée, publication à demander) : la fenêtre `/apps/musegadget.app`
-  (src/apps/musegadget/main.c) et `musegadget ui` (korin_ui.py). Essayée sous QEMU avec un faux pont
-  (tools/musegadget/fake_bridge.py) et en WSL (test_ui.py) ; jamais avec la vraie Muse. akpipe n'a jamais tourné.
+- Décision du client (24/12) : la fenêtre MuseGadget que j'avais écrite (avatar, voix, korin_ui, akpipe) est
+  abandonnée au profit de **Muse Chat** (src/apps/musechat, écrite par la Muse elle-même, envoi.py ouvre sa
+  propre session Link). Retirée du dépôt (0986a764) ; `musegadget run` est revenu à celui de la 1.0.3.
+- Décisions du client (25/12) : `musegadget run` en service de démarrage, **désactivé par défaut**, lancé
+  seulement si l'utilisateur le choisit, et **par le système** (pas par le paquet seul) : `/etc/startup.d/<paquet>.txt`
+  lu par init2 et Réglages › Démarrage, Manuel par défaut, Automatique = ligne dans HOME:/etc/session.auto
+  (docs/DEMARRAGE.md). Puis un **assistant d'appairage** sans commande : src/apps/musesetup (« MuseGadget »).
+- musegadget 1.1.0 = assistant + Muse Chat + etc/startup.d/musegadget.txt, demande pc >= 2026.11.165 (init2,
+  Réglages, libposix : posix_spawn d'un script garde le nom du script).
 
 Pièges :
-- Lancer qemu_test.py depuis Git Bash avec `MSYS_NO_PATHCONV=1`, sinon `X=/home/...` devient `C:/Program Files/Git/...`.
-- La sortie de pctest se coupe après un `spawn:` (des lignes perdues) : se fier aux captures.
-- Le thème d'une app sous QEMU : `HOME:/etc/theme.txt` (`theme = Onyx Noir`), pas `/etc`.
-- `getsockname()` rend le port 0 sur Korin : korin_local tire lui-même le port.
-- Le heredoc NOTICE de build.sh n'est pas protégé : pas d'apostrophes inverses dedans.
-- pub.py : effacer le `__pycache__` que test_wsl.py laisse dans build/pc/musegadget/root.
+- L'app ne doit pas s'appeler musegadget.app : son process serait « musegadget », pris pour le service.
+- posix_spawn d'un script donnait le nom de l'interprète (python3) : corrigé dans libposix (proc.c, 26/12) ; seuls
+  les programmes reconstruits en profitent.
+- qemu_test.py depuis Git Bash : `MSYS_NO_PATHCONV=1`. La sortie de pctest se coupe souvent : se fier aux captures
+  et à build/pc/pytest/debug.log. `--add <arbre>` ajoute des fichiers (init2, Réglages) ; plusieurs démarrages :
+  pctest `--persist` (scratchpad pct.sh). Une 2e fenêtre s'ouvre décalée de +30,+30 (les clics à refaire).
+- Le thème d'une app sous QEMU : `HOME:/etc/theme.txt`. `getsockname()` rend le port 0 sur Korin.
+- pub.py : effacer le `__pycache__` que les tests laissent dans build/pc/musegadget/root ; `--add-new` pour les
+  fichiers nouveaux du paquet.

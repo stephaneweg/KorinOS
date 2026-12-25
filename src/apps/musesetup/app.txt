@@ -1,0 +1,8 @@
+# Manifeste de MuseGadget, l'assistant qui appaire ce PC à la Muse (docs/MUSEGADGET.md, « L'assistant » ; musesetup.app)
+name     = MuseGadget
+category = Internet
+description = Appaire ce PC à votre Muse sans commande : la clé du SDK, l'appairage Bluetooth avec l'app Muse du téléphone, puis le service qui relie le PC à la Muse.
+keywords = muse gadget appairer appairage bluetooth assistant link
+help = Suivez les quatre étapes : Bienvenue, la clé du SDK (facultative), l'appairage avec l'app Muse du téléphone, puis le démarrage du service.
+help = Pendant l'appairage, dans l'app Muse : ajoutez un gadget, choisissez le nom MuseGadget… affiché, confirmez, puis « réseau actuel » pour le Wi-Fi.
+help = Tant que le service tourne, la Muse peut lancer des commandes sur ce PC avec les droits de votre compte ; Réglages › Démarrage l'arrête ou le désactive.

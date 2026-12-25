@@ -23,6 +23,19 @@ musegadget info | unpair | doctor
 - `musegadget run` sous l'uid 0 demande `--run-as` (le compte dont les commandes de la Muse prennent les droits) ;
   au démarrage, il n'est lancé que si l'utilisateur l'a choisi (« Le service au démarrage » ci-dessous).
 
+## L'assistant
+
+**MuseGadget** (`/apps/musesetup.app`, catégorie Internet ; `src/apps/musesetup/main.c`, C sur l'UIKit) appaire
+le PC sans commande, en quatre étapes : Bienvenue (ce qu'il faut, ce que la Muse pourra faire sur le PC) ; la clé
+du SDK (facultative, vérifiée comme `config.py` du SDK, écrite en 0600 dans `~/.musegadget/sdk_token`, jamais
+affichée ni passée en argument) ; l'appairage (`musegadget pair` lancé par l'assistant, `--force` si le PC est
+déjà appairé ; ses lignes font avancer cinq étapes : annonce Bluetooth et nom à choisir dans l'app, téléphone
+connecté, confirmation, Wi-Fi et compte, terminé ; Annuler l'arrête) ; Terminé : « Relier ce PC à la Muse à
+chaque ouverture de session » (la ligne du service dans `session.auto`, comme Réglages) et « Démarrer
+maintenant » (le service relancé s'il tournait), et un bouton vers Muse Chat. Un PC déjà appairé peut sauter
+directement à la dernière étape. L'app s'appelle `musesetup.app` et non `musegadget.app` : son process porterait
+le nom du service (`musegadget`), et Réglages ou l'assistant l'auraient pris pour lui.
+
 ## Le service au démarrage
 
 Le paquet pose `/etc/startup.d/musegadget.txt` : `musegadget run` apparaît dans **Réglages › Démarrage**, parmi les
@@ -47,7 +60,8 @@ Le SDK est repris tel quel (commit `dfff3ea`, Apache 2.0, licence et avis dans `
 
 Le correctif est `tools/musegadget/korin.patch` ; `tools/musegadget/build.sh` assemble le tout
 (`build/pc/musegadget/root` : `lib/musegadget/`, `bin/musegadget`, `etc/startup.d/musegadget.txt`,
-`apps/musechat.app/`) depuis un dépôt du SDK (`MUSE_SDK=…`), après `sh tools/pc/apps.sh musechat`.
+`apps/musesetup.app/`, `apps/musechat.app/`) depuis un dépôt du SDK (`MUSE_SDK=…`), après
+`sh tools/pc/apps.sh musesetup musechat`.
 
 Ce qui reste du SDK sans changement et n'a pas d'équivalent sur Korin : `doctor` (systemd, OpenRC), les appels
 voix et vidéo (`sounddevice`, Opus), le mot d'éveil, `chat` (curses absent de Python sur Korin).
@@ -64,8 +78,8 @@ quitté `pc` pour son paquet, [BLUETOOTH.md](BLUETOOTH.md)).
 (`muse_api.py` ci-dessus). La cause des coupures (Korin sur le ZBook en Wi-Fi : pilote ou pile TCP) reste à
 trouver : depuis un PC Windows, aucun RST sur 80 essais.
 **Version 1.0.3** (publiée le 23/12/2026 ; `sudo pkg update musegadget`) : `ble_server_korin.py` écrit la taille et le rang de morceau de chaque écriture du téléphone (« BLE : écriture de N octets (commande), morceau i/n », jamais le contenu, qui porte des jetons) et signale un message en morceaux resté incomplet ; le SDK tait ces pertes. Pour l'appairage qui s'arrête après `TX wifi_scan_result` sur le ZBook (23/12/2026) : il dira si le téléphone envoie la commande `provision_v2` et si un morceau manque. Essai : `tools/musegadget/test_rx_trace.py`.
-**Version 1.1.0** (à publier) : Muse Chat (`apps/musechat.app`, [MUSECHAT.md](MUSECHAT.md)) et le service dans
-Réglages › Démarrage (`/etc/startup.d`, demande `pc` 2026.11.165). `musegadget run` est celui de la 1.0.3. Avec la
+**Version 1.1.0** (à publier) : l'assistant d'appairage (« L'assistant » ci-dessus), Muse Chat
+(`apps/musechat.app`, [MUSECHAT.md](MUSECHAT.md)) et le service dans Réglages › Démarrage (`/etc/startup.d`, demande `pc` 2026.11.165). `musegadget run` est celui de la 1.0.3. Avec la
 1.0.3, l'appairage a réussi sur le ZBook le 23/12/2026 et `musegadget run` sert la Muse (commandes, apps, captures
 d'écran par le MCP de Korin). La fenêtre MuseGadget écrite le 24/12 n'a pas été gardée : le client lui préfère Muse Chat.
 
@@ -83,7 +97,8 @@ btd, btdev, leur ligne de pilote et le micrologiciel sont au paquet `bluetooth` 
 | **WSL** : `tools/musegadget/test_trust.py` | hors ligne : `tls.py` du SDK refuse le magasin de Korin (`skel/sd0/etc/ca-bundle` : emSign ECC Root CA - G3), `korin_trust` écarte 3 racines (121 → 118), `tls.py` accepte la copie et en fait son contexte ; jamais essayé contre un vrai serveur |
 | **QEMU PC** : le service, Muse Chat | 25/12/2026, sur `build/pc/sysroot` avec init2 et Réglages reconstruits (`qemu_test.py --add`, puis `pctest.py --persist`, quatre démarrages) : MuseGadget dans Réglages › Démarrage en Manuel, Arrêté ; passé en Automatique, `session.auto` écrit ; au démarrage suivant `init2 : /bin/musegadget run -> 36` sous l'uid 1000, le volet le montre En cours. Muse Chat sans appairage : « Pas appaire : lance `musegadget pair` d'abord. » dans l'historique |
 | **QEMU PC** : `tools/musegadget/qemu_test.py` | sur Korin : `btd sim`, `musegadget pair` (réseau coupé par un mandataire fermé), un téléphone simulé (`phone_sim.py`) : annonce, connexion, MTU, découverte GATT par ATT, abonnement, `get_device_info`, nom GAP, refus SMP, déconnexion, reprise de l'annonce |
-| **À essayer par le client** | le service lancé au démarrage avec la vraie Muse (appairé), une réponse dans la fenêtre de Muse Chat (publiée) |
+| **QEMU PC** : l'assistant | 26/12/2026 : les quatre étapes ; avec `btd sim`, le vrai `musegadget pair` et le téléphone simulé (`phone_sim.py`) : nom Bluetooth lu, « annonce » et « téléphone connecté » cochés, déconnexion signalée, Annuler ; PC déjà appairé (faux `pairing.json`) : saut à la fin, « Relier… » coché, Terminer : `session.auto` écrit, `musegadget run` lancé sous le nom `musegadget`, Réglages › Démarrage le montre En cours, Automatique. L'appairage complet (ECDH, app Muse) ne se simule pas |
+| **À essayer par le client** | l'assistant avec le vrai téléphone jusqu'au bout, le service lancé au démarrage avec la vraie Muse, une réponse dans la fenêtre de Muse Chat |
 
 Essai QEMU du 22/12/2026 : 18 vérifications sur 18 ; `get_device_info` rendu en 0,20 s. Détail dans l'étude
 ([etude/MUSE-GADGET.md](etude/MUSE-GADGET.md) § 9). Sous QEMU, `btd sim` se lance par `/etc/services.txt` (`pctest.py prep --service`) : un

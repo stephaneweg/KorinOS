@@ -33,7 +33,8 @@
  *  - Bit d'execution et scripts (vfs, V_EXEC ; docs/FICHIERS.md) : un fichier non executable rend
  *    EACCES ; un script (ARMPI_ATTR_SCRIPT : vfs a ouvert l'interprete de sa ligne #!, ou /bin/sh)
  *    est lance par son interprete, argv = interprete, [argument de #!,] script, argv[1..] (pour
- *    posix_spawn, l'objet des arguments est refait).
+ *    posix_spawn, l'objet des arguments est refait). posix_spawn donne au process le nom du script
+ *    (« musegadget », pas « python3 »), comme vfs et init2 : Réglages > Démarrage le reconnaît.
  *
  * Copyright (c) 2026 Stéphane Wegener and the Onyx contributors. MIT licence: Permission is
  * hereby granted, free of charge, to any person obtaining a copy of this software and associated
@@ -580,7 +581,7 @@ static long spawn_blob (char *const argv[], char *const envp[], unsigned *pages)
 
 #define SPAWN_SCRIPT	(-1)			/* do_spawn_locked : un script (reponse dans *script) */
 static int do_spawn_locked (pid_t *pid, const char *path, const posix_spawn_file_actions_t *fa, char *const argv[], int blob,
-			    struct __armpi_msg *script);
+			    struct __armpi_msg *script, const char *name);
 
 /* un script (V_EXEC : ARMPI_ATTR_SCRIPT ; donnees : nom, 0, interprete, 0, argument de #!, 0,
  * script, 0) : argv de son interprete (interprete, [argument,] script, argv[1..]), pris dans m et
@@ -619,7 +620,7 @@ static int do_spawn (pid_t *pid, const char *path, const posix_spawn_file_action
 	int r = spawn_handles (a, blob, pages);
 	if (r == 0)
 	{
-		r = do_spawn_locked (pid, path, fa, argv, blob >= 0, &script);
+		r = do_spawn_locked (pid, path, fa, argv, blob >= 0, &script, 0);
 		if (r == SPAWN_SCRIPT)
 		{
 			/* un script : son interprete, avec un autre argv (l'objet est refait) */
@@ -631,8 +632,9 @@ static int do_spawn (pid_t *pid, const char *path, const posix_spawn_file_action
 			r = sv ? spawn_handles (a, blob, pages) : ENOMEM;
 			if (r == 0)
 			{
+				/* (le process garde le nom du script, comme vfs et init2 le donnent : « musegadget », pas « python3 ») */
 				const char *s = (const char *) script.data;
-				r = do_spawn_locked (pid, s + strlen (s) + 1, fa, sv, blob >= 0, 0);
+				r = do_spawn_locked (pid, s + strlen (s) + 1, fa, sv, blob >= 0, 0, s);
 			}
 		}
 		if (r != 0)
@@ -706,7 +708,7 @@ static long launch_init2 (struct __armpi_msg *m, const char *args)
 }
 
 static int do_spawn_locked (pid_t *pid, const char *path, const posix_spawn_file_actions_t *fa, char *const argv[], int blob,
-			    struct __armpi_msg *script)
+			    struct __armpi_msg *script, const char *name)
 {
 	struct posix_spawn_actions *a = fa ? (struct posix_spawn_actions *) *fa : 0;
 	if (path == 0 || *path == '\0')
@@ -803,6 +805,18 @@ static int do_spawn_locked (pid_t *pid, const char *path, const posix_spawn_file
 			exec_file_close (&m);		/* sans droits : par init2, comme sh */
 			r = launch_init2 (&m, line && *line ? line : 0);
 			det = 1;
+		}
+	}
+	if (r >= 0 && !det && name && *name)
+	{
+		/* name : le nom du process à la place de celui de vfs (données : nom, 0, chemin résolu, 0…) */
+		size_t ol = strnlen ((const char *) m.data, sizeof m.data - 1), nl = strlen (name);
+		size_t rest = m.len > ol + 1 ? m.len - ol - 1 : 0;
+		if (nl < 32 && nl + 1 + rest <= sizeof m.data)
+		{
+			memmove (m.data + nl + 1, m.data + ol + 1, rest);
+			memcpy (m.data, name, nl + 1);
+			m.len = (unsigned) (nl + 1 + rest);
 		}
 	}
 	if (r >= 0 && !det)
