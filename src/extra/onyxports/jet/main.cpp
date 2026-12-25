@@ -1735,6 +1735,10 @@ int main (int argc, char **argv)
 	// par le process reseau : avant tout le reste, dans chaque process.)
 	setenv ("WEBKIT_CURL_DNS_CACHE_TIMEOUT", "30", 1);
 	fix_home ();
+	// Le fichier de ce programme, avant de changer de dossier : libposix le déduit d'argv[0] au premier appel et le
+	// retient. Après le chdir, « ./main » ne menait plus à rien (self_path, engine_webkit.cpp).
+	char exe[1024];
+	(void) readlink ("/proc/self/exe", exe, sizeof exe);
 	// Le dossier de travail : /, dans chaque process (les fils en heritent aussi). Les chemins sans volume
 	// de WebKit (les donnees des sites : HOME/jet/webkit, engine_webkit.cpp ; file:///x ; HOME/downloads) sont
 	// alors sur / quel que soit le dossier d'ou Jet est lance (le Terminal dans /media/sd1/...).
