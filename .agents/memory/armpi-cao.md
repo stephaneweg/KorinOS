@@ -156,3 +156,8 @@ l'enregistrement et passait main.cpp/history.cpp en LF. Cause retrouvée (commit
 `FaceRef`/`EdgeRef` sans valeurs par défaut -> la `face` d'une esquisse neuve écrite `-nan` (JSON illisible).
 Corrigé : zéros par défaut, `docSave` écrit 0 pour un non-fini, `docLoad` relit `nan`/`-nan` (-> 0). Piège :
 main.cpp, history.cpp, model.h, mcptools.inc, lang/en.txt sont en **CRLF** : les garder (vérifier `grep -c $'\r$'`).
+**25/12/2026, forge 1.4.0 : le copilote** (docs/DESIGN-CAO.md §17) : onglet Copilote (F8), `copilot.inc`, `coptest.inc`, volet commun
+`src/lib/copilot/panel.{h,cpp}` à reprendre pour les prochaines apps. Construire Forge dans le cloud sans recompiler OCCT : les
+paquets `occt-dev`, `occt-dev-data-1..4` (Release « packages ») et `planegcs-dev`, à ranger dans `~/korin-cao/x86_64/{occt,planegcs}`.
+QEMU est en AZERTY : `type:` ajoute Entrée et convertit, `key:ctrl-w` = Ctrl+Z (hidmanager, `ctrl_lettre`, donne aux
+raccourcis le code de la lettre écrite sur la touche : comparer 0x1D pour Z est juste sur tout clavier).

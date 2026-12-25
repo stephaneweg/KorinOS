@@ -2,6 +2,8 @@
 // claude.h -- un copilote dans une app : une conversation avec Claude Code (le paquet claude-code, le compte de
 // l'utilisateur), qui n'a pour outils que ceux que l'app lui donne. D'apres le copilote de Koton (src/apps/koton/ui/copilot.h).
 //
+// Un volet tout fait : panel.h.
+//
 // Un process par conversation : claude -p --input-format stream-json --output-format stream-json, sans aucun outil a lui
 // (--tools "" : ni fichiers, ni shell). Les outils de l'app sont un serveur MCP « sdk » servi ICI : Claude Code les demande
 // par des lignes control_request sur sa sortie, l'app repond sur son entree. Pas de socket, pas de second programme.
@@ -19,8 +21,12 @@
 
 namespace copilot {
 
+struct File { std::string name, mime, data; };	// joint a un message : image/png, image/jpeg, image/gif, image/webp ou application/pdf ; data en base64
+std::string base64 (const void *p, size_t n);
+
 struct Host						// ce que l'app donne
 {
+	std::string image;				// un PNG en base64 pose par call () : il part avec la reponse de l'outil
 	virtual ~Host () {}
 	virtual const char *name () = 0;		// le nom de son serveur : [a-z]+ ; les outils sont mcp__<name>__*
 	virtual std::string system () = 0;		// les consignes
@@ -45,7 +51,7 @@ public:
 	explicit Session (Host &h) : m_host (h) {}
 	~Session () { stop (); }
 	void reset ();					// une nouvelle conversation
-	bool send (const std::string &shown, const std::string &prompt, const std::vector<std::string> &refs);
+	bool send (const std::string &shown, const std::string &prompt, const std::vector<std::string> &refs, const std::vector<File> &files = {});
 	void interrupt ();
 	bool alive () const { return m_pid > 0; }	// faux : le prochain message ouvre une session qui ne se souvient de rien
 	void tick ();
