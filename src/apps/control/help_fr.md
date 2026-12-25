@@ -112,11 +112,11 @@ Les trois parties :
 
 - **Système (toujours lancé)** : les fichiers, le bus d'événements, le matériel, les entrées, le bureau Elegant. Ils sont indispensables : aucune action.
 - **Services du système** : les services de `/etc/services.txt` (réseau, son, accès à distance, mises à jour…), lancés pour toute la machine. Les démarrer, les arrêter ou changer leur type demande votre mot de passe (élévation).
-- **Programmes de la session** : ceux du bureau (`/etc/session`, ou `/etc/session.poche` en mode poche : fond d'écran, barre de menus, panel, notifications…) et ceux de votre `startup.txt`. Ce choix est **à vous seul** : il ne touche pas les autres comptes. Pour eux, **Manuel** veut dire « seulement par **Démarrer** ».
+- **Programmes de la session** : ceux du bureau (`/etc/session`, ou `/etc/session.poche` en mode poche : fond d'écran, barre de menus, panel, notifications…), ceux de votre `startup.txt` et ceux qu'ajoutent des logiciels installés (`/etc/startup.d`, par exemple MuseGadget). Ces derniers sont en **Manuel** tant que vous ne choisissez pas **Automatique**. Ce choix est **à vous seul** : il ne touche pas les autres comptes. Pour eux, **Manuel** veut dire « seulement par **Démarrer** ».
 
 Les programmes marqués **Indispensable** (pseudo-terminaux, clavier et souris PS/2, barre de menus, panel…) restent automatiques et ne s'arrêtent pas ; la barre de menus et le panel peuvent être redémarrés. D'autres (réseau, son, mises à jour, processeur graphique, notifications, presse-papiers) demandent confirmation, comme l'arrêt d'un service dont d'autres se servent.
 
-Les types sont notés dans `/etc/services.off` et `/etc/services.manual` (les services), `HOME:/etc/session.off` et `HOME:/etc/session.manual` (la session), une ligne par programme ; les dépendances sont dans `/etc/services.deps`. `/etc/services.txt` et `/etc/session` ne changent pas : les mises à jour du système peuvent toujours les remplacer. Une ligne mise en commentaire par un autre volet (par exemple **Accès distant**) apparaît désactivée ; un autre type retire le `#`.
+Les types sont notés dans `/etc/services.off` et `/etc/services.manual` (les services), `HOME:/etc/session.off`, `HOME:/etc/session.manual` et `HOME:/etc/session.auto` (la session), une ligne par programme ; les dépendances sont dans `/etc/services.deps`. `/etc/services.txt` et `/etc/session` ne changent pas : les mises à jour du système peuvent toujours les remplacer. Une ligne mise en commentaire par un autre volet (par exemple **Accès distant**) apparaît désactivée ; un autre type retire le `#`.
 
 ## .NET
 

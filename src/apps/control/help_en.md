@@ -112,11 +112,11 @@ The three parts:
 
 - **System (always started)**: files, the event bus, hardware, input, the Elegant desktop. They are essential: no action.
 - **System services**: the services of `/etc/services.txt` (network, sound, remote access, updates…), started for the whole machine. Starting, stopping them or changing their type asks for your password (elevation).
-- **Session programs**: those of the desktop (`/etc/session`, or `/etc/session.poche` in pocket mode: wallpaper, menu bar, panel, notifications…) and those of your `startup.txt`. This choice is **yours only**: it does not change other accounts. For them, **Manual** means "only with **Start**".
+- **Session programs**: those of the desktop (`/etc/session`, or `/etc/session.poche` in pocket mode: wallpaper, menu bar, panel, notifications…) those of your `startup.txt`, and those added by installed software (`/etc/startup.d`, for example MuseGadget). These stay **Manual** until you choose **Automatic**. This choice is **yours only**: it does not change other accounts. For them, **Manual** means "only with **Start**".
 
 Programs marked **Essential** (pseudo-terminals, PS/2 keyboard and mouse, menu bar, panel…) stay automatic and cannot be stopped; the menu bar and the panel can be restarted. Others (network, sound, updates, graphics processor, notifications, clipboard) ask for confirmation, as does stopping a service that others use.
 
-Types are written in `/etc/services.off` and `/etc/services.manual` (services), `HOME:/etc/session.off` and `HOME:/etc/session.manual` (the session), one line per program; dependencies are in `/etc/services.deps`. `/etc/services.txt` and `/etc/session` do not change: system updates can still replace them. A line commented out by another pane (for example **Remote access**) shows as disabled; another type removes the `#`.
+Types are written in `/etc/services.off` and `/etc/services.manual` (services), `HOME:/etc/session.off`, `HOME:/etc/session.manual` and `HOME:/etc/session.auto` (the session), one line per program; dependencies are in `/etc/services.deps`. `/etc/services.txt` and `/etc/session` do not change: system updates can still replace them. A line commented out by another pane (for example **Remote access**) shows as disabled; another type removes the `#`.
 
 ## .NET
 
