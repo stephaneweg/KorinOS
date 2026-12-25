@@ -103,10 +103,13 @@ fileTimes sans branche) : corrigé et commité (branche claude/jet-messenger). l
 Piège des essais : netd garde le port d'un serveur qui vient de finir ; les messages d'abort des process de Jet sont
 au journal du noyau, pas dans la sortie.
 
-02/12 (arrêt) : état et reste à faire dans docs/agents/JET-MESSENGER.md. self_path par /proc/self/exe : compilé, sans effet pour un chemin relatif (chdir ("/") de main.cpp avant).
+02/12 (arrêt) : état et reste à faire dans docs/agents/JET-MESSENGER.md. self_path par /proc/self/exe : corrigé dans jet 1.4.25 (25/12 : lu avant le chdir ("/") de main.cpp).
 24/12/2026 : **jet 1.4.24 et gcc 1.0.17 publiés pour le PC** (cloud, essayés sous QEMU : ws/wss, feat, cache disque ; pas
 sur le ZBook). Pièges : les pages d'essai doivent être en https depuis l'invité (10.0.2.2 n'est pas une origine sûre) ; construit
 sans build/pc/linux/cdmhost, pub.py garde cdmhost et cdmupdate déjà publiés.
+25/12/2026 : **pc 2026.11.164** : ses 18 programmes liés à libposix refaits (tools/pc/apps.sh, OpenSSL, libsmb2), --only ces
+fichiers. glkit.so et vkkit.so n'ont pas libposix : ils prennent malloc et le reste au programme (glkit_imports.c), pas de
+Mesa à refaire.
 **08/12/2026, menu du clic droit (jet 1.4.23, fe9f38d3, publié 8f21992a)** : demande de l'utilisateur (copier texte
 et image, ouvrir dans un nouvel onglet, enregistrer sous). WebKit a ENABLE_CONTEXT_MENUS 0 : le menu est fait dans
 main.cpp (cx_*), d'après engine_hit_urls et un script (texte choisi, champ) ; octets par engine_resource

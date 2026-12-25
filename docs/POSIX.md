@@ -691,7 +691,7 @@ Essais dans Korin : `test/malloctest.c` (blocs vérifiés échangés entre 12 th
 grandisse, `fork` pendant que 4 threads allouent, mutex) : 0 échec ; `posixtest` : tous les groupes passent, aux
 deux échecs près que la libposix d'avant a aussi sur le PC (nombre de cœurs et `RLIMIT_NOFILE` du Pi) ; `dl` pas
 essayé (le g++ de Korin refuse `-rdynamic`). Jet relié avec : 4 workers qui allouent 740-970 → 200-220 ms, un DOM de
-6000 éléments 132 → 115 ms. **Pas essayé sur le Pi.** Publié pour le PC dans gcc 1.0.17 (24/12/2026) ; le paquet `pc` est à reconstruire.
+6000 éléments 132 → 115 ms. **Pas essayé sur le Pi.** Publié pour le PC dans gcc 1.0.17 (24/12/2026) et `pc` 2026.11.164 (25/12).
 
 Construire libposix dans Korin : `tools/posix/build.sh` avec un `gcc` qui écarte les en-têtes de la libposix
 installée (`-nostdinc`, `*cpp` vidé), puis lier avec `-B` un dossier dont le fichier `specs` désigne la neuve.
