@@ -1,7 +1,7 @@
 # Muse Chat : écrire à la Muse depuis le bureau
 
 `/apps/musechat.app` (sources : `src/apps/musechat`, C++20 sur l'UIKit ; paquet `musegadget` à partir de la 1.1.0)
-est une petite fenêtre de conversation avec la Muse, à côté de la fenêtre MuseGadget
+est une petite fenêtre de conversation avec la Muse, pour le PC fait gadget Muse par le paquet `musegadget`
 ([MUSEGADGET.md](MUSEGADGET.md)) : un historique, un champ de saisie et un avatar aux deux yeux cyan dessiné en
 direct. Elle demande un PC déjà appairé (`musegadget pair`) ; elle n'a pas besoin que `musegadget run` tourne.
 

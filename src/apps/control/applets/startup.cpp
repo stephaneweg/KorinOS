@@ -14,12 +14,16 @@
  *     (INIT_OP_SVC_START, qui lance d'abord les dépendances, INIT_OP_SVC_STOP, qui cesse de surveiller) ;
  *   * Session : les programmes du bureau (/etc/session, ou /etc/session.poche en mode poche ; Elegant les lance) et
  *     ceux de startup.txt (init2, une fois la session ouverte) : session.off et session.manual, personnels
- *     (HOME:/etc/), sans élévation ; Manuel n'y veut dire que « par Démarrer ».
+ *     (HOME:/etc/), sans élévation ; Manuel n'y veut dire que « par Démarrer ». Avec eux, ceux que les paquets
+ *     ajoutent dans /etc/startup.d/<paquet>.txt (init2 aussi) : Manuel par défaut, Automatique s'ils sont dans
+ *     session.auto (personnel) ; « name = » et « description = » y nomment la ligne qui suit.
  * Les indispensables (vterm, ps2kbd, menubar, panel, l'accueil du mode poche…) restent automatiques et ne s'arrêtent
  * pas (menubar et panel peuvent être redémarrés) ; d'autres (netd, sound, pkgd, v3d, notifyd, clipd) demandent
  * confirmation. Appliquer écrit les listes : effet au prochain démarrage (ou à la prochaine session).
  */
+#include <dirent.h>
 #include <fcntl.h>
+#include <stdio.h>
 #include <spawn.h>
 #include <string.h>
 #include <unistd.h>
@@ -121,13 +125,14 @@ struct Entry
 {
 	char line[ST_LINE];			/* « chemin [arguments] », telle que dans son fichier */
 	char name[ST_NAME];			/* le nom du process */
-	char label[40];				/* (sans Info : le nom de l'app, ou du fichier) */
+	char label[40];				/* (sans Info : le nom de l'app, ou du fichier, ou « name = » de startup.d) */
+	char desc[120];				/* (sans Info : « description = » de startup.d) */
 	const Info *info;			/* (0 : inconnu) */
 	unsigned char sect;
 	unsigned char mode;			/* le type choisi (M_*) */
 	unsigned char was_mode;			/* celui des fichiers */
 	unsigned char commented;		/* ligne en commentaire dans son fichier */
-	unsigned char file;			/* 0 services.txt, 1 session, 2 startup.txt */
+	unsigned char file;			/* 0 services.txt, 1 session, 2 startup.txt, 3 startup.d */
 	long pid;				/* > 0 : tourne */
 };
 
@@ -159,6 +164,7 @@ static const char st_s_empty[] = "Aucun programme.";
 #define ST_SERVICES_OFF		"/etc/services.off"
 #define ST_SERVICES_MANUAL	"/etc/services.manual"
 #define ST_SERVICES_DEPS	"/etc/services.deps"
+#define ST_STARTUP_D		"/etc/startup.d"	/* les programmes de session des paquets */
 
 static Entry st[ST_MAX];
 static long st_n;
@@ -380,6 +386,71 @@ static void st_load_file (const char *path, int sect, int file, const char *off,
 	}
 }
 
+/* /etc/startup.d/<paquet>.txt : les programmes que les paquets ajoutent à la session (init2 les lance à son ouverture,
+ * docs/DEMARRAGE.md) ; Manuel par défaut, Automatique dans session.auto (aut), Désactivé dans session.off ;
+ * « name = » et « description = » valent pour la ligne de programme qui suit */
+static void st_load_dropins (const char *off, const char *man, const char *aut)
+{
+	DIR *d = opendir (ST_STARTUP_D);
+	if (!d)
+		return;
+	static char buf[AP_FILE_MAX];
+	struct dirent *de;
+	while ((de = readdir (d)) != 0)
+	{
+		size_t k = strlen (de->d_name);
+		if (k < 5 || k > 100 || strcmp (de->d_name + k - 4, ".txt"))
+			continue;
+		char path[160];
+		snprintf (path, sizeof path, ST_STARTUP_D "/%s", de->d_name);
+		st_read (path, buf, sizeof buf);
+		char name[40] = "", desc[120] = "";
+		for (const char *p = buf; *p;)
+		{
+			const char *e = p;
+			while (*e && *e != '\n')
+				e++;
+			const char *b = p, *f = e;
+			p = *e ? e + 1 : e;
+			st_trim (&b, &f);
+			if (b >= f || *b == '#')
+				continue;
+			if (*b != '/')			/* « clé = valeur » */
+			{
+				const char *eq = (const char *) memchr (b, '=', (size_t) (f - b));
+				if (!eq)
+					continue;
+				const char *kb = b, *ke = eq, *vb = eq + 1, *ve = f;
+				st_trim (&kb, &ke);
+				st_trim (&vb, &ve);
+				size_t kl = (size_t) (ke - kb);
+				char *dst = kl == 4 && !memcmp (kb, "name", 4) ? name : kl == 11 && !memcmp (kb, "description", 11) ? desc : 0;
+				if (dst)
+				{
+					size_t cap = dst == name ? sizeof name : sizeof desc, n = (size_t) (ve - vb);
+					if (n > cap - 1)
+						n = cap - 1;
+					memcpy (dst, vb, n);
+					dst[n] = 0;
+				}
+				continue;
+			}
+			Entry *en = st_add (b, f - b, S_SESSION, 3);
+			if (en)
+			{
+				if (*name)
+					strcpy (en->label, name);
+				strcpy (en->desc, desc);
+				int m = off_has (off, en->line) ? M_OFF
+					: off_has (aut, en->line) && !off_has (man, en->line) ? M_AUTO : M_MANUAL;
+				en->mode = en->was_mode = (unsigned char) m;
+			}
+			*name = *desc = 0;
+		}
+	}
+	closedir (d);
+}
+
 /* (ini_read de system.ini) */
 static void st_ini_sys (char *key, char *val, void *data)
 {
@@ -389,7 +460,7 @@ static void st_ini_sys (char *key, char *val, void *data)
 
 static void st_load (void)
 {
-	static char off[ST_OFF_MAX], man[ST_OFF_MAX];
+	static char off[ST_OFF_MAX], man[ST_OFF_MAX], aut[ST_OFF_MAX];
 	st_n = 0;
 	/* Système : ce qu'init et init2 lancent eux-mêmes */
 	for (long i = 0; i < INFO_SYSTEM; i++)
@@ -413,6 +484,8 @@ static void st_load (void)
 	st_load_file (st_session, S_SESSION, 1, off, man);
 	korin_conf_path ("startup.txt", st_startup, sizeof st_startup, 0);
 	st_load_file (st_startup, S_SESSION, 2, off, man);
+	st_read (korin_conf_path ("session.auto", cp, sizeof cp, 0), aut, sizeof aut);
+	st_load_dropins (off, man, aut);
 	if (st_sel >= st_n)
 		st_sel = -1;
 	for (long i = 0; st_sel < 0 && i < st_n; i++)	/* le premier service, d'office */
@@ -702,7 +775,7 @@ static void st_draw (void)
 			long lw = ui_text_width ((long) label, 14, FB ());
 			if (e.info && args && lw + 16 < tw)
 				ui_text ((long) (args + 1), x0 + lw + 10, y + 19, tok (TJ_TEXT3), 12, F (), tw - lw - 10);
-			const char *desc = e.info ? TR (e.info->desc) : e.line;
+			const char *desc = e.info ? TR (e.info->desc) : *e.desc ? e.desc : e.line;
 			ui_text ((long) desc, x0, y + 37, tok (TJ_TEXT3), 12, F (), tw);
 			long sx = st_state_x ();		/* l'état : un voyant, puis le mot */
 			uint32_t dot = e.pid > 0 ? tok (TJ_SUCCESS) : tok (TJ_LINE_STRONG);
@@ -1001,8 +1074,9 @@ static long st_uncomment (const char *path, int file)
 	return file_write (path, ap_out) < 0 ? -1 : 0;
 }
 
-/* sect (S_SERVICES, S_SESSION), les chemins de ses listes -> 0 (écrites), 1 (rien à faire), erreur */
-static long st_write_lists (int sect, const char *off, const char *man)
+/* sect (S_SERVICES, S_SESSION), les chemins de ses listes (aut : session.auto, pour startup.d ; 0 : aucune) -> 0
+ * (écrites), 1 (rien à faire), erreur */
+static long st_write_lists (int sect, const char *off, const char *man, const char *aut)
 {
 	long r = 1;
 	for (long i = 0; i < st_n; i++)
@@ -1010,11 +1084,13 @@ static long st_write_lists (int sect, const char *off, const char *man)
 		const Entry &e = st[i];
 		if (e.sect != sect)
 			continue;
+		int dropin = e.file == 3;		/* (startup.d : Manuel par défaut, Automatique dans session.auto) */
 		long w = off_set (off, e.line, e.mode == M_OFF && !e.commented);	/* (en commentaire : le « # » suffit) */
-		long v = off_set (man, e.line, e.mode == M_MANUAL);
-		if (w < 0 || v < 0)
+		long v = off_set (man, e.line, e.mode == M_MANUAL && !dropin);
+		long a = dropin && aut ? off_set (aut, e.line, e.mode == M_AUTO) : 1;
+		if (w < 0 || v < 0 || a < 0)
 			return -1;
-		if (!w || !v)
+		if (!w || !v || !a)
 			r = 0;
 	}
 	return r;
@@ -1041,9 +1117,10 @@ static void st_apply (void)
 	int home = !strncmp (st_startup, "HOME:", 5);
 	if (ses)				/* la session : personnel, sans élévation */
 	{
-		char co[160], cm[160];
+		char co[160], cm[160], ca[160];
 		if (st_write_lists (S_SESSION, korin_conf_path ("session.off", co, sizeof co, 1),
-				    korin_conf_path ("session.manual", cm, sizeof cm, 1)) < 0)
+				    korin_conf_path ("session.manual", cm, sizeof cm, 1),
+				    korin_conf_path ("session.auto", ca, sizeof ca, 1)) < 0)
 			err = -1;
 		if (home && st_uncomment (st_startup, 2) < 0)
 			err = -1;
@@ -1060,7 +1137,7 @@ static void st_apply (void)
 			ap.msg = st_s_denied;
 			return;
 		}
-		if (svc && (st_write_lists (S_SERVICES, ST_SERVICES_OFF, ST_SERVICES_MANUAL) < 0
+		if (svc && (st_write_lists (S_SERVICES, ST_SERVICES_OFF, ST_SERVICES_MANUAL, 0) < 0
 			    || st_uncomment (ST_SERVICES, 0) < 0))
 			err = -1;
 		if (st_uncomment (st_session, 1) < 0)

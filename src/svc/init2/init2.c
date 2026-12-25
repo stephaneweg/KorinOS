@@ -36,7 +36,8 @@
  *    (manuel) n'est pas lancée au démarrage ; un service manuel l'est quand
  *    un service qui en a besoin démarre (/etc/services.deps), jamais un
  *    désactivé ; startup.txt : session.off et session.manual (personnels,
- *    conf_path) ;
+ *    conf_path) ; /etc/startup.d/<paquet>.txt (les paquets) : manuels sauf dans
+ *    session.auto ;
  *  * après startup.txt : init2 se relance avec l'argument « preload », qui
  *    précharge les exécutables de /etc/preload.txt et s'arrête ;
  *  * les tâches planifiées (docs/TACHES.md) : /sys/svc/taskd lancé après les
@@ -960,6 +961,48 @@ static void precharger(void)
 	say(" ms\n");
 }
 
+/* /etc/startup.d/<paquet>.txt : les programmes qu'un paquet ajoute à la session (docs/DEMARRAGE.md), une ligne
+ * « chemin [arguments] » par programme (« name = » et « description = » : pour Réglages). Manuel par défaut : lancés
+ * sous le compte de la session seulement si la ligne est dans son session.auto (Réglages > Démarrage, Automatique),
+ * et jamais si elle est aussi dans session.off ou session.manual (sess_list, déjà lu) */
+static char auto_list[2048];
+static char sd_txt[2048];
+
+static void lancer_startup_d(long su)
+{
+	if (list_load(conf_path_uid(su, "session.auto"), auto_list, sizeof auto_list) <= 0)
+		return; /* (rien d'automatique : rien à lire) */
+	long dfd = sys_open("/etc/startup.d", O_READ);
+	if (dfd < 0)
+		return;
+	static struct dirent de;
+	char path[64 + 256];
+	while (sys_readdir(dfd, &de) == 1) {
+		long k = str_len(de.name);
+		if ((de.attr & ATTR_DIR) || k < 5 || memcmp(de.name + k - 4, ".txt", 4) || k > 200)
+			continue;
+		memcpy(path, "/etc/startup.d/", 15);
+		memcpy(path + 15, de.name, (size_t)k + 1);
+		long n = list_load(path, sd_txt, sizeof sd_txt);
+		char *l = sd_txt;
+		while (n > 0 && *l) {
+			char *e = l; /* fin de ligne -> 0 */
+			while (*e && *e != 10 && *e != 13)
+				e++;
+			if (*e)
+				*e++ = 0;
+			while (*l == ' ' || *l == 9)
+				l++;
+			for (char *t = l + str_len(l); t > l && (t[-1] == ' ' || t[-1] == 9);) /* (blancs de fin) */
+				*--t = 0;
+			if (*l == '/' && list_has(auto_list, l) && !list_has(sess_list, l))
+				lancer_ligne(l, 0);
+			l = e;
+		}
+	}
+	sys_close(dfd);
+}
+
 /* startup.txt (personnel, sinon /etc ; sans : rien, Bienvenue n'est plus lancé d'office, 16/11), sous le
  * compte de la session, une fois qu'elle est ouverte : /tmp/session.ini écrit par l'écran de connexion
  * (/sys/login, lancé par Elegant ; docs/DESIGN-CONNEXION.md) ; sans /sys/login (le Pi) : tout de suite */
@@ -982,6 +1025,7 @@ static void startup_si_ouverte(void)
 	sess_list[n] = 10;
 	list_load(conf_path_uid(su, "session.manual"), sess_list + n + 1, (long)sizeof sess_list - n - 1);
 	lancer_fichier(conf_path_uid(su, "startup.txt"), 0, sess_list, 0);
+	lancer_startup_d(su);
 	session_uid = 0;
 	if (sys_stat(TASKD, st) >= 0)
 		spawn(TASKD, "phase login"); /* les tâches de l'ouverture de la session (docs/TACHES.md) */

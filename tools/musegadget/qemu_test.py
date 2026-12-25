@@ -44,7 +44,7 @@ def main():
     ap.add_argument("--no-prep", action="store_true")
     ap.add_argument("--keep", action="store_true")
     ap.add_argument("--base-opk", default="", help="le système publié (une archive pc-*.opk)")
-    ap.add_argument("--add", action="append", default=[], help="(avec --base-opk) un arbre copié par-dessus")
+    ap.add_argument("--add", action="append", default=[], help="un arbre copié par-dessus (le système publié, ou build/pc/sysroot)")
     ap.add_argument("--skip", action="append", default=[], help="(avec --base-opk) un fichier de l'archive à laisser")
     ap.add_argument("--qemu", default="", help="des arguments de plus pour QEMU")
     ap.add_argument("--cmd", action="append", default=[],
@@ -68,15 +68,15 @@ def main():
             os.makedirs(os.path.dirname(d), exist_ok=True)
             open(d, "wb").write(z.read(n))
         base = ["--base", os.path.join(BASE, "root"), "--esp", os.path.join(BASE, "esp")]
-        for t in a.add:
-            base += ["--overlay", t]
+    for t in a.add:
+        base += ["--overlay", t]
     if not a.no_prep:
         if not os.path.isdir(os.path.join(MG, "root")):
             raise SystemExit("absent : build/pc/musegadget/root (tools/musegadget/build.sh)")
         shutil.rmtree(OVERLAY, ignore_errors=True)
         shutil.copytree(os.path.join(MG, "root"), OVERLAY)
         os.makedirs(os.path.join(OVERLAY, "home", "mgtest"), exist_ok=True)
-        for f in ("phone_sim.py", "net_probe.py", "fake_bridge.py"):
+        for f in ("phone_sim.py", "net_probe.py"):
             shutil.copy(os.path.join(ROOT, "tools", "musegadget", f), os.path.join(OVERLAY, "home", "mgtest", f))
         # cryptography, cffi, websockets (et pycparser) : le site-packages construit (build/pc/python, paquet vibe)
         sp = os.path.join(ROOT, "build", "pc", "python", "site-packages")

@@ -1,0 +1,6 @@
+# /etc/startup.d/musegadget.txt (paquet musegadget, docs/MUSEGADGET.md) : le service du gadget dans Réglages >
+# Démarrage, parmi les programmes de la session. Manuel par défaut : il n'est lancé à l'ouverture de la session,
+# sous le compte de l'utilisateur, que si celui-ci le passe en Automatique (docs/DEMARRAGE.md).
+name = MuseGadget
+description = Garde ce PC relié à la Muse : elle peut y lancer des commandes, avec les droits de votre compte.
+/bin/musegadget run
