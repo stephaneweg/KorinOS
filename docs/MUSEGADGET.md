@@ -78,7 +78,7 @@ quitté `pc` pour son paquet, [BLUETOOTH.md](BLUETOOTH.md)).
 (`muse_api.py` ci-dessus). La cause des coupures (Korin sur le ZBook en Wi-Fi : pilote ou pile TCP) reste à
 trouver : depuis un PC Windows, aucun RST sur 80 essais.
 **Version 1.0.3** (publiée le 23/12/2026 ; `sudo pkg update musegadget`) : `ble_server_korin.py` écrit la taille et le rang de morceau de chaque écriture du téléphone (« BLE : écriture de N octets (commande), morceau i/n », jamais le contenu, qui porte des jetons) et signale un message en morceaux resté incomplet ; le SDK tait ces pertes. Pour l'appairage qui s'arrête après `TX wifi_scan_result` sur le ZBook (23/12/2026) : il dira si le téléphone envoie la commande `provision_v2` et si un morceau manque. Essai : `tools/musegadget/test_rx_trace.py`.
-**Version 1.1.0** (à publier) : l'assistant d'appairage (« L'assistant » ci-dessus), Muse Chat
+**Version 1.1.0** (publiée le 26/12/2026, avec pc 2026.11.165) : l'assistant d'appairage (« L'assistant » ci-dessus), Muse Chat
 (`apps/musechat.app`, [MUSECHAT.md](MUSECHAT.md)) et le service dans Réglages › Démarrage (`/etc/startup.d`, demande `pc` 2026.11.165). `musegadget run` est celui de la 1.0.3. Avec la
 1.0.3, l'appairage a réussi sur le ZBook le 23/12/2026 et `musegadget run` sert la Muse (commandes, apps, captures
 d'écran par le MCP de Korin). La fenêtre MuseGadget écrite le 24/12 n'a pas été gardée : le client lui préfère Muse Chat.

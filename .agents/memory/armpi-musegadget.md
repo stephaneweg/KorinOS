@@ -10,7 +10,7 @@
   seulement si l'utilisateur le choisit, et **par le système** (pas par le paquet seul) : `/etc/startup.d/<paquet>.txt`
   lu par init2 et Réglages › Démarrage, Manuel par défaut, Automatique = ligne dans HOME:/etc/session.auto
   (docs/DEMARRAGE.md). Puis un **assistant d'appairage** sans commande : src/apps/musesetup (« MuseGadget »).
-- musegadget 1.1.0 = assistant + Muse Chat + etc/startup.d/musegadget.txt, demande pc >= 2026.11.165 (init2,
+- musegadget 1.1.0 (publié le 26/12) = assistant + Muse Chat + etc/startup.d/musegadget.txt, demande pc >= 2026.11.165 (publié le 26/12 : init2,
   Réglages, libposix : posix_spawn d'un script garde le nom du script).
 
 Pièges :
