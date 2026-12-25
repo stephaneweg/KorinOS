@@ -161,3 +161,4 @@ main.cpp, history.cpp, model.h, mcptools.inc, lang/en.txt sont en **CRLF** : les
 paquets `occt-dev`, `occt-dev-data-1..4` (Release « packages ») et `planegcs-dev`, à ranger dans `~/korin-cao/x86_64/{occt,planegcs}`.
 QEMU est en AZERTY : `type:` ajoute Entrée et convertit, `key:ctrl-w` = Ctrl+Z (hidmanager, `ctrl_lettre`, donne aux
 raccourcis le code de la lettre écrite sur la touche : comparer 0x1D pour Z est juste sur tout clavier).
+**Forge 1.4.0 publiée sur PC le 25/12/2026** (korin-package 4a44f30), poussée sur main. Reste à essayer : le vrai Claude, sur un vrai PC.
