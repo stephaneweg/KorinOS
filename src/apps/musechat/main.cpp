@@ -118,8 +118,11 @@ static void heart(double cx, double cy, double s, unsigned col)
     ui_vp_poly((long)pts, 3, col);
 }
 
+static long g_avatar_cv;    // le panneau de l'avatar : dessine dans ce canevas, puis montre d'un coup (sans scintillement)
+
 static void paint_avatar(double t)
 {
+    if (g_avatar_cv) ui_canvas_begin(g_avatar_cv);
     const unsigned fond = 0x0B1220, fond2 = 0x14213D;
     const unsigned cyan = 0x3FE3EC, cyan_clair = 0xB8FBFF, rose = 0xFF6FA5, orange = 0xFFB347;
     ui_rbox(0, 0, W, PANEL_H, 0, fond2, fond);
@@ -197,6 +200,10 @@ static void paint_avatar(double t)
             ui_vp_disc((long)((cx - 26 + i * 26) * 16), (long)(my * 16), (long)(r * 16), cyan);
         }
     } else arc(cx, my - 10, 22, 15, M_PI * 0.18, M_PI * 0.82, 6, cyan);
+    if (g_avatar_cv) {
+        ui_canvas_end();
+        ui_w_draw(g_avatar_cv);
+    }
     ui_update(0, 0, W, PANEL_H);
 }
 
@@ -361,6 +368,7 @@ int main()
     g_me = (user && *user && strcmp(user, "root") != 0) ? user : TR("Moi");
     g_status = TR("Pr\u00eat. \u00c9cris-moi quelque chose !");
     if (ui_window_ex(-1, -1, W, H, (long)"Muse Chat", WF_GLYPH_LIGHT) <= 0) return 1;
+    g_avatar_cv = ui_canvas(0, 0, W, PANEL_H);
     g_history = ui_textarea(16, PANEL_H + 14, W - 32, H - PANEL_H - 118, UTF_READONLY | UTA_VSCROLL);
     g_input = ui_textbox(16, H - 88, W - 150, 38, 0);
     ui_textbox_hint(g_input, (long)TR("\u00c9cris \u00e0 Muse... (essaie : sois amoureux)"));
@@ -370,7 +378,8 @@ int main()
                               "sois amus\u00e9, sois curieux, sois perplexe."));
     paint_all(now_s());
     ui_w_focus(g_input);
-    double start = now_s();
+    double start = now_s(), last_paint = 0;
+    std::string shown_status;
     for (;;) {
         long ev = ui_event(40);
         double t = now_s();
@@ -417,11 +426,18 @@ int main()
             g_status = TR("Pr\u00eat.");
             ui_w_focus(g_input);
         }
-        paint_avatar(t - start);
-        // statut
-        ui_fill(0, H - 34, W, 34, jet(TJ_FACE));
-        ui_text((long)g_status.c_str(), 18, H - 14, jet(TJ_TEXT2), 13, (long)ui.font, W - 36);
-        ui_update(0, H - 34, W, 34);
+        // l'avatar : 25 images par seconde au plus, meme si la souris envoie plus d'evenements
+        if (t - last_paint >= 0.04) {
+            last_paint = t;
+            paint_avatar(t - start);
+        }
+        // statut : seulement s'il a change
+        if (shown_status != g_status) {
+            shown_status = g_status;
+            ui_fill(0, H - 34, W, 34, jet(TJ_FACE));
+            ui_text((long)g_status.c_str(), 18, H - 14, jet(TJ_TEXT2), 13, (long)ui.font, W - 36);
+            ui_update(0, H - 34, W, 34);
+        }
     }
     return 0;
 }
