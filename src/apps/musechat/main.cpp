@@ -312,7 +312,16 @@ int main()
             g_mouse_y = ui_ev_field(&ui, EV_Y);
             g_mouse_at = t;
         }
-        if (ev > 0) {
+        // un appui sur le panneau de l'avatar deplace la fenetre : le canevas, un widget qui prend la souris, ne
+        // laisse pas l'UIKit le faire (seulement sur le vide en haut) ; les boutons du cadre (36 px du haut) restent libres
+        bool dragged = false;
+        if (ev == WEV_MOUSE && ui_ev_field(&ui, EV_KIND) == 1 && (ui_ev_field(&ui, EV_CODE) & 1) && g_mouse_y < PANEL_H &&
+            !(g_mouse_y < 36 && g_mouse_x >= W - FRAME_CAP_W)) {
+            ui_window_drag();
+            dragged = true;
+        }
+        if (dragged) {
+        } else if (ev > 0) {
             long code = 0, taken = 0;
             long w = uikit_w_event(&code, &taken);
             if (code == UN_ACTIVATE && (w == g_send || w == g_input)) send_message();

@@ -18,7 +18,9 @@ sur son fond sombre.
 
 L'image est faite en pixels dans un canevas de l'UIKit (le back buffer), le titre écrit par-dessus, puis montrée
 d'un coup, 25 fois par seconde au plus : avant, le panneau était repeint directement dans la fenêtre à chaque
-mouvement de la souris et scintillait.
+mouvement de la souris et scintillait. Le canevas étant un widget qui prend la souris, l'UIKit ne
+déplaçait plus la fenêtre par le haut : Muse Chat le fait lui-même (`ui_window_drag`) pour un appui n'importe où
+sur le panneau de l'avatar, sauf sur les boutons du cadre.
 
 ## Le programme d'aide
 
