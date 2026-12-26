@@ -121,6 +121,11 @@ def main():
                     {"type": "abs", "data": {"axis": "x", "value": int(x)}},
                     {"type": "abs", "data": {"axis": "y", "value": int(y)}}])
                 time.sleep(0.3)
+            elif kind == "dbl":  # double-clic gauche, là où est le pointeur
+                for down in (True, False, True, False):
+                    q.cmd("input-send-event", events=[{"type": "btn", "data": {"down": down, "button": "left"}}])
+                    time.sleep(0.05)
+                time.sleep(0.3)
             elif kind == "btn":  # « left 1 », « left 0 »
                 b, down = arg.split()
                 q.cmd("input-send-event", events=[{"type": "btn", "data": {"down": down == "1", "button": b}}])

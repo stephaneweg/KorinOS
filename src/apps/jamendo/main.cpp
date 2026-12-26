@@ -19,6 +19,7 @@
 #include "../pocketqi/http.h"
 #include "../koton/ui/json.hpp"
 #include "../../lib/keyvault/keyvault.h"
+#include "../../lib/minicard/minicard.h"
 #include <string>
 #include <vector>
 
@@ -255,8 +256,7 @@ static bool job_finished (Job &j)
 static long g_side, g_search, g_go, g_list_w, g_status, g_bar, g_mini;
 static media::Player g_player;
 static bool g_miniMode, g_quit;
-static int g_restore[2];
-static long g_restorePos[2] = { -1, -1 };
+static MiniCard g_card (MINI_W, MINI_H);
 static int g_lastEnded;
 static std::string g_pendingUrl;			// une liste demandée pendant qu'une autre arrive
 static bool g_pendingAppend;
@@ -367,7 +367,7 @@ static void save_current ()
 
 // ---- la barre de lecture (et le mini-lecteur : la même, en carte) -------------------------------------------------------
 
-enum { H_PREV = 1, H_PLAY, H_NEXT, H_SEEK, H_EXPAND };
+enum { H_PREV = 1, H_PLAY, H_NEXT, H_SEEK };
 struct Hit { int x, y, w, h, kind; };
 static std::vector<Hit> g_hits;
 static int g_hot = -1;
@@ -406,9 +406,9 @@ static void paint_controls (long me, long W, long H, bool mini)
 	tri (nx + 9, by + 9, 14, false, hot (H_NEXT) ? acc : ink);
 	ui_fill (nx + 23, by + 9, 2, 14, hot (H_NEXT) ? acc : ink);
 	// le titre, l'artiste
-	int tx = mini ? 14 : nx + 48, tw = (int) W - tx - (mini ? 40 : 150);
+	int tx = mini ? 14 : nx + 48, tw = (int) W - tx - (mini ? 14 : 150);
 	const char *title = has ? g_playing.name.c_str () : TR ("Rien en lecture");
-	ui_text_fit ((long) title, tx, mini ? 24 : (int) H / 2 - 6, ink, 14, (long) ui.font_b, tw);
+	ui_text_fit ((long) title, tx, mini ? 24 : (int) H / 2 - 6, ink, 14, (long) ui.font_b, mini ? tw - FRAME_CAP_W + 6 : tw);	// (la carte : les boutons du cadre à droite)
 	if (has) ui_text_fit ((long) g_playing.artist.c_str (), tx, mini ? 42 : (int) H / 2 + 12, dim, 12, (long) ui.font, tw);
 	// la position
 	i64 len = g_player.lenMs > 0 ? g_player.lenMs : (i64) g_playing.secs * 1000, pos = g_player.posMs;
@@ -431,13 +431,6 @@ static void paint_controls (long me, long W, long H, bool mini)
 		long w = ui_text_width ((long) t, 12, (long) ui.font);
 		ui_text ((long) t, W - 16 - w, H / 2 + 4, dim, 12, (long) ui.font, 0);
 	}
-	else
-	{					// la carte : agrandir (en haut à droite)
-		g_hits.push_back ({ (int) W - 32, 6, 26, 26, H_EXPAND });
-		unsigned c = hot (H_EXPAND) ? acc : dim;
-		ui_frame (W - 26, 12, 14, 12, c);
-		ui_fill (W - 26, 12, 14, 3, c);
-	}
 	(void) me;
 }
 
@@ -456,6 +449,7 @@ static long ctl_mouse (long me, long kind, long x, long y, long info)
 		if (x >= h.x && x < h.x + h.w && y >= h.y && y < h.y + h.h) nh = (int) i;
 	}
 	if (nh != g_hot) { g_hot = nh; ui_view_dirty (me); }
+	if (kind == 1 && nh < 0 && me == g_mini && g_card.pressed (x, y)) enter_mini (false);	// (un double-clic : la fenêtre)
 	if (kind != 1 || nh < 0) return 0;
 	const Hit &h = g_hits[nh];
 	switch (h.kind)
@@ -463,7 +457,6 @@ static long ctl_mouse (long me, long kind, long x, long y, long info)
 	case H_PREV: play_prev (); break;
 	case H_PLAY: toggle_play (); break;
 	case H_NEXT: play_next (); break;
-	case H_EXPAND: enter_mini (false); break;
 	case H_SEEK:
 		if (g_player.lenMs > 0) g_player.seek (g_player.lenMs * (x - h.x) / (h.w ? h.w : 1));
 		break;
@@ -510,23 +503,9 @@ static void enter_mini (bool on)
 	g_hot = -1;
 	if (on)
 	{					// une carte en bas à droite, au-dessus des autres
-		g_restore[0] = (int) ui.w;
-		g_restore[1] = (int) ui.h;
-		if (ui_window_pos ((long) g_restorePos) < 0) g_restorePos[0] = -1;
-		ui_min_size (MINI_W, MINI_H);
-		ui_resize (MINI_W, MINI_H);
-		long scr[4] = { 0, 0, 0, 0 };
-		if (ui_screen ((long) scr) >= 0 && scr[0] > 0)
-			ui_window_place (scr[0] - MINI_W - FRAME_BORDER - 16, scr[1] - scr[3] - MINI_H - FRAME_BORDER - 16);
-		ui_window_top (1);
+		g_card.enter (&ui);
 	}
-	else
-	{
-		ui_window_top (0);
-		ui_min_size (640, 420);
-		ui_resize (g_restore[0], g_restore[1]);
-		if (g_restorePos[0] >= 0) ui_window_place (g_restorePos[0], g_restorePos[1]);
-	}
+	else g_card.leave (640, 420);
 	on_resize (ui.w, ui.h);
 }
 
@@ -689,6 +668,12 @@ int main (int argc, char **argv)
 		{					// la musique continue en carte ; la carte fermée : tout s'arrête
 			if (!g_miniMode && g_player.state == media::PS_PLAYING) { enter_mini (true); continue; }
 			break;
+		}
+		if (t == WEV_RESIZE)
+		{					// (le bouton agrandir de la carte : la fenêtre, minicard.h)
+			MiniCard::Answer a = g_card.resized (ui_ev_field (&ui, EV_X), ui_ev_field (&ui, EV_Y));
+			if (a == MiniCard::LEAVE) enter_mini (false);
+			if (a != MiniCard::PASS) continue;
 		}
 		if (t == WEV_THEME) { s_tk = (const unsigned *) ui_tokens (); on_resize (ui.w, ui.h); }
 		if (t == WEV_MENU) command (ui_ev_field (&ui, EV_CODE));

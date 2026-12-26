@@ -30,6 +30,7 @@
 #include "pagefiles.h"
 #include "jit.h"
 #include <uikit.h>
+#include "../../../lib/minicard/minicard.h"
 #include <fcntl.h>
 #include <sys/wait.h>
 #include <stdio.h>
@@ -96,7 +97,7 @@ static int g_d0x, g_d0y, g_d1x, g_d1y;		// la zone à repeindre (g_d1x 0 : rien)
 static int g_buttons, g_mx, g_my, g_frames;
 static int g_tab;				// l'onglet du moteur (0 : aucun)
 static bool g_quit, g_mini;
-static int g_restore[2], g_restorePos[2] = { -1, -1 };
+static MiniCard g_card (MINI_W, MINI_H);
 static EngineClient g_client;
 
 struct PlayState { bool playing; std::string title, artist, pos, dur; };
@@ -372,7 +373,7 @@ static void player_do (const char *js)
 
 // ---- la carte --------------------------------------------------------------------------------------------------
 
-enum { H_PREV = 1, H_PLAY, H_NEXT, H_EXPAND };
+enum { H_PREV = 1, H_PLAY, H_NEXT };
 struct Hit { int x, y, w, h, kind; };
 static std::vector<Hit> g_hits;
 static int g_hot = -1;
@@ -405,19 +406,15 @@ static void draw_card ()
 	g_hits.push_back ({ nx, by, 32, 32, H_NEXT });
 	tri (nx + 9, by + 9, 14, false, hot (H_NEXT) ? acc : ink);
 	ui_fill (nx + 23, by + 9, 2, 14, hot (H_NEXT) ? acc : ink);
-	int tx = 14, tw = W - tx - 40;
+	int tx = 14, tw = W - tx - 14;
 	bool has = !g_play.title.empty ();
-	ui_text_fit ((long) (has ? g_play.title.c_str () : g_title.c_str ()), tx, 24, ink, 14, (long) U->font_b, tw);
+	ui_text_fit ((long) (has ? g_play.title.c_str () : g_title.c_str ()), tx, 24, ink, 14, (long) U->font_b, tw - FRAME_CAP_W + 6);	// (les boutons du cadre à droite)
 	if (has) ui_text_fit ((long) g_play.artist.c_str (), tx, 42, dim, 12, (long) U->font, tw);
 	if (!g_play.pos.empty ())
 	{
 		std::string t = g_play.pos + (g_play.dur.empty () ? "" : " / " + g_play.dur);
 		ui_text_fit ((long) t.c_str (), nx + 44, by + 21, dim, 12, (long) U->font, W - nx - 58);
 	}
-	g_hits.push_back ({ W - 32, 6, 26, 26, H_EXPAND });
-	uint32_t c = hot (H_EXPAND) ? acc : dim;
-	ui_frame (W - 26, 12, 14, 12, c);
-	ui_fill (W - 26, 12, 14, 3, c);
 	ui_update_all ();
 	uint16_t z[4] = { 0, 0, (uint16_t) W, (uint16_t) H };	// (par-dessus la surface de la page)
 	ui_surface_overlay ((long) z, 1);
@@ -432,13 +429,17 @@ static void card_mouse (int kind, int x, int y, int code)
 		if (x >= h.x && x < h.x + h.w && y >= h.y && y < h.y + h.h) nh = (int) i;
 	}
 	if (nh != g_hot) { g_hot = nh; draw_card (); }
-	if (kind != 1 || !(code & 1) || nh < 0) return;
+	if (kind != 1 || !(code & 1)) return;
+	if (nh < 0)
+	{
+		if (g_card.pressed (x, y)) enter_mini (false);	// (un double-clic : la fenêtre)
+		return;
+	}
 	switch (g_hits[(size_t) nh].kind)
 	{
 	case H_PREV: player_do (g_player ? g_player->prev : nullptr); break;
 	case H_PLAY: player_do (g_player ? g_player->play : nullptr); g_play.playing = !g_play.playing; draw_card (); break;
 	case H_NEXT: player_do (g_player ? g_player->next : nullptr); break;
-	case H_EXPAND: enter_mini (false); break;
 	}
 }
 
@@ -480,16 +481,8 @@ static void enter_mini (bool on)
 	if (on)
 	{
 		g_mini = true;
-		g_restore[0] = g_winW;
-		g_restore[1] = g_winH;
-		if (ui_window_pos ((long) g_restorePos) < 0) g_restorePos[0] = -1;
 		engine_set_active (false);
-		ui_min_size (MINI_W, MINI_H);
-		ui_resize (MINI_W, MINI_H);
-		long scr[4] = { 0, 0, 0, 0 };
-		if (ui_screen ((long) scr) >= 0 && scr[0] > 0)
-			ui_window_place (scr[0] - MINI_W - FRAME_BORDER - 16, scr[1] - scr[3] - MINI_H - FRAME_BORDER - 16);
-		ui_window_top (1);
+		g_card.enter (U);
 		jet_window_title (g_title.c_str ());
 		draw_card ();
 		say ("card");
@@ -498,10 +491,7 @@ static void enter_mini (bool on)
 	{
 		g_mini = false;
 		ui_surface_overlay (0, 0);
-		ui_window_top (0);
-		ui_min_size (420, 300);
-		ui_resize (g_restore[0], g_restore[1]);
-		if (g_restorePos[0] >= 0) ui_window_place (g_restorePos[0], g_restorePos[1]);
+		g_card.leave (420, 300);
 		on_resize (U->w, U->h);
 		engine_set_active (true);
 		show_title (nullptr);
@@ -676,7 +666,7 @@ static void command (long id)
 				"stockage) ? Celles de Jet ne changent pas.", UM_OKCANCEL) == 1)
 			engine_clear_site_data (logged_out);
 		break;
-	case M_MAXIMIZE: if (!g_mini) ui_maximize (); break;
+	case M_MAXIMIZE: if (g_mini) enter_mini (false); else ui_maximize (); break;
 	case M_QUIT: g_quit = true; break;
 	}
 	if (g_mini) draw_card ();
@@ -826,6 +816,13 @@ int webapp_main (const char *name, const char *title, const char *url, bool gpu)
 			if (t > 0) ui_w_event (0);
 			break;
 		}
+		case WEV_RESIZE:	// (le bouton agrandir de la carte rend la fenêtre, minicard.h ; sinon UIKit, qui appelle on_resize)
+		{
+			MiniCard::Answer a = g_card.resized (x, y);
+			if (a == MiniCard::LEAVE) enter_mini (false);
+			else if (a == MiniCard::PASS) ui_w_event (0);
+			break;
+		}
 		case WEV_FOCUS:
 			if (!g_mini) engine_set_active (kind != 0);
 			break;
@@ -837,7 +834,7 @@ int webapp_main (const char *name, const char *title, const char *url, bool gpu)
 			command (code);
 			break;
 		default:
-			// (le reste à UIKit : WEV_RESIZE -- les bords, le bouton agrandir, ui_maximize -- appelle on_resize)
+			// (le reste à UIKit)
 			if (t > 0) ui_w_event (0);
 			break;
 		}

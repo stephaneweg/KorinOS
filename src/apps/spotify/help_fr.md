@@ -35,7 +35,7 @@ lecture de la page.
 
 Fermer la fenêtre pendant la lecture la réduit en **carte** en bas à droite de l'écran, au-dessus des autres
 fenêtres : la musique continue. La carte montre le titre, l'artiste et la position ; ses boutons : précédent, lecture
-ou pause, suivant. Le bouton en haut à droite rend la fenêtre ; fermer la carte arrête la musique et l'app.
+ou pause, suivant. Son bouton agrandir, ou un double-clic sur elle, rend la fenêtre comme elle était ; fermer la carte arrête la musique et l'app.
 **Lecture > Réduire en carte** la montre à tout moment.
 
 ## Le menu Fichier

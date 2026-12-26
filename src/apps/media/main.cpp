@@ -19,6 +19,7 @@
 #include "thumbs.h"
 #include "player.h"
 #include "watch.h"
+#include "../../lib/minicard/minicard.h"
 
 namespace media {
 
@@ -69,7 +70,7 @@ static char g_search[128];
 static long g_vTop, g_vContent, g_vNow, g_vMini, g_vWatch, g_vFoot;	// the views
 static long g_side, g_scroll, g_searchBox;
 static long g_barMax = -1, g_barPage, g_barPos;		// (what the scroll bar was told)
-static bool g_miniMode; static int g_restore[2];	// the window before the mini player
+static bool g_miniMode; static MiniCard g_card (330, 92);
 static unsigned g_tick;
 static bool g_anim;					// the content drew something that moves
 static int g_winW, g_winH;
@@ -1792,7 +1793,7 @@ static void now_click (const Hit &ht)
 }
 
 // ---- the mini player: the window reduced to a card ---------------------------------------------------------------
-enum { M_PREV = 1, M_PLAY, M_NEXT, M_BACK, M_SEEK };
+enum { M_PREV = 1, M_PLAY, M_NEXT, M_SEEK };
 static HitList g_miniHits; static int g_miniHot = -1;
 static void mini_paint (long me, long width, long height)
 {
@@ -1807,8 +1808,8 @@ static void mini_paint (long me, long width, long height)
 	if (s && s->alb >= 0 && g_playing >= 0) g_covers->draw (s->alb, 10, 10, H - 20, 6, mid);
 	else { rbox (10, 10, H - 20, H - 20, 6, C_ACCENT); icon (I_NOTE, 24, 24, H - 48, ink_on (C_ACCENT)); }
 	int x = H + 4, w = W - x - 12;
-	text (x, 10, s ? s->title : TR ("Nothing playing"), 0xFFFFFF, F_UI, 2, w - 30);
-	if (s) text (x, 29, s->artist[0] ? s->artist : s->albumArtist, 0xD0D4DC, F_SMALL, 0, w - 30);
+	text (x, 10, s ? s->title : TR ("Nothing playing"), 0xFFFFFF, F_UI, 2, w - FRAME_CAP_W + 6);	// (the buttons of the frame are at the right)
+	if (s) text (x, 29, s->artist[0] ? s->artist : s->albumArtist, 0xD0D4DC, F_SMALL, 0, w);
 	long long len = g_player.lenMs > 0 ? g_player.lenMs : s ? s->durMs : 0, pos = g_player.posMs;
 	int fill = len > 0 ? (int) (pos * w / len) : 0; if (fill > w) fill = w;
 	ui_fill (x, 50, w, 3, mix (bot, 0xFFFFFF, 70)); ui_fill (x, 50, fill, 3, 0xFFFFFF);
@@ -1821,13 +1822,13 @@ static void mini_paint (long me, long width, long height)
 	btn (cx + 34, I_NEXT, M_NEXT, 18);
 	char t[32], a[16], b[16]; fmt_time (a, sizeof a, pos); fmt_time (b, sizeof b, len); snprintf (t, sizeof t, "%s / %s", a, b);
 	text_r (W - 12, my, 22, t, 0xD0D4DC, F_SMALL);
-	{ bool h = hits.n == g_miniHot; disc (W - 19, 19, 10, mix (top, 0xFFFFFF, h ? 90 : 45)); icon (I_EXPAND, W - 26, 12, 14, 0xFFFFFF); hits.add (W - 30, 8, 22, 22, M_BACK); }
 }
 static long mini_mouse (long me, long kind, long x, long y, long info)
 {
 	const Hit *ht = kind == 3 ? 0 : g_miniHits.at ((int) x, (int) y);
 	int nh = ht ? (int) (ht - g_miniHits.h) : -1;
 	if (nh != g_miniHot) { g_miniHot = nh; ui_view_dirty (me); }
+	if (kind == 1 && !ht && g_card.pressed (x, y)) enter_mini (false);	// a double click gives the window back
 	if (kind == 2 && ht) click_on (FROM_MINI, ht, (int) x, (int) y, 0, 1, false);
 	return 0;
 }
@@ -1838,7 +1839,6 @@ static void mini_click (const Hit &ht, int mx)
 	case M_PREV: play_prev (); break;
 	case M_PLAY: toggle_play (); break;
 	case M_NEXT: play_next (true); break;
-	case M_BACK: enter_mini (false); break;
 	case M_SEEK: if (g_player.lenMs > 0) g_player.seek (g_player.lenMs * (mx - ht.x) / (ht.w ? ht.w : 1)); break;
 	}
 	ui_view_dirty (g_vMini);
@@ -2193,29 +2193,21 @@ static void on_resize (long w, long h)
 }
 // the mini player is a card at the bottom right of the screen, above the dock, kept above the other windows (Onyx's
 // MiniView); leaving it puts the window back where it was, at its size
-static long g_restorePos[2] = { -1, -1 };
 static void enter_mini (bool on)
 {
 	if (on == g_miniMode) return;
 	if (on && page ().kind == P_WATCH) go_back_page ();		// (the mini player is the music's)
 	if (on)
 	{
-		g_restore[0] = (int) ui.w; g_restore[1] = (int) ui.h;
-		if (ui_window_pos ((long) g_restorePos) < 0) g_restorePos[0] = -1;
-		ui_min_size (330, 92);
 		g_miniMode = true;
-		ui_resize (330, 92);
-		long scr[4] = { 0, 0, 0, 0 };				// width, height, reserved at the top, at the bottom
-		if (ui_screen ((long) scr) >= 0 && scr[0] > 0)
-			ui_window_place (scr[0] - 330 - FRAME_BORDER - 16, scr[1] - scr[3] - 92 - FRAME_BORDER - 16);
-		ui_window_top (1);
+		g_card.enter (&ui);
+		ui_frame_glyphs (1);						// the card is dark: the buttons of its frame in white
 	}
 	else
 	{
 		g_miniMode = false;
-		ui_window_top (0);
-		ui_resize (g_restore[0], g_restore[1]); ui_min_size (620, 420);
-		if (g_restorePos[0] >= 0) ui_window_place (g_restorePos[0], g_restorePos[1]);
+		ui_frame_glyphs (0);
+		g_card.leave (620, 420);
 	}
 	refresh_all ();
 }
@@ -2560,6 +2552,12 @@ static int run (int argc, char **argv)
 				continue;
 			}
 			break;
+		}
+		if (t == WEV_RESIZE)
+		{						// the maximize button of the card gives the window back (minicard.h)
+			MiniCard::Answer a = g_card.resized (ui_ev_field (&ui, EV_X), ui_ev_field (&ui, EV_Y));
+			if (a == MiniCard::LEAVE) enter_mini (false);
+			if (a != MiniCard::PASS) continue;
 		}
 		if (t == WEV_MENU) command (ui_ev_field (&ui, EV_CODE));
 		else if (t > 0)

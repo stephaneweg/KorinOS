@@ -41,5 +41,5 @@ Respectez la licence Creative Commons de l'artiste (souvent : le citer, pas d'us
 ## La carte
 
 Fermer la fenêtre pendant la lecture la réduit en **carte** en bas à droite de l'écran, au-dessus des autres
-fenêtres : la musique continue. Le bouton en haut à droite de la carte rend la fenêtre ; fermer la carte arrête la
+fenêtres : la musique continue. Son bouton agrandir, ou un double-clic sur elle, rend la fenêtre comme elle était ; fermer la carte arrête la
 musique.

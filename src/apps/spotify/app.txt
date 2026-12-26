@@ -5,5 +5,5 @@ description = Écouter Spotify : le lecteur web de Spotify dans sa propre fenêt
 keywords = musique spotify écouter playlist titres aimés podcast artiste album
 help = Au premier lancement, Spotify propose de télécharger le module Widevine de Google (contenus protégés) ; puis connectez-vous à votre compte Spotify dans la fenêtre, une fois : l'app garde sa session (à part de celle de Jet).
 help = Tout se fait dans la page de Spotify : accueil, recherche, bibliothèque, lecture. Le menu Lecture : lecture ou pause, suivant, précédent.
-help = Fermer la fenêtre pendant la lecture la réduit en carte en bas à droite, au-dessus des autres ; la musique continue. Fermer la carte l'arrête.
+help = Fermer la fenêtre pendant la lecture la réduit en carte en bas à droite, au-dessus des autres ; la musique continue. Le bouton agrandir de la carte, ou un double-clic dessus, rend la fenêtre comme elle était ; fermer la carte arrête la musique.
 help = Fichier, Se déconnecter efface la session de l'app ; Ouvrir dans Jet ouvre Spotify dans le navigateur.

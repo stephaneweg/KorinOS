@@ -34,7 +34,7 @@ bar.
 
 Closing the window while playing shrinks it to a **card** at the bottom right of the screen, above the other
 windows: the music goes on. The card shows the title, the artist and the position; its buttons: previous, play or
-pause, next. The button at its top right brings the window back; closing the card stops the music and the app.
+pause, next. Its maximize button, or a double click on it, brings the window back as it was; closing the card stops the music and the app.
 **Playback > Shrink to a card** shows it at any time.
 
 ## The File menu

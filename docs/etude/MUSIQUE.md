@@ -41,6 +41,9 @@ d'une app enregistrée, portée `streaming`, et Premium).
   Session si WebKit l'a, sinon les `data-testid` de la barre de lecture de Spotify), ses boutons pressés par un
   script. Fermer pendant la lecture réduit en **carte** en bas à droite, au-dessus (`ui_window_place`,
   `ui_window_top`) ; la page reste derrière, la carte passe par-dessus sa surface (`ui_surface_overlay`).
+  La carte est commune à Spotify, Jamendo et au Media Player depuis le 26/12/2026 : `src/lib/minicard/minicard.h`. Le bouton
+  agrandir de son cadre, un double-clic sur elle ou Entrée (Spotify) rendent la fenêtre comme elle était, agrandie comprise
+  (avant, Elegant agrandissait la carte elle-même, et l'icône de l'app était cachée sous la croix du cadre).
 * Fragile : les `data-testid` de Spotify peuvent changer ; la carte montre alors le titre de la page, ses boutons ne
   font plus rien, la lecture dans la fenêtre continue de marcher.
 * Essai : `tools/linux/test_webapp.sh` (QEMU PC : cdmupdate, puis l'app ; sans compte). L'identification à

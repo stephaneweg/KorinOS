@@ -41,5 +41,5 @@ artist's Creative Commons licence (often: credit them, no commercial use).
 ## The card
 
 Closing the window while music plays turns it into a **card** at the bottom right of the screen, above the other
-windows: the music goes on. The button at the top right of the card brings the window back; closing the card stops
+windows: the music goes on. Its maximize button, or a double click on it, brings the window back as it was; closing the card stops
 the music.
