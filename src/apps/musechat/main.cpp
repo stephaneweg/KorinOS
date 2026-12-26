@@ -296,7 +296,7 @@ int main()
     g_avatar_cv = ui_canvas(0, 0, W, PANEL_H);
     g_history = ui_textarea(16, PANEL_H + 14, W - 32, H - PANEL_H - 118, UTF_READONLY | UTA_VSCROLL);
     g_input = ui_textbox(16, H - 88, W - 150, 38, 0);
-    ui_textbox_hint(g_input, (long)TR("\u00c9cris \u00e0 Muse... (essaie : sois amoureux)"));
+    ui_textbox_hint(g_input, (long)TR("\u00c9cris \u00e0 Muse..."));
     g_send = ui_pushbutton(W - 118, H - 88, 102, 38, (long)TR("Envoyer"), UB_DEFAULT);
     append_history("Muse", TR("Salut ! Je suis Muse, dans une fen\u00eatre Korin. "
                               "Demande-moi quelque chose, ou dis-moi : sois f\u00e2ch\u00e9, sois amoureux, "
