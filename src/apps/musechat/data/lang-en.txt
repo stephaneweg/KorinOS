@@ -12,6 +12,6 @@ Moi = Me
 Prêt. Écris-moi quelque chose ! = Ready. Write me something!
 Écris à Muse... = Write to Muse...
 Envoyer = Send
-Salut ! Je suis Muse, dans une fenêtre Korin. Demande-moi quelque chose, ou dis-moi : sois fâché, sois amoureux, sois amusé, sois curieux, sois perplexe. = Hi! I'm Muse, in a Korin window. Ask me anything, or tell me: be angry, be in love, be amused, be curious, be puzzled.
+Salut ! Je suis Muse. Que puis-je faire pour toi ? = Hi! I'm Muse. What can I do for you?
 pas de réponse, code du programme d'aide = no reply, helper exit code
 Prêt. = Ready.
