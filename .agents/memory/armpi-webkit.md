@@ -137,3 +137,7 @@ touché). Pas les VMTraps (HAVE(MACHINE_CONTEXT) est off pour ONYX : traps par s
 met JSC_useBBQJIT/useOMGJIT=false sur aarch64 (Wasm par IPInt). QEMU : page Wasm, Jet publié tué en 11 s, nouveau OK.
 Vrai correctif à faire : appel noyau type membarrier(SYNC_CORE) (IPI aux cœurs qui font tourner le process :
 sched_cpu_runs + arch_cpu_kick) et Thread::barrierInstructionCache pour OS(ONYX) dans WTF.
+26/12/2026 : **jet 1.4.26 et spotify 1.1.2 publiés pour le PC** (cloud, arbre WebKit refait de zéro : 1 h 25 sur 4 cœurs, dont
+75 min pour WebKit) : la carte de lecture rend la fenêtre (src/lib/minicard). Essayé sous QEMU avec une fausse page de lecteur
+(url de webapp.txt changée dans le disque d'essai, éléments data-testid de Spotify), jamais avec le vrai site ni un compte.
+pub.py jet : --only apps/jet.app/main (l'icône rendue dans le cloud diffère de celle publiée).
