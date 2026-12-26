@@ -1,0 +1,3 @@
+name        = Korin EDK
+category    = Internet
+description = Korin EDK, client eD2k/eDonkey natif en C++ pour Korin OS : connexion aux serveurs eD2k, recherche, telechargement depuis les sources, verification MD4. Prototype.
