@@ -40,7 +40,7 @@ fichier de 40 Mo s'agrandissait.
 | Essai | Résultat |
 |---|---|
 | `amule.sh` : télécharger trois fichiers d'aMule 2.3.3 (obfuscation, message, liste) | identiques |
-| `amule_up.sh` : aMule télécharge trois fichiers de nous | identiques |
+| `amule_up.sh` : aMule télécharge trois fichiers de nous, à 900 Ko/s | identiques, 4 fois sur 4 |
 | `swarm.sh` : six clients, Low ID, arrêt et reprise | identiques |
 | `corrupt.sh` : une source abîmée | le fichier finit juste |
 | `kadtest` : 60 nœuds simulés | mots, sources, notes |
@@ -53,4 +53,6 @@ fichier de 40 Mo s'agrandissait.
 AICH, SecIdent (RSA), obfuscation vers les serveurs, intermédiaire Kad (deux clients derrière un pare-feu), paquets
 groupés (*multipacket* : non annoncé). Deux recherches eD2k lancées coup sur coup : seule la dernière reçoit les réponses.
 
-Défaut connu d'aMule 2.3.3, vu aux essais : il ne termine jamais un fichier d'exactement 9 728 000 octets.
+Défaut d'aMule 2.3.3, vu aux essais : il ne termine jamais un fichier d'exactement 9 728 000 octets.
+Et une limite, cause non trouvée : à plusieurs Mo/s sur la boucle locale, il cesse environ une fois sur deux de lire sa
+connexion (400 à 550 Ko restent dans son tampon TCP, le nôtre est vide). Nous fermons un tel client après une minute.
