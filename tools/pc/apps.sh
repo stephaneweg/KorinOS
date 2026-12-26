@@ -433,7 +433,7 @@ build_one () { # nom
 	{
 		echo 'all:'
 		{ find . -name '*.c' -o -name '*.cpp' | sed 's#^\./##' | grep -v '^data/' | grep -v '^applet/' | grep -v '^mame/' | grep -v '^web/'
-		  case $app in vibe|claude|mai) ls "$ROOT"/src/lib/acp/*.c ;; manuscript) ls "$ROOT"/src/lib/copilot/*.cpp ;; forge) echo "$ROOT/src/lib/acp/json.c"; ls "$ROOT"/src/lib/copilot/*.cpp ;; terracube) echo "$ROOT/src/lib/acp/json.c" ;; esac; } | while read -r f; do
+		  case $app in vibe|claude|mai) ls "$ROOT"/src/lib/acp/*.c ;; manuscript) ls "$ROOT"/src/lib/copilot/*.cpp ;; forge) echo "$ROOT/src/lib/acp/json.c"; ls "$ROOT"/src/lib/copilot/*.cpp ;; terracube) echo "$ROOT/src/lib/acp/json.c" ;; musechat) ls "$ROOT"/src/apps/pocketqi/core/*.c ;; esac; } | while read -r f; do
 			# (une source hors du dossier de l'app : son .o sous son seul nom)
 			case $f in /*) o=$O/$(echo "$f" | sed 's#.*/##; s/\.[a-z]*$//').o ;; *) o=$O/$(echo "$f" | sed 's/\.[a-z]*$//').o ;; esac
 			echo "all: $o"

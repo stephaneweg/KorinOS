@@ -13,6 +13,9 @@
 #include <unistd.h>
 #include <sys/wait.h>
 #include <poll.h>
+#include <vector>
+#include "../pocketqi/core/pocket_visage.h"
+#include "../pocketqi/core/pocket_humeur.h"
 
 static struct ui_vars ui;
 static const unsigned *s_jet;
@@ -85,125 +88,43 @@ static const char *expr_name(Expr e)
     }
 }
 
-// ---------- dessin de l'avatar ----------
-static void ellipse(double cx, double cy, double rx, double ry, unsigned col)
+// ---------- l'avatar : le visage de PocketQI ----------
+// Les yeux de Pocket (src/apps/pocketqi/core/pocket_visage.c, compile tel quel ici) : poses par humeur, ressorts et
+// transitions continues, clignements, regards, respiration ; « je reflechis » est son etat REFLECHIT. L'image est
+// faite en pixels dans le canevas (le back buffer), le titre ecrit par-dessus, puis montree d'un coup.
+static long g_avatar_cv;
+static pocket_visage g_face;
+static std::vector<uint32_t> g_face_img;
+static double g_mouse_at = -10;		// le dernier mouvement de la souris : les yeux la suivent 3 s
+
+static void face_mood(Expr e)
 {
-    int32_t pts[28 * 2];
-    for (int i = 0; i < 28; i++) {
-        double a = i * 2 * M_PI / 28;
-        pts[i * 2] = (int32_t)((cx + rx * cos(a)) * 16);
-        pts[i * 2 + 1] = (int32_t)((cy + ry * sin(a)) * 16);
-    }
-    ui_vp_poly((long)pts, 28, col);
-}
-static void thick_line(double x0, double y0, double x1, double y1, double th, unsigned col)
-{
-    ui_vp_line((long)(x0 * 16), (long)(y0 * 16), (long)(x1 * 16), (long)(y1 * 16), (long)(th * 16), col);
-}
-static void arc(double cx, double cy, double rx, double ry, double a0, double a1, double th, unsigned col)
-{
-    int n = 18;
-    for (int i = 0; i < n; i++) {
-        double t0 = a0 + (a1 - a0) * i / n, t1 = a0 + (a1 - a0) * (i + 1) / n;
-        thick_line(cx + rx * cos(t0), cy + ry * sin(t0), cx + rx * cos(t1), cy + ry * sin(t1), th, col);
-    }
-}
-static void heart(double cx, double cy, double s, unsigned col)
-{
-    ellipse(cx - s * 0.42, cy - s * 0.30, s * 0.46, s * 0.46, col);
-    ellipse(cx + s * 0.42, cy - s * 0.30, s * 0.46, s * 0.46, col);
-    int32_t pts[6] = {(int32_t)((cx - s * 0.86) * 16), (int32_t)((cy - s * 0.12) * 16),
-                      (int32_t)((cx + s * 0.86) * 16), (int32_t)((cy - s * 0.12) * 16),
-                      (int32_t)(cx * 16), (int32_t)((cy + s * 0.95) * 16)};
-    ui_vp_poly((long)pts, 3, col);
+    if (e == REFLEXION) { pocket_visage_etat(&g_face, VISAGE_REFLECHIT); return; }
+    static const int moods[] = {HUMEUR_NEUTRE, HUMEUR_CURIEUX, HUMEUR_PERPLEXE, HUMEUR_RIEUR, HUMEUR_COLERE, HUMEUR_AMOUREUX};
+    pocket_visage_etat(&g_face, VISAGE_VEILLE);
+    pocket_visage_humeur(&g_face, moods[e], e == NEUTRE ? 1 : 2);
 }
 
-static long g_avatar_cv;    // le panneau de l'avatar : dessine dans ce canevas, puis montre d'un coup (sans scintillement)
-
-static void paint_avatar(double t)
+static void paint_avatar(double t, float dt)
 {
-    if (g_avatar_cv) ui_canvas_begin(g_avatar_cv);
-    const unsigned fond = 0x0B1220, fond2 = 0x14213D;
-    const unsigned cyan = 0x3FE3EC, cyan_clair = 0xB8FBFF, rose = 0xFF6FA5, orange = 0xFFB347;
-    ui_rbox(0, 0, W, PANEL_H, 0, fond2, fond);
-    // petites etoiles / points de fond
-    for (int i = 0; i < 26; i++) {
-        int x = (i * 137 + 41) % W, y = (i * 53 + 17) % (PANEL_H - 24);
-        ui_vp_disc(x * 16, y * 16, 18, 0x2A4A73);
-    }
+    // le regard : vers la souris tant qu'elle bouge, puis les regards au hasard de Pocket
+    if (t - g_mouse_at < 3.0)
+        pocket_visage_regard(&g_face, (float)(g_mouse_x - W / 2) / (W / 2), (float)(g_mouse_y - PANEL_H / 2) / (H / 2), 1);
+    else if (g_face.regard_ext)
+        pocket_visage_regard(&g_face, 0, 0, 0);
+    pocket_visage_step(&g_face, dt > 0.25f ? 0.25f : dt);
+    long w = 0, h = 0;
+    uint32_t *px = g_avatar_cv ? uikit_canvas_pixels(g_avatar_cv, &w, &h) : 0;
+    if (!px || w <= 0 || h <= 0) return;
+    g_face_img.resize((size_t)(w * h));
+    pocket_visage_image_argb(&g_face, g_face_img.data(), (int)w, (int)h, (int)w);
+    for (long i = 0; i < w * h; i++) px[i] = g_face_img[(size_t)i] & 0xFFFFFF;
+    ui_canvas_begin(g_avatar_cv);
     ui_text((long)"Muse Chat", 22, 40, 0xFFFFFF, 22, (long)ui.font_b, 0);
     std::string sub = std::string(TR("avatar")) + " : " + expr_name(g_expr);
-    ui_text((long)sub.c_str(), 22, 64, 0x9FD8E8, 13, (long)ui.font, 0);
-
-    double cx = W / 2.0, cy = 104;
-    double bob = sin(t * 1.7) * 3;
-    cy += bob;
-    // regard : suit la souris, sinon vagabonde
-    double gx = (g_mouse_x - cx) / W * 16 + sin(t * 0.6) * 3;
-    double gy = (g_mouse_y - cy) / H * 10 + cos(t * 0.45) * 2;
-    if (g_expr == REFLEXION) { gx = sin(t * 2.2) * 7; gy = -8; }
-    if (g_expr == CURIEUX) { gy -= 3; }
-    // clignement
-    double phase = fmod(t, 3.6);
-    double blink = (phase > 3.42) ? 0.08 : 1.0;
-    if (g_expr == AMUSE || g_expr == AMOUREUX) blink = 1.0;
-
-    double ex[2] = {cx - 62, cx + 62};
-    double ey[2] = {cy, cy};
-    double rx = 27, ry = 36;
-    unsigned eye_col = cyan;
-    if (g_expr == CURIEUX) { ry = 42; ey[0] -= 5; }
-    if (g_expr == PERPLEXE) { ey[0] -= 7; ey[1] += 4; }
-    if (g_expr == FACHE) { ry = 24; eye_col = orange; }
-    if (g_expr == REFLEXION) { ry = 28; }
-
-    for (int i = 0; i < 2; i++) {
-        double ryi = ry * blink;
-        if (i == 1 && g_expr == PERPLEXE) ryi *= 0.62;
-        if (g_expr == AMOUREUX) {
-            double s = 30 + sin(t * 5 + i) * 2.5;
-            heart(ex[i], ey[i], s, rose);
-        } else if (g_expr == AMUSE) {
-            arc(ex[i], ey[i] + 8, 27, 24, M_PI * 1.08, M_PI * 1.92, 9, cyan);
-        } else {
-            // halo puis oeil
-            ellipse(ex[i], ey[i], rx + 9, ryi + 9, 0x123A4D);
-            ellipse(ex[i] + gx * 0.35, ey[i] + gy * 0.35, rx, ryi, eye_col);
-            if (blink > 0.5)
-                ellipse(ex[i] + gx * 0.35 - 8, ey[i] + gy * 0.35 - ryi * 0.38, 6, 8, cyan_clair);
-        }
-    }
-    // sourcils
-    unsigned brow = 0xD9F6FF;
-    if (g_expr == FACHE) {
-        thick_line(ex[0] - 30, ey[0] - 52, ex[0] + 26, ey[0] - 30, 9, orange);
-        thick_line(ex[1] + 30, ey[1] - 52, ex[1] - 26, ey[1] - 30, 9, orange);
-    } else if (g_expr == CURIEUX) {
-        arc(ex[0], ey[0] - 34, 30, 16, M_PI * 1.15, M_PI * 1.85, 6, brow);
-        arc(ex[1], ey[1] - 26, 30, 13, M_PI * 1.15, M_PI * 1.85, 6, brow);
-    } else if (g_expr == PERPLEXE) {
-        thick_line(ex[0] - 28, ey[0] - 46, ex[0] + 28, ey[0] - 56, 6, brow);
-        thick_line(ex[1] - 28, ey[1] - 38, ex[1] + 28, ey[1] - 30, 6, brow);
-    }
-    // bouche
-    double my = cy + 62;
-    if (g_expr == AMUSE) arc(cx, my - 12, 30, 22, M_PI * 0.12, M_PI * 0.88, 7, cyan);
-    else if (g_expr == FACHE) arc(cx, my + 16, 24, 16, M_PI * 1.15, M_PI * 1.85, 7, orange);
-    else if (g_expr == PERPLEXE) {
-        for (int i = 0; i < 8; i++)
-            thick_line(cx - 24 + i * 6, my + ((i % 2) ? -4 : 4), cx - 18 + i * 6, my + ((i % 2) ? 4 : -4), 5, cyan);
-    } else if (g_expr == AMOUREUX) arc(cx, my - 8, 20, 15, M_PI * 0.15, M_PI * 0.85, 6, rose);
-    else if (g_expr == CURIEUX) ellipse(cx, my, 8, 10, cyan);
-    else if (g_expr == REFLEXION) {
-        for (int i = 0; i < 3; i++) {
-            double r = 4 + 2.5 * (0.5 + 0.5 * sin(t * 6 - i * 1.1));
-            ui_vp_disc((long)((cx - 26 + i * 26) * 16), (long)(my * 16), (long)(r * 16), cyan);
-        }
-    } else arc(cx, my - 10, 22, 15, M_PI * 0.18, M_PI * 0.82, 6, cyan);
-    if (g_avatar_cv) {
-        ui_canvas_end();
-        ui_w_draw(g_avatar_cv);
-    }
+    ui_text((long)sub.c_str(), 22, 64, 0xB8C4D0, 13, (long)ui.font, 0);
+    ui_canvas_end();
+    ui_w_draw(g_avatar_cv);
     ui_update(0, 0, W, PANEL_H);
 }
 
@@ -318,6 +239,7 @@ static void set_expr(Expr e)
 {
     g_expr = e;
     g_expr_since = now_s();
+    face_mood(e);
 }
 
 static void send_message()
@@ -348,7 +270,7 @@ static void send_message()
 static void paint_all(double t)
 {
     ui_fill(0, PANEL_H, W, H - PANEL_H, jet(TJ_FACE));
-    paint_avatar(t);
+    paint_avatar(t, 0);
     ui_w_draw(0);
     ui_text((long)g_status.c_str(), 18, H - 14, jet(TJ_TEXT2), 13, (long)ui.font, W - 36);
     ui_update_all();
@@ -368,6 +290,9 @@ int main()
     g_me = (user && *user && strcmp(user, "root") != 0) ? user : TR("Moi");
     g_status = TR("Pr\u00eat. \u00c9cris-moi quelque chose !");
     if (ui_window_ex(-1, -1, W, H, (long)"Muse Chat", WF_GLYPH_LIGHT) <= 0) return 1;
+    pocket_visage_init(&g_face, (uint32_t)(now_s() * 1000) * 2654435761u + 1);
+    g_face.couleur = jet(TJ_ACCENT);
+    g_face.fond = jet(TJ_DARK);
     g_avatar_cv = ui_canvas(0, 0, W, PANEL_H);
     g_history = ui_textarea(16, PANEL_H + 14, W - 32, H - PANEL_H - 118, UTF_READONLY | UTA_VSCROLL);
     g_input = ui_textbox(16, H - 88, W - 150, 38, 0);
@@ -378,7 +303,7 @@ int main()
                               "sois amus\u00e9, sois curieux, sois perplexe."));
     paint_all(now_s());
     ui_w_focus(g_input);
-    double start = now_s(), last_paint = 0;
+    double start = now_s(), last_paint = start;
     std::string shown_status;
     for (;;) {
         long ev = ui_event(40);
@@ -387,6 +312,7 @@ int main()
         if (ev == WEV_MOUSE) {
             g_mouse_x = ui_ev_field(&ui, EV_X);
             g_mouse_y = ui_ev_field(&ui, EV_Y);
+            g_mouse_at = t;
         }
         if (ev > 0) {
             long code = 0, taken = 0;
@@ -428,8 +354,8 @@ int main()
         }
         // l'avatar : 25 images par seconde au plus, meme si la souris envoie plus d'evenements
         if (t - last_paint >= 0.04) {
+            paint_avatar(t - start, (float)(t - last_paint));
             last_paint = t;
-            paint_avatar(t - start);
         }
         // statut : seulement s'il a change
         if (shown_status != g_status) {

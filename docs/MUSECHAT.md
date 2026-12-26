@@ -2,17 +2,23 @@
 
 `/apps/musechat.app` (sources : `src/apps/musechat`, C++20 sur l'UIKit ; paquet `musegadget` à partir de la 1.1.0)
 est une petite fenêtre de conversation avec la Muse, pour le PC fait gadget Muse par le paquet `musegadget`
-([MUSEGADGET.md](MUSEGADGET.md)) : un historique, un champ de saisie et un avatar aux deux yeux cyan dessiné en
-direct. Elle demande un PC déjà appairé (`musegadget pair`) ; elle n'a pas besoin que `musegadget run` tourne.
+([MUSEGADGET.md](MUSEGADGET.md)) : un historique, un champ de saisie et les yeux animés de PocketQI. Elle demande un PC déjà appairé (`musegadget pair`) ; elle n'a pas besoin que `musegadget run` tourne.
 
 ## L'avatar
 
-Deux yeux cyan, dessinés à chaque image (40 ms) par `ui_vp_poly`, `ui_vp_line` et `ui_vp_disc` : ils suivent la
-souris, clignent et flottent. Les expressions : content (par défaut), curieux, perplexe, amusé (yeux en arc),
-fâché (orange, sourcils froncés), amoureux (cœurs roses), réflexion (pendant l'attente : regard qui balaie, trois
-points). Un message court ou commençant par « sois » qui nomme une humeur (« sois fâché ») la montre tout de suite,
-puis la garde après la réponse ; sinon l'expression vient de la réponse (« haha » : amusé…). Les couleurs de
-l'avatar sont celles du personnage ; le reste de la fenêtre suit le thème (`ui_tokens`).
+Les yeux de PocketQI (depuis le 26/12/2026) : `src/apps/pocketqi/core/pocket_visage.c` et `pocket_humeur.c`, compilés
+tels quels dans Muse Chat (`tools/pc/apps.sh`). Chaque humeur est une pose, et tout bouge par ressorts : le passage
+d'une humeur à l'autre est une transition continue, même interrompue ; par-dessus, clignements, regards au hasard
+et respiration. Les yeux suivent la souris 3 s après chaque mouvement. Les expressions de Muse Chat deviennent des
+humeurs de Pocket : content (neutre), curieux, perplexe, amusé (rieur), fâché (colère), amoureux ; la réflexion
+(l'attente de la réponse) est l'état « réfléchit » (deux points qui sautent). Un message court ou commençant par
+« sois » qui nomme une humeur (« sois fâché ») la montre tout de suite, puis la garde après la réponse ; sinon
+l'expression vient de la réponse (« haha » : amusé…). Comme dans PocketQI, les yeux ont la couleur d'accent du thème
+sur son fond sombre.
+
+L'image est faite en pixels dans un canevas de l'UIKit (le back buffer), le titre écrit par-dessus, puis montrée
+d'un coup, 25 fois par seconde au plus : avant, le panneau était repeint directement dans la fenêtre à chaque
+mouvement de la souris et scintillait.
 
 ## Le programme d'aide
 
