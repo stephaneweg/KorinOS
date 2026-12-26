@@ -13,6 +13,9 @@
 - musegadget 1.1.0 (publié le 26/12) = assistant + Muse Chat + etc/startup.d/musegadget.txt, demande pc >= 2026.11.165 (publié le 26/12 : init2,
   Réglages, libposix : posix_spawn d'un script garde le nom du script).
 
+- 26/12 : le client confirme sur le ZBook que le service démarre avec la session et que la Muse a accès au PC dès
+  l'allumage. Pas encore confirmés : l'assistant jusqu'au bout avec le vrai téléphone, une réponse dans Muse Chat.
+
 Pièges :
 - L'app ne doit pas s'appeler musegadget.app : son process serait « musegadget », pris pour le service.
 - posix_spawn d'un script donnait le nom de l'interprète (python3) : corrigé dans libposix (proc.c, 26/12) ; seuls
