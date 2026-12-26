@@ -1,976 +1,612 @@
-// Korin EDK - client eD2k/eDonkey natif C++ pour Korin OS (prototype).
-// Sans argument : fenetre UIKit. Avec --test/--search/--download : console.
-#include "ed2k.h"
-#include "multi.h"
-#include <dirent.h>
-#include <uikit.h>
-#include <mediakit.h>
-#include <mediakit_abi.h>
-#include <audiokit_abi.h>
-#include <chrono>
-#include <memory>
-#include <mutex>
-#include <thread>
-#include <atomic>
-
+//
+// Korin EDK -- un client eD2k et Kad, avec les pages d'eMule et d'aMule : réseaux, recherches, transferts, fichiers
+// partagés, messages, statistiques. Le moteur (core.h) tourne dans ses fils ; ici, la fenêtre, la barre du haut, la barre
+// d'état et les menus. Le détail : docs/etude/KORINEDK.md.
+//
+//   korinedk [lien ed2k | server.met | nodes.dat | …]   une app déjà ouverte reçoit la demande et vient devant
+//
+#include "ui.h"
+#include "../pocketqi/http.h"
+#include <netkit_abi.h>
+#include <stdarg.h>
+#include <sys/stat.h>
+#include <time.h>
+#include <unistd.h>
 using namespace edk;
 
-static bool selfTest() {
-    bool ok = true;
-    auto check = [&](const char *what, const std::string &got, const std::string &want) {
-        bool good = got == want;
-        printf("%s %s\n  obtenu : %s\n  attendu: %s\n", good ? "OK " : "KO ", what, got.c_str(), want.c_str());
-        ok = ok && good;
-    };
-    check("MD4(vide)", toHex(md4Of("", 0)), "31d6cfe0d16ae931b73c59d7e0c089c0");
-    check("MD4(abc)", toHex(md4Of("abc", 3)), "a448017aaf21d8525fc10ae87aa6729d");
-    check("MD4(message digest)", toHex(md4Of("message digest", 14)), "d9130a8164549fe818874806e1c7014b");
-    Ed2kLink link;
-    bool parsed = parseLink("ed2k://|file|exemple%20libre.txt|12345|31d6cfe0d16ae931b73c59d7e0c089c0|/", link);
-    printf("%s parseur de lien fichier : %s, %llu octets\n", parsed && link.name == "exemple libre.txt" ? "OK " : "KO ",
-           link.name.c_str(), (unsigned long long)link.size);
-    ok = ok && parsed;
-    Ed2kLink slink;
-    parsed = parseLink("ed2k://|server|176.123.5.89|4725|/", slink);
-    printf("%s parseur de lien serveur : %s:%u\n", parsed ? "OK " : "KO ", slink.ip.c_str(), slink.port);
-    ok = ok && parsed;
-    check("categorie mp3", fileCategories()[categoryOf("morceau.mp3")].label, "Audio");
-    check("categorie mkv", fileCategories()[categoryOf("film.mkv")].label, "Vid\u00e9o");
-    check("categorie pdf", fileCategories()[categoryOf("livre.pdf")].label, "Documents");
-    check("categorie iso", fileCategories()[categoryOf("debian.iso")].label, "Images disque");
-    check("categorie inconnue", fileCategories()[categoryOf("truc.xyz")].label, "Autres");
-    {
-        MetData m;
-        m.file.name = "exemple libre.bin";
-        m.file.size = PART_SIZE + 12345;
-        fromHex("31d6cfe0d16ae931b73c59d7e0c089c0", m.file.hash);
-        m.hashset = {m.file.hash, m.file.hash};
-        m.blocks.assign((size_t)blockCount(m.file.size), 0);
-        m.blocks[0] = 1; m.blocks[1] = 1;
-        m.partsVerified = {1, 0};
-        Source src; src.ip = "127.0.0.1"; src.port = 4662; src.highId = true;
-        m.sources = {src};
-        std::string base = "/tmp/korinedk-selftest.bin";
-        bool saved = saveMet(base, m);
-        MetData back;
-        bool loaded = saved && loadMetFile(metPathFor(base), back);
-        bool same = loaded && back.file.name == m.file.name && back.file.size == m.file.size &&
-                    back.blocks == m.blocks && back.partsVerified == m.partsVerified &&
-                    back.hashset.size() == 2 && back.sources.size() == 1 &&
-                    back.presentBytes() == 2 * BLOCK_SIZE;
-        printf("%s aller-retour .part.met (reprise)\n", same ? "OK " : "KO ");
-        ok = ok && same;
-        remove(metPathFor(base).c_str());
-    }
-    return ok;
+struct ui_vars ui;
+Engine g_engine;
+Page *g_pages[P_COUNT];
+static int s_page = P_TRANSFER;
+static long s_bar, s_status;
+static const unsigned *s_jet;
+static std::string s_say, s_dir;
+static u64 s_sayAt;
+static Status s_st;
+static Stats s_stats;
+static int s_hot = -1;
+static const int BAR_H = 66, STATUS_H = 26;
+
+// ---- les aides -------------------------------------------------------------------------------------------------------
+
+unsigned jet (int tj) { return s_jet[tj / 4] & 0xFFFFFF; }
+
+std::string fmt (const char *f, ...)
+{
+	char b[2048];
+	va_list a;
+	va_start (a, f);
+	vsnprintf (b, sizeof b, f, a);
+	va_end (a);
+	return b;
+}
+std::string comma (double v, int digits)
+{
+	std::string s = fmt ("%.*f", digits, v);
+	if (!strcmp ((const char *) ui_lang (), "fr")) for (char &c : s) if (c == '.') c = ',';
+	return s;
+}
+std::string sizeOf (double b)
+{
+	static const char *const units[] = { "o", "Ko", "Mo", "Go", "To" };
+	int u = 0;
+	while (b >= 1000 && u < 4) { b /= 1024; u++; }
+	return comma (b, u == 0 || b >= 100 ? 0 : b >= 10 ? 1 : 2) + " " + TR (units[u]);
+}
+std::string percentOf (double p) { return comma (p * 100, p >= 1 ? 0 : 1) + " %"; }
+std::string speedOf (double b) { return b < 1 ? "" : sizeOf (b) + "/s"; }
+std::string timeOf (double s)
+{
+	if (s < 0 || s > 86400.0 * 365) return "∞";
+	long t = (long) s;
+	if (t < 60) return fmt (TR ("%ld s"), t);
+	if (t < 3600) return fmt (TR ("%ld min %02ld"), t / 60, t % 60);
+	if (t < 86400) return fmt (TR ("%ld h %02ld"), t / 3600, t / 60 % 60);
+	return fmt (TR ("%ld j %ld h"), t / 86400, t / 3600 % 24);
+}
+std::string whenOf (u64 e)
+{
+	if (!e) return TR ("jamais");
+	time_t t = (time_t) e;
+	struct tm m;
+	localtime_r (&t, &m);
+	return fmt ("%02d/%02d %02d:%02d", m.tm_mday, m.tm_mon + 1, m.tm_hour, m.tm_min);
+}
+std::string countOf (u64 n)
+{
+	std::string s = std::to_string (n);
+	for (int i = (int) s.size () - 3; i > 0; i -= 3) s.insert ((size_t) i, " ");
+	return s;
+}
+const char *prioName (int p, bool aut)
+{
+	static const char *const names[] = { "Très basse", "Basse", "Normale", "Haute", "Très haute", "Auto" };
+	static const char *const autos[] = { "Auto (très basse)", "Auto (basse)", "Auto (normale)", "Auto (haute)", "Auto (très haute)", "Auto" };
+	return p < 0 || p > 5 ? "" : TR ((aut ? autos : names)[p]);
+}
+const char *ratingName (int r)
+{
+	static const char *const names[] = { "Pas de note", "Faux", "Mauvais", "Passable", "Bon", "Excellent" };
+	return TR (names[r < 0 || r > 5 ? 0 : r]);
+}
+std::string clean (const std::string &s)
+{
+	std::string o = s;
+	for (char &c : o) if ((unsigned char) c < 32) c = ' ';
+	return o;
+}
+void say (const std::string &s) { s_say = clean (s); s_sayAt = nowMs (); ui_view_dirty (s_status); }
+bool confirm (const char *title, const std::string &text) { return ui_message ((long) title, (long) text.c_str (), UM_YESNO) == 1; }
+bool ask (const char *title, const char *question, std::string &v)
+{
+	static char b[4096];
+	snprintf (b, sizeof b, "%s", v.c_str ());
+	if (ui_ask ((long) title, (long) question, (long) b, sizeof b) != 1) return false;
+	v = b;
+	return true;
+}
+void copyText (const std::string &s) { ui_clip_set ((long) s.c_str (), -1); say (TR ("Copié.")); }
+int segmentsWidth (long w)
+{
+	int t = 8;
+	for (long i = 0; i < ui_list_count (w); i++) t += 24 + (int) ui_text_width (ui_list_get (w, i), 14, ui_font_get (UFN_BOLD));
+	return t;
+}
+void dialogTitle (const char *title) { ui_label (16, 12, ui.w - 70, 24, (long) title, ULB_BOLD); }
+int popup (const std::vector<std::string> &items, int width)
+{
+	std::string t;
+	for (auto &i : items) { t += i; t += '\0'; }
+	t += '\0';
+	return (int) ui_popup_local (ui_ev_field (&ui, EV_X), ui_ev_field (&ui, EV_Y), (long) t.c_str (), width);
+}
+int chooseCategory ()
+{
+	Prefs p = g_engine.prefs ();
+	std::vector<std::string> v { TR ("Sans catégorie") };
+	for (auto &c : p.cats) v.push_back (c.name);
+	return popup (v, 220);
 }
 
-static Server *connectFirst(std::function<void(const std::string&)> log) {
-    int only = getenv("KORINEDK_SERVER") ? atoi(getenv("KORINEDK_SERVER")) : -1;
-    int idx = 0;
-    for (auto &srv : knownServers()) {
-        if (only >= 0 && idx++ != only) continue;
-        auto *s = new Server();
-        s->log = log;
-        log("connexion a " + srv.name + " (" + srv.ip + ":" + std::to_string(srv.port) + ")...");
-        if (s->login(srv)) return s;
-        delete s;
-    }
-    return nullptr;
+// ---- les listes ------------------------------------------------------------------------------------------------------
+
+static std::map<long, List *> s_lists;
+static long list_text (long w, long row)
+{
+	static std::string line;
+	List *l = s_lists[w];
+	line.clear ();
+	if (row >= 0 && row < l->rows)
+		for (int c = 0; c < l->columns; c++) { if (c) line += '\t'; line += clean (l->text ((int) row, c)); }
+	return (long) line.c_str ();
+}
+static long list_cell (long w, long row, long col, long x, long y, long cw, long ch, long sel)
+{
+	List *l = s_lists[w];
+	return row >= 0 && row < l->rows && l->cell && l->cell ((int) row, (int) col, (int) x, (int) y, (int) cw, (int) ch, sel);
+}
+void List::create (const std::vector<Column> &cols, int flags)
+{
+	w = ui_list (0, 0, 10, 10, UL_HEADER | UL_STRIPES | UL_USERSORT | UL_HSCROLL | flags);
+	for (auto &c : cols) ui_list_column (w, (long) TR (c.title), c.width, c.right ? ULC_RIGHT : 0);
+	columns = (int) cols.size ();
+	s_lists[w] = this;
+	ui_list_virtual (w, 0, (long) list_text);
+	ui_list_cell (w, (long) list_cell);
+}
+void List::update (int n)
+{
+	rows = n;
+	int at = -1;
+	if (selected && id) for (int i = 0; i < n && at < 0; i++) if (id (i) == selected) at = i;
+	if (at < 0) selected = 0;
+	if (ui_w_get_value (w) != at) ui_w_set_value (w, -1);
+	ui_list_virtual (w, n, (long) list_text);
+	if (at >= 0 && ui_w_get_value (w) != at) ui_w_set_value (w, at);
+}
+int List::sorted (bool &desc)
+{
+	long d = 0, c = uikit_list_sorted (w, &d);
+	desc = d != 0;
+	return (int) c;
 }
 
-static int cliSearch(const std::string &query, bool tryDownload, int category = 0) {
-    auto log = [](const std::string &m){ printf("[%s]\n", m.c_str()); fflush(stdout); };
-    Server *srv = connectFirst(log);
-    if (!srv) { printf("aucun serveur joignable\n"); return 1; }
-    const char *typeValue = fileCategories()[category].serverValue;
-    printf("recherche : %s (type %s, filtre serveur '%s')\n", query.c_str(),
-           fileCategories()[category].label, typeValue);
-    auto results = srv->search(query, 20, typeValue);
-    size_t rawCount = results.size();
-    if (category > 0)
-        results.erase(std::remove_if(results.begin(), results.end(),
-                      [category](const SearchResult &r){
-                          return categoryOf(r.name, r.type) != category; }),
-                      results.end());
-    printf("%zu resultats (%zu avant filtre client par extension)\n", results.size(), rawCount);
-    for (size_t i = 0; i < results.size() && i < 30; i++) {
-        auto &r = results[i];
-        printf("%2zu. %-60s %10s  sources %u (completes %u)  %s\n", i, r.name.substr(0,60).c_str(),
-               humanSize(r.size).c_str(), r.sources, r.completeSources, toHex(r.hash).c_str());
-        printf("     %llu octets, type %s\n", (unsigned long long)r.size, fileCategories()[categoryOf(r.name, r.type)].label);
-    }
-    if (tryDownload && !results.empty()) {
-        // plus petit fichier avec des sources completes, pour le test
-        uint64_t minSize = getenv("KORINEDK_DL_MIN") ? strtoull(getenv("KORINEDK_DL_MIN"), nullptr, 10) : 10240;
-        uint64_t maxSize = getenv("KORINEDK_DL_MAX") ? strtoull(getenv("KORINEDK_DL_MAX"), nullptr, 10) : 20*1024*1024;
-        SearchResult *best = nullptr;
-        for (auto &r : results)
-            if (r.size >= minSize && r.size < maxSize && r.completeSources > 0 &&
-                (!best || r.completeSources > best->completeSources ||
-                 (r.completeSources == best->completeSources && r.size < best->size))) best = &r;
-        if (!best) { printf("pas de petit fichier telechargeable dans les resultats\n"); return 0; }
-        printf("telechargement de test : %s (%s)\n", best->name.c_str(), humanSize(best->size).c_str());
-        auto sources = srv->getSources(best->hash, best->size);
-        printf("%zu sources, dont %zu High ID\n", sources.size(),
-               (size_t)std::count_if(sources.begin(), sources.end(), [](const Source&s){return s.highId;}));
-        Download dl;
-        dl.file = *best;
-        std::string safe = best->name;
-        for (auto &c : safe) if (c == '/' || c == '\\') c = '_';
-        dl.path = std::string(getenv("HOME") ? getenv("HOME") : "/home") + "/projects/korinedk/downloads/" + safe;
-        DlStats st;
-        long long lastPrint = 0;
-        bool ok = downloadMulti(*srv, sources, dl,
-            [&lastPrint](const Download &d, const DlStats &s){
-                long long now = (long long)time(nullptr);
-                if (now == lastPrint && !d.done) return;
-                lastPrint = now;
-                printf("\r  %s / %s - sources actives %d, en file %d, connues %d, parties verifiees %d/%d   ",
-                       humanSize(d.received).c_str(), humanSize(d.file.size).c_str(),
-                       s.sourcesActive, s.sourcesQueued, s.sourcesKnown,
-                       s.partsVerified, s.partsTotal);
-                fflush(stdout);
-            },
-            [srv, best]{ return srv->getSources(best->hash, best->size); },
-            1800, &st);
-        printf("\n%s : %s (pic %d source(s) active(s), repris %s)\n", ok ? "OK" : "KO",
-               dl.path.c_str(), st.peakActive, humanSize(st.resumedBytes).c_str());
-        return ok ? 0 : 2;
-    }
-    return 0;
+// ---- les barres de parties ---------------------------------------------------------------------------------------------
+
+void partsBar (const FileRow &f, int x, int y, int w, int h)
+{
+	if (w < 4 || !f.size) return;
+	unsigned have = ui_mix (jet (TJ_TEXT2), jet (TJ_SURFACE), 40), none = jet (TJ_DANGER);
+	if (f.state == FS_DONE || f.state == FS_COMPLETING) { ui_fill (x, y, w, h, jet (TJ_SUCCESS)); return; }
+	ui_fill (x, y, w, h, have);
+	auto px = [&] (u64 at) { return (int) (at * (u64) w / f.size); };
+	for (auto &g : f.gaps)
+		for (u64 a = g.first; a < g.second;)
+		{
+			u64 part = a / PART_SIZE, b = std::min (g.second, (part + 1) * PART_SIZE);
+			int n = part < f.avail.size () ? f.avail[(size_t) part] : 0;
+			int xa = px (a), xb = std::max (px (b), xa + 1);
+			ui_fill (x + xa, y, std::min (xb, w) - xa, h, n ? (unsigned) ui_mix (jet (TJ_ACCENT_LIGHT), jet (TJ_ACCENT_DARK), std::min (n, 10) * 25) : none);
+			a = b;
+		}
+	for (auto &g : f.asked) { int xa = px (g.first), xb = std::max (px (g.second), xa + 1); ui_fill (x + xa, y, xb - xa, h, jet (TJ_WARNING)); }
+	ui_fill (x, y, w, 3, jet (TJ_SUNKEN));
+	ui_fill (x, y, px (f.done), 3, jet (TJ_SUCCESS));
+}
+void haveBar (const Bits &b, int x, int y, int w, int h, bool sel)
+{
+	unsigned back = sel ? ui_mix (jet (TJ_ACCENT), jet (TJ_ACCENT_INK), 70) : jet (TJ_SUNKEN), ink = jet (sel ? TJ_ACCENT_INK : TJ_ACCENT);
+	ui_fill (x, y, w, h, back);
+	size_t n = b.size ();
+	for (size_t i = 0; i < n; i++)
+	{
+		int xa = (int) (i * (size_t) w / n), xb = std::max ((int) ((i + 1) * (size_t) w / n), xa + 1);
+		if (b[i]) ui_fill (x + xa, y, xb - xa, h, ink);
+	}
 }
 
-static std::string downloadsDirPath() {
-    return std::string(getenv("HOME") ? getenv("HOME") : "/home") + "/projects/korinedk/downloads/";
+// ---- la barre du haut et la barre d'état -------------------------------------------------------------------------------
+
+struct Button { const char *glyph, *label; int page; };
+static const Button BUTTONS[] = {
+	{ "glyph-tb-network", "Connecter", -1 }, { "glyph-tb-globe", "Réseaux", P_NETWORK }, { "glyph-tb-find", "Recherches", P_SEARCH },
+	{ "glyph-tb-import", "Transferts", P_TRANSFER }, { "glyph-place-public", "Partage", P_SHARED }, { "glyph-tb-people", "Messages", P_MESSAGES },
+	{ "glyph-tb-chart", "Statistiques", P_STATS }, { "glyph-tb-play", "Lecteur", P_PLAYER }, { "glyph-gear", "Préférences", -2 } };
+static const int NBUTTONS = (int) (sizeof BUTTONS / sizeof *BUTTONS);
+static int button_w (long w) { return (int) std::min (88L, (w - FRAME_CAP_W - 8) / NBUTTONS); }
+static bool s_unread;
+
+static void bar_paint (long, long w, long h)
+{
+	ui_fill (0, 0, w, h, jet (TJ_FACE));
+	ui_fill (0, h - 1, w, 1, jet (TJ_LINE));
+	int bw = button_w (w);
+	bool on = s_st.wanted || s_st.connected || s_st.kadOn;
+	for (int i = 0; i < NBUTTONS; i++)
+	{
+		const Button &b = BUTTONS[i];
+		int x = 6 + i * bw;
+		bool cur = b.page >= 0 && b.page == s_page;
+		if (cur) ui_rbox (x + 1, 5, bw - 2, h - 11, 7, ui_mix (jet (TJ_FACE), jet (TJ_ACCENT), 46), ui_mix (jet (TJ_FACE), jet (TJ_ACCENT), 46));
+		else if (s_hot == i) ui_rbox (x + 1, 5, bw - 2, h - 11, 7, jet (TJ_HOVER), jet (TJ_HOVER));
+		unsigned ink = i == 0 ? (s_st.connected || s_st.kadConnected ? jet (TJ_SUCCESS) : on ? jet (TJ_WARNING) : jet (TJ_TEXT2)) : cur ? jet (TJ_ACCENT) : jet (TJ_TEXT2);
+		ui_glyph ((long) b.glyph, x + bw / 2 - 12, 11, 24, ink);
+		if (b.page == P_MESSAGES && s_unread) ui_vp_disc ((x + bw / 2 + 13) * 16, 14 * 16, 4 * 16, jet (TJ_DANGER));
+		const char *t = i ? TR (b.label) : on ? TR ("Déconnecter") : TR (b.label);
+		long font = ui_font_get (cur ? UFN_BOLD : UFN_SANS), tw = ui_text_width ((long) t, 12, font);
+		if (tw > bw - 4) tw = bw - 4;
+		ui_text_fit ((long) t, x + (bw - tw) / 2, 51, cur ? jet (TJ_TEXT1) : jet (TJ_TEXT2), 12, font, bw - 4);
+	}
 }
-// Telecharge (ou reprend) un lien ed2k://|file|... en multi-sources.
-static int cliDownloadLink(const std::string &linkText) {
-    Ed2kLink link;
-    if (!parseLink(linkText, link) || link.isServer) {
-        printf("lien fichier ed2k illisible\n");
-        return 1;
-    }
-    auto log = [](const std::string &m){ printf("[%s]\n", m.c_str()); fflush(stdout); };
-    Server *srv = connectFirst(log);
-    if (!srv) { printf("aucun serveur joignable\n"); return 1; }
-    Download dl;
-    dl.file.name = link.name;
-    dl.file.size = link.size;
-    dl.file.hash = link.hash;
-    std::string safe = link.name;
-    for (auto &c : safe) if (c == '/' || c == '\\') c = '_';
-    dl.path = downloadsDirPath() + safe;
-    auto sources = srv->getSources(link.hash, link.size);
-    printf("%zu sources, dont %zu High ID\n", sources.size(),
-           (size_t)std::count_if(sources.begin(), sources.end(), [](const Source &x){ return x.highId; }));
-    DlStats st;
-    long long lastPrint = 0;
-    bool ok = downloadMulti(*srv, sources, dl,
-        [&lastPrint](const Download &d, const DlStats &s){
-            long long now = (long long)time(nullptr);
-            if (now == lastPrint && !d.done) return;
-            lastPrint = now;
-            printf("  %s / %s (%d %%) - sources actives %d, en file %d, connues %d, parties verifiees %d/%d - %s\n",
-                   humanSize(d.received).c_str(), humanSize(d.file.size).c_str(),
-                   d.file.size ? (int)(100 * d.received / d.file.size) : 0,
-                   s.sourcesActive, s.sourcesQueued, s.sourcesKnown,
-                   s.partsVerified, s.partsTotal, d.state.c_str());
-            fflush(stdout);
-        },
-        [srv, link]{ return srv->getSources(link.hash, link.size); },
-        1800, &st);
-    printf("%s : %s\n  pic %d source(s) active(s), repris %s, parties verifiees %d/%d, parties corrompues refaites %d\n",
-           ok ? "OK" : "KO", dl.path.c_str(), st.peakActive,
-           humanSize(st.resumedBytes).c_str(), st.partsVerified, st.partsTotal, st.partsCorrupt);
-    return ok ? 0 : 2;
+static void toggle_connection ()
+{
+	if (s_st.wanted || s_st.connected || s_st.kadOn) { g_engine.disconnect (); say (TR ("Déconnecté.")); }
+	else g_engine.connect ();
+	s_st = g_engine.status ();
+	ui_view_dirty (s_bar);
 }
-static int cliPartInfo(const std::string &metPath) {
-    MetData m;
-    if (!loadMetFile(metPath, m)) { printf("met illisible : %s\n", metPath.c_str()); return 1; }
-    int blocks = 0, parts = 0;
-    for (uint8_t b : m.blocks) blocks += b;
-    for (uint8_t b : m.partsVerified) parts += b;
-    printf("%s\n  taille %s, hash %s\n  blocs presents %d/%zu (%s, %d %%), parties verifiees %d/%zu, hashset %zu, sources connues %zu\n",
-           m.file.name.c_str(), humanSize(m.file.size).c_str(), toHex(m.file.hash).c_str(),
-           blocks, m.blocks.size(), humanSize(m.presentBytes()).c_str(),
-           m.file.size ? (int)(100 * m.presentBytes() / m.file.size) : 0,
-           parts, m.partsVerified.size(), m.hashset.size(), m.sources.size());
-    return 0;
+static long bar_mouse (long v, long kind, long x, long y, long)
+{
+	int bw = button_w (ui.w), i = x >= 6 && y < BAR_H ? (int) (x - 6) / bw : -1;
+	if (kind == 3 || i >= NBUTTONS) i = -1;
+	if (i != s_hot) { s_hot = i; ui_view_dirty (v); }
+	static int down = -1;
+	if (kind == 1) down = i;
+	if (kind == 2 && i >= 0 && i == down)
+	{
+		down = -1;
+		if (BUTTONS[i].page >= 0) showPage (BUTTONS[i].page);
+		else return i == 0 ? UN_CHANGE : UN_ACTIVATE;
+	}
+	return 0;
 }
 
-// ---------------- interface Korin, facon aMule/eMule/Shareaza ----------------
-// Barre d'outils en haut (Connexion, Kad, Serveurs, Recherches, Transferts,
-// Partages, Lecteur), onglets a pages, barre de statut en bas.
-static struct ui_vars ui;
-static const unsigned *s_jet = nullptr;
-static unsigned jet(int j) { return s_jet[j / 4] & 0xFFFFFF; }
-static const int W = 1120, H = 780;
-static const int TOOLBAR_H = 64, STATUS_H = 30;
-
-enum Tab { TAB_SERVERS, TAB_SEARCH, TAB_TRANSFERS, TAB_PLAYER };
-static int g_tab = TAB_SERVERS;
-
-// widgets
-static long wToolConnect, wToolKad, wToolServers, wToolSearch, wToolTransfers, wToolShared, wToolPlayer;
-static long wSrvList, wSrvConnect, wSrvDisconnect, wJournal;
-static long wSearchBox, wSearchType, wSearchBtn, wSearchDl, wResults;
-static long wTransfers, wTrPreview, wTrPause, wTrCancel, wTrOpenFolder;
-static long wPlayPath, wPlayBtn, wPlayPause, wPlayStop;
-static std::vector<long> g_tabWidgets[4];
-
-static std::mutex g_mu;
-static std::string g_status = "Non connect\u00e9";
-static std::string g_journalText;
-static std::vector<SearchResult> g_found;
-struct UiDownload {
-    Download dl;
-    DlStats stats;
-    int sources = 0;
-    double speed = 0;              // octets/s, mesure entre deux rafraichissements
-    uint64_t lastReceived = 0;
-    long long lastMs = 0;
-    std::shared_ptr<std::atomic<bool>> cancel = std::make_shared<std::atomic<bool>>(false);
-    bool paused = false;
-    bool running = false;
-    bool cancelled = false;        // annulation : le partiel est supprime
-};
-static std::vector<UiDownload> g_dls;
-static std::atomic<bool> g_dirty{true};
-static Server *g_srv = nullptr;
-static std::atomic<bool> g_connecting{false};
-static std::mutex g_srvMu;         // une requete serveur a la fois
-static int g_searchType = 0;       // index dans fileCategories()
-
-static long long nowMs() {
-    return std::chrono::duration_cast<std::chrono::milliseconds>(
-        std::chrono::steady_clock::now().time_since_epoch()).count();
-}
-static void uiLog(const std::string &m) {
-    std::lock_guard<std::mutex> lk(g_mu);
-    g_journalText += m + "\n";
-    if (g_journalText.size() > 12000) g_journalText.erase(0, g_journalText.size() - 12000);
-    g_dirty = true;
-}
-static void setStatus(const std::string &m) {
-    std::lock_guard<std::mutex> lk(g_mu);
-    g_status = m;
-    g_dirty = true;
-}
-static std::string downloadsDir() {
-    return std::string(getenv("HOME") ? getenv("HOME") : "/home") + "/projects/korinedk/downloads/";
-}
-static std::string safeName(std::string n) {
-    for (auto &c : n) if (c == '/' || c == '\\') c = '_';
-    return n;
-}
-static std::string extOf(const std::string &n) {
-    size_t p = n.rfind('.');
-    std::string e = p == std::string::npos ? "" : n.substr(p + 1);
-    for (auto &c : e) c = (char)tolower((uint8_t)c);
-    return e;
-}
-static std::string typeOf(const SearchResult &r) {
-    return fileCategories()[categoryOf(r.name, r.type)].label;
+static void status_paint (long, long w, long h)
+{
+	ui_fill (0, 0, w, h, jet (TJ_FACE));
+	ui_fill (0, 0, w, 1, jet (TJ_LINE));
+	long font = ui_font_get (UFN_SANS);
+	int base = 18, x = (int) w - 10;
+	auto right = [&] (const std::string &t, unsigned ink, const char *glyph, unsigned gink) {
+		x -= (int) ui_text_width ((long) t.c_str (), 12, font);
+		ui_text ((long) t.c_str (), x, base, ink, 12, font, 0);
+		x -= 20;
+		if (glyph) ui_glyph ((long) glyph, x, 6, 15, gink);
+		x -= 12;
+		ui_fill (x + 4, 6, 1, h - 11, jet (TJ_LINE));
+		x -= 6;
+	};
+	unsigned ok = jet (TJ_SUCCESS), mid = jet (TJ_WARNING), off = jet (TJ_TEXT3);
+	right (s_st.kadConnected ? s_st.kadFirewalled ? TR ("Kad : derrière un pare-feu") : TR ("Kad : connecté") : s_st.kadOn ? TR ("Kad : connexion…") : TR ("Kad : arrêté"), jet (TJ_TEXT2),
+		"glyph-tb-network", s_st.kadConnected ? s_st.kadFirewalled ? mid : ok : s_st.kadOn ? mid : off);
+	right (s_st.connected ? s_st.server + (s_st.lowId ? " (Low ID)" : " (High ID)") : s_st.connecting ? TR ("eD2k : connexion…") : TR ("eD2k : non connecté"), jet (TJ_TEXT2),
+		"glyph-tb-server", s_st.connected ? s_st.lowId ? mid : ok : s_st.connecting ? mid : off);
+	right (sizeOf (s_stats.up) + "/s", jet (TJ_TEXT1), "glyph-tb-up", jet (TJ_ACCENT));
+	right (sizeOf (s_stats.down) + "/s", jet (TJ_TEXT1), "glyph-tb-down", jet (TJ_SUCCESS));
+	if (s_stats.udpUsers || s_st.kadUsers) right (countOf (s_stats.udpUsers + s_st.kadUsers), jet (TJ_TEXT2), "glyph-tb-people", off);
+	if (x > 60) ui_text_fit ((long) s_say.c_str (), 10, base, jet (TJ_TEXT2), 12, font, x - 20);
 }
 
-// ---------- connexion / recherche / telechargement (threads) ----------
-static bool connectTo(int index) {
-    if (g_srv && g_srv->connected) return true;
-    if (g_connecting.exchange(true)) return false;
-    auto &servers = knownServers();
-    std::vector<int> order;
-    if (index >= 0 && index < (int)servers.size()) order.push_back(index);
-    for (int i = 0; i < (int)servers.size(); i++) if (i != index) order.push_back(i);
-    Server *found = nullptr;
-    for (int i : order) {
-        auto *s = new Server();
-        s->log = [](const std::string &m){ uiLog(m); };
-        setStatus("Connexion a " + servers[i].name + "...");
-        uiLog("connexion a " + servers[i].name + " (" + servers[i].ip + ":" +
-              std::to_string(servers[i].port) + ")...");
-        if (s->login(servers[i])) { found = s; break; }
-        delete s;
-        if (index >= 0) break;   // serveur choisi explicitement : pas de repli silencieux
-    }
-    g_srv = found;
-    g_connecting = false;
-    if (!found) { setStatus("Aucun serveur joignable"); g_dirty = true; return false; }
-    setStatus(found->info.name + " - ID " + std::to_string(found->myId) +
-              (found->myId < 16777216 ? " (Low ID)" : " (High ID)"));
-    g_dirty = true;
-    return true;
+// ---- la fenêtre --------------------------------------------------------------------------------------------------------
+
+static void on_resize (long w, long h)
+{
+	ui_fill (0, 0, w, h, jet (TJ_FACE));
+	ui_w_move (s_bar, 0, 0, w, BAR_H);
+	ui_w_move (s_status, 0, h - STATUS_H, w, STATUS_H);
+	Page *p = g_pages[s_page];
+	p->x = 10;
+	p->y = BAR_H + 8;
+	p->w = (int) w - 20;
+	p->h = (int) h - BAR_H - STATUS_H - 16;
+	p->layout ();
+	ui_w_draw (0);
+	ui_view_dirty (s_bar);
+	ui_view_dirty (s_status);
+	ui_update_all ();
 }
-static bool ensureServer() {
-    if (g_srv && g_srv->connected) return true;
-    return connectTo(-1);
-}
-static void disconnectServer() {
-    if (g_srv) { g_srv->conn.close(); delete g_srv; g_srv = nullptr; }
-    setStatus("Non connect\u00e9");
-    uiLog("deconnecte du serveur");
-    g_dirty = true;
-}
-static void doSearch(std::string query, int category) {
-    if (!ensureServer()) return;
-    const char *typeValue = fileCategories()[category].serverValue;
-    uiLog("recherche : " + query + " (type " + fileCategories()[category].label +
-          (typeValue[0] ? std::string(", filtre serveur '") + typeValue + "'" : std::string(", filtre client")) + ")");
-    std::vector<SearchResult> results;
-    {
-        std::lock_guard<std::mutex> lk(g_srvMu);
-        results = g_srv->search(query, 20, typeValue);
-    }
-    size_t raw = results.size();
-    if (category > 0)
-        results.erase(std::remove_if(results.begin(), results.end(),
-                      [category](const SearchResult &r){
-                          return categoryOf(r.name, r.type) != category; }),
-                      results.end());
-    {
-        std::lock_guard<std::mutex> lk(g_mu);
-        g_found = results;
-    }
-    uiLog(std::to_string(results.size()) + " resultats" +
-          (category > 0 ? " (" + std::to_string(raw) + " avant filtre client par extension)" : ""));
-    g_dirty = true;
-}
-// Lance ou reprend le transfert du slot (multi-sources, .part/.part.met).
-static void runDownload(int slot) {
-    SearchResult file;
-    std::shared_ptr<std::atomic<bool>> cancel;
-    {
-        std::lock_guard<std::mutex> lk(g_mu);
-        if (slot < 0 || slot >= (int)g_dls.size() || g_dls[slot].running) return;
-        g_dls[slot].running = true;
-        g_dls[slot].paused = false;
-        g_dls[slot].cancelled = false;
-        g_dls[slot].cancel->store(false);
-        g_dls[slot].dl.cancel = g_dls[slot].cancel.get();
-        g_dls[slot].dl.state = "recherche de sources";
-        file = g_dls[slot].dl.file;
-        cancel = g_dls[slot].cancel;
-    }
-    g_dirty = true;
-    if (!ensureServer()) {
-        std::lock_guard<std::mutex> lk(g_mu);
-        if (slot < (int)g_dls.size()) {
-            g_dls[slot].running = false;
-            g_dls[slot].paused = true;
-            g_dls[slot].dl.state = "en pause (pas de serveur, reprise possible)";
-        }
-        g_dirty = true;
-        return;
-    }
-    std::vector<Source> initial;
-    {
-        std::lock_guard<std::mutex> lk(g_srvMu);
-        initial = g_srv->getSources(file.hash, file.size);
-    }
-    uiLog(std::to_string(initial.size()) + " sources pour " + file.name);
-    Download work;
-    {
-        std::lock_guard<std::mutex> lk(g_mu);
-        if (slot >= (int)g_dls.size()) return;
-        work = g_dls[slot].dl;
-        work.cancel = cancel.get();
-    }
-    DlStats st;
-    downloadMulti(*g_srv, initial, work,
-        [slot](const Download &d, const DlStats &stats){
-            std::lock_guard<std::mutex> lk(g_mu);
-            if (slot < (int)g_dls.size()) {
-                g_dls[slot].dl = d;
-                g_dls[slot].stats = stats;
-                g_dls[slot].sources = stats.sourcesKnown;
-            }
-            g_dirty = true;
-        },
-        [file](){
-            std::lock_guard<std::mutex> lk(g_srvMu);
-            return g_srv ? g_srv->getSources(file.hash, file.size)
-                         : std::vector<Source>();
-        }, 1800, &st);
-    bool wasCancelled = false;
-    std::string path;
-    {
-        std::lock_guard<std::mutex> lk(g_mu);
-        if (slot < (int)g_dls.size()) {
-            g_dls[slot].dl = work;
-            g_dls[slot].stats = st;
-            g_dls[slot].running = false;
-            g_dls[slot].paused = !work.done && !work.failed;
-            wasCancelled = g_dls[slot].cancelled;
-            path = g_dls[slot].dl.path;
-            if (wasCancelled) g_dls[slot].dl.state = "annule (partiel supprime)";
-        }
-    }
-    if (wasCancelled && !path.empty()) {
-        remove(partPathFor(path).c_str());
-        remove(metPathFor(path).c_str());
-        uiLog("transfert annule, fichier partiel supprime : " + file.name);
-    }
-    g_dirty = true;
-}
-static int addDownloadEntry(const SearchResult &file) {
-    UiDownload entry;
-    entry.dl.file = file;
-    entry.dl.path = downloadsDir() + safeName(file.name);
-    entry.dl.state = "en attente";
-    entry.lastMs = nowMs();
-    std::lock_guard<std::mutex> lk(g_mu);
-    for (size_t i = 0; i < g_dls.size(); i++)
-        if (g_dls[i].dl.file.hash == file.hash && g_dls[i].dl.file.size == file.size)
-            return (int)i;   // deja dans les transferts : reprise du meme slot
-    g_dls.push_back(entry);
-    return (int)g_dls.size() - 1;
-}
-static void doDownload(int index) {
-    SearchResult file;
-    {
-        std::lock_guard<std::mutex> lk(g_mu);
-        if (index < 0 || index >= (int)g_found.size()) return;
-        file = g_found[index];
-    }
-    runDownload(addDownloadEntry(file));
-}
-// Au lancement : les .part.met du dossier deviennent des transferts en pause.
-static void scanPartFiles() {
-    DIR *dir = opendir(downloadsDir().c_str());
-    if (!dir) return;
-    const std::string suffix = ".part.met";
-    while (dirent *e = readdir(dir)) {
-        std::string name = e->d_name;
-        if (name.size() <= suffix.size() ||
-            name.compare(name.size() - suffix.size(), suffix.size(), suffix) != 0) continue;
-        MetData met;
-        if (!loadMetFile(downloadsDir() + name, met)) continue;
-        UiDownload entry;
-        entry.dl.file = met.file;
-        entry.dl.path = downloadsDir() + name.substr(0, name.size() - suffix.size());
-        entry.dl.received = met.presentBytes();
-        entry.dl.state = "en pause (repris du disque)";
-        entry.paused = true;
-        entry.sources = (int)met.sources.size();
-        entry.stats.sourcesKnown = (int)met.sources.size();
-        entry.stats.resumedBytes = met.presentBytes();
-        entry.stats.blocksTotal = (int)met.blocks.size();
-        entry.stats.partsTotal = (int)met.partsVerified.size();
-        for (uint8_t b : met.blocks) entry.stats.blocksPresent += b;
-        for (uint8_t b : met.partsVerified) entry.stats.partsVerified += b;
-        entry.lastMs = nowMs();
-        entry.lastReceived = entry.dl.received;
-        {
-            std::lock_guard<std::mutex> lk(g_mu);
-            g_dls.push_back(entry);
-        }
-        uiLog("transfert repris du disque : " + met.file.name + " (" +
-              humanSize(met.presentBytes()) + " / " + humanSize(met.file.size) + ")");
-    }
-    closedir(dir);
+void showPage (int p)
+{
+	if (p == s_page && g_pages[p]->active) return;
+	g_pages[s_page]->show (false);
+	s_page = p;
+	g_pages[p]->show (true);
+	on_resize (ui.w, ui.h);
+	g_pages[p]->refresh ();
+	ui_view_dirty (s_bar);
 }
 
-// ---------- lecteur integre (apercu, fichiers partiels compris) ----------
-struct Player {
-    std::string path, title, info, state = "aucun fichier";
-    long audio = -1;
-    long mk = -1;
-    long snd = -1;
-    struct mk_info minfo{};
-    struct mk_frame frame{};
-    bool haveFrame = false, video = false, paused = false, audioEnd = true;
-    long long t0 = 0, pausedAt = 0;
-    bool active() const { return audio >= 0 || mk >= 0; }
-    void stop() {
-        if (audio >= 0) { ak_play_stop(audio); audio = -1; }
-        if (snd >= 0) { ak_close(snd); snd = -1; }
-        if (mk >= 0) { mk_close(mk); mk = -1; }
-        haveFrame = false; video = false; paused = false;
-    }
-    bool open(const std::string &p) {
-        stop();
-        path = p;
-        title = p.substr(p.rfind('/') == std::string::npos ? 0 : p.rfind('/') + 1);
-        info.clear();
-        std::string e = extOf(p);
-        bool maybeVideo = e == "webm" || e == "mkv" || e == "mp4" || e == "m4v" || e == "avi";
-        if (maybeVideo && mediakit_kit_open()) {
-            long h = mk_open((long)p.c_str());
-            if (h >= 0) {
-                mk_info(h, (long)&minfo);
-                if (minfo.vtrack >= 0 && minfo.vok) {
-                    mk = h; video = true;
-                    info = std::string(minfo.container) + " " + minfo.vname + " " +
-                           std::to_string(minfo.width) + "x" + std::to_string(minfo.height);
-                    if (minfo.atrack >= 0 && minfo.aok && audiokit_kit_open() &&
-                        mk_audio_open(h, 44100) == 0) {
-                        snd = ak_open(44100, 2, 16, 0);
-                        audioEnd = snd < 0;
-                        if (snd >= 0) info += std::string(" + ") + minfo.aname;
-                    }
-                    if (snd < 0) { mk_select(h, minfo.vtrack, -1); audioEnd = true; }
-                    haveFrame = mk_video_next(mk, (long)&frame) == 1;
-                    t0 = nowMs();
-                    state = "lecture video";
-                    uiLog("lecteur : " + title + " (" + info + ")");
-                    return true;
-                }
-                info = std::string("video non decodable par MediaKit (") + minfo.vname +
-                       ") ; H.264/AAC non pris en charge";
-                mk_close(h);
-            } else {
-                info = std::string("MediaKit : ") + (const char *)mk_error_text(h);
-            }
-        }
-        if (!audiokit_kit_open()) { state = "AudioKit absent"; return false; }
-        long a = ak_play((long)p.c_str(), 0);
-        if (a < 0) {
-            state = "format non lu par AudioKit/MediaKit";
-            uiLog("lecteur : impossible de lire " + title + " (" + info + ")");
-            return false;
-        }
-        audio = a;
-        long dec = ak_play_decoder(a);
-        if (dec > 0) {
-            long inf[AKI_SIZE / 8] = {0};
-            ak_dec_info(dec, (long)inf);
-            info = std::to_string(inf[AKI_RATE / 8]) + " Hz, " +
-                   std::to_string(inf[AKI_CHANNELS / 8]) + " canaux, " +
-                   std::to_string(inf[AKI_DURATION / 8] / 1000) + " s (selon l'en-tete)";
-        }
-        state = "lecture audio";
-        uiLog("lecteur : " + title + " (" + info + ")");
-        return true;
-    }
-    void togglePause() {
-        if (audio >= 0) {
-            paused = !paused;
-            ak_play_pause(audio, paused ? 1 : 0);
-            state = paused ? "pause" : "lecture audio";
-        } else if (mk >= 0) {
-            if (!paused) { paused = true; pausedAt = nowMs(); state = "pause"; }
-            else { paused = false; t0 += nowMs() - pausedAt; state = "lecture video"; }
-        }
-        g_dirty = true;
-    }
-    void pump() {
-        if (audio >= 0) {
-            long st = ak_play_state(audio);
-            if (st == 3 || st == 4) {
-                state = st == 3 ? "termine" : "erreur de lecture";
-                stop();
-                g_dirty = true;
-            }
-            return;
-        }
-        if (mk < 0 || paused) return;
-        static short pcm[1024 * 2];
-        while (!audioEnd && snd >= 0 && ak_space(snd) >= 1024 * 4) {
-            long n = mk_audio_read(mk, (long)pcm, 1024, 0);
-            if (n <= 0) { audioEnd = true; break; }
-            ak_write(snd, (long)pcm, n * 4);
-        }
-        long long elapsedUs = (nowMs() - t0) * 1000;
-        int guard = 0;
-        while (haveFrame && frame.pts <= elapsedUs && guard++ < 8) {
-            drawFrame();
-            haveFrame = mk_video_next(mk, (long)&frame) == 1;
-        }
-        if (!haveFrame) {
-            state = "termine (ou fin des donnees presentes)";
-            stop();
-            g_dirty = true;
-        }
-    }
-    void drawFrame();
-};
-static Player g_player;
-static const int VIDEO_X = 24, VIDEO_Y = TOOLBAR_H + 118, VIDEO_W = W - 48, VIDEO_H = 440;
-void Player::drawFrame() {
-    if (mk < 0 || minfo.width <= 0 || minfo.height <= 0) return;
-    long w = VIDEO_W, h = w * minfo.height / minfo.width;
-    if (h > VIDEO_H) { h = VIDEO_H; w = h * minfo.width / minfo.height; }
-    long x = VIDEO_X + (VIDEO_W - w) / 2, y = VIDEO_Y + (VIDEO_H - h) / 2;
-    if (mk_video_convert(mk, (long)(ui.surf + y * ui.w + x), ui.w * 4, w, h) == 0)
-        ui_update(x, y, w, h);
+static bool ends (const std::string &s, const char *e) { size_t n = strlen (e); return s.size () >= n && lower (s.substr (s.size () - n)) == e; }
+bool openInput (const std::string &what)
+{
+	std::string s = what;
+	while (!s.empty () && (unsigned char) s.back () <= ' ') s.pop_back ();
+	if (s.empty ()) return false;
+	if (lower (s.substr (0, 5)) == "ed2k:" || s.find ('|') != std::string::npos)
+	{
+		int cat = 0;
+		std::string msg;
+		bool ok = g_engine.addLink (s, cat, msg);
+		say (msg);
+		return ok;
+	}
+	std::vector<u8> b;
+	if (!readFile (s, b)) { say (fmt (TR ("Illisible : %s"), s.c_str ())); return false; }
+	std::string name = s.substr (s.rfind ('/') + 1);
+	int n = -1;
+	const char *done = "";
+	if (ends (name, ".part.met")) n = -1;
+	else if (ends (name, ".met")) { n = g_engine.importServerMet (b); done = TR ("%d serveurs ajoutés, depuis %s."); }
+	else if (lower (name).find ("nodes") == 0) { n = g_engine.importNodes (b); done = TR ("%d contacts Kad ajoutés, depuis %s."); }
+	else if (lower (name).find ("filter") != std::string::npos || ends (name, ".p2p")) { n = g_engine.importFilter (b); done = TR ("Filtre d'adresses : %d plages, depuis %s."); }
+	else if (ends (name, ".txt") || ends (name, ".ed2k"))
+	{					// (une liste de liens, un par ligne)
+		n = 0;
+		std::string t (b.begin (), b.end ()), msg;
+		for (size_t p = 0; p < t.size ();)
+		{
+			size_t e = t.find_first_of ("\r\n", p);
+			if (e == std::string::npos) e = t.size ();
+			std::string l = t.substr (p, e - p);
+			if (lower (l.substr (0, 5)) == "ed2k:" && g_engine.addLink (l, 0, msg)) n++;
+			p = e + 1;
+		}
+		done = TR ("%d liens ajoutés, depuis %s.");
+	}
+	if (n < 0) { ui_message ((long) "Korin EDK", (long) fmt (TR ("« %s » n'est ni une liste de serveurs (.met), ni un nodes.dat, ni un filtre d'adresses, ni une liste de liens ed2k."), name.c_str ()).c_str (), UM_OK); return false; }
+	say (fmt (done, n, name.c_str ()));
+	g_pages[s_page]->refresh ();
+	return true;
 }
 
-// ---------- dessin ----------
-static void showTab(int tab) {
-    g_tab = tab;
-    for (int t = 0; t < 4; t++)
-        for (long w : g_tabWidgets[t]) ui_w_show(w, t == tab ? 1 : 0);
-    g_dirty = true;
-}
-static std::string barText(int pct) {
-    std::string b;
-    int filled = pct / 5;
-    for (int i = 0; i < 20; i++) b += i < filled ? "\u2588" : "\u2591";
-    return b + " " + std::to_string(pct) + " %";
-}
-static void refreshUi() {
-    std::string status, journal;
-    std::vector<SearchResult> found;
-    long long now = nowMs();
-    double totalSpeed = 0;
-    int active = 0;
-    {
-        std::lock_guard<std::mutex> lk(g_mu);
-        status = g_status; journal = g_journalText; found = g_found;
-        for (auto &e : g_dls) {
-            long long dt = now - e.lastMs;
-            if (dt >= 500) {
-                e.speed = (double)(e.dl.received - e.lastReceived) * 1000.0 / (double)dt;
-                e.lastReceived = e.dl.received;
-                e.lastMs = now;
-            }
-            if (!e.dl.done && !e.dl.failed && !e.cancel->load()) active++;
-            totalSpeed += e.speed;
-        }
-    }
-    // fond + barre d'outils facon eMule
-    ui_fill(0, 0, W, H, jet(TJ_FACE));
-    ui_fill(0, 0, W, TOOLBAR_H, jet(TJ_SURFACE));
-    ui_fill(0, TOOLBAR_H - 1, W, 1, jet(TJ_LINE));
-    ui_text((long)"Korin EDK", 16, 28, jet(TJ_TEXT1), 19, (long)ui.font, 200);
-    ui_text((long)"eDonkey / eD2k", 16, 50, jet(TJ_TEXT2), 12, (long)ui.font, 200);
-    // onglet courant souligne sous son bouton d'outils
-    static const int toolX[4] = {454, 578, 702, 950};
-    ui_fill(toolX[g_tab], TOOLBAR_H - 4, 118, 3, jet(TJ_ACCENT));
-    ui_w_set_text(wToolConnect, (long)(g_srv && g_srv->connected ? "D\u00e9connexion" : "Connexion"));
-
-    if (g_tab == TAB_SERVERS) {
-        ui_text((long)"Serveurs eD2k", 16, TOOLBAR_H + 30, jet(TJ_TEXT1), 16, (long)ui.font, 400);
-        ui_list_clear(wSrvList);
-        for (auto &s : knownServers()) {
-            bool current = g_srv && g_srv->connected && g_srv->info.ip == s.ip && g_srv->info.port == s.port;
-            std::string row = std::string(current ? "\u25cf " : "") + s.name + "\t" + s.ip + ":" +
-                std::to_string(s.port) + "\t" +
-                (current && g_srv->users ? std::to_string(g_srv->users) : std::string("?")) + "\t" +
-                (current && g_srv->files ? std::to_string(g_srv->files) : std::string("?")) + "\t" +
-                (current ? "connect\u00e9" : "");
-            ui_list_add(wSrvList, (long)row.c_str(), 0);
-        }
-        ui_w_set_text(wJournal, (long)journal.c_str());
-        ui_textarea_goto(wJournal, (long)journal.size());
-    } else if (g_tab == TAB_SEARCH) {
-        ui_text((long)"Recherche sur le serveur", 16, TOOLBAR_H + 30, jet(TJ_TEXT1), 16, (long)ui.font, 500);
-        ui_text((long)"Type de fichier :", 546, TOOLBAR_H + 30, jet(TJ_TEXT2), 13, (long)ui.font, 190);
-        long sel = ui_w_get_value(wResults);
-        ui_list_clear(wResults);
-        for (auto &r : found) {
-            std::string row = r.name + "\t" + humanSize(r.size) + "\t" + std::to_string(r.sources) +
-                "\t" + std::to_string(r.completeSources) + "\t" + typeOf(r) + "\t" + toHex(r.hash);
-            ui_list_add(wResults, (long)row.c_str(), 0);
-        }
-        if (sel >= 0 && sel < (long)found.size()) ui_w_set_value(wResults, sel);
-        std::string n = std::to_string(found.size()) + " r\u00e9sultats - double-clic ou bouton pour t\u00e9l\u00e9charger";
-        ui_text((long)n.c_str(), 16, H - STATUS_H - 14, jet(TJ_TEXT2), 13, (long)ui.font, 700);
-    } else if (g_tab == TAB_TRANSFERS) {
-        ui_text((long)"Transferts", 16, TOOLBAR_H + 30, jet(TJ_TEXT1), 16, (long)ui.font, 400);
-        long sel = ui_w_get_value(wTransfers);
-        ui_list_clear(wTransfers);
-        std::lock_guard<std::mutex> lk(g_mu);
-        for (auto &e : g_dls) {
-            int pct = e.dl.file.size ? (int)(100 * e.dl.received / e.dl.file.size) : 0;
-            std::string srcs = std::to_string(e.stats.sourcesActive) + "/" +
-                std::to_string(e.stats.sourcesQueued) + "/" +
-                std::to_string(std::max(e.stats.sourcesKnown, e.sources));
-            std::string row = e.dl.file.name + "\t" + humanSize(e.dl.file.size) + "\t" + barText(pct) +
-                "\t" + (e.speed > 0 ? humanSize((uint64_t)e.speed) + "/s" : std::string("-")) +
-                "\t" + srcs + "\t" + e.dl.state;
-            ui_list_add(wTransfers, (long)row.c_str(), 0);
-        }
-        if (sel >= 0 && sel < (long)g_dls.size()) ui_w_set_value(wTransfers, sel);
-        ui_w_set_text(wTrPause, (long)(sel >= 0 && sel < (long)g_dls.size() &&
-                      g_dls[sel].paused && !g_dls[sel].running ? "Reprendre" : "Pause"));
-        ui_text((long)"Sources : actives / en file / connues. Aper\u00e7u : lit le d\u00e9but du fichier pendant le t\u00e9l\u00e9chargement (blocs demand\u00e9s dans l'ordre).",
-                16, H - STATUS_H - 14, jet(TJ_TEXT2), 13, (long)ui.font, 900);
-    } else if (g_tab == TAB_PLAYER) {
-        ui_text((long)"Lecteur / aper\u00e7u", 16, TOOLBAR_H + 30, jet(TJ_TEXT1), 16, (long)ui.font, 400);
-        ui_fill(VIDEO_X, VIDEO_Y, VIDEO_W, VIDEO_H, jet(TJ_SUNKEN));
-        std::string line = g_player.title.empty() ? "Aucun fichier" : g_player.title;
-        ui_text((long)line.c_str(), VIDEO_X, VIDEO_Y + VIDEO_H + 28, jet(TJ_TEXT1), 15, (long)ui.font, VIDEO_W);
-        std::string line2 = g_player.state + (g_player.info.empty() ? "" : " - " + g_player.info);
-        ui_text((long)line2.c_str(), VIDEO_X, VIDEO_Y + VIDEO_H + 52, jet(TJ_TEXT2), 13, (long)ui.font, VIDEO_W);
-        if (!g_player.active())
-            ui_text((long)"Choisis un transfert puis Aper\u00e7u, ou colle un chemin de fichier m\u00e9dia ci-dessus.",
-                    VIDEO_X + 24, VIDEO_Y + VIDEO_H / 2, jet(TJ_TEXT2), 15, (long)ui.font, VIDEO_W - 48);
-        if (g_player.video) g_player.drawFrame();
-    }
-    // barre de statut facon eMule
-    ui_fill(0, H - STATUS_H, W, STATUS_H, jet(TJ_SURFACE));
-    ui_fill(0, H - STATUS_H, W, 1, jet(TJ_LINE));
-    std::string left = std::string(g_srv && g_srv->connected ? "\u25cf " : "\u25cb ") + status;
-    ui_text((long)left.c_str(), 12, H - 9, jet(TJ_TEXT1), 13, (long)ui.font, 560);
-    std::string right = "\u2193 " + humanSize((uint64_t)totalSpeed) + "/s   \u2191 0 o/s   " +
-        std::to_string(active) + " t\u00e9l\u00e9chargement(s)" +
-        (g_srv && g_srv->users ? "   " + std::to_string(g_srv->users) + " utilisateurs" : "");
-    ui_text((long)right.c_str(), W - 520, H - 9, jet(TJ_TEXT2), 13, (long)ui.font, 508);
-    ui_w_draw(0);
-    ui_update_all();
+static void command (int id)
+{
+	switch (id)
+	{
+	case C_CONNECT: g_engine.connect (); break;
+	case C_DISCONNECT: g_engine.disconnect (); break;
+	case C_LINK:
+	{
+		std::string l;
+		static char b[4096];
+		long n = ui_clip_get ((long) b, sizeof b - 1);
+		if (n > 5) { b[n] = 0; if (!strncmp (b, "ed2k:", 5)) l = b; }
+		if (ask (TR ("Ajouter un lien ed2k"), TR ("Le lien (fichier, serveur ou liste de serveurs) :"), l)) openInput (l);
+		break;
+	}
+	case C_MET:
+	{
+		char p[1024] = "";
+		ui_file_filter ((long) TR ("Listes eD2k et Kad|*.met;*.dat;*.p2p;*.zip;*.gz;*.txt;*.ed2k|Tous|*"));
+		if (ui_file_open ((long) "HOME:/downloads", (long) p, sizeof p) == 1) openInput (p);
+		ui_file_filter (0);
+		break;
+	}
+	case C_PREFS: if (preferences ()) say (TR ("Préférences enregistrées.")); on_resize (ui.w, ui.h); break;
+	case C_OPEN_INCOMING: ui_assoc_open ((long) g_engine.prefs ().incoming.c_str ()); break;
+	case C_RESCAN: g_engine.rescan (); say (TR ("Relecture des dossiers partagés…")); break;
+	default:
+		if (id >= C_NETWORK && id < C_NETWORK + (int) P_COUNT) showPage (id - C_NETWORK);
+		else if (id >= C_PAUSE)
+		{
+			if (s_page != P_TRANSFER) showPage (P_TRANSFER);
+			g_pages[P_TRANSFER]->command (id);
+		}
+	}
+	g_pages[s_page]->refresh ();
 }
 
-static long toolBtn(int x, const char *label, bool enabled = true) {
-    long b = ui_pushbutton(x, 14, 118, 38, (long)label, UB_GHOST);
-    if (!enabled) ui_w_enable(b, 0);
-    return b;
-}
-static void previewTransfer(long sel) {
-    std::string path;
-    {
-        std::lock_guard<std::mutex> lk(g_mu);
-        if (sel < 0 || sel >= (long)g_dls.size()) return;
-        path = g_dls[sel].dl.path;
-        if (!g_dls[sel].dl.done) {
-            FILE *probe = fopen(partPathFor(path).c_str(), "rb");
-            if (probe) { fclose(probe); path = partPathFor(path); }
-        }
-    }
-    showTab(TAB_PLAYER);
-    ui_w_set_text(wPlayPath, (long)path.c_str());
-    g_player.open(path);
-    g_dirty = true;
-}
-static int runUi() {
-    if (!uikit_open(&ui)) return 1;
-    s_jet = (const unsigned *)ui_tokens();
-    if (ui_window_ex(-1, -1, W, H, (long)"Korin EDK", 0) <= 0) return 1;
-    // barre d'outils facon eMule/Shareaza
-    wToolConnect = toolBtn(206, "Connexion");
-    wToolKad = toolBtn(330, "Kad", false);
-    wToolServers = toolBtn(454, "Serveurs");
-    wToolSearch = toolBtn(578, "Recherches");
-    wToolTransfers = toolBtn(702, "Transferts");
-    wToolShared = toolBtn(826, "Partag\u00e9s", false);
-    wToolPlayer = toolBtn(950, "Lecteur");
-    ui_w_tip(wToolKad, (long)"Kad : bient\u00f4t");
-    ui_w_tip(wToolShared, (long)"Partage/upload : bient\u00f4t");
-    const int top = TOOLBAR_H + 44;
-    // --- onglet Serveurs ---
-    wSrvList = ui_list(16, top, W - 32, 300, UL_HEADER | UL_STRIPES);
-    ui_list_column(wSrvList, (long)"Nom du serveur", 380, 0);
-    ui_list_column(wSrvList, (long)"Adresse", 240, 0);
-    ui_list_column(wSrvList, (long)"Utilisateurs", 160, ULC_RIGHT);
-    ui_list_column(wSrvList, (long)"Fichiers", 160, ULC_RIGHT);
-    ui_list_column(wSrvList, (long)"\u00c9tat", 140, 0);
-    wSrvConnect = ui_pushbutton(16, top + 312, 180, 36, (long)"Connecter", UB_DEFAULT);
-    wSrvDisconnect = ui_pushbutton(208, top + 312, 180, 36, (long)"D\u00e9connecter", 0);
-    wJournal = ui_textarea(16, top + 362, W - 32, H - STATUS_H - top - 378, UTF_READONLY | UTA_VSCROLL);
-    g_tabWidgets[TAB_SERVERS] = {wSrvList, wSrvConnect, wSrvDisconnect, wJournal};
-    // --- onglet Recherches ---
-    wSearchBox = ui_textbox(16, top, 520, 38, 0);
-    ui_textbox_hint(wSearchBox, (long)"Rechercher sur eD2k... (ex. sintel, debian)");
-    {
-        std::string items;
-        for (size_t i = 0; i < fileCategories().size(); i++)
-            items += (i ? "|" : "") + std::string(fileCategories()[i].label);
-        wSearchType = ui_dropdown(546, top, 190, 38, (long)items.c_str());
-    }
-    wSearchBtn = ui_pushbutton(746, top, 160, 38, (long)"Rechercher", UB_DEFAULT);
-    wSearchDl = ui_pushbutton(916, top, 188, 38, (long)"T\u00e9l\u00e9charger", 0);
-    wResults = ui_list(16, top + 52, W - 32, H - STATUS_H - top - 92, UL_HEADER | UL_STRIPES);
-    ui_list_column(wResults, (long)"Nom", 430, 0);
-    ui_list_column(wResults, (long)"Taille", 110, ULC_RIGHT);
-    ui_list_column(wResults, (long)"Sources", 90, ULC_RIGHT);
-    ui_list_column(wResults, (long)"Compl\u00e8tes", 90, ULC_RIGHT);
-    ui_list_column(wResults, (long)"Type", 110, 0);
-    ui_list_column(wResults, (long)"Hash eD2k", 250, 0);
-    g_tabWidgets[TAB_SEARCH] = {wSearchBox, wSearchType, wSearchBtn, wSearchDl, wResults};
-    // --- onglet Transferts ---
-    wTransfers = ui_list(16, top, W - 32, 420, UL_HEADER | UL_STRIPES);
-    ui_list_column(wTransfers, (long)"Nom", 320, 0);
-    ui_list_column(wTransfers, (long)"Taille", 100, ULC_RIGHT);
-    ui_list_column(wTransfers, (long)"Avancement", 230, 0);
-    ui_list_column(wTransfers, (long)"Vitesse", 100, ULC_RIGHT);
-    ui_list_column(wTransfers, (long)"Sources a/f/c", 110, ULC_RIGHT);
-    ui_list_column(wTransfers, (long)"\u00c9tat", 220, 0);
-    wTrPreview = ui_pushbutton(16, top + 436, 200, 38, (long)"\u25b6 Aper\u00e7u / Lire", UB_DEFAULT);
-    wTrPause = ui_pushbutton(228, top + 436, 150, 38, (long)"Pause", 0);
-    wTrCancel = ui_pushbutton(390, top + 436, 150, 38, (long)"Annuler", 0);
-    wTrOpenFolder = ui_pushbutton(552, top + 436, 220, 38, (long)"Ouvrir le dossier", 0);
-    g_tabWidgets[TAB_TRANSFERS] = {wTransfers, wTrPreview, wTrPause, wTrCancel, wTrOpenFolder};
-    // --- onglet Lecteur ---
-    wPlayPath = ui_textbox(16, TOOLBAR_H + 44, W - 470, 38, 0);
-    ui_textbox_hint(wPlayPath, (long)"Chemin d'un fichier audio/vid\u00e9o (partiel accept\u00e9)");
-    wPlayBtn = ui_pushbutton(W - 442, TOOLBAR_H + 44, 130, 38, (long)"\u25b6 Lire", UB_DEFAULT);
-    wPlayPause = ui_pushbutton(W - 300, TOOLBAR_H + 44, 130, 38, (long)"Pause", 0);
-    wPlayStop = ui_pushbutton(W - 158, TOOLBAR_H + 44, 142, 38, (long)"Stop", 0);
-    g_tabWidgets[TAB_PLAYER] = {wPlayPath, wPlayBtn, wPlayPause, wPlayStop};
+static const char MENU[] =
+	"MFichier\nI3\tAjouter un lien ed2k…\tCtrl+L\nI4\tImporter une liste (server.met, nodes.dat, ipfilter)…\tCtrl+O\n-\nI6\tOuvrir le dossier des fichiers reçus\nI7\tRelire les dossiers partagés\tF5\n-\nI5\tPréférences…\tCtrl+,\n"
+	"MRéseau\nI1\tConnecter\nI2\tDéconnecter\n"
+	"MTransferts\nI41\tReprendre\nI40\tPause\nI42\tArrêter\nI43\tAnnuler…\n-\nI44\tPriorité…\nI50\tCatégorie…\nI48\tRenommer…\nI49\tChercher des sources\n-\nI45\tOuvrir\nI46\tAperçu\nI47\tDétails\nI53\tCommentaires\nI51\tCopier le lien ed2k\n-\nI52\tRetirer les terminés\n"
+	"MAffichage\nI20\tRéseaux\tCtrl+1\nI21\tRecherches\tCtrl+2\nI22\tTransferts\tCtrl+3\nI23\tPartage\tCtrl+4\nI24\tMessages\tCtrl+5\nI25\tStatistiques\tCtrl+6\nI26\tLecteur\tCtrl+7\n";
 
-    scanPartFiles();
-    uiLog("Korin EDK pret. Onglet Serveurs : choisis un serveur et Connecter, ou lance une recherche.");
-    if (const char *typeEnv = getenv("KORINEDK_TYPE")) {
-        for (size_t i = 0; i < fileCategories().size(); i++)
-            if (!strcmp(typeEnv, fileCategories()[i].label) ||
-                !strcmp(typeEnv, fileCategories()[i].serverValue)) {
-                g_searchType = (int)i;
-                ui_w_set_value(wSearchType, (long)i);
-            }
-    }
-    const char *tabEnv = getenv("KORINEDK_TAB");
-    int startTab = TAB_SERVERS;
-    if (tabEnv) {
-        if (!strcmp(tabEnv, "search")) startTab = TAB_SEARCH;
-        else if (!strcmp(tabEnv, "transfers")) startTab = TAB_TRANSFERS;
-        else if (!strcmp(tabEnv, "player")) startTab = TAB_PLAYER;
-    }
-    showTab(startTab);
-    refreshUi();
-    if (const char *demoBox = getenv("KORINEDK_DEMO"))
-        ui_w_set_text(wSearchBox, (long)demoBox);
-    std::thread([]{
-        const char *srvEnv = getenv("KORINEDK_SERVER");
-        if (srvEnv && *srvEnv) connectTo(atoi(srvEnv));
-        else ensureServer();
-        const char *demo = getenv("KORINEDK_DEMO");
-        if (demo && *demo) doSearch(demo, g_searchType);
-        const char *autodl = getenv("KORINEDK_AUTODL");
-        if (autodl && *autodl) doDownload(atoi(autodl));
-        const char *linkEnv = getenv("KORINEDK_LINK");
-        if (linkEnv && *linkEnv) {
-            Ed2kLink link;
-            if (parseLink(linkEnv, link) && !link.isServer) {
-                SearchResult file;
-                file.name = link.name; file.size = link.size; file.hash = link.hash;
-                runDownload(addDownloadEntry(file));
-            }
-        }
-        const char *resumeEnv = getenv("KORINEDK_RESUME");
-        if (resumeEnv && *resumeEnv) runDownload(atoi(resumeEnv));
-    }).detach();
-    const char *playEnv = getenv("KORINEDK_PLAY");
-    if (playEnv && *playEnv) {
-        ui_w_set_text(wPlayPath, (long)playEnv);
-        g_player.open(playEnv);
-        g_dirty = true;
-    }
-    long long lastRefresh = 0;
-    for (;;) {
-        long ev = ui_event(g_player.video && !g_player.paused ? 16 : 120);
-        if (ev == WEV_CLOSE) break;
-        if (ev > 0) {
-            long code = 0, taken = 0;
-            long w = uikit_w_event(&code, &taken);
-            if (code == UN_ACTIVATE) {
-                if (w == wToolServers) showTab(TAB_SERVERS);
-                else if (w == wToolSearch) { showTab(TAB_SEARCH); ui_w_focus(wSearchBox); }
-                else if (w == wToolTransfers) showTab(TAB_TRANSFERS);
-                else if (w == wToolPlayer) showTab(TAB_PLAYER);
-                else if (w == wToolConnect) {
-                    if (g_srv && g_srv->connected) disconnectServer();
-                    else std::thread([]{ connectTo(-1); }).detach();
-                } else if (w == wSrvConnect) {
-                    long sel = ui_w_get_value(wSrvList);
-                    std::thread([sel]{ connectTo((int)sel); }).detach();
-                } else if (w == wSrvDisconnect) disconnectServer();
-                else if (w == wSearchBtn || w == wSearchBox) {
-                    const char *raw = (const char *)ui_w_get_text(wSearchBox);
-                    std::string q = raw ? raw : "";
-                    int category = (int)ui_w_get_value(wSearchType);
-                    if (category < 0 || category >= (int)fileCategories().size()) category = 0;
-                    g_searchType = category;
-                    if (!q.empty()) std::thread(doSearch, q, category).detach();
-                } else if (w == wSearchDl || w == wResults) {
-                    long sel = ui_w_get_value(wResults);
-                    if (sel >= 0) { std::thread(doDownload, (int)sel).detach(); showTab(TAB_TRANSFERS); }
-                } else if (w == wTrPreview || w == wTransfers) {
-                    previewTransfer(ui_w_get_value(wTransfers));
-                } else if (w == wTrPause) {
-                    long sel = ui_w_get_value(wTransfers);
-                    bool resume = false;
-                    {
-                        std::lock_guard<std::mutex> lk(g_mu);
-                        if (sel >= 0 && sel < (long)g_dls.size() && !g_dls[sel].dl.done) {
-                            if (g_dls[sel].running) {
-                                g_dls[sel].cancel->store(true);
-                                g_dls[sel].paused = true;
-                                g_dls[sel].dl.state = "pause...";
-                            } else {
-                                resume = true;
-                            }
-                        }
-                    }
-                    if (resume) std::thread(runDownload, (int)sel).detach();
-                    g_dirty = true;
-                } else if (w == wTrCancel) {
-                    long sel = ui_w_get_value(wTransfers);
-                    std::string path;
-                    bool wasRunning = false;
-                    {
-                        std::lock_guard<std::mutex> lk(g_mu);
-                        if (sel >= 0 && sel < (long)g_dls.size() && !g_dls[sel].dl.done) {
-                            g_dls[sel].cancelled = true;
-                            g_dls[sel].cancel->store(true);
-                            g_dls[sel].dl.state = "annulation...";
-                            path = g_dls[sel].dl.path;
-                            wasRunning = g_dls[sel].running;
-                        }
-                    }
-                    if (!wasRunning && !path.empty()) {
-                        remove(partPathFor(path).c_str());
-                        remove(metPathFor(path).c_str());
-                        std::lock_guard<std::mutex> lk(g_mu);
-                        if (sel >= 0 && sel < (long)g_dls.size())
-                            g_dls[sel].dl.state = "annule (partiel supprime)";
-                    }
-                    g_dirty = true;
-                } else if (w == wTrOpenFolder) {
-                    ui_assoc_open((long)downloadsDir().c_str());
-                } else if (w == wPlayBtn || w == wPlayPath) {
-                    const char *raw = (const char *)ui_w_get_text(wPlayPath);
-                    if (raw && *raw) { g_player.open(raw); g_dirty = true; }
-                } else if (w == wPlayPause) g_player.togglePause();
-                else if (w == wPlayStop) { g_player.stop(); g_player.state = "arrete"; g_dirty = true; }
-            }
-        } else {
-            ui_w_idle();
-        }
-        g_player.pump();
-        long long now = nowMs();
-        bool periodic = now - lastRefresh > 700 &&
-            (g_tab == TAB_TRANSFERS || g_player.active() || g_connecting.load());
-        if (g_dirty.exchange(false) || periodic) {
-            refreshUi();
-            lastRefresh = now;
-        }
-    }
-    g_player.stop();
-    return 0;
+static bool keep_head (void *ctx, const std::string &all)
+{
+	std::string &h = *(std::string *) ctx;
+	size_t e = h.empty () ? all.find ("\r\n\r\n") : std::string::npos;
+	if (e != std::string::npos) h = all.substr (0, e);
+	return true;
 }
 
-int main(int argc, char **argv) {
-    if (argc > 1 && std::string(argv[1]) == "--selftest") return selfTest() ? 0 : 1;
-    if (argc > 2 && std::string(argv[1]) == "--search") return cliSearch(argv[2], false);
-    if (argc > 3 && std::string(argv[1]) == "--search-type") {
-        for (size_t i = 0; i < fileCategories().size(); i++)
-            if (!strcmp(argv[2], fileCategories()[i].label) ||
-                !strcmp(argv[2], fileCategories()[i].serverValue))
-                return cliSearch(argv[3], false, (int)i);
-        printf("type inconnu : %s (Tous, Audio, Video, Images, Documents, Archives, Programmes, Images disque, Autres)\n", argv[2]);
-        return 1;
-    }
-    if (argc > 2 && std::string(argv[1]) == "--download-test") return cliSearch(argv[2], true);
-    if (argc > 3 && std::string(argv[1]) == "--download-type-test") {
-        for (size_t i = 0; i < fileCategories().size(); i++)
-            if (!strcmp(argv[2], fileCategories()[i].label) ||
-                !strcmp(argv[2], fileCategories()[i].serverValue))
-                return cliSearch(argv[3], true, (int)i);
-        return 1;
-    }
-    if (argc > 2 && std::string(argv[1]) == "--download-link") return cliDownloadLink(argv[2]);
-    if (argc > 2 && std::string(argv[1]) == "--part-info") return cliPartInfo(argv[2]);
-    if (argc > 1 && std::string(argv[1]) == "--help") {
-        printf("Korin EDK\n  (sans argument)      fenetre Korin (onglets Serveurs/Recherches/Transferts/Lecteur)\n"
-               "  --selftest           vecteurs MD4 et parseur de liens\n"
-               "  --search \"mots\"     connexion serveur + recherche\n"
-               "  --search-type Audio \"mots\"  recherche filtree par type\n"
-               "  --download-link \"ed2k://|file|...\"  telecharge/reprend en multi-sources\n"
-               "  --part-info fichier.part.met  etat de reprise\n"
-               "  --download-test \"mots\"  idem + telecharge le plus petit fichier\n"
-               "  KORINEDK_TAB=servers|search|transfers|player  onglet de depart\n"
-               "  KORINEDK_PLAY=chemin  ouvre le lecteur sur ce fichier\n");
-        return 0;
-    }
-    return runUi();
+// l'adresse -> le corps (server.met, nodes.dat, ipfilter.zip) ; suit les redirections
+static bool http_get (const std::string &from, std::string &body, std::string &err)
+{
+	std::string url = from;
+	for (int hop = 0; hop < 5; hop++)
+	{
+		std::string head;
+		static volatile int never = 0;
+		int code = pq::http_request (true, url, "", "", body, err, &never, 60000, keep_head, &head);
+		if (code == 200) return true;
+		size_t p = code >= 300 && code < 400 ? lower (head).find ("\nlocation:") : std::string::npos;
+		if (p == std::string::npos) { if (code) err = fmt ("HTTP %d", code); return false; }
+		size_t e = head.find_first_of ("\r\n", p + 10);
+		std::string loc = head.substr (p + 10, e == std::string::npos ? e : e - p - 10);
+		while (!loc.empty () && loc[0] == ' ') loc.erase (0, 1);
+		if (loc[0] == '/') { size_t s = url.find ('/', url.find ("//") + 2); loc = url.substr (0, s) + loc; }
+		url = loc;
+	}
+	err = TR ("trop de redirections");
+	return false;
+}
+
+// une autre fenêtre de l'app est ouverte ? on lui passe la demande (un fichier qu'elle lit), et elle vient devant
+static bool hand_over (int argc, char **argv)
+{
+	std::string run = s_dir + "/running", open = s_dir + "/open.txt", t;
+	struct stat st;
+	if (stat (run.c_str (), &st)) return false;
+	for (int i = 1; i < argc; i++) t += std::string (argv[i]) + "\n";
+	if (t.empty ()) t = "\n";
+	if (!writeFile (open, t.data (), t.size ())) return false;
+	for (int i = 0; i < 40; i++) { usleep (100000); if (stat (open.c_str (), &st)) return true; }
+	unlink (open.c_str ());			// (personne : l'app s'était arrêtée sans prévenir)
+	return false;
+}
+// (dans un fil à part : le disque peut faire attendre longtemps, par exemple quand un gros fichier s'y agrandit)
+static std::mutex s_openMu;
+static std::string s_opened;
+static void watch_open ()
+{
+	std::string open = s_dir + "/open.txt";
+	for (;; std::this_thread::sleep_for (std::chrono::milliseconds (700)))
+	{
+		std::vector<u8> b;
+		struct stat st;
+		if (stat (open.c_str (), &st) || !readFile (open, b)) continue;
+		unlink (open.c_str ());
+		std::lock_guard<std::mutex> l (s_openMu);
+		s_opened += std::string (b.begin (), b.end ());
+	}
+}
+static void poll_open ()
+{
+	std::string t;
+	{
+		std::lock_guard<std::mutex> l (s_openMu);
+		t.swap (s_opened);
+	}
+	if (t.empty ()) return;
+	ui_raise (ui.win);
+	for (size_t p = 0; p < t.size ();)
+	{
+		size_t e = t.find ('\n', p);
+		if (e == std::string::npos) e = t.size ();
+		if (e > p) openInput (t.substr (p, e - p));
+		p = e + 1;
+	}
+}
+
+static void on_drop (const std::string &files)
+{
+	for (size_t p = 0; p < files.size ();)
+	{
+		size_t e = files.find ('\n', p);
+		if (e == std::string::npos) e = files.size ();
+		if (e > p && !g_pages[s_page]->drop (files.substr (p, e - p))) openInput (files.substr (p, e - p));
+		p = e + 1;
+	}
+}
+
+static void every_second ()
+{
+	s_st = g_engine.status ();
+	s_stats = g_engine.stats ();
+	s_unread = false;
+	for (auto &c : g_engine.chats ()) s_unread |= c.unread;
+	static u32 finished = 0;
+	if (g_engine.finished != finished) { finished = g_engine.finished; say (fmt (TR ("Terminé : %s"), g_engine.lastFinished ().c_str ())); }
+	static u64 version = 0;
+	u64 v = version;
+	std::string log = g_engine.log (0, v);
+	if (v != version)
+	{					// (la dernière ligne du journal, sauf si l'interface vient de dire quelque chose)
+		version = v;
+		while (!log.empty () && log.back () == '\n') log.pop_back ();
+		size_t p = log.rfind ('\n');
+		if (nowMs () - s_sayAt > 4000) s_say = clean (log.substr (p == std::string::npos ? 0 : p + 1));
+	}
+	ui_view_dirty (s_bar);
+	ui_view_dirty (s_status);
+	g_pages[s_page]->refresh ();
+	poll_open ();
+}
+
+int main (int argc, char **argv)
+{
+	const char *home = getenv ("HOME");
+	s_dir = std::string (home && *home ? home : "/home") + "/korinedk";
+	if (hand_over (argc, argv)) return 0;
+	if (!uikit_open (&ui)) return 1;
+	netkit_kit_open ();
+	s_jet = (const unsigned *) ui_tokens ();
+	if (strcmp ((const char *) ui_lang (), "fr")) ui_tr_load ((long) "/apps/korinedk.app/lang/en.txt");	// (le paquet a le sien)
+	edk::translate = [] (const char *s) { return TR (s); };
+	long scr[4] = { 0, 0, 0, 0 }, w = 1060, h = 700;
+	if (ui_screen ((long) scr) >= 0 && scr[0] > 0) { w = std::min (w, scr[0] - 40); h = std::min (h, scr[1] - scr[2] - scr[3] - 60); }
+	if (ui_window_ex (-1, -1, w, h, (long) "Korin EDK", WF_RESIZABLE) <= 0) return 1;
+	ui_min_size (820, 520);
+	ui_on_resize ((long) on_resize, 0);
+	ui_menu ((long) MENU);
+	s_bar = ui_view (0, 0, 10, 10, 0);
+	ui_view_on (s_bar, (long) bar_paint, (long) bar_mouse, 0, 0);
+	s_status = ui_view (0, 0, 10, 10, 0);
+	ui_view_on (s_status, (long) status_paint, 0, 0, 0);
+	Page *(*const make[P_COUNT]) () = { makeNetwork, makeSearch, makeTransfer, makeShared, makeMessages, makeStats, makePlayer };
+	for (int i = 0; i < P_COUNT; i++) { g_pages[i] = make[i] (); g_pages[i]->build (); }
+	g_pages[s_page]->show (true);
+	on_resize (ui.w, ui.h);
+	ui_view_flush ();
+
+	g_engine.fetch = http_get;
+	g_engine.localNet = [] (u32 &ip, u32 &gw) {
+		unsigned char ni[64] = { 0 };
+		net_info ((long) ni);
+		memcpy (&ip, ni + NI_IP, 4);
+		memcpy (&gw, ni + NI_GW, 4);
+		return ip != 0;
+	};
+	struct stat st;
+	bool lists = stat ((s_dir + "/settings.ini").c_str (), &st) && firstRun (s_dir);
+	if (!g_engine.start (s_dir)) { ui_message ((long) "Korin EDK", (long) TR ("Le dossier de l'app ne peut pas être créé."), UM_OK); return 1; }
+	writeFile (s_dir + "/running", "1\n", 2);
+	std::thread (watch_open).detach ();
+	if (lists)
+	{
+		Prefs p = g_engine.prefs ();
+		g_engine.downloadList (0, p.serverUrl);
+		g_engine.downloadList (1, p.nodesUrl);
+	}
+	for (int i = 1; i < argc; i++) openInput (argv[i]);
+
+	u64 last = 0;
+	for (;;)
+	{
+		long t = ui_event (g_pages[P_PLAYER]->active ? 10 : 100);
+		if (t == WEV_CLOSE)
+		{
+			int n = 0;
+			for (auto &f : g_engine.files ()) n += f.active > 0 || f.state == FS_COMPLETING;
+			if (!n || confirm (TR ("Quitter Korin EDK"), fmt (TR ("%d téléchargement(s) en cours : ils s'arrêtent, et reprendront au prochain lancement. Quitter ?"), n))) break;
+			continue;
+		}
+		if (t == WEV_THEME) { s_jet = (const unsigned *) ui_tokens (); on_resize (ui.w, ui.h); }
+		if (t == WEV_MENU) command (ui_ev_field (&ui, EV_CODE));
+		else if (t > 0)
+		{
+			bool press = t == WEV_KEY && ui_ev_field (&ui, EV_KIND) != 0;
+			long code = 0, taken = 0, wd = uikit_w_event (&code, &taken);
+			if (wd == s_bar && code == UN_CHANGE) toggle_connection ();
+			else if (wd == s_bar && code == UN_ACTIVATE) command (C_PREFS);
+			else if (wd && code && s_lists.count (wd))
+			{
+				s_lists[wd]->picked ();
+				g_pages[s_page]->event (wd, code);
+			}
+			else if (wd && code && code != UN_DROP) g_pages[s_page]->event (wd, code);
+			if (t == WEV_DROP && code != UN_CHANGE)
+			{
+				static char b[1024];
+				long kind = 0, n = uikit_drop_get (b, sizeof b - 1, &kind);
+				if (n > 0) { b[n] = 0; on_drop (b); }
+			}
+			if (press && !taken)
+			{
+				long id = ui_menu_key (0);
+				if (id >= 0) command ((int) id);
+			}
+		}
+		else ui_w_idle ();
+		g_pages[s_page]->tick ();
+		if (nowMs () - last >= 1000) { last = nowMs (); every_second (); }
+		ui_view_flush ();
+	}
+	unlink ((s_dir + "/running").c_str ());
+	g_pages[s_page]->leave ();
+	say (TR ("Fermeture…"));
+	ui_view_flush ();
+	g_engine.stop ();
+	_exit (0);				// (des fils peuvent encore attendre un connect)
 }

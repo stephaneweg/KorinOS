@@ -1,3 +1,11 @@
+# Manifeste de Korin EDK (le client eD2k et Kad : docs/etude/KORINEDK.md)
 name        = Korin EDK
 category    = Internet
-description = Korin EDK, client eD2k/eDonkey natif en C++ pour Korin OS : connexion aux serveurs eD2k, recherche, telechargement depuis les sources, verification MD4. Prototype.
+description = Un client eD2k et Kad à la manière d'eMule et d'aMule : serveurs (server.met), recherches, transferts par parties, fichiers partagés, messages entre amis, statistiques.
+keywords    = ed2k edonkey emule amule kad p2p pair à pair partage téléchargement serveur met recherche fichiers
+opens       = met ed2k
+help = Réseaux : la liste des serveurs ; un server.met s'ajoute par son adresse web (Mettre à jour), par Ouvrir un fichier .met…, ou en le déposant sur la fenêtre ; un serveur s'ajoute aussi à la main (adresse et port).
+help = Recherches : Serveur (celui où l'on est connecté), Global (tous les serveurs) ou Kad ; double-clic sur un résultat : il se télécharge.
+help = Transferts : bouton droit sur un fichier pour la priorité, la pause, la catégorie, l'aperçu, le lien ed2k ; en bas, ses sources, les envois, la file d'attente, les détails. Dans la barre : gris reçu, bleu disponible (plus foncé : plus de sources), rouge introuvable pour l'instant, orange en cours.
+help = Partage : le dossier des fichiers reçus est toujours partagé ; d'autres s'ajoutent dans Préférences, Dossiers.
+help = Low ID : les autres ne peuvent pas vous joindre. Ouvrez les ports TCP 4662 et UDP 4672 dans la box, ou laissez UPnP le faire.

@@ -54,7 +54,7 @@ ALL="letters sheet slides folio diagram base cardfile media circuits basic qbasi
 courier calendar notes paint pdf photos printd archiver iconedit disks pinball critters arabesque pocketqi help imageview
 screenshot budget ndsemu nesemu gbemu gbaemu snesemu n64emu gcemu n3dsemu terminal files welcome editor viewer calculator uidemo builder mediaplayer mixer music piano
 recorder targets bubbles arkanoid pkgman pkg pkgd webd smbd smbfs oauthd keyvault gdrivefs taskd webstudio koton musicmachine manuscript llm vibe claude mai forge
-2048 clock control fmtracker freecell gamelib invaders mandelbrot pipes same snake solitaire taskman vmmanager tetris installer weather asteroids parkingjam jamendo spotify netflix disneyplus tf1plus primevideo terracube relics undervault win16 morpho drums imgmount musesetup musechat"
+2048 clock control fmtracker freecell gamelib invaders mandelbrot pipes same snake solitaire taskman vmmanager tetris installer weather asteroids parkingjam jamendo korinedk spotify netflix disneyplus tf1plus primevideo terracube relics undervault win16 morpho drums imgmount musesetup musechat"
 # (le Pi : les services du PC qu'il n'a pas encore)
 # (pkgapplet : le volet Logiciels de Réglages seul, sys/applets/pkg.so ; l'app pkgman du Pi vient de tools/pkg/build.sh)
 [ "$ARCH" = x86_64 ] || ALL="webd smbd smbfs oauthd keyvault gdrivefs taskd pkgapplet"
@@ -350,10 +350,11 @@ build_one () { # nom
 		EXTRA="$ROOT/build/pc/dbkit/lib/libdbkit.a -L$OSSL/lib -lssl -lcrypto" ;;
 	control)	# (hôte de dlopen : les volets installés par des paquets, sys/applets/*.so, prennent son cadre et ses relais)
 		LINKX=-rdynamic ;;
-	mail|telegram|courier|pocketqi|budget|pkg|pkgd|llm|jamendo|folio)	# (OpenSSL : tools/pc/thirdparty.sh openssl ; pkgman passe par pkg)
+	mail|telegram|courier|pocketqi|budget|pkg|pkgd|llm|jamendo|korinedk|folio)	# (OpenSSL : tools/pc/thirdparty.sh openssl ; pkgman passe par pkg)
 		[ -f "$OSSL/lib/libssl.a" ] || { note "$app : pas construite (OpenSSL $ARCH absent : $TPHINT)"; return 0; }
 		FLAGS="$FLAGS -I$OSSL/include"
 		case $app in pkg*) FLAGS="$FLAGS -I$ROOT/src/lib/pkg" ;; esac	# (pkglib.h, comme tools/pkg/build.sh)
+		[ "$app" != korinedk ] || FLAGS="$FLAGS -I$ROOT/src/extra/zlib-1.3.1"	# (les paquets eD2k et Kad compressés)
 		[ "$app" != llm ] || FLAGS="$FLAGS -I$ROOT/src/apps/koton/ui"	# (json.hpp, le même que celui de Koton)
 		EXTRA="-L$OSSL/lib -lssl -lcrypto" ;;
 	pdf)	# (MuPDF : tools/pc/thirdparty.sh mupdf)
@@ -433,7 +434,8 @@ build_one () { # nom
 	{
 		echo 'all:'
 		{ find . -name '*.c' -o -name '*.cpp' | sed 's#^\./##' | grep -v '^data/' | grep -v '^applet/' | grep -v '^mame/' | grep -v '^web/'
-		  case $app in vibe|claude|mai) ls "$ROOT"/src/lib/acp/*.c ;; manuscript) ls "$ROOT"/src/lib/copilot/*.cpp ;; forge) echo "$ROOT/src/lib/acp/json.c"; ls "$ROOT"/src/lib/copilot/*.cpp ;; terracube) echo "$ROOT/src/lib/acp/json.c" ;; musechat) ls "$ROOT"/src/apps/pocketqi/core/*.c ;; esac; } | while read -r f; do
+		  case $app in vibe|claude|mai) ls "$ROOT"/src/lib/acp/*.c ;; manuscript) ls "$ROOT"/src/lib/copilot/*.cpp ;; forge) echo "$ROOT/src/lib/acp/json.c"; ls "$ROOT"/src/lib/copilot/*.cpp ;; terracube) echo "$ROOT/src/lib/acp/json.c" ;; musechat) ls "$ROOT"/src/apps/pocketqi/core/*.c ;;
+		  korinedk) for z in adler32 compress crc32 deflate inffast inflate inftrees trees zutil; do echo "$ROOT/src/extra/zlib-1.3.1/$z.c"; done ;; esac; } | while read -r f; do
 			# (une source hors du dossier de l'app : son .o sous son seul nom)
 			case $f in /*) o=$O/$(echo "$f" | sed 's#.*/##; s/\.[a-z]*$//').o ;; *) o=$O/$(echo "$f" | sed 's/\.[a-z]*$//').o ;; esac
 			echo "all: $o"
@@ -505,7 +507,7 @@ build_one () { # nom
 	# (l'aide de l'app et ses images, comme build.ps1 sur le Pi : le menu Aide de menubar, help.app)
 	for f in help_*.md; do [ ! -f "$f" ] || cp "$f" "$D/"; done
 	[ ! -d help ] || cp -r help "$D/"
-	[ "$app" != forge ] || cp -r lang "$D/"	# (Forge charge sa table : tools/lang/merge.py la saute)
+	case $app in forge|korinedk) cp -r lang "$D/" ;; esac	# (Forge charge sa table : tools/lang/merge.py la saute)
 	[ "$app" != n3dsemu ] || cp sysfont.bcfnt "$D/"	# (la police partagée de la console, comme tools/emu/build.sh)
 	# (win16 : le lecteur Z: de sa machine DOS, COMMAND.COM de FreeCOM fait par tools/win16/build-freecom.sh)
 	if [ "$app" = win16 ]; then

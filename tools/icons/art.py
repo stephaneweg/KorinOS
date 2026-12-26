@@ -584,6 +584,32 @@ def jamendo(ic):
     ic.fill(heads, Grad(0xFFFFFF, 0xE4F6F2, 100))
 
 
+@icon('korinedk', 0x4C8DF0, 0x2A3FA8)
+def korinedk(ic):
+    # une tête d'âne, de face : le réseau eDonkey (un dessin à nous, pas le logo d'eMule)
+    def ear(sx):
+        x = lambda v: 50 + sx * v
+        return [(x(7), 42), (x(12), 22), (x(21), 9), (x(28), 8), (x(29), 17), (x(25), 32), (x(18), 46)]
+    def inner(sx):
+        x = lambda v: 50 + sx * v
+        return [(x(13), 38), (x(17), 24), (x(23), 15), (x(25), 19), (x(22), 32), (x(17), 42)]
+    grey = Grad(0xF4F6FA, 0xC3CCDC, 90)
+    ears = ic.many([ear(-1), ear(1)])
+    head = ic.many([ic.ell_pts(50, 50, 21, 19), [(30, 52), (70, 52), (65, 80), (35, 80)], ic.ell_pts(50, 77, 17, 14)])
+    ic.shadow(ears, 1.4, 1.8, .28)
+    ic.fill(ears, grey)
+    ic.fill(ic.many([inner(-1), inner(1)]), 0xF0A9B4)
+    ic.shadow(head, 1.4, 1.8, .28)
+    ic.fill(head, grey)
+    ic.fill(ic.ell(50, 77, 17, 13.5), 0xFFFFFF)
+    ic.fill(ic.poly([(41, 33), (46, 22), (50, 29), (55, 20), (59, 33), (50, 41)]), 0x3A4666)
+    ic.fill(ic.many([ic.ell_pts(40, 53, 3.6, 4.6), ic.ell_pts(60, 53, 3.6, 4.6)]), 0x26304E)
+    ic.fill(ic.many([ic.ell_pts(43, 74, 2.4, 3), ic.ell_pts(57, 74, 2.4, 3)]), 0x7C88A4)
+    if not ic.small:
+        ic.fill(ic.many([ic.ell_pts(41.2, 51.4, 1.2, 1.2), ic.ell_pts(61.2, 51.4, 1.2, 1.2)]), 0xFFFFFF)
+        ic.fill(ic.arc(50, 77, 8, 35, 145, 1.8), 0x7C88A4)
+
+
 @icon('spotify', 0x2B3236, 0x121618)
 def spotify(ic):
     # des barres d'égaliseur vertes : la musique en flux (pas le logo de la marque)

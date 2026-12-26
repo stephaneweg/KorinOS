@@ -90,7 +90,7 @@ struct FileRow
 	double speed = 0;
 	int state = 0, prio = 0, cat = 0;
 	bool autoPrio = false, preview = false, verified = false;
-	int sources = 0, usable = 0, active = 0, queued = 0;
+	int sources = 0, usable = 0, active = 0, queued = 0, elsewhere = 0;	// elsewhere : sources occupées à un autre de nos fichiers
 	u64 added = 0, lastRecv = 0, lastComplete = 0;	// secondes (epoch) ; 0 : jamais
 	std::vector<u16> avail;				// sources par partie
 	Ranges gaps, asked;
@@ -266,6 +266,8 @@ private:
 	std::shared_ptr<Impl> m;
 	std::string m_dir;
 };
+
+u64 nowMs ();					// (l'horloge du moteur)
 
 // la traduction des messages du journal (donnée par l'app : ui_tr)
 extern const char *(*translate) (const char *);

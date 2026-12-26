@@ -529,6 +529,7 @@ void Engine::Impl::loop ()
 	now = lastSecond = lastRate = lastSample = lastSave = nowMs ();
 	while (!quit)
 	{
+		for (int i = 0; i < 20 && waiters; i++) std::this_thread::sleep_for (std::chrono::milliseconds (1));
 		pf.clear ();
 		who.clear ();
 		bool busy = false;

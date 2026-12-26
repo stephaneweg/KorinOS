@@ -46,7 +46,10 @@ Peer *Engine::Impl::findPeer (u32 ip, u16 port)
 
 Friend *Engine::Impl::friendOf (const Peer &p)
 {
-	for (auto &f : friends) if (p.hasHash && f.hash == p.hash) return &f;
+	if (!p.hasHash) return 0;
+	for (auto &f : friends) if (f.hash == p.hash) return &f;
+	std::string at = ipText (p.ip);			// (ajouté par son adresse : sa vraie empreinte, au premier contact)
+	for (auto &f : friends) if (f.ip == p.ip && f.port == p.port && f.hash == md4Of (at.data (), at.size ())) { f.hash = p.hash; return &f; }
 	return 0;
 }
 

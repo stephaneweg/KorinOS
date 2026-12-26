@@ -163,6 +163,7 @@ struct Engine::Impl : std::enable_shared_from_this<Engine::Impl>
 	Engine *owner = 0;
 	std::string dir;
 	std::mutex mu;
+	std::atomic<int> waiters { 0 };		// l'interface attend le verrou
 	std::atomic<bool> quit { false };
 	std::thread loopThread, ioThread, hashThread;
 	Prefs prefs;

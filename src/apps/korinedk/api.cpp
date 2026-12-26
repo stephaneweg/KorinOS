@@ -7,7 +7,15 @@
 
 namespace edk {
 
-#define LOCK	std::lock_guard<std::mutex> lock (m->mu)
+// (le verrou n'est pas équitable : le moteur, qui le reprend sans cesse pendant un transfert, laisserait l'interface
+// attendre longtemps ; il voit ici qu'on attend, et cède son tour, core.cpp loop)
+struct Guard
+{
+	std::mutex &mu;
+	Guard (std::mutex &m, std::atomic<int> &waiters) : mu (m) { waiters++; mu.lock (); waiters--; }
+	~Guard () { mu.unlock (); }
+};
+#define LOCK	Guard lock (m->mu, m->waiters)
 
 static std::string textOf (const std::string &path)
 {
@@ -253,6 +261,7 @@ int Engine::importServerMet (const std::vector<u8> &data)
 	for (auto &s : v) n += m->addServer (s) != 0;
 	m->log (fmt (T ("server.met : %d serveurs lus, %d nouveaux."), (int) v.size (), n));
 	m->saveAll ();
+	if (n && !m->srvState) m->srvRetry = 0;		// (on attendait un serveur : tout de suite)
 	return n;
 }
 
@@ -299,6 +308,21 @@ void Engine::downloadList (int what, const std::string &url)
 		if (n >= 0) return;
 		std::lock_guard<std::mutex> l (s->mu);
 		s->log (fmt (T ("%s : %s"), url.c_str (), ok ? T ("ce fichier n'a pas le bon format") : err.empty () ? T ("échec") : err.c_str ()));
+		if (what != 0 || !s->servers.empty ()) return;
+		// (pas de liste et aucun serveur : quelques-uns connus le 26/12/2026, pour commencer ; ils donnent les autres)
+		static const struct { const char *name, *ip; u16 port; } KNOWN[] = {
+			{ "eMule Sunrise", "176.123.5.89", 4725 }, { "emule-qt.org eNode", "176.125.242.230", 5555 }, { "ed2k-rust", "85.17.116.222", 6082 },
+			{ "eDonkey Server 1", "91.148.135.254", 9197 }, { "eMule Cosmic", "212.95.35.240", 4232 } };
+		for (auto &k : KNOWN)
+		{
+			Server v;
+			v.name = k.name;
+			v.port = k.port;
+			if (ipParse (k.ip, v.ip)) s->addServer (v);
+		}
+		s->log (T ("Quelques serveurs connus ont été ajoutés à la place."));
+		s->saveAll ();
+		if (!s->srvState) s->srvRetry = 0;
 	});
 }
 
@@ -486,9 +510,11 @@ std::vector<FileRow> Engine::files ()
 	std::vector<FileRow> v;
 	std::map<const PartFile *, Ranges> asked;
 	std::map<const PartFile *, std::pair<int, int>> notes;
+	std::map<u32, int> elsewhere;
 	for (auto &e : m->peers)
 	{
 		Peer &p = *e.second;
+		for (u32 o : p.others) elsewhere[o]++;
 		if (!p.file) continue;
 		for (auto &b : p.blocks) asked[p.file].push_back ({ b.a, b.b });
 		if (p.rating || !p.comment.empty ()) { auto &n = notes[p.file]; n.first++; n.second += p.rating; }
@@ -514,6 +540,7 @@ std::vector<FileRow> Engine::files ()
 		r.preview = f.m.preview;
 		r.sources = f.sources;
 		r.usable = f.usable;
+		r.elsewhere = elsewhere.count (f.id) ? elsewhere[f.id] : 0;
 		r.active = f.active;
 		r.queued = f.queued;
 		r.added = f.m.added;
@@ -857,7 +884,16 @@ void Engine::sendMessage (u64 peer, const std::string &text)
 {
 	LOCK;
 	Peer *p = m->findPeer (peer);
-	if (!p || text.empty ()) return;
+	if (!p) return;
+	if (text.empty ())
+	{					// (rien à envoyer : la conversation s'ouvre)
+		for (auto &c : m->chats) if (c.peer == peer) return;
+		ChatRow c;
+		c.peer = peer;
+		c.name = p->nick.empty () ? ipText (p->ip) : p->nick;
+		m->chats.push_back (c);
+		return;
+	}
 	std::string t = text.substr (0, 450);
 	while (!t.empty () && !isUtf8 (t)) t.pop_back ();
 	m->chat (*p, t, true);
