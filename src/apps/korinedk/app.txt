@@ -1,3 +1,9 @@
+# Manifeste de Korin EDK, client eD2k/eDonkey natif (docs/KORINEDK.md)
 name        = Korin EDK
 category    = Internet
-description = Korin EDK, client eD2k/eDonkey natif en C++ pour Korin OS : connexion aux serveurs eD2k, recherche, telechargement depuis les sources, verification MD4. Prototype.
+description = Korin EDK, un client eD2k/eDonkey natif à la manière d'aMule et d'eMule : connexion aux serveurs eD2k, recherche par type de fichier, téléchargement depuis plusieurs sources avec reprise et vérification MD4 partie par partie, lecteur audio et vidéo intégré qui lit les fichiers en cours de téléchargement.
+keywords    = edonkey ed2k emule amule shareaza pair à pair p2p téléchargement partage recherche fichiers serveur lien ed2k
+help        = Onglet Serveurs : choisissez un serveur puis Connecter (sans choix, le premier qui répond) ; derrière une box sans redirection du port 4662, l'ID est un Low ID et seules les sources High ID sont joignables.
+help        = Onglet Recherches : des mots, un type de fichier (Audio, Vidéo, Documents...), Rechercher ; double-clic ou Télécharger ajoute le fichier aux Transferts.
+help        = Onglet Transferts : Pause, Reprendre, Annuler (le partiel est supprimé), Ouvrir le dossier ; les fichiers vont dans HOME:/downloads/korinedk, les .part et .part.met s'y gardent et reprennent au lancement suivant.
+help        = Onglet Lecteur : Aperçu lit le début d'un fichier en cours (WebM, MKV, MP4 en VP8, VP9 ou AV1 ; MP3, FLAC, Ogg...) ; H.264, H.265 et AAC ne sont pas lus. Pas encore de Kad ni de partage.

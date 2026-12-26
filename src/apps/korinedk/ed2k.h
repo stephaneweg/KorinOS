@@ -487,7 +487,7 @@ inline bool downloadFromSource(Server &srv, const Source &src, Download &dl,
                                const std::function<void(const Download &)> &progress,
                                int timeoutSec = 180) {
     auto log = srv.log;
-    if (!src.highId) { dl.state = "source Low ID ignoree"; return false; }
+    if (!src.highId) { dl.state = "source Low ID ignor\u00e9e"; return false; }
     Conn c;
     log("connexion a la source " + src.ip + ":" + std::to_string(src.port));
     if (!c.connectTo(src.ip, src.port)) { dl.state = "source injoignable"; log(dl.state); return false; }
@@ -509,7 +509,7 @@ inline bool downloadFromSource(Server &srv, const Source &src, Download &dl,
         if (!sendPacket(c, 0xE3, 0x01, b)) return false;
     }
     FILE *out = fopen(dl.path.c_str(), "wb");
-    if (!out) { dl.state = "impossible d'ecrire " + dl.path; return false; }
+    if (!out) { dl.state = "impossible d'\u00e9crire " + dl.path; return false; }
     uint64_t size = dl.file.size;
     uint64_t nextOffset = 0;          // prochain octet a demander
     uint64_t requestedEnd = 0;        // fin de la demande en cours
@@ -537,7 +537,7 @@ inline bool downloadFromSource(Server &srv, const Source &src, Download &dl,
     };
     bool ok = false;
     while (time(nullptr) < deadline) {
-        if (dl.cancel && dl.cancel->load()) { dl.state = "annule"; break; }
+        if (dl.cancel && dl.cancel->load()) { dl.state = "annul\u00e9"; break; }
         Packet p;
         if (!recvPacket(c, p, 20000)) {
             if (dl.received >= size && size > 0) { ok = true; }
@@ -577,7 +577,7 @@ inline bool downloadFromSource(Server &srv, const Source &src, Download &dl,
                 break; }
             case 0x55:    // OP_ACCEPTUPLOADREQ
                 accepted = true;
-                dl.state = "telechargement";
+                dl.state = "t\u00e9l\u00e9chargement";
                 log("slot d'upload accepte");
                 requestBlocks();
                 break;
@@ -653,18 +653,18 @@ inline bool downloadFromSource(Server &srv, const Source &src, Download &dl,
         Hash h; std::vector<Hash> parts;
         if (hashFile(dl.path, h, &parts) && h == dl.file.hash) {
             dl.done = true;
-            dl.state = "termine, hash verifie";
+            dl.state = "termin\u00e9, hash v\u00e9rifi\u00e9";
             log("telechargement termine et hash MD4 verifie : " + toHex(h));
             progress(dl);
             return true;
         }
-        dl.state = "termine mais hash different !";
+        dl.state = "termin\u00e9 mais hash diff\u00e9rent !";
         dl.failed = true;
         log(dl.state + " (attendu " + toHex(dl.file.hash) + ", obtenu " + toHex(h) + ")");
         progress(dl);
         return false;
     }
-    if (dl.state == "telechargement" || dl.state == "en file d'attente")
+    if (dl.state == "t\u00e9l\u00e9chargement" || dl.state == "en file d'attente")
         dl.state = "incomplet (" + humanSize(dl.received) + " / " + humanSize(size) + ")";
     progress(dl);
     return false;

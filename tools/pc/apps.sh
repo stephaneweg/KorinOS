@@ -54,7 +54,7 @@ ALL="letters sheet slides folio diagram base cardfile media circuits basic qbasi
 courier calendar notes paint pdf photos printd archiver iconedit disks pinball critters arabesque pocketqi help imageview
 screenshot budget ndsemu nesemu gbemu gbaemu snesemu n64emu gcemu n3dsemu terminal files welcome editor viewer calculator uidemo builder mediaplayer mixer music piano
 recorder targets bubbles arkanoid pkgman pkg pkgd webd smbd smbfs oauthd keyvault gdrivefs taskd webstudio koton musicmachine manuscript llm vibe claude mai forge
-2048 clock control fmtracker freecell gamelib invaders mandelbrot pipes same snake solitaire taskman vmmanager tetris installer weather asteroids parkingjam jamendo spotify netflix disneyplus tf1plus primevideo terracube relics undervault win16 morpho drums imgmount musesetup musechat"
+2048 clock control fmtracker freecell gamelib invaders mandelbrot pipes same snake solitaire taskman vmmanager tetris installer weather asteroids parkingjam jamendo spotify netflix disneyplus tf1plus primevideo terracube relics undervault win16 morpho drums imgmount musesetup musechat korinedk"
 # (le Pi : les services du PC qu'il n'a pas encore)
 # (pkgapplet : le volet Logiciels de Réglages seul, sys/applets/pkg.so ; l'app pkgman du Pi vient de tools/pkg/build.sh)
 [ "$ARCH" = x86_64 ] || ALL="webd smbd smbfs oauthd keyvault gdrivefs taskd pkgapplet"
@@ -391,6 +391,13 @@ build_one () { # nom
 		FLAGS="$FLAGS -I$ROOT/src/apps/koton" ;;
 	manuscript)	# (src/lib/copilot, compilée avec l'app ; ui/json.hpp de Koton)
 		FLAGS="$FLAGS -I$ROOT/src/lib/copilot -I$ROOT/src/apps/koton" ;;
+	korinedk)	# (le client eD2k, docs/KORINEDK.md : zlib, pour les parties compressées des pairs, du sysroot de Jet comme
+		# tools/devtools/stage-dev.sh : ARCH=x86_64 sh tools/webkit/build-deps.sh)
+		ZS=${KORIN_JET_SYSROOT:-$HOME/korin-webkit-x86_64/sysroot}
+		[ "$ARCH" = x86_64 ] || ZS=${ONYX_SYSROOT:-$HOME/armpi-webkit-build/sysroot}
+		[ -f "$ZS/lib/libz.a" ] || { note "korinedk : pas construite (zlib absent : $ZS/lib/libz.a)"; return 0; }
+		FLAGS="$FLAGS -I$ZS/include"
+		EXTRA="$ZS/lib/libz.a" ;;
 	cosmozoom)	# (GpuKit par GlKit sur le PC : gk_gl_attach)
 		glkit_extra gk || return 0 ;;
 	morpho)	# (l'animal de compagnie en 3D : GpuKit par GlKit sur le PC quand GlKit est construit, gk_gl_attach ; sinon le

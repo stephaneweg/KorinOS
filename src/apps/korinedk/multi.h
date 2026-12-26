@@ -323,7 +323,7 @@ private:
         DlStats st = statsLocked();
         char buf[256];
         snprintf(buf, sizeof buf,
-                 "telechargement - %d source(s) active(s), %d en file, parties verifiees %d/%d",
+                 "t\u00e9l\u00e9chargement - %d source(s) active(s), %d en file, parties v\u00e9rifi\u00e9es %d/%d",
                  st.sourcesActive, st.sourcesQueued, st.partsVerified, st.partsTotal);
         return buf;
     }
@@ -795,7 +795,7 @@ inline bool MultiDownloader::run(const std::vector<Source> &initial) {
     }
     out = fopen(partPathFor(dl.path).c_str(), resumed ? "r+b" : "wb");
     if (!out) {
-        dl.state = "impossible d'ecrire " + partPathFor(dl.path);
+        dl.state = "impossible d'\u00e9crire " + partPathFor(dl.path);
         dl.failed = true;
         notifyProgress();
         return false;
@@ -806,7 +806,7 @@ inline bool MultiDownloader::run(const std::vector<Source> &initial) {
         verifyCompletePartsLocked();
         checkFinishedLocked();
         saveLocked(true);
-        dl.state = finished ? "verification finale" : stateTextLocked();
+        dl.state = finished ? "v\u00e9rification finale" : stateTextLocked();
     }
     notifyProgress();
 
@@ -877,16 +877,16 @@ inline bool MultiDownloader::run(const std::vector<Source> &initial) {
                     remove(metPathFor(dl.path).c_str());
                     dl.done = true;
                     dl.received = size();
-                    dl.state = "termine, hash verifie";
+                    dl.state = "termin\u00e9, hash v\u00e9rifi\u00e9";
                     ok = true;
                     log("telechargement termine et hash MD4 verifie : " + toHex(h) +
                         " (pic " + std::to_string(peakActive) + " source(s) active(s))");
                 } else {
-                    dl.state = "termine mais renommage .part impossible";
+                    dl.state = "termin\u00e9 mais renommage du .part impossible";
                     dl.failed = true;
                 }
             } else {
-                dl.state = "termine mais hash different !";
+                dl.state = "termin\u00e9 mais hash diff\u00e9rent !";
                 dl.failed = true;
                 log(dl.state + " (attendu " + toHex(dl.file.hash) + ", obtenu " + toHex(h) + ")");
                 saveLocked(true);
@@ -896,11 +896,11 @@ inline bool MultiDownloader::run(const std::vector<Source> &initial) {
             uint64_t have = presentBytes;
             int pct = size() ? (int)(100 * have / size()) : 0;
             if (cancelled())
-                dl.state = "pause a " + std::to_string(pct) + " % (reprise possible)";
+                dl.state = "pause \u00e0 " + std::to_string(pct) + " % (reprise possible)";
             else if (expired())
-                dl.state = "delai depasse a " + std::to_string(pct) + " % (reprise possible)";
+                dl.state = "d\u00e9lai d\u00e9pass\u00e9 \u00e0 " + std::to_string(pct) + " % (reprise possible)";
             else
-                dl.state = "aucune source joignable a " + std::to_string(pct) +
+                dl.state = "aucune source joignable \u00e0 " + std::to_string(pct) +
                            " % (reprise possible)";
             log(dl.state + " : " + humanSize(have) + " / " + humanSize(size()));
         }

@@ -1,3 +1,4 @@
+// tools/korinedk/test_multi.cpp -- banc de Korin EDK (src/apps/korinedk, docs/KORINEDK.md), construit et lance par check.sh.
 // Test synthetique reproductible du moteur multi-sources + reprise.
 // Trois faux pairs eD2k locaux servent un fichier de ~22 Mo :
 //  phase A : telechargement interrompu a ~50 % (pause), etat .part.met verifie ;
