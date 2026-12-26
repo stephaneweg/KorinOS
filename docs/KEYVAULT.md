@@ -220,6 +220,7 @@ vfs refuse `/var/keyvault` et `/etc/keyvault` à tout autre que l'uid 0, **même
 | Mail | `mail` : mots de passe IMAP/SMTP, jetons | `HOME:/mail/secrets` + `key` |
 | Claude, Vibe (apps) | `env/NOM_API_KEY` : les lignes `*_API_KEY=` et `*_AUTH_TOKEN=` du `.env` de l'agent, rendues à l'agent dans son environnement à son lancement | `.env` en clair |
 | Koton, PocketQI, IRC, Forge, Telegram, Budget, Courier (`{{vault:nom}}`) | voir leurs sources | fichiers de `HOME:` en clair |
+| Mots de passe | `vault-key` : la clé de ses fiches (`docs/MOTS-DE-PASSE.md`) | (nouveau) |
 | telnetd, ftpd, vncd, rdpd (`@system`) | le mot de passe d'accès à distance | `/etc/remote.txt` |
 | wifisvc (`@system`) | les phrases WPA2 | `/etc/wifi.txt`, `wifi.bak` |
 | smbfs, smbd, webd (`@system`) | mots de passe des partages, comptes du serveur, clés TLS | `/etc/smbfs.ini`, `smbd.ini`, `/etc/web/certs/*.key` |

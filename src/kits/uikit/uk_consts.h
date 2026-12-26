@@ -320,6 +320,8 @@
 #define CLIP_DELETE 6
 #define CLIP_CLEAR 7
 #define CLIP_DROPCUT 8
+#define CLIP_SECRET 9
+#define CLIP_MAXSECRET 4096
 #define CLIP_RING 10
 #define CLIP_REPS 4
 #define CLIP_FMT 24

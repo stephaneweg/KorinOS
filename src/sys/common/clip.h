@@ -20,6 +20,10 @@
  *   CLIP_CLEAR
  *   CLIP_DROPCUT l'élément du curseur s'en va si c'est une coupe (fichiers déplacés par le
  *                collage)
+ *   CLIP_SECRET  a adresse, b octets (0 : l'efface), c secondes : un texte hors de l'historique (un
+ *                mot de passe). CLIP_GET le rend d'abord à qui veut du texte (id 0) ; INFO et STATE
+ *                l'ignorent. Effacé à la fin du délai, par toute copie nouvelle, par CLIP_CLEAR
+ *                (pas dans clipd.asm : E_INVAL). Pour un programme : src/lib/keyvault/clipsecret.h
  *
  * Les constantes (CLIP_PUT..CLIP_DROPCUT, CLIP_RING, CLIP_REPS, CLIP_FMT, CLIP_MAXITEM,
  * CLIP_MAXBYTES, CI_KIND, CI_W, CI_H, CI_NFILES, CI_PREVIEW, CI_PREVIEW_MAX) sont déjà dans

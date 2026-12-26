@@ -54,7 +54,7 @@ ALL="letters sheet slides folio diagram base cardfile media circuits basic qbasi
 courier calendar notes paint pdf photos printd archiver iconedit disks pinball critters arabesque pocketqi help imageview
 screenshot budget ndsemu nesemu gbemu gbaemu snesemu n64emu gcemu n3dsemu terminal files welcome editor viewer calculator uidemo builder mediaplayer mixer music piano
 recorder targets bubbles arkanoid pkgman pkg pkgd webd smbd smbfs oauthd keyvault gdrivefs taskd webstudio koton musicmachine manuscript llm vibe claude mai forge
-2048 clock control fmtracker freecell gamelib invaders mandelbrot pipes same snake solitaire taskman vmmanager tetris installer weather asteroids parkingjam jamendo korinedk spotify netflix disneyplus tf1plus primevideo terracube relics undervault win16 morpho drums imgmount musesetup musechat"
+2048 clock control fmtracker freecell gamelib invaders mandelbrot pipes same snake solitaire taskman vmmanager tetris installer weather asteroids parkingjam jamendo korinedk passwords spotify netflix disneyplus tf1plus primevideo terracube relics undervault win16 morpho drums imgmount musesetup musechat"
 # (le Pi : les services du PC qu'il n'a pas encore)
 # (pkgapplet : le volet Logiciels de Réglages seul, sys/applets/pkg.so ; l'app pkgman du Pi vient de tools/pkg/build.sh)
 [ "$ARCH" = x86_64 ] || ALL="webd smbd smbfs oauthd keyvault gdrivefs taskd pkgapplet"
@@ -350,7 +350,7 @@ build_one () { # nom
 		EXTRA="$ROOT/build/pc/dbkit/lib/libdbkit.a -L$OSSL/lib -lssl -lcrypto" ;;
 	control)	# (hôte de dlopen : les volets installés par des paquets, sys/applets/*.so, prennent son cadre et ses relais)
 		LINKX=-rdynamic ;;
-	mail|telegram|courier|pocketqi|budget|pkg|pkgd|llm|jamendo|korinedk|folio)	# (OpenSSL : tools/pc/thirdparty.sh openssl ; pkgman passe par pkg)
+	mail|telegram|courier|pocketqi|budget|pkg|pkgd|llm|jamendo|korinedk|passwords|folio)	# (OpenSSL : tools/pc/thirdparty.sh openssl ; pkgman passe par pkg)
 		[ -f "$OSSL/lib/libssl.a" ] || { note "$app : pas construite (OpenSSL $ARCH absent : $TPHINT)"; return 0; }
 		FLAGS="$FLAGS -I$OSSL/include"
 		case $app in pkg*) FLAGS="$FLAGS -I$ROOT/src/lib/pkg" ;; esac	# (pkglib.h, comme tools/pkg/build.sh)

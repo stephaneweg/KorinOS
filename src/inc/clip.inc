@@ -22,6 +22,11 @@
 ;    CLIP_CLEAR
 ;    CLIP_DROPCUT l'element du curseur s'en va si c'est une coupe (fichiers
 ;                 deplaces par le collage)
+;    CLIP_SECRET  a adresse, b octets (0 : l'efface), c secondes : un texte
+;                 hors de l'historique (un mot de passe). CLIP_GET le rend
+;                 d'abord a qui veut du texte (id 0) ; INFO et STATE l'ignorent.
+;                 Efface a la fin du delai, par toute copie nouvelle, par
+;                 CLIP_CLEAR (clipd.c seulement ; clipd.asm : EINVAL)
 ; ============================================================================
 
 CLIP_PUT	= 1
@@ -32,11 +37,13 @@ CLIP_CURSOR	= 5
 CLIP_DELETE	= 6
 CLIP_CLEAR	= 7
 CLIP_DROPCUT	= 8
+CLIP_SECRET	= 9
 
 CLIP_RING	= 10			; copies gardees
 CLIP_REPS	= 4			; representations d'une copie
 CLIP_FMT	= 24			; format : nom (0 compris)
 CLIP_MAXITEM	= 48 * 1024 * 1024	; une copie au plus
+CLIP_MAXSECRET	= 4096			; un secret au plus
 CLIP_MAXBYTES	= 64 * 1024 * 1024	; tout l'anneau : les plus anciennes partent
 
 ; donnees de CLIP_INFO

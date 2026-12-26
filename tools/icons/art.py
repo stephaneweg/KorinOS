@@ -610,6 +610,21 @@ def korinedk(ic):
         ic.fill(ic.arc(50, 77, 8, 35, 145, 1.8), 0x7C88A4)
 
 
+@icon('passwords', 0x2FB3A2, 0x17607E)
+def passwords(ic):
+    # une fiche et ses points, une clé posée devant : les mots de passe rangés
+    card = ic.rr(16, 24, 68, 40, 8)
+    ic.shadow(card, 1.6, 2.2, .28)
+    ic.fill(card, Grad(0xFFFFFF, 0xDCE9EE, 90))
+    ic.fill(ic.rr(24, 32, 26, 5, 2.5), 0x9DB8C4)
+    ic.fill(ic.many([ic.ell_pts(x, 50, 4.2, 4.2) for x in (28, 40, 52, 64)]), 0x24566E)
+    gold = Grad(0xFFDC7A, 0xF0A020, 90)
+    key = ic.many([ic.ell_pts(70, 66, 14, 14), [(26, 61.5), (60, 61.5), (60, 70.5), (26, 70.5)], [(29, 68), (36, 68), (36, 80), (29, 80)], [(41, 68), (47, 68), (47, 77), (41, 77)]])
+    ic.shadow(key, 1.4, 2, .34)
+    ic.fill(key, gold)
+    ic.fill(ic.ell(73.5, 66, 5, 5), 0x1B6A85)
+
+
 @icon('spotify', 0x2B3236, 0x121618)
 def spotify(ic):
     # des barres d'égaliseur vertes : la musique en flux (pas le logo de la marque)

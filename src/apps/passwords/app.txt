@@ -1,0 +1,9 @@
+# Manifeste de Mots de passe (docs/MOTS-DE-PASSE.md)
+name        = Mots de passe
+category    = Accessoires
+description = Vos identifiants et mots de passe, chiffrés par le coffre de Korin : recherche, copie sans trace dans l'historique du presse-papiers, générateur, sauvegarde chiffrée.
+keywords    = mot de passe password identifiant login coffre keyvault générateur bitwarden keepass 1password secret sécurité trousseau
+opens       = kpw
+help = Une fiche garde un titre, un identifiant, un mot de passe, un site et des notes ; Ctrl+N en crée une, un double-clic la modifie.
+help = Copier un mot de passe : il se colle avec Ctrl+V, n'entre pas dans l'historique du presse-papiers, et s'efface seul (30 secondes).
+help = Le mot de passe de secours rouvre vos fiches si le coffre de Korin est vidé ; Fichier, Sauvegarder fait un fichier chiffré à garder ailleurs.

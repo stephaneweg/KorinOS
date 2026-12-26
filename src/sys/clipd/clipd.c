@@ -4,7 +4,9 @@
  * octets) dans la mémoire de clipd, et le curseur, l'élément que Ctrl+V colle. L'historique est
  * perdu à l'arrêt. Une copie nouvelle passe devant, le curseur y va, notifyd le dit.
  *
- * Traduit ligne à ligne de clipd.asm. */
+ * Un secret (CLIP_SECRET : un mot de passe) reste à part, hors de l'historique, et s'efface seul.
+ *
+ * Traduit ligne à ligne de clipd.asm (qui n'a pas le secret). */
 #include "clip.h"
 
 #define MC_WRITE 1
@@ -44,6 +46,10 @@ static const char s_image[] = "image";
 static const char s_files[] = "files";
 static const char s_filescut[] = "files-cut";
 static const char s_url[] = "url";
+
+static u8 g_secret[CLIP_MAXSECRET];
+static u64 g_secret_n;     /* 0 : aucun */
+static u64 g_secret_until; /* ms depuis le démarrage */
 
 #define MSGQ(off) (*(u64 *)(msg + (off)))
 
@@ -123,6 +129,46 @@ static long xfer(long req, u64 there, u8 *here, u64 n, long mode)
 	return 0;
 }
 
+static void secret_drop(void)
+{
+	if (!g_secret_n)
+		return;
+	for (u64 i = 0; i < sizeof g_secret; i++)
+		((volatile u8 *)g_secret)[i] = 0;
+	g_secret_n = 0;
+	changed();
+}
+
+/* ms avant la fin du secret (0 : passée), 60000 s'il n'y en a pas */
+static u64 secret_left(void)
+{
+	if (!g_secret_n)
+		return 60000;
+	u64 now = (u64)sys_time_ms();
+	if (now >= g_secret_until)
+		return 0;
+	u64 left = g_secret_until - now;
+	return left < 60000 ? left : 60000;
+}
+
+/* CLIP_SECRET */
+static long op_secret(long req)
+{
+	u64 a = MSGQ(WM_A), b = MSGQ(WM_B), c = MSGQ(WM_C);
+	if (b > CLIP_MAXSECRET || (b && (!c || c > 3600)))
+		return E_INVAL;
+	secret_drop();
+	if (!b)
+		return 0;
+	long x = xfer(req, a, g_secret, b, 0);
+	g_secret_n = b;
+	g_secret_until = (u64)sys_time_ms() + c * 1000;
+	if (x < 0)
+		secret_drop();
+	changed();
+	return x;
+}
+
 /* CLIP_PUT -> id, < 0 : refus */
 static long op_put(long req)
 {
@@ -173,6 +219,7 @@ static long op_put(long req)
 	}
 	e->nr++;
 	e->bytes += total;
+	secret_drop();
 	if (c) {
 		changed();
 		return (long)c;
@@ -218,8 +265,19 @@ static long op_get(long req)
 	msg[WS_MSG - 2] = 0;
 	u64 k = 0, id = 0;
 	struct rep *rp = 0;
+	static struct rep secret;
+	if (g_secret_n) { /* un secret passe avant tout, pour qui accepte du texte */
+		const char *f = (const char *)msg + WM_DATA;
+		for (u64 fi = 0; *f && !rp; f += str_len(f) + 1, fi++)
+			if (str_eq(f, s_text)) {
+				secret.ptr = g_secret;
+				secret.n = g_secret_n;
+				k = fi;
+				rp = &secret;
+			}
+	}
 	long cr = find_id(g_cursor); /* le curseur d'abord */
-	if (cr >= 0)
+	if (!rp && cr >= 0)
 		rp = try_item((u64)cr, &k, &id);
 	for (u64 i = 0; !rp && i < g_n; i++) /* puis la plus récente qui convient */
 		rp = try_item(i, &k, &id);
@@ -443,9 +501,11 @@ int main(int argc, char **argv)
 		return 0;
 	my_uid = korin_sys0(SYS_GETUID);
 	for (;;) {
-		long req = korin_sys3(SYS_SVC_NEXT, chan, msg, 60000);
+		long req = korin_sys3(SYS_SVC_NEXT, chan, msg, secret_left() + 1);
 		if (req < 0)
 			return 0;
+		if (!secret_left())
+			secret_drop();
 		if (!req)
 			continue;
 		long r = 0;
@@ -487,10 +547,14 @@ int main(int argc, char **argv)
 			break;
 		case CLIP_CLEAR:
 			clear_all();
+			secret_drop();
 			changed();
 			break;
 		case CLIP_DROPCUT:
 			drop_cut();
+			break;
+		case CLIP_SECRET:
+			r = op_secret(req);
 			break;
 		default:
 			r = E_INVAL;

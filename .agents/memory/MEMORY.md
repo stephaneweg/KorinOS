@@ -174,3 +174,4 @@
 - [Manuscrit](armpi-manuscript.md) — atelier de roman avec copilote IA, 1.4.0 publiée le 23/12 (publier sur git, mode lecture) ; vrai Claude non essayé dans Korin
 - [MuseGadget](armpi-musegadget.md) — 26/12 : Muse Chat à la place de ma fenêtre, service via /etc/startup.d (Manuel par défaut), assistant musesetup ; musegadget 1.1.1 (yeux de PocketQI dans Muse Chat) et pc 2026.11.165 publiés le 26/12
 - [Korin EDK](armpi-korinedk.md) — client eD2k et Kad façon eMule/aMule, 1.0.0 publiée (PC) le 26/12 ; vérifié contre aMule, pas encore sur le vrai réseau
+- [Mots de passe](armpi-passwords.md) — 26/12 : gestionnaire au-dessus de keyvault, générateur, copie secrète (CLIP_SECRET de clipd), secours et sauvegarde ; PC, pas encore publié ; reste le collage direct et l’import CSV
