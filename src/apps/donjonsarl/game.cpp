@@ -617,7 +617,7 @@ int gameSelftest (std::string &rep)
 	ok (!A.install (0, RK_DRAGON), "pas de dragon au niveau 1");
 	for (int i = 0; i < 1400; i++) A.tick (.05f);
 	ok (A.stat[ST_GROUPS] > 0 && A.stat[ST_FALLS] > 0, "des héros entrent et des squelettes tombent");
-	int n = 0; for (int i = 0; i < 1200 && !n; i++) { A.tick (.05f); for (size_t k = 0; k < A.chores.size () && !n; k++) n += A.sweep (A.chores[k].p, .6f); }
+	int n = 0; for (int i = 0; i < 1200 && !A.stat[ST_CHORES]; i++) { A.tick (.05f); for (size_t k = 0; k < A.chores.size () && !A.stat[ST_CHORES]; k++) n += A.sweep (A.chores[k].p, .6f); }
 	ok (n > 0 && A.stat[ST_CHORES] > 0, "remettre un squelette debout");
 	ok (A.swap (0, 1) || A.busy (0) || A.busy (1), "échanger deux salles");
 	std::string t = A.save (); static Dungeon k, k2;

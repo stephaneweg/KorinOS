@@ -374,6 +374,7 @@ void Ui::panel (float x, float y, float ww, float hh)
 	hot (x - 3, y - 3, ww + 6, hh + 6);
 }
 
+void Ui::rescale (float z) { flush (); s *= z; for (float *q : { &w, &h, &mx, &my, &px, &py }) *q /= z; cx0 = cy0 = 0, cx1 = w, cy1 = h; }
 void Ui::clip (float x, float y, float ww, float hh) { flush (); cx0 = std::max (0.0f, x), cy0 = std::max (0.0f, y), cx1 = std::min (w, x + ww), cy1 = std::min (h, y + hh); }
 void Ui::unclip () { flush (); cx0 = cy0 = 0, cx1 = w, cy1 = h; }
 

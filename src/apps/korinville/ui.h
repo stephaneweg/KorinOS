@@ -29,6 +29,7 @@ struct Ui {
 	void begin (int pw, int ph, float t, float zoom, float pmx, float pmy);
 	void end (int fbo);
 	void flush ();
+	void rescale (float z);	// change l'échelle au milieu d'une image (un grand panneau dans une petite fenêtre)
 
 	void rect (float x, float y, float ww, float hh, float r, uint32_t c, float a = 1, uint32_t c2 = 0xffffffff);	// c2 : couleur du bas
 	void fade (float x, float y, float ww, float hh, uint32_t c, float a0, float a1);		// un dégradé d'opacité, de haut en bas

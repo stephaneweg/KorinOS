@@ -201,7 +201,7 @@ const EventDef EVENTS[NEVENTS] = {
 	{ "Journée des familles", "Des familles, rien que des familles. Doux, les pièges.", "i_gift", 8, 2, 25, 80, true },
 	{ "Chasse au trésor", "Les salles aux trésors font le double d'effet. Les voleurs font la queue.", "i_loot", 14, 3, 40, 75, true },
 	{ "Grande première", "Toute la presse, tous les bardes. Chaque avis compte triple.", "i_mask", 18, 3, 60, 80, true },
-	{ "L'inspecteur est là", "Déguisé, avec une fausse moustache. S'il est ravi, la Guilde paie.", "inspector", 6, 2, 0, 90, false },
+	{ "L'inspecteur est là", "Dame Pince, avec une fausse moustache. Si elle est ravie, la Guilde paie.", "inspector", 6, 2, 0, 90, false },
 	{ "Un vrai monstre !", "Il s'est perdu. Les héros le trouvent « très réaliste ». Attirez-le dehors, ou laissez-le jouer.", "truemonster", 8, 2, 0, 60, false },
 	{ "La grève des os", "Ils ne se relèvent plus seuls. Une prime, ou vos deux mains.", "sk_minion", 10, 2, 0, 60, false },
 	{ "L'élu de la prophétie", "Il doit triompher du dernier adversaire. Que le final soit prêt !", "i_crown", 7, 2, 0, 90, false },

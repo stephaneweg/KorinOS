@@ -601,7 +601,7 @@ static void reviewRow (float x, float y, float w, const Review &q)
 	U.rect (x, y, w, 70, 14, 0xffffff);
 	const char *m = q.person >= 0 ? PEOPLE[q.person].model : TYPES[q.type].models[0]; personPic (m, q.person >= 0 ? PEOPLE[q.person].variant : 0, x + 36, y + 34, 60);
 	U.fit (x + 72, y + 22, 14.5f, 130, reviewName (q), C_INK, LEFT, TITLE), U.text (x + 80 + std::min (130.0f, U.width (reviewName (q), 14.5f, TITLE)), y + 22, 12.5f, tr (TYPES[q.type].name), C_SOFT), stars (x + w - 92, y + 18, 18, q.stars, 5);
-	U.para (x + 72, y + 28, w - 88, 14, "« " + reviewText (q) + " »", q.stars > 3 ? C_INK : q.stars > 2 ? C_SOFT : 0xa84040, LEFT, true, 2);
+	U.para (x + 72, y + 28, w - 88, 14, fmt (tr ("« %s »"), reviewText (q).c_str ()), q.stars > 3 ? C_INK : q.stars > 2 ? C_SOFT : 0xa84040, LEFT, true, 2);
 }
 static void reviewsP ()
 {
@@ -965,12 +965,15 @@ static void deleteP ()
 void panels ()
 {
 	if (P.screen == 0) title ();
+	float k = 1;	// les grands panneaux tiennent toujours dans la fenêtre, même avec de grands textes
+	switch (P.panel) { case PN_COURSE: case PN_STAFF: case PN_REVIEWS: case PN_EVENTS: case PN_STATS: case PN_MEDALS: case PN_HELP: case PN_DAY: case PN_LEVEL: case PN_CITY: k = std::min ({ 1.0f, U.w / 1120, U.h / 720 }); if (k < 1) U.rescale (k); break; default: break; }
 	switch (P.panel) {
 	case PN_SHOP: shop (); break; case PN_COURSE: courseP (); break; case PN_STAFF: staff (); break; case PN_REVIEWS: reviewsP (); break; case PN_DILEMMA: dilemma (); break; case PN_EVENTS: eventsP (); break; case PN_STAR: starP (); break;
 	case PN_STATS: statsP (); break; case PN_MEDALS: medals (); break; case PN_MENU: menu (); break; case PN_OPTIONS: options (); break; case PN_HELP: help (); break; case PN_WELCOME: welcome (); break; case PN_NEW: newP (); break; case PN_DELETE: deleteP (); break;
 	case PN_LEVEL: levelP (); break; case PN_STARUP: starUp (); break; case PN_DAY: dayP (); break; case PN_WEEK: weekP (); break; case PN_QUEST: questP (); break; case PN_LOAN: loanP (); break; case PN_CITY: cityP (); break; case PN_EVENT: eventEnd (); break;
 	default: break;
 	}
+	if (k < 1) U.rescale (1 / k);
 	if (P.screen == 1 && !P.photo && !P.modal ()) guideHand ();
 }
 
