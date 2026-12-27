@@ -1,0 +1,3343 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Nova Colonies\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: nl\n"
+
+#: scripts/ar/hud_ar.gd:125 scripts/ui/galaxy_window.gd:124 scripts/ui/side_menu.gd:17
+msgid "Galaxie"
+msgstr "Melkweg"
+
+#: scripts/ar/hud_ar.gd:129
+msgid "Retour à la colonie"
+msgstr "Terug naar de kolonie"
+
+#: scripts/ar/hud_ar.gd:249
+msgid "Placement : %s   ·   gâchette pour construire   ·   B pour annuler"
+msgstr "Plaatsen: %s   ·   trekker om te bouwen   ·   B om te annuleren"
+
+#: scripts/ar/hud_ar.gd:255
+msgid "Déplacement : %s   ·   visez ou touchez la nouvelle case   ·   B pour annuler"
+msgstr "Verplaatsen: %s   ·   richt op of tik op de nieuwe tegel   ·   B om te annuleren"
+
+#: scripts/core/combat.gd:36
+msgid "Tourelle niv. %d"
+msgstr "Toren niv. %d"
+
+#: scripts/core/combat.gd:182
+msgid "%s : %d → %d%s"
+msgstr "%s: %d → %d%s"
+
+#: scripts/core/combat.gd:184
+msgid "(aucune unité)"
+msgstr "(geen eenheden)"
+
+#: scripts/core/defs.gd:35
+msgid "Métal"
+msgstr "Metaal"
+
+#: scripts/core/defs.gd:36
+msgid "Cristal"
+msgstr "Kristal"
+
+#: scripts/core/defs.gd:37
+msgid "Hydrogène"
+msgstr "Waterstof"
+
+#: scripts/core/defs.gd:38
+msgid "Biomasse"
+msgstr "Biomassa"
+
+#: scripts/core/defs.gd:39 scripts/core/defs.gd:119
+msgid "Énergie"
+msgstr "Energie"
+
+#: scripts/core/defs.gd:40
+msgid "Colons"
+msgstr "Kolonisten"
+
+#: scripts/core/defs.gd:48
+msgid "Plaine"
+msgstr "Vlakte"
+
+#: scripts/core/defs.gd:48
+msgid "Terrain plat, idéal pour construire."
+msgstr "Vlak terrein, ideaal om op te bouwen."
+
+#: scripts/core/defs.gd:49
+msgid "Sol fertile"
+msgstr "Vruchtbare grond"
+
+#: scripts/core/defs.gd:49
+msgid "Les serres y produisent +50 %."
+msgstr "Kassen produceren hier +50%."
+
+#: scripts/core/defs.gd:50
+msgid "Rochers"
+msgstr "Rotsen"
+
+#: scripts/core/defs.gd:50
+msgid "À déblayer ou terraformer. Accepte éoliennes et tourelles."
+msgstr "Vrijmaken of terravormen. Geschikt voor windturbines en torens."
+
+#: scripts/core/defs.gd:51 scripts/core/defs.gd:59
+msgid "Glace d'eau"
+msgstr "Waterijs"
+
+#: scripts/core/defs.gd:51
+msgid "Permet d'installer une pompe à hydrogène."
+msgstr "Hier kun je een waterstofpomp bouwen."
+
+#: scripts/core/defs.gd:52
+msgid "Gisement de métal"
+msgstr "Metaalafzetting"
+
+#: scripts/core/defs.gd:52
+msgid "Réservé à la foreuse à métal."
+msgstr "Alleen voor de metaalboor."
+
+#: scripts/core/defs.gd:53
+msgid "Gisement de cristal"
+msgstr "Kristalafzetting"
+
+#: scripts/core/defs.gd:53
+msgid "Réservé à l'extracteur de cristal."
+msgstr "Alleen voor de kristalextractor."
+
+#: scripts/core/defs.gd:54
+msgid "Ruines xéno"
+msgstr "Xeno-ruïnes"
+
+#: scripts/core/defs.gd:54
+msgid "Vestiges d'une civilisation disparue. Déblayer pour récupérer des ressources."
+msgstr "Overblijfselen van een verdwenen beschaving. Maak vrij om grondstoffen te bergen."
+
+#: scripts/core/defs.gd:59
+msgid "Désertique"
+msgstr "Woestijn"
+
+#: scripts/core/defs.gd:67
+msgid "Tempéré"
+msgstr "Gematigd"
+
+#: scripts/core/defs.gd:67
+msgid "Lac"
+msgstr "Meer"
+
+#: scripts/core/defs.gd:75
+msgid "Glaciaire"
+msgstr "IJswereld"
+
+#: scripts/core/defs.gd:75
+msgid "Lac gelé"
+msgstr "Bevroren meer"
+
+#: scripts/core/defs.gd:83
+msgid "Volcanique"
+msgstr "Vulkanisch"
+
+#: scripts/core/defs.gd:83
+msgid "Geyser de lave"
+msgstr "Lavageiser"
+
+#: scripts/core/defs.gd:91
+msgid "Toxique"
+msgstr "Giftig"
+
+#: scripts/core/defs.gd:91
+msgid "Marais acide"
+msgstr "Zuurmoeras"
+
+#: scripts/core/defs.gd:118
+msgid "Production"
+msgstr "Productie"
+
+#: scripts/core/defs.gd:120
+msgid "Base"
+msgstr "Basis"
+
+#: scripts/core/defs.gd:121
+msgid "Défense"
+msgstr "Verdediging"
+
+#: scripts/core/defs.gd:126
+msgid "Centre de commandement"
+msgstr "Commandocentrum"
+
+#: scripts/core/defs.gd:126
+msgid "QG"
+msgstr "HB"
+
+#: scripts/core/defs.gd:127
+msgid "Cœur de la colonie. Son niveau limite le niveau et le nombre des autres bâtiments."
+msgstr "Het hart van de kolonie. Het niveau bepaalt het niveau en het aantal van de andere gebouwen."
+
+#: scripts/core/defs.gd:136
+msgid "Habitat"
+msgstr "Habitat"
+
+#: scripts/core/defs.gd:136
+msgid "HABITAT"
+msgstr "HABITAT"
+
+#: scripts/core/defs.gd:137
+msgid "Loge les colons qui travaillent dans les bâtiments de production. Les colons consomment de la biomasse."
+msgstr "Huisvest de kolonisten die in de productiegebouwen werken. Kolonisten verbruiken biomassa."
+
+#: scripts/core/defs.gd:145
+msgid "Serre hydroponique"
+msgstr "Hydrocultuurkas"
+
+#: scripts/core/defs.gd:145
+msgid "SERRE"
+msgstr "KAS"
+
+#: scripts/core/defs.gd:146
+msgid "Produit la biomasse qui nourrit les colons. +50 % sur sol fertile."
+msgstr "Produceert de biomassa die de kolonisten voedt. +50% op vruchtbare grond."
+
+#: scripts/core/defs.gd:154
+msgid "Foreuse à métal"
+msgstr "Metaalboor"
+
+#: scripts/core/defs.gd:154
+msgid "MINE"
+msgstr "MIJN"
+
+#: scripts/core/defs.gd:155
+msgid "Extrait le métal d'un gisement. La richesse du gisement multiplie la production."
+msgstr "Wint metaal uit een afzetting. De rijkdom van de afzetting vermenigvuldigt de productie."
+
+#: scripts/core/defs.gd:163
+msgid "Extracteur de cristal"
+msgstr "Kristalextractor"
+
+#: scripts/core/defs.gd:163
+msgid "CRISTAL"
+msgstr "KRISTAL"
+
+#: scripts/core/defs.gd:164
+msgid "Extrait les cristaux d'un gisement."
+msgstr "Wint kristallen uit een afzetting."
+
+#: scripts/core/defs.gd:172
+msgid "Pompe à hydrogène"
+msgstr "Waterstofpomp"
+
+#: scripts/core/defs.gd:172
+msgid "POMPE"
+msgstr "POMP"
+
+#: scripts/core/defs.gd:173
+msgid "Électrolyse la glace pour produire l'hydrogène (carburant, réacteurs)."
+msgstr "Elektrolyseert ijs tot waterstof (brandstof, reactoren)."
+
+#: scripts/core/defs.gd:181
+msgid "Centrale solaire"
+msgstr "Zonnecentrale"
+
+#: scripts/core/defs.gd:181
+msgid "SOLAIRE"
+msgstr "ZON"
+
+#: scripts/core/defs.gd:182
+msgid "Produit de l'énergie propre."
+msgstr "Produceert schone energie."
+
+#: scripts/core/defs.gd:190
+msgid "Éolienne"
+msgstr "Windturbine"
+
+#: scripts/core/defs.gd:190
+msgid "ÉOLIENNE"
+msgstr "WIND"
+
+#: scripts/core/defs.gd:191
+msgid "Énergie bon marché, peut être installée sur les rochers."
+msgstr "Goedkope energie, kan op rotsen worden gebouwd."
+
+#: scripts/core/defs.gd:199
+msgid "Réacteur à fusion"
+msgstr "Fusiereactor"
+
+#: scripts/core/defs.gd:199
+msgid "RÉACTEUR"
+msgstr "REACTOR"
+
+#: scripts/core/defs.gd:200
+msgid "Énorme production d'énergie, consomme de l'hydrogène."
+msgstr "Enorme energieproductie, verbruikt waterstof."
+
+#: scripts/core/defs.gd:208
+msgid "Entrepôt"
+msgstr "Opslagplaats"
+
+#: scripts/core/defs.gd:208
+msgid "STOCKAGE"
+msgstr "OPSLAG"
+
+#: scripts/core/defs.gd:209
+msgid "Augmente la capacité de stockage de toutes les ressources."
+msgstr "Vergroot de opslagcapaciteit voor alle grondstoffen."
+
+#: scripts/core/defs.gd:217
+msgid "Laboratoire"
+msgstr "Laboratorium"
+
+#: scripts/core/defs.gd:217
+msgid "LABO"
+msgstr "LAB"
+
+#: scripts/core/defs.gd:218
+msgid "Permet la recherche. Chaque niveau accélère les recherches de 15 %."
+msgstr "Maakt onderzoek mogelijk. Elk niveau versnelt onderzoek met 15%."
+
+#: scripts/core/defs.gd:226
+msgid "Station de drones"
+msgstr "Dronestation"
+
+#: scripts/core/defs.gd:226
+msgid "DRONE"
+msgstr "DRONE"
+
+#: scripts/core/defs.gd:227
+msgid "Chaque niveau ajoute un drone sonde pour explorer le territoire en parallèle."
+msgstr "Elk niveau voegt een sonde-drone toe om tegelijk gebied te verkennen."
+
+#: scripts/core/defs.gd:235 scripts/ui/shipyard_window.gd:27
+msgid "Chantier spatial"
+msgstr "Scheepswerf"
+
+#: scripts/core/defs.gd:235
+msgid "CHANTIER"
+msgstr "WERF"
+
+#: scripts/core/defs.gd:236
+msgid "Construit les vaisseaux. Chaque niveau accélère la production de 20 %."
+msgstr "Bouwt ruimteschepen. Elk niveau versnelt de productie met 20%."
+
+#: scripts/core/defs.gd:244 scripts/core/rivals.gd:221
+msgid "Tourelle de défense"
+msgstr "Verdedigingstoren"
+
+#: scripts/core/defs.gd:244
+msgid "TOURELLE"
+msgstr "TOREN"
+
+#: scripts/core/defs.gd:245
+msgid "Défend la colonie contre les raids pirates."
+msgstr "Verdedigt de kolonie tegen piratenraids."
+
+#: scripts/core/defs.gd:253
+msgid "Générateur de bouclier"
+msgstr "Schildgenerator"
+
+#: scripts/core/defs.gd:253
+msgid "BOUCLIER"
+msgstr "SCHILD"
+
+#: scripts/core/defs.gd:254
+msgid "+15 % de bouclier et de coque par niveau pour tous les défenseurs."
+msgstr "+15% schild en romp per niveau voor alle verdedigers."
+
+#: scripts/core/defs.gd:285
+msgid "Fondamentales"
+msgstr "Fundamenteel"
+
+#: scripts/core/defs.gd:287
+msgid "Propulsion"
+msgstr "Aandrijving"
+
+#: scripts/core/defs.gd:289 scripts/ui/galaxy_window.gd:138
+msgid "Colonie"
+msgstr "Kolonie"
+
+#: scripts/core/defs.gd:291
+msgid "Avancées"
+msgstr "Geavanceerd"
+
+#: scripts/core/defs.gd:293
+msgid "Combat"
+msgstr "Gevecht"
+
+#: scripts/core/defs.gd:309
+msgid "Technologie énergétique"
+msgstr "Energietechniek"
+
+#: scripts/core/defs.gd:309
+msgid "+5 % d'énergie produite par niveau."
+msgstr "+5% energieproductie per niveau."
+
+#: scripts/core/defs.gd:312
+msgid "Forage profond"
+msgstr "Diepboren"
+
+#: scripts/core/defs.gd:312
+msgid "+8 % de métal et de cristal par niveau."
+msgstr "+8% metaal en kristal per niveau."
+
+#: scripts/core/defs.gd:315
+msgid "Agronomie"
+msgstr "Agronomie"
+
+#: scripts/core/defs.gd:315
+msgid "+10 % de biomasse par niveau."
+msgstr "+10% biomassa per niveau."
+
+#: scripts/core/defs.gd:318
+msgid "Scanners orbitaux"
+msgstr "Orbitale scanners"
+
+#: scripts/core/defs.gd:318
+msgid "-10 % de durée d'exploration par niveau. Niv. 3 : révèle 2 anneaux."
+msgstr "-10% verkenningsduur per niveau. Niv. 3: onthult 2 ringen."
+
+#: scripts/core/defs.gd:321
+msgid "Robotique"
+msgstr "Robotica"
+
+#: scripts/core/defs.gd:321
+msgid "-7 % de temps de construction par niveau. +1 constructeur tous les 3 niveaux."
+msgstr "-7% bouwtijd per niveau. +1 bouwer per 3 niveaus."
+
+#: scripts/core/defs.gd:324
+msgid "Logistique"
+msgstr "Logistiek"
+
+#: scripts/core/defs.gd:324
+msgid "+15 % de stockage et +10 % de soute par niveau."
+msgstr "+15% opslag en +10% laadruimte per niveau."
+
+#: scripts/core/defs.gd:327
+msgid "Terraformation"
+msgstr "Terravorming"
+
+#: scripts/core/defs.gd:327
+msgid "Permet de transformer rochers et plaines en sol fertile. -10 % de durée par niveau."
+msgstr "Verandert rotsen en vlaktes in vruchtbare grond. -10% duur per niveau."
+
+#: scripts/core/defs.gd:330
+msgid "Propulsion à fusion"
+msgstr "Fusieaandrijving"
+
+#: scripts/core/defs.gd:330
+msgid "Débloque les vaisseaux. +10 % de vitesse par niveau."
+msgstr "Ontgrendelt ruimteschepen. +10% snelheid per niveau."
+
+#: scripts/core/defs.gd:333
+msgid "Armement"
+msgstr "Bewapening"
+
+#: scripts/core/defs.gd:333
+msgid "Débloque les tourelles. +10 % d'attaque par niveau."
+msgstr "Ontgrendelt torens. +10% aanval per niveau."
+
+#: scripts/core/defs.gd:336
+msgid "Boucliers"
+msgstr "Schilden"
+
+#: scripts/core/defs.gd:336
+msgid "+10 % de bouclier par niveau."
+msgstr "+10% schild per niveau."
+
+#: scripts/core/defs.gd:339
+msgid "Blindage"
+msgstr "Pantser"
+
+#: scripts/core/defs.gd:339
+msgid "+10 % de coque par niveau."
+msgstr "+10% romp per niveau."
+
+#: scripts/core/defs.gd:342
+msgid "Astrophysique"
+msgstr "Astrofysica"
+
+#: scripts/core/defs.gd:342
+msgid "Débloque le vaisseau colonial. +1 colonie tous les 2 niveaux."
+msgstr "Ontgrendelt het kolonieschip. +1 kolonie per 2 niveaus."
+
+#: scripts/core/defs.gd:346
+msgid "Technologie laser"
+msgstr "Lasertechniek"
+
+#: scripts/core/defs.gd:346
+msgid "+5 % d'attaque des tourelles de défense par niveau. Base des armes lourdes."
+msgstr "+5% aanval van verdedigingstorens per niveau. Basis voor zware wapens."
+
+#: scripts/core/defs.gd:349
+msgid "Technologie à ions"
+msgstr "Ionentechniek"
+
+#: scripts/core/defs.gd:349
+msgid "+5 % de bouclier des tourelles de défense par niveau."
+msgstr "+5% schild van verdedigingstorens per niveau."
+
+#: scripts/core/defs.gd:352
+msgid "Technologie hyperespace"
+msgstr "Hyperruimtetechniek"
+
+#: scripts/core/defs.gd:352
+msgid "+5 % de soute des vaisseaux par niveau. Ouvre la propulsion hyperespace."
+msgstr "+5% laadruimte van schepen per niveau. Opent de hyperruimteaandrijving."
+
+#: scripts/core/defs.gd:355
+msgid "Technologie plasma"
+msgstr "Plasmatechniek"
+
+#: scripts/core/defs.gd:355
+msgid "+3 % de métal, +2 % de cristal et +1 % d'hydrogène par niveau."
+msgstr "+3% metaal, +2% kristal en +1% waterstof per niveau."
+
+#: scripts/core/defs.gd:359
+msgid "Réacteur à impulsion"
+msgstr "Impulsmotor"
+
+#: scripts/core/defs.gd:359
+msgid "+20 % de vitesse des vaisseaux à impulsion par niveau."
+msgstr "+20% snelheid van schepen met impulsmotor per niveau."
+
+#: scripts/core/defs.gd:362
+msgid "Propulsion hyperespace"
+msgstr "Hyperruimteaandrijving"
+
+#: scripts/core/defs.gd:362
+msgid "+30 % de vitesse des vaisseaux hyperespace par niveau."
+msgstr "+30% snelheid van hyperruimteschepen per niveau."
+
+#: scripts/core/defs.gd:366
+msgid "Espionnage"
+msgstr "Spionage"
+
+#: scripts/core/defs.gd:366
+msgid "+25 % de vitesse des sondes par niveau. L'alerte de raid pirate arrive 1 h plus tôt par niveau."
+msgstr "+25% snelheid van sondes per niveau. De waarschuwing voor een piratenraid komt per niveau 1 u eerder."
+
+#: scripts/core/defs.gd:369
+msgid "Réseau de recherche intergalactique"
+msgstr "Intergalactisch onderzoeksnetwerk"
+
+#: scripts/core/defs.gd:369
+msgid "Chaque niveau relie un laboratoire de plus (autres colonies) : leurs niveaux s'additionnent pour la vitesse de recherche."
+msgstr "Elk niveau koppelt een extra laboratorium (andere kolonies): hun niveaus tellen op voor de onderzoekssnelheid."
+
+#: scripts/core/defs.gd:372
+msgid "Technologie graviton"
+msgstr "Gravitontechniek"
+
+#: scripts/core/defs.gd:372
+msgid "Maîtrise de la gravité : débloque l'Étoile de la mort. Exige une production d'énergie colossale sur la colonie."
+msgstr "Beheersing van de zwaartekracht: ontgrendelt de Doodsster. Vereist een gigantische energieproductie op de kolonie."
+
+#: scripts/core/defs.gd:391
+msgid "Sonde espion"
+msgstr "Spionagesonde"
+
+#: scripts/core/defs.gd:391
+msgid "Rapide, rapporte la garnison et les ressources d'une planète."
+msgstr "Snel, meldt het garnizoen en de grondstoffen van een planeet."
+
+#: scripts/core/defs.gd:395
+msgid "Chasseur"
+msgstr "Jager"
+
+#: scripts/core/defs.gd:395
+msgid "Vaisseau de combat léger et bon marché."
+msgstr "Licht en goedkoop gevechtsschip."
+
+#: scripts/core/defs.gd:399
+msgid "Corvette"
+msgstr "Korvet"
+
+#: scripts/core/defs.gd:399
+msgid "Polyvalente, bien armée."
+msgstr "Veelzijdig, goed bewapend."
+
+#: scripts/core/defs.gd:403
+msgid "Cargo"
+msgstr "Vrachtschip"
+
+#: scripts/core/defs.gd:403
+msgid "Grande soute pour piller ou transporter."
+msgstr "Grote laadruimte om te plunderen of te transporteren."
+
+#: scripts/core/defs.gd:407
+msgid "Croiseur"
+msgstr "Kruiser"
+
+#: scripts/core/defs.gd:407
+msgid "Puissant vaisseau de ligne."
+msgstr "Krachtig linieschip."
+
+#: scripts/core/defs.gd:411
+msgid "Vaisseau colonial"
+msgstr "Kolonieschip"
+
+#: scripts/core/defs.gd:411
+msgid "Fonde une nouvelle colonie sur une planète libre ou conquise."
+msgstr "Sticht een nieuwe kolonie op een vrije of veroverde planeet."
+
+#: scripts/core/defs.gd:415
+msgid "Cuirassé"
+msgstr "Slagschip"
+
+#: scripts/core/defs.gd:415
+msgid "La fierté de la flotte."
+msgstr "De trots van de vloot."
+
+#: scripts/core/defs.gd:419
+msgid "Satellite solaire"
+msgstr "Zonnesatelliet"
+
+#: scripts/core/defs.gd:419
+msgid "Reste en orbite de sa colonie et produit de l'énergie. Ne voyage pas et participe (mal) à la défense."
+msgstr "Blijft in een baan rond zijn kolonie en produceert energie. Reist niet en helpt (slecht) mee met de verdediging."
+
+#: scripts/core/defs.gd:423
+msgid "Chasseur lourd"
+msgstr "Zware jager"
+
+#: scripts/core/defs.gd:423
+msgid "Mieux blindé que le chasseur, efficace contre les cargos."
+msgstr "Beter gepantserd dan de jager, effectief tegen vrachtschepen."
+
+#: scripts/core/defs.gd:427
+msgid "Grand cargo"
+msgstr "Groot vrachtschip"
+
+#: scripts/core/defs.gd:427
+msgid "Soute gigantesque pour les gros transports et les pillages."
+msgstr "Gigantische laadruimte voor grote transporten en plunderingen."
+
+#: scripts/core/defs.gd:431
+msgid "Recycleur"
+msgstr "Recycler"
+
+#: scripts/core/defs.gd:431
+msgid "Récupère le métal et le cristal des champs de débris laissés par les combats (mission Recycler)."
+msgstr "Bergt metaal en kristal uit de puinvelden die gevechten achterlaten (missie Recyclen)."
+
+#: scripts/core/defs.gd:435
+msgid "Traqueur"
+msgstr "Interceptor"
+
+#: scripts/core/defs.gd:435
+msgid "Croiseur de bataille rapide, chasseur de vaisseaux moyens."
+msgstr "Snelle slagkruiser, jaagt op middelgrote schepen."
+
+#: scripts/core/defs.gd:440
+msgid "Bombardier"
+msgstr "Bommenwerper"
+
+#: scripts/core/defs.gd:440
+msgid "Lent mais dévastateur contre les tourelles de défense."
+msgstr "Traag maar verwoestend tegen verdedigingstorens."
+
+#: scripts/core/defs.gd:444
+msgid "Destructeur"
+msgstr "Vernietiger"
+
+#: scripts/core/defs.gd:444
+msgid "Vaisseau de ligne lourd, redoutable contre les traqueurs et les tourelles."
+msgstr "Zwaar linieschip, geducht tegen interceptors en torens."
+
+#: scripts/core/defs.gd:448
+msgid "Faucheur"
+msgstr "Maaier"
+
+#: scripts/core/defs.gd:448
+msgid "Le vaisseau de guerre le plus avancé avant l'Étoile de la mort."
+msgstr "Het meest geavanceerde oorlogsschip vóór de Doodsster."
+
+#: scripts/core/defs.gd:453
+msgid "Étoile de la mort"
+msgstr "Doodsster"
+
+#: scripts/core/defs.gd:453
+msgid "Station de combat colossale et très lente. À la fin d'une attaque, son super-laser détruit toutes les installations de la planète visée."
+msgstr "Gigantisch en zeer traag gevechtsstation. Aan het einde van een aanval vernietigt de superlaser alle installaties op de doelplaneet."
+
+#: scripts/core/defs.gd:460
+msgid "Tourelle pirate"
+msgstr "Piratentoren"
+
+#: scripts/core/defs.gd:465
+msgid "Attaquer"
+msgstr "Aanvallen"
+
+#: scripts/core/defs.gd:465
+msgid "Combat contre la garnison, pillage si victoire."
+msgstr "Gevecht tegen het garnizoen, plundering bij overwinning."
+
+#: scripts/core/defs.gd:466
+msgid "Espionner"
+msgstr "Spioneren"
+
+#: scripts/core/defs.gd:466
+msgid "Nécessite au moins une sonde."
+msgstr "Vereist minstens één sonde."
+
+#: scripts/core/defs.gd:467
+msgid "Coloniser"
+msgstr "Koloniseren"
+
+#: scripts/core/defs.gd:467
+msgid "Nécessite un vaisseau colonial, planète sans défense."
+msgstr "Vereist een kolonieschip, planeet zonder verdediging."
+
+#: scripts/core/defs.gd:468
+msgid "Transporter"
+msgstr "Transporteren"
+
+#: scripts/core/defs.gd:468
+msgid "Livre la cargaison à une de vos colonies puis revient."
+msgstr "Levert de lading af bij een van je kolonies en keert terug."
+
+#: scripts/core/defs.gd:469
+msgid "Stationner"
+msgstr "Stationeren"
+
+#: scripts/core/defs.gd:469
+msgid "Les vaisseaux restent sur la colonie cible."
+msgstr "De schepen blijven op de doelkolonie."
+
+#: scripts/core/defs.gd:470
+msgid "Recycler"
+msgstr "Recyclen"
+
+#: scripts/core/defs.gd:470
+msgid "Les recycleurs récupèrent le champ de débris de la planète."
+msgstr "De recyclers bergen het puinveld van de planeet."
+
+#: scripts/core/defs.gd:483
+msgid "Construire une foreuse à métal"
+msgstr "Bouw een metaalboor"
+
+#: scripts/core/defs.gd:484
+msgid "Construire un extracteur de cristal"
+msgstr "Bouw een kristalextractor"
+
+#: scripts/core/defs.gd:485
+msgid "Construire une centrale solaire"
+msgstr "Bouw een zonnecentrale"
+
+#: scripts/core/defs.gd:486
+msgid "Construire un habitat"
+msgstr "Bouw een habitat"
+
+#: scripts/core/defs.gd:487
+msgid "Construire une serre hydroponique"
+msgstr "Bouw een hydrocultuurkas"
+
+#: scripts/core/defs.gd:488
+msgid "Explorer 3 cases de territoire"
+msgstr "Verken 3 tegels gebied"
+
+#: scripts/core/defs.gd:489
+msgid "Améliorer le QG au niveau 2"
+msgstr "Verbeter het HB naar niveau 2"
+
+#: scripts/core/defs.gd:490
+msgid "Construire une pompe à hydrogène"
+msgstr "Bouw een waterstofpomp"
+
+#: scripts/core/defs.gd:491
+msgid "Déblayer 2 cases (rochers ou ruines)"
+msgstr "Maak 2 tegels vrij (rotsen of ruïnes)"
+
+#: scripts/core/defs.gd:492
+msgid "Construire un laboratoire"
+msgstr "Bouw een laboratorium"
+
+#: scripts/core/defs.gd:493
+msgid "Rechercher Technologie énergétique"
+msgstr "Onderzoek Energietechniek"
+
+#: scripts/core/defs.gd:494
+msgid "Construire un entrepôt"
+msgstr "Bouw een opslagplaats"
+
+#: scripts/core/defs.gd:495
+msgid "Foreuse à métal niveau 5"
+msgstr "Metaalboor niveau 5"
+
+#: scripts/core/defs.gd:496
+msgid "Construire une station de drones"
+msgstr "Bouw een dronestation"
+
+#: scripts/core/defs.gd:497
+msgid "Habitat niveau 3"
+msgstr "Habitat niveau 3"
+
+#: scripts/core/defs.gd:498
+msgid "Améliorer le QG au niveau 3"
+msgstr "Verbeter het HB naar niveau 3"
+
+#: scripts/core/defs.gd:499
+msgid "Explorer 12 cases de territoire"
+msgstr "Verken 12 tegels gebied"
+
+#: scripts/core/defs.gd:501
+msgid "Construire le chantier spatial"
+msgstr "Bouw de scheepswerf"
+
+#: scripts/core/defs.gd:502
+msgid "Rechercher Propulsion à fusion"
+msgstr "Onderzoek Fusieaandrijving"
+
+#: scripts/core/defs.gd:503
+msgid "Construire 5 vaisseaux"
+msgstr "Bouw 5 schepen"
+
+#: scripts/core/defs.gd:504
+msgid "Espionner une planète"
+msgstr "Bespioneer een planeet"
+
+#: scripts/core/defs.gd:505
+msgid "Remporter un combat contre des pirates"
+msgstr "Win een gevecht tegen piraten"
+
+#: scripts/core/defs.gd:506
+msgid "Construire une tourelle de défense"
+msgstr "Bouw een verdedigingstoren"
+
+#: scripts/core/defs.gd:507
+msgid "Repousser une attaque contre une colonie"
+msgstr "Sla een aanval op een kolonie af"
+
+#: scripts/core/defs.gd:508
+msgid "Réparer un bâtiment endommagé"
+msgstr "Repareer een beschadigd gebouw"
+
+#: scripts/core/defs.gd:509
+msgid "Rechercher la Terraformation"
+msgstr "Onderzoek Terravorming"
+
+#: scripts/core/defs.gd:510
+msgid "Terraformer 3 cases en sol fertile"
+msgstr "Terravorm 3 tegels tot vruchtbare grond"
+
+#: scripts/core/defs.gd:511
+msgid "Améliorer le QG au niveau 4"
+msgstr "Verbeter het HB naar niveau 4"
+
+#: scripts/core/defs.gd:512
+msgid "Construire un réacteur à fusion"
+msgstr "Bouw een fusiereactor"
+
+#: scripts/core/defs.gd:513
+msgid "Construire un générateur de bouclier"
+msgstr "Bouw een schildgenerator"
+
+#: scripts/core/defs.gd:515
+msgid "Rechercher Astrophysique"
+msgstr "Onderzoek Astrofysica"
+
+#: scripts/core/defs.gd:516
+msgid "Fonder une deuxième colonie"
+msgstr "Sticht een tweede kolonie"
+
+#: scripts/core/defs.gd:517
+msgid "Rechercher le Réacteur à impulsion"
+msgstr "Onderzoek de Impulsmotor"
+
+#: scripts/core/defs.gd:518
+msgid "Posséder 10 chasseurs lourds"
+msgstr "Bezit 10 zware jagers"
+
+#: scripts/core/defs.gd:519
+msgid "Remporter 5 combats"
+msgstr "Win 5 gevechten"
+
+#: scripts/core/defs.gd:520
+msgid "Repousser 5 attaques"
+msgstr "Sla 5 aanvallen af"
+
+#: scripts/core/defs.gd:521
+msgid "Réparer 5 bâtiments"
+msgstr "Repareer 5 gebouwen"
+
+#: scripts/core/defs.gd:522
+msgid "Cumuler 20 niveaux de recherche"
+msgstr "Bereik samen 20 onderzoeksniveaus"
+
+#: scripts/core/defs.gd:523
+msgid "Espionnage niveau 2"
+msgstr "Spionage niveau 2"
+
+#: scripts/core/defs.gd:524
+msgid "Améliorer le QG au niveau 6"
+msgstr "Verbeter het HB naar niveau 6"
+
+#: scripts/core/defs.gd:525
+msgid "Posséder 5 croiseurs"
+msgstr "Bezit 5 kruisers"
+
+#: scripts/core/defs.gd:526
+msgid "Construire un recycleur"
+msgstr "Bouw een recycler"
+
+#: scripts/core/defs.gd:527
+msgid "Recycler 20 000 ressources de champs de débris"
+msgstr "Recycle 20 000 grondstoffen uit puinvelden"
+
+#: scripts/core/defs.gd:528
+msgid "Conclure une alliance avec un empire"
+msgstr "Sluit een verbond met een rijk"
+
+#: scripts/core/defs.gd:529
+msgid "Fonder une troisième colonie"
+msgstr "Sticht een derde kolonie"
+
+#: scripts/core/defs.gd:530
+msgid "Produire 2 000 d'énergie sur une colonie"
+msgstr "Produceer 2 000 energie op een kolonie"
+
+#: scripts/core/defs.gd:531
+msgid "Technologie laser niveau 5"
+msgstr "Lasertechniek niveau 5"
+
+#: scripts/core/defs.gd:532
+msgid "Posséder un cuirassé"
+msgstr "Bezit een slagschip"
+
+#: scripts/core/defs.gd:533
+msgid "Remporter 15 combats"
+msgstr "Win 15 gevechten"
+
+#: scripts/core/defs.gd:534
+msgid "Repousser 15 attaques"
+msgstr "Sla 15 aanvallen af"
+
+#: scripts/core/defs.gd:536
+msgid "Technologie hyperespace niveau 3"
+msgstr "Hyperruimtetechniek niveau 3"
+
+#: scripts/core/defs.gd:537
+msgid "Propulsion hyperespace niveau 3"
+msgstr "Hyperruimteaandrijving niveau 3"
+
+#: scripts/core/defs.gd:538
+msgid "Placer 50 satellites solaires en orbite"
+msgstr "Breng 50 zonnesatellieten in een baan"
+
+#: scripts/core/defs.gd:539
+msgid "Cumuler 60 niveaux de recherche"
+msgstr "Bereik samen 60 onderzoeksniveaus"
+
+#: scripts/core/defs.gd:540
+msgid "Posséder 5 traqueurs"
+msgstr "Bezit 5 interceptors"
+
+#: scripts/core/defs.gd:541
+msgid "Posséder 3 bombardiers"
+msgstr "Bezit 3 bommenwerpers"
+
+#: scripts/core/defs.gd:542
+msgid "Diriger 5 colonies"
+msgstr "Bestuur 5 kolonies"
+
+#: scripts/core/defs.gd:543
+msgid "QG au niveau maximum (10)"
+msgstr "HB op maximaal niveau (10)"
+
+#: scripts/core/defs.gd:544
+msgid "Posséder 3 destructeurs"
+msgstr "Bezit 3 vernietigers"
+
+#: scripts/core/defs.gd:545
+msgid "Devenir la première puissance de la galaxie"
+msgstr "Word de grootste macht van de melkweg"
+
+#: scripts/core/defs.gd:547
+msgid "Posséder un faucheur"
+msgstr "Bezit een maaier"
+
+#: scripts/core/defs.gd:548
+msgid "Laboratoire niveau 12"
+msgstr "Laboratorium niveau 12"
+
+#: scripts/core/defs.gd:549
+msgid "Chantier spatial niveau 12"
+msgstr "Scheepswerf niveau 12"
+
+#: scripts/core/defs.gd:550
+msgid "Relier les laboratoires : Réseau de recherche intergalactique"
+msgstr "Koppel de laboratoria: Intergalactisch onderzoeksnetwerk"
+
+#: scripts/core/defs.gd:551
+msgid "Produire 20 000 d'énergie sur une colonie"
+msgstr "Produceer 20 000 energie op een kolonie"
+
+#: scripts/core/defs.gd:552
+msgid "Maîtriser la Technologie graviton"
+msgstr "Beheers Gravitontechniek"
+
+#: scripts/core/defs.gd:553
+msgid "Remporter 50 combats"
+msgstr "Win 50 gevechten"
+
+#: scripts/core/defs.gd:554
+msgid "Construire l'Étoile de la mort"
+msgstr "Bouw de Doodsster"
+
+#: scripts/core/defs.gd:555
+msgid "Faire feu avec le super-laser de l'Étoile de la mort"
+msgstr "Vuur de superlaser van de Doodsster af"
+
+#: scripts/core/defs.gd:591
+msgid "Conquérant"
+msgstr "Veroveraar"
+
+#: scripts/core/defs.gd:591
+msgid "Bâtit des flottes et attaque les plus faibles. Ne respecte que la force."
+msgstr "Bouwt vloten en valt de zwaksten aan. Respecteert alleen kracht."
+
+#: scripts/core/defs.gd:596
+msgid "Colonisateur"
+msgstr "Kolonisator"
+
+#: scripts/core/defs.gd:596
+msgid "S'étend au plus vite sur les planètes libres : votre rival direct pour l'expansion."
+msgstr "Breidt zo snel mogelijk uit naar vrije planeten: je directe rivaal in de expansie."
+
+#: scripts/core/defs.gd:601
+msgid "Explorateur"
+msgstr "Verkenner"
+
+#: scripts/core/defs.gd:601
+msgid "Mine, explore et espionne. Préfère l'économie et la technologie à la guerre."
+msgstr "Mijnt, verkent en spioneert. Verkiest economie en technologie boven oorlog."
+
+#: scripts/core/defs.gd:606
+msgid "Défenseur"
+msgstr "Verdediger"
+
+#: scripts/core/defs.gd:606
+msgid "Fortifie ses mondes, attaque rarement et cherche des alliés contre les agresseurs."
+msgstr "Versterkt zijn werelden, valt zelden aan en zoekt bondgenoten tegen agressors."
+
+#: scripts/core/defs.gd:616
+msgid "Hégémonie de Vorn"
+msgstr "Hegemonie van Vorn"
+
+#: scripts/core/defs.gd:616
+msgid "Ligue d'Axara"
+msgstr "Liga van Axara"
+
+#: scripts/core/defs.gd:616
+msgid "Consortium Kelth"
+msgstr "Kelth-consortium"
+
+#: scripts/core/defs.gd:616
+msgid "Bastion d'Oryne"
+msgstr "Bastion van Oryne"
+
+#: scripts/core/defs.gd:616
+msgid "Essaim Zhar"
+msgstr "Zhar-zwerm"
+
+#: scripts/core/defs.gd:617
+msgid "Dominion Tessar"
+msgstr "Tessar-dominion"
+
+#: scripts/core/defs.gd:617
+msgid "Coalition Ilmar"
+msgstr "Ilmar-coalitie"
+
+#: scripts/core/defs.gd:617
+msgid "Ordre de Myrr"
+msgstr "Orde van Myrr"
+
+#: scripts/core/defs.gd:617
+msgid "Syndicat Qorel"
+msgstr "Qorel-syndicaat"
+
+#: scripts/core/defs.gd:617
+msgid "Protectorat d'Elyon"
+msgstr "Protectoraat van Elyon"
+
+#: scripts/core/fmt.gd:31
+msgid "/h"
+msgstr "/u"
+
+#: scripts/core/fmt.gd:41
+msgid "%dj %02dh"
+msgstr "%dd %02du"
+
+#: scripts/core/fmt.gd:43
+msgid "%dh %02dm"
+msgstr "%du %02dm"
+
+#: scripts/core/fmt.gd:54 scripts/ui/ui.gd:228
+msgid "Gratuit"
+msgstr "Gratis"
+
+#: scripts/core/game.gd:68
+msgid "Sauvegarde endommagée : partie restaurée depuis la copie du %s."
+msgstr "Opslag beschadigd: spel hersteld vanaf de reservekopie van %s."
+
+#: scripts/core/game.gd:214
+msgid "Ce bâtiment ne peut pas être construit."
+msgstr "Dit gebouw kan niet worden gebouwd."
+
+#: scripts/core/game.gd:217 scripts/core/game.gd:370
+msgid "Hors de la carte."
+msgstr "Buiten de kaart."
+
+#: scripts/core/game.gd:219 scripts/core/game.gd:372
+msgid "Case hors du territoire : explorez-la d'abord."
+msgstr "Tegel buiten het gebied: verken hem eerst."
+
+#: scripts/core/game.gd:221 scripts/core/game.gd:374
+msgid "Case déjà occupée."
+msgstr "Tegel al bezet."
+
+#: scripts/core/game.gd:223 scripts/core/game.gd:376
+msgid "Travaux en cours sur cette case."
+msgstr "Er wordt al gewerkt op deze tegel."
+
+#: scripts/core/game.gd:228 scripts/core/game.gd:382
+msgid "Terrain incompatible : %s requis."
+msgstr "Ongeschikt terrein: %s vereist."
+
+#: scripts/core/game.gd:230
+msgid "Prérequis manquants (voir Dépendances)."
+msgstr "Vereisten ontbreken (zie Afhankelijkheden)."
+
+#: scripts/core/game.gd:232
+msgid "Limite de %d atteinte : améliorez le QG."
+msgstr "Limiet van %d bereikt: verbeter het HB."
+
+#: scripts/core/game.gd:234 scripts/core/game.gd:270 scripts/core/game.gd:306 (+3)
+msgid "Tous les constructeurs sont occupés."
+msgstr "Alle bouwers zijn bezig."
+
+#: scripts/core/game.gd:258 scripts/core/game.gd:300 scripts/core/game.gd:363 (+1)
+msgid "Bâtiment introuvable."
+msgstr "Gebouw niet gevonden."
+
+#: scripts/core/game.gd:260 scripts/core/game.gd:304 scripts/core/game.gd:322 (+1)
+msgid "Travaux déjà en cours."
+msgstr "Er wordt al gewerkt."
+
+#: scripts/core/game.gd:263 scripts/core/game.gd:561
+msgid "Niveau maximum atteint."
+msgstr "Maximaal niveau bereikt."
+
+#: scripts/core/game.gd:265
+msgid "Améliorez le QG pour dépasser le niveau %d."
+msgstr "Verbeter het HB om voorbij niveau %d te gaan."
+
+#: scripts/core/game.gd:268
+msgid "Pas assez de place : au niveau %d, ce bâtiment occupe %d cases (voisines libres, plates et dans le territoire). Déplacez-le ou libérez une case voisine."
+msgstr "Niet genoeg ruimte: op niveau %d beslaat dit gebouw %d tegels (vrije, vlakke buurtegels binnen het gebied). Verplaats het of maak een buurtegel vrij."
+
+#: scripts/core/game.gd:302
+msgid "Le centre de commandement ne peut pas être démonté."
+msgstr "Het commandocentrum kan niet worden afgebroken."
+
+#: scripts/core/game.gd:320
+msgid "Ce bâtiment n'est pas endommagé."
+msgstr "Dit gebouw is niet beschadigd."
+
+#: scripts/core/game.gd:365
+msgid "Travaux déjà en cours sur ce bâtiment."
+msgstr "Er wordt al aan dit gebouw gewerkt."
+
+#: scripts/core/game.gd:367
+msgid "Le bâtiment est déjà ici."
+msgstr "Het gebouw staat hier al."
+
+#: scripts/core/game.gd:385
+msgid "Pas assez de place ici : ce bâtiment occupe %d cases (voisines libres, plates et dans le territoire)."
+msgstr "Niet genoeg ruimte hier: dit gebouw beslaat %d tegels (vrije, vlakke buurtegels binnen het gebied)."
+
+#: scripts/core/game.gd:439
+msgid "Travaux annulés, ressources remboursées."
+msgstr "Werk geannuleerd, grondstoffen terugbetaald."
+
+#: scripts/core/game.gd:442
+msgid "Travaux introuvables."
+msgstr "Werk niet gevonden."
+
+#: scripts/core/game.gd:461
+msgid "Case non adjacente au territoire."
+msgstr "Tegel grenst niet aan het gebied."
+
+#: scripts/core/game.gd:463
+msgid "Exploration déjà en cours."
+msgstr "Verkenning al bezig."
+
+#: scripts/core/game.gd:465
+msgid "Aucun drone sonde disponible (améliorez la station de drones)."
+msgstr "Geen sonde-drone beschikbaar (verbeter het dronestation)."
+
+#: scripts/core/game.gd:486
+msgid "Case hors du territoire."
+msgstr "Tegel buiten het gebied."
+
+#: scripts/core/game.gd:488
+msgid "Case occupée par un bâtiment."
+msgstr "Tegel bezet door een gebouw."
+
+#: scripts/core/game.gd:503
+msgid "Rien à déblayer."
+msgstr "Niets om vrij te maken."
+
+#: scripts/core/game.gd:526
+msgid "Recherche Terraformation requise."
+msgstr "Onderzoek Terravorming vereist."
+
+#: scripts/core/game.gd:532
+msgid "Seuls rochers et plaines peuvent être terraformés."
+msgstr "Alleen rotsen en vlaktes kunnen worden terravormd."
+
+#: scripts/core/game.gd:556
+msgid "Une recherche est déjà en cours."
+msgstr "Er loopt al een onderzoek."
+
+#: scripts/core/game.gd:563 scripts/core/game.gd:617
+msgid "Prérequis manquants."
+msgstr "Vereisten ontbreken."
+
+#: scripts/core/game.gd:613
+msgid "Chantier spatial requis."
+msgstr "Scheepswerf vereist."
+
+#: scripts/core/game.gd:615
+msgid "Quantité invalide."
+msgstr "Ongeldige hoeveelheid."
+
+#: scripts/core/game.gd:661
+msgid "Cible invalide."
+msgstr "Ongeldig doel."
+
+#: scripts/core/game.gd:663
+msgid "Sélectionnez au moins un vaisseau."
+msgstr "Selecteer minstens één schip."
+
+#: scripts/core/game.gd:666
+msgid "Pas assez de %s."
+msgstr "Niet genoeg %s."
+
+#: scripts/core/game.gd:668
+msgid "%s : reste en orbite de sa colonie."
+msgstr "%s: blijft in een baan rond zijn kolonie."
+
+#: scripts/core/game.gd:673
+msgid "Vous êtes allié à cet empire : rompez d'abord l'alliance."
+msgstr "Je bent bondgenoot van dit rijk: verbreek eerst het verbond."
+
+#: scripts/core/game.gd:675
+msgid "Seuls les avant-postes pirates et les empires peuvent être attaqués."
+msgstr "Alleen piratenbuitenposten en rijken kunnen worden aangevallen."
+
+#: scripts/core/game.gd:678
+msgid "Au moins une sonde espion est requise."
+msgstr "Er is minstens één spionagesonde nodig."
+
+#: scripts/core/game.gd:681
+msgid "Un vaisseau colonial est requis."
+msgstr "Er is een kolonieschip nodig."
+
+#: scripts/core/game.gd:683
+msgid "Planète déjà colonisée."
+msgstr "Planeet al gekoloniseerd."
+
+#: scripts/core/game.gd:685
+msgid "Colonie d'empire défendue : remportez d'abord un combat (le monde natal est imprenable)."
+msgstr "Verdedigde kolonie van een rijk: win eerst een gevecht (de thuiswereld is onneembaar)."
+
+#: scripts/core/game.gd:687
+msgid "Recherchez l'Astrophysique pour fonder une nouvelle colonie."
+msgstr "Onderzoek Astrofysica om een nieuwe kolonie te stichten."
+
+#: scripts/core/game.gd:690
+msgid "La cible doit être une de vos colonies."
+msgstr "Het doel moet een van je kolonies zijn."
+
+#: scripts/core/game.gd:693
+msgid "Au moins un recycleur est requis."
+msgstr "Er is minstens één recycler nodig."
+
+#: scripts/core/game.gd:695
+msgid "Aucun champ de débris sur cette planète."
+msgstr "Geen puinveld op deze planeet."
+
+#: scripts/core/game.gd:701
+msgid "Cargaison supérieure à la capacité des soutes."
+msgstr "Lading groter dan de capaciteit van de laadruimte."
+
+#: scripts/core/game.gd:734
+msgid "Flotte envoyée : %s (%s)"
+msgstr "Vloot verzonden: %s (%s)"
+
+#: scripts/core/game.gd:750
+msgid "Flotte impossible à rappeler."
+msgstr "Vloot kan niet worden teruggeroepen."
+
+#: scripts/core/game.gd:765
+msgid "Empire introuvable."
+msgstr "Rijk niet gevonden."
+
+#: scripts/core/game.gd:778
+msgid "Aucune alliance à rompre."
+msgstr "Geen verbond om te verbreken."
+
+#: scripts/core/game.gd:852
+msgid "Objectif accompli : %s"
+msgstr "Doel behaald: %s"
+
+#: scripts/core/game.gd:855
+msgid "Objectif non terminé."
+msgstr "Doel nog niet behaald."
+
+#: scripts/core/game.gd:916
+msgid "Raid pirate imminent (15 s) !"
+msgstr "Piratenraid op komst (15 s)!"
+
+#: scripts/core/i18n.gd:9
+msgid "Texte français"
+msgstr "Franse tekst"
+
+#: scripts/core/i18n.gd:10 scripts/core/sim.gd:284
+msgid "Recherche terminée : %s niveau %d"
+msgstr "Onderzoek voltooid: %s niveau %d"
+
+#: scripts/core/rivals.gd:98
+msgid "Un nouvel empire apparaît : %s (%s) sur %s."
+msgstr "Een nieuw rijk verschijnt: %s (%s) op %s."
+
+#: scripts/core/rivals.gd:243
+msgid "Vous"
+msgstr "Jij"
+
+#: scripts/core/rivals.gd:289
+msgid "%s rompt son alliance avec vous."
+msgstr "%s verbreekt het verbond met jou."
+
+#: scripts/core/rivals.gd:410
+msgid "%s colonise %s."
+msgstr "%s koloniseert %s."
+
+#: scripts/core/rivals.gd:451
+msgid "%s écrase l'avant-poste pirate de %s."
+msgstr "%s verplettert de piratenbuitenpost op %s."
+
+#: scripts/core/rivals.gd:453
+msgid "%s est repoussé par les pirates de %s."
+msgstr "%s wordt teruggeslagen door de piraten van %s."
+
+#: scripts/core/rivals.gd:501
+msgid "Alerte : une flotte de %s fait route vers %s (arrivée dans %s)."
+msgstr "Alarm: een vloot van %s is onderweg naar %s (aankomst over %s)."
+
+#: scripts/core/rivals.gd:508
+msgid "Une sonde de %s a été repérée au-dessus de %s."
+msgstr "Een sonde van %s is gezien boven %s."
+
+#: scripts/core/rivals.gd:520
+msgid "Cadeau de votre allié %s : %s"
+msgstr "Geschenk van je bondgenoot %s: %s"
+
+#: scripts/core/rivals.gd:594
+msgid "%s conquiert %s, colonie de %s !"
+msgstr "%s verovert %s, kolonie van %s!"
+
+#: scripts/core/rivals.gd:596
+msgid "%s pille %s (%s)."
+msgstr "%s plundert %s (%s)."
+
+#: scripts/core/rivals.gd:598
+msgid "%s échoue à prendre %s à %s."
+msgstr "%s slaagt er niet in %s in te nemen van %s."
+
+#: scripts/core/rivals.gd:605
+msgid "près de %s"
+msgstr "bij %s"
+
+#: scripts/core/rivals.gd:605
+msgid "chez votre allié %s"
+msgstr "bij je bondgenoot %s"
+
+#: scripts/core/rivals.gd:606
+msgid "Bataille %s : %s"
+msgstr "Veldslag %s: %s"
+
+#: scripts/core/rivals.gd:607
+msgid "Vos capteurs ont suivi une bataille %s."
+msgstr "Je sensoren hebben een veldslag %s gevolgd."
+
+#: scripts/core/rivals.gd:608
+msgid "Attaquant : %s (%s)"
+msgstr "Aanvaller: %s (%s)"
+
+#: scripts/core/rivals.gd:609
+msgid "Défenseur : %s (%s) sur %s"
+msgstr "Verdediger: %s (%s) op %s"
+
+#: scripts/core/rivals.gd:610 scripts/core/rivals.gd:641 scripts/core/rivals.gd:728 (+2)
+msgid "Rounds : %d"
+msgstr "Rondes: %d"
+
+#: scripts/core/rivals.gd:610 scripts/core/rivals.gd:612
+msgid "Forces de %s :"
+msgstr "Troepen van %s:"
+
+#: scripts/core/rivals.gd:618
+msgid "Bataille observée : %s contre %s"
+msgstr "Waargenomen veldslag: %s tegen %s"
+
+#: scripts/core/rivals.gd:641
+msgid "La flotte de %s attaque %s !"
+msgstr "De vloot van %s valt %s aan!"
+
+#: scripts/core/rivals.gd:641
+msgid "Assaillants :"
+msgstr "Aanvallers:"
+
+#: scripts/core/rivals.gd:643 scripts/core/sim.gd:620
+msgid "Vos défenses :"
+msgstr "Jouw verdediging:"
+
+#: scripts/core/rivals.gd:667 scripts/core/sim.gd:636 scripts/ui/reports_window.gd:108
+msgid "Bâtiment endommagé : %s"
+msgstr "Gebouw beschadigd: %s"
+
+#: scripts/core/rivals.gd:669
+msgid "Les assaillants ont pillé : %s"
+msgstr "De aanvallers hebben geplunderd: %s"
+
+#: scripts/core/rivals.gd:670
+msgid "Attaque de %s : %s pillée"
+msgstr "Aanval van %s: %s geplunderd"
+
+#: scripts/core/rivals.gd:676
+msgid "ATTAQUE REPOUSSÉE ! Épaves récupérées : %s"
+msgstr "AANVAL AFGESLAGEN! Wrakstukken geborgen: %s"
+
+#: scripts/core/rivals.gd:677
+msgid "Attaque de %s repoussée sur %s"
+msgstr "Aanval van %s afgeslagen op %s"
+
+#: scripts/core/rivals.gd:709 scripts/core/sim.gd:381
+msgid "Aucune cible hostile sur %s"
+msgstr "Geen vijandig doel op %s"
+
+#: scripts/core/rivals.gd:728
+msgid "Cible : %s (%s, %s)"
+msgstr "Doel: %s (%s, %s)"
+
+#: scripts/core/rivals.gd:728 scripts/core/sim.gd:393
+msgid "Vos forces :"
+msgstr "Jouw troepen:"
+
+#: scripts/core/rivals.gd:730 scripts/core/sim.gd:395
+msgid "Défenseurs :"
+msgstr "Verdedigers:"
+
+#: scripts/core/rivals.gd:741 scripts/core/sim.gd:412 scripts/ui/reports_window.gd:104
+msgid "VICTOIRE ! Butin : %s"
+msgstr "OVERWINNING! Buit: %s"
+
+#: scripts/core/rivals.gd:744
+msgid "La colonie est sans défense : elle peut être conquise pendant %s."
+msgstr "De kolonie is onverdedigd: ze kan nog %s lang worden veroverd."
+
+#: scripts/core/rivals.gd:745
+msgid "Victoire sur %s (%s)"
+msgstr "Overwinning op %s (%s)"
+
+#: scripts/core/rivals.gd:749 scripts/core/sim.gd:418 scripts/ui/reports_window.gd:108
+msgid "DÉFAITE. Votre flotte a été détruite."
+msgstr "NEDERLAAG. Je vloot is vernietigd."
+
+#: scripts/core/rivals.gd:750
+msgid "Défaite sur %s (%s)"
+msgstr "Nederlaag op %s (%s)"
+
+#: scripts/core/rivals.gd:753 scripts/core/sim.gd:422 scripts/ui/reports_window.gd:111
+msgid "MATCH NUL. Vos survivants rentrent à la base."
+msgstr "GELIJKSPEL. Je overlevenden keren terug naar de basis."
+
+#: scripts/core/rivals.gd:754
+msgid "Combat indécis sur %s (%s)"
+msgstr "Onbeslist gevecht op %s (%s)"
+
+#: scripts/core/rivals.gd:762
+msgid "%s perd 1 niveau d'économie et %d de défense."
+msgstr "%s verliest 1 economieniveau en %d verdedigingsniveau(s)."
+
+#: scripts/core/rivals.gd:794
+msgid "%s perd la colonie de %s."
+msgstr "%s verliest de kolonie %s."
+
+#: scripts/core/rivals.gd:820
+msgid "Déjà allié."
+msgstr "Al bondgenoot."
+
+#: scripts/core/rivals.gd:822
+msgid "Nouvelle proposition possible dans %s."
+msgstr "Nieuw voorstel mogelijk over %s."
+
+#: scripts/core/rivals.gd:830
+msgid "%s accepte votre alliance !"
+msgstr "%s gaat akkoord met je verbond!"
+
+#: scripts/core/rivals.gd:834
+msgid "%s refuse votre proposition d'alliance."
+msgstr "%s weigert je voorstel voor een verbond."
+
+#: scripts/core/rivals.gd:845
+msgid "Vous rompez votre alliance avec %s."
+msgstr "Je verbreekt je verbond met %s."
+
+#: scripts/core/rules.gd:278
+msgid "Ressources insuffisantes : il manque %s"
+msgstr "Onvoldoende grondstoffen: je mist %s"
+
+#: scripts/core/rules.gd:336
+msgid "QG niveau %d"
+msgstr "HB niveau %d"
+
+#: scripts/core/rules.gd:338
+msgid "Laboratoire niveau %d"
+msgstr "Laboratorium niveau %d"
+
+#: scripts/core/rules.gd:340
+msgid "Chantier spatial niveau %d"
+msgstr "Scheepswerf niveau %d"
+
+#: scripts/core/rules.gd:344
+msgid "%s niveau %d"
+msgstr "%s niveau %d"
+
+#: scripts/core/rules.gd:347
+msgid "Énergie produite sur la colonie : %s / %s"
+msgstr "Energieproductie op de kolonie: %s / %s"
+
+#: scripts/core/rules.gd:441
+msgid "Production : %s %s"
+msgstr "Productie: %s %s"
+
+#: scripts/core/rules.gd:444
+msgid "Consomme : %s %s"
+msgstr "Verbruikt: %s %s"
+
+#: scripts/core/rules.gd:447
+msgid "Énergie : +%s"
+msgstr "Energie: +%s"
+
+#: scripts/core/rules.gd:449
+msgid "Énergie : -%s"
+msgstr "Energie: -%s"
+
+#: scripts/core/rules.gd:451
+msgid "Logement : %s colons"
+msgstr "Huisvesting: %s kolonisten"
+
+#: scripts/core/rules.gd:453
+msgid "Colons requis : %s"
+msgstr "Kolonisten nodig: %s"
+
+#: scripts/core/rules.gd:455
+msgid "Stockage : +%s"
+msgstr "Opslag: +%s"
+
+#: scripts/core/rules.gd:458
+msgid "Drones sondes : %d"
+msgstr "Sonde-drones: %d"
+
+#: scripts/core/rules.gd:460
+msgid "Vitesse de recherche : +%d %%"
+msgstr "Onderzoekssnelheid: +%d%%"
+
+#: scripts/core/rules.gd:462
+msgid "Vitesse de production : +%d %%"
+msgstr "Productiesnelheid: +%d%%"
+
+#: scripts/core/rules.gd:465
+msgid "Attaque %s · Bouclier %s · Coque %s"
+msgstr "Aanval %s · Schild %s · Romp %s"
+
+#: scripts/core/rules.gd:467
+msgid "Défenseurs : +%d %% bouclier et coque"
+msgstr "Verdedigers: +%d%% schild en romp"
+
+#: scripts/core/rules.gd:469
+msgid "Niveau max. des bâtiments : %d"
+msgstr "Max. niveau van gebouwen: %d"
+
+#: scripts/core/sim.gd:154
+msgid "Nouvelle planète repérée : %s."
+msgstr "Nieuwe planeet ontdekt: %s."
+
+#: scripts/core/sim.gd:155
+msgid "Nouvelle planète repérée"
+msgstr "Nieuwe planeet ontdekt"
+
+#: scripts/core/sim.gd:156
+msgid "Vos scanners ont repéré %s, une planète libre à coloniser."
+msgstr "Je scanners hebben %s ontdekt, een vrije planeet om te koloniseren."
+
+#: scripts/core/sim.gd:201
+msgid "%s construit (niveau %d)"
+msgstr "%s gebouwd (niveau %d)"
+
+#: scripts/core/sim.gd:201
+msgid "%s amélioré (niveau %d)"
+msgstr "%s verbeterd (niveau %d)"
+
+#: scripts/core/sim.gd:212
+msgid "%s démonté (50 %% remboursés)"
+msgstr "%s afgebroken (50%% terugbetaald)"
+
+#: scripts/core/sim.gd:216
+msgid "%s déplacé"
+msgstr "%s verplaatst"
+
+#: scripts/core/sim.gd:222
+msgid "%s réparé"
+msgstr "%s gerepareerd"
+
+#: scripts/core/sim.gd:228
+msgid "Ruines déblayées : %s récupérés"
+msgstr "Ruïnes vrijgemaakt: %s geborgen"
+
+#: scripts/core/sim.gd:230
+msgid "Rochers déblayés"
+msgstr "Rotsen vrijgemaakt"
+
+#: scripts/core/sim.gd:235
+msgid "Terraformation terminée : sol fertile"
+msgstr "Terravorming voltooid: vruchtbare grond"
+
+#: scripts/core/sim.gd:244
+msgid "Zone explorée : %s"
+msgstr "Zone verkend: %s"
+
+#: scripts/core/sim.gd:247
+msgid "%s découvert (richesse ×%s)"
+msgstr "%s ontdekt (rijkdom ×%s)"
+
+#: scripts/core/sim.gd:251
+msgid "Ruines xéno découvertes : %s"
+msgstr "Xeno-ruïnes ontdekt: %s"
+
+#: scripts/core/sim.gd:272
+msgid "Chantier : %d × %s terminé(s)"
+msgstr "Scheepswerf: %d × %s voltooid"
+
+#: scripts/core/sim.gd:325
+msgid "Transport annulé : %s n'est pas une de vos colonies"
+msgstr "Transport geannuleerd: %s is niet een van je kolonies"
+
+#: scripts/core/sim.gd:334
+msgid "Flotte stationnée sur %s"
+msgstr "Vloot gestationeerd op %s"
+
+#: scripts/core/sim.gd:336
+msgid "Cargaison livrée sur %s"
+msgstr "Lading afgeleverd op %s"
+
+#: scripts/core/sim.gd:362
+msgid "Flotte de retour sur %s"
+msgstr "Vloot terug op %s"
+
+#: scripts/core/sim.gd:367
+msgid "Flotte de retour sur %s avec %s"
+msgstr "Vloot terug op %s met %s"
+
+#: scripts/core/sim.gd:393
+msgid "Cible : %s (avant-poste pirate niv. %d)"
+msgstr "Doel: %s (piratenbuitenpost niv. %d)"
+
+#: scripts/core/sim.gd:413
+msgid "La planète est sans défense : elle peut être colonisée pendant %s."
+msgstr "De planeet is onverdedigd: ze kan nog %s lang worden gekoloniseerd."
+
+#: scripts/core/sim.gd:414
+msgid "Victoire sur %s"
+msgstr "Overwinning op %s"
+
+#: scripts/core/sim.gd:419
+msgid "Défaite sur %s"
+msgstr "Nederlaag op %s"
+
+#: scripts/core/sim.gd:423
+msgid "Combat indécis sur %s"
+msgstr "Onbeslist gevecht op %s"
+
+#: scripts/core/sim.gd:443
+msgid "SUPER-LASER ! L'Étoile de la mort fait feu sur %s : toutes les installations sont détruites."
+msgstr "SUPERLASER! De Doodsster vuurt op %s: alle installaties zijn vernietigd."
+
+#: scripts/core/sim.gd:449
+msgid "Champ de débris sur %s : %s (mission Recycler)"
+msgstr "Puinveld op %s: %s (missie Recyclen)"
+
+#: scripts/core/sim.gd:457
+msgid "Recyclage impossible sur %s : %s"
+msgstr "Recyclen onmogelijk op %s: %s"
+
+#: scripts/core/sim.gd:457
+msgid "aucun recycleur"
+msgstr "geen recycler"
+
+#: scripts/core/sim.gd:457
+msgid "aucun débris"
+msgstr "geen puin"
+
+#: scripts/core/sim.gd:474
+msgid "Recyclage sur %s"
+msgstr "Recyclen op %s"
+
+#: scripts/core/sim.gd:475
+msgid "Recycleurs : %d"
+msgstr "Recyclers: %d"
+
+#: scripts/core/sim.gd:475
+msgid "Récupéré : %s"
+msgstr "Geborgen: %s"
+
+#: scripts/core/sim.gd:475
+msgid "Débris restants : %s"
+msgstr "Resterend puin: %s"
+
+#: scripts/core/sim.gd:476
+msgid "Recyclage sur %s : %s"
+msgstr "Recyclen op %s: %s"
+
+#: scripts/core/sim.gd:482
+msgid "Espionnage impossible sans sonde"
+msgstr "Spioneren onmogelijk zonder sonde"
+
+#: scripts/core/sim.gd:484
+msgid "Planète : %s"
+msgstr "Planeet: %s"
+
+#: scripts/core/sim.gd:484
+msgid "Biome : %s · Taille : %d"
+msgstr "Bioom: %s · Grootte: %d"
+
+#: scripts/core/sim.gd:488
+msgid "Avant-poste pirate niveau %d"
+msgstr "Piratenbuitenpost niveau %d"
+
+#: scripts/core/sim.gd:489
+msgid "Garnison :"
+msgstr "Garnizoen:"
+
+#: scripts/core/sim.gd:491 scripts/core/sim.gd:513
+msgid "aucune"
+msgstr "geen"
+
+#: scripts/core/sim.gd:493 scripts/core/sim.gd:515 scripts/ui/galaxy_window.gd:179
+msgid "%s : %d"
+msgstr "%s: %d"
+
+#: scripts/core/sim.gd:494 scripts/ui/galaxy_window.gd:180
+msgid "Tourelles : %d"
+msgstr "Torens: %d"
+
+#: scripts/core/sim.gd:495
+msgid "Ressources : %s"
+msgstr "Grondstoffen: %s"
+
+#: scripts/core/sim.gd:499
+msgid "Les sondes ont été détectées et détruites après transmission."
+msgstr "De sondes zijn na verzending ontdekt en vernietigd."
+
+#: scripts/core/sim.gd:501
+msgid "Planète libre : colonisable avec un vaisseau colonial."
+msgstr "Vrije planeet: te koloniseren met een kolonieschip."
+
+#: scripts/core/sim.gd:507
+msgid "Opinion envers vous : %d  ·  %s"
+msgstr "Mening over jou: %d  ·  %s"
+
+#: scripts/core/sim.gd:507
+msgid "allié"
+msgstr "bondgenoot"
+
+#: scripts/core/sim.gd:507
+msgid "non allié"
+msgstr "geen bondgenoot"
+
+#: scripts/core/sim.gd:508
+msgid "Planètes : %d  ·  puissance estimée : %s"
+msgstr "Planeten: %d  ·  geschatte macht: %s"
+
+#: scripts/core/sim.gd:509
+msgid "Économie niv. %d  ·  technologie niv. %d  ·  défenses niv. %d"
+msgstr "Economie niv. %d  ·  technologie niv. %d  ·  verdediging niv. %d"
+
+#: scripts/core/sim.gd:510
+msgid "Richesse estimée : %s"
+msgstr "Geschatte rijkdom: %s"
+
+#: scripts/core/sim.gd:511
+msgid "Flotte de l'empire (la moitié défend ce monde) :"
+msgstr "Vloot van het rijk (de helft verdedigt deze wereld):"
+
+#: scripts/core/sim.gd:511
+msgid "Flotte de l'empire :"
+msgstr "Vloot van het rijk:"
+
+#: scripts/core/sim.gd:516
+msgid "Tourelles sur cette planète : %d"
+msgstr "Torens op deze planeet: %d"
+
+#: scripts/core/sim.gd:517
+msgid "Monde natal : imprenable."
+msgstr "Thuiswereld: onneembaar."
+
+#: scripts/core/sim.gd:517
+msgid "Colonie : conquérable après une victoire."
+msgstr "Kolonie: te veroveren na een overwinning."
+
+#: scripts/core/sim.gd:521
+msgid "Vos sondes ont été repérées : %s n'apprécie pas."
+msgstr "Je sondes zijn gezien: %s is daar niet blij mee."
+
+#: scripts/core/sim.gd:523
+msgid "Colonie joueur."
+msgstr "Kolonie van de speler."
+
+#: scripts/core/sim.gd:526
+msgid "Rapport d'espionnage : %s"
+msgstr "Spionagerapport: %s"
+
+#: scripts/core/sim.gd:527
+msgid "Rapport d'espionnage reçu : %s"
+msgstr "Spionagerapport ontvangen: %s"
+
+#: scripts/core/sim.gd:533
+msgid "aucun vaisseau colonial"
+msgstr "geen kolonieschip"
+
+#: scripts/core/sim.gd:535
+msgid "planète déjà occupée"
+msgstr "planeet al bezet"
+
+#: scripts/core/sim.gd:537
+msgid "défenses pirates actives"
+msgstr "piratenverdediging actief"
+
+#: scripts/core/sim.gd:539
+msgid "défenses de l'empire actives"
+msgstr "verdediging van het rijk actief"
+
+#: scripts/core/sim.gd:541
+msgid "Astrophysique insuffisante pour une colonie de plus"
+msgstr "onvoldoende Astrofysica voor nog een kolonie"
+
+#: scripts/core/sim.gd:543
+msgid "Colonisation échouée : %s"
+msgstr "Kolonisatie mislukt: %s"
+
+#: scripts/core/sim.gd:543
+msgid "Raison : %s."
+msgstr "Reden: %s."
+
+#: scripts/core/sim.gd:543
+msgid "La flotte fait demi-tour."
+msgstr "De vloot keert om."
+
+#: scripts/core/sim.gd:544
+msgid "Colonisation échouée (%s)"
+msgstr "Kolonisatie mislukt (%s)"
+
+#: scripts/core/sim.gd:558
+msgid "Nouvelle colonie fondée sur %s."
+msgstr "Nieuwe kolonie gesticht op %s."
+
+#: scripts/core/sim.gd:558
+msgid "Biome : %s · Rayon : %d"
+msgstr "Bioom: %s · Straal: %d"
+
+#: scripts/core/sim.gd:561
+msgid "Ancien avant-poste pirate conquis ! Butin récupéré : %s"
+msgstr "Voormalige piratenbuitenpost veroverd! Buit geborgen: %s"
+
+#: scripts/core/sim.gd:562
+msgid "Colonie fondée : %s"
+msgstr "Kolonie gesticht: %s"
+
+#: scripts/core/sim.gd:563
+msgid "Nouvelle colonie : %s"
+msgstr "Nieuwe kolonie: %s"
+
+#: scripts/core/sim.gd:618
+msgid "Des pirates ont attaqué %s !"
+msgstr "Piraten hebben %s aangevallen!"
+
+#: scripts/core/sim.gd:618
+msgid "Pirates :"
+msgstr "Piraten:"
+
+#: scripts/core/sim.gd:639 scripts/ui/reports_window.gd:108
+msgid "Les pirates ont pillé : %s"
+msgstr "De piraten hebben geplunderd: %s"
+
+#: scripts/core/sim.gd:640
+msgid "Raid pirate : %s pillée"
+msgstr "Piratenraid: %s geplunderd"
+
+#: scripts/core/sim.gd:646 scripts/ui/reports_window.gd:104
+msgid "RAID REPOUSSÉ ! Épaves récupérées : %s"
+msgstr "RAID AFGESLAGEN! Wrakstukken geborgen: %s"
+
+#: scripts/core/sim.gd:647
+msgid "Raid repoussé sur %s"
+msgstr "Raid afgeslagen op %s"
+
+#: scripts/ui/battle_cinematic.gd:92
+msgid "Les flottes approchent…"
+msgstr "De vloten naderen…"
+
+#: scripts/ui/battle_cinematic.gd:141
+msgid "Round %d / %d"
+msgstr "Ronde %d / %d"
+
+#: scripts/ui/battle_cinematic.gd:171
+msgid "Les assaillants descendent sur la colonie…"
+msgstr "De aanvallers dalen neer op de kolonie…"
+
+#: scripts/ui/battle_cinematic.gd:188
+msgid "COMBAT INDÉCIS"
+msgstr "ONBESLIST GEVECHT"
+
+#: scripts/ui/battle_cinematic.gd:193
+msgid "VICTOIRE DE %s"
+msgstr "OVERWINNING VOOR %s"
+
+#: scripts/ui/battle_cinematic.gd:196
+msgid "VICTOIRE !"
+msgstr "OVERWINNING!"
+
+#: scripts/ui/battle_cinematic.gd:196
+msgid "DÉFAITE"
+msgstr "NEDERLAAG"
+
+#: scripts/ui/battle_cinematic.gd:197
+msgid "RAID REPOUSSÉ !"
+msgstr "RAID AFGESLAGEN!"
+
+#: scripts/ui/battle_cinematic.gd:197
+msgid "COLONIE PILLÉE"
+msgstr "KOLONIE GEPLUNDERD"
+
+#: scripts/ui/battle_cinematic.gd:427
+msgid "L'Étoile de la mort pointe son super-laser sur la planète…"
+msgstr "De Doodsster richt haar superlaser op de planeet…"
+
+#: scripts/ui/battle_cinematic.gd:489
+msgid "SUPER-LASER : toutes les installations sont détruites !"
+msgstr "SUPERLASER: alle installaties zijn vernietigd!"
+
+#: scripts/ui/battle_cinematic.gd:574 scripts/ui/battle_cinematic.gd:624
+msgid "BATAILLE DE %s"
+msgstr "SLAG OM %s"
+
+#: scripts/ui/battle_cinematic.gd:593 scripts/ui/battle_cinematic.gd:640
+msgid "Passer"
+msgstr "Overslaan"
+
+#: scripts/ui/battle_cinematic.gd:597 scripts/ui/battle_cinematic.gd:644
+msgid "Rejouer"
+msgstr "Opnieuw"
+
+#: scripts/ui/battle_cinematic.gd:601 scripts/ui/battle_cinematic.gd:648
+msgid "Fermer"
+msgstr "Sluiten"
+
+#: scripts/ui/battle_cinematic.gd:664 scripts/ui/galaxy_viewport.gd:93
+msgid "Pirates"
+msgstr "Piraten"
+
+#: scripts/ui/battle_cinematic.gd:671
+msgid "Votre flotte"
+msgstr "Jouw vloot"
+
+#: scripts/ui/battle_cinematic.gd:671
+msgid "Défenses de %s"
+msgstr "Verdediging van %s"
+
+#: scripts/ui/build_bar.gd:108
+msgid "Verrouillé"
+msgstr "Vergrendeld"
+
+#: scripts/ui/build_bar.gd:110
+msgid "%d construits"
+msgstr "%d gebouwd"
+
+#: scripts/ui/build_bar.gd:110
+msgid "%d construit"
+msgstr "%d gebouwd"
+
+#: scripts/ui/build_bar.gd:119
+msgid "%s\n%s\n\nCoût : %s\nDurée : %s\nTerrain : %s"
+msgstr "%s\n%s\n\nKosten: %s\nDuur: %s\nTerrein: %s"
+
+#: scripts/ui/build_bar.gd:122
+msgid "Requis : %s"
+msgstr "Vereist: %s"
+
+#: scripts/ui/build_bar.gd:152
+msgid "%s verrouillé : %s requis"
+msgstr "%s vergrendeld: %s vereist"
+
+#: scripts/ui/build_bar.gd:155
+msgid "Limite de %s atteinte : améliorez le QG."
+msgstr "Limiet van %s bereikt: verbeter het HB."
+
+#: scripts/ui/building_panel.gd:71
+msgid "Niveau %d  ·  max %d%s"
+msgstr "Niveau %d  ·  max %d%s"
+
+#: scripts/ui/building_panel.gd:71
+msgid " (QG)"
+msgstr " (HB)"
+
+#: scripts/ui/building_panel.gd:76
+msgid "ENDOMMAGÉ : efficacité réduite de 50 %"
+msgstr "BESCHADIGD: efficiëntie 50% lager"
+
+#: scripts/ui/building_panel.gd:108
+msgid "Puissance"
+msgstr "Vermogen"
+
+#: scripts/ui/building_panel.gd:117
+msgid "Réduire la puissance diminue la production, l'énergie consommée et les colons requis."
+msgstr "Minder vermogen verlaagt de productie, het energieverbruik en het aantal benodigde kolonisten."
+
+#: scripts/ui/building_panel.gd:130
+msgid "Construction en cours"
+msgstr "Bouw bezig"
+
+#: scripts/ui/building_panel.gd:130
+msgid "Amélioration vers le niveau %d"
+msgstr "Verbetering naar niveau %d"
+
+#: scripts/ui/building_panel.gd:130
+msgid "Démontage en cours"
+msgstr "Afbraak bezig"
+
+#: scripts/ui/building_panel.gd:130
+msgid "Réparation en cours"
+msgstr "Reparatie bezig"
+
+#: scripts/ui/building_panel.gd:130
+msgid "Déplacement en cours"
+msgstr "Verplaatsing bezig"
+
+#: scripts/ui/building_panel.gd:131
+msgid "Travaux"
+msgstr "Werk"
+
+#: scripts/ui/building_panel.gd:137 scripts/ui/research_window.gd:60 scripts/ui/tile_panel.gd:92
+msgid "Annuler (remboursé)"
+msgstr "Annuleren (terugbetaald)"
+
+#: scripts/ui/building_panel.gd:146
+msgid "Amélioration au niveau %d"
+msgstr "Verbetering naar niveau %d"
+
+#: scripts/ui/building_panel.gd:155
+msgid "Au niveau %d, le bâtiment s'agrandit sur %d cases voisines."
+msgstr "Op niveau %d breidt het gebouw zich uit over %d buurtegels."
+
+#: scripts/ui/building_panel.gd:156
+msgid "Améliorer"
+msgstr "Verbeteren"
+
+#: scripts/ui/building_panel.gd:165 scripts/ui/research_window.gd:127
+msgid "Niveau maximum atteint"
+msgstr "Maximaal niveau bereikt"
+
+#: scripts/ui/building_panel.gd:169
+msgid "Réparer"
+msgstr "Repareren"
+
+#: scripts/ui/building_panel.gd:176
+msgid "Ouvrir la recherche"
+msgstr "Onderzoek openen"
+
+#: scripts/ui/building_panel.gd:180
+msgid "Ouvrir le chantier"
+msgstr "Werf openen"
+
+#: scripts/ui/building_panel.gd:184 scripts/ui/galaxy_window.gd:26 scripts/ui/shipyard_window.gd:51
+msgid "Carte galactique"
+msgstr "Melkwegkaart"
+
+#: scripts/ui/building_panel.gd:188
+msgid "Dépendances"
+msgstr "Afhankelijkheden"
+
+#: scripts/ui/building_panel.gd:194
+msgid "Déplacer"
+msgstr "Verplaatsen"
+
+#: scripts/ui/building_panel.gd:196
+msgid "Déplacer le bâtiment vers une autre case : %s, %s."
+msgstr "Verplaats het gebouw naar een andere tegel: %s, %s."
+
+#: scripts/ui/building_panel.gd:200
+msgid "Démonter"
+msgstr "Afbreken"
+
+#: scripts/ui/building_panel.gd:201
+msgid "Démonte le bâtiment et rembourse 50 % du dernier niveau."
+msgstr "Breekt het gebouw af en betaalt 50% van het laatste niveau terug."
+
+#: scripts/ui/building_panel.gd:214
+msgid "Prérequis"
+msgstr "Vereisten"
+
+#: scripts/ui/building_panel.gd:216
+msgid "Aucun"
+msgstr "Geen"
+
+#: scripts/ui/building_panel.gd:223
+msgid "%s (QG %d)"
+msgstr "%s (HB %d)"
+
+#: scripts/ui/building_panel.gd:226
+msgid "%s : %d technologies"
+msgstr "%s: %d technologieën"
+
+#: scripts/ui/building_panel.gd:238
+msgid "Chantier %d : %s"
+msgstr "Werf %d: %s"
+
+#: scripts/ui/building_panel.gd:240
+msgid "+1 drone sonde par niveau"
+msgstr "+1 sonde-drone per niveau"
+
+#: scripts/ui/building_panel.gd:241
+msgid "Débloque"
+msgstr "Ontgrendelt"
+
+#: scripts/ui/building_panel.gd:261 scripts/ui/tile_panel.gd:193
+msgid "Temps restant : %s"
+msgstr "Resterende tijd: %s"
+
+#: scripts/ui/credits_window.gd:28 scripts/ui/menu_window.gd:70
+msgid "Crédits"
+msgstr "Credits"
+
+#: scripts/ui/credits_window.gd:44
+msgid "Version %s"
+msgstr "Versie %s"
+
+#: scripts/ui/credits_window.gd:48
+msgid "Moteur"
+msgstr "Engine"
+
+#: scripts/ui/credits_window.gd:50
+msgid "Godot Engine %s — godotengine.org"
+msgstr "Godot Engine %s — godotengine.org"
+
+#: scripts/ui/credits_window.gd:51
+msgid "Ce jeu utilise Godot Engine, disponible sous la licence suivante :"
+msgstr "Deze game gebruikt Godot Engine, beschikbaar onder de volgende licentie:"
+
+#: scripts/ui/credits_window.gd:55
+msgid "Sons"
+msgstr "Geluiden"
+
+#: scripts/ui/credits_window.gd:58
+msgid "Modèles 3D"
+msgstr "3D-modellen"
+
+#: scripts/ui/credits_window.gd:60
+msgid "Polices"
+msgstr "Lettertypen"
+
+#: scripts/ui/credits_window.gd:67
+msgid "Licence : %s"
+msgstr "Licentie: %s"
+
+#: scripts/ui/credits_window.gd:70
+msgid "Musique"
+msgstr "Muziek"
+
+#: scripts/ui/credits_window.gd:71
+msgid "Musiques d'ambiance composées pour le jeu"
+msgstr "Sfeermuziek gecomponeerd voor de game"
+
+#: scripts/ui/credits_window.gd:73
+msgid "Composants tiers de Godot"
+msgstr "Componenten van derden in Godot"
+
+#: scripts/ui/credits_window.gd:74
+msgid "Godot Engine intègre les composants suivants, chacun sous sa propre licence :"
+msgstr "Godot Engine bevat de volgende componenten, elk onder een eigen licentie:"
+
+#: scripts/ui/debug_window.gd:9
+msgid "Outils de test (F12)"
+msgstr "Testhulpmiddelen (F12)"
+
+#: scripts/ui/debug_window.gd:10
+msgid "Simuler une absence"
+msgstr "Afwezigheid simuleren"
+
+#: scripts/ui/debug_window.gd:11
+msgid "Avance l'horloge du jeu puis affiche le résumé de retour, comme au lancement."
+msgstr "Zet de spelklok vooruit en toont dan de terugkeersamenvatting, zoals bij het opstarten."
+
+#: scripts/ui/debug_window.gd:13
+msgid "+10 min"
+msgstr "+10 min"
+
+#: scripts/ui/debug_window.gd:13
+msgid "+1 h"
+msgstr "+1 u"
+
+#: scripts/ui/debug_window.gd:13
+msgid "+8 h"
+msgstr "+8 u"
+
+#: scripts/ui/debug_window.gd:13
+msgid "+24 h"
+msgstr "+24 u"
+
+#: scripts/ui/debug_window.gd:20
+msgid "Ressources : +50k métal/cristal, +20k hydrogène/biomasse"
+msgstr "Grondstoffen: +50k metaal/kristal, +20k waterstof/biomassa"
+
+#: scripts/ui/debug_window.gd:21
+msgid "Terminer tous les travaux en cours"
+msgstr "Alle lopende werken voltooien"
+
+#: scripts/ui/debug_window.gd:22
+msgid "Raid pirate dans 15 s"
+msgstr "Piratenraid over 15 s"
+
+#: scripts/ui/debug_window.gd:26
+msgid "Attaque funeste (Étoile de la mort et super-laser)"
+msgstr "Noodlottige aanval (Doodsster en superlaser)"
+
+#: scripts/ui/debug_window.gd:27
+msgid "Cinématique d'essai sur l'avant-poste pirate le plus proche : la partie n'est pas modifiée."
+msgstr "Testfilmpje op de dichtstbijzijnde piratenbuitenpost: het spel wordt niet gewijzigd."
+
+#: scripts/ui/debug_window.gd:47
+msgid "Graine %d  ·  horloge avancée de %s  ·  %s"
+msgstr "Seed %d  ·  klok vooruitgezet met %s  ·  %s"
+
+#: scripts/ui/empires_window.gd:12
+msgid "Empires de la galaxie"
+msgstr "Rijken van de melkweg"
+
+#: scripts/ui/empires_window.gd:19
+msgid "Classement"
+msgstr "Ranglijst"
+
+#: scripts/ui/empires_window.gd:23
+msgid "Actualité galactique"
+msgstr "Galactisch nieuws"
+
+#: scripts/ui/empires_window.gd:71
+msgid "%d pl."
+msgstr "%d pl."
+
+#: scripts/ui/empires_window.gd:78
+msgid "Rien à signaler pour l'instant."
+msgstr "Nog niets te melden."
+
+#: scripts/ui/empires_window.gd:80
+msgid "Il y a %s — %s"
+msgstr "%s geleden — %s"
+
+#: scripts/ui/empires_window.gd:97
+msgid "Monde natal : %s  ·  %d planète(s)  ·  puissance %s"
+msgstr "Thuiswereld: %s  ·  %d planeet/planeten  ·  macht %s"
+
+#: scripts/ui/empires_window.gd:100
+msgid "Amical"
+msgstr "Vriendelijk"
+
+#: scripts/ui/empires_window.gd:103
+msgid "Hostile"
+msgstr "Vijandig"
+
+#: scripts/ui/empires_window.gd:106
+msgid "Méfiant"
+msgstr "Wantrouwig"
+
+#: scripts/ui/empires_window.gd:109
+msgid "Neutre"
+msgstr "Neutraal"
+
+#: scripts/ui/empires_window.gd:112
+msgid "Opinion envers vous :"
+msgstr "Mening over jou:"
+
+#: scripts/ui/empires_window.gd:123
+msgid "ALLIÉ"
+msgstr "BONDGENOOT"
+
+#: scripts/ui/empires_window.gd:124
+msgid "Rompre l'alliance"
+msgstr "Verbond verbreken"
+
+#: scripts/ui/empires_window.gd:125
+msgid "Opinion −50 chez cet empire et −10 chez tous les défenseurs."
+msgstr "Mening −50 bij dit rijk en −10 bij alle verdedigers."
+
+#: scripts/ui/empires_window.gd:130
+msgid "Proposer une alliance"
+msgstr "Verbond voorstellen"
+
+#: scripts/ui/empires_window.gd:132
+msgid "Réponse selon leur politique, leur opinion de vous, votre puissance et votre style de jeu."
+msgstr "Antwoord hangt af van hun beleid, hun mening over jou, jouw macht en jouw speelstijl."
+
+#: scripts/ui/empires_window.gd:138
+msgid "Vous les avez attaqués %d fois : ils ne l'oublient pas."
+msgstr "Je hebt ze %d keer aangevallen: dat vergeten ze niet."
+
+#: scripts/ui/empires_window.gd:145
+msgid "Ils semblent disposés à s'allier."
+msgstr "Ze lijken bereid tot een verbond."
+
+#: scripts/ui/empires_window.gd:147
+msgid "Ils hésitent."
+msgstr "Ze twijfelen."
+
+#: scripts/ui/empires_window.gd:148
+msgid "Ils se méfient de vous."
+msgstr "Ze wantrouwen je."
+
+#: scripts/ui/energy_window.gd:12
+msgid "Gestion de l'énergie"
+msgstr "Energiebeheer"
+
+#: scripts/ui/energy_window.gd:16
+msgid "Toutes les installations :"
+msgstr "Alle installaties:"
+
+#: scripts/ui/energy_window.gd:67
+msgid "Aucune installation réglable pour l'instant."
+msgstr "Nog geen instelbare installaties."
+
+#: scripts/ui/energy_window.gd:85
+msgid "%s  niv. %d"
+msgstr "%s  niv. %d"
+
+#: scripts/ui/energy_window.gd:125
+msgid "Produite %s  ·  Consommée %s"
+msgstr "Geproduceerd %s  ·  Verbruikt %s"
+
+#: scripts/ui/energy_window.gd:126 scripts/ui/top_bar.gd:78
+msgid "Efficacité %d %%"
+msgstr "Efficiëntie %d%%"
+
+#: scripts/ui/energy_window.gd:128
+msgid "Colons : %s employés / %s logés  ·  main d'œuvre %d %%"
+msgstr "Kolonisten: %s aan het werk / %s gehuisvest  ·  arbeidskracht %d%%"
+
+#: scripts/ui/energy_window.gd:131
+msgid "Satellites solaires en orbite : %d  ·  +%s énergie"
+msgstr "Zonnesatellieten in een baan: %d  ·  +%s energie"
+
+#: scripts/ui/energy_window.gd:132
+msgid "En cas de déficit, toutes les installations tournent au prorata de l'énergie disponible. Réduisez les installations secondaires pour garder les prioritaires à 100 %."
+msgstr "Bij een tekort draaien alle installaties naar verhouding van de beschikbare energie. Verlaag minder belangrijke installaties om de belangrijkste op 100% te houden."
+
+#: scripts/ui/energy_window.gd:144
+msgid "+%s énergie"
+msgstr "+%s energie"
+
+#: scripts/ui/energy_window.gd:146
+msgid "−%s énergie"
+msgstr "−%s energie"
+
+#: scripts/ui/energy_window.gd:148
+msgid "%s colons requis"
+msgstr "%s kolonisten nodig"
+
+#: scripts/ui/galaxy_viewport.gd:86
+msgid "Glisser : tourner  ·  Molette : zoom  ·  Bouton du milieu : déplacer  ·  Double-clic : centrer"
+msgstr "Slepen: draaien  ·  Scrollwiel: zoomen  ·  Middelste knop: verschuiven  ·  Dubbelklik: centreren"
+
+#: scripts/ui/galaxy_viewport.gd:93
+msgid "Vos colonies"
+msgstr "Jouw kolonies"
+
+#: scripts/ui/galaxy_viewport.gd:93
+msgid "Planètes libres"
+msgstr "Vrije planeten"
+
+#: scripts/ui/galaxy_viewport.gd:93
+msgid "Colonie affichée"
+msgstr "Getoonde kolonie"
+
+#: scripts/ui/galaxy_viewport.gd:93
+msgid "Sélection"
+msgstr "Selectie"
+
+#: scripts/ui/galaxy_window.gd:125
+msgid "Cliquez sur une planète pour afficher ses informations et y envoyer une flotte."
+msgstr "Klik op een planeet om de gegevens te zien en er een vloot naartoe te sturen."
+
+#: scripts/ui/galaxy_window.gd:126
+msgid "Colonies : %d / %d (Astrophysique)"
+msgstr "Kolonies: %d / %d (Astrofysica)"
+
+#: scripts/ui/galaxy_window.gd:133 scripts/view/galaxy_view_3d.gd:368
+msgid "Votre colonie"
+msgstr "Jouw kolonie"
+
+#: scripts/ui/galaxy_window.gd:133
+msgid "  (affichée)"
+msgstr "  (getoond)"
+
+#: scripts/ui/galaxy_window.gd:138
+msgid "Monde natal (imprenable)"
+msgstr "Thuiswereld (onneembaar)"
+
+#: scripts/ui/galaxy_window.gd:138
+msgid "  ·  opinion %d%s"
+msgstr "  ·  mening %d%s"
+
+#: scripts/ui/galaxy_window.gd:138
+msgid "  ·  ALLIÉ"
+msgstr "  ·  BONDGENOOT"
+
+#: scripts/ui/galaxy_window.gd:140
+msgid "Sans défense : conquérable encore %s"
+msgstr "Onverdedigd: nog %s te veroveren"
+
+#: scripts/ui/galaxy_window.gd:141
+msgid "Diplomatie"
+msgstr "Diplomatie"
+
+#: scripts/ui/galaxy_window.gd:145
+msgid "Avant-poste pirate  ·  niveau %d"
+msgstr "Piratenbuitenpost  ·  niveau %d"
+
+#: scripts/ui/galaxy_window.gd:147
+msgid "Sans défense : colonisable !"
+msgstr "Onverdedigd: te koloniseren!"
+
+#: scripts/ui/galaxy_window.gd:148
+msgid "Les pirates reviennent dans %s"
+msgstr "De piraten keren terug over %s"
+
+#: scripts/ui/galaxy_window.gd:150
+msgid "Planète libre  ·  colonisable"
+msgstr "Vrije planeet  ·  te koloniseren"
+
+#: scripts/ui/galaxy_window.gd:151
+msgid "Biome %s  ·  taille %d"
+msgstr "Bioom %s  ·  grootte %d"
+
+#: scripts/ui/galaxy_window.gd:154
+msgid "Distance depuis %s : %s u"
+msgstr "Afstand vanaf %s: %s eenh."
+
+#: scripts/ui/galaxy_window.gd:157
+msgid "Champ de débris :"
+msgstr "Puinveld:"
+
+#: scripts/ui/galaxy_window.gd:163
+msgid "Garnison inconnue : envoyez une sonde espion."
+msgstr "Garnizoen onbekend: stuur een spionagesonde."
+
+#: scripts/ui/galaxy_window.gd:165
+msgid "Gérer cette colonie"
+msgstr "Deze kolonie beheren"
+
+#: scripts/ui/galaxy_window.gd:174
+msgid "Dernier rapport (il y a %s)"
+msgstr "Laatste rapport (%s geleden)"
+
+#: scripts/ui/galaxy_window.gd:177
+msgid "Garnison : aucune"
+msgstr "Garnizoen: geen"
+
+#: scripts/ui/galaxy_window.gd:184
+msgid "Butin :"
+msgstr "Buit:"
+
+#: scripts/ui/galaxy_window.gd:234
+msgid "C'est la planète de la colonie affichée : choisissez une autre destination."
+msgstr "Dit is de planeet van de getoonde kolonie: kies een andere bestemming."
+
+#: scripts/ui/galaxy_window.gd:236
+msgid "Envoyer une flotte depuis %s"
+msgstr "Vloot sturen vanaf %s"
+
+#: scripts/ui/galaxy_window.gd:246
+msgid "Aucun vaisseau stationné sur %s. Construisez-en au chantier spatial."
+msgstr "Geen schepen gestationeerd op %s. Bouw ze in de scheepswerf."
+
+#: scripts/ui/galaxy_window.gd:249
+msgid "Vaisseaux"
+msgstr "Schepen"
+
+#: scripts/ui/galaxy_window.gd:260
+msgid "dispo %d"
+msgstr "besch. %d"
+
+#: scripts/ui/galaxy_window.gd:265
+msgid "Tout"
+msgstr "Alles"
+
+#: scripts/ui/galaxy_window.gd:271
+msgid "Cargaison"
+msgstr "Lading"
+
+#: scripts/ui/galaxy_window.gd:283 scripts/ui/shipyard_window.gd:146
+msgid "Max"
+msgstr "Max"
+
+#: scripts/ui/galaxy_window.gd:284
+msgid "Remplir la soute restante"
+msgstr "Resterende laadruimte vullen"
+
+#: scripts/ui/galaxy_window.gd:299
+msgid "Envoyer la flotte"
+msgstr "Vloot sturen"
+
+#: scripts/ui/galaxy_window.gd:357
+msgid "Distance %s u  ·  sélectionnez des vaisseaux."
+msgstr "Afstand %s eenh.  ·  selecteer schepen."
+
+#: scripts/ui/galaxy_window.gd:359
+msgid "Distance %s u  ·  trajet aller %s\nCarburant : %s hydrogène\nSoute : %s / %s"
+msgstr "Afstand %s eenh.  ·  heenreis %s\nBrandstof: %s waterstof\nLaadruimte: %s / %s"
+
+#: scripts/ui/galaxy_window.gd:388
+msgid "Flottes en vol (%d)"
+msgstr "Vloten onderweg (%d)"
+
+#: scripts/ui/galaxy_window.gd:390
+msgid "Aucune flotte en vol."
+msgstr "Geen vloten onderweg."
+
+#: scripts/ui/galaxy_window.gd:401
+msgid "HOSTILE : %s → %s"
+msgstr "VIJANDIG: %s → %s"
+
+#: scripts/ui/galaxy_window.gd:410
+msgid "Rappeler"
+msgstr "Terugroepen"
+
+#: scripts/ui/galaxy_window.gd:417
+msgid "Depuis %s  ·  %s"
+msgstr "Vanaf %s  ·  %s"
+
+#: scripts/ui/galaxy_window.gd:419
+msgid "Cargaison : %s"
+msgstr "Lading: %s"
+
+#: scripts/ui/galaxy_window.gd:436
+msgid "Arrivée dans %s"
+msgstr "Aankomst over %s"
+
+#: scripts/ui/galaxy_window.gd:438
+msgid "Retour dans %s"
+msgstr "Terug over %s"
+
+#: scripts/ui/hud.gd:176
+msgid "Pivoter à gauche (A)"
+msgstr "Naar links draaien (Q)"
+
+#: scripts/ui/hud.gd:177
+msgid "Pivoter à droite (E)"
+msgstr "Naar rechts draaien (E)"
+
+#: scripts/ui/hud.gd:178
+msgid "Vue plus plongeante (R)"
+msgstr "Steilere kijkhoek (R)"
+
+#: scripts/ui/hud.gd:179
+msgid "Vue plus rasante (F)"
+msgstr "Vlakkere kijkhoek (F)"
+
+#: scripts/ui/hud.gd:180
+msgid "Zoomer (molette)"
+msgstr "Inzoomen (scrollwiel)"
+
+#: scripts/ui/hud.gd:181
+msgid "Dézoomer (molette)"
+msgstr "Uitzoomen (scrollwiel)"
+
+#: scripts/ui/hud.gd:182
+msgid "Recentrer la vue (Origine)"
+msgstr "Beeld centreren (Home)"
+
+#: scripts/ui/hud.gd:254
+msgid "Placement : %s   ·   clic gauche pour construire   ·   Maj pour en placer plusieurs   ·   clic droit / Échap pour annuler"
+msgstr "Plaatsen: %s   ·   linksklik om te bouwen   ·   Shift om er meerdere te plaatsen   ·   rechtsklik / Esc om te annuleren"
+
+#: scripts/ui/hud.gd:262
+msgid "Déplacement : %s   ·   clic gauche sur la nouvelle case   ·   clic droit / Échap pour annuler"
+msgstr "Verplaatsen: %s   ·   linksklik op de nieuwe tegel   ·   rechtsklik / Esc om te annuleren"
+
+#: scripts/ui/hud.gd:365
+msgid "Les pirates tirent sur vos installations et emportent vos ressources."
+msgstr "De piraten schieten op je installaties en nemen je grondstoffen mee."
+
+#: scripts/ui/hud.gd:367
+msgid "Les forces de %s tirent sur vos installations et emportent vos ressources."
+msgstr "De troepen van %s schieten op je installaties en nemen je grondstoffen mee."
+
+#: scripts/ui/hud.gd:371
+msgid "PILLAGE DE %s"
+msgstr "PLUNDERING VAN %s"
+
+#: scripts/ui/hud.gd:377
+msgid "Terminer"
+msgstr "Beëindigen"
+
+#: scripts/ui/menu_window.gd:17
+msgid "Clic gauche : sélectionner une case ou placer un bâtiment"
+msgstr "Linksklik: tegel selecteren of gebouw plaatsen"
+
+#: scripts/ui/menu_window.gd:18
+msgid "Bouton du milieu enfoncé : déplacer la vue  ·  ZQSD / flèches aussi"
+msgstr "Middelste knop ingedrukt: beeld verschuiven  ·  ook WASD / pijltjes"
+
+#: scripts/ui/menu_window.gd:19
+msgid "Clic droit enfoncé : pivoter et incliner la vue"
+msgstr "Rechtermuisknop ingedrukt: beeld draaien en kantelen"
+
+#: scripts/ui/menu_window.gd:20
+msgid "Molette : zoomer vers le curseur"
+msgstr "Scrollwiel: zoomen naar de cursor"
+
+#: scripts/ui/menu_window.gd:21
+msgid "A / E : pivoter  ·  R / F : incliner  ·  Origine : recentrer"
+msgstr "Q / E: draaien  ·  R / F: kantelen  ·  Home: centreren"
+
+#: scripts/ui/menu_window.gd:22
+msgid "Maj + clic : placer plusieurs bâtiments du même type"
+msgstr "Shift + klik: meerdere gebouwen van hetzelfde type plaatsen"
+
+#: scripts/ui/menu_window.gd:23
+msgid "Clic droit / Échap : annuler le placement ou la sélection"
+msgstr "Rechtsklik / Esc: plaatsen of selectie annuleren"
+
+#: scripts/ui/menu_window.gd:26
+msgid "F11 : plein écran / fenêtré"
+msgstr "F11: volledig scherm / venster"
+
+#: scripts/ui/menu_window.gd:28
+msgid "F12 : outils de test (avancer le temps, ressources…)"
+msgstr "F12: testhulpmiddelen (tijd vooruitzetten, grondstoffen…)"
+
+#: scripts/ui/menu_window.gd:33 scripts/ui/side_menu.gd:17
+msgid "Menu"
+msgstr "Menu"
+
+#: scripts/ui/menu_window.gd:34
+msgid "Reprendre"
+msgstr "Hervatten"
+
+#: scripts/ui/menu_window.gd:37
+msgid "Sauvegarder"
+msgstr "Opslaan"
+
+#: scripts/ui/menu_window.gd:41
+msgid "Attaques pirates périodiques sur vos colonies (dès QG niveau 3)."
+msgstr "Periodieke piratenaanvallen op je kolonies (vanaf HB niveau 3)."
+
+#: scripts/ui/menu_window.gd:53
+msgid "Langue"
+msgstr "Taal"
+
+#: scripts/ui/menu_window.gd:63
+msgid "Revoir le didacticiel"
+msgstr "Tutorial opnieuw bekijken"
+
+#: scripts/ui/menu_window.gd:78
+msgid "Sauvegarder et quitter"
+msgstr "Opslaan en afsluiten"
+
+#: scripts/ui/menu_window.gd:82
+msgid "Contrôles"
+msgstr "Besturing"
+
+#: scripts/ui/menu_window.gd:102
+msgid "Raids pirates : activés"
+msgstr "Piratenraids: aan"
+
+#: scripts/ui/menu_window.gd:102
+msgid "Raids pirates : désactivés"
+msgstr "Piratenraids: uit"
+
+#: scripts/ui/menu_window.gd:103
+msgid "Musique : activée"
+msgstr "Muziek: aan"
+
+#: scripts/ui/menu_window.gd:103
+msgid "Musique : coupée"
+msgstr "Muziek: uit"
+
+#: scripts/ui/menu_window.gd:104
+msgid "Sons : activés"
+msgstr "Geluid: aan"
+
+#: scripts/ui/menu_window.gd:104
+msgid "Sons : coupés"
+msgstr "Geluid: uit"
+
+#: scripts/ui/menu_window.gd:106
+msgid "Affichage : plein écran"
+msgstr "Weergave: volledig scherm"
+
+#: scripts/ui/menu_window.gd:106
+msgid "Affichage : fenêtré"
+msgstr "Weergave: venster"
+
+#: scripts/ui/menu_window.gd:109
+msgid "Nouvelle partie…"
+msgstr "Nieuw spel…"
+
+#: scripts/ui/menu_window.gd:111
+msgid "Effacer la partie en cours ? (cliquer pour confirmer)"
+msgstr "Huidig spel wissen? (klik om te bevestigen)"
+
+#: scripts/ui/menu_window.gd:113
+msgid "Dernière confirmation : TOUT effacer"
+msgstr "Laatste bevestiging: ALLES wissen"
+
+#: scripts/ui/menu_window.gd:118
+msgid "Partie sauvegardée."
+msgstr "Spel opgeslagen."
+
+#: scripts/ui/menu_window.gd:166
+msgid "Nouvelle partie commencée."
+msgstr "Nieuw spel gestart."
+
+#: scripts/ui/quest_panel.gd:17
+msgid "Objectifs"
+msgstr "Doelen"
+
+#: scripts/ui/quest_panel.gd:45
+msgid "Tous les objectifs sont accomplis !"
+msgstr "Alle doelen zijn behaald!"
+
+#: scripts/ui/quest_panel.gd:58
+msgid "Récupérer"
+msgstr "Ophalen"
+
+#: scripts/ui/quest_panel.gd:81
+msgid "Rang actuel : %d"
+msgstr "Huidige rang: %d"
+
+#: scripts/ui/quest_panel.gd:83
+msgid "Niveau %d / %d"
+msgstr "Niveau %d / %d"
+
+#: scripts/ui/reports_window.gd:12 scripts/ui/side_menu.gd:17
+msgid "Rapports"
+msgstr "Rapporten"
+
+#: scripts/ui/reports_window.gd:14
+msgid "Les %d derniers rapports sont conservés."
+msgstr "De laatste %d rapporten worden bewaard."
+
+#: scripts/ui/reports_window.gd:17
+msgid "Tout marquer comme lu"
+msgstr "Alles als gelezen markeren"
+
+#: scripts/ui/reports_window.gd:66
+msgid "Aucun rapport pour l'instant."
+msgstr "Nog geen rapporten."
+
+#: scripts/ui/reports_window.gd:67
+msgid "Les rapports de combat, d'espionnage, de raids et de colonisation apparaîtront ici."
+msgstr "Rapporten over gevechten, spionage, raids en kolonisatie verschijnen hier."
+
+#: scripts/ui/reports_window.gd:75
+msgid "%s\nil y a %s"
+msgstr "%s\n%s geleden"
+
+#: scripts/ui/reports_window.gd:90
+msgid "Il y a %s"
+msgstr "%s geleden"
+
+#: scripts/ui/reports_window.gd:92
+msgid "Voir la cinématique du combat"
+msgstr "Filmpje van het gevecht bekijken"
+
+#: scripts/ui/research_window.gd:16
+msgid "Laboratoire de recherche"
+msgstr "Onderzoekslaboratorium"
+
+#: scripts/ui/research_window.gd:55
+msgid "En cours : %s — niveau %d"
+msgstr "Bezig: %s — niveau %d"
+
+#: scripts/ui/research_window.gd:67
+msgid "Construisez un laboratoire (QG niveau 2) pour lancer des recherches."
+msgstr "Bouw een laboratorium (HB niveau 2) om onderzoek te starten."
+
+#: scripts/ui/research_window.gd:69
+msgid "Aucune recherche en cours. Une seule recherche à la fois, partagée par toutes les colonies."
+msgstr "Geen onderzoek bezig. Eén onderzoek tegelijk, gedeeld door alle kolonies."
+
+#: scripts/ui/research_window.gd:72
+msgid "%s : niveau %d, recherches %d %% plus rapides."
+msgstr "%s: niveau %d, onderzoek %d%% sneller."
+
+#: scripts/ui/research_window.gd:72
+msgid "Laboratoires en réseau"
+msgstr "Laboratoria in netwerk"
+
+#: scripts/ui/research_window.gd:72
+msgid "Meilleur laboratoire"
+msgstr "Beste laboratorium"
+
+#: scripts/ui/research_window.gd:118
+msgid "Niv. %d / %d"
+msgstr "Niv. %d / %d"
+
+#: scripts/ui/research_window.gd:134
+msgid "Recherche en cours…"
+msgstr "Onderzoek bezig…"
+
+#: scripts/ui/research_window.gd:134
+msgid "Rechercher le niveau %d"
+msgstr "Niveau %d onderzoeken"
+
+#: scripts/ui/shipyard_window.gd:20
+msgid "impulsion"
+msgstr "impuls"
+
+#: scripts/ui/shipyard_window.gd:22
+msgid "hyperespace"
+msgstr "hyperruimte"
+
+#: scripts/ui/shipyard_window.gd:23
+msgid "fusion"
+msgstr "fusie"
+
+#: scripts/ui/shipyard_window.gd:89
+msgid "%s n'a pas de chantier spatial : construisez-en un (QG niveau 3) pour produire des vaisseaux."
+msgstr "%s heeft geen scheepswerf: bouw er een (HB niveau 3) om schepen te produceren."
+
+#: scripts/ui/shipyard_window.gd:91
+msgid "%s  ·  chantier niveau %d : production %d %% plus rapide."
+msgstr "%s  ·  werf niveau %d: productie %d%% sneller."
+
+#: scripts/ui/shipyard_window.gd:122
+msgid "Attaque %s  ·  Bouclier %s  ·  Coque %s"
+msgstr "Aanval %s  ·  Schild %s  ·  Romp %s"
+
+#: scripts/ui/shipyard_window.gd:125
+msgid "Énergie +%s par satellite  ·  reste en orbite"
+msgstr "Energie +%s per satelliet  ·  blijft in een baan"
+
+#: scripts/ui/shipyard_window.gd:127
+msgid "Vitesse %s (%s)  ·  Soute %s  ·  Carburant %s / 100 u"
+msgstr "Snelheid %s (%s)  ·  Laadruimte %s  ·  Brandstof %s / 100 eenh."
+
+#: scripts/ui/shipyard_window.gd:139
+msgid "%s par vaisseau"
+msgstr "%s per schip"
+
+#: scripts/ui/shipyard_window.gd:147
+msgid "Autant que les ressources le permettent"
+msgstr "Zoveel als de grondstoffen toelaten"
+
+#: scripts/ui/shipyard_window.gd:150
+msgid "Construire"
+msgstr "Bouwen"
+
+#: scripts/ui/shipyard_window.gd:163
+msgid "toutes les cibles"
+msgstr "alle doelen"
+
+#: scripts/ui/shipyard_window.gd:163
+msgid "les tourelles"
+msgstr "de torens"
+
+#: scripts/ui/shipyard_window.gd:164
+msgid "×%s contre %s"
+msgstr "×%s tegen %s"
+
+#: scripts/ui/shipyard_window.gd:167
+msgid "Tir rapide : %s"
+msgstr "Snelvuur: %s"
+
+#: scripts/ui/shipyard_window.gd:188
+msgid "File de production"
+msgstr "Productiewachtrij"
+
+#: scripts/ui/shipyard_window.gd:190
+msgid "Aucune production en cours."
+msgstr "Geen productie bezig."
+
+#: scripts/ui/shipyard_window.gd:198
+msgid "sur %d"
+msgstr "van %d"
+
+#: scripts/ui/shipyard_window.gd:205
+msgid "Flotte stationnée"
+msgstr "Gestationeerde vloot"
+
+#: scripts/ui/shipyard_window.gd:207
+msgid "Aucun vaisseau sur %s."
+msgstr "Geen schepen op %s."
+
+#: scripts/ui/shipyard_window.gd:239
+msgid "Prochain : %s   ·   file terminée dans %s"
+msgstr "Volgende: %s   ·   wachtrij klaar over %s"
+
+#: scripts/ui/side_menu.gd:17
+msgid "Empires"
+msgstr "Rijken"
+
+#: scripts/ui/side_menu.gd:17
+msgid "Recherche"
+msgstr "Onderzoek"
+
+#: scripts/ui/side_menu.gd:17
+msgid "Chantier"
+msgstr "Werf"
+
+#: scripts/ui/side_menu.gd:41
+msgid "Colonie :"
+msgstr "Kolonie:"
+
+#: scripts/ui/side_menu.gd:47
+msgid "Changer de colonie"
+msgstr "Kolonie wisselen"
+
+#: scripts/ui/splash_screen.gd:176
+msgid "Bâtissez. Explorez. Conquérez."
+msgstr "Bouw. Verken. Verover."
+
+#: scripts/ui/splash_screen.gd:199
+msgid "Préparation…"
+msgstr "Voorbereiden…"
+
+#: scripts/ui/status_panel.gd:19
+msgid "Ouvrir le laboratoire"
+msgstr "Laboratorium openen"
+
+#: scripts/ui/status_panel.gd:70
+msgid "RECHERCHE  —  aucune en cours"
+msgstr "ONDERZOEK  —  geen bezig"
+
+#: scripts/ui/status_panel.gd:74
+msgid "RECHERCHE  %s niv. %d  (%s)"
+msgstr "ONDERZOEK  %s niv. %d  (%s)"
+
+#: scripts/ui/status_panel.gd:81
+msgid "Raid pirate sur %s dans %s !"
+msgstr "Piratenraid op %s over %s!"
+
+#: scripts/ui/status_panel.gd:89
+msgid "Flotte de %s en approche de %s : %s !"
+msgstr "Vloot van %s nadert %s: %s!"
+
+#: scripts/ui/status_panel.gd:96
+msgid "Sauvegarde auto"
+msgstr "Autosave"
+
+#: scripts/ui/status_panel.gd:98
+msgid "Sauvegarde auto : il y a %s"
+msgstr "Autosave: %s geleden"
+
+#: scripts/ui/status_panel.gd:99
+msgid "Constructeurs %d/%d   ·   Drones %d/%d   ·   Flottes en vol %d   ·   %s"
+msgstr "Bouwers %d/%d   ·   Drones %d/%d   ·   Vloten onderweg %d   ·   %s"
+
+#: scripts/ui/tile_panel.gd:63
+msgid "Zone inconnue"
+msgstr "Onbekende zone"
+
+#: scripts/ui/tile_panel.gd:70
+msgid "Zone couverte de nuages. Envoyez un drone sonde pour l'explorer et l'ajouter à votre territoire."
+msgstr "Zone bedekt door wolken. Stuur een sonde-drone om haar te verkennen en aan je gebied toe te voegen."
+
+#: scripts/ui/tile_panel.gd:74
+msgid "Territoire de la colonie"
+msgstr "Gebied van de kolonie"
+
+#: scripts/ui/tile_panel.gd:76
+msgid "Zone repérée, hors territoire"
+msgstr "Zone gezien, buiten het gebied"
+
+#: scripts/ui/tile_panel.gd:78
+msgid "Non explorée"
+msgstr "Niet verkend"
+
+#: scripts/ui/tile_panel.gd:80
+msgid "Richesse du gisement : ×%s"
+msgstr "Rijkdom van de afzetting: ×%s"
+
+#: scripts/ui/tile_panel.gd:85
+msgid "Exploration en cours"
+msgstr "Verkenning bezig"
+
+#: scripts/ui/tile_panel.gd:85
+msgid "Déblaiement en cours"
+msgstr "Vrijmaken bezig"
+
+#: scripts/ui/tile_panel.gd:85
+msgid "Terraformation en cours"
+msgstr "Terravorming bezig"
+
+#: scripts/ui/tile_panel.gd:86
+msgid "Travaux en cours"
+msgstr "Werk bezig"
+
+#: scripts/ui/tile_panel.gd:100
+msgid "Exploration"
+msgstr "Verkenning"
+
+#: scripts/ui/tile_panel.gd:102
+msgid "Drones sondes disponibles : %d / %d"
+msgstr "Beschikbare sonde-drones: %d / %d"
+
+#: scripts/ui/tile_panel.gd:104 scripts/ui/tile_panel.gd:123 scripts/ui/tile_panel.gd:135
+msgid "Durée : %s"
+msgstr "Duur: %s"
+
+#: scripts/ui/tile_panel.gd:105
+msgid "Lancer l'exploration"
+msgstr "Verkenning starten"
+
+#: scripts/ui/tile_panel.gd:115
+msgid "Trop éloignée : explorez d'abord les cases voisines de votre territoire."
+msgstr "Te ver weg: verken eerst de tegels naast je gebied."
+
+#: scripts/ui/tile_panel.gd:121
+msgid "Déblayer"
+msgstr "Vrijmaken"
+
+#: scripts/ui/tile_panel.gd:124
+msgid "Déblayer la zone"
+msgstr "Zone vrijmaken"
+
+#: scripts/ui/tile_panel.gd:130
+msgid "Terraformer"
+msgstr "Terravormen"
+
+#: scripts/ui/tile_panel.gd:132
+msgid "Nécessite la recherche Terraformation (laboratoire)."
+msgstr "Vereist het onderzoek Terravorming (laboratorium)."
+
+#: scripts/ui/tile_panel.gd:136
+msgid "Rocher → Sol fertile"
+msgstr "Rots → Vruchtbare grond"
+
+#: scripts/ui/tile_panel.gd:136
+msgid "Plaine → Sol fertile"
+msgstr "Vlakte → Vruchtbare grond"
+
+#: scripts/ui/tile_panel.gd:148
+msgid "Construire ici"
+msgstr "Hier bouwen"
+
+#: scripts/ui/tile_panel.gd:159
+msgid "%s\nCoût : %s\nDurée : %s%s"
+msgstr "%s\nKosten: %s\nDuur: %s%s"
+
+#: scripts/ui/tile_panel.gd:176
+msgid "Coût :"
+msgstr "Kosten:"
+
+#: scripts/ui/top_bar.gd:68
+msgid "PLEIN"
+msgstr "VOL"
+
+#: scripts/ui/top_bar.gd:70
+msgid "%s : %s / %s\nProduction : %s\nConsommation : %s"
+msgstr "%s: %s / %s\nProductie: %s\nVerbruik: %s"
+
+#: scripts/ui/top_bar.gd:80
+msgid "Énergie utilisée / produite.\nEn cas de déficit, les mines produisent moins."
+msgstr "Energie gebruikt / geproduceerd.\nBij een tekort produceren de mijnen minder."
+
+#: scripts/ui/top_bar.gd:87
+msgid "FAMINE !"
+msgstr "HONGERSNOOD!"
+
+#: scripts/ui/top_bar.gd:90
+msgid "Main d'œuvre %d %%"
+msgstr "Arbeidskracht %d%%"
+
+#: scripts/ui/top_bar.gd:92
+msgid "Colons employés / logés.\nConstruisez des habitats si la main d'œuvre manque.\nLes colons consomment de la biomasse."
+msgstr "Kolonisten aan het werk / gehuisvest.\nBouw habitats als er te weinig arbeidskrachten zijn.\nKolonisten verbruiken biomassa."
+
+#: scripts/ui/tutorial.gd:236
+msgid "Visez-la et appuyez sur la gâchette, ou touchez-la du doigt."
+msgstr "Richt erop en druk op de trekker, of tik erop met je vinger."
+
+#: scripts/ui/tutorial.gd:236
+msgid "Cliquez dessus."
+msgstr "Klik erop."
+
+#: scripts/ui/tutorial.gd:256
+msgid "Bienvenue, commandant !"
+msgstr "Welkom, Commandant!"
+
+#: scripts/ui/tutorial.gd:257
+msgid "Je suis ARIA, l'intelligence de bord de votre colonie. En quelques minutes, je vous montre comment la faire grandir : suivez les repères dorés."
+msgstr "Ik ben ARIA, de boordintelligentie van je kolonie. In een paar minuten laat ik je zien hoe je haar laat groeien: volg de gouden markeringen."
+
+#: scripts/ui/tutorial.gd:258
+msgid "C'est parti"
+msgstr "Aan de slag"
+
+#: scripts/ui/tutorial.gd:261
+msgid "La console"
+msgstr "De console"
+
+#: scripts/ui/tutorial.gd:262
+msgid "Votre colonie est posée sur une console. Saisissez un de ses flancs (bouton de la poignée, ou pincez à main nue) pour la déplacer ; à deux mains, agrandissez-la ou tournez-la. Saisissez le plateau pour faire glisser la colonie. Essayez !"
+msgstr "Je kolonie staat op een console. Pak een van de zijkanten vast (grijpknop, of knijp met je blote hand) om hem te verplaatsen; met twee handen vergroot of draai je hem. Pak het blad vast om de kolonie te verschuiven. Probeer het!"
+
+#: scripts/ui/tutorial.gd:267
+msgid "La vue"
+msgstr "Het beeld"
+
+#: scripts/ui/tutorial.gd:268
+msgid "Regardez autour de vous : bouton du milieu enfoncé (ou ZQSD) pour vous déplacer, clic droit enfoncé pour pivoter, molette pour zoomer. Essayez !"
+msgstr "Kijk rond: houd de middelste knop ingedrukt (of WASD) om te verschuiven, houd de rechtermuisknop ingedrukt om te draaien, gebruik het scrollwiel om te zoomen. Probeer maar!"
+
+#: scripts/ui/tutorial.gd:270 scripts/ui/tutorial.gd:274 scripts/ui/tutorial.gd:279 (+3)
+msgid "Suivant"
+msgstr "Volgende"
+
+#: scripts/ui/tutorial.gd:272
+msgid "Les commandes"
+msgstr "De bediening"
+
+#: scripts/ui/tutorial.gd:273
+msgid "Visez avec la manette et appuyez sur la gâchette pour cliquer. Joystick droit : zoomer et pivoter ; joystick gauche : faire défiler la colonie ; clic du joystick : reposer la console devant vous. B annule ou ferme une fenêtre, X ouvre le menu. Sans manette : touchez l'écran de la console et les verres du bout de l'index, ou pincez pour viser de loin."
+msgstr "Richt met de controller en druk op de trekker om te klikken. Rechterstick: zoomen en draaien; linkerstick: de kolonie verschuiven; stick indrukken: de console weer voor je neerzetten. B annuleert of sluit een venster, X opent het menu. Zonder controllers: raak het scherm van de console en de glazen panelen aan met je wijsvingertop, of knijp om van ver te richten."
+
+#: scripts/ui/tutorial.gd:276
+msgid "Vos ressources"
+msgstr "Je grondstoffen"
+
+#: scripts/ui/tutorial.gd:277
+msgid "Voici vos ressources : énergie, métal, cristal, hydrogène, biomasse et colons. Elles se produisent en temps réel, même quand le jeu est fermé."
+msgstr "Dit zijn je grondstoffen: energie, metaal, kristal, waterstof, biomassa en kolonisten. Ze worden in realtime geproduceerd, zelfs als het spel gesloten is."
+
+#: scripts/ui/tutorial.gd:281
+msgid "Première construction"
+msgstr "Je eerste gebouw"
+
+#: scripts/ui/tutorial.gd:283
+msgid "Construisons une foreuse à métal : choisissez la carte « %s » dans la barre de construction."
+msgstr "Laten we een metaalboor bouwen: kies de kaart ‘%s’ in de bouwbalk."
+
+#: scripts/ui/tutorial.gd:284
+msgid "Posez la foreuse sur un gisement de métal : la case indiquée par la flèche. Les mines ne se construisent que sur leur gisement."
+msgstr "Plaats de boor op een metaalafzetting: de tegel die de pijl aanwijst. Mijnen kun je alleen op hun eigen afzetting bouwen."
+
+#: scripts/ui/tutorial.gd:286
+msgid "Deux chantiers à la fois"
+msgstr "Twee bouwprojecten tegelijk"
+
+#: scripts/ui/tutorial.gd:288
+msgid "Bravo ! Les travaux prennent du temps et occupent un constructeur, mais vous en avez deux. Lancez tout de suite un extracteur de cristal : carte « %s »."
+msgstr "Goed zo! Bouwen kost tijd en houdt een bouwer bezig, maar je hebt er twee. Start meteen een kristalextractor: kaart ‘%s’."
+
+#: scripts/ui/tutorial.gd:289
+msgid "Posez l'extracteur sur un gisement de cristal, indiqué par la flèche."
+msgstr "Plaats de extractor op een kristalafzetting, aangewezen door de pijl."
+
+#: scripts/ui/tutorial.gd:291
+msgid "L'énergie"
+msgstr "Energie"
+
+#: scripts/ui/tutorial.gd:293
+msgid "Vos mines consomment de l'énergie : sans elle, elles tournent au ralenti. Construisez une centrale solaire (onglet « %s », carte « %s »)."
+msgstr "Je mijnen verbruiken energie: zonder energie draaien ze op een laag pitje. Bouw een zonnecentrale (tabblad ‘%s’, kaart ‘%s’)."
+
+#: scripts/ui/tutorial.gd:294
+msgid "Posez la centrale solaire sur une case libre de votre territoire, par exemple celle indiquée."
+msgstr "Plaats de zonnecentrale op een vrije tegel in je gebied, bijvoorbeeld de aangewezen tegel."
+
+#: scripts/ui/tutorial.gd:296
+msgid "Les objectifs"
+msgstr "Doelen"
+
+#: scripts/ui/tutorial.gd:297
+msgid "Les objectifs guident votre progression. Dès que l'un est rempli (✔), appuyez sur « Récupérer » pour toucher sa récompense."
+msgstr "Doelen sturen je voortgang. Zodra er een voltooid is (✔), druk je op ‘Ophalen’ om de beloning te innen."
+
+#: scripts/ui/tutorial.gd:301
+msgid "Explorer"
+msgstr "Verkennen"
+
+#: scripts/ui/tutorial.gd:304
+msgid "Lancez l'exploration : un drone sonde part révéler la case et ce qu'elle cache (gisements, ruines…)."
+msgstr "Start de verkenning: een sonde-drone vertrekt om de tegel te onthullen, en wat er verborgen ligt (afzettingen, ruïnes…)."
+
+#: scripts/ui/tutorial.gd:307
+msgid "Agrandissez votre territoire en explorant : sélectionnez la case sous les nuages indiquée par la flèche."
+msgstr "Vergroot je gebied door te verkennen: selecteer de tegel onder de wolken die de pijl aanwijst."
+
+#: scripts/ui/tutorial.gd:312
+msgid "Les colons"
+msgstr "Kolonisten"
+
+#: scripts/ui/tutorial.gd:313
+msgid "Les mines emploient des colons, logés dans les habitats et nourris par la biomasse des serres. Si la main d'œuvre manque, construisez un habitat (onglet « %s »)."
+msgstr "Mijnen zetten kolonisten aan het werk, die in habitats wonen en gevoed worden met biomassa uit de kassen. Zijn er te weinig arbeidskrachten, bouw dan een habitat (tabblad ‘%s’)."
+
+#: scripts/ui/tutorial.gd:317
+msgid "Gérer un bâtiment"
+msgstr "Een gebouw beheren"
+
+#: scripts/ui/tutorial.gd:318
+msgid "Sélectionnez un bâtiment, par exemple le centre de commandement indiqué par la flèche : vous pourrez l'améliorer, régler sa puissance, le déplacer ou le démonter."
+msgstr "Selecteer een gebouw, bijvoorbeeld het commandocentrum dat de pijl aanwijst: je kunt het verbeteren, het vermogen instellen, het verplaatsen of afbreken."
+
+#: scripts/ui/tutorial.gd:324
+msgid "La suite de l'aventure"
+msgstr "Hoe het verder gaat"
+
+#: scripts/ui/tutorial.gd:325
+msgid "Ici : la galaxie (missions, espionnage, conquêtes), les empires rivaux, la recherche, le chantier spatial et les rapports. Je vous présenterai chaque fenêtre à sa première ouverture. Bonne conquête, commandant !"
+msgstr "Hier vind je de melkweg (missies, spionage, veroveringen), de rivaliserende rijken, het onderzoek, de scheepswerf en de rapporten. Ik stel elk venster voor zodra je het voor het eerst opent. Veel succes met veroveren, Commandant!"
+
+#: scripts/ui/tutorial.gd:327
+msgid "Commencer l'aventure"
+msgstr "Begin het avontuur"
+
+#: scripts/ui/tutorial.gd:330
+msgid "Étape %d / %d"
+msgstr "Stap %d / %d"
+
+#: scripts/ui/tutorial.gd:343
+msgid "Compris"
+msgstr "Begrepen"
+
+#: scripts/ui/tutorial.gd:343
+msgid "Conseil"
+msgstr "Tip"
+
+#: scripts/ui/tutorial.gd:346
+msgid "Le laboratoire"
+msgstr "Laboratorium"
+
+#: scripts/ui/tutorial.gd:347
+msgid "Une seule recherche à la fois pour tout l'empire. Les onglets classent les technologies ; beaucoup débloquent des bâtiments et des vaisseaux. Chaque niveau de laboratoire accélère les recherches."
+msgstr "Eén onderzoek tegelijk voor het hele rijk. De tabbladen delen de technologieën in; veel ervan ontgrendelen gebouwen en schepen. Elk niveau van het laboratorium versnelt het onderzoek."
+
+#: scripts/ui/tutorial.gd:349
+msgid "Le chantier spatial"
+msgstr "Scheepswerf"
+
+#: scripts/ui/tutorial.gd:350
+msgid "Les vaisseaux se construisent par lots, dans une file d'attente. Commencez par des sondes espion et des chasseurs : les avant-postes pirates les plus proches sont faibles."
+msgstr "Schepen worden in reeksen gebouwd, in een wachtrij. Begin met spionagesondes en jagers: de dichtstbijzijnde piratenbuitenposten zijn zwak."
+
+#: scripts/ui/tutorial.gd:352
+msgid "La galaxie"
+msgstr "Melkweg"
+
+#: scripts/ui/tutorial.gd:354
+msgid "La galaxie est posée sur la console : saisissez le plateau ou utilisez les joysticks pour la faire défiler, zoomer et pivoter. Visez une planète et appuyez sur la gâchette pour la choisir ; sa fiche et les missions sont sur le panneau de droite. Espionnez toujours avant d'attaquer !"
+msgstr "De melkweg staat op de console: pak het blad vast of gebruik de sticks om hem te verschuiven, te zoomen en te draaien. Richt op een planeet en druk op de trekker om hem te kiezen; de gegevens en missies staan op het rechterpaneel. Bespioneer altijd voordat je aanvalt!"
+
+#: scripts/ui/tutorial.gd:356
+msgid "Glissez pour tourner, molette pour zoomer, double-clic pour centrer. Cliquez sur une planète pour voir sa fiche et y envoyer une mission : espionner, attaquer, coloniser, transporter. Espionnez toujours avant d'attaquer !"
+msgstr "Sleep om te draaien, gebruik het scrollwiel om te zoomen, dubbelklik om te centreren. Klik op een planeet om de gegevens te zien en er een missie naartoe te sturen: spioneren, aanvallen, koloniseren, transporteren. Bespioneer altijd voordat je aanvalt!"
+
+#: scripts/ui/tutorial.gd:358
+msgid "Les empires rivaux"
+msgstr "Rivaliserende rijken"
+
+#: scripts/ui/tutorial.gd:359
+msgid "D'autres empires grandissent en même temps que vous. Suivez le classement, proposez des alliances et méfiez-vous des conquérants."
+msgstr "Andere rijken groeien tegelijk met jou. Volg de ranglijst, stel verbonden voor en pas op voor veroveraars."
+
+#: scripts/ui/tutorial.gd:361
+msgid "Les rapports"
+msgstr "Rapporten"
+
+#: scripts/ui/tutorial.gd:362
+msgid "Combats, espionnages et événements arrivent ici. Les combats se revoient en cinématique."
+msgstr "Gevechten, spionage en gebeurtenissen komen hier binnen. Gevechten kun je terugkijken als filmpje."
+
+#: scripts/ui/tutorial.gd:364
+msgid "La gestion de l'énergie"
+msgstr "Energiebeheer"
+
+#: scripts/ui/tutorial.gd:365
+msgid "Réglez la puissance de chaque installation pour équilibrer production et consommation : une énergie insuffisante ralentit les mines."
+msgstr "Stel het vermogen van elke installatie in om productie en verbruik in evenwicht te brengen: te weinig energie vertraagt de mijnen."
+
+#: scripts/ui/tutorial.gd:367
+msgid "Alerte pirate !"
+msgstr "Piratenalarm!"
+
+#: scripts/ui/tutorial.gd:368
+msgid "Des pirates approchent de votre colonie. Construisez des tourelles de défense et un générateur de bouclier, et gardez des vaisseaux à quai : un raid repoussé rapporte des victoires aux objectifs."
+msgstr "Piraten naderen je kolonie. Bouw verdedigingstorens en een schildgenerator, en houd schepen in de haven: elke afgeslagen raid telt als overwinning voor je doelen."
+
+#: scripts/ui/tutorial.gd:438
+msgid "ARIA · IA de bord"
+msgstr "ARIA · Boord-AI"
+
+#: scripts/ui/tutorial.gd:446
+msgid "Ne plus afficher les conseils"
+msgstr "Geen tips meer tonen"
+
+#: scripts/ui/tutorial.gd:446
+msgid "Passer le didacticiel"
+msgstr "Tutorial overslaan"
+
+#: scripts/ui/tutorial.gd:457
+msgid "À vous de jouer…"
+msgstr "Jouw beurt…"
+
+#: scripts/ui/welcome_window.gd:11
+msgid "Bon retour, Commandant !"
+msgstr "Welkom terug, Commandant!"
+
+#: scripts/ui/welcome_window.gd:16
+msgid "Absence : %s. Vos colonies ont continué de tourner."
+msgstr "Afwezig: %s. Je kolonies zijn gewoon doorgedraaid."
+
+#: scripts/ui/welcome_window.gd:41
+msgid "Événements pendant votre absence (%d)"
+msgstr "Gebeurtenissen tijdens je afwezigheid (%d)"
+
+#: scripts/ui/welcome_window.gd:43
+msgid "Rien de notable ne s'est produit."
+msgstr "Er is niets bijzonders gebeurd."
+
+#: scripts/ui/welcome_window.gd:51
+msgid "… et %d autres événements (voir les rapports)."
+msgstr "… en nog %d gebeurtenissen (zie de rapporten)."
+
+#: scripts/ui/welcome_window.gd:52
+msgid "Continuer"
+msgstr "Doorgaan"
+
+#: scripts/view/galaxy_view_3d.gd:365
+msgid "Planète libre"
+msgstr "Vrije planeet"
+
+#: scripts/view/galaxy_view_3d.gd:372
+msgid "  (allié)"
+msgstr "  (bondgenoot)"
+
+#: scripts/view/galaxy_view_3d.gd:376
+msgid "Sans défense"
+msgstr "Onverdedigd"
+
+#: scripts/view/galaxy_view_3d.gd:376
+msgid "Pirates niv. %d"
+msgstr "Piraten niv. %d"

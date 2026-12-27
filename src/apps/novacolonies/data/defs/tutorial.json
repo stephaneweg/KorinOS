@@ -1,0 +1,26 @@
+{
+ "STEPS": [
+  "welcome",
+  "view",
+  "controls",
+  "resources",
+  "mine",
+  "crystal",
+  "energy",
+  "quests",
+  "explore",
+  "colonists",
+  "building",
+  "menus"
+ ],
+ "TIPS": [
+  "research",
+  "shipyard",
+  "galaxy",
+  "empires",
+  "reports",
+  "energy",
+  "raid"
+ ],
+ "CHECK_INTERVAL": 0.2
+}

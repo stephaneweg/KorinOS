@@ -1,0 +1,19 @@
+# Nova Colonies (port natif du jeu Godot SpaceGame)
+
+Demande de l'utilisateur (26/12/2026) : porter son jeu Godot `~/projects/SpaceGame` (« Nova Colonies », gestion
+spatiale 3D, ~19 000 lignes de GDScript) en jeu natif Korin en C++, sans Godot : « mêmes assets, même mécanique,
+règles, même GUI, son… bref, même jeu ». Fait dans `src/apps/novacolonies` (27/12/2026), version PC seulement
+(GlKit / Mesa Intel), ajouté à main à sa demande.
+
+- Construction propre au projet : `python3 -I tools/build.py` (deux tâches : plus épuise les 64 descripteurs ;
+  `make -j` s'y bloquait), pas `pibuild`. `lib/libglkit.a` refait depuis `/lib/glkit.so` (`tools/make_glkit.sh` avec
+  `tools/mesa/glkit`). App assemblée par `tools/install.sh` (pas de paquet pour l'instant).
+- Ressources dans `game/` (113 Mo), copiées du projet Godot par `tools/sync_game.sh` : KayKit, Kenney (CC0), polices
+  OFL, musiques du jeu, **et** vaisseaux CraftPix et blocs `spaceship_blocks_collection` — l'utilisateur a choisi de
+  tout mettre dans le dépôt public malgré la licence CraftPix (pas de redistribution des fichiers bruts) et celle,
+  inconnue, des blocs.
+- L'interface garde les couleurs du jeu (thème bleu nuit de Godot), pas les jetons du bureau : identité du jeu.
+- Vérifié en captures sans fenêtre (`build/main headless … shot=`) et lancé une fois en fenêtre (rendu, musique) ;
+  la souris et le son n'ont pas encore été essayés par l'utilisateur.
+- Pièges : `ak_open` rend 0 pour le premier flux (erreurs négatives) ; un plantage aléatoire dans Mesa (faute à
+  +0x14 dans glkit.so) après des dizaines de lancements a disparu au redémarrage : état du pilote, pas du code.

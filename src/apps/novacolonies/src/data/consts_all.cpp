@@ -1,0 +1,22 @@
+// consts_all.cpp -- généré par tools/gen_all.sh : charge toutes les tables de données.
+#include "core/defs_gen.h"
+#include "data/models_k.h"
+#include "data/base_effects_k.h"
+#include "data/fx3d_k.h"
+#include "data/cloud_veil_k.h"
+#include "data/camera_rig_k.h"
+#include "data/galaxy_view_3d_k.h"
+#include "data/planet_mesh_k.h"
+#include "data/ui_k.h"
+#include "data/battle_cinematic_k.h"
+#include "data/splash_screen_k.h"
+#include "data/nova_logo_k.h"
+#include "data/tutorial_k.h"
+#include "data/credits_window_k.h"
+#include "data/toasts_k.h"
+#include "data/welcome_window_k.h"
+#include "data/galaxy_window_k.h"
+#include "data/galaxy_viewport_k.h"
+#include "data/sfx_k.h"
+
+void load_all_consts () { Defs::load_consts (); ModelsK::load_consts (); BaseEffectsK::load_consts (); Fx3DK::load_consts (); CloudVeilK::load_consts (); CameraRigK::load_consts (); GalaxyK::load_consts (); PlanetMeshK::load_consts (); UIK::load_consts (); BattleK::load_consts (); SplashK::load_consts (); LogoK::load_consts (); TutorialK::load_consts (); CreditsK::load_consts (); ToastsK::load_consts (); WelcomeK::load_consts (); GalaxyWinK::load_consts (); GalaxyVpK::load_consts (); SfxK::load_consts (); }
