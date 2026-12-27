@@ -195,7 +195,7 @@ m.sphere(.05, .2, .8, .065, 'neonb', 10); [m.sphere(-.31, .27, 1.0 + i * .13, .0
 m = new('mole'); m.box(0, 0, 0, .68, .38, .5, 'green', .03); m.box(0, .38, 0, .72, .05, .54, 'leaf', .02); quad(m, 0, .08, .252, .5, .2, 'neony'); quad(m, 0, .13, .256, .34, .1, 'green'); m.box(0, .38, -.26, .72, .72, .1, 'brown', .02); quad(m, 0, .72, -.206, .62, .32, 'screen'); text(m, 'TOC!', 0, .8, -.2, .16, 'neony', .012); lights(m, [(x, 1.1, -.21) for x in (-.3, -.15, 0, .15, .3)])
 for i, (x, z) in enumerate(((-.2, -.1), (.2, -.1), (0, .04), (-.2, .16), (.2, .16))):
     m.cyl(x, .43, z, .085, .012, 'black', seg=12); m.limb = 8 + i % 2
-    m.limb = 5 + i % 3; m.piv[m.limb] = [0, .4, 0, 22 + i % 3]; m.sphere(x, .46, z, .062, 'brown', 9, 1.3); m.sphere(x, .5, z + .055, .018, 'pink', 5); [m.sphere(x + a * .025, .53, z + .045, .01, 'black', 4) for a in (-1, 1)]; m.limb = 0
+    m.limb = 5 + i % 3; m.piv[m.limb] = [0, .4, 0, 27 + i % 3]; m.sphere(x, .46, z, .062, 'brown', 9, 1.3); m.sphere(x, .5, z + .055, .018, 'pink', 5); [m.sphere(x + a * .025, .53, z + .045, .01, 'black', 4) for a in (-1, 1)]; m.limb = 0
 m.push((.28, .5, .24), rz=-35); m.cyl(0, 0, 0, .014, .2, 'wood', seg=6); m.box(0, .18, 0, .12, .08, .08, 'red', .02); m.pop()
 m = new('skee'); m.box(0, 0, .28, .56, .3, 1.26, 'purple', .02); m.box(0, .3, .28, .38, .02, 1.22, 'wood', 0); [m.box(x, .3, .28, .05, .07, 1.26, 'yellow', .01) for x in (-.24, .24)]; m.box(0, 0, -.5, .6, 1.08, .32, 'purple', .03); m.push((0, .36, -.33), rx=-28); m.box(0, 0, 0, .46, .56, .03, 'cream', .01)
 for y, r in ((.12, .1), (.27, .075), (.42, .05)): m.torus(0, y, .03, r, .014, 'red', 'z', 14, 5); disc(m, 0, y, .024, r * .9, 'black')

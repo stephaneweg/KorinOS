@@ -55,7 +55,7 @@ std::vector<Place> Hall::places (const Item &it) const
 	const Def &d = it.D ();
 	float hw = d.w * .5f, hd = d.d * .5f, f = hd + .16f;
 	if (d.fam == FLIP) f = .84f;
-	if (!strcmp (d.id, "skee")) f = 1.38f;
+	if (!strcmp (d.id, "skee")) f = 1.24f;
 	if (!strcmp (d.id, "prizebar")) f = 1.22f;
 	v2 c = it.mid ();
 	auto add = [&] (float ax, float az, float px, float pz, float y, float ry) {
@@ -98,9 +98,9 @@ Place Hall::behind (const Item &it, int k) const
 	const Def &d = it.D ();
 	v2 a { 0, 0 }, p { 0, 0 }; float ry = 0;
 	if (d.seat == S_COUNTER) a = { k == 0 ? 0 : k == 1 ? -1.f : 1.f, -1 }, p = { a.x, -.62f };
-	else if (!strcmp (d.id, "prizebar")) a = { 0, .1f }, p = { 0, .12f };
+	else if (!strcmp (d.id, "prizebar")) a = { 0, -.1f }, p = { 0, -.06f };
 	else if (!strcmp (d.id, "bench")) a = { k ? .5f : -.5f, 1 }, p = { a.x, .62f }, ry = PI;
-	else if (!strcmp (d.id, "desk")) a = { 0, 1 }, p = { 0, .22f }, ry = PI;
+	else if (!strcmp (d.id, "desk")) a = { 0, 1 }, p = { 0, .42f }, ry = PI;
 	v2 c = it.mid (), A2 = turned (a, it.r), P2 = turned (p, it.r);
 	q.cx = (int) floorf (c.x + A2.x), q.cz = (int) floorf (c.y + A2.y), q.p = c + P2, q.ry = ry + (float) it.r * PI / 2, q.ok = walk (q.cx, q.cz, true);
 	if (!q.ok) for (int z = it.z - 1; z <= it.z + it.d () && !q.ok; z++) for (int x = it.x - 1; x <= it.x + it.w (); x++) if (walk (x, z, true)) { q.cx = x, q.cz = z, q.ok = true; break; }

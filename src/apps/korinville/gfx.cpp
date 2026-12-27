@@ -409,7 +409,9 @@ static GLuint fboMs, rbCol, rbDepth, fboRes, texRes, fboB[2], texB[2], fboThumb,
 static int tw, th, tms, landCount, shadowSize;
 static float modelScale = 1;
 static int nLayers;
-static std::map<uint32_t, int> thumbs;
+struct Thumb { int slot; uint32_t used; };
+static std::map<uint32_t, Thumb> thumbs;
+static uint32_t thumbTick;
 static std::string rname;
 
 static GLuint shader (GLenum t, const std::string &src, std::string &err)
@@ -434,7 +436,7 @@ unsigned makeProgram (const char *vs_, const char *fs, std::string &err)
 	auto put = [] (std::string &s, const char *mark, const char *code) { size_t p = s.find (mark); if (p != std::string::npos) s.replace (p, strlen (mark), code ? code : ""); };
 	put (vs, "//LIMB\n", gfxLimb), put (f, "//FLOORFN\n", gfxFloorFn), put (f, "//FLOOR\n", gfxFloor);
 	bool lit = f.find ("shade (") != std::string::npos;
-	GLuint a = shader (GL_VERTEX_SHADER, std::string (HEAD) + vs, err), b = a ? shader (GL_FRAGMENT_SHADER, std::string (HEAD) + HASH + (lit ? LIT : "") + fs, err) : 0;
+	GLuint a = shader (GL_VERTEX_SHADER, std::string (HEAD) + vs, err), b = a ? shader (GL_FRAGMENT_SHADER, std::string (HEAD) + HASH + (lit ? LIT : "") + f, err) : 0;
 	if (!a || !b) return 0;
 	GLuint p = glCreateProgram ();
 	glAttachShader (p, a), glAttachShader (p, b);
@@ -732,7 +734,7 @@ static m4 viewMatrix (const View &v, v3 &r, v3 &u, v3 &f)
 
 void Gfx::begin (const View &v, const Light &l)
 {
-	view = v, light = l;
+	view = v, light = l, thumbTick++;
 	for (auto &a : lists) a.clear ();
 	ghosts.clear (), parts.clear ();
 	viewProj = viewMatrix (v, g_right, g_up, g_fwd);
@@ -960,11 +962,17 @@ int Gfx::thumb (int mi, int variant, float yaw, float zoom, bool big)
 	if (big && nBig >= 8 && !thumbs.count (((uint32_t) mi * 32 + (uint32_t) variant) | 1u << 30)) big = false;
 	uint32_t key = ((uint32_t) mi * 32 + (uint32_t) variant) | (big ? 1u << 30 : 0);
 	auto it = thumbs.find (key);
-	if (it != thumbs.end ()) return it->second;
-	if (thumbBudget <= 0 || (!big && nSmall >= 224)) return -1;
+	if (it != thumbs.end ()) { it->second.used = thumbTick; return it->second.slot; }
+	if (thumbBudget <= 0) return -1;
+	int slot;
+	if (!big && nSmall >= 224) {	// l'atlas est plein : la vignette la plus ancienne cède sa case (jamais une de cette image)
+		auto old = thumbs.end ();
+		for (auto q = thumbs.begin (); q != thumbs.end (); ++q) if (q->second.slot < 256 && q->second.used + 2 < thumbTick && (old == thumbs.end () || q->second.used < old->second.used)) old = q;
+		if (old == thumbs.end ()) return -1;
+		slot = old->second.slot, thumbs.erase (old);
+	} else slot = big ? 256 + nBig++ : nSmall++;
 	thumbBudget--;
-	int slot = big ? 256 + nBig++ : nSmall++;
-	thumbs[key] = slot;
+	thumbs[key] = { slot, thumbTick };
 	GLint old = 0, vp[4];
 	glGetIntegerv (GL_FRAMEBUFFER_BINDING, &old), glGetIntegerv (GL_VIEWPORT, vp);
 	GLboolean sc = glIsEnabled (GL_SCISSOR_TEST);

@@ -67,8 +67,8 @@ const Def DEFS[] = {
 	{ "bench", "Établi", "Restaurer les bornes du marché, et réparer plus vite.", K_STAFF, F_NONE, 2, 1, 10, 1800, 0, 0, 0, 0, 1, 0, S_NONE, PO_WORK, FL_WORK, .01f },
 	{ "rack", "Rayonnage", "Un technicien rend une pièce de plus par recyclage.", K_STAFF, F_NONE, 1, 1, 10, 500, 0, 0, 0, 0, 0, 0, S_NONE, 0, FL_WORK, 0 },
 	{ "press", "Presse à pièces", "Fabrique une pièce détachée chaque matin.", K_STAFF, F_NONE, 1, 1, 14, 4200, 0, 0, 0, 0, 2, 0, S_NONE, 0, FL_WORK, .01f },
-	{ "desk", "Bureau de création", "Une place pour un créateur.", K_STAFF, F_NONE, 1, 1, 11, 1500, 0, 0, 0, 0, 0, 0, S_NONE, PO_WORK, FL_STUDIO, .01f },
-	{ "whiteboard", "Tableau blanc", "Les idées y restent. Certaines sont bonnes.", K_STAFF, F_NONE, 1, 1, 12, 900, 0, 0, 0, 0, 0, 1, S_NONE, 0, FL_STUDIO, 0 },
+	{ "desk", "Bureau de création", "Une place pour un créateur.", K_STAFF, F_NONE, 2, 1, 11, 1500, 0, 0, 0, 0, 0, 0, S_NONE, PO_WORK, FL_STUDIO, .01f },
+	{ "whiteboard", "Tableau blanc", "Les idées y restent. Certaines sont bonnes.", K_STAFF, F_NONE, 2, 1, 12, 900, 0, 0, 0, 0, 0, 1, S_NONE, 0, FL_STUDIO, 0 },
 	{ "coffee", "Coin café", "Le studio avance un peu plus vite.", K_STAFF, F_NONE, 1, 1, 13, 1400, 0, 0, 0, 0, 0, 1, S_NONE, 0, FL_STUDIO, .01f },
 	{ "server", "Serveur", "Moins de bugs, plus de petites lumières.", K_STAFF, F_NONE, 1, 1, 17, 5200, 0, 0, 0, 0, 1, 0, S_NONE, 0, FL_STUDIO, .02f },
 
