@@ -65,7 +65,8 @@ sh tools/office/build.sh korinarcade      # Pi
 
 - Banc Linux (llvmpipe) : `--selftest` 11 sur 11 ; les panneaux regardés en français, les principaux aussi en anglais ; huit
   parties de gestes au hasard sous ASAN et UBSAN (interface et règles, sans la vue 3D), aucune faute.
-- Korin PC sous QEMU q35 (`tools/korinarcade/pctest.py`) : lancement, `--selftest` 11 sur 11, écran titre.
+- Korin PC sous QEMU q35 (`tools/korinarcade/pctest.py`) : lancement, `--selftest` 11 sur 11, écran titre, ouverture de « Nouvelle
+  partie » à la souris (`--flat`). Sans KVM ni GPU, une image y prend des dizaines de secondes : la partie n'y a pas été jouée.
 - Pi : compilé et lié en AArch64, jamais lancé.
 - **Pas confirmé** : un vrai PC et sa fluidité, le son sur de vrais haut-parleurs, tout sur le Pi.
 - Le paquet n'est pas publié (`[app.korinarcade]`, 1.0.0 dans `tools/pkg/versions.ini`).
