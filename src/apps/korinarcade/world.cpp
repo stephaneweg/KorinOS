@@ -54,8 +54,8 @@ static const char *LIMB = R"(
 
 static const char *FLOORFN = R"(
 float star5 (vec2 p, float r) { float a = atan (p.x, p.y), k = cos (floor (0.5 + a * 0.7958) * 1.2566 - a) * length (p); return k - r * (0.62 + 0.38 * cos (a * 5.0) * 0.4); }
-vec3 dots_ (vec3 c, vec2 w, float sc, float seed, vec3 a, vec3 b, vec3 d2, float px)
-{	// des confettis jetés sur une moquette : ronds, anneaux et traits
+vec3 dots_ (vec3 c, vec2 w, float sc, float seed, vec3 a, vec3 b, vec3 d2, float px, float dens)
+{	// des confettis jetés sur une moquette : ronds, anneaux et traits ; dens : la part des cases qui en ont un
 	vec2 q = w * sc, i = floor (q), f = fract (q) - 0.5;
 	float h = hash_ (i + seed), k = hash_ (i + seed + 17.3);
 	vec2 o = (vec2 (hash_ (i + seed + 3.1), hash_ (i + seed + 9.7)) - 0.5) * 0.5;
@@ -65,7 +65,7 @@ vec3 dots_ (vec3 c, vec2 w, float sc, float seed, vec3 a, vec3 b, vec3 d2, float
 	else if (k < 0.6) m = 1.0 - smoothstep (0.035 - e, 0.035 + e, abs (r - 0.15));
 	else if (k < 0.85) { float an = h * 30.0; vec2 u = vec2 (cos (an), sin (an)), v = f - o; m = (1.0 - smoothstep (0.03 - e, 0.03 + e, abs (dot (v, u.yx * vec2 (-1.0, 1.0))))) * (1.0 - smoothstep (0.18, 0.20, abs (dot (v, u)))); }
 	else m = 0.0;
-	return mix (c, col, m * 0.9);
+	return mix (c, col, m * 0.9 * step (hash_ (i + seed + 41.7), dens));
 }
 float seam (vec2 q, float w) { vec2 a = abs (fract (q) - 0.5); return smoothstep (0.5 - w - 0.012, 0.5 - w + 0.006, max (a.x, a.y)); }
 )";
@@ -73,14 +73,14 @@ static const char *FLOOR = R"(
 	if (kind >= 9 && kind <= 25) {
 		float fz = 0.93 + 0.14 * n3;	// (le grain)
 		vec2 iw = floor (w); float ck = mod (iw.x + iw.y, 2.0);
-		if (kind == 9) { c = mix (vec3 (0.050, 0.040, 0.150), vec3 (0.075, 0.045, 0.200), n2) * fz; c = dots_ (c, w, 2.3, 1.0, vec3 (0.02, 0.62, 0.85), vec3 (0.90, 0.10, 0.50), vec3 (0.95, 0.62, 0.08), u_px); c = dots_ (c, w + 5.37, 4.1, 7.0, vec3 (0.20, 0.55, 0.30), vec3 (0.45, 0.22, 0.85), vec3 (0.02, 0.50, 0.70), u_px); }
+		if (kind == 9) { c = mix (vec3 (0.050, 0.040, 0.150), vec3 (0.075, 0.045, 0.200), n2) * fz; c = dots_ (c, w, 1.9, 1.0, vec3 (0.02, 0.62, 0.85), vec3 (0.90, 0.10, 0.50), vec3 (0.95, 0.62, 0.08), u_px, 0.58); c = dots_ (c, w + 5.37, 3.3, 7.0, vec3 (0.20, 0.55, 0.30), vec3 (0.45, 0.22, 0.85), vec3 (0.02, 0.50, 0.70), u_px, 0.30); }
 		else if (kind == 10) { c = vec3 (0.32, 0.33, 0.36) * (0.86 + 0.2 * n2) * fz; c *= 1.0 - 0.18 * seam (w * 0.5, 0.004); spec = 0.10; }
 		else if (kind == 11) { float k = mod (floor (w.x * 2.0) + floor (w.y * 2.0), 2.0); c = mix (vec3 (0.70, 0.07, 0.07), vec3 (0.86, 0.82, 0.74), k); c *= 1.0 - 0.15 * seam (w * 2.0, 0.006); spec = 0.18; }
 		else if (kind == 12 || kind == 17) { float col = floor (w.x * 4.0), y = w.y * 0.7 + hash_ (vec2 (col, 2.0)) * 3.0; vec3 A = kind == 12 ? vec3 (0.58, 0.36, 0.17) : vec3 (0.20, 0.095, 0.055), B = kind == 12 ? vec3 (0.70, 0.46, 0.24) : vec3 (0.29, 0.145, 0.085); c = mix (A, B, hash_ (vec2 (col, floor (y)))) * (0.92 + 0.14 * n3); float g = max (smoothstep (0.455, 0.485, abs (fract (w.x * 4.0) - 0.5)), smoothstep (0.488, 0.496, abs (fract (y) - 0.5))); c *= 1.0 - 0.45 * g; spec = 0.12; }
 		else if (kind == 13) { c = mix (vec3 (0.76, 0.78, 0.80), vec3 (0.84, 0.85, 0.86), hash_ (floor (w * 2.0))); c *= 1.0 - 0.25 * seam (w * 2.0, 0.008); spec = 0.2; }
-		else if (kind == 14) { c = vec3 (0.028, 0.030, 0.070) * fz; float y = w.y + 0.22 * sin (w.x * 3.1416 * 2.0) , b = abs (fract (y * 0.8) - 0.5), z2 = abs (fract (y * 0.8 + 0.32) - 0.5), e = 0.8 / u_px; c = mix (c, vec3 (0.95, 0.10, 0.55), 1.0 - smoothstep (0.022 - e, 0.022 + e, b)); c = mix (c, vec3 (0.05, 0.75, 0.90), 1.0 - smoothstep (0.022 - e, 0.022 + e, z2)); c = dots_ (c, w + 2.2, 2.0, 4.0, vec3 (0.95, 0.70, 0.10), vec3 (0.35, 0.90, 0.35), vec3 (0.55, 0.30, 0.95), u_px); }
+		else if (kind == 14) { c = vec3 (0.028, 0.030, 0.070) * fz; float y = w.y + 0.22 * sin (w.x * 3.1416 * 2.0) , b = abs (fract (y * 0.8) - 0.5), z2 = abs (fract (y * 0.8 + 0.32) - 0.5), e = 0.8 / u_px; c = mix (c, vec3 (0.95, 0.10, 0.55), 1.0 - smoothstep (0.022 - e, 0.022 + e, b)); c = mix (c, vec3 (0.05, 0.75, 0.90), 1.0 - smoothstep (0.022 - e, 0.022 + e, z2)); c = dots_ (c, w + 2.2, 1.7, 4.0, vec3 (0.95, 0.70, 0.10), vec3 (0.35, 0.90, 0.35), vec3 (0.55, 0.30, 0.95), u_px, 0.6); }
 		else if (kind == 15) { float k = mod (floor (w.x * 2.0) + floor (w.y * 2.0), 2.0); c = mix (vec3 (0.045, 0.045, 0.060), vec3 (0.80, 0.80, 0.78), k) * (0.96 + 0.06 * n3); spec = 0.3; }
-		else if (kind == 16) { float k = sin (w.x * 6.2832) * 0.10; float y = fract (w.y * 1.5 + k); c = mix (vec3 (0.020, 0.165, 0.290), vec3 (0.030, 0.270, 0.400), step (0.5, y)) * fz; c = dots_ (c, w, 1.7, 5.0, vec3 (0.75, 0.90, 0.85), vec3 (0.98, 0.55, 0.30), vec3 (0.10, 0.60, 0.65), u_px); }
+		else if (kind == 16) { float k = sin (w.x * 6.2832) * 0.10; float y = fract (w.y * 1.5 + k); c = mix (vec3 (0.020, 0.165, 0.290), vec3 (0.030, 0.270, 0.400), step (0.5, y)) * fz; c = dots_ (c, w, 1.45, 5.0, vec3 (0.75, 0.90, 0.85), vec3 (0.98, 0.55, 0.30), vec3 (0.10, 0.60, 0.65), u_px, 0.6); }
 		else if (kind == 18) { vec2 q = vec2 (w.x + w.y, w.x - w.y); float k = mod (floor (q.x) + floor (q.y), 2.0); c = mix (vec3 (0.185, 0.065, 0.330), vec3 (0.290, 0.110, 0.470), k) * fz; vec2 a = abs (fract (q) - 0.5); c = mix (c, vec3 (0.95, 0.68, 0.20), smoothstep (0.462, 0.474, max (a.x, a.y)) * 0.9); }
 		else if (kind == 19) { float v = abs (texture (u_noise, w * 0.13 + n2 * 0.05).r - 0.5); c = mix (vec3 (0.86, 0.84, 0.82), vec3 (0.55, 0.54, 0.57), 1.0 - smoothstep (0.0, 0.06, v)); c *= 1.0 - 0.18 * seam (w, 0.003); spec = 0.45; }
 		else if (kind == 20) { c = vec3 (0.020, 0.024, 0.055); vec2 a = abs (fract (w * 2.0) - 0.5); float l = smoothstep (0.455, 0.480, max (a.x, a.y)); float pu = 0.65 + 0.35 * sin ((w.x + w.y) * 1.2 - u_time * 1.8); c = mix (c, vec3 (0.05, 0.80, 1.0) * pu, l); spec = 0.2; }
