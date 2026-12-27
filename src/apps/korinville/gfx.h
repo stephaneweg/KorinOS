@@ -45,6 +45,8 @@ struct Light {
 	v3 sunDir { 0.45f, 0.8f, 0.35f }, sunCol { 1, 1, 1 }, sky { .6f, .7f, .9f }, ground { .4f, .4f, .35f };
 	float night = 0;	// 0 plein jour, 1 nuit
 	float time = 0;
+	float glow = -1;	// les lampes et les néons (< 0 : comme night)
+	float indoor = 0;	// ce que perd le soleil sous un toit qu'on ne dessine pas (alpha des lumières)
 };
 
 struct Particle { v3 p; float size, alpha; uint32_t col; int kind; };	// kind : 0 rond doux, 1 étoile, 2 confetti
@@ -97,6 +99,10 @@ private:
 };
 
 extern Gfx G;
+
+// un autre jeu peut ajouter, avant init, des membres animés (dans VS_MODEL : d, n, m, t, i_b, i_tint) et des sols (dans
+// FS_LAND : kind, vr, w, f, n1, n2, n3, c, spec) : src/apps/korinarcade/world.cpp
+extern const char *gfxLimb, *gfxFloor, *gfxFloorFn;
 
 unsigned makeProgram (const char *vs, const char *fs, std::string &err);
 

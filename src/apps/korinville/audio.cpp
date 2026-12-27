@@ -27,8 +27,9 @@ static Voice &add (float wait, float f, float amp, float dec, float pan = 0, flo
 	return *b;
 }
 static Voice &nz (float wait, float fc, float amp, float dec, float q = 0.7f, float pan = 0) { Voice &v = add (wait, 0, amp, dec, pan); v.noise = 1, v.fc = fc, v.q = q; return v; }
-static float mtof (float n) { return 440 * powf (2, (n - 69) / 12); }
+[[maybe_unused]] static float mtof (float n) { return 440 * powf (2, (n - 69) / 12); }
 
+#ifndef KV_OWN_SOUNDS	// (Korin Arcade reprend le synthé avec ses effets et sa musique : src/apps/korinarcade/audio.cpp)
 void audioPlay (const char *n)
 {
 	auto is = [&] (const char *s) { return !strcmp (n, s); };
@@ -123,6 +124,8 @@ static void music (float dt, const AudioMood &a)
 	if (++M.step == 16) M.step = 0, M.bar++;
 }
 
+#endif
+
 // --- l'écho : quatre peignes, deux passe-tout -------------------------------------------------------------------------
 
 static float g_c[4][2200], g_ap[2][700]; static int g_ci[4], g_ai[2]; static float g_cl[4];
@@ -145,12 +148,14 @@ void audioRender (short *out, int n, const AudioMood &a)
 	if (a.music > 0 || mg > .001f) music ((float) n * dt, a);
 	// les oiseaux du jour, les grillons de la nuit
 	bird -= (float) n * dt;
+#ifndef KV_OWN_SOUNDS
 	if (bird <= 0) {
 		bird = g_r.f (2.5f, 9);
 		float p = g_r.f (-.8f, .8f), f = g_r.f (2300, 3600);
 		if (a.night < .4f) for (int i = 0, k = 2 + g_r.i (4); i < k; i++) { Voice &v = add (i * g_r.f (.09f, .16f), f * g_r.f (.9f, 1.15f), .020f, .06f, p); v.slide = g_r.f (-3, 4), v.wet = .6f; }
 		else if (a.night > .6f) for (int i = 0; i < 6; i++) { Voice &v = add (i * .055f, 4300, .010f, .02f, p); v.wet = .4f; }
 	}
+#endif
 	(void) cricket;
 	for (int i = 0; i < n; i++) {
 		mg += (a.music - mg) * .0004f, sg += (a.sfx - sg) * .002f;

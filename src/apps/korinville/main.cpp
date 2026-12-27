@@ -35,6 +35,15 @@
 #include "audio.h"
 #include "game.h"
 
+// (Korin Arcade inclut ce fichier avec ses propres noms : src/apps/korinarcade/main.cpp)
+#ifndef APP_ID
+#define APP_ID "korinville"
+#define APP_TITLE "Korinville"
+#define APP_PAK "city.pak"
+#define APP_COLOR 0x2B4C7E
+#define APP_MENU "MVille\nI1\tSauver\tCtrl+S\nI2\tPlein écran\tF9\n-\nI3\tComment jouer\tF1\n"
+#endif
+
 #define TR(s) ((const char *) ui_tr ((long) (s)))
 
 namespace {
@@ -127,7 +136,7 @@ void fullscreen (bool on)
 	if (on) {
 		long scr[4] = { 1920, 1080, 0, 0 };
 		ui_screen ((long) scr);
-		if (ui_window_ex (0, 0, scr[0], scr[1], (long) "Korinville", WF_FRAMELESS | WF_TOP) <= 0) return;
+		if (ui_window_ex (0, 0, scr[0], scr[1], (long) APP_TITLE, WF_FRAMELESS | WF_TOP) <= 0) return;
 	} else {
 		if (g_direct) armgl_window_zone (g_surf, g_winMain, 0, 0, 16, 16);	// (la surface quitte la fenêtre avant sa fin)
 		ui_window_close (0);
@@ -178,7 +187,7 @@ int mapKey (int c)
 	}
 }
 
-const char *MENU = "MVille\nI1\tSauver\tCtrl+S\nI2\tPlein écran\tF9\n-\nI3\tComment jouer\tF1\n";
+const char *MENU = APP_MENU;
 
 // -> faux : fermer. Un appui ou un relâché termine le tour : UIKit peut donner les deux d'affilée (un clic retenu en haut de
 // la fenêtre), et le jeu veut voir chacun dans une image. Un appui là où la souris n'était pas (un écran tactile) attend une
@@ -249,26 +258,26 @@ int main (int argc, char **argv)
 		else if (a == "--flat") flat = true;
 		else if (a == "--size" && i + 1 < argc) sscanf (argv[++i], "%dx%d", &sw, &sh);
 		else if (a == "--quality" && i + 1 < argc) quality = atoi (argv[++i]);
-		else return fprintf (stderr, "usage : korinville [--full] [--size LxH] [--quality 0..3] [--direct | --copy] [--selftest [s]] [--trace] [--flat]\n"), 2;
+		else return fprintf (stderr, "usage : " APP_ID " [--full] [--size LxH] [--quality 0..3] [--direct | --copy] [--selftest [s]] [--trace] [--flat]\n"), 2;
 	}
 	if (!uikit_open (&ui)) return 1;
 	g_mode = armgl_init (0);
 	if (g_mode == ARMGL_NONE) {
-		if (selfSecs < 0) ui_message ((long) "Korinville", (long) TR ("Korinville demande OpenGL ES 3 (GlKit) : pas de GPU ni de rendu par le processeur ici."), UM_OK);
-		else puts ("korinville : pas de GL");
+		if (selfSecs < 0) ui_message ((long) APP_TITLE, (long) TR (APP_TITLE " demande OpenGL ES 3 (GlKit) : pas de GPU ni de rendu par le processeur ici."), UM_OK);
+		else puts (APP_ID " : pas de GL");
 		return 1;
 	}
 	long scr[4] = { 1920, 1080, 0, 0 };
 	ui_screen ((long) scr);
 	long w = std::min<long> (std::max (sw, 640), scr[0] - 60), h = std::min<long> (std::max (sh, 400), scr[1] - 110);
-	g_winMain = ui_window_ex (-1, -1, w, h, (long) "Korinville", WF_RESIZABLE | WF_GLYPH_LIGHT);
+	g_winMain = ui_window_ex (-1, -1, w, h, (long) APP_TITLE, WF_RESIZABLE | WF_GLYPH_LIGHT);
 	if (g_winMain <= 0) return 1;
 	ui_min_size (640, 400);
 	ui_on_resize ((long) onResize, 0);
 	ui_menu ((long) MENU);
 	{	// (la compilation des shaders prend un moment, la première fois : une fenêtre à la couleur du jeu)
-		const char *t = "Korinville";
-		ui_fill (0, 0, ui.w, ui.h, 0x2B4C7E);
+		const char *t = APP_TITLE;
+		ui_fill (0, 0, ui.w, ui.h, APP_COLOR);
 		ui_text ((long) t, ((long) ui.w - ui_text_width ((long) t, 40, (long) ui.font_b)) / 2, (long) ui.h / 2, 0xFFFFFF, 40, (long) ui.font_b, 0);
 		ui_update_all ();
 	}
@@ -282,14 +291,14 @@ int main (int argc, char **argv)
 	if (g_ctx && g_direct && !(g_surf = armgl_window (ui.win, 0, 0, g_capW, g_capH))) g_direct = false;
 	if (g_ctx && !g_surf) g_surf = armgl_surface (g_capW, g_capH);
 	if (!g_ctx || !g_surf || !armgl_make_current (g_ctx, g_surf)) {
-		ui_message ((long) "Korinville", (long) TR ("Pas de surface OpenGL pour la fenêtre."), UM_OK);
+		ui_message ((long) APP_TITLE, (long) TR ("Pas de surface OpenGL pour la fenêtre."), UM_OK);
 		return 1;
 	}
 	kv::GameHost host;
 	std::string dir = argc > 0 && strrchr (argv[0], '/') ? std::string (argv[0], (size_t) (strrchr (argv[0], '/') - argv[0])) : "";
 	struct stat st;		// (data/ est posé à la racine de l'app)
-	host.data = !dir.empty () && stat ((dir + "/city.pak").c_str (), &st) == 0 ? dir : "/apps/korinville.app";
-	host.saves = selfSecs >= 0 ? "/tmp/korinville" : "HOME:/korinville";
+	host.data = !dir.empty () && stat ((dir + "/" APP_PAK).c_str (), &st) == 0 ? dir : "/apps/" APP_ID ".app";
+	host.saves = selfSecs >= 0 ? "/tmp/" APP_ID : "HOME:/" APP_ID;
 	host.lang = ui_lang () ? (const char *) ui_lang () : "fr";	// (son dictionnaire : data/lang ; celui du système n'a que le menu)
 	host.soft = g_mode == ARMGL_SOFT;
 	host.quality = quality;
@@ -300,21 +309,21 @@ int main (int argc, char **argv)
 	host.unixTime = (double) time (nullptr);
 	std::string err;
 	if (!kv::gameInit (host, err)) {
-		fprintf (stderr, "korinville : %s\n", err.c_str ());
-		if (selfSecs < 0) ui_message ((long) "Korinville", (long) err.c_str (), UM_OK);
+		fprintf (stderr, APP_ID " : %s\n", err.c_str ());
+		if (selfSecs < 0) ui_message ((long) APP_TITLE, (long) err.c_str (), UM_OK);
 		return 1;
 	}
-	printf ("korinville : %s, %s, image %s\n", g_mode == ARMGL_GPU ? "GPU" : "processeur", (const char *) glGetString (GL_RENDERER), g_direct ? "directe" : "copiée");
+	printf (APP_ID " : %s, %s, image %s\n", g_mode == ARMGL_GPU ? "GPU" : "processeur", (const char *) glGetString (GL_RENDERER), g_direct ? "directe" : "copiée");
 	fflush (stdout);
 	place ();
 	int bad = 0;
 	if (selfSecs >= 0) {
 		std::string rep;
 		bad = kv::gameSelftest (rep);
-		printf ("%skorinville : %d échec(s)\n", rep.c_str (), bad);
+		printf ("%s" APP_ID " : %d échec(s)\n", rep.c_str (), bad);
 		fflush (stdout);
 	}
-	if (!soundStart ()) fprintf (stderr, "korinville : pas de son (AudioKit ou sa sortie absents)\n");
+	if (!soundStart ()) fprintf (stderr, APP_ID " : pas de son (AudioKit ou sa sortie absents)\n");
 	if (full) fullscreen (true);
 	double t0 = nowS (), fpsT = t0;
 	long frames = 0;
@@ -330,7 +339,7 @@ int main (int argc, char **argv)
 		if (trace) printf ("%7.2f s : jeu %.2f, copie %.2f ; souris %d,%d\n", t - t0, t1 - t, nowS () - t1, g_mx, g_my), fflush (stdout);
 		soundFrame ();
 		if (kv::gameQuit ()) break;
-		if (armgl_lost () && !lost) lost = true, fprintf (stderr, "korinville : une image refusée ou le GPU perdu\n");
+		if (armgl_lost () && !lost) lost = true, fprintf (stderr, APP_ID " : une image refusée ou le GPU perdu\n");
 		frames++;
 		if (selfSecs >= 0 && t - fpsT > 5) printf ("%.1f images par seconde\n", (double) frames / (t - fpsT)), fflush (stdout), frames = 0, fpsT = t;
 		if (selfSecs >= 0 && t - t0 > selfSecs) break;

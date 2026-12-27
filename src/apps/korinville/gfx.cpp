@@ -9,6 +9,7 @@
 namespace kv {
 
 Gfx G;
+const char *gfxLimb, *gfxFloor, *gfxFloorFn;
 
 // --- shaders ----------------------------------------------------------------------------------------------------------
 
@@ -17,7 +18,7 @@ static const char *HEAD = "#version 300 es\nprecision highp float;\nprecision hi
 // l'éclairage, commun au terrain et aux modèles : soleil avec ombre, ciel, sol, lumières de la ville la nuit
 static const char *LIT = R"(
 uniform vec3 u_sunDir, u_sunCol, u_sky, u_ground;
-uniform float u_night, u_time;
+uniform float u_night, u_time, u_glow, u_indoor;
 uniform mat4 u_shadowMat;
 uniform vec4 u_shadowOn;	// x : texel, y : force
 uniform vec2 u_map;
@@ -53,8 +54,10 @@ vec3 shade (vec3 alb, vec3 p, vec3 n, float ao, float spec)
 	s *= clouds (p.xz);
 	vec3 amb = mix (u_ground, u_sky, n.y * 0.5 + 0.5) * mix (0.35, 1.0, ao);
 	vec3 l = u_sunCol * (ndl * s) + amb;
-	vec3 lamp = texture (u_lights, p.xz / u_map).rgb;
-	l += lamp * lamp * (u_night * 2.6 * exp (-max (p.y, 0.0) * 0.9)) * (0.55 + 0.45 * n.y * n.y);
+	vec4 lt = texture (u_lights, p.xz / u_map);
+	vec3 lamp = lt.rgb;
+	l *= 1.0 - u_indoor * lt.a;
+	l += lamp * lamp * (u_glow * 2.6 * exp (-max (p.y, 0.0) * 0.9)) * (0.55 + 0.45 * n.y * n.y);
 	vec3 c = alb * l;
 	if (spec > 0.0) {
 		vec3 h = normalize (u_sunDir + vec3 (0.577, 0.577, 0.577));
@@ -105,6 +108,7 @@ void main ()
 		else if (m == 7) { vec2 o = q.xy - u_piv[1].xy; d.xy += r2 (t * 0.25) * o - o; }	// ses nacelles, droites
 		else if (m == 8) { d.y += sin (t * 2.0) * 0.04; }
 		else if (m == 9) { float s = sin (t * 5.0 + p.x * 14.0) * 0.045; d.z += s * smoothstep (0.0, 0.25, abs (d.x)); }	// un drapeau
+		//LIMB
 		p = q.xyz + d;
 	}
 	p *= vec3 (i_b.x, i_b.y, i_b.x);
@@ -132,13 +136,13 @@ void main ()
 	vec3 alb = mix (v_col, v_tint.rgb * v_tint.rgb, v_tint.a);
 	bool glass = v_e.x > 0.4 && v_e.x < 0.6;
 	vec3 c = shade (alb, v_p, n, v_e.y, glass ? 0.7 : 0.05);
-	if (v_e.x > 0.4 && u_night > 0.01) {
+	if (v_e.x > 0.4 && u_glow > 0.01) {
 		if (glass) {
 			vec3 k = floor (v_p * vec3 (2.6, 3.1, 2.6) + n * 0.31 + 0.13);
 			float h = fract (sin (dot (k, vec3 (12.99, 78.23, 37.72)) + v_e.z * 9.0) * 43758.5453);
 			float on = step (0.42, h) * smoothstep (h * 0.5, h * 0.5 + 0.35, u_night);
 			c += mix (vec3 (1.25, 0.78, 0.30), vec3 (0.75, 0.95, 1.2), step (0.88, h)) * (on * (0.55 + 0.5 * h));
-		} else c += v_col * (1.7 * u_night);
+		} else c += v_col * (1.7 * u_glow);
 	}
 	o = vec4 (tone (c), u_alpha);
 }
@@ -159,6 +163,7 @@ uniform vec4 u_cur, u_curCol;	// cases visées : x0 z0 x1 z1
 uniform int u_grid;
 uniform float u_px;		// une case, en pixels
 out vec4 o;
+//FLOORFN
 float bx (vec2 p, vec2 c, vec2 h) { vec2 d = abs (p - c) - h; return length (max (d, 0.0)) + min (max (d.x, d.y), 0.0); }
 float ln (float d, float w) { float a = 0.75 / u_px; return 1.0 - smoothstep (w - a, w + a, abs (d)); }
 float st (float d) { float a = 0.75 / u_px; return smoothstep (-a, a, d); }
@@ -254,6 +259,7 @@ void main ()
 		float k = abs (fract (w.x * 5.0) - 0.5); c = mix (vec3 (0.47, 0.29, 0.165), vec3 (0.60, 0.39, 0.23), hash_ (vec2 (floor (w.x * 5.0), floor (w.y * 0.7 + 0.3 * floor (w.x * 5.0)))));
 		c *= (1.0 - 0.45 * smoothstep (0.42, 0.47, k)) * (0.9 + 0.2 * n3);
 	}
+	//FLOOR
 	// bord d'un lot : une fine bordure (vr : bits E S O N)
 	if (vr != 0 && kind != 1) {
 		float b = 9.0;
@@ -422,9 +428,11 @@ static GLuint shader (GLenum t, const std::string &src, std::string &err)
 	}
 	return s;
 }
-unsigned makeProgram (const char *vs, const char *fs, std::string &err)
+unsigned makeProgram (const char *vs_, const char *fs, std::string &err)
 {
-	std::string f (fs);
+	std::string f (fs), vs (vs_);
+	auto put = [] (std::string &s, const char *mark, const char *code) { size_t p = s.find (mark); if (p != std::string::npos) s.replace (p, strlen (mark), code ? code : ""); };
+	put (vs, "//LIMB\n", gfxLimb), put (f, "//FLOORFN\n", gfxFloorFn), put (f, "//FLOOR\n", gfxFloor);
 	bool lit = f.find ("shade (") != std::string::npos;
 	GLuint a = shader (GL_VERTEX_SHADER, std::string (HEAD) + vs, err), b = a ? shader (GL_FRAGMENT_SHADER, std::string (HEAD) + HASH + (lit ? LIT : "") + fs, err) : 0;
 	if (!a || !b) return 0;
@@ -758,7 +766,7 @@ static void litUniforms (Prog &p, const Light &l, bool shadow)
 	glUniform3fv (p.u ("u_sunCol"), 1, &l.sunCol.x);
 	glUniform3fv (p.u ("u_sky"), 1, &l.sky.x);
 	glUniform3fv (p.u ("u_ground"), 1, &l.ground.x);
-	glUniform1f (p.u ("u_night"), l.night);
+	glUniform1f (p.u ("u_night"), l.night), glUniform1f (p.u ("u_glow"), l.glow < 0 ? l.night : l.glow), glUniform1f (p.u ("u_indoor"), l.indoor);
 	glUniform1f (p.u ("u_time"), l.time);
 	glUniform2f (p.u ("u_map"), MAPW, MAPH);
 	glUniformMatrix4fv (p.u ("u_shadowMat"), 1, GL_FALSE, g_shadow.m);
@@ -915,7 +923,8 @@ void Gfx::render (int target, int grid, v4 cur, v4 curCol)
 	glBindFramebuffer (GL_READ_FRAMEBUFFER, fboMs), glBindFramebuffer (GL_DRAW_FRAMEBUFFER, fboRes);
 	glBlitFramebuffer (0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
 	glBindVertexArray (vaoNone);
-	bool bl = q.bloom && light.night > 0.02f;
+	float glow = light.glow < 0 ? light.night : light.glow;
+	bool bl = q.bloom && glow > 0.02f;
 	if (bl) {
 		int bw = std::max (1, w / 4), bh = std::max (1, h / 4);
 		glViewport (0, 0, bw, bh);
@@ -939,7 +948,7 @@ void Gfx::render (int target, int grid, v4 cur, v4 curCol)
 	glUseProgram (pFinal.id);
 	bindTex (1, GL_TEXTURE_2D, texB[0]), bindTex (0, GL_TEXTURE_2D, texRes);
 	glUniform1i (pFinal.u ("u_t"), 0), glUniform1i (pFinal.u ("u_b"), 1);
-	glUniform4f (pFinal.u ("u_k"), bl ? 0.9f * light.night : 0, 0.34f, 1.10f, 0);
+	glUniform4f (pFinal.u ("u_k"), bl ? 0.9f * glow : 0, 0.34f, 1.10f, 0);
 	glDrawArrays (GL_TRIANGLES, 0, 3);
 	glBindVertexArray (0);
 }
