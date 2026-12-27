@@ -96,7 +96,9 @@ sh tools/office/build.sh korinville      # Pi
   ville à la souris et au clavier, ville et options écrites dans `HOME:/korinville`, fermeture. Sans KVM ni GPU, une image y
   prend de 30 à 80 s : on n'y joue pas ; `--flat` (l'interface seule) sert à y essayer les entrées.
 - Pi : compilé et lié en AArch64, jamais lancé.
-- **Pas essayé** : un vrai GPU (Iris sur PC, V3D sur Pi), donc la fluidité, `--direct`, et le son sur de vrais haut-parleurs.
-  Sans pilote GPU, le jeu passe par softpipe : il s'affiche, mais n'est pas jouable.
+- Vrai PC : essayé par l'utilisateur après la publication, « très fluide » et de bonne qualité (modèle du PC et images par
+  seconde non relevés).
+- **Pas confirmé** : le son sur de vrais haut-parleurs, `--direct` sur PC, et tout sur le Pi (V3D). Sans pilote GPU, le jeu
+  passe par softpipe : il s'affiche, mais n'est pas jouable.
 - Le paquet PC `korinville` 1.0.0 est publié (27/12/2026, korin-package) et installé sous QEMU par `sudo pkg add korinville`.
   Pas de paquet du Pi. Le menu et les messages d'UIKit en anglais attendent la prochaine version de `pc` (`res/lang/en.txt`).
