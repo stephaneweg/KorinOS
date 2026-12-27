@@ -1,0 +1,11 @@
+# Manifeste de Donjon SARL, la gestion d'un donjon où tout est faux (docs/DONJONSARL.md)
+name     = Donjon SARL
+category = Jeux
+description = Donjon SARL, gérer un donjon où tout est joué : les héros croient à l'aventure, vos squelettes ont un contrat. Vingt-six salles à enchaîner, des coulisses, une taverne et une boutique ; une équipe, quatorze événements, 32 quêtes, cinq étoiles et un concurrent à battre.
+keywords = jeu donjon gestion tycoon héros squelettes dragon théâtre humour simulation 3d
+help = Suivez l'oncle Aldric : les portraits, à gauche, montrent les quêtes, et une main indique où agir au début.
+help = Après chaque groupe, gardez le bouton enfoncé et passez sur les squelettes, les pièges et les coffres : tout se remet en place d'un geste.
+help = L'ordre des salles fait tout : la tension monte, retombe avec un répit, et un final termine le parcours. Trente enchaînements sont à découvrir.
+help = Une bulle sur scène : un acteur a oublié son texte, cliquez vite. Un œil qui se remplit : un groupe se doute de quelque chose, lancez la diversion.
+help = Clavier : B catalogue, L parcours, M déplacer, V diversion, A et E tourner la vue, Espace pause, 1 et 3 la vitesse, P photo, F9 plein écran, Échap menu.
+help = Les trois parties sont dans HOME:/donjonsarl ; elles s'enregistrent toutes seules.

@@ -1404,6 +1404,31 @@ def korinarcade(ic):
     ic.fill(ic.rr(78.4, 72, 3.4, 12, 1.4), 0xFFF3B0)
 
 
+@icon('donjonsarl', 0x8A5AC8, 0x2A1838)
+def donjonsarl(ic):
+    # une porte de donjon entrouverte sur la lumière, un crâne coiffé d'un casque de chantier
+    ic.raised(ic.soften(ic.poly([(12, 96), (12, 40), (18, 24), (32, 12), (50, 8), (68, 12), (82, 24), (88, 40), (88, 96)]), 3), Grad(0xA8927E, 0x64503F, 90))
+    if not ic.small:
+        for x, y, w in ((15, 46, 9), (15, 62, 7), (15, 78, 9), (77, 46, 8), (78, 62, 8), (76, 78, 9), (44, 11, 12)):
+            ic.fill(ic.rr(x, y, w, 5, 1.6), 0x4A382C, .45)
+    ic.fill(ic.soften(ic.poly([(26, 96), (26, 44), (32, 31), (50, 23), (68, 31), (74, 44), (74, 96)]), 3), Grad(0xFFD873, 0xF08A24, 90))
+    ic.fill(ic.ell(50, 97, 34, 6), 0x2A1838, .35)
+    # le crâne
+    ic.raised(ic.rr(37, 74, 26, 16, 5), Grad(0xF4EEDF, 0xCFC4AC, 90))
+    ic.raised(ic.ell(50, 62, 23, 19), Grad(0xFFFBF0, 0xDDD3BE, 90))
+    ic.fill(ic.ell(41, 65, 6.2, 7), 0x2A1838)
+    ic.fill(ic.ell(59, 65, 6.2, 7), 0x2A1838)
+    ic.fill(ic.circ(42.6, 63, 1.9), 0xFFE27A)
+    ic.fill(ic.circ(60.6, 63, 1.9), 0xFFE27A)
+    ic.fill(ic.poly([(50, 71), (46.8, 77), (53.2, 77)]), 0x2A1838)
+    for x in (43.5, 49, 54.5):
+        ic.fill(ic.rr(x, 81, 2, 8, .8), 0x6A5A4C)
+    # le casque de chantier
+    ic.raised(ic.soften(ic.poly([(28, 53), (29, 43), (36, 34), (50, 30), (64, 34), (71, 43), (72, 53)]), 2), Grad(0xFFE05A, 0xF2A516, 90))
+    ic.raised(ic.rr(22, 50, 56, 7, 3.4), Grad(0xFFD23E, 0xDD8C0E, 90))
+    ic.raised(ic.rr(46, 28, 8, 23, 3.4), Grad(0xFFF0A0, 0xF7BC30, 90))
+
+
 @icon('korinville', 0x9BE08A, 0x3FA6C8)
 def korinville(ic):
     # trois maisons de couleur devant une tour, sur une colline, un soleil derrière
