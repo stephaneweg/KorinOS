@@ -1,0 +1,3 @@
+# produits de la construction (tools/build.py, tools/install.sh) et relais de GlKit refaits depuis /lib/glkit.so
+build/
+lib/

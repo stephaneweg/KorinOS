@@ -1,0 +1,21 @@
+{
+ "HEIGHT": 10.0,
+ "FLEET_SHIP_LENGTH": 3.2,
+ "ROUTE_LIFT": 0.9,
+ "ROUTE_CLEARANCE": 1.9,
+ "FLEET_SHIP_TRANSPARENCY": 0.45,
+ "SPY_COLOR": [
+  0.2,
+  0.75,
+  1.0,
+  1.0
+ ],
+ "PICK_FACTOR": 2.2,
+ "PIRATE_OWNER": -2,
+ "PIRATE_ACCENT": [
+  0.95,
+  0.22,
+  0.12,
+  1.0
+ ]
+}
