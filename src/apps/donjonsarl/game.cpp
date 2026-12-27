@@ -445,6 +445,10 @@ static void bubbles ()
 		U.pie (p.x, p.y, 21, 1, 0xffffff, .95f), U.pie (p.x, p.y, 18, 1, c, .95f), U.text (p.x, p.y + 7, 20, fmt ("%d", A.order (i) + 1), 0xffffff, CENTER, TITLE, 1, C_NIGHT, 1.6f);
 		if (q.def >= 0) U.icon (FAMS[q.D ().fam].icon, p.x + 17, p.y - 15, 28);
 	}
+	if (P.mode == M_SELECT && !P.modal ()) for (int i = 0; i < NSLOT; i++) if (A.owned (i) && A.room[i].def < 0) {	// une place vide : un signe pour la remplir
+		v2 p = screenOf (W.at (Dungeon::loc (i, 3, 3), .1f)); float q = clampf (150 / P.half, 13, 26) * (P.hs == i ? 1.15f : 1);
+		U.pie (p.x, p.y, q, 1, 0xffffff, .55f), U.pie (p.x, p.y, q * .86f, 1, C_GREEN, .8f), U.line (p.x - q * .45f, p.y, p.x + q * .45f, p.y, q * .22f, 0xffffff), U.line (p.x, p.y - q * .45f, p.x, p.y + q * .45f, q * .22f, 0xffffff);
+	}
 	if (P.mode != M_SELECT || P.panel != PN_NONE || U.over || P.sel >= 0 || P.selP >= 0 || P.selG) return;
 	if (P.hmonster) U.tip = fmt (tr ("Un vrai monstre ! Touchez-le encore %d fois"), A.monsterTaps);
 	else if (P.hg) { if (const Group *g = A.group (P.hg)) if (const Hero *h = g->lead ()) U.tip = fmt ("%s\n%s", h->person >= 0 ? tr (PEOPLE[h->person].name) : FIRST[h->first], tr (TYPES[h->type].name)); }

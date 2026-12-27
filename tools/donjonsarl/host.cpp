@@ -51,6 +51,14 @@ int main (int n, char **a)
 		else if (c == "div") A.divert = 0, scare (), run (0.6);
 		else if (c == "yaw") i >> P.quarter, P.yaw = PI / 4 + (float) P.quarter * PI / 2, run (0.1);
 		else if (c == "until") { int d; i >> d; for (int k = 0; k < 4000; k++) { A.tick (.05f); int f = 0; for (auto &q : A.room) f |= q.def == d && q.t > 2.2f; if (f) break; } A.ev.clear (), run (.2); }
+		else if (c == "stage") {	// une salle, à un moment de sa scène : stage def niveau t
+			int d, lv; i >> d >> lv >> x; A.evNow = A.evPlan = 0; if (A.night) A.nextDay (); if (A.t > 150) A.t = 60; Room q; q.def = d, q.level = lv; A.room[1] = q;
+			for (size_t k = A.chores.size (); k--; ) if (A.chores[k].slot == 1) A.chores.erase (A.chores.begin () + (long) k);
+			for (Group &g : A.groups) if (g.st == G_SCENE || g.st == G_DOOR || g.st == G_WALK) g.st = G_GONE;
+			for (Room &r : A.room) r.group = 0, r.t = -1;
+			A.dress (1); for (int k = 0; k < 9000 && A.room[1].t < x; k++) A.tick (.05f);
+			A.ev.clear (), P.at = P.want = { OX + 9, 0, OZ + 2.6f }, P.half = P.wantHalf = 3.3f, P.photo = true, run (.3);
+		}
 		else if (c == "skip") { i >> x; for (int k = 0; k < (int) (x * 20); k++) A.tick (.05f); A.ev.clear (), run (.2); }
 		else if (c == "give") A.money += 500000, run (.1);
 		else if (c == "level") i >> A.level, run (.1);

@@ -160,7 +160,7 @@ static void roomCard ()
 {
 	if (!A.owned (P.sel) || A.room[P.sel].def < 0) { P.none (); return; }
 	Room &q = A.room[P.sel]; const RoomDef &D = q.D (); bool on = A.busy (P.sel);
-	float w = 340, x = U.w - w - 86, dh = U.para (0, 0, 304, 13.5f, tr (D.text), 0, LEFT, false), h = 372 + dh, y = std::max (92.0f, std::min (106.0f, U.h - h - 74));
+	float w = 340, x = U.w - w - 86, dh = U.para (0, 0, 304, 13.5f, tr (D.text), 0, LEFT, false), h = (A.star > 1 && D.fam != REST ? 398 : 374) + dh, y = std::max (92.0f, std::min (106.0f, U.h - h - 74));
 	U.panel (x, y, w, h);
 	head (x, y, w, FAMS[D.fam].col, D.icon, tr (D.name), fmt (tr ("%s · salle %d du parcours"), tr (FAMS[D.fam].name), A.order (P.sel) + 1));
 	if (P.sel < 0) return;
@@ -522,12 +522,12 @@ static void courseP ()
 	// ce qu'ils ressentent : les barres (la note) et la courbe (la tension)
 	y += 130; float gh = 150; U.rect (x, y, w, gh, 16, 0xffffff);
 	U.text (x + 14, y + 22, 13.5f, tr ("Ce qu'ils ressentiront"), C_INK, LEFT, TITLE), U.rect (x + w - 236, y + 12, 12, 12, 4, 0x9ad0a8), U.text (x + w - 218, y + 22, 13, tr ("Plaisir"), C_SOFT), U.line (x + w - 136, y + 18, x + w - 120, y + 18, 4, C_RED), U.text (x + w - 114, y + 22, 13, tr ("Tension"), C_SOFT);
-	float bx0 = y + gh - 14, H_ = gh - 58; v2 pv { -1, 0 };
+	float bx0 = y + gh - 14, H_ = gh - 58, top = 8; v2 pv { -1, 0 }; for (float v : f.ten) top = std::max (top, v * 1.05f);
 	for (size_t i = 0; i < f.path.size (); i++) {
 		int k = A.order (f.path[i].slot); float cx = x + 4 + ((float) k + .5f) * cw; const Room &q = A.room[f.path[i].slot]; if (q.def < 0) continue;
 		float b = H_ * f.fun[i] / 100; U.rect (cx - cw * .28f, bx0 - b, cw * .56f, b, 6, f.fun[i] >= 62 ? 0x9ad0a8 : f.fun[i] >= 45 ? 0xf2d68c : 0xf0b0a8);
 		U.icon (face (f.fun[i]), cx, bx0 - b - 9, 24), U.text (cx, bx0 - 5, 13, fmt ("%d", (int) f.fun[i]), C_INK, CENTER, TITLE);
-		v2 t { cx, bx0 - H_ * clampf (f.ten[i] / 12, 0, 1) }; if (pv.x >= 0) U.line (pv.x, pv.y, t.x, t.y, 3.5f, C_RED, .85f); U.pie (t.x, t.y, 5, 1, C_RED), pv = t;
+		v2 t { cx, bx0 - H_ * clampf (f.ten[i] / top, 0, 1) }; if (pv.x >= 0) U.line (pv.x, pv.y, t.x, t.y, 3.5f, C_RED, .85f); U.pie (t.x, t.y, 5, 1, C_RED), pv = t;
 		if (f.chain[i] >= 0) { int c = f.chain[i]; U.icon ("i_chain", cx - cw * .5f, bx0 - H_ - 2, 26); if (U.hot (cx - cw * .5f - 13, bx0 - H_ - 14, 26, 26)) U.tip = A.chain[c] ? tr (CHAINS[c].name) : tr ("Un enchaînement à découvrir : laissez un groupe le vivre"); }
 	}
 	// le carnet
@@ -757,7 +757,7 @@ static void medals ()
 {
 	if (!frame (tr ("Médailles"), "i_trophy", 980, 590, 0xd9a514)) return;
 	for (int i = 0; i < NMEDALS; i++) {
-		const MedalDef &m = MEDALS[i]; int k = A.medal[i]; int64_t v = A.value ({ m.stat, nullptr, 0, nullptr }), n = m.n[std::min (k, 2)];
+		const MedalDef &m = MEDALS[i]; int k = A.medal[i]; int64_t v = A.value ({ m.stat, nullptr, 0, "" }), n = m.n[std::min (k, 2)];
 		float x = g_x + 20 + (float) (i % 4) * 236, y = g_y + 38 + (float) (i / 4) * 109; static const uint32_t K[4] = { 0xc3ccdc, 0xc98a52, 0xaebcd2, 0xffc62e };
 		U.rect (x, y, 228, 100, 15, 0xffffff), U.pie (x + 44, y + 48, 34, 1, K[k]), U.pie (x + 44, y + 48, 28, 1, 0xffffff, .35f), U.icon (m.icon, x + 44, y + 46, 58, 0, 1, !k);
 		U.fit (x + 88, y + 28, 15, 134, tr (m.name), C_INK, LEFT, TITLE), U.fit (x + 88, y + 47, 13, 134, tr (m.text), C_SOFT);
@@ -876,7 +876,7 @@ static void help ()
 		{ "i_bubble", "Le souffleur", "Une bulle sur scène ? Un acteur a un trou. Touchez-la vite, la salle plaira davantage." }, { "i_eye", "Le doute", "Un squelette qu'on relève, un décor en carton… S'ils comprennent, c'est fini. La diversion leur fait oublier." },
 		{ "i_people", "Les héros", "Chacun ses goûts et son courage. Un ton doux pour les familles, corsé pour les barbares." }, { "i_mask", "L'équipe", "Les régisseurs remettent en place, les figurants jouent les vedettes, l'accueil sert à boire." },
 		{ "i_beer", "Autour", "La taverne fait patienter la file. La boutique vend des souvenirs aux héros contents." }, { "i_star", "Les étoiles", "Trois objectifs sur cinq : une galerie de plus, de nouvelles salles, et des héros plus exigeants." } };
-	for (int i = 0; i < 8; i++) { float x = g_x + 22 + (float) (i & 1) * 432, y = g_y + 40 + (float) (i / 2) * 94; U.rect (x, y, 424, 86, 15, 0xffffff), U.icon (K[i].i, x + 42, y + 42, 66), U.text (x + 86, y + 28, 17, tr (K[i].t), C_INK, LEFT, TITLE), U.para (x + 86, y + 34, 326, 14, tr (K[i].s)); }
+	for (int i = 0; i < 8; i++) { float x = g_x + 22 + (float) (i & 1) * 432, y = g_y + 40 + (float) (i / 2) * 94; U.rect (x, y, 424, 86, 15, 0xffffff), U.icon (K[i].i, x + 42, y + 42, 66), U.text (x + 86, y + 28, 17, tr (K[i].t), C_INK, LEFT, TITLE), U.para (x + 86, y + 34, 330, 13.5f, tr (K[i].s)); }
 	U.para (g_x + 30, g_y + 430, 840, 14, tr ("Souris : tirer pour se déplacer, molette pour zoomer, clic pour agir ou ouvrir une fiche, bouton tenu sur le désordre pour ranger, clic droit pour annuler.\nClavier : flèches se déplacer, A et E tourner la vue, B catalogue, L parcours, M déplacer, V diversion, Espace pause, 1 et 3 la vitesse, C recentrer, P photo, F9 plein écran, Échap menu."), C_SOFT);
 }
 static void setRow (float y, const char *n, int &v, int lo, int hi, const std::string &val)

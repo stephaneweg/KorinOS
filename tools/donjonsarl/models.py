@@ -183,10 +183,15 @@ for n, k, src, s in (('barrel', 'd', 'barrel_large', .42), ('barrels', 'd', 'bar
                      ('arch', 'h', 'arch', .5), ('pillarh', 'h', 'pillar', .45), ('crypt', 'h', 'crypt', .5), ('dead_a', 'h', 'tree_dead_large_decorated', .6), ('dead_b', 'h', 'tree_dead_medium', .6), ('dead_c', 'h', 'tree_dead_small', .6),
                      ('anvil', 't', 'anvil', .45), ('blueprint', 't', 'blueprint', .45), ('map', 't', 'map', .45), ('bucket', 't', 'bucket_metal', .36), ('journal', 't', 'journal_open', .5), ('rope', 't', 'rope_bundle_B', .5), ('saw', 't', 'saw', .4), ('lantern', 't', 'lantern', .4),
                      ('stove', 'k', 'stove_multi_decorated', .42), ('counterk', 'k', 'kitchencounter_straight_A_decorated', .42), ('fridge', 'k', 'fridge_A', .42), ('sink', 'k', 'kitchencounter_sink', .42), ('stew', 'k', 'pot_B_stew', .5), ('menub', 'k', 'menu', .5), ('kt_table', 'k', 'table_round_A', .40), ('stewbowl', 'k', 'food_stew', .5), ('crateh', 'k', 'crate_ham', .42), ('cratec', 'k', 'crate_cheese', .42),
-                     ('couch', 'u', 'couch_pillows', .42), ('armchair', 'u', 'armchair_pillows', .42), ('lamp', 'u', 'lamp_standing', .42), ('rug_a', 'u', 'rug_oval_A', .45), ('rug_b', 'u', 'rug_rectangle_stripes_A', .5), ('rug_c', 'u', 'rug_rectangle_A', .5), ('cabinet', 'u', 'cabinet_medium_decorated', .42), ('shelfb', 'u', 'shelf_B_large_decorated', .45), ('cactus', 'u', 'cactus_medium_A', .5), ('frame', 'u', 'pictureframe_large_A', .5), ('bookset', 'u', 'book_set', .5)): one(n, k, src, s)
+                     ('couch', 'u', 'couch_pillows', .42), ('armchair', 'u', 'armchair_pillows', .42), ('lamp', 'u', 'lamp_standing', .42), ('cabinet', 'u', 'cabinet_medium_decorated', .42), ('shelfb', 'u', 'shelf_B_large_decorated', .45), ('cactus', 'u', 'cactus_medium_A', .5), ('frame', 'u', 'pictureframe_large_A', .5), ('bookset', 'u', 'book_set', .5)): one(n, k, src, s)
 for v, c in enumerate(('red', 'blue', 'green', 'yellow', 'white')): one('ban%d' % v, 'd', 'banner_shield_' + c, .5, ao=.3); one('bat%d' % v, 'd', 'banner_triple_' + c, .5, ao=.3)
 for n, src, s in (('pine_a', 'tree_pine_orange_medium', .55), ('pine_b', 'tree_pine_yellow_medium', .55), ('pine_c', 'tree_pine_orange_small', .55)): m = new(n); m.piv[15] = [0, 0, 0, WIND]; m.limb = 15; m.kit('h', src, (0, 0, 0), s); m.limb = 0
 for n, src, s in (('tree_a', 'tree-large', 1.7), ('tree_b', 'tree-small', 1.7)): m = new(n); m.piv[15] = [0, 0, 0, WIND]; m.limb = 15; m.kit('s', src, (0, 0, 0), s); m.limb = 0
+def rug(name, w, d, base, trim, inner):   # un tapis : un galon, un cadre, des franges
+    m = new(name, ground=0, ao=0); m.box(0, 0, 0, w, .012, d, trim, .004); m.box(0, .004, 0, w - .10, .014, d - .10, base, 0); m.box(0, .008, 0, w - .26, .014, d - .26, trim, 0); m.box(0, .012, 0, w - .30, .014, d - .30, inner, 0)
+    for i in range(3): m.push(((i - 1) * w * .24, .016, 0), ry=45); m.box(0, 0, 0, .15, .014, .15, trim, 0); m.box(0, .003, 0, .10, .014, .10, base, 0); m.pop()
+    for i in range(int(d / .07)): [m.box(q * (w / 2 + .025), 0, -d / 2 + .05 + i * .07, .05, .008, .03, 'cream', 0) for q in (-1, 1)]
+rug('rug_a', 1.36, .92, 'brick', 'gold', 'brick'); rug('rug_b', 1.5, 1.0, 'navy', 'sand', 'slate')
 m = new('bush'); m.piv[15] = [0, 0, 0, WIND]; m.limb = 15; [m.sphere(x, .13, z, r, 'leaf', 9, .85) for x, z, r in ((-.3, 0, .24), (0, .05, .27), (.3, -.03, .23))]; m.limb = 0
 def flame(m, x, y, z, s=1): m.pivot(9, x, y, z, FLAME); m.lathe(x, z, [(.05 * s, y), (.09 * s, y + .08 * s), (.05 * s, y + .20 * s), (0, y + .32 * s)], 'flame', 8); m.limb = 0
 m = new('torch'); m.kit('d', 'torch_mounted', (0, 1.05, 0), .5); flame(m, 0, 1.32, .16, 1)
@@ -289,7 +294,7 @@ m = new('cart'); m.box(0, .34, 0, 1.3, .10, .8, 'wood', .02); [m.box(0, .44, z, 
 for i, (k, src, s) in enumerate((('s', 'building-type-b', 2.3), ('s', 'building-type-h', 2.3), ('s', 'building-type-m', 2.3), ('s', 'building-type-e', 2.3))): one('bld%d' % i, k, src, s)
 one('rock_a', 'v', 'rock-a', 2.2); one('rock_b', 'v', 'rock-b', 2.2)
 one('tent', 'v', 'tent-canvas', 2.0)
-m = new('forsale'); m.box(0, 0, 0, .08, .9, .08, 'wood', .01); m.box(0, .5, .05, 1.0, .5, .05, 'white', .02); quad(m, 0, .56, .078, .84, .38, 'neony'); text(m, 'A CREUSER', 0, .70, .085, .085, 'red', .01)
+m = new('forsale'); m.box(0, 0, 0, .08, .9, .08, 'wood', .01); m.box(0, .5, .05, 1.0, .5, .05, 'white', .02); quad(m, 0, .56, .078, .84, .38, 'neony'); text(m, 'CHANTIER', 0, .70, .085, .085, 'red', .01)
 m = new('digsite'); [m.sphere(x, 0, z, r, c, 8, .6, low=True) for x, z, r, c in ((-.5, 0, .5, 'soil'), (.2, .2, .4, 'soil'), (.1, -.3, .36, 'grey'))]; m.kit('t', 'pickaxe', (.5, .35, 0), .5, 0, rz=24); m.kit('t', 'shovel', (-.4, .55, .1), .5, 40, rz=-14)
 m = new('cave'); [m.sphere(x, y, z, r, c, 9, .8, low=True) for x, y, z, r, c in ((-1.4, .3, 0, 1.0, 'stone'), (1.4, .3, 0, 1.0, 'grey'), (0, 1.7, -.2, 1.1, 'stone'), (-.8, 1.3, -.1, .8, 'grey'), (.8, 1.3, -.1, .8, 'stone'), (-2.1, .1, .3, .6, 'grey'), (2.1, .1, .3, .7, 'stone'))]; m.box(0, 0, .28, 1.3, 1.25, .5, 'black', .1); m.box(.5, 1.7, .5, .8, .1, .6, 'olive', .04)
 # la grande lettre de chaque salle, les bulles

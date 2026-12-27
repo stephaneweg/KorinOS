@@ -17,7 +17,7 @@ const FamDef FAMS[NFAM] = {
 const RoomDef ROOMS[NROOMDEFS] = {
 	{ "patrol", "La patrouille", "Deux squelettes font leur ronde. Ils tombent toujours à temps.", "sk_minion", FIGHT, 1, 220, 3, 2, 1, 0, 0, 8, nullptr },
 	{ "chest", "Le coffre", "Un coffre, seul, au milieu d'une salle vide. Personne ne se méfie jamais.", "chest", LOOT, 1, 180, 3, 0, 1, 0, 2.5f, 7, nullptr },
-	{ "spikes", "Les piques en mousse", "Elles jaillissent, ils hurlent. Lavables en machine.", "spikes", TRAP, 2, 340, 3.5f, 1.5f, 2.5f, 0, 0, 7, nullptr },
+	{ "spikes", "Les piques en mousse", "Elles jaillissent, ils hurlent. Lavables en machine.", "i_trap", TRAP, 2, 340, 3.5f, 1.5f, 2.5f, 0, 0, 7, nullptr },
 	{ "camp", "Le feu de camp", "Trois bûches et une histoire de famille. Ils posent enfin les épées.", "campfire", REST, 3, 380, 3, 0, 0, 3, 0, 8, nullptr },
 	{ "crypt", "La crypte", "Trois cercueils qui grincent sur commande. Huilez surtout pas.", "coffin", FIGHT, 4, 640, 5, 2.8f, 2, 0, 0, 9, nullptr },
 	{ "bknight", "Le chevalier noir", "Intermittent du spectacle. Il exige de mourir face au public.", "knight", FINAL, 5, 950, 7, 3, 1.5f, 0, 0, 10, "Sire Courant d'Air" },
@@ -32,7 +32,7 @@ const RoomDef ROOMS[NROOMDEFS] = {
 	{ "statues", "Les statues tournantes", "Il faut qu'elles se regardent. Après, elles sont gênées.", "knight", PUZZLE, 14, 5400, 12, .5f, 3, 0, 0, 9, nullptr },
 	{ "bridge", "Le pont qui s'écroule", "Il s'écroule derrière eux. Toujours derrière. On a insisté.", "plank", TRAP, 15, 6400, 13, 3.5f, 4, 0, 0, 8.5f, nullptr },
 	{ "lich", "La liche dépressive", "Elle voulait conquérir le monde. Maintenant elle voudrait en parler.", "sk_mage", FINAL, 16, 8800, 17, 3.5f, 3, 1, 0, 11, "Mortimer" },
-	{ "library", "La bibliothèque hantée", "Les livres volent. Rendez-les avant jeudi.", "books", FIGHT, 17, 8600, 15, 3, 3.5f, 0, 0, 9.5f, nullptr },
+	{ "library", "La bibliothèque hantée", "Les livres volent. Rendez-les avant jeudi.", "cabinet", FIGHT, 17, 8600, 15, 3, 3.5f, 0, 0, 9.5f, nullptr },
 	{ "gold", "Le tas d'or de location", "Rendu le lundi, compté pièce par pièce par un nain.", "goldheap", LOOT, 18, 9800, 16, 0, 2, 0, 4.5f, 8, nullptr },
 	{ "talkdoor", "La porte qui parle", "Elle pose des énigmes. Elle s'ennuie. Elle ne lâche plus personne.", "talkdoor", PUZZLE, 19, 11500, 18, 0, 3.5f, 1, 0, 9.5f, nullptr },
 	{ "lab", "Le laboratoire", "Mélangez tout, attendez la fumée. Aucun produit n'est dangereux, sauf le vert.", "cauldron", PUZZLE, 21, 15500, 21, 1.5f, 4, 0, 0, 9, nullptr },
