@@ -32,7 +32,7 @@ const RoomDef ROOMS[NROOMDEFS] = {
 	{ "statues", "Les statues tournantes", "Il faut qu'elles se regardent. Après, elles sont gênées.", "knight", PUZZLE, 14, 5400, 12, .5f, 3, 0, 0, 9, nullptr },
 	{ "bridge", "Le pont qui s'écroule", "Il s'écroule derrière eux. Toujours derrière. On a insisté.", "plank", TRAP, 15, 6400, 13, 3.5f, 4, 0, 0, 8.5f, nullptr },
 	{ "lich", "La liche dépressive", "Elle voulait conquérir le monde. Maintenant elle voudrait en parler.", "sk_mage", FINAL, 16, 8800, 17, 3.5f, 3, 1, 0, 11, "Mortimer" },
-	{ "library", "La bibliothèque hantée", "Les livres volent. Rendez-les avant jeudi.", "cabinet", FIGHT, 17, 8600, 15, 3, 3.5f, 0, 0, 9.5f, nullptr },
+	{ "library", "La bibliothèque hantée", "Les livres volent. Rendez-les avant jeudi.", "bookset", FIGHT, 17, 8600, 15, 3, 3.5f, 0, 0, 9.5f, nullptr },
 	{ "gold", "Le tas d'or de location", "Rendu le lundi, compté pièce par pièce par un nain.", "goldheap", LOOT, 18, 9800, 16, 0, 2, 0, 4.5f, 8, nullptr },
 	{ "talkdoor", "La porte qui parle", "Elle pose des énigmes. Elle s'ennuie. Elle ne lâche plus personne.", "talkdoor", PUZZLE, 19, 11500, 18, 0, 3.5f, 1, 0, 9.5f, nullptr },
 	{ "lab", "Le laboratoire", "Mélangez tout, attendez la fumée. Aucun produit n'est dangereux, sauf le vert.", "cauldron", PUZZLE, 21, 15500, 21, 1.5f, 4, 0, 0, 9, nullptr },
