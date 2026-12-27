@@ -53,8 +53,15 @@ struct Particle { v3 p; float size, alpha; uint32_t col; int kind; };	// kind : 
 
 struct Quality { int msaa = 4; int shadow = 2048; bool bloom = true; float scale = 1; };
 
+// un clip d'animation (section KVA1 du fichier, tools/donjonsarl/rig.py) : le modèle dont piv[0].w vaut 100 prend sa pose
+// à la ligne b[2] (fractionnaire) de la texture des clips
+struct ClipInfo { char name[25]; int first, count; float fps; bool loop; };
+
 struct Gfx {
 	std::vector<ModelInfo> models;
+	std::vector<ClipInfo> clips;
+	int clip (const char *name) const;	// -1 : inconnu
+	float clipRow (int c, float t) const;	// t en secondes depuis le début du clip
 	Quality q;
 	const char *err = "";
 

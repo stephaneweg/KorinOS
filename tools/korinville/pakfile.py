@@ -89,8 +89,8 @@ def bake(V, N, I, maxd, ground):
     return out
 
 
-def write(path, models, pal, variant_ok):
-    """variant_ok : couches de base dont une instance peut choisir la variante"""
+def write(path, models, pal, variant_ok, anim=None):
+    """variant_ok : couches de base dont une instance peut choisir la variante ; anim : clips (tools/donjonsarl/rig.py)"""
     ext = max(np.abs(np.concatenate(m.V)).max() for m in models) * 1.0001
     vb, ib, tab, nv, ni = [], [], [], 0, 0
     for m in models:
@@ -111,4 +111,8 @@ def write(path, models, pal, variant_ok):
         f.write(pal.tobytes())
         for v in vb: f.write(v)
         for i in ib: f.write(i)
+        if anim:   # demi-flottants, puis la table des clips
+            a, tab = anim; f.write(b'KVA1' + struct.pack('<III', a.shape[1], a.shape[0], len(tab)))
+            for n, r0, n_, fps, loop in tab: f.write(struct.pack('<24sIIfI', n.encode(), r0, n_, fps, loop))
+            f.write(a.tobytes())
     print('%s : %d modeles, %d sommets, %d triangles, %.1f Mo' % (path, len(models), nv, ni // 3, os.path.getsize(path) / 1e6))

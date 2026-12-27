@@ -86,6 +86,7 @@ uniform mat4 u_vp;
 uniform vec4 u_piv[16];
 uniform float u_scale, u_tm;
 uniform sampler2DArray u_pal;
+//SKIN
 out vec3 v_p, v_n, v_col;
 out vec3 v_e;	// émission, occlusion, graine
 flat out vec4 v_tint;
@@ -94,6 +95,7 @@ void main ()
 {
 	vec3 p = a_pos * u_scale, n = a_nrm.xyz;
 	int l = int (a_limb.x);
+	//SKINNED
 	if (l > 0) {
 		vec4 q = u_piv[l];
 		int m = int (q.w + 0.5);
@@ -146,6 +148,19 @@ void main ()
 	}
 	o = vec4 (tone (c), u_alpha);
 }
+)";
+static const char *SKIN = "uniform highp sampler2D u_anim;\n", *SKINNED = R"(
+	if (u_piv[0].w > 50.0) {	// un corps articulé : la matrice de ce sommet, entre deux images du clip
+		int r = int (max (i_b.z, 0.0)), r1 = min (r + 1, textureSize (u_anim, 0).y - 1), x = l * 3;
+		float k = fract (i_b.z);
+		vec4 q = vec4 (p, u_piv[0].x);
+		vec4 A = mix (texelFetch (u_anim, ivec2 (x, r), 0), texelFetch (u_anim, ivec2 (x, r1), 0), k);
+		vec4 B = mix (texelFetch (u_anim, ivec2 (x + 1, r), 0), texelFetch (u_anim, ivec2 (x + 1, r1), 0), k);
+		vec4 C = mix (texelFetch (u_anim, ivec2 (x + 2, r), 0), texelFetch (u_anim, ivec2 (x + 2, r1), 0), k);
+		p = vec3 (dot (A, q), dot (B, q), dot (C, q));
+		n = vec3 (dot (A.xyz, n), dot (B.xyz, n), dot (C.xyz, n));
+		l = 0;
+	}
 )";
 static const char *FS_DEPTH = "void main () {}\n";
 static const char *VS_DEPTH_TAIL = nullptr;	// (le même vertex shader : les membres animés font une ombre juste)
@@ -404,7 +419,8 @@ struct Prog {
 };
 static Prog pModel, pDepth, pLand, pWater, pPart, pBright, pBlur, pFinal;
 static GLuint vaoModel, vaoLand, vaoWater, vaoPart, vaoNone, vboModel, iboModel, vboInst, vboPart, iboLand;
-static GLuint texPal, texCells, texFine, texLights, texNoise, texShadow, fboShadow;
+static bool g_skin;
+static GLuint texAnim, texPal, texCells, texFine, texLights, texNoise, texShadow, fboShadow;
 static GLuint fboMs, rbCol, rbDepth, fboRes, texRes, fboB[2], texB[2], fboThumb, texThumbMs, rbThumb, fboThumbOut;
 static int tw, th, tms, landCount, shadowSize;
 static float modelScale = 1;
@@ -434,6 +450,7 @@ unsigned makeProgram (const char *vs_, const char *fs, std::string &err)
 {
 	std::string f (fs), vs (vs_);
 	auto put = [] (std::string &s, const char *mark, const char *code) { size_t p = s.find (mark); if (p != std::string::npos) s.replace (p, strlen (mark), code ? code : ""); };
+	if (g_skin) put (vs, "//SKIN\n", SKIN), put (vs, "//SKINNED\n", SKINNED);
 	put (vs, "//LIMB\n", gfxLimb), put (f, "//FLOORFN\n", gfxFloorFn), put (f, "//FLOOR\n", gfxFloor);
 	bool lit = f.find ("shade (") != std::string::npos;
 	GLuint a = shader (GL_VERTEX_SHADER, std::string (HEAD) + vs, err), b = a ? shader (GL_FRAGMENT_SHADER, std::string (HEAD) + HASH + (lit ? LIT : "") + f, err) : 0;
@@ -579,6 +596,15 @@ bool Gfx::init (const uint8_t *pak, size_t n, std::string &e)
 	}
 	lists.resize (models.size ());
 	const uint8_t *pal = r.p, *vtx = pal + (size_t) nLayers * 16 * 256 * 4, *idx = vtx + (size_t) nv * 16;
+	r.p = idx + (size_t) ni * 4;
+	int aw = 0, ah = 0;
+	if (r.p + 16 <= r.e && !memcmp (r.p, "KVA1", 4)) {
+		r.p += 4, aw = (int) r.u (), ah = (int) r.u ();
+		int nc = (int) r.u ();
+		if (r.p + (size_t) nc * 40 + (size_t) aw * (size_t) ah * 8 > r.e) { e = "city.pak (clips)"; return false; }
+		for (int i = 0; i < nc; i++) { ClipInfo c; memcpy (c.name, r.p, 24), c.name[24] = 0, r.p += 24, c.first = (int) r.u (), c.count = (int) r.u (), c.fps = r.f (), c.loop = r.u () != 0; clips.push_back (c); }
+		g_skin = true;
+	}
 
 	struct { Prog *p; const char *vs, *fs, *n; } ps[] = { { &pModel, VS_MODEL, FS_MODEL, "model" }, { &pDepth, VS_MODEL, FS_DEPTH, "depth" }, { &pLand, VS_LAND, FS_LAND, "land" },
 		{ &pWater, VS_LAND, FS_WATER, "water" }, { &pPart, VS_PART, FS_PART, "part" }, { &pBright, VS_QUAD, FS_BRIGHT, "bright" }, { &pBlur, VS_QUAD, FS_BLUR, "blur" }, { &pFinal, VS_QUAD, FS_FINAL, "final" } };
@@ -591,6 +617,7 @@ bool Gfx::init (const uint8_t *pak, size_t n, std::string &e)
 	rname = (const char *) glGetString (GL_RENDERER);
 
 	glPixelStorei (GL_UNPACK_ALIGNMENT, 1);
+	if (g_skin) texAnim = tex2D (aw, ah, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, r.p, GL_NEAREST, GL_CLAMP_TO_EDGE);
 	glGenTextures (1, &texPal);
 	glBindTexture (GL_TEXTURE_2D_ARRAY, texPal);
 	glTexImage3D (GL_TEXTURE_2D_ARRAY, 0, GL_RGBA8, 16, 256, nLayers, 0, GL_RGBA, GL_UNSIGNED_BYTE, pal);
@@ -640,6 +667,20 @@ bool Gfx::init (const uint8_t *pak, size_t n, std::string &e)
 	glFramebufferRenderbuffer (GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, rbThumb);
 	setQuality (q);
 	return glGetError () == GL_NO_ERROR || true;
+}
+
+int Gfx::clip (const char *name) const
+{
+	for (size_t i = 0; i < clips.size (); i++) if (!strcmp (clips[i].name, name)) return (int) i;
+	return -1;
+}
+float Gfx::clipRow (int c, float t) const
+{
+	if (c < 0 || (size_t) c >= clips.size ()) return 0;
+	const ClipInfo &k = clips[(size_t) c];
+	float f = std::max (0.0f, t) * k.fps, n = (float) k.count - 1;
+	f = k.loop ? fmodf (f, n) : std::min (f, n - .001f);
+	return (float) k.first + std::max (0.0f, f);
 }
 
 const char *Gfx::renderer () const { return rname.c_str (); }
@@ -815,6 +856,7 @@ void Gfx::render (int target, int grid, v4 cur, v4 curCol)
 	glBindBuffer (GL_ARRAY_BUFFER, vboInst);
 	glBufferData (GL_ARRAY_BUFFER, (GLsizeiptr) (std::max<size_t> (all.size (), 1) * sizeof (Inst)), all.data (), GL_STREAM_DRAW);
 	bindTex (0, GL_TEXTURE_2D_ARRAY, texPal);
+	if (g_skin) bindTex (7, GL_TEXTURE_2D, texAnim);
 	glEnable (GL_DEPTH_TEST), glDepthFunc (GL_LEQUAL), glDepthMask (GL_TRUE), glDisable (GL_BLEND);
 	glDisable (GL_SCISSOR_TEST);
 	glEnable (GL_CULL_FACE), glCullFace (GL_BACK);
@@ -844,7 +886,7 @@ void Gfx::render (int target, int grid, v4 cur, v4 curCol)
 		glUseProgram (pDepth.id);
 		glUniformMatrix4fv (pDepth.u ("u_vp"), 1, GL_FALSE, g_shadow.m);
 		glUniform1f (pDepth.u ("u_scale"), modelScale), glUniform1f (pDepth.u ("u_tm"), light.time);
-		glUniform1i (pDepth.u ("u_pal"), 0);
+		glUniform1i (pDepth.u ("u_pal"), 0), glUniform1i (pDepth.u ("u_anim"), 7);
 		drawLists (pDepth.id, true);
 		glDisable (GL_POLYGON_OFFSET_FILL);
 		glEnable (GL_CULL_FACE);
@@ -859,7 +901,7 @@ void Gfx::render (int target, int grid, v4 cur, v4 curCol)
 	litUniforms (pModel, light, true);
 	glUniformMatrix4fv (pModel.u ("u_vp"), 1, GL_FALSE, viewProj.m);
 	glUniform1f (pModel.u ("u_scale"), modelScale), glUniform1f (pModel.u ("u_tm"), light.time);
-	glUniform1i (pModel.u ("u_pal"), 0);
+	glUniform1i (pModel.u ("u_pal"), 0), glUniform1i (pModel.u ("u_anim"), 7);
 	glUniform1f (pModel.u ("u_alpha"), 1);
 	drawLists (pModel.id, false);
 
@@ -1003,10 +1045,11 @@ int Gfx::thumb (int mi, int variant, float yaw, float zoom, bool big)
 	l.sunDir = norm (r * -0.55f + v3 { 0, 0.85f, 0 } - f * 0.55f), l.sunCol = { 1.05f, 1.0f, 0.93f }, l.sky = { .52f, .56f, .66f }, l.ground = { .40f, .38f, .40f };
 	glUseProgram (pModel.id);
 	bindTex (0, GL_TEXTURE_2D_ARRAY, texPal);
+	if (g_skin) bindTex (7, GL_TEXTURE_2D, texAnim);
 	litUniforms (pModel, l, false);
 	glUniformMatrix4fv (pModel.u ("u_vp"), 1, GL_FALSE, vm.m);
 	glUniform1f (pModel.u ("u_scale"), modelScale), glUniform1f (pModel.u ("u_tm"), 0);
-	glUniform1i (pModel.u ("u_pal"), 0), glUniform1f (pModel.u ("u_alpha"), 1);
+	glUniform1i (pModel.u ("u_pal"), 0), glUniform1i (pModel.u ("u_anim"), 7), glUniform1f (pModel.u ("u_alpha"), 1);
 	glUniform4fv (pModel.u ("u_piv"), 16, &m.piv[0].x);
 	instPointers (0);
 	glDrawElementsInstanced (GL_TRIANGLES, m.count, GL_UNSIGNED_INT, (void *) ((size_t) m.first * 4), 1);
