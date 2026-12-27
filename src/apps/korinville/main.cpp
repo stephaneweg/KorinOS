@@ -4,6 +4,9 @@
 //
 //   korinville                      l'écran titre, trois parties (HOME:/korinville)
 //   --full                          en plein écran
+//   --size LxH                      la taille de la fenêtre
+//   --flat                          l'interface seule, sans la vue 3D (essais sous un QEMU sans KVM)
+//   --trace                         la durée de chaque image, sur la sortie
 //   --quality 0..3                  la qualité de l'image (sinon celle des réglages)
 //   --direct | --copy               l'image rendue dans la fenêtre par le GPU, ou relue puis copiée (voir present)
 //   --selftest [s]                  des vérifications écrites sur la sortie, code 0 si tout passe ; s : reste ouvert s secondes
@@ -12,7 +15,7 @@
 // pas Korin : ce fichier leur donne une fenêtre UIKit, un contexte GlKit, les entrées et une sortie AudioKit. Le même jeu
 // tourne sur Linux, sans écran : tools/korinville/host.sh. docs/KORINVILLE.md.
 //
-// MIT License -- Copyright (c) 2026 Stéphane Wegener. Les modèles 3D partent de ceux de Kenney (CC0), voir data/credits.txt.
+// MIT License -- Copyright (c) 2026 Stéphane Wegener. Les modèles 3D partent de ceux de Kenney (CC0), voir credits.txt.
 //
 #include <pthread.h>
 #include <stdint.h>
@@ -178,9 +181,24 @@ int mapKey (int c)
 const char *MENU = "MVille\nI1\tSauver\tCtrl+S\nI2\tPlein écran\tF9\n-\nI3\tComment jouer\tF1\n";
 
 // -> faux : fermer. Un appui ou un relâché termine le tour : UIKit peut donner les deux d'affilée (un clic retenu en haut de
-// la fenêtre), et le jeu veut voir chacun dans une image.
+// la fenêtre), et le jeu veut voir chacun dans une image. Un appui là où la souris n'était pas (un écran tactile) attend une
+// image de plus : le jeu sait alors ce qui est dessous.
+int g_mx, g_my;		// la dernière place de la souris
 bool events ()
 {
+	static unsigned last;
+	static int late = -1;
+	int seenX = g_mx, seenY = g_my;	// (sa place dans la dernière image)
+	auto buttons = [] (unsigned b) {
+		unsigned ch = b ^ last;
+		last = b;
+		for (int i = 0; i < 2; i++) if (ch >> i & 1) kv::gameButton (i, b >> i & 1);
+		return ch != 0;
+	};
+	if (late >= 0) {
+		buttons ((unsigned) late), late = -1;
+		return true;
+	}
 	for (long t; (t = ui_event (0)) != 0;) {
 		if (t == WEV_CLOSE) return false;
 		if (t == WEV_MENU) {
@@ -200,14 +218,14 @@ bool events ()
 			kv::gameKey (mapKey (c), (unsigned) ui_ev_field (&ui, EV_CHAR), d);
 		} else if (t == WEV_WHEEL) kv::gameWheel ((float) (int) ui_ev_field (&ui, EV_Y));
 		else if (t == WEV_MOUSE) {
-			static unsigned last;
 			int kind = (int) ui_ev_field (&ui, EV_KIND);
 			if (kind == WEV_M_REL) continue;
-			kv::gameMouse ((float) (int) ui_ev_field (&ui, EV_X), (float) (int) ui_ev_field (&ui, EV_Y));
-			unsigned b = (unsigned) ui_ev_field (&ui, EV_CODE) & 3, ch = b ^ last;
-			last = b;
-			for (int i = 0; i < 2; i++) if (ch >> i & 1) kv::gameButton (i, b >> i & 1);
-			if (ch) return true;
+			int x = (int) ui_ev_field (&ui, EV_X), y = (int) ui_ev_field (&ui, EV_Y);
+			bool moved = abs (x - seenX) + abs (y - seenY) > 4;
+			kv::gameMouse ((float) x, (float) y), g_mx = x, g_my = y;
+			unsigned b = (unsigned) ui_ev_field (&ui, EV_CODE) & 3;
+			if (b & ~last && moved) { late = (int) b; return true; }
+			if (buttons (b)) return true;
 		}
 	}
 	return true;
@@ -219,15 +237,19 @@ int main (int argc, char **argv)
 {
 	double selfSecs = -1;
 	bool full = false;
-	int direct = -1, quality = -1;
+	bool trace = false, flat = false;
+	int direct = -1, quality = -1, sw = 1280, sh = 760;
 	for (int i = 1; i < argc; i++) {
 		std::string a = argv[i];
 		if (a == "--selftest") selfSecs = i + 1 < argc && argv[i + 1][0] >= '0' && argv[i + 1][0] <= '9' ? atof (argv[++i]) : 0;
 		else if (a == "--full") full = true;
 		else if (a == "--direct") direct = 1;
 		else if (a == "--copy") direct = 0;
+		else if (a == "--trace") trace = true;
+		else if (a == "--flat") flat = true;
+		else if (a == "--size" && i + 1 < argc) sscanf (argv[++i], "%dx%d", &sw, &sh);
 		else if (a == "--quality" && i + 1 < argc) quality = atoi (argv[++i]);
-		else return fprintf (stderr, "usage : korinville [--full] [--quality 0..3] [--direct | --copy] [--selftest [s]]\n"), 2;
+		else return fprintf (stderr, "usage : korinville [--full] [--size LxH] [--quality 0..3] [--direct | --copy] [--selftest [s]] [--trace] [--flat]\n"), 2;
 	}
 	if (!uikit_open (&ui)) return 1;
 	g_mode = armgl_init (0);
@@ -238,12 +260,18 @@ int main (int argc, char **argv)
 	}
 	long scr[4] = { 1920, 1080, 0, 0 };
 	ui_screen ((long) scr);
-	long w = std::min<long> (1280, scr[0] - 60), h = std::min<long> (760, scr[1] - 110);
+	long w = std::min<long> (std::max (sw, 640), scr[0] - 60), h = std::min<long> (std::max (sh, 400), scr[1] - 110);
 	g_winMain = ui_window_ex (-1, -1, w, h, (long) "Korinville", WF_RESIZABLE | WF_GLYPH_LIGHT);
 	if (g_winMain <= 0) return 1;
 	ui_min_size (640, 400);
 	ui_on_resize ((long) onResize, 0);
 	ui_menu ((long) MENU);
+	{	// (la compilation des shaders prend un moment, la première fois : une fenêtre à la couleur du jeu)
+		const char *t = "Korinville";
+		ui_fill (0, 0, ui.w, ui.h, 0x2B4C7E);
+		ui_text ((long) t, ((long) ui.w - ui_text_width ((long) t, 40, (long) ui.font_b)) / 2, (long) ui.h / 2, 0xFFFFFF, 40, (long) ui.font_b, 0);
+		ui_update_all ();
+	}
 	g_ctx = armgl_context (3, 0, nullptr);
 	g_capW = (int) std::max (scr[0], w), g_capH = (int) std::max (scr[1], h);
 #ifdef __aarch64__
@@ -259,12 +287,16 @@ int main (int argc, char **argv)
 	}
 	kv::GameHost host;
 	std::string dir = argc > 0 && strrchr (argv[0], '/') ? std::string (argv[0], (size_t) (strrchr (argv[0], '/') - argv[0])) : "";
-	struct stat st;
-	host.data = !dir.empty () && stat ((dir + "/data/city.pak").c_str (), &st) == 0 ? dir + "/data" : "/apps/korinville.app/data";
+	struct stat st;		// (data/ est posé à la racine de l'app)
+	host.data = !dir.empty () && stat ((dir + "/city.pak").c_str (), &st) == 0 ? dir : "/apps/korinville.app";
 	host.saves = selfSecs >= 0 ? "/tmp/korinville" : "HOME:/korinville";
 	host.lang = ui_lang () ? (const char *) ui_lang () : "fr";	// (son dictionnaire : data/lang ; celui du système n'a que le menu)
 	host.soft = g_mode == ARMGL_SOFT;
 	host.quality = quality;
+	host.flat = flat;
+#ifdef __aarch64__
+	host.modest = true;
+#endif
 	host.unixTime = (double) time (nullptr);
 	std::string err;
 	if (!kv::gameInit (host, err)) {
@@ -293,7 +325,9 @@ int main (int argc, char **argv)
 		if (kv::gameFullscreen (on)) fullscreen (on);
 		int vw = viewW (), vh = viewH ();
 		kv::gameFrame (vw, vh, t - t0, 0);
+		double t1 = nowS ();
 		present (vw, vh);
+		if (trace) printf ("%7.2f s : jeu %.2f, copie %.2f ; souris %d,%d\n", t - t0, t1 - t, nowS () - t1, g_mx, g_my), fflush (stdout);
 		soundFrame ();
 		if (kv::gameQuit ()) break;
 		if (armgl_lost () && !lost) lost = true, fprintf (stderr, "korinville : une image refusée ou le GPU perdu\n");

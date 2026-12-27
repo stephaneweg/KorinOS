@@ -131,11 +131,12 @@ bool Ui::init (const uint8_t *d, size_t n, std::string &err)
 
 static int scrW, scrH;
 
-void Ui::begin (int pw, int ph, float t, float zoom)
+void Ui::begin (int pw, int ph, float t, float zoom, float pmx, float pmy)
 {
 	scrW = pw, scrH = ph;
 	s = std::max (0.4f, std::min ((float) ph / 720.0f, (float) pw / 1120.0f) * zoom);
 	w = pw / s, h = ph / s;
+	mx = pmx / s, my = pmy / s;	// (avant l'appui, qui retient sa place)
 	dt = clampf (t - time, 0, 0.1f), time = t;
 	over = false, blocked = false, tip.clear ();
 	cx0 = cy0 = 0, cx1 = w, cy1 = h;

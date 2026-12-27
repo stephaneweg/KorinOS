@@ -26,7 +26,7 @@ struct Ui {
 	const char *click = nullptr;		// le son demandé par un bouton
 
 	bool init (const uint8_t *font, size_t n, std::string &err);
-	void begin (int pw, int ph, float t, float zoom = 1);
+	void begin (int pw, int ph, float t, float zoom, float pmx, float pmy);
 	void end (int fbo);
 	void flush ();
 

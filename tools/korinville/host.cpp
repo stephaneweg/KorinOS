@@ -30,6 +30,7 @@ int main (int n, char **a)
 		else if (c == "move") i >> x >> y, mv (x, y), run (0.1);
 		else if (c == "down") gameButton (0, true), run (0.05);
 		else if (c == "up") gameButton (0, false), run (0.05);
+		else if (c == "tap") i >> x >> y, mv (x, y), gameButton (0, true), run (0.001), gameButton (0, false), run (0.1);	// sans survol, une image par changement
 		else if (c == "click" || c == "rclick") { int b = c[0] == 'r'; i >> x >> y, mv (x, y), run (0.05), gameButton (b, true), run (0.05), gameButton (b, false), run (0.1); }
 		else if (c == "wclick" || c == "wdrag") {	// des cases de la carte
 			auto at = [&] (float X, float Z) { v2 q = G.project ({ X, 0, Z }); gameMouse (q.x, q.y); };
@@ -48,7 +49,7 @@ int main (int n, char **a)
 		else if (c == "day") i >> L.day, run (0.05);
 		else if (c == "sel") i >> P.sel, run (0.2);
 		else if (c == "mode") { int m; i >> m, setMode (m), run (0.1); }
-		else if (c == "build") { std::string d; i >> d, setBuild (defOf (d.c_str ())), run (0.1); }
+		else if (c == "build") { std::string d; i >> d; if (defOf (d.c_str ()) >= 0) setBuild (defOf (d.c_str ())); else printf ("? %s\n", d.c_str ()); run (0.1); }
 		else if (c == "give") C.coins += 50000, C.permits += 9, C.gems += 50, C.energy = 200, C.goods = C.goodsCap;
 		else if (c == "load") { std::string f; i >> f; auto v = hostFile (f.c_str ()); printf ("load %d\n", C.load (std::string (v.begin (), v.end ()))); L.reset (C), P.screen = 1, P.demo = false, P.slot = 2, P.panel = PN_NONE; run (0.5); for (int k = 0; k < 400; k++) L.update (C, 0.05f, 0, G.view); run (0.2); }
 		else if (c == "shot") { std::string f; i >> f; hostShot (f.c_str ()); }

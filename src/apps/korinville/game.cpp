@@ -82,6 +82,7 @@ void applyQuality ()
 	case 2: q.msaa = 4, q.shadow = 2048, q.bloom = true, q.scale = 1, L.density = 1; break;
 	default: q.msaa = 4, q.shadow = 4096, q.bloom = true, q.scale = 1.4f, L.density = 1.3f; break;
 	}
+	if (H.soft && P.o.quality == 0) q.shadow = 512, q.scale = 0.45f, L.density = 0.3f;	// (le processeur dessine)
 	G.setQuality (q);
 	C.dirtyMap = true;
 }
@@ -94,7 +95,7 @@ static void loadOptions ()
 {
 	std::string s = readAll (H.saves + "/options.txt");
 	auto get = [&] (const char *k, int d, int lo, int hi) { size_t p = s.find (std::string (k) + " "); if (p == std::string::npos) return d; int v = atoi (s.c_str () + p + strlen (k) + 1); return std::clamp (v, lo, hi); };
-	P.o.quality = get ("quality", H.soft ? 0 : 2, 0, 3), P.o.sound = get ("sound", 7, 0, 10), P.o.music = get ("music", 5, 0, 10), P.o.ui = get ("ui", 1, 0, 2), P.o.day = get ("day", 0, 0, 2), P.slot = get ("slot", -1, -1, 2);
+	P.o.quality = get ("quality", H.soft ? 0 : H.modest ? 1 : 2, 0, 3), P.o.sound = get ("sound", 7, 0, 10), P.o.music = get ("music", 5, 0, 10), P.o.ui = get ("ui", 1, 0, 2), P.o.day = get ("day", 0, 0, 2), P.slot = get ("slot", -1, -1, 2);
 }
 
 double realNow () { return H.unixTime > 1.7e9 ? H.unixTime + P.t : 0; }
@@ -647,8 +648,7 @@ void gameFrame (int w, int h, double t, int fbo)
 	float dt = clampf ((float) (t - P.t), 0, 0.1f);
 	P.t = t, P.dt = dt;
 	static const float UZ[3] = { 0.85f, 1.0f, 1.2f };
-	U.begin (w, h, (float) t, UZ[P.o.ui]);
-	U.mx = P.mpx / U.s, U.my = P.mpy / U.s;
+	U.begin (w, h, (float) t, UZ[P.o.ui], P.mpx, P.mpy);
 	if (P.screen == 0) P.want = { 34 + 6 * sinf ((float) t * 0.04f), 0, 36 + 5 * cosf ((float) t * 0.031f) }, P.wantHalf = 7.5f, P.at = P.want;
 	if (U.pressed) P.uiPress = P.overUi;
 	camera (dt);
@@ -686,7 +686,7 @@ void gameFrame (int w, int h, double t, int fbo)
 	}
 	L.draw (C, (float) t);
 	int grid = P.screen == 1 && (P.mode == M_BUILD || P.mode == M_ROAD || (P.mode == M_MOVE && P.held >= 0));
-	G.render (fbo, grid, g_cur, g_curCol);
+	if (H.flat) glBindFramebuffer (GL_FRAMEBUFFER, 0), glClearColor (0.3f, 0.5f, 0.3f, 1), glClear (GL_COLOR_BUFFER_BIT); else G.render (fbo, grid, g_cur, g_curCol);
 
 	events ();
 	U.over = false;

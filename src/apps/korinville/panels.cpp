@@ -144,16 +144,17 @@ static void infoCard ()
 	float dh = U.para (0, 0, 300, 13.5f, perks (d), 0, LEFT, false);
 	int lines = 0;
 	if (c == HOUSE) lines = 3; else if (c == SHOP) lines = 4; else if (c == FACTORY) lines = 2; else if (c == STORE) lines = 1; else if (c == CIVIC || c == WONDER || c == FIXED) lines = 2; else if (c == DECOR || c == FIELD) lines = 0;
-	float H = 124 + dh + lines * 25 + (q.st == RUN && d.time ? 42 : 0) + (canUp ? 88 : 0) + (q.st == WAIT ? 92 : 0) + 60, W = 336, x = U.w - W - 18, y = std::min (112.0f, U.h - H - 110);
+	float H = 124 + dh + lines * 25 + (q.st == RUN && (d.time || c == FIELD) ? 42 : 0) + (canUp ? 88 : 0) + (q.st == WAIT ? 92 : 0) + 60, W = 336, x = U.w - W - 18, y = std::min (112.0f, U.h - H - 110);
 	y = std::max (y, 96.0f);
 	float k = U.pop ((float) (P.t - P.panelT) * 1.0f); (void) k;
 	U.panel (x, y, W, H);
 	U.rect (x, y, W, 104, 20, CAT_COL[c == FIXED ? CIVIC : c], 1), U.rect (x, y + 60, W, 44, 0, CAT_COL[c == FIXED ? CIVIC : c]);
 	U.pie (x + 58, y + 50, 46, 1, 0xffffff, 0.28f);
-	U.icon (d.id, x + 58, y + 48, 104);
+	bool grow = c == FIELD && q.crop >= 0 && q.st != IDLE;
+	U.icon (c != FIELD ? d.id : grow ? ("crop_" + std::string (CROPS[q.crop].id) + "_b").c_str () : "i_farm", x + 58, y + 48, 104);
 	U.fit (x + 112, y + 42, 21, W - 150, tr (d.name), 0xffffff, LEFT, TITLE, 1, C_NIGHT, 1.4f);
 	if (c == HOUSE || c == SHOP || c == FACTORY || c == STORE) for (int s = 0; s < 3; s++) U.icon ("i_star", x + 124 + s * 27, y + 70, 28, 0, s < q.stars ? 1 : 0.55f, s >= q.stars);
-	else U.text (x + 112, y + 72, 14, tr (CAT_NAME[c == FIXED ? (int) CIVIC : c]), 0xffffff, LEFT, BODY, 0.9f);
+	else U.text (x + 112, y + 72, 14, grow ? fmt ("%s · +%d", tr (CROPS[q.crop].name), CROPS[q.crop].goods) : std::string (c == FIELD ? tr ("À semer") : tr (CAT_NAME[c == FIXED ? (int) CIVIC : c])), 0xffffff, LEFT, BODY, 0.9f);
 	if (U.round (x + W - 22, y + 22, 14, "i_cross", C_RED, "")) { P.sel = -1; return; }
 	float X = x + 18, Y = y + 116;
 	Y += U.para (X, Y, 300, 13.5f, perks (d)) + 18;
@@ -167,7 +168,7 @@ static void infoCard ()
 	if (c == HOUSE || c == SHOP) stat (X, Y, "i_decor", tr ("Décors voisins, ville"), fmt ("+%d %%", q.deco + C.bonus)), Y += 25;
 	if (c == CIVIC || c == WONDER || c == FIXED) stat (X, Y, "i_people", tr ("Places d'habitants"), fmt ("+%d", C.popOf (q))), Y += 25;
 	Y -= 14;
-	if (q.st == RUN && d.time) {
+	if (q.st == RUN && (d.time || c == FIELD)) {
 		double left = q.t1 - C.clock;
 		U.bar (X, Y + 4, 178, 16, (float) (1 - left / std::max (1.0, q.t1 - q.t0)), C_GREEN);
 		U.text (X + 89, Y + 17, 12, dur (left), C_INK, CENTER, TITLE);

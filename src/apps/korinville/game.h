@@ -14,6 +14,8 @@ struct GameHost {
 	std::string lang;	// « fr », « en »… : lang/<langue>.txt
 	const char *(*tr) (const char *) = nullptr;	// ou les traductions du système
 	bool soft = false;	// rendu par le processeur : qualité basse
+	bool flat = false;	// l'interface seule, sans la vue (essais sous un QEMU lent)
+	bool modest = false;	// un GPU modeste (le Pi) : qualité moyenne au premier lancement
 	int quality = -1;	// 0 à 3 : imposée pour cette fois (-1 : celle des réglages)
 	double unixTime = 0;	// l'heure du monde au départ (0 ou avant 2024 : inconnue)
 };
