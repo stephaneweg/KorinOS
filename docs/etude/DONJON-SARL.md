@@ -1,6 +1,6 @@
 # Donjon SARL : proposition de design
 
-27/12/2026. État : **accord donné le 27/12/2026, en cours de réalisation** (`src/apps/donjonsarl`, `tools/donjonsarl`). Demande de l'utilisateur : après Korin Arcade, un jeu de
+27/12/2026. État : **accord donné le 27/12/2026, réalisé** (docs/DONJONSARL.md) (`src/apps/donjonsarl`, `tools/donjonsarl`). Demande de l'utilisateur : après Korin Arcade, un jeu de
 gestion « un peu déjanté », avec des modèles de Kenney ou de KayKit.
 
 ## 1. L'idée
