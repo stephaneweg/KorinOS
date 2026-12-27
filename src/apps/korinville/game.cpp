@@ -661,7 +661,7 @@ void gameFrame (int w, int h, double t, int fbo)
 	L.update (C, dt, (float) t, v);
 
 	U.over = P.overUi && P.screen == 1;
-	G.thumbBudget = 5;
+	G.thumbBudget = H.soft ? 1 : 5;
 	G.begin (v, L.light ((float) t, P.yaw));
 	pick ();
 	L.hover = P.mode == M_SELECT || P.mode == M_SELL || P.mode == M_MOVE ? P.hb : -1;
@@ -686,7 +686,7 @@ void gameFrame (int w, int h, double t, int fbo)
 	}
 	L.draw (C, (float) t);
 	int grid = P.screen == 1 && (P.mode == M_BUILD || P.mode == M_ROAD || (P.mode == M_MOVE && P.held >= 0));
-	if (H.flat) glBindFramebuffer (GL_FRAMEBUFFER, 0), glClearColor (0.3f, 0.5f, 0.3f, 1), glClear (GL_COLOR_BUFFER_BIT); else G.render (fbo, grid, g_cur, g_curCol);
+	if (H.flat) glBindFramebuffer (GL_FRAMEBUFFER, (GLuint) fbo), glClearColor (0.3f, 0.5f, 0.3f, 1), glClear (GL_COLOR_BUFFER_BIT); else G.render (fbo, grid, g_cur, g_curCol);
 
 	events ();
 	U.over = false;

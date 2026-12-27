@@ -1,3 +1,4 @@
+#include <chrono>
 // host.cpp -- Korinville sur le banc d'essai Linux : le jeu entier, sans écran, conduit par un script lu sur l'entrée.
 //   wait <s> | move <x> <y> | down | up | click <x> <y> | rclick <x> <y> | drag <x0> <y0> <x1> <y1> | wheel <n> | wclick <x> <z> | wdrag <x0> <z0> <x1> <z1> | key <code|c>
 //   panel <n> | half <h> | at <x> <z> | day <0..1> | load <fichier> | give | shot <fichier.ppm> | selftest | state
@@ -14,11 +15,17 @@ int main (int n, char **a)
 	int W = n > 1 ? atoi (a[1]) : 1280, Hh = n > 2 ? atoi (a[2]) : 720;
 	if (!hostGL (W, Hh)) return puts ("pas de GL"), 1;
 	GameHost h;
+	h.flat = getenv ("FLAT") != nullptr;
 	h.data = n > 3 ? a[3] : "data", h.saves = n > 4 ? a[4] : "/tmp/kvsaves", h.lang = n > 5 ? a[5] : "fr", h.unixTime = 1.8e9;
 	std::string err;
 	if (!gameInit (h, err)) return printf ("init : %s\n", err.c_str ()), 1;
 	double t = 0;
-	auto run = [&] (double s, double step = 1 / 11.0) { for (double e = t + s; t < e;) t += step, gameFrame (W, Hh, t, (int) hostFbo); };
+	auto run = [&] (double s, double step = 1 / 11.0) { for (double e = t + s; t < e;) {
+			t += step;
+			auto a = std::chrono::steady_clock::now ();
+			gameFrame (W, Hh, t, (int) hostFbo), glFinish ();
+			if (getenv ("TIMES")) fprintf (stderr, "%.0f ", std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now () - a).count ());
+		} };
 	auto mv = [&] (float x, float y) { gameMouse (x * U.s, y * U.s); };
 	run (0.3);
 	std::string l;
