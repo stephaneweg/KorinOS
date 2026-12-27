@@ -98,4 +98,5 @@ sh tools/office/build.sh korinville      # Pi
 - Pi : compilé et lié en AArch64, jamais lancé.
 - **Pas essayé** : un vrai GPU (Iris sur PC, V3D sur Pi), donc la fluidité, `--direct`, et le son sur de vrais haut-parleurs.
   Sans pilote GPU, le jeu passe par softpipe : il s'affiche, mais n'est pas jouable.
-- Le paquet est décrit (`packages-pc.ini`, `versions.ini`), pas publié.
+- Le paquet PC `korinville` 1.0.0 est publié (27/12/2026, korin-package) et installé sous QEMU par `sudo pkg add korinville`.
+  Pas de paquet du Pi. Le menu et les messages d'UIKit en anglais attendent la prochaine version de `pc` (`res/lang/en.txt`).

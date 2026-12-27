@@ -18,5 +18,6 @@ progression », avec les kits de Kenney (kits.zip, hors du dépôt). Fait dans `
 - `data/city.pak` se refait avec `pack.py` et `KENNEY_KITS` ; changer `models.py` sans le refaire ne change rien au jeu.
 - État au 27/12/2026 : jeu complet, branche `claude/confident-mccarthy-vciz70`. Essayé sur Linux et sous QEMU q35 (`pctest.py`,
   `--flat` : 30 à 80 s par image sinon) ; lié pour le Pi, jamais lancé. **À faire** : vrai GPU (fluidité, `--direct`), son,
-  publication du paquet (avec l'utilisateur).
+  paquet du Pi. Paquet PC 1.0.0 publié le 27/12 (`pub.py korinville --new --no-push --api`, arbre `build/pc/sysroot` : celui
+  de `build/pc/apps/sdroot` n'a pas l'icône ; sans `--no-push`, pub.py pousse la branche en cours sur main de KorinOS).
 - Souris : la place d'un appui se compare à celle de la **dernière image**, pas du dernier événement (clics perdus sinon).
