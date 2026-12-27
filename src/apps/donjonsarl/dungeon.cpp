@@ -249,7 +249,7 @@ void Dungeon::doubt (Group &g, float n, int w)
 int Dungeon::sweep (v2 p, float rad)
 {
 	int n = 0;
-	for (size_t i = chores.size (); i--; ) if (hypotf (chores[i].p.x - p.x, chores[i].p.y - p.y) < rad) {
+	for (size_t i = chores.size (); i--; ) if (hypotf (chores[i].p.x - p.x, chores[i].p.y - p.y) < rad && !(chores[i].must () && room[chores[i].slot].group > 0)) {	// (pas devant les héros)
 		if (settle ((int) i, true)) n++, combo++, comboT = 1.6f, addXp (1);
 	}
 	if (n && combo == 4) stat[ST_SWEEPS]++;
@@ -434,7 +434,7 @@ void Dungeon::out (Group &g)	// dehors, vers la route
 	g.st = G_LEAVE, g.t = 0; int i = 0;
 	for (Hero &h : g.h) if (!h.out) {
 		Body &b = h.b; b.stop (), b.delay = .25f * (float) i++; b.speed = g.caught ? 3.4f : 2.3f, b.gait = g.caught ? "run" : "walk", b.dur = 0;
-		if (b.p.x > -6.9f) { if (b.p.y < 7) b.go ({ -7.3f, 3 }); else { if (b.p.x > 0) b.go ({ -.4f, 16 }); b.go ({ -7.4f, 16.6f }); } }
+		if (b.p.x > -6.9f) { if (b.p.y < 7) b.go ({ -7.3f, 3 }); else { if (b.p.x > 0) b.go ({ -.4f, 16 }); b.go ({ -7.6f, 16.0f }); } }
 		b.go ({ -11.2f + .25f * (float) (i & 1), 17.0f }), b.go ({ -11.2f + .25f * (float) (i & 1), 34 });
 	}
 }
@@ -451,7 +451,7 @@ void Dungeon::stepGroup (Group &g, float dt)
 		int cur = std::clamp (g.at, 0, (int) g.path.size () - 1), s = g.path.empty () ? 0 : g.path[(size_t) cur].slot;
 		if (room[s].def >= 0) end (s, g);
 		rate (g), out (g);
-		for (Hero &h : g.h) if (!h.out) { std::vector<v2> w = h.b.way; h.b.way.clear (); if (s < NCOL && h.b.p.y < 7) { h.b.go ({ .2f, 3 }); h.b.go ({ -7.3f, 3 }); h.b.go ({ -11.2f, 6 }); } else h.b.go ({ 0, 16 }), h.b.go ({ -7.4f, 16.6f }), h.b.go ({ -11.2f, 17 }); h.b.go ({ -11.2f, 34 }); }
+		for (Hero &h : g.h) if (!h.out) { std::vector<v2> w = h.b.way; h.b.way.clear (); if (s < NCOL && h.b.p.y < 7) { h.b.go ({ .2f, 3 }); h.b.go ({ -7.3f, 3 }); h.b.go ({ -11.2f, 6 }); } else h.b.go ({ 0, 16 }), h.b.go ({ -7.6f, 16.0f }), h.b.go ({ -11.2f, 17 }); h.b.go ({ -11.2f, 34 }); }
 		return;
 	}
 	switch (g.st) {
