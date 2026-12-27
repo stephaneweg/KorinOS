@@ -196,7 +196,7 @@ const Quest QUESTS[] = {
 	{ 2, 4, "En terrasse", "Un café, trois parasols, et la place s'anime.", { { G_PLACE, "shop_cafe", 1, "Bâtir le Café des Arts" }, { G_COLLECT, "shop", 6, "Encaisser 6 commerces" }, T0 }, 320, 28, 0, 0, 10 },
 	{ 4, 5, "En voiture !", "Capitaine Marec, transports en tout genre. La gare est à vous !", { { G_TRAIN, nullptr, 2, "Faire partir 2 trains" }, T0, T0 }, 300, 30, 1, 0, 0 },
 	{ 0, 5, "Le courrier arrive", "Les habitants veulent des nouvelles du monde.", { { G_BUILT, "civ_post", 1, "Bâtir une poste" }, { G_POP, nullptr, 70, "Atteindre 70 habitants" }, T0 }, 400, 34, 0, 1, 0 },
-	{ 3, 6, "Rénovation", "Un bâtiment amélioré rapporte bien plus. Touchez-le et choisissez Améliorer.", { { G_UPGRADE, nullptr, 2, "Améliorer 2 bâtiments" }, T0, T0 }, 400, 36, 1, 0, 0 },
+	{ 3, 6, "Rénovation", "Un bâtiment amélioré rapporte bien plus. Un clic droit dessus, puis Améliorer.", { { G_UPGRADE, nullptr, 2, "Améliorer 2 bâtiments" }, T0, T0 }, 400, 36, 1, 0, 0 },
 	{ 1, 6, "Circuit court", "Du champ à l'étal, sans détour.", { { G_PLACE, "shop_grocer", 1, "Bâtir un primeur" }, { G_SUPPLY, nullptr, 8, "Livrer 8 commerces" }, T0 }, 450, 38, 0, 0, 0 },
 	{ 2, 7, "Carnet de commandes", "Les villes voisines ont besoin de nous. Regardez les commandes !", { { G_ORDER, nullptr, 3, "Honorer 3 commandes" }, T0, T0 }, 500, 42, 1, 1, 0 },
 	{ 3, 7, "Rouge brique", "Le bois, c'est bien. La brique, ça tient.", { { G_PLACE, "fac_brick", 1, "Bâtir une briqueterie" }, { G_MAKE, "1", 9, "Produire 9 briques" }, T0 }, 550, 44, 0, 0, 0 },

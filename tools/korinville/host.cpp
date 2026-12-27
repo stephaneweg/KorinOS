@@ -41,6 +41,7 @@ int main (int n, char **a)
 		else if (c == "wheel") i >> x, gameWheel (x), run (0.4);
 		else if (c == "key") { std::string k; i >> k; int v = k.size () > 1 ? atoi (k.c_str ()) : k[0]; gameKey (v, (unsigned) v, true), run (0.05), gameKey (v, 0, false), run (0.05); }
 		else if (c == "panel") i >> x, P.open ((int) x), i >> P.arg >> P.arg2, run (0.6);
+		else if (c == "caps") i >> x, gameCaps (x);
 		else if (c == "tab") i >> P.tab, run (0.4);
 		else if (c == "half") i >> x, P.half = P.wantHalf = x, run (0.1);
 		else if (c == "at") i >> x >> y, P.at = P.want = { x, 0, y }, run (0.1);

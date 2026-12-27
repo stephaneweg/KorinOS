@@ -1,0 +1,309 @@
+//
+// Korinville -- bâtir une ville, sur Korin OS : maisons, commerces, champs, usines, merveilles, un train, un bateau, des
+// quêtes, cinquante niveaux. En 3D, vue de biais sans perspective (OpenGL ES 3 par GlKit).
+//
+//   korinville                      l'écran titre, trois parties (HOME:/korinville)
+//   --full                          en plein écran
+//   --quality 0..3                  la qualité de l'image (sinon celle des réglages)
+//   --direct | --copy               l'image rendue dans la fenêtre par le GPU, ou relue puis copiée (voir present)
+//   --selftest [s]                  des vérifications écrites sur la sortie, code 0 si tout passe ; s : reste ouvert s secondes
+//
+// Le jeu (game.cpp, city.cpp, life.cpp, panels.cpp), le rendu (gfx.cpp, ui.cpp) et le synthé (audio.cpp) ne connaissent
+// pas Korin : ce fichier leur donne une fenêtre UIKit, un contexte GlKit, les entrées et une sortie AudioKit. Le même jeu
+// tourne sur Linux, sans écran : tools/korinville/host.sh. docs/KORINVILLE.md.
+//
+// MIT License -- Copyright (c) 2026 Stéphane Wegener. Les modèles 3D partent de ceux de Kenney (CC0), voir data/credits.txt.
+//
+#include <pthread.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <time.h>
+#include <unistd.h>
+#include <algorithm>
+#include <string>
+#include <vector>
+#include <uikit.h>
+#include <audiokit_abi.h>
+#include <armgl.h>
+#include <GLES3/gl3.h>
+#include "audio.h"
+#include "game.h"
+
+#define TR(s) ((const char *) ui_tr ((long) (s)))
+
+namespace {
+
+struct ui_vars ui;
+void *g_ctx, *g_surf;
+int g_capW, g_capH;		// la taille de la surface : l'écran ; la vue en prend le coin
+int g_mode;
+bool g_direct, g_full, g_focus = true;
+long g_winMain;
+std::vector<uint32_t> g_px;
+
+double nowS () { struct timespec t; clock_gettime (CLOCK_MONOTONIC, &t); return (double) t.tv_sec + (double) t.tv_nsec / 1e9; }
+
+// --- le son : un thread rend des blocs et les écrit ; le jeu lui laisse les effets à jouer et l'ambiance --------------
+
+pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
+pthread_t g_thread;
+volatile bool g_stop;
+bool g_snd;
+long g_out = -1;
+kv::AudioMood g_mood;
+std::vector<std::string> g_sfx;
+
+void *soundLoop (void *)
+{
+	static int16_t buf[256 * 2];
+	std::vector<std::string> q;
+	while (!g_stop) {
+		pthread_mutex_lock (&g_mu);
+		kv::AudioMood m = g_mood;
+		q.swap (g_sfx);
+		pthread_mutex_unlock (&g_mu);
+		for (auto &s : q) kv::audioPlay (s.c_str ());
+		q.clear ();
+		kv::audioRender (buf, 256, m);
+		if (ak_write_all (g_out, (long) buf, sizeof buf) < 0) break;
+	}
+	return nullptr;
+}
+
+bool soundStart ()
+{
+	if (!audiokit_kit_open ()) return false;
+	g_out = ak_open (44100, 2, 16, 0);
+	if (g_out < 0) return false;
+	ak_latency (g_out, 8192);	// (≈ 46 ms d'avance)
+	kv::audioInit ((unsigned) time (nullptr));
+	g_snd = pthread_create (&g_thread, nullptr, soundLoop, nullptr) == 0;
+	if (!g_snd) ak_close (g_out);
+	return g_snd;
+}
+
+void soundStop ()
+{
+	if (!g_snd) return;
+	g_stop = true;
+	pthread_join (g_thread, nullptr);
+	ak_close (g_out);
+	g_snd = false;
+}
+
+void soundFrame ()
+{
+	kv::GameMood m = kv::gameMood ();
+	std::vector<std::string> &s = kv::gameSounds ();
+	pthread_mutex_lock (&g_mu);
+	g_mood.night = m.night, g_mood.busy = m.busy, g_mood.sea = m.sea;
+	g_mood.sfx = (float) m.sound / 10, g_mood.music = g_focus ? (float) m.music / 10 : 0;	// (en arrière-plan : sans musique)
+	if (g_snd && g_sfx.size () < 24) g_sfx.insert (g_sfx.end (), s.begin (), s.end ());
+	pthread_mutex_unlock (&g_mu);
+	s.clear ();
+}
+
+// --- la fenêtre -------------------------------------------------------------------------------------------------------
+
+int viewW () { return std::clamp ((int) ui.w, 1, g_capW); }
+int viewH () { return std::clamp ((int) ui.h, 1, g_capH); }
+
+void place ()
+{
+	if (g_direct) armgl_window_zone (g_surf, ui.win, 0, 0, viewW (), viewH ());
+	kv::gameCaps (g_full ? 0 : FRAME_CAP_W + 6);
+}
+long onResize (long, long) { place (); return 0; }
+
+void fullscreen (bool on)
+{
+	if (on == g_full) return;
+	if (on) {
+		long scr[4] = { 1920, 1080, 0, 0 };
+		ui_screen ((long) scr);
+		if (ui_window_ex (0, 0, scr[0], scr[1], (long) "Korinville", WF_FRAMELESS | WF_TOP) <= 0) return;
+	} else {
+		if (g_direct) armgl_window_zone (g_surf, g_winMain, 0, 0, 16, 16);	// (la surface quitte la fenêtre avant sa fin)
+		ui_window_close (0);
+		ui_window_use (g_winMain);
+	}
+	g_full = on;
+	place ();
+}
+
+// Deux façons de montrer l'image. Directe : armgl_window, le GPU rend dans la fenêtre (le Pi, comme les émulateurs).
+// Copiée : une surface hors écran relue par glReadPixels, comme TerraCube et Cosmo Zoom (le PC : c'est la façon éprouvée
+// sur son GPU Intel, et la seule quand le processeur rend).
+void present (int w, int h)
+{
+	if (g_direct) {
+		armgl_swap (g_surf);
+		return;
+	}
+	g_px.resize ((size_t) w * (size_t) h);
+	glPixelStorei (GL_PACK_ALIGNMENT, 4);
+	glReadPixels (0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, g_px.data ());
+	int cw = std::min (w, (int) ui.w), ch = std::min (h, (int) ui.h);
+	uint32_t *surf = (uint32_t *) ui.surf;
+	for (int y = 0; y < ch; y++) {
+		const uint32_t *s = &g_px[(size_t) (h - 1 - y) * (size_t) w];	// (GL : la ligne du bas d'abord, R en tête)
+		uint32_t *d = surf + (size_t) y * (size_t) ui.w;
+		for (int x = 0; x < cw; x++) { uint32_t v = s[x]; d[x] = (v & 0xFF) << 16 | (v & 0xFF00) | (v >> 16 & 0xFF); }
+	}
+	ui_update_all ();
+}
+
+int mapKey (int c)
+{
+	switch (c) {
+	case KEY_ENTER: case 0x58: return kv::K_ENTER;
+	case KEY_ESC: return kv::K_ESC;
+	case KEY_BACKSPACE: return kv::K_BACK;
+	case KEY_TAB: return kv::K_TAB;
+	case KEY_DELETE: return kv::K_DEL;
+	case KEY_LEFT: return kv::K_LEFT;
+	case KEY_RIGHT: return kv::K_RIGHT;
+	case KEY_UP: return kv::K_UP;
+	case KEY_DOWN: return kv::K_DOWN;
+	case 0x3A: return kv::K_F1;
+	case 0x42: return kv::K_F9;
+	case 0x44: return kv::K_F11;
+	default: return 300 + c;	// (les lettres comptent par leur caractère)
+	}
+}
+
+const char *MENU = "MVille\nI1\tSauver\tCtrl+S\nI2\tPlein écran\tF9\n-\nI3\tComment jouer\tF1\n";
+
+// -> faux : fermer. Un appui ou un relâché termine le tour : UIKit peut donner les deux d'affilée (un clic retenu en haut de
+// la fenêtre), et le jeu veut voir chacun dans une image.
+bool events ()
+{
+	for (long t; (t = ui_event (0)) != 0;) {
+		if (t == WEV_CLOSE) return false;
+		if (t == WEV_MENU) {
+			long id = (long) ui_ev_field (&ui, EV_CODE);
+			if (id == 1) kv::gameSave ();
+			if (id == 2) kv::gameKey (kv::K_F9, 0, true), kv::gameKey (kv::K_F9, 0, false);
+			if (id == 3) kv::gameKey (kv::K_F1, 0, true), kv::gameKey (kv::K_F1, 0, false);
+		} else if (t == WEV_RESIZE) {
+			long code = 0, taken = 0;
+			uikit_w_event (&code, &taken);
+			place ();
+		} else if (t == WEV_FOCUS) g_focus = ui_ev_field (&ui, EV_KIND) != 0;
+		else if (t == WEV_KEY) {
+			int c = (int) ui_ev_field (&ui, EV_CODE) & 255, mods = (int) ui_ev_field (&ui, EV_MODS);
+			bool d = ui_ev_field (&ui, EV_KIND) != 0;
+			if (d && (mods & UI_MOD_CTRL)) { if (c == 0x16) kv::gameSave (); continue; }
+			kv::gameKey (mapKey (c), (unsigned) ui_ev_field (&ui, EV_CHAR), d);
+		} else if (t == WEV_WHEEL) kv::gameWheel ((float) (int) ui_ev_field (&ui, EV_Y));
+		else if (t == WEV_MOUSE) {
+			static unsigned last;
+			int kind = (int) ui_ev_field (&ui, EV_KIND);
+			if (kind == WEV_M_REL) continue;
+			kv::gameMouse ((float) (int) ui_ev_field (&ui, EV_X), (float) (int) ui_ev_field (&ui, EV_Y));
+			unsigned b = (unsigned) ui_ev_field (&ui, EV_CODE) & 3, ch = b ^ last;
+			last = b;
+			for (int i = 0; i < 2; i++) if (ch >> i & 1) kv::gameButton (i, b >> i & 1);
+			if (ch) return true;
+		}
+	}
+	return true;
+}
+
+} // namespace
+
+int main (int argc, char **argv)
+{
+	double selfSecs = -1;
+	bool full = false;
+	int direct = -1, quality = -1;
+	for (int i = 1; i < argc; i++) {
+		std::string a = argv[i];
+		if (a == "--selftest") selfSecs = i + 1 < argc && argv[i + 1][0] >= '0' && argv[i + 1][0] <= '9' ? atof (argv[++i]) : 0;
+		else if (a == "--full") full = true;
+		else if (a == "--direct") direct = 1;
+		else if (a == "--copy") direct = 0;
+		else if (a == "--quality" && i + 1 < argc) quality = atoi (argv[++i]);
+		else return fprintf (stderr, "usage : korinville [--full] [--quality 0..3] [--direct | --copy] [--selftest [s]]\n"), 2;
+	}
+	if (!uikit_open (&ui)) return 1;
+	g_mode = armgl_init (0);
+	if (g_mode == ARMGL_NONE) {
+		if (selfSecs < 0) ui_message ((long) "Korinville", (long) TR ("Korinville demande OpenGL ES 3 (GlKit) : pas de GPU ni de rendu par le processeur ici."), UM_OK);
+		else puts ("korinville : pas de GL");
+		return 1;
+	}
+	long scr[4] = { 1920, 1080, 0, 0 };
+	ui_screen ((long) scr);
+	long w = std::min<long> (1280, scr[0] - 60), h = std::min<long> (760, scr[1] - 110);
+	g_winMain = ui_window_ex (-1, -1, w, h, (long) "Korinville", WF_RESIZABLE | WF_GLYPH_LIGHT);
+	if (g_winMain <= 0) return 1;
+	ui_min_size (640, 400);
+	ui_on_resize ((long) onResize, 0);
+	ui_menu ((long) MENU);
+	g_ctx = armgl_context (3, 0, nullptr);
+	g_capW = (int) std::max (scr[0], w), g_capH = (int) std::max (scr[1], h);
+#ifdef __aarch64__
+	g_direct = direct != 0 && g_mode == ARMGL_GPU;
+#else
+	g_direct = direct == 1 && g_mode == ARMGL_GPU;
+#endif
+	if (g_ctx && g_direct && !(g_surf = armgl_window (ui.win, 0, 0, g_capW, g_capH))) g_direct = false;
+	if (g_ctx && !g_surf) g_surf = armgl_surface (g_capW, g_capH);
+	if (!g_ctx || !g_surf || !armgl_make_current (g_ctx, g_surf)) {
+		ui_message ((long) "Korinville", (long) TR ("Pas de surface OpenGL pour la fenêtre."), UM_OK);
+		return 1;
+	}
+	kv::GameHost host;
+	std::string dir = argc > 0 && strrchr (argv[0], '/') ? std::string (argv[0], (size_t) (strrchr (argv[0], '/') - argv[0])) : "";
+	struct stat st;
+	host.data = !dir.empty () && stat ((dir + "/data/city.pak").c_str (), &st) == 0 ? dir + "/data" : "/apps/korinville.app/data";
+	host.saves = selfSecs >= 0 ? "/tmp/korinville" : "HOME:/korinville";
+	host.lang = ui_lang () ? (const char *) ui_lang () : "fr";	// (son dictionnaire : data/lang ; celui du système n'a que le menu)
+	host.soft = g_mode == ARMGL_SOFT;
+	host.quality = quality;
+	host.unixTime = (double) time (nullptr);
+	std::string err;
+	if (!kv::gameInit (host, err)) {
+		fprintf (stderr, "korinville : %s\n", err.c_str ());
+		if (selfSecs < 0) ui_message ((long) "Korinville", (long) err.c_str (), UM_OK);
+		return 1;
+	}
+	printf ("korinville : %s, %s, image %s\n", g_mode == ARMGL_GPU ? "GPU" : "processeur", (const char *) glGetString (GL_RENDERER), g_direct ? "directe" : "copiée");
+	fflush (stdout);
+	place ();
+	int bad = 0;
+	if (selfSecs >= 0) {
+		std::string rep;
+		bad = kv::gameSelftest (rep);
+		printf ("%skorinville : %d échec(s)\n", rep.c_str (), bad);
+		fflush (stdout);
+	}
+	if (!soundStart ()) fprintf (stderr, "korinville : pas de son (AudioKit ou sa sortie absents)\n");
+	if (full) fullscreen (true);
+	double t0 = nowS (), fpsT = t0;
+	long frames = 0;
+	bool lost = false;
+	while (events ()) {
+		double t = nowS ();
+		bool on;
+		if (kv::gameFullscreen (on)) fullscreen (on);
+		int vw = viewW (), vh = viewH ();
+		kv::gameFrame (vw, vh, t - t0, 0);
+		present (vw, vh);
+		soundFrame ();
+		if (kv::gameQuit ()) break;
+		if (armgl_lost () && !lost) lost = true, fprintf (stderr, "korinville : une image refusée ou le GPU perdu\n");
+		frames++;
+		if (selfSecs >= 0 && t - fpsT > 5) printf ("%.1f images par seconde\n", (double) frames / (t - fpsT)), fflush (stdout), frames = 0, fpsT = t;
+		if (selfSecs >= 0 && t - t0 > selfSecs) break;
+		double spent = nowS () - t, want = g_focus ? 0.0162 : 0.066;	// (au plus 60 images par seconde ; 15 en arrière-plan)
+		if (spent < want) usleep ((useconds_t) ((want - spent) * 1e6));
+	}
+	kv::gameSave ();
+	soundStop ();
+	return bad ? 1 : 0;
+}

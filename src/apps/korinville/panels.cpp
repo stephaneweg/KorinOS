@@ -217,17 +217,18 @@ void hud ()
 	P.hudPos[6] = { 48, 38 };
 	if (U.hot (10, 10, 220, 52)) U.tip = fmt ("%s — %s\n%s", C.name.c_str (), tr (RANKS[C.rank].name), C.level >= MAXLEVEL ? tr ("Niveau maximal") : fmt (tr ("%s / %s d'expérience"), num (C.xp).c_str (), num (xpFor (C.level)).c_str ()).c_str ());
 	if (U.area (10, 10, 220, 52)) P.open (PN_STATS), sfx ("open");
-	float x = 250;
-	pill (0, x, 14, 132, num ((int64_t) (P.shown[0] + 0.5f)), -1, 0, tr ("Pièces : les loyers, les commerces et les commandes")), x += 150;
-	pill (1, x, 14, 138, fmt ("%s / %s", num (C.goods).c_str (), num (C.goodsCap).c_str ()), (float) C.goods / (float) C.goodsCap, 0xd98232, tr ("Marchandises : vos champs les produisent, vos commerces les vendent\nLes réserves augmentent la place")), x += 156;
+	// (une fenêtre étroite serre les compteurs ; les boutons de la fenêtre prennent le coin)
+	float x = 250, cap = P.caps / U.s, k = clampf ((U.w - 72 - cap - 250) / 794, .5f, 1);
+	pill (0, x, 14, 132 * k, num ((int64_t) (P.shown[0] + 0.5f)), -1, 0, tr ("Pièces : les loyers, les commerces et les commandes")), x += 150 * k;
+	pill (1, x, 14, 138 * k, fmt ("%s / %s", num (C.goods).c_str (), num (C.goodsCap).c_str ()), (float) C.goods / (float) C.goodsCap, 0xd98232, tr ("Marchandises : vos champs les produisent, vos commerces les vendent\nLes réserves augmentent la place")), x += 156 * k;
 	std::string et = C.relax ? "∞" : fmt ("%d / %d", C.energy, C.energyMax ());
 	if (C.relax) et = tr ("libre");
-	pill (2, x, 14, 122, et, C.relax ? 1 : (float) C.energy / (float) C.energyMax (), 0xe0a80e, C.relax ? tr ("Énergie illimitée (mode détente)") : C.energy < C.energyMax () ? fmt (tr ("Énergie : chaque récolte en demande 1\n+1 dans %s"), dur (20 - (C.clock - C.energyT)).c_str ()) : std::string (tr ("Énergie : chaque récolte en demande 1")));
-	if (!C.relax) { float bx = x + 122; bool o = U.hot (bx - 13, 18, 26, 26); U.pie (bx, 31, 13, 1, o ? 0x5fd06a : C_GREEN), U.line (bx - 6, 31, bx + 6, 31, 3.4f, 0xffffff), U.line (bx, 25, bx, 37, 3.4f, 0xffffff); if (U.area (bx - 13, 18, 26, 26)) P.open (PN_ENERGY), sfx ("open"); }
-	x += 150;
-	pill (3, x, 14, 142, fmt ("%s / %s", num (C.popul).c_str (), num (C.popCap).c_str ()), (float) C.popul / (float) std::max (1, C.popCap), 0x3a8fd8, tr ("Habitants / places\nLes services publics et les merveilles augmentent les places")), x += 160;
-	pill (4, x, 14, 78, num (C.gems), -1, 0, tr ("Gemmes : niveaux, médailles, quêtes et collections en donnent\nElles accélèrent un travail ou remplissent l'énergie")), x += 96;
-	pill (5, x, 14, 78, num (C.permits), -1, 0, tr ("Permis : il en faut pour acheter des terrains"));
+	pill (2, x, 14, 122 * k, et, C.relax ? 1 : (float) C.energy / (float) C.energyMax (), 0xe0a80e, C.relax ? tr ("Énergie illimitée (mode détente)") : C.energy < C.energyMax () ? fmt (tr ("Énergie : chaque récolte en demande 1\n+1 dans %s"), dur (20 - (C.clock - C.energyT)).c_str ()) : std::string (tr ("Énergie : chaque récolte en demande 1")));
+	if (!C.relax) { float bx = x + 122 * k; bool o = U.hot (bx - 13, 18, 26, 26); U.pie (bx, 31, 13, 1, o ? 0x5fd06a : C_GREEN), U.line (bx - 6, 31, bx + 6, 31, 3.4f, 0xffffff), U.line (bx, 25, bx, 37, 3.4f, 0xffffff); if (U.area (bx - 13, 18, 26, 26)) P.open (PN_ENERGY), sfx ("open"); }
+	x += 150 * k;
+	pill (3, x, 14, 142 * k, fmt ("%s / %s", num (C.popul).c_str (), num (C.popCap).c_str ()), (float) C.popul / (float) std::max (1, C.popCap), 0x3a8fd8, tr ("Habitants / places\nLes services publics et les merveilles augmentent les places")), x += 160 * k;
+	pill (4, x, 14, 78 * k, num (C.gems), -1, 0, tr ("Gemmes : niveaux, médailles, quêtes et collections en donnent\nElles accélèrent un travail ou remplissent l'énergie")), x += 96 * k;
+	pill (5, x, 14, 78 * k, num (C.permits), -1, 0, tr ("Permis : il en faut pour acheter des terrains"));
 	if (C.level >= 3) {
 		float mx = 250;
 		for (int m = 0; m < NMAT; m++) {
@@ -241,7 +242,7 @@ void hud ()
 			mx += 84;
 		}
 	} else for (int m = 0; m < NMAT; m++) P.hudPos[7 + m] = { 280, 66 };
-	if (U.round (U.w - 34, 34, 21, "i_gear", 0x6b7a99, tr ("Menu (Échap)"))) P.open (PN_MENU);
+	if (U.round (U.w - 34 - cap, 34, 21, "i_gear", 0x6b7a99, tr ("Menu (Échap)"))) P.open (PN_MENU);
 
 	// les quêtes
 	float y = 118;

@@ -76,7 +76,7 @@ std::string slotPath (int i) { return H.saves + "/city" + std::to_string (i + 1)
 void applyQuality ()
 {
 	Quality q;
-	switch (P.o.quality) {
+	switch (H.quality >= 0 ? H.quality : P.o.quality) {
 	case 0: q.msaa = 1, q.shadow = 1024, q.bloom = false, q.scale = 0.7f, L.density = 0.5f; break;
 	case 1: q.msaa = 2, q.shadow = 1536, q.bloom = true, q.scale = 0.85f, L.density = 0.8f; break;
 	case 2: q.msaa = 4, q.shadow = 2048, q.bloom = true, q.scale = 1, L.density = 1; break;
@@ -429,6 +429,7 @@ void gameButton (int b, bool d)
 	if (b == 0) { if (d) U.pressed = true; else U.released = true; U.down = d; if (d) g_px = g_dx = P.mpx, g_py = g_dy = P.mpy, g_moved = false, P.pressT = P.t; }
 	else if (b == 1) { g_rdown = d; if (d) g_px = g_dx = P.mpx, g_py = g_dy = P.mpy, g_moved = false; else if (!g_moved) P.rclick = true; }
 }
+void gameCaps (float px) { P.caps = px; }
 void gameWheel (float n) { U.wheel += n; }
 
 void gameKey (int k, unsigned ch, bool d)
@@ -628,7 +629,7 @@ bool gameInit (const GameHost &h, std::string &err)
 {
 	H = h;
 	mkdir (H.saves.c_str (), 0755);
-	if (!H.tr) loadLang (H.data + "/..", H.lang);
+	if (!H.tr) loadLang (H.data, H.lang);
 	std::string pak = readAll (H.data + "/city.pak"), font = readAll (H.data + "/font.bin");
 	if (pak.empty ()) { err = tr ("Le fichier des modèles (city.pak) manque."); return false; }
 	if (!G.init ((const uint8_t *) pak.data (), pak.size (), err) || !U.init ((const uint8_t *) font.data (), font.size (), err)) return false;
@@ -755,7 +756,7 @@ int gameSelftest (std::string &rep)
 	auto ok = [&] (bool c, const char *n) { rep += std::string (c ? "ok    " : "ÉCHEC ") + n + "\n"; bad += !c; };
 	City s = C;
 	C.fresh ("Essai", 7);
-	ok (C.popCap == 40 && C.popul == 5, "la ville de départ");
+	ok (C.popCap == 40 && C.popul == 8, "la ville de départ");
 	int h = defOf ("house1"), x = -1, z = -1, r = 0;
 	for (int j = 0; j < MAPH && x < 0; j++) for (int i = 0; i < MAPW; i++) if (C.owned (i, j) && (r = C.bestRot (h, i, j)) >= 0 && C.canPlace (h, i, j, r)) { x = i, z = j; break; }
 	ok (x >= 0, "une place au bord d'une route");

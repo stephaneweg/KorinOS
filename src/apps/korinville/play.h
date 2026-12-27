@@ -36,6 +36,7 @@ struct Play {
 	int swept = -1;
 	// outils
 	int mode = M_SELECT, def = 0, rot = 0, variant = 0, held = -1, crop = 0, rx = 0, rz = 0, toolCost = 0, toolWild = 0;
+	float caps = 0;		// (gameCaps)
 	bool rotLock = false, roadOn = false, moveOnce = false, ghostRoad = true;
 	// panneaux
 	int panel = PN_NONE, arg = 0, arg2 = 0, sel = -1, tab = HOUSE, confirm = -1;

@@ -14,6 +14,7 @@ struct GameHost {
 	std::string lang;	// « fr », « en »… : lang/<langue>.txt
 	const char *(*tr) (const char *) = nullptr;	// ou les traductions du système
 	bool soft = false;	// rendu par le processeur : qualité basse
+	int quality = -1;	// 0 à 3 : imposée pour cette fois (-1 : celle des réglages)
 	double unixTime = 0;	// l'heure du monde au départ (0 ou avant 2024 : inconnue)
 };
 
@@ -23,6 +24,7 @@ void gameButton (int b, bool down);			// 0 gauche, 1 droit
 void gameWheel (float n);
 void gameKey (int key, unsigned ch, bool down);
 void gameFrame (int w, int h, double t, int fbo);	// t : secondes, monotone
+void gameCaps (float px);				// la largeur, en pixels, des boutons de la fenêtre en haut à droite (0 : aucun)
 void gameSave ();
 bool gameQuit ();					// l'utilisateur a choisi Quitter
 bool gameFullscreen (bool &on);				// il a demandé le plein écran : vrai une fois
