@@ -31,6 +31,7 @@ struct Ui {
 	void flush ();
 
 	void rect (float x, float y, float ww, float hh, float r, uint32_t c, float a = 1, uint32_t c2 = 0xffffffff);	// c2 : couleur du bas
+	void fade (float x, float y, float ww, float hh, uint32_t c, float a0, float a1);		// un dégradé d'opacité, de haut en bas
 	void shadow (float x, float y, float ww, float hh, float r, float blur, float a = 0.30f, float dy = 4);
 	void border (float x, float y, float ww, float hh, float r, float t, uint32_t c, float a = 1);
 	void pie (float cx, float cy, float rad, float frac, uint32_t c, float a = 1, float inner = 0);

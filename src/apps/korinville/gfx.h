@@ -79,7 +79,7 @@ struct Gfx {
 
 	// vignettes : un modèle dans une case de l'atlas
 	unsigned thumbTex = 0;
-	int thumb (int model, int variant = 0, float yaw = 0.6f, float zoom = 1);	// -> case (0..255), faite au besoin
+	int thumb (int model, int variant = 0, float yaw = 0.6f, float zoom = 1, bool big = false);	// -> case (0..223, ou 256 + k en double : 256 px), faite au besoin
 	int thumbBudget = 6;
 
 	int drawn = 0, tris = 0;

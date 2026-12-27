@@ -180,9 +180,9 @@ void Life::spawnCar (City &c)
 	a.nd = nextDir (c, r, a.x, a.z, a.d);
 	static const char *N[] = { "car_a", "car_b", "car_c", "car_vintage", "car_truck", "car_taxi", "car_bus", "car_monster", "car_police", "car_fire" };
 	int k = r.i (18), t = k < 4 ? 0 : k < 8 ? 1 : k < 10 ? 2 : k < 12 ? 3 : k < 14 ? 4 : k < 15 ? 5 : k < 16 ? 6 : k < 17 ? 7 : 8;
-	if (t == 6 && c.popul < 100) t = 1;
+	if ((t == 6 && c.popul < 100) || (t == 5 && c.popul < 40)) t = 1;
 	if (t == 7 && r.i (3)) t = 0;
-	if (t == 8) t = r.i (2) && c.count (defOf ("civ_fire"), true) ? 9 : c.count (defOf ("civ_police"), true) ? 8 : 5;
+	if (t == 8) t = r.i (2) && c.count (defOf ("civ_fire"), true) ? 9 : c.count (defOf ("civ_police"), true) ? 8 : r.i (4);
 	a.model = M (N[t]), a.variant = t < 5 ? r.i (8) : 0, a.len = t == 6 || t == 9 || t == 4 ? 0.62f : 0.5f;
 	a.t = r.f (), a.v = 0.8f;
 	cars.push_back (a);
@@ -254,7 +254,8 @@ void Life::reset (City &c)
 	for (int i = 0; i < 9; i++) boats.push_back ({ M (B[i % 6]), r.f (0, 6.28f), r.f (1.4f, 2.6f), 75.5f + r.f (-0.5f, 2.5f), 6 + i * 8.0f, (r.i (2) ? 1 : -1) * r.f (0.10f, 0.22f) * (i % 6 == 3 ? 2.2f : 1), 1 });
 	trPhase = c.train.id < 0 || c.train.back () ? 0 : 2, trZ = 0, trTrip = std::max (0, c.train.id);
 	shPhase = c.ship.id < 0 || c.ship.back () ? 0 : 2, shT = 0, shTrip = std::max (0, c.ship.id);
-	for (int i = 0; i < 400; i++) { if ((int) cars.size () < 60) spawnCar (c); }
+	for (int i = 0; i < 200; i++) if ((int) cars.size () < 6 + c.popul / 9 && cars.size () < 60) spawnCar (c);
+	for (Car &a : cars) a.grow = 1;
 	c.dirtyMap = true;
 }
 

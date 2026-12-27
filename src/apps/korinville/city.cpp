@@ -62,7 +62,7 @@ void City::fresh (const std::string &nm, uint32_t sd)
 	add ("civ_townhall", 29, 32, 0);
 	add ("station", RAILX + 1, AVENUE - 3, 1);
 	add ("harbor", 62, AVENUE - 2, 1);
-	add ("house1", 34, 34, 0);
+	add ("house2", 34, 34, 0);
 	add ("field", 29, 38, 0);
 	add ("field", 31, 38, 0);
 	b[0].st = RUN, b[0].t1 = 120, b[3].st = RUN, b[3].t1 = 25;
@@ -231,8 +231,24 @@ bool City::canPlace (int def, int x, int z, int rot, int ignore)
 		if (water[c] || (i >= RAILX - 1 && i <= RAILX + 1)) return no ("On ne bâtit pas ici.");
 		if (roads[c]) return no ("Une route passe ici.");
 		if (at[c] >= 0 && at[c] != ignore) return no ("La place est prise.");
-		if (wild (i, j)) return no ("Déblayez d'abord les arbres et les rochers.");
 	}
+	return true;
+}
+
+int City::wildIn (int def, int x, int z, int rot) const
+{
+	const Def &d = DEFS[def];
+	int w = rot & 1 ? d.d : d.w, h = rot & 1 ? d.w : d.d, n = 0;
+	for (int j = z; j < z + h; j++) for (int i = x; i < x + w; i++) n += wild (i, j) != 0;
+	return n;
+}
+
+bool City::clearLot (int def, int x, int z, int rot)
+{
+	const Def &d = DEFS[def];
+	int w = rot & 1 ? d.d : d.w, h = rot & 1 ? d.w : d.d, n = wildIn (def, x, z, rot);
+	if (!relax && energy < n) return no ("Pas assez d'énergie pour déblayer les arbres et les rochers.");
+	for (int j = z; j < z + h; j++) for (int i = x; i < x + w; i++) if (wild (i, j)) clear (i, j);
 	return true;
 }
 
@@ -253,7 +269,7 @@ int City::bestRot (int def, int x, int z) const	// la façade (z+ à l'angle 0) 
 int City::place (int def, int x, int z, int rot, int variant)
 {
 	const Def &d = DEFS[def];
-	if (!canPlace (def, x, z, rot) || !afford (def)) { ev.push_back ({ E_NO, { x + .5f, 0, z + .5f }, 0, 0, "" }); return -1; }
+	if (!canPlace (def, x, z, rot) || !afford (def) || !clearLot (def, x, z, rot)) { ev.push_back ({ E_NO, { x + .5f, 0, z + .5f }, 0, 0, "" }); return -1; }
 	coins -= d.cost, gems -= d.gems;
 	for (int m = 0; m < NMAT; m++) mats[m] -= d.cat == WONDER ? (d.mats[m] + 2) / 3 : d.mats[m];
 	if (d.cat == ROAD) {
@@ -281,7 +297,7 @@ bool City::move (int i, int x, int z, int rot)
 {
 	Bld &q = b[(size_t) i];
 	if (q.D ().cat == FIXED && strcmp (q.D ().id, "civ_townhall")) return no ("Ce bâtiment ne se déplace pas.");
-	if (!canPlace (q.def, x, z, rot, i)) return false;
+	if (!canPlace (q.def, x, z, rot, i) || !clearLot (q.def, x, z, rot)) return false;
 	q.x = x, q.z = z, q.rot = rot, q.pop = 1;
 	refresh ();
 	ev.push_back ({ E_PLACED, q.mid (), i, q.def, "" });
@@ -766,7 +782,7 @@ std::string City::save () const
 	auto P = [&] (const char *f, auto... a) { snprintf (t, sizeof t, f, a...); s += t; };
 	auto L = [&] (const char *k, const auto &v) { s += k; for (auto x : v) { snprintf (t, sizeof t, " %lld", (long long) x); s += t; } s += '\n'; };
 	s += "name " + name + "\n";
-	P ("seed %u\nclock %.1f\nplayed %.1f\ncoins %lld\n", seed, clock, played, (long long) coins);
+	P ("seed %u\nclock %.1f\nplayed %.1f\nreal %.0f\ncoins %lld\n", seed, clock, played, realAt, (long long) coins);
 	P ("res %d %d %d %d %d %d %.1f %d %d %d %d\n", goods, gems, permits, level, xp, energy, energyT, mats[0], mats[1], mats[2], mats[3]);
 	P ("misc %d %d %d %d %d %d %.1f %u %d %d %.1f\n", relax, rank, expansions, tuto, day, streak, balloonAt, rng.s, snd, mus, histAt);
 	auto bits = [&] (const char *k, const std::vector<uint8_t> &v) {	// longueurs de plages
@@ -811,6 +827,7 @@ bool City::load (const std::string &s)
 		else if (k == "seed") c.seed = (uint32_t) strtoul (p, nullptr, 10);
 		else if (k == "clock") c.clock = num ();
 		else if (k == "played") c.played = num ();
+		else if (k == "real") c.realAt = num ();
 		else if (k == "coins") c.coins = std::max (0LL, strtoll (p, nullptr, 10));
 		else if (k == "res") {
 			c.goods = in (0, 1e9), c.gems = in (0, 1e9), c.permits = in (0, 1e9), c.level = in (1, MAXLEVEL), c.xp = in (0, 1e9), c.energy = in (0, 1e6), c.energyT = num ();

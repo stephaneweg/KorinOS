@@ -944,15 +944,17 @@ void Gfx::render (int target, int grid, v4 cur, v4 curCol)
 	glBindVertexArray (0);
 }
 
-int Gfx::thumb (int mi, int variant, float yaw, float zoom)
+int Gfx::thumb (int mi, int variant, float yaw, float zoom, bool big)
 {
+	static int nSmall, nBig;
 	if (mi < 0) return -1;
-	uint32_t key = (uint32_t) mi * 32 + (uint32_t) variant;
+	if (big && nBig >= 8 && !thumbs.count (((uint32_t) mi * 32 + (uint32_t) variant) | 1u << 30)) big = false;
+	uint32_t key = ((uint32_t) mi * 32 + (uint32_t) variant) | (big ? 1u << 30 : 0);
 	auto it = thumbs.find (key);
 	if (it != thumbs.end ()) return it->second;
-	if (thumbBudget <= 0 || thumbs.size () >= 256) return -1;
+	if (thumbBudget <= 0 || (!big && nSmall >= 224)) return -1;
 	thumbBudget--;
-	int slot = (int) thumbs.size ();
+	int slot = big ? 256 + nBig++ : nSmall++;
 	thumbs[key] = slot;
 	GLint old = 0, vp[4];
 	glGetIntegerv (GL_FRAMEBUFFER_BINDING, &old), glGetIntegerv (GL_VIEWPORT, vp);
@@ -999,10 +1001,10 @@ int Gfx::thumb (int mi, int variant, float yaw, float zoom)
 	static GLuint fb2;
 	if (!fb2) glGenFramebuffers (1, &fb2);
 	glBindFramebuffer (GL_READ_FRAMEBUFFER, fb2);
-	glFramebufferTexture2D (GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texThumbMs, 2);
+	glFramebufferTexture2D (GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texThumbMs, big ? 1 : 2);
 	glBindFramebuffer (GL_DRAW_FRAMEBUFFER, fboThumbOut);
-	int x = slot % 16 * 128, y = slot / 16 * 128;
-	glBlitFramebuffer (0, 0, 128, 128, x, y, x + 128, y + 128, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+	int x = big ? (slot - 256) * 256 : slot % 16 * 128, y = big ? 1792 : slot / 16 * 128, sz = big ? 256 : 128;
+	glBlitFramebuffer (0, 0, sz, sz, x, y, x + sz, y + sz, GL_COLOR_BUFFER_BIT, GL_NEAREST);
 	bindTex (0, GL_TEXTURE_2D, thumbTex);
 	glGenerateMipmap (GL_TEXTURE_2D);
 	glBindVertexArray (0);

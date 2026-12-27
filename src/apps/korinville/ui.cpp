@@ -204,6 +204,11 @@ void Ui::rect (float x, float y, float ww, float hh, float r, uint32_t c, float 
 	if (hw <= 0 || h2 <= 0) return;
 	quad (cx - hw - m, cy - h2 - m, cx + hw + m, cy + h2 + m, -hw - m, -h2 - m, hw + m, h2 + m, hw, h2, std::min (r * s, std::min (hw, h2)), 0, col (c, a), col (c2 == 0xffffffff ? c : c2, a), 0);
 }
+void Ui::fade (float x, float y, float ww, float hh, uint32_t c, float a0, float a1)
+{
+	float hw = ww * s / 2, h2 = hh * s / 2;
+	quad (x * s, y * s, (x + ww) * s, (y + hh) * s, -hw, -h2, hw, h2, hw + 2, h2 + 2, 0, 0, col (c, a0), col (c, a1), 0);
+}
 void Ui::shadow (float x, float y, float ww, float hh, float r, float blur, float a, float dy)
 {
 	float hw = ww * s / 2, h2 = hh * s / 2, cx = x * s + hw, cy = (y + dy) * s + h2, m = blur * s;
@@ -289,10 +294,10 @@ float Ui::para (float x, float y, float ww, float size, const std::string &t, ui
 void Ui::icon (const char *m, float cx, float cy, float size, int variant, float a, bool grey) { static std::map<std::string, int> ids; auto it = ids.find (m); if (it == ids.end ()) it = ids.emplace (m, G.model (m)).first; icon (it->second, cx, cy, size, variant, a, grey); }
 void Ui::icon (int m, float cx, float cy, float size, int variant, float a, bool grey, float yaw, float zoom)
 {
-	int k = G.thumb (m, variant, yaw, zoom);
+	int k = G.thumb (m, variant, yaw, zoom, size * s > 135 && yaw != 0.6f);
 	if (k < 0) return;
-	float x = (float) (k % 16), y = (float) (k / 16), hs = size * s / 2, e = 0.5f / 2048;
-	quad (cx * s - hs, cy * s - hs, cx * s + hs, cy * s + hs, x / 16 + e, (y + 1) / 16 - e, (x + 1) / 16 - e, y / 16 + e, grey, 0, 0, 0, col (0xffffff, a), 0, 2);
+	float x = k >= 256 ? (k - 256) * 2.0f : (float) (k % 16), y = k >= 256 ? 14.0f : (float) (k / 16), n = k >= 256 ? 2 : 1, hs = size * s / 2, e = 0.5f / 2048;
+	quad (cx * s - hs, cy * s - hs, cx * s + hs, cy * s + hs, x / 16 + e, (y + n) / 16 - e, (x + n) / 16 - e, y / 16 + e, grey, 0, 0, 0, col (0xffffff, a), 0, 2);
 }
 
 void Ui::bar (float x, float y, float ww, float hh, float fr, uint32_t c, uint32_t back)

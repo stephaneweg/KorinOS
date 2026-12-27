@@ -42,6 +42,7 @@ struct City {
 	uint32_t seed = 1;
 	double clock = 0;		// secondes de jeu, hors-ligne compris
 	double played = 0;
+	double realAt = 0;		// l'heure du monde à la dernière sauvegarde (0 : inconnue)
 	int64_t coins = 0;
 	int goods = 0, gems = 0, permits = 0, level = 1, xp = 0, energy = 0;
 	double energyT = 0;
@@ -92,7 +93,9 @@ struct City {
 	int count (int def, bool doneOnly = false) const;
 
 	// ce qu'on peut faire ; false : why dit pourquoi
-	bool canPlace (int def, int x, int z, int rot, int ignore = -1);
+	bool canPlace (int def, int x, int z, int rot, int ignore = -1);	// (les arbres et les rochers ne gênent pas : clearLot)
+	int wildIn (int def, int x, int z, int rot) const;	// combien il y en a sous le bâtiment
+	bool clearLot (int def, int x, int z, int rot);		// les déblayer, une énergie chacun
 	bool afford (int def);
 	bool unlocked (int def) { return DEFS[def].level <= level; }
 	int limit (int def) const;	// combien on peut en bâtir (0 : sans limite)
