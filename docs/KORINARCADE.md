@@ -69,5 +69,5 @@ sh tools/office/build.sh korinarcade      # Pi
   partie » à la souris (`--flat`). Sans KVM ni GPU, une image y prend des dizaines de secondes : la partie n'y a pas été jouée.
 - Pi : compilé et lié en AArch64, jamais lancé.
 - **Pas confirmé** : un vrai PC et sa fluidité, le son sur de vrais haut-parleurs, tout sur le Pi.
-- Le paquet PC `korinarcade` 1.0.0 est publié (27/12/2026, korin-package) et installé sous QEMU par `sudo pkg add korinarcade`.
+- Le paquet PC `korinarcade` 1.0.1 est publié (27/12/2026, korin-package) ; la 1.0.0 a été installée sous QEMU par `sudo pkg add korinarcade`.
   Pas de paquet du Pi. Le menu et les messages d'UIKit en anglais attendent la prochaine version de `pc`.

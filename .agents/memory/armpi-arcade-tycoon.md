@@ -6,5 +6,5 @@
 - **Sols et murs homogènes dans la section jeu** (demande de l'utilisateur) : `Hall::zone ()` ; ne pas revenir à un style par pièce.
 - Le moteur (`gfx`, `ui`, `main`) est celui de `src/apps/korinville`, inclus : le toucher demande d'essayer les deux jeux.
 - Banc : `tools/korinarcade/host.sh`, `bot.cpp`, `demo.cpp` (salle de l'écran titre), `pctest.py` (Korin PC sous QEMU, `--flat`).
-- État : jeu complet, branche `claude/confident-mccarthy-vciz70`. Paquet PC 1.0.0 publié le 27/12 (comme Korinville). Pas encore
+- État : jeu complet, branche `claude/confident-mccarthy-vciz70`. Paquet PC 1.0.1 publié le 27/12 (comme Korinville). Pas encore
   essayé sur un vrai PC ni sur le Pi.
