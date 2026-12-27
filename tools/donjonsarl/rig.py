@@ -323,6 +323,7 @@ def build_clips():
         if u < .45: h = p.at('hand.r') + np.array([.10, -.06, .18]); q = p.G['head'].copy(); q[:3, 3] = h * (1 - k) + top[:3, 3] * k + np.array([0, .25 * math.sin(math.pi * k), 0]); p.G['head'] = q
         else: p.rot('head', 'y', 200 * (1 - float(keys(u, (.45, 0), (.85, 1), (1, 1)))))
     act('headon', 1.3, head_on, False)
+    L = GEN.pose('Death_A', .8); clip('lie', [L, L], True, 1); clip('getup', [GEN.pose('Death_A', .8 * (1 - i / 9)) for i in range(10)], False)
     falls()
 
 
