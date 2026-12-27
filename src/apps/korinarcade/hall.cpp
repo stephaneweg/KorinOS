@@ -476,6 +476,7 @@ float Hall::arrivals () const
 	static const float W[7] = { .85f, .9f, 1.0f, .95f, 1.15f, 1.45f, 1.35f }, H[12] = { .5f, .7f, .9f, .8f, 1.0f, 1.2f, 1.4f, 1.4f, 1.3f, 1.2f, .9f, .4f };
 	a *= W[weekday ()] * H[std::clamp ((int) hour () - 10, 0, 11)];
 	if (evNow == EV_VIRAL) a *= 2.2f; else if (evNow == EV_HAPPY) a *= 1.9f; else if (evNow == EV_RAIN) a *= 1.35f; else if (evNow == EV_TOURNEY || evNow == EV_DANCE || evNow == EV_RETRO) a *= 1.8f; else if (evNow == EV_BIRTHDAY || evNow == EV_SCHOOL) a *= 1.6f;
+	if (day == 1) a = std::max (a, 36.0f);	// (le premier jour ne se passe pas à attendre)
 	return a / DAYLEN;
 }
 
@@ -1134,7 +1135,7 @@ bool Hall::canLaunch (int e, std::string *y) const
 	if (star < q.star) return no ("À partir de %d étoiles.", q.star);
 	if (night || closing || t > DAYLEN - 60) return no ("Trop tard pour aujourd'hui.");
 	if (evNow) return no ("Un événement à la fois.");
-	if (cool[e] > day) return no ("De nouveau possible dans %d jours.", cool[e] - day);
+	if (cool[e] > day) return cool[e] - day == 1 ? no ("De nouveau possible demain.") : no ("De nouveau possible dans %d jours.", cool[e] - day);
 	if (e == EV_TOURNEY) { bool ok = false; for (int f = 1; f < NFAM; f++) ok |= countFam (f, true) >= 3; if (!ok) return no ("Il faut trois machines d'une même famille, en état."); }
 	if (e == EV_DANCE && !countFam (MUSIC, true)) return no ("Il faut une machine de musique en état.");
 	if (e == EV_BIRTHDAY && (!count ("snackbar") || count ("table2") + count ("booth") + count ("stools") < 3)) return no ("Il faut un comptoir et trois tables.");
@@ -1371,7 +1372,7 @@ void Hall::endDay ()
 void Hall::nextDay ()
 {
 	if (!night) return;
-	night = closing = false, day++, t = 0, d = DaySum (), spawn = 1.2f, spoken = false;
+	night = closing = false, day++, t = 0, d = DaySum (), spawn = std::min (7.0f, 1.2f + (float) capacity () * .05f), spoken = false;
 	for (Item &q : items) q.today = 0, q.playsToday = 0, q.line.clear (), q.sit.assign (q.sit.size (), 0);
 	for (auto &w : staff) if (w.trade == T_HOST || w.trade == T_TECH) w.p = { 12.6f, 20.5f }, w.item = w.trash = -1; else if (w.item < 0) w.p = { 12.6f, 20.5f };
 	if (weekday () == 0) {
@@ -1404,7 +1405,7 @@ void Hall::fresh (const std::string &nm, uint32_t sd, int cty, int bon)
 	put ("cab_shoot", 10, 14, 0), put ("cab_maze", 11, 14, 0);
 	rebuild ();
 	candidates (), quests_ ();
-	rivalG = 130, spawn = 1.6f;
+	rivalG = 130, spawn = 3.2f;
 	ev.clear ();
 }
 
@@ -1465,7 +1466,9 @@ bool Hall::load (const std::string &s)
 	if (a.bad || !(h.rooms & 1)) return false;
 	*this = h;
 	rebuild ();
+	uint32_t rs = r.s;	// (les clients du retour ne changent pas la suite)
 	if (!night && !closing) { int n = (int) (arrivals () * 70); for (int i = 0; i < std::min (n, capacity () * 3 / 4); i++) spawnGuest (std::min (r.i (3), 2), 0, -1, true); }
+	r.s = rs;
 	return true;
 }
 

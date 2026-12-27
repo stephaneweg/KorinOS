@@ -54,7 +54,7 @@ ALL="letters sheet slides folio diagram base cardfile media circuits basic qbasi
 courier calendar notes paint pdf photos printd archiver iconedit disks pinball critters arabesque pocketqi help imageview
 screenshot budget ndsemu nesemu gbemu gbaemu snesemu n64emu gcemu n3dsemu terminal files welcome editor viewer calculator uidemo builder mediaplayer mixer music piano
 recorder targets bubbles arkanoid pkgman pkg pkgd webd smbd smbfs oauthd keyvault gdrivefs taskd webstudio koton musicmachine manuscript llm vibe claude mai forge
-2048 clock control fmtracker freecell gamelib invaders mandelbrot pipes same snake solitaire taskman vmmanager tetris installer weather asteroids parkingjam jamendo korinedk spotify netflix disneyplus tf1plus primevideo terracube korinville relics undervault win16 morpho drums imgmount musesetup musechat"
+2048 clock control fmtracker freecell gamelib invaders mandelbrot pipes same snake solitaire taskman vmmanager tetris installer weather asteroids parkingjam jamendo korinedk spotify netflix disneyplus tf1plus primevideo terracube korinville korinarcade relics undervault win16 morpho drums imgmount musesetup musechat"
 # (le Pi : les services du PC qu'il n'a pas encore)
 # (pkgapplet : le volet Logiciels de Réglages seul, sys/applets/pkg.so ; l'app pkgman du Pi vient de tools/pkg/build.sh)
 [ "$ARCH" = x86_64 ] || ALL="webd smbd smbfs oauthd keyvault gdrivefs taskd pkgapplet"
@@ -400,7 +400,7 @@ build_one () { # nom
 	terracube)	# (le bac à sable de blocs : OpenGL ES 3 par GlKit, le GPU Intel ou softpipe ; json.c de libacp : le MCP)
 		FLAGS="$FLAGS -I$ROOT/src/lib/acp"
 		glkit_extra || return 0 ;;
-	korinville)	# (la construction de ville, docs/KORINVILLE.md : OpenGL ES 3 par GlKit, le GPU Intel ou softpipe)
+	korinville|korinarcade)	# (docs/KORINVILLE.md, docs/KORINARCADE.md, le même moteur : OpenGL ES 3 par GlKit, le GPU Intel ou softpipe)
 		glkit_extra || return 0 ;;
 	n3dsemu)	# (la 3DS, docs/EMULATEURS.md : l'ARM11 et son recompilateur x86-64, n3ds/n3ds_jit_x64.cpp ; le PICA200 par
 		# GlKit, n3ds/n3ds_gl.cpp : le GPU Intel, sinon softpipe ; n3ds_kern.S reste au Pi, le C++ fait ses boucles)

@@ -30,7 +30,7 @@ static void guide ()
 	const QRun &q = A.quests[0];
 	const Goal *g = nullptr;
 	for (int k = 0; k < 3 && !g; k++) if (QUESTS[q.q].g[k].text && A.value (QUESTS[q.q].g[k], &q, k) < QUESTS[q.q].g[k].n) g = &QUESTS[q.q].g[k];
-	if (!g) { if (P.panel == PN_NONE && P.mode == M_SELECT) point (46, 150); return; }
+	if (!g) { if (P.panel == PN_NONE && P.mode == M_SELECT) point (46, 112); return; }
 	bool build = false;
 	switch (g->stat) {
 	case ST_PLACED: g_wantTab = TB_ARCADE, g_wantDef = defOf ("cab_shoot"), build = true; break;
@@ -49,7 +49,7 @@ static void guideHand ()
 	if (!g_g.on || P.flies.size () > 12) return;
 	float b = fabsf (sinf ((float) P.t * 3.4f)) * 12;
 	U.pie (g_g.x, g_g.y, 26 + b, 1, C_GOLD, 0.55f * (1 - b / 14), 22 + b);
-	U.icon ("i_hand", g_g.x + 24 + b * .6f, g_g.y + 28 + b, 56);
+	U.icon ("i_hand", std::min (g_g.x + 24 + b * .6f, U.w - 22), std::min (g_g.y + 28 + b, U.h - 20 + b * .5f), 56);
 }
 
 // --- morceaux ---------------------------------------------------------------------------------------------------------
@@ -109,11 +109,13 @@ static void notch (float x, float y, int &v, const char *help)	// un prix à tro
 	for (int i = 0; i < 3; i++) if (U.button (x + (float) i * 88, y, 84, 30, tr (N[i]), v == i ? K[i] : C_GREY, true, nullptr, 14)) v = i;
 	if (U.hot (x, y, 260, 30)) U.tip = tr (help);
 }
+static std::string dec (float v, int n) { std::string s = fmt (n == 1 ? "%.1f" : "%.2f", v); size_t p = s.find ('.'); if (p != s.npos) s[p] = tr ("virgule")[0]; return s; }
+static std::string note (int s) { return dec ((float) s / 10, 1); }
 static std::string signedNum (int64_t n) { return n < 0 ? "-" + num (-n) : "+" + num (n); }
 
 // --- les fiches -------------------------------------------------------------------------------------------------------
 
-static void close_ (float x, float y) { if (U.round (x, y, 14, "i_cross", C_RED, "")) P.sel = P.selG = -1; }
+static void close_ (float x, float y) { if (U.round (x, y, 14, "i_crossw", C_RED, "")) P.sel = P.selG = -1; }
 
 static void itemCard ()
 {
@@ -123,7 +125,7 @@ static void itemCard ()
 	bool mach = q.machine (), shop = q.shop ();
 	const char *txt = q.rare >= 0 ? RARES[q.rare].text : d.text;
 	float dh = *txt ? U.para (0, 0, 300, 13.5f, tr (txt), 0, LEFT, false) : 0;
-	int lines = mach ? 6 : shop ? 4 : d.seat == S_COUNTER || d.seat == S_SERVE ? 2 : 1;
+	int lines = mach ? 5 + (d.fam != F_NONE) : shop ? 4 : d.seat == S_COUNTER || d.seat == S_SERVE ? 2 : 1;
 	float H_ = 122 + dh + (float) lines * 24 + (mach ? 92 : 0) + 58, w = 336, x = U.w - w - 86, y = std::max (96.0f, std::min (112.0f, U.h - H_ - 80));
 	U.panel (x, y, w, H_);
 	uint32_t col = mach ? FAMS[d.fam].col : d.cat == K_SNACK ? C_ORANGE : d.cat == K_DECOR ? C_TEAL : C_PURPLE;
@@ -132,7 +134,7 @@ static void itemCard ()
 	U.pie (x + 56, y + 50, 44, 1, 0xffffff, .28f);
 	U.icon (W.modelOf (q), x + 56, y + 48, 100, W.variantOf (q));
 	U.fit (x + 108, y + 42, 21, w - 146, A.itemName (q), 0xffffff, LEFT, TITLE, 1, C_NIGHT, 1.4f);
-	std::string sub = q.game >= 0 ? fmt (tr ("%s · note %d,%d"), tr (GENRES[A.games[(size_t) q.game].genre].name), A.games[(size_t) q.game].score / 10, A.games[(size_t) q.game].score % 10) : q.rare >= 0 ? fmt (tr ("Rareté de %d"), RARES[q.rare].year) : mach ? tr (FAMS[d.fam].name) : "";
+	std::string sub = q.game >= 0 ? fmt (tr ("%s · note %s"), tr (GENRES[A.games[(size_t) q.game].genre].name), note (A.games[(size_t) q.game].score).c_str ()) : q.rare >= 0 ? fmt (tr ("Rareté de %d"), RARES[q.rare].year) : mach ? tr (FAMS[d.fam].name) : "";
 	U.fit (x + 108, y + 70, 14, w - 130, sub, 0xffffff, LEFT, BODY, .9f);
 	close_ (x + w - 22, y + 22);
 	if (P.sel < 0) return;
@@ -144,7 +146,7 @@ static void itemCard ()
 		stat (X, Y, 300, "i_clock", tr ("Aujourd'hui"), fmt (tr ("%d parties, %s"), q.playsToday, num (q.today).c_str ())), Y += 24;
 		stat (X, Y, 300, "i_box", tr ("Dans la caisse"), fmt ("%s (%d/%d)", num (q.box).c_str (), q.boxN, A.boxCap ())), Y += 24;
 		if (mach) stat (X, Y, 300, "i_wrench", tr ("Usure"), fmt ("%d %%", (int) (q.wear * 100)), q.wear > .5f ? C_RED : C_INK), Y += 24;
-		if (mach) stat (X, Y, 300, FAMS[d.fam].icon, q.corner >= 0 ? tr (FAMS[d.fam].corner) : tr ("Coin à thème"), q.corner >= 0 ? "+20 %" : tr ("4 côte à côte"), q.corner >= 0 ? C_GREEN : C_SOFT), Y += 24;
+		if (mach && d.fam) stat (X, Y, 300, FAMS[d.fam].icon, q.corner >= 0 ? tr (FAMS[d.fam].corner) : tr ("Coin à thème"), q.corner >= 0 ? "+20 %" : tr ("4 côte à côte"), q.corner >= 0 ? C_GREEN : C_SOFT), Y += 24;
 	} else if (d.seat == S_COUNTER) stat (X, Y, 300, "i_food", tr ("Plats à la carte"), fmt ("%d / 6", A.menuN ())), Y += 24, stat (X, Y, 300, "i_coin", tr ("Aujourd'hui"), num (q.today)), Y += 24;
 	else if (d.seat == S_SERVE) stat (X, Y, 300, "i_gift", tr ("Lots en vitrine"), fmt ("%d / %d", A.shelfN (), A.shelfMax ())), Y += 24, stat (X, Y, 300, "i_tick", tr ("Lots remis"), num (q.plays)), Y += 24;
 	else { if (d.beauty) stat (X, Y, 300, "i_heart", tr ("Charme"), fmt ("+%d", d.beauty)); Y += 24; }
@@ -232,13 +234,14 @@ void hud ()
 	float x = 268, cap = P.caps / U.s, right = U.w - cap - 66 - 252, k = clampf ((right - x) / 566, .55f, 1);
 	pill (0, "i_coin", x, 14, 150 * k, num ((int64_t) floorf (P.shown + .5f)), -1, 0, fmt (tr ("Votre argent\nRecette du jour : %s"), num (A.d.in ()).c_str ()) + (A.loan > 0 ? "\n" + fmt (tr ("À rendre à Gilda : %s"), num (A.loan).c_str ()) : "")), x += 166 * k;
 	pill (1, "i_parts", x, 14, 92 * k, num (A.parts), -1, 0, tr ("Pièces détachées : elles améliorent les machines\nLe recyclage, le marché et les quêtes en donnent")), x += 108 * k;
-	pill (3, "i_heart", x, 14, 118 * k, fmt ("%.1f / 5", A.rep), A.rep / 5, 0xd9487e, tr ("Réputation : des clients contents en parlent autour d'eux\nElle fait venir plus de monde")), x += 134 * k;
+	pill (3, "i_heart", x, 14, 118 * k, dec (A.rep, 1) + " / 5", A.rep / 5, 0xd9487e, tr ("Réputation : des clients contents en parlent autour d'eux\nElle fait venir plus de monde")), x += 134 * k;
 	pill (5, "i_people", x, 14, 140 * k, fmt ("%d / %d", in, cp), (float) in / (float) std::max (1, cp), in >= cp ? C_RED : 0x3a8fd8, fmt (tr ("Clients dans la salle / places\nAujourd'hui : %d entrés, %d ravis"), A.d.guests, A.d.happy) + (A.d.away ? "\n" + fmt (tr ("%d sont repartis : c'était plein"), A.d.away) : ""));
 	// l'heure
 	float cx = U.w - cap - 62 - 246;
 	U.rect (cx, 12, 238, 50, 24, C_NIGHT, .80f);
 	U.pie (cx + 27, 37, 18, 1, 0x0f1a33), U.pie (cx + 27, 37, 18, clampf (A.t / DAYLEN, 0, 1), A.weekday () > 4 ? 0xffc62e : 0x55b8ff), U.pie (cx + 27, 37, 12, 1, C_NIGHT);
-	U.text (cx + 54, 34, 18, clockText (), 0xffffff, LEFT, TITLE), U.text (cx + 54, 52, 12.5f, fmt (tr ("%s, jour %d"), tr (DAYS[A.weekday ()]), A.day), 0xb8c6e4);
+	U.text (cx + 54, 34, 18, clockText (), 0xffffff, LEFT, TITLE), U.fit (cx + 54, 53, 12.5f, 78, fmt (tr ("Jour %d"), A.day), 0xb8c6e4);
+	if (U.hot (cx, 12, 130, 50)) U.tip = fmt (tr ("%s, jour %d"), tr (DAYS[A.weekday ()]), A.day);
 	static const int SP[3] = { 0, 1, 3 };
 	for (int i = 0; i < 3; i++) {
 		float bx = cx + 150 + (float) i * 31; bool on = P.speed == SP[i], o = U.hot (bx - 14, 22, 28, 30);
@@ -398,7 +401,7 @@ static void shop ()
 		if (g_wantTab == i && !on) point (x + tw / 2, y - 14);
 	}
 	U.rect (0, y, W_, 20, 0, C_PANEL);
-	if (U.round (W_ - 30, y - 6, 17, "i_cross", C_RED, "")) { P.close (); return; }
+	if (U.round (W_ - 30, y - 6, 17, "i_crossw", C_RED, "")) { P.close (); return; }
 	std::vector<int> v;
 	int n = 0;
 	static const int CT[5] = { K_ARCADE, K_SNACK, K_PRIZE, K_STAFF, K_DECOR };
@@ -444,7 +447,7 @@ static void shop ()
 			if (A.open (k)) { U.icon ("i_check", X + cw / 2, gy + 180, 44); continue; }
 			if (lk) { U.icon ("i_lock", X + cw / 2, gy + 58, 44), U.para (X + 10, gy + 150, cw - 20, 13, nm, C_SOFT, CENTER, true, 3); continue; }
 			U.text (X + cw / 2, gy + 156, 13, fmt (tr ("%d × %d cases"), ROOMS[k].w, ROOMS[k].d), C_SOFT, CENTER);
-		} else if (st.game >= 0) U.text (X + cw / 2, gy + 156, 14, fmt (tr ("Note %d,%d"), A.games[(size_t) st.game].score / 10, A.games[(size_t) st.game].score % 10), C_PURPLE, CENTER, TITLE);
+		} else if (st.game >= 0) U.text (X + cw / 2, gy + 156, 14, fmt (tr ("Note %s"), note (A.games[(size_t) st.game].score).c_str ()), C_PURPLE, CENTER, TITLE);
 		else if (st.rare >= 0) U.text (X + cw / 2, gy + 156, 14, tr ("Rareté"), C_ORANGE, CENTER, TITLE);
 		std::string lb = P.tab == TB_STOCK ? tr ("Poser") : c ? num (c) + (P.tab == TB_FLOOR || P.tab == TB_WALL ? std::string (tr (" / 10 cases")) : "") : tr ("Gratuit");
 		if (U.button (X + 10, gy + ch - 40, cw - 20, 32, lb, ok ? C_GREEN : C_GREY, true, P.tab == TB_STOCK || !c ? nullptr : "i_coin", 15)) {
@@ -506,7 +509,7 @@ static void snack ()
 		if (k >= 0) {
 			U.icon (DISHES[k].model, x + 71, y + 44, 82, 0, 1, !ok), U.fit (x + 71, y + 92, 14, 132, tr (DISHES[k].name), C_INK, CENTER, TITLE);
 			U.text (x + 71, y + 109, 12.5f, ok ? fmt (tr ("%d l'un, %d de frais"), DISHES[k].price, DISHES[k].cost) : std::string (tr ("cuisine absente")), ok ? C_SOFT : C_RED, CENTER);
-			if (U.round (x + 128, y + 14, 11, "i_cross", C_RED, tr ("Retirer de la carte"))) { A.menu[i] = -1, P.slotSel = i; continue; }
+			if (U.round (x + 128, y + 14, 11, "i_crossw", C_RED, tr ("Retirer de la carte"))) { A.menu[i] = -1, P.slotSel = i; continue; }
 		} else U.text (x + 71, y + 64, 14, tr ("Place libre"), C_GREY, CENTER);
 		if (o && U.area (x, y, 118, 118)) P.slotSel = i, sfx ("click");
 	}
@@ -543,7 +546,7 @@ static void prizes ()
 	for (int i = 0; i < mx; i++) {
 		float cw = mx > 6 ? 74 : 148, x = g_x + 22 + (float) i * (cw + 1.5f), y = g_y + 72; int k = A.shelf[i]; bool o = U.hot (x, y, cw - 6, 104);
 		U.rect (x, y, cw - 6, 104, 14, P.slotSel == i ? 0xfff3cf : 0xffffff); if (P.slotSel == i) U.border (x, y, cw - 6, 104, 14, 3, C_GOLD);
-		if (k >= 0) { U.icon (PRIZES[k].model, x + cw / 2 - 3, y + 42, 72); U.icon ("i_tick", x + cw / 2 - 22, y + 87, 20), U.text (x + cw / 2 - 10, y + 92, 13.5f, num (PRIZES[k].tickets), C_INK, LEFT, TITLE); if (U.round (x + cw - 16, y + 12, 10, "i_cross", C_RED, tr ("Retirer"))) { A.shelf[i] = -1, P.slotSel = i; continue; } }
+		if (k >= 0) { U.icon (PRIZES[k].model, x + cw / 2 - 3, y + 42, 72); U.icon ("i_tick", x + cw / 2 - 22, y + 87, 20), U.text (x + cw / 2 - 10, y + 92, 13.5f, num (PRIZES[k].tickets), C_INK, LEFT, TITLE); if (U.round (x + cw - 16, y + 12, 10, "i_crossw", C_RED, tr ("Retirer"))) { A.shelf[i] = -1, P.slotSel = i; continue; } }
 		if (o && U.area (x, y, cw - 26, 104)) P.slotSel = i, sfx ("click");
 	}
 	for (int k = 0; k < NPRIZES; k++) {
@@ -563,7 +566,6 @@ static void prizes ()
 // --- le studio --------------------------------------------------------------------------------------------------------
 
 static uint32_t scoreCol (int s) { return s >= 80 ? 0x2b9a3a : s >= 60 ? C_ORANGE : C_RED; }
-static std::string note (int s) { return fmt ("%d,%d", s / 10, s % 10); }
 
 static void studio ()
 {
@@ -577,7 +579,7 @@ static void studio ()
 		U.text (x + 196, y + 70, 15, fmt ("%s · %s · %s", tr (GENRES[p.genre].name), tr (THEMES[p.theme].name), tr (TOUCHES[p.touch].name)), C_SOFT);
 		U.bar (x + 196, y + 92, 340, 24, p.prog, C_PURPLE), U.text (x + 366, y + 110, 15, fmt ("%d %%", (int) (p.prog * 100)), C_INK, CENTER, TITLE);
 		float left = A.devRate () > 0 ? (1 - p.prog) * p.days / A.devRate () : -1;
-		U.text (x + 196, y + 142, 15, left < 0 ? std::string (tr ("Personne aux bureaux : embauchez un créateur.")) : fmt (tr ("Encore %.1f jours de travail"), left), left < 0 ? C_RED : C_SOFT);
+		U.text (x + 196, y + 142, 15, left < 0 ? std::string (tr ("Personne aux bureaux : embauchez un créateur.")) : fmt (tr ("Encore %s jours de travail"), dec (left, 1).c_str ()), left < 0 ? C_RED : C_SOFT);
 		U.text (x + 196, y + 172, 14, tr ("Bugs"), C_SOFT), U.bar (x + 250, y + 162, 120, 11, p.bugs, C_RED), U.text (x + 196, y + 196, 14, tr ("Attente"), C_SOFT), U.bar (x + 250, y + 186, 120, 11, clampf (p.hype, 0, 1), C_PINK);
 	} else {
 		U.rect (x, y, 560, 536, 18, 0xffffff);
@@ -746,7 +748,7 @@ static void goalRow (float x, float y, float w, const Goal &g, int64_t v)
 	bool ok = v >= g.n;
 	U.rect (x, y, w, 46, 13, ok ? 0xdff5e1 : 0xffffff), U.icon (ok ? "i_check" : "i_star", x + 26, y + 23, ok ? 32 : 28, 0, ok ? 1 : .5f, !ok);
 	U.fit (x + 50, y + 29, 16, w - 200, tr (g.text), C_INK);
-	bool r = g.stat == S_RATING, b = g.stat == S_BESTGAME; auto f = [&] (int64_t n) { return r || b ? fmt ("%d,%d", (int) n / 10, (int) n % 10) : num (n); };
+	bool r = g.stat == S_RATING, b = g.stat == S_BESTGAME; auto f = [&] (int64_t n) { return r || b ? note ((int) n) : num (n); };
 	U.bar (x + w - 138, y + 16, 124, 15, (float) v / (float) std::max<int64_t> (1, g.n), ok ? C_GREEN : C_GOLD), U.text (x + w - 76, y + 28, 12, f (std::min (v, g.n)) + " / " + f (g.n), C_INK, CENTER, TITLE);
 }
 static void starP ()
@@ -819,17 +821,17 @@ static void statsP ()
 	U.para (x + 18, y + 98, 304, 13.5f, fmt (tr ("Le plus de clients avant dimanche soir gagne la semaine. Semaines gagnées : %d sur %d."), (int) A.stat[ST_WEEKS], A.weeks), C_SOFT);
 	// la salle
 	float X = g_x + 22, Y = g_y + 326;
-	U.rect (X, Y, 300, 196, 16, 0xffffff), U.rect (X + 310, Y, 300, 196, 16, 0xffffff), U.rect (X + 620, Y + 48, 296, 148, 16, 0xffffff);
+	U.rect (X, Y, 275, 196, 16, 0xffffff), U.rect (X + 285, Y, 275, 196, 16, 0xffffff), U.rect (X + 578, Y + 48, 338, 148, 16, 0xffffff);
 	int mc = 0, br = 0, un = 0; for (auto &q : A.items) if (q.def >= 0) mc += q.machine (), br += q.state == 1, un += !q.reach;
-	stat (X + 14, Y + 32, 272, "i_build", tr ("Machines"), num (mc)), stat (X + 14, Y + 60, 272, "i_wrench", tr ("En panne"), num (br), br ? C_RED : C_INK), stat (X + 14, Y + 88, 272, "i_bulb", tr ("Coins à thème"), num ((int64_t) A.corners.size ())), stat (X + 14, Y + 116, 272, "i_heart", tr ("Charme"), fmt ("%d", (int) A.beauty ())), stat (X + 14, Y + 144, 272, "i_broom", tr ("Déchets par terre"), num ((int64_t) A.trash.size ()), A.trash.size () > 8 ? C_RED : C_INK), stat (X + 14, Y + 172, 272, "i_door", tr ("Hors d'atteinte"), num (un), un ? C_RED : C_INK);
-	X += 310;
-	stat (X + 14, Y + 32, 272, "i_people", tr ("Clients en tout"), num (A.stat[ST_GUESTS])), stat (X + 14, Y + 60, 272, "i_happy", tr ("Repartis ravis"), num (A.stat[ST_HAPPY])), stat (X + 14, Y + 88, 272, "cab_maze", tr ("Parties jouées"), num (A.stat[ST_PLAYS])), stat (X + 14, Y + 116, 272, "i_food", tr ("Plats servis"), num (A.stat[ST_DISHES])), stat (X + 14, Y + 144, 272, "i_coin", tr ("Gagné en tout"), num (A.stat[ST_EARNED])), stat (X + 14, Y + 172, 272, "i_clock", tr ("Temps de jeu"), dur (A.played));
-	X += 310;
+	stat (X + 14, Y + 32, 247, "i_build", tr ("Machines"), num (mc)), stat (X + 14, Y + 60, 247, "i_wrench", tr ("En panne"), num (br), br ? C_RED : C_INK), stat (X + 14, Y + 88, 247, "i_bulb", tr ("Coins à thème"), num ((int64_t) A.corners.size ())), stat (X + 14, Y + 116, 247, "i_heart", tr ("Charme"), fmt ("%d", (int) A.beauty ())), stat (X + 14, Y + 144, 247, "i_broom", tr ("Déchets par terre"), num ((int64_t) A.trash.size ()), A.trash.size () > 8 ? C_RED : C_INK), stat (X + 14, Y + 172, 247, "i_door", tr ("Hors d'atteinte"), num (un), un ? C_RED : C_INK);
+	X += 285;
+	stat (X + 14, Y + 32, 247, "i_people", tr ("Clients en tout"), num (A.stat[ST_GUESTS])), stat (X + 14, Y + 60, 247, "i_happy", tr ("Repartis ravis"), num (A.stat[ST_HAPPY])), stat (X + 14, Y + 88, 247, "cab_maze", tr ("Parties jouées"), num (A.stat[ST_PLAYS])), stat (X + 14, Y + 116, 247, "i_food", tr ("Plats servis"), num (A.stat[ST_DISHES])), stat (X + 14, Y + 144, 247, "i_coin", tr ("Gagné en tout"), num (A.stat[ST_EARNED])), stat (X + 14, Y + 172, 247, "i_clock", tr ("Temps de jeu"), dur (A.played));
+	X += 293;
 	// ce qui marche le mieux aujourd'hui
 	U.text (X + 16, Y + 74, 15, tr ("Les vedettes du jour"), C_INK, LEFT, TITLE);
 	std::vector<const Item *> v; for (auto &q : A.items) if (q.def >= 0 && q.today > 0) v.push_back (&q);
 	std::sort (v.begin (), v.end (), [] (const Item *a, const Item *b) { return a->today > b->today; });
-	for (size_t i = 0; i < v.size () && i < 4; i++) { float yy = Y + 98 + (float) i * 26; U.icon (W.modelOf (*v[i]), X + 28, yy - 5, 28, W.variantOf (*v[i])), U.fit (X + 46, yy, 14, 160, A.itemName (*v[i]), C_SOFT), U.text (X + 282, yy, 14.5f, num (v[i]->today), C_INK, RIGHT, TITLE); }
+	for (size_t i = 0; i < v.size () && i < 4; i++) { float yy = Y + 98 + (float) i * 26; U.icon (W.modelOf (*v[i]), X + 28, yy - 5, 28, W.variantOf (*v[i])), U.fit (X + 46, yy, 14, 200, A.itemName (*v[i]), C_SOFT), U.text (X + 322, yy, 14.5f, num (v[i]->today), C_INK, RIGHT, TITLE); }
 	if (U.button (g_x + 22, g_y + 536, 200, 38, tr ("Médailles"), 0xd9a514, true, "i_trophy", 15)) P.open (PN_MEDALS);
 	if (A.borrowable () > 0 && A.money < 300 * A.star) { if (U.button (g_x + 234, g_y + 536, 300, 38, tr ("Demander à tante Gilda"), C_PURPLE, true, "gilda", 15)) P.open (PN_LOAN); }
 	if (A.loan > 0) U.text (g_x + 920, g_y + 562, 14, fmt (tr ("À rendre à Gilda : %s"), num (A.loan).c_str ()), C_PURPLE, RIGHT, TITLE);
@@ -865,7 +867,7 @@ static void dayP ()
 	const DaySum *p = A.hist.size () > 1 ? &A.hist[A.hist.size () - 2] : nullptr;
 	auto cmp = [&] (int i, const char *ic, const char *n, int v, int o) { float yy = y + 36 + (float) i * 34; stat (X + 16, yy, 214, ic, tr (n), num (v)); if (p && v != o) U.text (X + 284, yy, 13, signedNum (v - o), v > o ? 0x2b9a3a : C_RED, RIGHT, TITLE); };
 	cmp (0, "i_people", "Clients", d.guests, p ? p->guests : 0), cmp (1, "i_happy", "Ravis", d.happy, p ? p->happy : 0), cmp (2, "cab_maze", "Parties", d.plays, p ? p->plays : 0), cmp (3, "i_food", "Plats", d.dishes, p ? p->dishes : 0), cmp (4, "i_gift", "Lots", d.prizes, p ? p->prizes : 0);
-	stat (X + 16, y + 206, 214, "i_heart", tr ("Réputation"), fmt ("%.2f", d.rep)); if (p) { float dr = d.rep - p->rep; U.text (X + 284, y + 206, 13, fmt ("%+.2f", dr), dr >= 0 ? 0x2b9a3a : C_RED, RIGHT, TITLE); }
+	stat (X + 16, y + 206, 214, "i_heart", tr ("Réputation"), dec (d.rep, 2)); if (p) { float dr = d.rep - p->rep; U.text (X + 284, y + 206, 13, (dr < 0 ? "-" : "+") + dec (fabsf (dr), 2), dr >= 0 ? 0x2b9a3a : C_RED, RIGHT, TITLE); }
 	U.line (X + 16, y + 230, X + 282, y + 230, 2, C_LINE);
 	U.text (X + 16, y + 256, 13.5f, tr ("La semaine"), C_SOFT), U.text (X + 282, y + 256, 14, fmt ("%s – %s", num (A.weekG).c_str (), num (A.rivalG).c_str ()), A.weekG >= A.rivalG ? 0x2b9a3a : C_INK, RIGHT, TITLE), U.bar (X + 16, y + 268, 266, 12, (float) A.weekG / (float) std::max<int64_t> (1, A.rivalG), C_GREEN);
 	// un conseil : ce qui a le plus gêné
@@ -955,18 +957,18 @@ static void cityP ()
 }
 static void welcome ()
 {
-	if (!frame (A.bonus ? tr (CITIES[A.city].name) : tr ("Bienvenue !"), "gilda", 700, 390, 0xb84a86, false)) return;
+	if (!frame (A.bonus ? tr (CITIES[A.city].name) : tr ("Bienvenue !"), "gilda", 700, 360, 0xb84a86, false)) return;
 	personPic ("gilda", PEOPLE[W_GILDA].variant, g_x + 116, g_y + 166, 230);
 	U.text (g_x + 234, g_y + 66, 19, tr ("Tante Gilda"), 0xb84a86, LEFT, TITLE);
 	U.para (g_x + 234, g_y + 76, 440, 16.5f, tr (A.bonus ? "Une nouvelle ville, un nouveau garage, et deux bornes qui marchent. Tu connais la chanson. Cette fois, tout le monde connaît la tienne." : "Voilà mon garage. Et voilà les deux bornes de ton oncle Paul. Elles marchent encore, je crois. Il rêvait d'une vraie salle : des machines partout, une odeur de pop-corn, des gens qui rient.\n\nMoi, j'ai mes émissions. Alors les clés sont à toi. Ouvre, ramasse les pièces, et achète la suite."), C_INK);
-	if (U.button (U.w / 2 - 10, g_y + 318, 230, 48, tr ("Ouvrir la salle"), C_GREEN, true, "i_door", 19) || P.enter) P.close ();
+	if (U.button (U.w / 2 - 10, g_y + 290, 230, 48, tr ("Ouvrir la salle"), C_GREEN, true, "i_door", 19) || P.enter) P.close ();
 }
 
 // --- le menu ----------------------------------------------------------------------------------------------------------
 
 static void help ()
 {
-	if (!frame (tr ("Comment jouer"), "i_help", 900, 580, C_BLUE)) return;
+	if (!frame (tr ("Comment jouer"), "i_help", 900, 530, C_BLUE)) return;
 	static const struct { const char *i, *t, *s; } K[8] = {
 		{ "i_coin", "Les pièces", "Une machine pleine s'arrête. Bouton tenu, passez de l'une à l'autre : la série rapporte plus." }, { "i_wrench", "Les pannes", "Elle fume ? Trois tapes. Un technicien le fera plus tard à votre place." },
 		{ "cab_shoot", "Les coins à thème", "Quatre machines d'une même famille côte à côte : +20 % d'amusement." }, { "i_food", "Le snack", "Une faim calmée, c'est un client qui reste. Composez la carte, posez des tables." },
@@ -1007,7 +1009,7 @@ static void menu ()
 	else if (b ("Comment jouer", C_TEAL, "i_help")) P.open (PN_HELP);
 	else if (b ("Plein écran", C_PURPLE, "i_photo")) askFull (), P.close ();
 	else if (b ("Écran titre", C_ORANGE, "i_door")) toTitle ();
-	else if (b ("Quitter", C_RED, "i_cross")) askQuit ();
+	else if (b ("Quitter", C_RED, "i_crossw")) askQuit ();
 }
 
 // --- l'écran titre ----------------------------------------------------------------------------------------------------
@@ -1035,12 +1037,12 @@ static void title ()
 			U.icon ("i_star", x + w / 2, y + 58 - up, 74), U.text (x + w / 2, y + 112 - up, 15, tr ("Une place libre"), C_SOFT, CENTER);
 			if (U.button (x + 40, y + 126 - up, w - 80, 38, tr ("Nouvelle partie"), C_PINK, true, nullptr, 16)) P.arg = i, P.input = "", P.panel = PN_NEW, P.panelT = P.t, P.typing = true;
 		}
-		if ((s[i].used || s[i].bad) && U.round (x + w - 18, y + 18 - up, 13, "i_cross", C_RED, tr ("Effacer cette partie"))) P.arg = i, P.panel = PN_DELETE, P.panelT = P.t;
+		if ((s[i].used || s[i].bad) && U.round (x + w - 18, y + 18 - up, 13, "i_crossw", C_RED, tr ("Effacer cette partie"))) P.arg = i, P.panel = PN_DELETE, P.panelT = P.t;
 	}
 	float by = y + 206;
 	if (U.button (U.w / 2 - 278, by, 176, 42, tr ("Réglages"), C_SLATE, true, "i_menu", 16)) P.panel = PN_OPTIONS, P.panelT = P.t;
 	if (U.button (U.w / 2 - 88, by, 176, 42, tr ("Comment jouer"), C_TEAL, true, "i_help", 16)) P.panel = PN_HELP, P.panelT = P.t;
-	if (U.button (U.w / 2 + 102, by, 176, 42, tr ("Quitter"), C_RED, true, "i_cross", 16)) askQuit ();
+	if (U.button (U.w / 2 + 102, by, 176, 42, tr ("Quitter"), C_RED, true, "i_crossw", 16)) askQuit ();
 }
 static void newP ()
 {

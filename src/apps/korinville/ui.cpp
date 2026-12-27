@@ -276,7 +276,8 @@ float Ui::para (float x, float y, float ww, float size, const std::string &t, ui
 		size_t cut = i, k = i; bool nl = false;
 		while (k <= t.size ()) {
 			size_t e = k;
-			while (e < t.size () && t[e] != ' ' && t[e] != '\n') e++;
+			auto glued = [&] { return (e + 1 < t.size () && strchr (":;!?", t[e + 1])) || !t.compare (e + 1, 2, "»") || (e >= 2 && !t.compare (e - 2, 2, "«")); };	// (jamais de « : » en début de ligne)
+			while (e < t.size () && t[e] != '\n' && (t[e] != ' ' || glued ())) e++;
 			if (width (t.substr (i, e - i), size) > ww && cut > i) break;
 			cut = e;
 			if (e >= t.size () || t[e] == '\n') { nl = true; break; }

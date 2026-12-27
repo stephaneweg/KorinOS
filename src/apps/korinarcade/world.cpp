@@ -212,7 +212,7 @@ void World::paint (Hall &h)
 	}
 	for (int x = 0; x <= GW; x++) { bool a = x > 0 && h.owned (x - 1, GH - 1), b = x < GW && h.owned (x, GH - 1); if (a != b || (a && b && x % 4 == 0 && x != 12)) walls.push_back ({ poh, po, inst ({ (float) OX + x, 0, (float) ZS }), 0 }); }
 	v3 door { OX + 13.0f, 0, (float) ZS };
-	put ("gate", door, 0), put ("mat", { door.x, 0.005f, door.z + .62f }, 0), lamp (lights, door.x, door.z + .5f, 2.8f, .95f, .45f, .80f);
+	put ("gate", door, 0), put ("mat", { door.x, 0.005f, door.z + .62f }, 0), lamp (lights, door.x, door.z + .5f, 2.4f, .52f, .24f, .44f);
 	// le nom, en lettres posées sur la façade
 	{
 		std::string up; for (size_t i = 0; i < h.name.size (); i++) { unsigned char c = (unsigned char) h.name[i]; if (c == 0xC3 && i + 1 < h.name.size ()) { unsigned char d = (unsigned char) h.name[++i] & 0x1F; static const char *T = "AAAAAAACEEEEIIIIDNOOOOO OUUUUY  "; up += T[d]; } else if (c < 0x80) up += (char) toupper (c); }
@@ -221,7 +221,7 @@ void World::paint (Hall &h)
 		float sc = std::min (1.45f, 3.7f / std::max (.5f, wd)), x = OX + 16.1f - wd * sc / 2;
 		for (int i = 0; i < 4; i++) sign.push_back ({ M ("signboard"), inst ({ OX + 14.6f + i, .60f, ZS + .02f }), 1 });
 		for (char c : up) { char n[8]; snprintf (n, sizeof n, "L_%c", c); int m = c == ' ' ? -1 : M (n); if (m >= 0) sign.push_back ({ m, inst ({ x + adv (c) * sc / 2, .60f + .31f - .18f * sc, ZS + .10f }, 0, sc), 1 }); x += adv (c) * sc; }
-		lamp (lights, OX + 16.1f, ZS + .7f, 2.4f, .30f, .55f, .95f);
+		lamp (lights, OX + 16.1f, ZS + .7f, 2.2f, .15f, .28f, .50f);
 	}
 	// la lumière : les plafonniers des pièces, puis les machines, les néons et les coins à thème
 	for (int z = 0; z < GH * FINE; z++) for (int x = 0; x < GW * FINE; x++) if (h.owned (x / FINE, z / FINE)) {
