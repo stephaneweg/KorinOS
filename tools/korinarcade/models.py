@@ -349,7 +349,7 @@ m = new('signboard', 1); m.box(0, 0, 0, 1, .62, .12, 'navy', .02); m.box(0, .02,
 m = new('mat', 1, ao=0); m.box(0, 0, 0, 1.9, .015, .7, 'red', .005); m.box(0, .004, 0, 1.75, .013, .56, 'gum', .004)
 for c in GL:
     m = new('L_' + c, 1, ao=0); text(m, c, 0, 0, 0, .36, 'neony', .05)
-m = new('forsale', 1); m.box(0, 0, 0, .08, .9, .08, 'wood', .01); m.box(0, .5, .05, 1.0, .5, .05, 'white', .02); quad(m, 0, .56, .078, .84, .38, 'neony'); text(m, 'A VENDRE', 0, .68, .085, .13, 'red', .01)
+m = new('forsale', 1); m.box(0, 0, 0, .08, .9, .08, 'wood', .01); m.box(0, .5, .05, 1.0, .5, .05, 'white', .02); quad(m, 0, .56, .078, .84, .38, 'neony'); text(m, 'A VENDRE', 0, .69, .085, .105, 'red', .01)
 m = new('cone', 1); m.box(0, 0, 0, .26, .03, .26, 'orange', .01); m.cyl(0, .03, 0, .09, .32, 'orange', .025, 10); m.cyl(0, .13, 0, .072, .07, 'white', .053, 10)
 m = new('pallet', 1); m.box(0, 0, 0, .9, .1, .8, 'wood', .01); [m.box(x, .1, z, .4, h, .36, c, .01) for x, z, h, c in ((-.21, -.18, .36, 'sand'), (.21, -.18, .5, 'wood'), (-.21, .2, .3, 'wood'), (.21, .2, .34, 'teal'))]
 for i, c in enumerate(('cup', 'can', 'box')): m = new('trash%d' % i, 1, ao=.1); m.push((0, .05, 0), rz=90, ry=30 + i * 50); (m.cyl(0, -.08, 0, .045, .15, 'red', .06, 8, base=True) if i == 0 else m.cyl(0, -.07, 0, .045, .13, 'cyan', seg=9, base=True) if i == 1 else m.box(0, -.07, 0, .09, .15, .12, 'yellow', .005)); m.pop(); m.box(.09, 0, .07, .08, .012, .06, 'white', 0)

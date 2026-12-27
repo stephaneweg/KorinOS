@@ -320,16 +320,15 @@ bool Hall::buyRoom (int k)
 	if (money < roomCost (k)) return why = tr ("Pas assez d'argent."), say (E_NO), false;
 	pay (roomCost (k)), rooms |= 1 << k, stat[ST_ROOMS]++;
 	floorS[k] = ROOMS[k].staff ? (k == R_STUDIO ? 3 : 1) : floorS[R_HALL], wallS[k] = ROOMS[k].staff ? 1 : wallS[R_HALL];
-	if (k == R_EAST && floorS[k] == 0) floorS[k] = 2;
 	rebuild ();
 	addXp (20 + ROOMS[k].level * 6);
 	say (E_ROOM, { ROOMS[k].x + ROOMS[k].w * .5f, ROOMS[k].z + ROOMS[k].d * .5f }, 0, k);
 	quests_ ();
 	return true;
 }
-int64_t Hall::styleCost (int k, bool wall, int s) const { return (int64_t) (wall ? WALLS[s].cost : FLOORS[s].cost) * ROOMS[k].w * ROOMS[k].d / 10; }
-bool Hall::setFloor (int k, int s) { int64_t c = styleCost (k, false, s); if (floorS[k] == s) return true; if (FLOORS[s].level > level || money < c) return why = tr (money < c ? "Pas assez d'argent." : "Pas encore : montez de niveau."), say (E_NO), false; pay (c), floorS[k] = s, rebuild (), stat[ST_DECOR]++, quests_ (); return true; }
-bool Hall::setWall (int k, int s) { int64_t c = styleCost (k, true, s); if (wallS[k] == s) return true; if (WALLS[s].level > level || money < c) return why = tr (money < c ? "Pas assez d'argent." : "Pas encore : montez de niveau."), say (E_NO), false; pay (c), wallS[k] = s, rebuild (), stat[ST_DECOR]++, quests_ (); return true; }
+int64_t Hall::styleCost (int k, bool wall, int s) const { int a = 0; for (int i = 0; i < NROOMS; i++) if (open (i) && zone (i) == zone (k)) a += ROOMS[i].w * ROOMS[i].d; return (int64_t) (wall ? WALLS[s].cost : FLOORS[s].cost) * a / 10; }
+bool Hall::setFloor (int k, int s) { int64_t c = styleCost (k, false, s); if (floorS[k] == s) return true; if (FLOORS[s].level > level || money < c) return why = tr (money < c ? "Pas assez d'argent." : "Pas encore : montez de niveau."), say (E_NO), false; pay (c), style (false, k, s), rebuild (), stat[ST_DECOR]++, quests_ (); return true; }
+bool Hall::setWall (int k, int s) { int64_t c = styleCost (k, true, s); if (wallS[k] == s) return true; if (WALLS[s].level > level || money < c) return why = tr (money < c ? "Pas assez d'argent." : "Pas encore : montez de niveau."), say (E_NO), false; pay (c), style (true, k, s), rebuild (), stat[ST_DECOR]++, quests_ (); return true; }
 
 // --- les machines -----------------------------------------------------------------------------------------------------
 
@@ -1399,7 +1398,7 @@ void Hall::fresh (const std::string &nm, uint32_t sd, int cty, int bon)
 	name = nm, seed = sd, r.s = sd * 2654435761u | 1, city = cty, bonus = bon;
 	money = 400 + 300 * bon, parts = 2, rep = 3.0f;
 	for (int i = 0; i < NROOMS; i++) floorS[i] = 0, wallS[i] = 0;
-	floorS[0] = 1, wallS[0] = 1;	// (le garage : béton et murs gris)
+	style (false, R_HALL, 1), style (true, R_HALL, 1);	// (le garage : béton et murs gris)
 	rebuild ();
 	auto put = [&] (const char *id, int x, int z, int k) { Item q; q.def = defOf (id), q.x = x, q.z = z, q.r = k, q.wear = .2f; items.push_back (q); };
 	put ("cab_shoot", 10, 14, 0), put ("cab_maze", 11, 14, 0);
@@ -1433,6 +1432,7 @@ static void body (Ar &a, Hall &h)
 	a.io (h.name), a.lim (h.city, 0, NCITIES - 1), a.lim (h.bonus, 0, 1000), a.all (h.seed, h.r.s, h.money, h.loan, h.parts), a.lim (h.level, 1, 30), a.lim (h.star, 1, 5), a.all (h.xp, h.rep, h.day, h.t, h.night, h.closing);
 	a.arr (h.stat), a.all (h.bestCombo, h.rooms);
 	for (int i = 0; i < NROOMS; i++) a.lim (h.floorS[i], 0, NFLOORS - 1), a.lim (h.wallS[i], 0, NWALLS - 1);
+	h.style (false, R_HALL, h.floorS[R_HALL]), h.style (true, R_HALL, h.wallS[R_HALL]);
 	for (int &k : h.price) a.lim (k, 0, 2);
 	for (int &k : h.menu) a.lim (k, -1, NDISHES - 1);
 	for (int &k : h.shelf) a.lim (k, -1, NPRIZES - 1);

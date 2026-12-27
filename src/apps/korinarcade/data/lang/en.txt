@@ -1067,3 +1067,4 @@ Cette partie sera perdue pour de bon. = This game will be gone for good.
 Effacer = Erase
 Garder = Keep
 Pause (Espace) = Pause (Space)
+Toute la section jeu = The whole games area

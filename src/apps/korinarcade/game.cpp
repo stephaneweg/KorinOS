@@ -418,7 +418,7 @@ void gameKey (int k, unsigned ch, bool d)
 	if (k == K_F9 || k == K_F11) { g_full = !g_full, g_fullAsk = true; return; }
 	if (P.screen != 1) return;
 	if (k == K_ESC) {
-		if (P.panel == PN_DILEMMA) return;
+		if (P.panel == PN_DILEMMA || P.panel == PN_DAY) return;
 		if (P.panel != PN_NONE) P.close ();
 		else if (P.sel >= 0 || P.selG >= 0) P.sel = P.selG = -1;
 		else if (P.mode != M_SELECT) setMode (M_SELECT);
@@ -535,6 +535,9 @@ static void toolGhost ()
 {
 	g_cur = {}, g_curCol = {};
 	W.low = false;
+	int tz = -1;
+	if (P.screen == 1 && !U.over && (P.mode == M_FLOOR || P.mode == M_WALL)) if (int q = Hall::roomAt (P.hx, P.hz); q >= 0 && A.open (q)) tz = Hall::zone (q);
+	if (tz != W.tryZone || (tz >= 0 && (W.tryStyle != P.style || W.tryWall != (P.mode == M_WALL)))) W.tryZone = tz, W.tryStyle = P.style, W.tryWall = P.mode == M_WALL, W.dirty = true;
 	if (P.screen != 1 || U.over) return;
 	auto rect = [&] (int x, int z, int w, int h, v4 c) { g_cur = { (float) OX + x, (float) OZ + z, (float) OX + x + w, (float) OZ + z + h }, g_curCol = c; };
 	if (P.mode == M_BUILD || (P.mode == M_MOVE && P.held >= 0)) {
@@ -551,10 +554,7 @@ static void toolGhost ()
 			Inst i = inst (W.at ({ p.cx + .5f, p.cz + .5f }, .03f), 0, .30f); i.tint[0] = p.ok ? 90 : 255, i.tint[1] = p.ok ? 230 : 60, i.tint[2] = 90, i.tint[3] = 220;
 			G.ghost (G.model ("i_happy"), i);
 		}
-	} else if (P.mode == M_FLOOR || P.mode == M_WALL) {
-		int q = Hall::roomAt (P.hx, P.hz);
-		if (q >= 0 && A.open (q)) rect (ROOMS[q].x, ROOMS[q].z, ROOMS[q].w, ROOMS[q].d, { .4f, .8f, 1, .30f });
-	} else if (P.hb >= 0 && P.hg < 0 && !(A.items[(size_t) P.hb].D ().flags & FL_WALL)) { const Item &q = A.items[(size_t) P.hb]; rect (q.x, q.z, q.w (), q.d (), P.mode == M_SELL ? v4 { .98f, .30f, .22f, .6f } : v4 { 1, 1, 1, .30f }); }
+	} else if (P.mode != M_FLOOR && P.mode != M_WALL && P.hb >= 0 && P.hg < 0 && !(A.items[(size_t) P.hb].D ().flags & FL_WALL)) { const Item &q = A.items[(size_t) P.hb]; rect (q.x, q.z, q.w (), q.d (), P.mode == M_SELL ? v4 { .98f, .30f, .22f, .6f } : v4 { 1, 1, 1, .30f }); }
 	if (W.saleMode) { int q = Hall::roomAt (P.hx, P.hz); q = q >= 0 && !A.open (q) && A.roomReady (q) ? q : -1; if (q != W.sale) W.sale = q, W.dirty = true; }
 }
 
@@ -619,7 +619,7 @@ void gameFrame (int w, int h, double t, int fbo)
 	}
 	if (P.rclick) {
 		P.rclick = false;
-		if (P.screen == 1) { if (P.panel != PN_NONE) { if (P.panel != PN_DILEMMA) P.close (); } else if (P.mode != M_SELECT) setMode (M_SELECT); else if (!P.overUi) P.sel = P.hb, P.selG = -1; }
+		if (P.screen == 1) { if (P.panel != PN_NONE) { if (P.panel != PN_DILEMMA && P.panel != PN_DAY) P.close (); } else if (P.mode != M_SELECT) setMode (M_SELECT); else if (!P.overUi) P.sel = P.hb, P.selG = -1; }
 	}
 	W.draw (A, (float) t, dt, P.yaw);
 	int grid = P.screen == 1 && (P.mode == M_BUILD || (P.mode == M_MOVE && P.held >= 0));
@@ -662,6 +662,7 @@ void gameFrame (int w, int h, double t, int fbo)
 	U.end (fbo);
 	P.enter = false;
 	// les annonces en attente, une à la fois
+	if (P.screen == 1 && A.night && P.panel == PN_NONE && std::none_of (P.queue.begin (), P.queue.end (), [] (const Wait &q) { return q.panel == PN_DAY; })) P.queue.insert (P.queue.begin (), { PN_DAY, 0, 0, "" });	// (la nuit ne finit que par son bilan)
 	if (P.screen == 1 && P.panel == PN_NONE && !P.queue.empty () && P.mode == M_SELECT && P.t - P.panelT > 0.5 && P.flies.size () < 3) {
 		Wait q = P.queue.front ();
 		P.queue.erase (P.queue.begin ());

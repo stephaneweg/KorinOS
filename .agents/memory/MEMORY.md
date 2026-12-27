@@ -142,7 +142,7 @@
 - [ImageKit](armpi-imagekit.md) — au plan le 18/11 : traducteurs d'images, document à calques canonique, UIKit s'appuie dessus ; docs/etude/IMAGEKIT.md
 - [TerraCube](armpi-terracube.md) — 19/11 : bac à sable de blocs sur GlKit (PC), scripts Python/BASIC port 4730, MCP 7312 ; essayé sous QEMU q35 (PC) ; grille des applications (WF_APPGRID), dash flat
 - [Korinville](armpi-korinville.md) — 27/12 : construction de ville en 3D isométrique sur GlKit (genre CityVille), modèles de Kenney, banc d'essai Linux et bot d'équilibrage
-- [Arcade Tycoon](armpi-arcade-tycoon.md) : proposition de design, en attente de l'accord de l'utilisateur
+- [Korin Arcade](armpi-arcade-tycoon.md) — 27/12 : gestion d'une salle d'arcade en 3D, moteur de Korinville ; complet, pas encore publié
 - [Noyau Linux écarté](armpi-noyau-linux.md) — 20/11 : Korin sur Linux (Elegant sur DRM) seulement en cas de vrai blocage ; on garde le micronoyau from scratch
 - [Relics](armpi-relics.md) — jeu à la Rick Dangerous en C sur gamefb (19/11) : 7 mondes, 21 niveaux de tools/relics/mklevels.py vérifiés par run.sh, musique (music.h), fuites devant le rocher ; PC 1.1.2 publié
 - [Morpho](armpi-morpho.md) — animal de compagnie à la Tamagotchi (20/11) : créature 3D paramétrique façon Spore, C++ sur gk_draw, vue « studio » sombre encadrée, stades tirés au hasard ; banc hôte tools/morpho ; PC 1.0.0 publié (main 0a7a89f), QEMU PC seulement

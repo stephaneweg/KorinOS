@@ -1,7 +1,9 @@
-# Arcade Tycoon (jeu de gestion, proposé le 27/12/2026)
+# Korin Arcade (salle d'arcade, 27/12/2026)
 
-- Demande : un tycoon de salle d'arcade « dans le même style » que Korinville (salle, snack, atelier, studio), avec les kits de `kits2.zip`.
-- **Analyse et proposition d'abord** : `docs/etude/ARCADE-TYCOON.md`. Ne pas coder le jeu avant l'accord de l'utilisateur.
-- L'utilisateur trouve le GDD (le sien) « un peu poussif dans les mécaniques » : la proposition allège les stocks, les prix et la fatigue.
-- Maquette d'ambiance (moteur de Korinville) : `tools/arcadetycoon/mockup/`, code jetable aux chemins du bac à sable.
-  `conv.py` convertit les `.gltf` de KayKit en `.glb` à palette 512 ; échelle : KayKit x 0,42 environ pour une case.
+- Demande : un tycoon de salle d'arcade « dans le même style » que Korinville. Proposition (`docs/etude/ARCADE-TYCOON.md`)
+  acceptée, nom **Korin Arcade** (« Arcade Tycoon » existe sur Steam). Fait dans `src/apps/korinarcade`, doc `docs/KORINARCADE.md`.
+- L'utilisateur trouvait son GDD « un peu poussif » : pas de stocks détaillés, trois crans de prix, un geste pour tout ramasser.
+- **Sols et murs homogènes dans la section jeu** (demande de l'utilisateur) : `Hall::zone ()` ; ne pas revenir à un style par pièce.
+- Le moteur (`gfx`, `ui`, `main`) est celui de `src/apps/korinville`, inclus : le toucher demande d'essayer les deux jeux.
+- Banc : `tools/korinarcade/host.sh`, `bot.cpp`, `demo.cpp` (salle de l'écran titre), `pctest.py` (Korin PC sous QEMU, `--flat`).
+- État : jeu complet, branche `claude/confident-mccarthy-vciz70`, pas publié, pas essayé sur un vrai PC ni sur le Pi.

@@ -10,6 +10,8 @@ namespace kv {
 struct Bit { v3 p, v; float life, max, size, grow, grav; uint32_t col; int kind; };
 struct World {
 	int hover = -1, hidden = -1, sale = -1;	// un objet sous la souris, un objet en main, une pièce à vendre montrée
+	int tryZone = -1, tryStyle = 0; bool tryWall = false;	// (l'essai d'un sol ou d'un mur, au survol)
+	int look (const Hall &h, int q, bool wall) const { return tryZone >= 0 && tryWall == wall && tryZone == Hall::zone (q) ? tryStyle : (wall ? h.wallS : h.floorS)[q]; }
 	bool saleMode = false, dirty = true, low = false;	// low : murs tous bas (poser des objets)
 	float density = 1, power = 1;
 	static void hooks ();			// avant G.init

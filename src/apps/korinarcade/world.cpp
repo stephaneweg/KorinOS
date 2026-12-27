@@ -147,7 +147,7 @@ void World::paint (Hall &h)
 		else if (gx >= -7 && gx < 0 && gz >= 0 && gz < GH) p[0] = 25, p[2] = gz % 6 < 4 && gx < -1;	// le parking
 		else if (gx >= -1 && gx <= GW && gz >= -1 && gz < GH) {
 			int q = Hall::roomAt (gx, gz);
-			if (q >= 0 && h.open (q)) p[0] = (uint8_t) (9 + h.floorS[q]);
+			if (q >= 0 && h.open (q)) p[0] = (uint8_t) (9 + look (h, q, false));
 			else if (q >= 0) {
 				p[0] = 4;
 				if (saleMode && h.roomReady (q)) {
@@ -206,7 +206,7 @@ void World::paint (Hall &h)
 			if (e == 4) continue;
 			if (e == 3) { walls.push_back ({ frh, fr, inst (p, 0), 0 }); continue; }
 			if (inner && !(ROOMS[q].staff && !ROOMS[Hall::roomAt (nx, nz)].staff) && !(ROOMS[q].staff && q == R_STUDIO)) continue;	// (une cloison : une fois)
-			walls.push_back ({ inner ? ml[h.wallS[q]] : mw[h.wallS[q]], ml[h.wallS[q]], inst (p, ry), inner ? -1 : k });
+			walls.push_back ({ inner ? ml[look (h, q, true)] : mw[look (h, q, true)], ml[look (h, q, true)], inst (p, ry), inner ? -1 : k });
 			if (k == 0) dark (p.x - .5f, p.z - .35f, p.x + .5f, p.z, .5f); else if (k == 2) dark (p.x - .5f, p.z, p.x + .5f, p.z + .35f, .5f); else if (k == 1) dark (p.x - .35f, p.z - .5f, p.x, p.z + .5f, .5f); else dark (p.x, p.z - .5f, p.x + .35f, p.z + .5f, .5f);
 		}
 	}

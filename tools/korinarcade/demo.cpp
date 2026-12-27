@@ -17,7 +17,7 @@ int main (int n, char **a)
 	A.items.clear (), A.quests.clear (), A.rebuild ();
 	A.level = 30, A.star = 5, A.rooms = 511, A.rep = 4.6f, A.day = 6, A.money = 100000000, A.parts = 500;
 	A.rebuild ();
-	static const int F[NROOMS] = { 0, 5, 2, 9, 7, 11, 3, 1, 13 }, L[NROOMS] = { 0, 0, 2, 4, 3, 4, 7, 5, 8 };
+	static const int F[NROOMS] = { 0, 0, 2, 0, 0, 0, 3, 1, 0 }, L[NROOMS] = { 0, 0, 0, 0, 0, 0, 0, 0, 0 };
 	for (int i = 0; i < NROOMS; i++) A.floorS[i] = F[i], A.wallS[i] = L[i];
 	// le garage : les bornes rétro, de part et d'autre de l'allée
 	const char *R[4] = { "cab_shoot", "cab_maze", "cab_block", "cab_fight" };
@@ -35,7 +35,7 @@ int main (int n, char **a)
 	// à l'ouest : les tickets et les lots
 	put ("prizebar", 1, 7), put ("claw", 0, 10, 1, 0), put ("claw", 0, 11, 1, 1), put ("claw", 0, 12, 1, 2), put ("skee", 4, 10), put ("skee", 5, 10), put ("basket", 6, 10), put ("wheel", 6, 7), put ("hammer", 7, 7), put ("mole", 5, 7), put ("n_heart", 0, 9, 1);
 	// à l'est : les simulateurs et le bowling
-	put ("racer", 18, 7), put ("racer", 19, 7), put ("moto", 20, 7), put ("ski", 21, 7), put ("cockpit", 23, 7), put ("bowling", 25, 9), put ("bowling", 24, 9), put ("vr", 19, 11);
+	put ("racer", 18, 7), put ("racer", 19, 7), put ("moto", 20, 7), put ("ski", 21, 7), put ("cockpit", 22, 11), put ("bowling", 25, 9), put ("bowling", 24, 9), put ("vr", 19, 11);
 	// au fond : le studio, l'atelier, la scène
 	put ("desk", 1, 1), put ("desk", 4, 1), put ("desk", 1, 4), put ("whiteboard", 6, 0), put ("server", 0, 0), put ("coffee", 8, 1, 3), put ("plant_c", 0, 6);
 	put ("bench", 10, 0), put ("rack", 12, 0), put ("press", 14, 0), put ("rack", 9, 0);

@@ -1,6 +1,6 @@
 # Arcade Tycoon : analyse et proposition de design
 
-27/12/2026. État : **proposition, le jeu n'est pas commencé**. Sources : le document de conception (GDD) et l'image de
+27/12/2026. État : **réalisée** sous le nom de **Korin Arcade** (docs/KORINARCADE.md) ; ce texte est la proposition d'origine. Sources : le document de conception (GDD) et l'image de
 référence de l'utilisateur, les kits de Kenney (Mini Arcade, Mini Shop, Food, Prototype) et de KayKit (Restaurant, Furniture),
 tous CC0. Remarque de l'utilisateur sur le GDD : « un peu poussif dans les mécaniques de jeu ».
 

@@ -125,6 +125,8 @@ struct Hall {
 	void recycle (int i);
 	int64_t costOf (int def) const;
 	bool buyRoom (int k); bool roomReady (int k, std::string *why = nullptr) const; int64_t roomCost (int k) const;
+	static int zone (int room) { return ROOMS[room].staff || room == R_EAST ? room : R_HALL; }	// (la section jeu n'a qu'un sol et qu'un mur ; l'aile est, celle du snack, peut avoir les siens)
+	void style (bool wall, int room, int s) { for (int i = 0; i < NROOMS; i++) if (zone (i) == zone (room)) (wall ? wallS : floorS)[i] = s; }
 	bool setFloor (int room, int s), setWall (int room, int s); int64_t styleCost (int room, bool wall, int s) const;
 
 	// les machines

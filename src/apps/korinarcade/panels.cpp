@@ -352,7 +352,7 @@ void hud ()
 		if (P.mode == M_SELL) t = tr ("Vendre"), ic = "i_sell", s = tr ("60 % du prix ; vos jeux et vos raretés vont en réserve");
 		if (P.mode == M_FLOOR || P.mode == M_WALL) {
 			bool f = P.mode == M_FLOOR; t = tr ((f ? FLOORS : WALLS)[P.style].name), ic = "i_build", s = tr ("Touchez une pièce");
-			int q = Hall::roomAt (P.hx, P.hz); if (q >= 0 && A.open (q) && !P.overUi) c = A.styleCost (q, !f, P.style), s = (f ? A.floorS : A.wallS)[q] == P.style ? tr ("Déjà posé ici") : tr (ROOMS[q].name);
+			int q = Hall::roomAt (P.hx, P.hz); if (q >= 0 && A.open (q) && !P.overUi) c = A.styleCost (q, !f, P.style), s = (f ? A.floorS : A.wallS)[q] == P.style ? tr ("Déjà posé ici") : tr (Hall::zone (q) == R_HALL ? "Toute la section jeu" : ROOMS[q].name);
 		}
 		float w = std::min (600.0f, 170 + std::max (U.width (t, 19, TITLE), U.width (s, 14)) + (rot ? 110 : 0) + 100 + (c ? costW (c) + 14 : 0)), X = std::max (150.0f, U.w / 2 - w / 2 - 60), Y = U.h - 82;
 		U.shadow (X, Y, w, 62, 20, 10), U.rect (X, Y, w, 62, 20, 0xffffff), U.hot (X, Y, w, 62);
