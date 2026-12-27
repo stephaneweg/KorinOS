@@ -73,4 +73,4 @@ sh tools/office/build.sh donjonsarl      # Pi
   (`--flat`). Sans KVM ni GPU, une image y prend des dizaines de secondes : la partie n'y a pas été jouée.
 - Korinville et Korin Arcade, après le changement du moteur commun : `--selftest` sans échec, écrans titre inchangés.
 - Pi : compilé et lié en AArch64, jamais lancé.
-- **Pas confirmé** : l'essai sur un vrai PC (images par seconde, son), tout sur le Pi. Le paquet n'est pas publié.
+- **Pas confirmé** : l'essai sur un vrai PC (images par seconde, son), tout sur le Pi. Le paquet `donjonsarl` 1.0.0 est publié pour le PC (27/12/2026).

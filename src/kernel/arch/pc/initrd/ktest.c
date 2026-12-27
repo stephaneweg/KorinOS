@@ -188,6 +188,25 @@ ENTRY_ATTR void _start(void)
 	bp[100] = 42;
 	check("buf_map (déjà là)", S1(SYS_BUF_MAP, bn) == (i64)bp && bp[100] == 42, 0);
 	check("buf_free", S1(SYS_BUF_FREE, bn) == 0, 0);
+	/* plus de 128 à la fois (la limite de tout le système jusqu'au 27/12/2026), chacun à sa formule ; BUF_LOW : un bas
+	 * numéro (Jet le range sur 7 bits), même quand les autres sont pris par centaines */
+	static i64 many[600];
+	int nb = 0, okb = 1;
+	while (nb < 600 && (many[nb] = S1(SYS_BUF_CREATE, 4096)) >= 0) {
+		*(volatile i64 *)(0x6800000000ULL + ((u64)many[nb] << 26)) = many[nb];
+		nb++;
+	}
+	i64 lown = S1(SYS_BUF_CREATE, 4096 | (1LL << 62));
+	for (int i = 0; i < nb; i++)
+		okb &= *(volatile i64 *)(0x6800000000ULL + ((u64)many[i] << 26)) == many[i];
+	check("600 tampons à la fois, hors des autres zones", nb == 600 && okb && many[0] >= 1536 && many[599] < 4096, nb);
+	check("buf_create BUF_LOW : numéro < 127", lown >= 0 && lown < 127, lown);
+	for (int i = 0; i < nb; i++)
+		okb &= S1(SYS_BUF_FREE, many[i]) == 0 && S1(SYS_BUF_FREE, many[i]) == -22;
+	i64 again = S1(SYS_BUF_CREATE, 4096); /* (le plus petit libre : les suites de Mesa en dépendent) */
+	check("rendus, le plus petit numéro redonné", okb && again == many[0] && S1(SYS_BUF_FREE, again) == 0 && S1(SYS_BUF_FREE, lown) == 0,
+	      again);
+	check("numéros hors des zones refusés", S1(SYS_BUF_MAP, 200) == -22 && S1(SYS_BUF_MAP, 4096) == -22 && S1(SYS_BUF_FREE, 200) == -22, 0);
 
 	/* threads et futex : 4 threads, 20000 passages chacun sous un mutex */
 	i64 tids[4];

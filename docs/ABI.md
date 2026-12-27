@@ -56,7 +56,7 @@ ces numéros rendent `E_NOSYS`. Les kits sont lus par AppKit (`f_kit_load`) et i
 | N° | Nom (`SYS_*`) | Arguments | Résultat |
 |---|---|---|---|
 | `0x00` | `SBRK` | incrément | ancienne limite du tas |
-| `0x01` | `BUF_CREATE` | taille | numéro (mappé à `0x68_0000_0000 + n × 64 Mo` ; 128 tampons dans tout le système, `E_NOMEM` au-delà) ; bit 62 de la taille (`BUF_LOW`) : pages sous 1 Go (sinon zone haute de préférence) ; bit 61 (`BUF_NOCACHE`) : vue non cachée de partout, pour un tampon que le GPU lit et écrit sans maintenance du cache (docs/MESA.md) |
+| `0x01` | `BUF_CREATE` | taille | numéro (mappé à `0x68_0000_0000 + n × 64 Mo` ; 2 688 tampons dans tout le système, `E_NOMEM` au-delà, avec une ligne au journal ; numéros 1536 à 4095, au-dessus de 512 Go, et 0 à 127, d'abord pour `BUF_LOW` ; 128 en tout avant le 27/12/2026) ; bit 62 de la taille (`BUF_LOW`) : pages sous 1 Go (sinon zone haute de préférence) ; bit 61 (`BUF_NOCACHE`) : vue non cachée de partout, pour un tampon que le GPU lit et écrit sans maintenance du cache (docs/MESA.md) |
 | `0x02` | `BUF_GRANT` | numéro, pid | 0 (le créateur autorise ce process ; pid -1 : tous les process, depuis le 30/10/2026 — les surfaces de Jet, mappées par le process web et par Elegant) |
 | `0x03` | `BUF_MAP` | numéro | adresse |
 | `0x04` | `BUF_FREE` | numéro | 0 (libéré au dernier) |

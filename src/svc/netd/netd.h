@@ -102,7 +102,7 @@ struct ring_hdr {                 /* 64 octets, à NET_RING_HDR + 64 x (anneau +
 #define NET_LONG_MS 1000 /*  rien à surveiller */
 #define LO_SLOTS 256    /* boucle locale (lo_put), puissance de 2 */
 #define LO_SHIFT 11     /* 2 Ko par trame : longueur (8 o), trame */
-#define CLI_MAX 48      /* process clients ayant un tampon */
+#define CLI_MAX 256     /* process clients ayant un tampon (48 avant le 27/12/2026) */
 #define SKO_MAX 256     /* couples (socket, pid) : sk_owners */
 
 #define E_FAULT -14

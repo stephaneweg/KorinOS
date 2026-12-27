@@ -96,7 +96,7 @@ descripteur DRM. `tools/mesa/korin-pc.patch` renvoie le premier à `drmIoctl` du
 Le mode **à blanc** (`ARMPI_DRM_DRY`, déjà écrit dans `korin_i915.c`) donne exactement ces réponses sans service :
 c'est ainsi que `gltest --dry` fait tourner iris sous QEMU (§ 12).
 
-**Mémoire partagée** : les morceaux viennent de `BUF_CREATE` (128 tampons dans tout le système, 64 Mo au plus) : assez
+**Mémoire partagée** : les morceaux viennent de `BUF_CREATE` (128 tampons dans tout le système, 2 688 depuis le 27/12/2026, 64 Mo au plus) : assez
 pour commencer (iris a son propre cache de BO et ses tranches). Plus tard, si c'est trop serré : des objets SHM du
 noyau (non contigus, la PPGTT n'en a pas besoin) avec un appel qui donne au service les pages physiques d'un objet
 (et les épingle). Les BO **ne sont jamais** dans la GGTT (sauf ceux que le service présente, § 10).

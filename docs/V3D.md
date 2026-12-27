@@ -52,7 +52,7 @@ préréglages de composition MULCOL … DSTOUT), pour que gpucomp s'y porte tel 
 * **Textures** : texels RGBA8 rangés comme le TMU lit le niveau 0 (LT, UBLINEAR 1 / 2 colonnes,
   UIF avec `ub_pad` et XOR : `v3d_tiling.h` d'Onyx). Elles vivent dans des **morceaux** de
   4 Mo (plus pour une grande texture) : tampons partagés sous 1 Go, pages de 4 Ko distribuées
-  par une table de bits, car il n'y a que 128 tampons partagés dans tout le système. Leur
+  par une table de bits, car il n'y avait que 128 tampons partagés dans tout le système (2 688 depuis le 27/12/2026). Leur
   `TEXTURE_SHADER_STATE` est gardé dans la fiche et copié dans la liste indirecte, juste après
   le sampler, à chaque lot qui les lit. 512 textures par process.
 * **Une image** : jusqu'à 1024 lots et 196 608 sommets (comme Onyx ; Cosmo Zoom! en envoie 180 000) ; par lot, uniforms (matrice, échelles),

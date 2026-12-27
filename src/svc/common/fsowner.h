@@ -7,7 +7,7 @@
 #include "fssvc.h"
 
 #define FOW_MAX 1024 /* couples (fichier, pid) */
-#define TP_MAX 48    /* tampons (process clients à la fois) */
+#define TP_MAX 256   /* tampons (process clients à la fois ; 48 avant le 27/12/2026) */
 
 extern long fs_canal; /* le numéro du service (open_extras_put le rend en a) */
 

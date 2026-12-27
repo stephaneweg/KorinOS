@@ -140,7 +140,7 @@ static long ksys(long n, long a, long b, long c, long d)
 
 #define OUV_MAX 128
 #define OWN_MAX 8
-#define TP_MAX 48
+#define TP_MAX 256
 
 struct ent {
 	char *name;

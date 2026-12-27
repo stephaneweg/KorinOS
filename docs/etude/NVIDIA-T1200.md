@@ -449,7 +449,7 @@ vide : « pas de GPU NVIDIA »), et le mode à blanc sur demande (`NVK_KORIN_DRY
   (`VRAM_ALLOC` ; VRAM pleine et `LOCAL` sans sorte de PTE : la GART). La VRAM n'est pas projetable (`map` refusé) :
   NVK, sans grande BAR, envoie déjà ses shaders par sa file d'envoi (moteur de copie) ; le type « VRAM visible »
   est retiré (`korin-nvk.patch`). **Limites** : 64 morceaux par client au service, 128 tampons partagés dans tout le
-  noyau (`BUF_MAX`).
+  noyau (`BUF_MAX` ; 2 688 depuis le 27/12/2026).
 * **Adresses et liaisons** : deux tas d'adresses comme nouveau ; `bind`/`unbind` par `NVG_OP_BIND` (11 par appel,
   deux liaisons qui se suivent fusionnées), VRAM avec la `pte_kind` de l'adresse ; libérer une adresse la délie.
   **La GART est liée en sorte 0** : le service refuse une sorte en mémoire du PC ; une image pavée (Z24S8,

@@ -88,7 +88,7 @@ Choix de l'utilisateur : les sockets d'abord, réveils par futex partagés. Le n
   passe, `secret get | …` compris). `V_PIPE_RING` (56) : vfs crée le tampon du tube (`SYS_BUF_CREATE`, 4 Ko
   d'en-tête + 64 Ko), y verse ce qu'il contient déjà, l'autorise au process qui le demande s'il tient un bout du tube
   (`SYS_BUF_GRANT` : un seul pid à la fois, le client redemande si un autre l'a pris entre-temps). Au plus 24 anneaux
-  (`PIPE_RINGS`) : le noyau n'a que 128 tampons pour tout le système. libposix ne le demande qu'après 64 Ko passés
+  (`PIPE_RINGS`) : le noyau n'avait que 128 tampons pour tout le système (2 688 depuis le 27/12/2026). libposix ne le demande qu'après 64 Ko passés
   par messages sur la poignée : les petits tubes (`$(…)` de bash) n'en prennent pas. Le Pi : `PIPE_RINGS` 0 (pas de
   futex partagés), `E_INVAL`, les messages.
 - **En-tête** (`struct pipe_ring`, `src/svc/common/fssvc.h` ; le même dans `src/lib/posix/armpi.h`) : `head`,

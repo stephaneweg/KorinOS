@@ -46,7 +46,7 @@
 #define HID_RING_N 64
 
 /* ---- fenêtres */
-#define MAX_WINDOWS 32
+#define MAX_WINDOWS 128 /* (32 avant le 27/12/2026 : barre, dock, fonds et menus compris) */
 #define WEV_SIZE 32
 #define TRANSPARENT 0xFF000000u /* pixel invisible (octet haut : transparence) */
 

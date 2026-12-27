@@ -143,7 +143,7 @@
 - [TerraCube](armpi-terracube.md) — 19/11 : bac à sable de blocs sur GlKit (PC), scripts Python/BASIC port 4730, MCP 7312 ; essayé sous QEMU q35 (PC) ; grille des applications (WF_APPGRID), dash flat
 - [Korinville](armpi-korinville.md) — 27/12 : construction de ville en 3D isométrique sur GlKit (genre CityVille), modèles de Kenney, banc d'essai Linux et bot d'équilibrage
 - [Korin Arcade](armpi-arcade-tycoon.md) — 27/12 : gestion d'une salle d'arcade en 3D, moteur de Korinville ; paquet PC 1.0.1 publié
-- [Donjon SARL](armpi-donjon-sarl.md) — 27/12 : gestion d'un donjon où tout est joué, moteur de Korinville ; complet, essayé au banc et sous QEMU, pas publié
+- [Donjon SARL](armpi-donjon-sarl.md) — 27/12 : gestion d'un donjon où tout est joué, moteur de Korinville ; complet, essayé au banc et sous QEMU, 1.0.0 publiée (PC) le 27/12
 - [Noyau Linux écarté](armpi-noyau-linux.md) — 20/11 : Korin sur Linux (Elegant sur DRM) seulement en cas de vrai blocage ; on garde le micronoyau from scratch
 - [Relics](armpi-relics.md) — jeu à la Rick Dangerous en C sur gamefb (19/11) : 7 mondes, 21 niveaux de tools/relics/mklevels.py vérifiés par run.sh, musique (music.h), fuites devant le rocher ; PC 1.1.2 publié
 - [Morpho](armpi-morpho.md) — animal de compagnie à la Tamagotchi (20/11) : créature 3D paramétrique façon Spore, C++ sur gk_draw, vue « studio » sombre encadrée, stades tirés au hasard ; banc hôte tools/morpho ; PC 1.0.0 publié (main 0a7a89f), QEMU PC seulement
@@ -178,3 +178,4 @@
 - [MuseGadget](armpi-musegadget.md) — 26/12 : Muse Chat à la place de ma fenêtre, service via /etc/startup.d (Manuel par défaut), assistant musesetup ; musegadget 1.1.2 (27/12 ; yeux de PocketQI dans Muse Chat) et pc 2026.11.165 publiés le 26/12
 - [Korin EDK](armpi-korinedk.md) — client eD2k et Kad façon eMule/aMule, 1.0.0 publiée (PC) le 26/12 ; vérifié contre aMule, pas encore sur le vrai réseau
 - [Nova Colonies](armpi-novacolonies.md) — port natif C++/GlKit du jeu Godot SpaceGame dans src/apps/novacolonies (27/12/2026) ; ressources CraftPix dans le dépôt par choix de l'utilisateur
+- [Tampons partagés](armpi-tampons-partages.md) — 27/12 : plus aucune app ne s'ouvrait avec plusieurs onglets de Jet : 128 tampons pour tout le système ; 2 688, commande `buffers` ; sur la branche, pas publié

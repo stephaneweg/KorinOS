@@ -44,7 +44,7 @@ Mesa ne parle à Linux que par `drmIoctl`, `drmSyncobj*`, un `mmap`, et quelques
 
 | Linux | ARMPI |
 |---|---|
-| GEM : `CREATE_BO`, `GEM_CLOSE` | tranches de tampons partagés de 32 Mo (`BUF_LOW`), un allocateur par premier ajustement, car il n'y a que 128 tampons dans tout le système ; plus petits si la mémoire basse est morcelée |
+| GEM : `CREATE_BO`, `GEM_CLOSE` | tranches de tampons partagés de 32 Mo (`BUF_LOW`), un allocateur par premier ajustement, car il n'y avait que 128 tampons dans tout le système (2 688 depuis le 27/12/2026) ; plus petits si la mémoire basse est morcelée |
 | `bo->offset`, adresse dans la MMU du GPU | adresse physique |
 | `mmap` d'un BO, write-combine | `armpi_v3d_bo_map` ; **`BUF_NOCACHE`** nouveau dans le noyau : même sémantique que Linux, sans maintenance du cache |
 | `SUBMIT_CL` | **`V3D_OP_SUBMIT`** nouveau : le service rend la main quand le GPU a fini |

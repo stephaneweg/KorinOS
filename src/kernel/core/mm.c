@@ -55,7 +55,7 @@ struct mm {
 	uint64_t img_lo; /* la plus basse adresse de l'image du programme (0 : pas d'image) */
 	uint64_t owned, faults, cows; /* cows : pages copiées sur écriture (VS_COWS) */
 	uint64_t dma_next, dev_next;
-	uint8_t bufs[BUF_MAX / 8];
+	uint64_t bufs[BUF_MAX / 64];
 	/* ASLR (étape 1 de docs/etude/DURCISSEMENT-N3-N5.md) : tirés à la création (un process lancé, exec), recopiés
 	 * par fork : le début des recherches dans l'arène, et le décalage des kits (kits.c) */
 	uint64_t arena_off, kit_off;
@@ -79,7 +79,13 @@ struct buf {
 
 
 
+_Static_assert(BUF_BASE + BUF_LOW_N * BUF_SLOT <= DMA_BASE, "les bas tampons touchent DMA_BASE");
+_Static_assert(BUF_BASE + BUF_HI * BUF_SLOT == 0x8000000000ULL && BUF_BASE + BUF_HI * BUF_SLOT >= IMG_WIN_END,
+	       "les hauts tampons commencent a 512 Go, au-dessus des images et de la pile du Pi");
+_Static_assert(BUF_BASE + BUF_MAX * BUF_SLOT <= VM_HIGH_BASE, "les hauts tampons touchent l'arene haute");
 static struct buf bufs[BUF_MAX];
+static uint64_t buf_busy[BUF_MAX / 64]; /* bufs[n].used, un bit par numéro (buf_find) */
+static int buf_count;
 static spinlock_t buf_lock = SPINLOCK_INIT;
 
 /* (sous buf_lock) pid peut-il mapper le tampon n ? son propriétaire, un pid accordé, ou « tous » */
@@ -938,7 +944,7 @@ int64_t sys_vm_pageinfo(uint64_t addr)
 
 static int buf_mapped(struct mm *mm, int n)
 {
-	return (mm->bufs[n / 8] >> (n % 8)) & 1;
+	return (mm->bufs[n / 64] >> (n % 64)) & 1;
 }
 
 /* Ordre des verrous : mm->lock, puis buf_lock. Le bit de mm->bufs, les pages projetées et la
@@ -965,7 +971,7 @@ static int map_buf_locked(struct process *p, int n)
 			vm_tlb_shootdown(p->vm);
 			return E_NOMEM;
 		}
-	p->mm->bufs[n / 8] |= (uint8_t)(1 << (n % 8));
+	p->mm->bufs[n / 64] |= 1ULL << (n % 64);
 	return 0;
 }
 
@@ -977,6 +983,30 @@ static void buf_put(int n)
 	for (uint64_t i = 0; i < bufs[n].pages; i++)
 		pmm_free(bufs[n].phys + i * PAGE_SIZE);
 	bufs[n].used = 0;
+	buf_busy[n / 64] &= ~(1ULL << (n % 64));
+	buf_count--;
+}
+
+/* (sous buf_lock) le plus petit numéro libre de [a, b[ (multiples de 64), -1 : aucun */
+static int buf_find(int a, int b)
+{
+	for (int i = a / 64; i < b / 64; i++)
+		if (~buf_busy[i])
+			return i * 64 + __builtin_ctzll(~buf_busy[i]);
+	return -1;
+}
+
+/* une demande refusée : dite au journal (une ligne toutes les 5 s au plus) ; sans elle, une application qui ne
+ * s'ouvre plus n'a pas d'explication (27/12/2026) */
+static void buf_refused(struct process *p, uint64_t pages, const char *why)
+{
+	static uint64_t last;
+	uint64_t now = arch_ticks_ms();
+	if (last && now - last < 5000)
+		return;
+	last = now;
+	kprintf("mm : %s (pid %d) : tampon partage de %u Ko refuse : %s (%d tampons pris)\n", p->name, p->pid,
+		(unsigned)(pages * 4), why, buf_count);
 }
 
 int64_t sys_buf_create(uint64_t size)
@@ -986,29 +1016,38 @@ int64_t sys_buf_create(uint64_t size)
 	 * l'adresse physique va au matériel -- le GPU y compose, Jet, GpuKit ; BUF_NOCACHE, une vue non cachée de
 	 * partout, pour un tampon que le GPU lit et écrit sans maintenance du cache, docs/MESA.md. Oubliés par le noyau
 	 * C jusqu'au 09/12/2026 : pages de Jet blanches sur le vrai Pi. Sans effet sur le PC, cohérent et sans limite) */
-	int low = (size & BUF_LOW) && arch_dma_limit();
+	int want_low = (size & BUF_LOW) != 0;
+	int low = want_low && arch_dma_limit();
 	int wc = (size & BUF_NOCACHE) && !arch_dma_coherent();
 	size &= ~(BUF_LOW | BUF_NOCACHE);
 	if (!p->mm || size == 0 || size > BUF_SLOT)
 		return E_INVAL;
 	uint64_t pages = ALIGN_UP(size, PAGE_SIZE) / PAGE_SIZE;
 	uint64_t phys = low ? pmm_alloc_contig_below(pages, arch_dma_limit()) : pmm_alloc_contig(pages);
-	if (!phys)
+	if (!phys) {
+		buf_refused(p, pages, "pas assez de memoire d'un seul tenant");
 		return E_NOMEM;
+	}
 	memset(arch_phys_to_virt(phys), 0, pages * PAGE_SIZE);
 	if (!arch_dma_coherent())
 		arch_dma_clean(arch_phys_to_virt(phys), pages * PAGE_SIZE); /* (les zéros en mémoire, pour le matériel et la vue non cachée) */
 	uint64_t f = spin_lock_irqsave(&buf_lock);
-	int n = -1;
-	for (int i = 0; i < BUF_MAX && n < 0; i++)
-		if (!bufs[i].used)
-			n = i;
-	if (n >= 0)
+	/* les bas numéros d'abord à qui demande BUF_LOW : Jet range le sien sur 7 bits (webkit2_armpi.c) ; les autres
+	 * dans la zone haute (128 tampons pour tout le système avant le 27/12/2026 : quelques onglets et des jeux les
+	 * prenaient tous, plus aucune fenêtre ne s'ouvrait), et chacun chez l'autre quand sa zone est pleine */
+	int n = want_low ? buf_find(0, BUF_LOW_N) : buf_find(BUF_HI, BUF_MAX);
+	if (n < 0)
+		n = want_low ? buf_find(BUF_HI, BUF_MAX) : buf_find(0, BUF_LOW_N);
+	if (n >= 0) {
 		bufs[n] = (struct buf){1, phys, pages, p->pid, 0, 1, 0, 0, {0}, wc, low};
+		buf_busy[n / 64] |= 1ULL << (n % 64);
+		buf_count++;
+	}
 	spin_unlock_irqrestore(&buf_lock, f);
 	if (n < 0) {
 		for (uint64_t i = 0; i < pages; i++)
 			pmm_free(phys + i * PAGE_SIZE);
+		buf_refused(p, pages, "table pleine");
 		return E_NOMEM;
 	}
 	f = spin_lock_irqsave(&p->mm->lock);
@@ -1096,7 +1135,7 @@ int64_t sys_buf_free(uint64_t n)
 		spin_unlock_irqrestore(&p->mm->lock, f);
 		return E_INVAL;
 	}
-	p->mm->bufs[n / 8] &= (uint8_t)~(1 << (n % 8));
+	p->mm->bufs[n / 64] &= ~(1ULL << (n % 64));
 	unmap_pages_locked(p, (int)n, bufs[n].pages);
 	spin_unlock_irqrestore(&p->mm->lock, f);
 	vm_tlb_shootdown(p->vm);

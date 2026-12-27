@@ -19,7 +19,12 @@ struct mm;
 #define VM_HIGH_END 0x700000000000ULL
 #define BUF_BASE 0x6800000000ULL      /* + n x 64 Mo */
 #define BUF_SLOT (64ULL << 20)
-#define BUF_MAX 128
+/* numéros de tampons : 0 à BUF_LOW_N - 1 dans la zone d'origine (sous DMA_BASE), puis BUF_HI à BUF_MAX - 1 au-dessus
+ * de 512 Go (0x8000000000), à la même formule : un programme trouve toujours son tampon à BUF_BASE + n x BUF_SLOT.
+ * Entre les deux, les adresses sont prises (DMA, registres, écran, images, pile du Pi) : jamais donnés */
+#define BUF_LOW_N 128
+#define BUF_HI 1536
+#define BUF_MAX 4096 /* (soit 2 688 tampons) */
 #define DMA_BASE 0x6A00000000ULL      /* DMA_ALLOC, puis DEV_MAP */
 #define DEV_BASE 0x6B00000000ULL
 #define DEV_END 0x6C00000000ULL       /* (WS_FB_VA 0x6D00000000, MAPC_BASE 0x6E00000000 au-dessus) */

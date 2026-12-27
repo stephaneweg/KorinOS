@@ -252,6 +252,8 @@ int onyx_surface_create (int width, int height)
 	long n = armpi_svc (SYS_BUF_CREATE, (long) width * height * 4 | BUF_LOW);
 	if (n < 0)
 		n = armpi_svc (SYS_BUF_CREATE, (long) width * height * 4);
+	if (n > 126)	/* (le numero tient sur 7 bits de l'identifiant ; BUF_LOW en donne un bas tant qu'il en reste) */
+		armpi_svc (SYS_BUF_FREE, n);
 	if (n < 0 || n > 126)
 		return 0;
 	/* (plus ouverte a tous, E47 : accordee au process web par onyx_surface_grant, a Elegant par UIKit -- les pages
