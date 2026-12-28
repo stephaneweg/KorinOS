@@ -1,6 +1,6 @@
 # Korin Arcade : refonte de l'économie
 
-28/12/2026. État : **réalisée** le même jour (étapes 0 à 5), pas encore publiée ; ce texte est l'étude d'origine, la partie 12 dit ce qui
+28/12/2026. État : **réalisée** le même jour (étapes 0 à 5), publiée pour le PC en 1.1.0 ; ce texte est l'étude d'origine, la partie 12 dit ce qui
 a été décidé et ce qui a changé. Demande de l'utilisateur : des salaires périodiques, une puissance
 électrique limitée qu'on fait augmenter, des factures, un stock du snack commandé à des fournisseurs, et la suite dans le même
 esprit. Code lu : `src/apps/korinarcade` (1.0.1). Mesures : le joueur automatique, voir l'annexe.

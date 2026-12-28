@@ -8,10 +8,10 @@
 - Banc : `tools/korinarcade/host.sh`, `bot.cpp`, `demo.cpp` (salle de l'écran titre), `pctest.py` (Korin PC sous QEMU, `--flat`).
 - État : jeu complet, branche `claude/confident-mccarthy-vciz70`. Paquet PC 1.0.1 publié le 27/12 (comme Korinville). Essayé par
   l'utilisateur : « génial », « très fluide », boucle de jeu « addictive », « un sans-faute ». Reste : le son à confirmer, le Pi.
-- **Refonte de l'économie (28/12/2026, branche `claude/korinarcade-economie`, pas publiée)** : `econ.cpp`, étude
+- **Refonte de l'économie (28/12/2026, dans main, paquet PC 1.1.0 publié le 28/12 ; une 1.0.2 au même contenu est sortie par erreur quelques minutes avant)** : `econ.cpp`, étude
   `docs/etude/KORINARCADE-ECONOMIE.md`. Décisions de l'utilisateur : pour tous, avec une aide de gestion (pas de mode séparé) ; facture en
   fin de semaine ; surcharge = coupure ; stock de **produits finis**, pas d'ingrédients ; **loyer qui monte** à chaque pièce, travaux payés
-  une fois. Essayée au banc Linux et sous QEMU PC (selftest, écran titre, une ancienne partie) : reste le Pi, à faire jouer, à publier (1.1.0).
+  une fois. Essayée au banc Linux et sous QEMU PC (selftest, écran titre, une ancienne partie) : reste le Pi, et l'avis de l'utilisateur.
 - Construire l'app dans le cloud sans l'OS ni Mesa : `setup.sh root base toolchains` (20 min), `tools/posix/build.sh`,
   `glkit-pc-from-pkg.sh` avec le `pc-*.opk` de korin-package, `apps.sh korinarcade` ; le sysroot d'essai se tire du même paquet.
 - Kits redonnés le 28/12 (Mini Arcade, Mini Shop, Mini Characters, Food, Prototype, Restaurant, Furniture), hors du dépôt : il manque encore

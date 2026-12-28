@@ -88,7 +88,7 @@ sh tools/office/build.sh korinarcade      # Pi
   au hasard sous ASAN et UBSAN ; six parties `KA1` relues et jouées neuf jours ; écrans regardés en français et en anglais, en
   1280 × 720, quatre en 960 × 600. Sous Korin PC (QEMU q35, système publié pc 2026.11.166, sans
   KVM ni GPU, 20 s par image) : `--selftest` 15 sur 15, écran titre en 3D, une partie `KA1` ouverte à la souris jusqu'à son bilan.
-  **Pas construite pour le Pi, pas encore jouée par l'utilisateur, pas publiée.** Ce qui suit concerne la 1.0.1.
+  **Publiée pour le PC en 1.1.0 le 28/12/2026 ; pas construite pour le Pi, pas encore jouée par l'utilisateur.** Ce qui suit concerne la 1.0.1.
 
 - Banc Linux (llvmpipe) : `--selftest` 11 sur 11 ; les panneaux regardés en français, les principaux aussi en anglais ; huit
   parties de gestes au hasard sous ASAN et UBSAN (interface et règles, sans la vue 3D), aucune faute.
