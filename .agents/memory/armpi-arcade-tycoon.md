@@ -11,6 +11,8 @@
 - **Refonte de l'économie (28/12/2026, branche `claude/korinarcade-economie`, pas publiée)** : `econ.cpp`, étude
   `docs/etude/KORINARCADE-ECONOMIE.md`. Décisions de l'utilisateur : pour tous, avec une aide de gestion (pas de mode séparé) ; facture en
   fin de semaine ; surcharge = coupure ; stock de **produits finis**, pas d'ingrédients ; **loyer qui monte** à chaque pièce, travaux payés
-  une fois. Essayée au banc Linux seulement : reste à construire (PC, Pi), à faire jouer, à publier (1.1.0).
+  une fois. Essayée au banc Linux et sous QEMU PC (selftest, écran titre, une ancienne partie) : reste le Pi, à faire jouer, à publier (1.1.0).
+- Construire l'app dans le cloud sans l'OS ni Mesa : `setup.sh root base toolchains` (20 min), `tools/posix/build.sh`,
+  `glkit-pc-from-pkg.sh` avec le `pc-*.opk` de korin-package, `apps.sh korinarcade` ; le sysroot d'essai se tire du même paquet.
 - Kits redonnés le 28/12 (Mini Arcade, Mini Shop, Mini Characters, Food, Prototype, Restaurant, Furniture), hors du dépôt : il manque encore
   Road Block, Toy Car et City pour tout refaire ; `pack.py --add` suffit pour ajouter des modèles.
