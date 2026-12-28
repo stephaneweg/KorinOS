@@ -53,8 +53,8 @@ const Def DEFS[] = {
 	{ "press_c", "Rotative", "Un rouleau, un rugissement, une montagne de cartes.", K_PRESS, M_PRESS, 3, 1, 17, 16000, 0, 0, 5, 90, 2, 0, S_MACH, PO_WORK, 0, .012f },
 	{ "cut_c", "Découpe au laser", "On sent à peine le roussi.", K_PRESS, M_CUT, 1, 1, 18, 9500, 0, 0, 4.5f, 90, 1, 0, S_MACH, PO_WORK, 0, .012f },
 	{ "pack_c", "Ligne d'ensachage", "Un bras robot très consciencieux.", K_PRESS, M_PACK, 2, 1, 19, 12000, 0, 0, 4.5f, 90, 1, 0, S_MACH, PO_WORK, 0, .012f },
-	{ "pallet", "Palette", "Vos cartons attendent là. Sans place, l'ensacheuse s'arrête.", K_PRESS, F_NONE, 1, 1, 1, 60, 0, 0, 0, 400, 0, 0, S_NONE, 0, 0, 0 },
-	{ "pallet_b", "Rayonnage à cartons", "Trois étages de cartons, tous dans le même sens.", K_PRESS, F_NONE, 2, 1, 12, 1500, 0, 0, 0, 3000, 0, 0, S_NONE, 0, 0, 0 },
+	{ "pallet", "Palette", "Les boosters prêts à vendre. Le magasin se sert ici tout seul : garnir un présentoir vide la palette. Le camion des commandes aussi.", K_PRESS, F_NONE, 1, 1, 1, 60, 0, 0, 0, 400, 0, 0, S_NONE, 0, 0, 0 },
+	{ "pallet_b", "Rayonnage à cartons", "Trois étages de boosters prêts à vendre. Les présentoirs et le camion s'y servent tout seuls.", K_PRESS, F_NONE, 2, 1, 12, 1500, 0, 0, 0, 3000, 0, 0, S_NONE, 0, 0, 0 },
 	{ "paper", "Réserve de papier", "En gros, le papier coûte 10 % de moins.", K_PRESS, F_NONE, 1, 1, 6, 600, 0, 0, 0, 0, 0, 0, S_NONE, 0, 0, 0 },
 	{ "qc", "Table de contrôle", "Une loupe, une lampe, moitié moins de pannes.", K_PRESS, F_NONE, 1, 1, 11, 1800, 0, 0, 0, 0, 0, 0, S_NONE, 0, 0, .01f },
 

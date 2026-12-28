@@ -185,7 +185,7 @@ static void itemCard ()
 	bool stock = d.cat == K_PRESS && d.fam == F_NONE && d.cap;
 	const char *txt = d.text;
 	float dh = *txt ? U.para (0, 0, 300, 13.5f, tr (txt), 0, LEFT, false) : 0;
-	int lines = shelf ? 4 : mach ? 4 : table ? 4 + A.shopTable (q) : snack ? 3 : q.till () ? 2 : 1;
+	int lines = shelf ? 4 : mach ? 4 : table ? 4 + A.shopTable (q) : snack ? 3 : stock ? 3 : q.till () ? 2 : 1;
 	if (shelf && d.fam == P_BOOST) lines++;
 	float H_ = 126 + dh + (float) lines * 24 + (nu ? 92 : 0) + 58, w = 336, x = U.w - w - 86, y = std::max (96.0f, std::min (112.0f, U.h - H_ - 80));
 	U.panel (x, y, w, H_);
@@ -209,7 +209,13 @@ static void itemCard ()
 	} else if (table) row ("i_fun", "Attrait", fmt ("%d", (int) A.fun (q)), A.fun (q) > 80 ? 0x2b9a3a : C_INK), row ("i_coin", "Prix par joueur", num (A.priceOf (q))), row ("i_clock", "Aujourd'hui", fmt (tr ("%d parties, %s"), q.usesToday, num (q.today).c_str ())), row ("i_box", "À ramasser", fmt ("%s (%d/%d)", num (q.box).c_str (), q.boxN, A.boxCap ())), A.shopTable (q) ? row ("i_heart", "Au magasin", tr ("donne envie d'acheter"), 0x2b9a3a) : void ();
 	else if (snack) row ("i_coin", "Prix", num (A.priceOf (q))), row ("i_clock", "Aujourd'hui", fmt (tr ("%d ventes, %s"), q.usesToday, num (q.today).c_str ())), row ("i_box", "À ramasser", fmt ("%s (%d/%d)", num (q.box).c_str (), q.boxN, A.boxCap ()));
 	else if (q.till ()) row ("i_clock", "Aujourd'hui", fmt (tr ("%d clients, %s"), q.usesToday, num (q.today).c_str ())), row ("i_box", "Dans la caisse", fmt ("%s (%d/%d)", num (q.box).c_str (), q.boxN, A.boxCap ()));
-	else if (stock) row ("i_box", "Sur les palettes, en tout", fmt ("%s / %s", num (A.palletN ()).c_str (), num (A.palletMax ()).c_str ()));
+	else if (stock) {
+		int need = 0, ord = 0; for (auto &o : A.items) if (o.shelf () && o.D ().fam == P_BOOST) need += o.cap () - o.n;
+		for (auto &o : A.orders) if (o.state == 1 && !o.kind) ord += o.n;
+		int sn = A.palletN (), sm = A.palletMax ();
+		row ("i_box", "Sur les palettes, en tout", fmt ("%s / %s", num (sn).c_str (), num (sm).c_str ()), sn >= sm ? C_RED : C_INK), row ("rack_a", "Place dans les présentoirs", num (need));
+		row ("i_van", "Commandes à livrer", A.level < 4 ? fmt (tr ("Niveau %d"), 4) : num (ord));
+	}
 	else { if (d.beauty) stat (X, Y, 300, "i_heart", tr ("Charme"), fmt ("+%d", d.beauty)); Y += 24; }
 	if (nu) {
 		U.text (X, Y + 2, 14, tr ("Améliorer"), C_INK, LEFT, TITLE);
@@ -234,7 +240,7 @@ static void itemCard ()
 	if (U.button (X + 152, by, 70, 32, tr ("Vendre"), C_RED, true, nullptr, 13.5f)) { A.sell (P.sel), P.sel = -1; return; }
 	if (U.hot (X + 152, by, 70, 32)) U.tip = fmt (tr ("Vous récupérez %s"), num (A.resale (q)).c_str ());
 	if (shelf) { if (U.button (X + 228, by, 72, 32, tr ("Garnir"), C_GREEN, q.n < q.cap (), nullptr, 13.5f)) { if (!A.refill (P.sel, false)) toast (tr ("Rien sur les palettes : lancez un tirage"), "i_boxno"), sfx ("no"); else sfx ("pop"); } }
-	else if (mach || stock) { if (U.button (X + 228, by, 72, 32, tr ("Tirages"), C_SLATE, true, nullptr, 13.5f)) P.open (PN_PRESS); }
+	else if (mach || stock) { if (U.button (X + 228, by, 72, 32, tr ("Tirages"), C_SLATE, true, nullptr, 13.5f)) P.open (PN_PRESS); if (stock && U.hot (X + 228, by, 72, 32)) U.tip = tr ("Retirer une extension, livrer une commande"); }
 	else if (d.cat == K_STUDIO) { if (U.button (X + 228, by, 72, 32, tr ("Atelier"), C_PURPLE, true, nullptr, 13.5f)) P.open (A.proj.phase == PH_READY ? PN_MOCK : PN_EXT); }
 	else if (table && !A.shopTable (q)) { if (U.button (X + 228, by, 72, 32, tr ("Tournoi"), C_PINK, A.level >= 4, nullptr, 13.5f)) P.open (PN_EVENTS); }
 	else if (q.till ()) { if (U.button (X + 228, by, 72, 32, tr ("Prix"), C_ORANGE, true, nullptr, 13.5f)) P.open (PN_STATS); }
@@ -297,7 +303,7 @@ void hud ()
 	pill (3, "i_heart", x, 14, 112 * k, dec (A.rep, 1) + " / 5", A.rep / 5, 0xd9487e, tr ("Confiance : des clients contents en parlent autour d'eux\nElle fait venir plus de monde")), x += 124 * k;
 	pill (5, "i_people", x, 14, 134 * k, fmt ("%d / %d", in, cp), (float) in / (float) std::max (1, cp), in >= cp ? C_RED : 0x3a8fd8, fmt (tr ("Clients chez vous / places\nAujourd'hui : %d entrés, %d ravis"), A.d.guests, A.d.happy) + (A.d.away ? "\n" + fmt (tr ("%d sont repartis : c'était plein"), A.d.away) : ""));
 	x += 146 * k;
-	int sn = A.palletN (), sm = A.palletMax (); if (right - x > 90) pill (6, "i_box", x, 14, 150 * k, fmt ("%s / %s", num (sn).c_str (), num (sm).c_str ()), (float) sn / (float) std::max (1, sm), sn >= sm ? C_RED : sn < 25 ? C_ORANGE : C_TEAL, tr ("Boosters en cartons, sur les palettes\nVides : retirez une extension. Pleines : vendez, livrez, ou ajoutez des palettes"));
+	int sn = A.palletN (), sm = A.palletMax (); if (right - x > 90) pill (6, "i_box", x, 14, 150 * k, fmt ("%s / %s", num (sn).c_str (), num (sm).c_str ()), (float) sn / (float) std::max (1, sm), sn >= sm ? C_RED : sn < 25 ? C_ORANGE : C_TEAL, tr ("Boosters prêts à vendre, sur les palettes : les présentoirs s'y servent\nVides : retirez une extension. Pleines : garnissez, livrez, ou ajoutez une palette"));
 	// l'heure
 	float cx = U.w - cap - 62 - 246;
 	U.rect (cx, 12, 238, 50, 24, C_NIGHT, .80f);
@@ -1161,7 +1167,7 @@ static void help ()
 	if (!frame (tr ("Comment jouer"), "i_help", 900, 530, C_BLUE)) return;
 	static const struct { const char *i, *t, *s; } K[8] = {
 		{ "i_hand", "Le geste", "Bouton tenu, passez d'une bulle à l'autre : caisses, rayons, piles de l'imprimerie. La série rapporte plus." }, { "i_bulb", "La direction", "Un thème, une intention, une touche. L'équipe invente les cartes ; vous tranchez quand elle hésite." },
-		{ "pack", "La maquette", "Trois cartes, trois avis. On sort, on retravaille, ou on oublie : c'est vous qui dites." }, { "i_print", "L'imprimerie", "Presse, massicot, ensacheuse. Côte à côte, elles se passent la moitié du travail toutes seules." },
+		{ "pack", "La maquette", "Trois cartes, trois avis. On sort, on retravaille, ou on oublie : c'est vous qui dites." }, { "i_print", "L'imprimerie", "Presse, massicot, ensacheuse. Les boosters finissent sur les palettes, et les présentoirs s'y servent." },
 		{ "table_a", "La salle de jeu", "On vient pour les boosters, on reste pour les tables. Un tournoi remplit tout. Une petite table au magasin donne envie d'acheter." }, { "i_news", "La vie des cartes", "Trop forte, adorée, boudée, ratée : on viendra vous en parler, et votre réponse compte." },
 		{ "i_heart", "La confiance", "Beau, propre, bien garni, des prix honnêtes : on revient, et on en parle." }, { "i_star", "Les étoiles", "Trois objectifs sur cinq : de nouvelles pièces, de nouveaux publics, une équipe plus grande." } };
 	for (int i = 0; i < 8; i++) { float x = g_x + 22 + (float) (i & 1) * 432, y = g_y + 40 + (float) (i / 2) * 94; U.rect (x, y, 424, 86, 15, 0xffffff), U.icon (K[i].i, x + 42, y + 42, 66), U.text (x + 86, y + 28, 17, tr (K[i].t), C_INK, LEFT, TITLE), para_ (x + 86, y + 34, 326, 44, 14, tr (K[i].s)); }

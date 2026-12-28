@@ -40,6 +40,9 @@ Booster & Cie) : reconstruire et essayer les quatre.
   partie sur deux donne envie d'acheter (`Guest::keen` : le client repasse devant les rayons, + 25 %). Au garage : environ
   + 15 % de clients et + 20 % de boosters pour une table, bien moins pour la deuxième. Elle ne compte pas pour les tournois.
 
+* Les palettes sont la réserve commune : garnir un présentoir y puise (des cartons volent de l'une à l'autre, `hopFrom`), le camion
+  aussi. Pleines, elles portent une bulle rouge et le jeu dit quoi faire, une fois par remplissage.
+
 ## 3. Lancer, sauvegarder
 
 `boostercie [--full] [--size LxH] [--quality 0..3] [--direct | --copy] [--flat] [--selftest [s]]` : comme Korinville. Les
