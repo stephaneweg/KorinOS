@@ -748,6 +748,8 @@ int gameSelftest (std::string &rep)
 	ok (A.items[3].state == 0, "débloquer la presse");
 	A.money += 5000; ok (A.startExt (4, 1, 1, 0, -1, "Essai"), "donner une direction");
 	for (int i = 0; i < 40000 && A.proj.phase == PH_DEV; i++) { A.tick (.05f); if (A.proj.dil >= 0) A.answer (0); if (A.night) A.nextDay (); }
+	bool names = true; for (int i = 0; i < NFINDS; i++) { std::string l = findLine (i, "Nadia", "Le Kraken"); names = names && l.find ("Nadia") != l.npos && l.find ("Le Kraken") != l.npos && l.find ('$') == l.npos && l.find ('%') == l.npos; }
+	ok (names, "chaque trouvaille porte ses deux noms");
 	ok (A.proj.phase == PH_READY && A.proj.e.cards.size () >= 3, "l'équipe remet une maquette");
 	A.money += 5000; ok (A.print (0, 0), "valider et choisir le tirage");
 	for (int i = 0; i < 60000 && !A.exts[1].out; i++) { A.tick (.05f); for (size_t k = 0; k < A.items.size (); k++) { if (A.items[k].state == 1) A.tap ((int) k); if (A.items[k].mach () && A.items[k].out) A.push ((int) k, true); } if (A.night) A.nextDay (); }

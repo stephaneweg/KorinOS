@@ -212,4 +212,5 @@ private:
 
 extern House A;
 
+std::string findLine (int k, const std::string &by, const std::string &card);	// une trouvaille de l'atelier, avec ses noms
 }
