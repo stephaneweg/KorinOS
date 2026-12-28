@@ -9,10 +9,11 @@ namespace kv {
 
 enum Mode { M_SELECT, M_BUILD, M_MOVE, M_SELL, M_FLOOR, M_WALL };
 enum Panel { PN_NONE, PN_SHOP, PN_STAFF, PN_EXT, PN_DILEMMA, PN_MOCK, PN_OUT, PN_ALBUM, PN_PRESS, PN_NEWS, PN_EVENTS, PN_STAR, PN_STATS, PN_MEDALS, PN_MENU, PN_OPTIONS, PN_HELP, PN_WELCOME, PN_NEW, PN_DELETE,
-	PN_LEVEL, PN_STARUP, PN_DAY, PN_WEEK, PN_QUEST, PN_LOAN, PN_LINE, PN_EVENT, PN_TOLD };
+	PN_LEVEL, PN_STARUP, PN_DAY, PN_WEEK, PN_QUEST, PN_LOAN, PN_LINE, PN_EVENT, PN_TOLD, PN_SHELF };
 enum Tab { TB_SHOP, TB_PLAY, TB_SNACK, TB_PRESS, TB_STUDIO, TB_DECOR, TB_FLOOR, TB_WALL, TB_ROOM, TB_STOCK, NTABS };
 
 struct Fly { std::string ico; v2 a, v; int hud; double t0; float up; int done; };
+struct Hop { v2 a, b; double t0; };	// un carton qui va de la palette au présentoir (points de la salle ; a.x < -90 : du compteur)
 struct Pop { std::string s; v2 p; uint32_t col; double t; float size = 1; };
 struct Toast { std::string s, ico; double t; };
 struct Conf { v2 p, v; uint32_t col; float a, life, s; };
@@ -38,9 +39,9 @@ struct Play {
 	double panelT = 0, saveT = 0, enterT = 0;
 	std::vector<Wait> queue; std::vector<Bub> bubs;
 	bool typing = false, enter = false; std::string input;
-	std::vector<Fly> flies; std::vector<Pop> pops; std::vector<Toast> toasts; std::vector<Conf> conf;
+	std::vector<Fly> flies; std::vector<Hop> hops; std::vector<Pop> pops; std::vector<Toast> toasts; std::vector<Conf> conf;
 	v2 hudPos[8]; double hudPop[8] = {};	// 0 argent, 1 idées, 2 niveau, 3 confiance, 4 réserve, 5 clients, 6 cartons
-	float shown = 0; bool shownInit = false;
+	float shown = 0; bool shownInit = false, wasFull = false;
 	Rng r;
 	bool modal () const { return panel != PN_NONE && panel != PN_SHOP; }
 	void open (int p), close ();

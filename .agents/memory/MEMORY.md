@@ -143,7 +143,7 @@
 - [TerraCube](armpi-terracube.md) — 19/11 : bac à sable de blocs sur GlKit (PC), scripts Python/BASIC port 4730, MCP 7312 ; essayé sous QEMU q35 (PC) ; grille des applications (WF_APPGRID), dash flat
 - [Korinville](armpi-korinville.md) — 27/12 : construction de ville en 3D isométrique sur GlKit (genre CityVille), modèles de Kenney, banc d'essai Linux et bot d'équilibrage
 - [Korin Arcade](armpi-arcade-tycoon.md) — 27/12 : gestion d'une salle d'arcade en 3D, moteur de Korinville ; paquet PC 1.0.1 publié
-- [Booster & Cie](armpi-tcg-tycoon.md) — 28/12 : gestion d'un éditeur de cartes (atelier, imprimerie, magasin, salle de jeu), moteur de Korinville ; complet, essayé au banc et sous QEMU, 1.0.1 publiée (PC) le 28/12
+- [Booster & Cie](armpi-tcg-tycoon.md) — 28/12 : gestion d'un éditeur de cartes (atelier, imprimerie, magasin, salle de jeu), moteur de Korinville ; complet, essayé au banc et sous QEMU, 1.0.2 publiée (PC) le 28/12
 - [Donjon SARL](armpi-donjon-sarl.md) — 27/12 : gestion d'un donjon où tout est joué, moteur de Korinville ; complet, essayé au banc et sous QEMU, 1.0.0 publiée (PC) le 27/12
 - [Noyau Linux écarté](armpi-noyau-linux.md) — 20/11 : Korin sur Linux (Elegant sur DRM) seulement en cas de vrai blocage ; on garde le micronoyau from scratch
 - [Relics](armpi-relics.md) — jeu à la Rick Dangerous en C sur gamefb (19/11) : 7 mondes, 21 niveaux de tools/relics/mklevels.py vérifiés par run.sh, musique (music.h), fuites devant le rocher ; PC 1.1.2 publié

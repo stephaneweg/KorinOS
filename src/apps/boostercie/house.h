@@ -11,6 +11,7 @@ namespace kv {
 struct Item {
 	int def = -1, x = 0, z = 0, r = 0;
 	int ext = -1, n = 0;			// un rayon : l'extension présentée, ce qu'il reste
+	int pin = -1;				// l'extension que le joueur y veut ; -1 : l'équipe choisit
 	int in = 0, out = 0; float prog = 0;	// une machine : la pile qui attend, la pile faite, le cycle (0 à 1)
 	int up = 0;				// améliorations : trois bits
 	float wear = 0, age = 0;
@@ -148,7 +149,7 @@ struct House {
 	std::string itemName (const Item &i) const { return tr (i.D ().name); }
 	float fun (const Item &i) const; int priceOf (const Item &i) const; int boxCap () const { return 26; }
 	int64_t collect (int i, bool byHand);
-	bool refill (int i, bool byHand, int most = 1 << 30); bool canRefill (const Item &i) const; int pickExt (const Item &i) const;
+	bool refill (int i, bool byHand, int most = 1 << 30); bool canRefill (const Item &i) const; int pickExt (const Item &i) const; void setPin (int i, int e);
 	bool push (int i, bool byHand);				// faire avancer la pile d'une machine à la suivante
 	int nextMach (int i, bool near = false) const;		// où va sa pile : un objet, -2 les palettes, -1 nulle part
 	bool tap (int i);

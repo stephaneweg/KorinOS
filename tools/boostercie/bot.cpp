@@ -117,7 +117,7 @@ static void fuzz ()
 	if (R.i (60) == 0) A.addXp ((int) A.need (A.level));
 	if (R.i (400) == 0 && A.star < 5) A.star++;
 	switch (R.i (22)) {
-	case 0: if (ok) A.move (i, R.i (GW), R.i (GH), R.i (4)); break; case 1: if (ok && R.i (3) == 0) A.sell (i); break; case 2: if (ok && R.i (3) == 0) A.store (i); break; case 3: if (ok) A.upgrade (i, R.i (3)); break;
+	case 0: if (ok) A.move (i, R.i (GW), R.i (GH), R.i (4)); break; case 1: if (ok && R.i (3) == 0) A.sell (i); else if (ok) A.setPin (i, R.i ((int) A.exts.size () + 1) - 1); break; case 2: if (ok && R.i (3) == 0) A.store (i); break; case 3: if (ok) A.upgrade (i, R.i (3)); break;
 	case 4: case 5: case 6: A.place (R.i (NDEFS - 1), R.i (GW), R.i (GH), R.i (4)); break; case 7: A.hire (R.i (NTRADES)); break; case 8: if (R.i (4) == 0) A.fire (R.i (8)); break; case 9: A.launch (1 + R.i (7)); break;
 	case 10: A.startExt (R.i (NTHEMES), R.i (NINTENTS), R.i (NTOUCHES), R.i (3), A.exts.empty () ? -1 : R.i ((int) A.exts.size ()) - 1, ""); break;
 	case 11: if (R.i (2)) A.print (R.i (3), R.i (3)); else if (R.i (3) == 0) A.drop (); else A.polish (); break;

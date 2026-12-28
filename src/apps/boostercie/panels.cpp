@@ -185,8 +185,8 @@ static void itemCard ()
 	bool stock = d.cat == K_PRESS && d.fam == F_NONE && d.cap;
 	const char *txt = d.text;
 	float dh = *txt ? U.para (0, 0, 300, 13.5f, tr (txt), 0, LEFT, false) : 0;
-	int lines = shelf ? 4 : mach ? 4 : table ? 4 + A.shopTable (q) : snack ? 3 : q.till () ? 2 : 1;
-	if (shelf && d.fam == P_BOOST) lines++;
+	int lines = shelf ? 4 : mach ? 4 : table ? 4 + A.shopTable (q) : snack ? 3 : stock ? 3 : q.till () ? 2 : 1;
+	if (shelf && d.fam == P_BOOST) lines += 2;
 	float H_ = 126 + dh + (float) lines * 24 + (nu ? 92 : 0) + 58, w = 336, x = U.w - w - 86, y = std::max (96.0f, std::min (112.0f, U.h - H_ - 80));
 	U.panel (x, y, w, H_);
 	uint32_t col = d.fam ? FAMS[d.fam].col : d.cat == K_SNACK ? C_ORANGE : d.cat == K_DECOR ? C_TEAL : d.cat == K_PRESS ? C_SLATE : C_PURPLE;
@@ -202,14 +202,29 @@ static void itemCard ()
 	if (dh > 0) Y += U.para (X, Y, 300, 13.5f, tr (txt)) + 20; else Y += 8;
 	auto row = [&] (const char *ic, const char *n, const std::string &v, uint32_t c = C_INK) { stat (X, Y, 300, ic, tr (n), v, c), Y += 24; };
 	if (shelf) {
-		if (d.fam == P_BOOST) { if (q.ext >= 0) { const Ext &e = A.exts[(size_t) q.ext]; packPic (X + 12, Y - 5, 28, e.theme), U.fit (X + 30, Y, 14, 220, e.name, C_INK, LEFT, TITLE), U.text (X + 300, Y, 14.5f, note (e.score), scoreCol (e.score), RIGHT, TITLE); } else U.text (X + 30, Y, 14, tr ("Vide"), C_RED); Y += 24; }
+		if (d.fam == P_BOOST) {	// ce qu'il montre : on touche pour choisir
+			bool o = U.hot (X, Y - 14, 300, 42), gone = q.pin >= 0 && q.ext != q.pin;
+			U.rect (X, Y - 14, 300, 42, 13, o ? 0xfff3cf : 0xffffff);
+			if (q.ext >= 0) { const Ext &e = A.exts[(size_t) q.ext]; packPic (X + 20, Y + 7, 36, e.theme), U.fit (X + 42, Y + 3, 15, 190, e.name, C_INK, LEFT, TITLE), U.text (X + 266, Y + 13, 17, note (e.score), scoreCol (e.score), RIGHT, TITLE); } else U.text (X + 42, Y + 3, 15, tr ("Vide"), C_RED);
+			U.fit (X + 42, Y + 20, 12.5f, 190, tr (gone ? "Votre choix est épuisé : en attendant" : q.pin >= 0 ? "Votre choix" : "Choisie par l'équipe"), gone ? C_ORANGE : q.pin >= 0 ? C_PURPLE : C_SOFT);
+			U.line (X + 281, Y + 1, X + 287, Y + 7, 3, C_PURPLE), U.line (X + 287, Y + 7, X + 281, Y + 13, 3, C_PURPLE);
+			if (o) U.tip = tr ("Choisir l'extension présentée");
+			if (U.area (X, Y - 14, 300, 42)) { int s = P.sel; P.open (PN_SHELF), P.arg = s, sfx ("open"); return; }
+			Y += 48;
+		}
 		row ("i_fun", "Attrait", fmt ("%d", (int) A.fun (q)), A.fun (q) > 80 ? 0x2b9a3a : C_INK), row ("i_coin", "Prix", num (A.priceOf (q))), row ("i_box", "Contenu", fmt ("%d / %d", q.n, q.cap ()), q.n ? C_INK : C_RED), row ("i_clock", "Visites aujourd'hui", num (q.usesToday));
 	} else if (mach) {
 		row ("i_print", "En une fois", fmt (tr ("%d en %s s"), d.cap, dec (d.dur / (q.up & 1 ? 1.22f : 1), 1).c_str ())), row ("i_box", "Attend devant", d.fam == M_PRESS ? fmt (tr ("%d à imprimer"), [] { int n = 0; for (auto &j : A.jobs) n += j.qty - j.begun; return n; } ()) : num (q.in)), row ("i_check", "Prêt à avancer", num (q.out)), row ("i_wrench", "Usure", fmt ("%d %%", (int) (q.wear * 100)), q.wear > .5f ? C_RED : C_INK);
 	} else if (table) row ("i_fun", "Attrait", fmt ("%d", (int) A.fun (q)), A.fun (q) > 80 ? 0x2b9a3a : C_INK), row ("i_coin", "Prix par joueur", num (A.priceOf (q))), row ("i_clock", "Aujourd'hui", fmt (tr ("%d parties, %s"), q.usesToday, num (q.today).c_str ())), row ("i_box", "À ramasser", fmt ("%s (%d/%d)", num (q.box).c_str (), q.boxN, A.boxCap ())), A.shopTable (q) ? row ("i_heart", "Au magasin", tr ("donne envie d'acheter"), 0x2b9a3a) : void ();
 	else if (snack) row ("i_coin", "Prix", num (A.priceOf (q))), row ("i_clock", "Aujourd'hui", fmt (tr ("%d ventes, %s"), q.usesToday, num (q.today).c_str ())), row ("i_box", "À ramasser", fmt ("%s (%d/%d)", num (q.box).c_str (), q.boxN, A.boxCap ()));
 	else if (q.till ()) row ("i_clock", "Aujourd'hui", fmt (tr ("%d clients, %s"), q.usesToday, num (q.today).c_str ())), row ("i_box", "Dans la caisse", fmt ("%s (%d/%d)", num (q.box).c_str (), q.boxN, A.boxCap ()));
-	else if (stock) row ("i_box", "Sur les palettes, en tout", fmt ("%s / %s", num (A.palletN ()).c_str (), num (A.palletMax ()).c_str ()));
+	else if (stock) {
+		int need = 0, ord = 0; for (auto &o : A.items) if (o.shelf () && o.D ().fam == P_BOOST) need += o.cap () - o.n;
+		for (auto &o : A.orders) if (o.state == 1 && !o.kind) ord += o.n;
+		int sn = A.palletN (), sm = A.palletMax ();
+		row ("i_box", "Sur les palettes, en tout", fmt ("%s / %s", num (sn).c_str (), num (sm).c_str ()), sn >= sm ? C_RED : C_INK), row ("rack_a", "Place dans les présentoirs", num (need));
+		row ("i_van", "Commandes à livrer", A.level < 4 ? fmt (tr ("Niveau %d"), 4) : num (ord));
+	}
 	else { if (d.beauty) stat (X, Y, 300, "i_heart", tr ("Charme"), fmt ("+%d", d.beauty)); Y += 24; }
 	if (nu) {
 		U.text (X, Y + 2, 14, tr ("Améliorer"), C_INK, LEFT, TITLE);
@@ -234,7 +249,7 @@ static void itemCard ()
 	if (U.button (X + 152, by, 70, 32, tr ("Vendre"), C_RED, true, nullptr, 13.5f)) { A.sell (P.sel), P.sel = -1; return; }
 	if (U.hot (X + 152, by, 70, 32)) U.tip = fmt (tr ("Vous récupérez %s"), num (A.resale (q)).c_str ());
 	if (shelf) { if (U.button (X + 228, by, 72, 32, tr ("Garnir"), C_GREEN, q.n < q.cap (), nullptr, 13.5f)) { if (!A.refill (P.sel, false)) toast (tr ("Rien sur les palettes : lancez un tirage"), "i_boxno"), sfx ("no"); else sfx ("pop"); } }
-	else if (mach || stock) { if (U.button (X + 228, by, 72, 32, tr ("Tirages"), C_SLATE, true, nullptr, 13.5f)) P.open (PN_PRESS); }
+	else if (mach || stock) { if (U.button (X + 228, by, 72, 32, tr ("Tirages"), C_SLATE, true, nullptr, 13.5f)) P.open (PN_PRESS); if (stock && U.hot (X + 228, by, 72, 32)) U.tip = tr ("Retirer une extension, livrer une commande"); }
 	else if (d.cat == K_STUDIO) { if (U.button (X + 228, by, 72, 32, tr ("Atelier"), C_PURPLE, true, nullptr, 13.5f)) P.open (A.proj.phase == PH_READY ? PN_MOCK : PN_EXT); }
 	else if (table && !A.shopTable (q)) { if (U.button (X + 228, by, 72, 32, tr ("Tournoi"), C_PINK, A.level >= 4, nullptr, 13.5f)) P.open (PN_EVENTS); }
 	else if (q.till ()) { if (U.button (X + 228, by, 72, 32, tr ("Prix"), C_ORANGE, true, nullptr, 13.5f)) P.open (PN_STATS); }
@@ -297,7 +312,7 @@ void hud ()
 	pill (3, "i_heart", x, 14, 112 * k, dec (A.rep, 1) + " / 5", A.rep / 5, 0xd9487e, tr ("Confiance : des clients contents en parlent autour d'eux\nElle fait venir plus de monde")), x += 124 * k;
 	pill (5, "i_people", x, 14, 134 * k, fmt ("%d / %d", in, cp), (float) in / (float) std::max (1, cp), in >= cp ? C_RED : 0x3a8fd8, fmt (tr ("Clients chez vous / places\nAujourd'hui : %d entrés, %d ravis"), A.d.guests, A.d.happy) + (A.d.away ? "\n" + fmt (tr ("%d sont repartis : c'était plein"), A.d.away) : ""));
 	x += 146 * k;
-	int sn = A.palletN (), sm = A.palletMax (); if (right - x > 90) pill (6, "i_box", x, 14, 150 * k, fmt ("%s / %s", num (sn).c_str (), num (sm).c_str ()), (float) sn / (float) std::max (1, sm), sn >= sm ? C_RED : sn < 25 ? C_ORANGE : C_TEAL, tr ("Boosters en cartons, sur les palettes\nVides : retirez une extension. Pleines : vendez, livrez, ou ajoutez des palettes"));
+	int sn = A.palletN (), sm = A.palletMax (); if (right - x > 90) pill (6, "i_box", x, 14, 150 * k, fmt ("%s / %s", num (sn).c_str (), num (sm).c_str ()), (float) sn / (float) std::max (1, sm), sn >= sm ? C_RED : sn < 25 ? C_ORANGE : C_TEAL, tr ("Boosters prêts à vendre, sur les palettes : les présentoirs s'y servent\nVides : retirez une extension. Pleines : garnissez, livrez, ou ajoutez une palette"));
 	// l'heure
 	float cx = U.w - cap - 62 - 246;
 	U.rect (cx, 12, 238, 50, 24, C_NIGHT, .80f);
@@ -1127,6 +1142,34 @@ static void eventEnd ()
 	if (P.arg2) U.text (g_x + 180, g_y + 178, 24, signedNum (P.arg2), P.arg2 < 0 ? C_RED : 0x2b9a3a, LEFT, TITLE);
 	if (U.button (g_x + 180, g_y + 228, 200, 44, tr ("Continuer"), C_GREEN, true, nullptr, 17) || P.enter) P.close ();
 }
+static void shelfP ()	// ce que montre un présentoir
+{
+	int it = P.arg; if ((size_t) it >= A.items.size () || !A.items[(size_t) it].shelf () || A.items[(size_t) it].D ().fam != P_BOOST) { P.close (); return; }
+	if (!frame (tr ("Que présenter ici ?"), "rack_a", 620, 520, C_PURPLE)) { P.sel = it; return; }
+	const Item &q = A.items[(size_t) it];
+	std::vector<int> v { -1 }; for (int i = (int) A.exts.size (); i-- > 0;) if (A.exts[(size_t) i].out) v.push_back (i);
+	std::stable_sort (v.begin () + 1, v.end (), [] (int a, int b) { return (A.exts[(size_t) a].stock > 0) > (A.exts[(size_t) b].stock > 0); });	// (de la plus récente à la plus ancienne, les épuisées à la fin)
+	float x = g_x + 24, y = g_y + 40, w = 572, lh = 410, so = U.scroll (360, x, y, w, lh, (float) v.size () * 72); int pick = -2;
+	U.clip (x, y, w, lh);
+	for (size_t j = 0; j < v.size (); j++) {
+		int i = v[j]; float Y = y + 2 + (float) j * 72 - so; if (Y > y + lh || Y < y - 74) continue;
+		bool on = q.pin == i, o = U.hot (x, Y, w - 12, 66);
+		U.rect (x, Y, w - 12, 66, 14, on ? 0xe9e0ff : o ? 0xf4efff : 0xffffff); if (on) U.border (x, Y, w - 12, 66, 14, 2.5f, C_PURPLE);
+		if (i < 0) U.icon ("i_people", x + 34, Y + 33, 50), U.text (x + 70, Y + 29, 17, tr ("L'équipe choisit"), C_INK, LEFT, TITLE), U.fit (x + 70, Y + 50, 14, 470, tr ("Elle met ce que le public demande le plus, et varie d'un présentoir à l'autre."), C_SOFT);
+		else {
+			const Ext &e = A.exts[(size_t) i]; float in = A.interest (e); int sh = 0; for (auto &k : A.items) sh += k.shelf () && k.D ().fam == P_BOOST && k.ext == i && k.n;
+			packPic (x + 34, Y + 33, 58, e.theme), U.fit (x + 70, Y + 27, 17, 270, e.name, e.stock ? C_INK : C_SOFT, LEFT, TITLE);
+			U.icon ("i_heart", x + 79, Y + 46, 19), U.bar (x + 92, Y + 41, 90, 10, std::min (1.0f, in / 1.6f), in > .8f ? C_GREEN : in > .4f ? C_GOLD : C_GREY); if (U.hot (x + 70, Y + 34, 114, 24)) U.tip = tr ("L'envie du public. Une vieille extension se vend encore, mais doucement.");
+			if (sh) U.fit (x + 194, Y + 51, 13, 150, fmt (tr (sh > 1 ? "sur %d présentoirs" : "sur %d présentoir"), sh), C_SOFT);
+			if (e.stock) U.text (x + 440, Y + 40, 17, num (e.stock), C_INK, RIGHT, TITLE), U.icon ("i_box", x + 460, Y + 34, 28); else U.text (x + 474, Y + 39, 14, tr ("Épuisée"), C_RED, RIGHT, TITLE);
+			U.text (x + 544, Y + 42, 22, note (e.score), scoreCol (e.score), RIGHT, TITLE);
+		}
+		if (U.area (x, Y, w - 12, 66)) pick = i;
+	}
+	U.unclip ();
+	U.para (g_x + 30, g_y + 474, 560, 13.5f, tr ("Quand votre choix est épuisé, une autre extension prend sa place jusqu'au prochain tirage."), C_SOFT, CENTER);
+	if (pick > -2) { A.setPin (it, pick), P.close (), P.sel = it, sfx ("pop"); }
+}
 static void loanP ()
 {
 	int64_t n = A.borrowable (); if (!n) { P.close (); return; }
@@ -1161,7 +1204,7 @@ static void help ()
 	if (!frame (tr ("Comment jouer"), "i_help", 900, 530, C_BLUE)) return;
 	static const struct { const char *i, *t, *s; } K[8] = {
 		{ "i_hand", "Le geste", "Bouton tenu, passez d'une bulle à l'autre : caisses, rayons, piles de l'imprimerie. La série rapporte plus." }, { "i_bulb", "La direction", "Un thème, une intention, une touche. L'équipe invente les cartes ; vous tranchez quand elle hésite." },
-		{ "pack", "La maquette", "Trois cartes, trois avis. On sort, on retravaille, ou on oublie : c'est vous qui dites." }, { "i_print", "L'imprimerie", "Presse, massicot, ensacheuse. Côte à côte, elles se passent la moitié du travail toutes seules." },
+		{ "pack", "La maquette", "Trois cartes, trois avis. On sort, on retravaille, ou on oublie : c'est vous qui dites." }, { "i_print", "L'imprimerie", "Presse, massicot, ensacheuse. Les boosters finissent sur les palettes, et les présentoirs s'y servent." },
 		{ "table_a", "La salle de jeu", "On vient pour les boosters, on reste pour les tables. Un tournoi remplit tout. Une petite table au magasin donne envie d'acheter." }, { "i_news", "La vie des cartes", "Trop forte, adorée, boudée, ratée : on viendra vous en parler, et votre réponse compte." },
 		{ "i_heart", "La confiance", "Beau, propre, bien garni, des prix honnêtes : on revient, et on en parle." }, { "i_star", "Les étoiles", "Trois objectifs sur cinq : de nouvelles pièces, de nouveaux publics, une équipe plus grande." } };
 	for (int i = 0; i < 8; i++) { float x = g_x + 22 + (float) (i & 1) * 432, y = g_y + 40 + (float) (i / 2) * 94; U.rect (x, y, 424, 86, 15, 0xffffff), U.icon (K[i].i, x + 42, y + 42, 66), U.text (x + 86, y + 28, 17, tr (K[i].t), C_INK, LEFT, TITLE), para_ (x + 86, y + 34, 326, 44, 14, tr (K[i].s)); }
@@ -1261,7 +1304,7 @@ void panels ()
 	case PN_SHOP: shop (); break; case PN_STAFF: staff (); break; case PN_EXT: extP (); break; case PN_DILEMMA: dilemma (); break; case PN_MOCK: mockP (); break; case PN_OUT: outP (); break; case PN_ALBUM: albumP (); break; case PN_PRESS: pressP (); break;
 	case PN_NEWS: newsP (); break; case PN_TOLD: toldP (); break; case PN_EVENTS: eventsP (); break; case PN_STAR: starP (); break; case PN_STATS: statsP (); break; case PN_MEDALS: medals (); break; case PN_MENU: menu (); break; case PN_OPTIONS: options (); break;
 	case PN_HELP: help (); break; case PN_WELCOME: welcome (); break; case PN_NEW: newP (); break; case PN_DELETE: deleteP (); break; case PN_LEVEL: levelP (); break; case PN_STARUP: starUp (); break; case PN_DAY: dayP (); break;
-	case PN_WEEK: weekP (); break; case PN_QUEST: questP (); break; case PN_LOAN: loanP (); break; case PN_LINE: lineP (); break; case PN_EVENT: eventEnd (); break;
+	case PN_WEEK: weekP (); break; case PN_QUEST: questP (); break; case PN_LOAN: loanP (); break; case PN_SHELF: shelfP (); break; case PN_LINE: lineP (); break; case PN_EVENT: eventEnd (); break;
 	default: break;
 	}
 	if (P.screen == 1 && !P.photo && (!P.modal () || P.panel == PN_EXT)) guideHand ();

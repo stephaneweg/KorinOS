@@ -117,7 +117,7 @@ void gameSave ()
 
 static void enter ()
 {
-	P.screen = 1, P.demo = false, P.mode = M_SELECT, P.panel = PN_NONE, P.sel = P.selG = -1, P.queue.clear (), P.flies.clear (), P.pops.clear (), P.toasts.clear ();
+	P.screen = 1, P.demo = false, P.mode = M_SELECT, P.panel = PN_NONE, P.sel = P.selG = -1, P.queue.clear (), P.flies.clear (), P.hops.clear (), P.pops.clear (), P.toasts.clear ();
 	P.at = P.want = CENTRE, P.half = 13, P.wantHalf = A.rooms < 8 ? 8.2f : 9.5f, P.quarter = 0, P.yaw = PI / 4, P.speed = 1, P.shownInit = false;
 	W.reset (), W.saleMode = W.low = false;
 	A.ev.clear ();
@@ -149,7 +149,7 @@ void toTitle ()
 {
 	gameSave ();
 	P.screen = 0, P.panel = PN_NONE, P.mode = M_SELECT, P.demo = true, P.half = P.wantHalf = 7;
-	P.queue.clear (), P.flies.clear (), P.toasts.clear (), P.pops.clear (), P.bubs.clear (), P.sel = P.selG = -1;
+	P.queue.clear (), P.flies.clear (), P.hops.clear (), P.toasts.clear (), P.pops.clear (), P.bubs.clear (), P.sel = P.selG = -1;
 	if (!A.load (readAll (H.data + "/demo.txt"))) A.fresh ("Booster & Cie", 3);
 	if (A.night) A.nextDay ();
 	A.t = 190, A.ev.clear ();
@@ -179,6 +179,20 @@ static void flyTo (const std::string &ico, v2 a, int hud, int n, const std::stri
 	int same = 0;
 	for (auto &q : P.pops) same += P.t - q.t < 0.12 && fabsf (q.p.x - a.x) < 40 && fabsf (q.p.y - a.y) < 60;
 	if (P.pops.size () < 40) P.pops.push_back ({ label, { a.x, a.y - 16 + same * 22.0f }, col, P.t, size });
+}
+
+// les cartons d'un présentoir viennent des palettes : on les voit partir
+static bool isPallet (const Item &q) { return q.def >= 0 && q.D ().cat == K_PRESS && q.D ().fam == F_NONE && q.D ().cap; }
+static int firstPallet () { for (size_t i = 0; i < A.items.size (); i++) if (isPallet (A.items[i])) return (int) i; return -1; }
+static float dist (v2 a, v2 b) { return hypotf (a.x - b.x, a.y - b.y); }
+static void hopFrom (v2 to, int n)
+{
+	bool boost = false; for (auto &q : A.items) boost |= q.shelf () && q.D ().fam == P_BOOST && dist (q.mid (), to) < .1f;
+	if (!boost || P.hops.size () > 30) return;
+	v2 a { -99, 0 }, s = P.hudPos[6]; float bd = 1e9f;
+	for (auto &q : A.items) if (isPallet (q) && G.visible (W.at (q.mid ()), 1)) { float d = dist (q.mid (), to); if (d < bd) bd = d, a = q.mid (), s = evAt (a, .6f); }
+	for (int i = 0; i < std::clamp (n / 12 + 1, 1, 4); i++) P.hops.push_back ({ a, to, P.t + i * .09 });
+	if (P.pops.size () < 40) P.pops.push_back ({ "-" + num (n), { s.x, s.y + (a.x < -90 ? 44.f : -16.f) }, 0xffe0b0, P.t, .9f });
 }
 
 void confetti (int n)
@@ -213,7 +227,7 @@ static void events ()
 		case E_CLEANED: if (e.a) W.burst (W.at (e.p, .1f), 6, 0xc8f0ff, 1.4f, 1, .05f), sfx ("clean"); break;
 		case E_SERVED: if (vis) { flyTo ("", a, 0, 0, "+" + num (e.n), 0xffe9a0, .8f); if (P.half < 6) sfx ("serve"); } break;
 		case E_COMBO: if (e.n > 1) { P.pops.push_back ({ fmt (tr ("Série ×%d !"), (int) e.n), { a.x, a.y - 44 }, 0xff8fd0, P.t, 1.0f + .05f * (float) std::min<int64_t> (e.n, 10) }); sfx ("combo"); } break;
-		case E_REFILL: if (e.a) W.burst (W.at (e.p, .7f), 10, 0xffffff, 1.8f, 2, .05f), sfx ("pop"); break;
+		case E_REFILL: if (e.a) hopFrom (e.p, (int) e.n), W.burst (W.at (e.p, .7f), 10, 0xffffff, 1.8f, 2, .05f), sfx ("pop"); break;
 		case E_PLAY: if (vis && P.t - lastPlay > 1.2) lastPlay = P.t, sfx ("shuffle"); break;
 		case E_OPENPACK:
 			if (!vis || P.half > 11) break;
@@ -227,7 +241,7 @@ static void events ()
 		case E_DILEMMA: P.queue.push_back ({ PN_DILEMMA, 0, 0, "" }); break;
 		case E_READY: sfx ("fanfare"), toast (tr ("La maquette est prête : elle tourne au-dessus du bureau. À vous de dire si on sort."), "pack"); if (A.stat[ST_EXTS] < 3) P.queue.push_back ({ PN_MOCK, 0, 0, "" }); break;
 		case E_OUT: P.queue.push_back ({ PN_OUT, e.a, 0, "" }); break;
-		case E_JOBDONE: if (e.n) flyTo ("i_coin", a, 0, 5, "+" + num (e.n), 0xffd84a), sfx ("coin"); toast (tr (e.a == 2 ? "Travail d'impression livré." : "Tirage terminé : tout est sur les palettes."), "press_a"); break;
+		case E_JOBDONE: if (e.n) flyTo ("i_coin", a, 0, 5, "+" + num (e.n), 0xffd84a), sfx ("coin"); toast (tr (e.a == 2 ? "Travail d'impression livré." : "Tirage terminé : le magasin se sert sur les palettes."), "press_a"); break;
 		case E_TRUCK: flyTo ("i_coin", a, 0, 6, "+" + num (e.n), 0xffd84a), sfx ("truck"), toast (fmt (tr ("Le camion part pour « %s »."), CLIENTS[e.a]), "i_van"); break;
 		case E_ORDER: toast (e.s, "i_van"), sfx ("no"); break;
 		case E_NEWS: sfx ("open"); break;
@@ -534,7 +548,7 @@ static void bubbles ()
 		bubble (p, r * 1.15f, g.shady == SH_WEIGH ? "i_weigh" : "i_boxno", C_RED, -1, g.phase), P.bubs.push_back ({ -1, g.id, p, r * 1.15f });
 	}
 	static const char *PILE[3] = { "sheets", "cards_p", "packs_p" };
-	int stock = A.palletN (), room = A.palletMax ();
+	int stock = A.palletN (), room = A.palletMax (), pal = firstPallet ();
 	for (size_t i = 0; i < A.items.size (); i++) {
 		const Item &q = A.items[i];
 		if (q.def < 0 || (int) i == W.hidden || !G.visible (W.at (q.mid ()), 2)) continue;
@@ -552,6 +566,7 @@ static void bubbles ()
 			if (m == 2 && stock >= room) ic = "i_boxno", c = C_RED;
 			else if (q.out >= q.D ().cap) ic = PILE[m], c = q.out > q.D ().cap * 2 ? C_RED : 0x2fa89a, fr = std::min (1.0f, (float) q.out / (float) (q.D ().cap * 2)), k = .95f;
 		} else if (A.proj.phase == PH_READY && firstDesk ((int) i)) ic = "pack", c = C_PINK, k = 1.35f, var = 1 + A.proj.e.theme;
+		else if ((int) i == pal && stock >= room) ic = "i_boxno", c = C_RED, k = 1.1f;
 		if (!ic) continue;
 		bubble (p, r * k, ic, c, fr, ph, var), P.bubs.push_back ({ (int) i, -1, p, r * k });
 	}
@@ -564,6 +579,7 @@ static void bubbles ()
 		else if (q.boxN) n += "\n" + fmt (tr ("%s à ramasser"), num (q.box).c_str ());
 		if (q.shelf ()) n += q.D ().fam == P_BOOST && q.ext >= 0 ? fmt ("\n« %s » : %d / %d", A.exts[(size_t) q.ext].name.c_str (), q.n, q.cap ()) : fmt ("\n%d / %d", q.n, q.cap ());
 		if (q.shelf () && !q.n && !A.canRefill (q)) n += "\n" + std::string (tr ("Rien sur les palettes : lancez un tirage"));
+		if (isPallet (q)) n += "\n" + fmt (tr ("%s boosters sur %s"), num (A.palletN ()).c_str (), num (A.palletMax ()).c_str ()) + "\n" + tr (A.palletN () >= A.palletMax () ? "Pleines : garnissez les présentoirs, livrez, ou ajoutez une palette" : "Les présentoirs du magasin se servent ici");
 		if (q.mach () && !q.state) n += "\n" + (q.out ? fmt (tr ("%d à faire avancer"), q.out) : std::string (tr (q.busy > 0 ? "Au travail" : "Attend du travail")));
 		if (!q.reach) n += "\n" + std::string (tr ("Personne ne peut l'atteindre"));
 		U.tip = n;
@@ -670,6 +686,10 @@ void gameFrame (int w, int h, double t, int fbo)
 
 	if (P.screen == 1) events ();
 	U.over = false;
+	if (P.screen == 1 && !P.demo) {	// (une fois à chaque fois que c'est plein, pas à chaque booster vendu)
+		int s = A.palletN (), m = A.palletMax ();
+		if (s >= m && !P.wasFull) P.wasFull = true, toast (tr ("Palettes pleines : garnissez les présentoirs, livrez, ou ajoutez une palette."), "i_boxno"); else if (s < m * 8 / 10) P.wasFull = false;
+	}
 	if (P.screen == 1) bubbles (), hud ();
 	panels ();
 	for (auto &f : P.flies) {	// ce qui vole vers le tableau de bord
@@ -686,6 +706,12 @@ void gameFrame (int w, int h, double t, int fbo)
 		}
 		U.icon (f.ico.c_str (), p.x, p.y, sz);
 	}
+	for (auto &h : P.hops) {
+		float a = (float) (P.t - h.t0) / .55f; if (a < 0 || a > 1) continue;
+		v2 s = h.a.x < -90 ? P.hudPos[6] : evAt (h.a, .6f), g = evAt (h.b, .8f); float e = a * a * (3 - 2 * a);
+		U.icon ("i_box", lerp (s.x, g.x, e), lerp (s.y, g.y, e) - sinf (a * PI) * 60, 34);
+	}
+	P.hops.erase (std::remove_if (P.hops.begin (), P.hops.end (), [] (const Hop &h) { return P.t - h.t0 > .55; }), P.hops.end ());
 	P.flies.erase (std::remove_if (P.flies.begin (), P.flies.end (), [] (const Fly &f) { return f.done; }), P.flies.end ());
 	for (auto &q : P.pops) {
 		float a = (float) (P.t - q.t) / 1.1f;
@@ -759,6 +785,14 @@ int gameSelftest (std::string &rep)
 	A.money += 5000; ok (A.print (0, 0), "valider et choisir le tirage");
 	for (int i = 0; i < 60000 && !A.exts[1].out; i++) { A.tick (.05f); for (size_t k = 0; k < A.items.size (); k++) { if (A.items[k].state == 1) A.tap ((int) k); if (A.items[k].mach () && A.items[k].out) A.push ((int) k, true); } if (A.night) A.nextDay (); }
 	ok (A.exts[1].out, "l'extension sort de l'imprimerie");
+	{
+		int R = 0; for (size_t i = 0; i < A.items.size (); i++) if (A.items[i].shelf () && A.items[i].D ().fam == P_BOOST) R = (int) i;
+		A.exts[0].stock += 60, A.exts[1].stock += 60; int n0 = A.palletN () + A.items[(size_t) R].n; bool good = true;
+		for (int e = 0; e < 2; e++) A.setPin (R, e), good = good && A.items[(size_t) R].ext == e && A.items[(size_t) R].n > 0 && A.palletN () + A.items[(size_t) R].n == n0;
+		int s0 = A.exts[1].stock; A.exts[1].stock = 0, A.items[(size_t) R].n = 0; good = good && A.pickExt (A.items[(size_t) R]) == 0; A.exts[1].stock = s0;
+		House q; std::string s = A.save (); good = good && q.load (s) && q.items[(size_t) R].pin == 1;	// (gardé dans la partie, et une partie d'avant s'ouvre encore)
+		ok (good, "choisir l'extension d'un présentoir");
+	}
 	std::string t = A.save (); static House k, k2;
 	ok (k.load (t) && k2.load (k.save ()) && k.save () == k2.save () && k.money == A.money, "la sauvegarde relue est identique");
 	ok (!k.load (t.substr (0, t.size () / 2)), "une sauvegarde tronquée est refusée");

@@ -39,6 +39,10 @@ Booster & Cie) : reconstruire et essayer les quatre.
 * **Une petite table au magasin** (`FL_SHOP` : table de jeu, d'initiation, des échanges) : elle attire un peu de monde, et une
   partie sur deux donne envie d'acheter (`Guest::keen` : le client repasse devant les rayons, + 25 %). Au garage : environ
   + 15 % de clients et + 20 % de boosters pour une table, bien moins pour la deuxième. Elle ne compte pas pour les tournois.
+* Les palettes sont la réserve commune : garnir un présentoir y puise (des cartons volent de l'une à l'autre, `hopFrom`), le camion
+  aussi. Pleines, elles portent une bulle rouge et le jeu dit quoi faire, une fois par remplissage.
+* Chaque présentoir a un choix (`Item::pin`, `House::setPin`) : une extension, ou l'équipe décide. Épuisée, une autre la remplace
+  jusqu'au retirage. Ces choix sont à la fin de la sauvegarde ; ils manquent dans les parties d'avant la 1.0.2.
 
 ## 3. Lancer, sauvegarder
 
@@ -82,4 +86,4 @@ sh tools/office/build.sh boostercie      # Pi
 - Korin PC sous QEMU q35 (`tools/boostercie/pctest.py`) : lancement, `--selftest` 15 sur 15 et écran titre, sans GPU (`--flat`).
 - Pi : compilé et lié en AArch64, jamais lancé.
 - **Pas confirmé** : l'essai sur un vrai PC (images par seconde, son), tout sur le Pi. Un grand complexe demande environ 410 000
-  triangles par image ; la qualité « Légère » est là pour les petites machines. Le paquet PC `boostercie` 1.0.1 est publié (28/12/2026, korin-package).
+  triangles par image ; la qualité « Légère » est là pour les petites machines. Le paquet PC `boostercie` 1.0.2 est publié (28/12/2026, korin-package).

@@ -275,7 +275,7 @@ void House::remove (int i)
 }
 int64_t House::resale (const Item &i) const { return costOf (i.def) * 6 / 10; }
 void House::sell (int i) { collect (i, false); int64_t n = resale (items[(size_t) i]); v2 p = items[(size_t) i].mid (); money += n; remove (i); say (E_SOLD, p, n); }
-void House::store (int i) { collect (i, false); Item q = items[(size_t) i]; v2 p = q.mid (); remove (i); q.n = q.D ().fam == P_BOOST ? 0 : q.n, q.ext = -1, q.in = q.out = 0; stock.push_back (q); say (E_SOLD, p, 0); }
+void House::store (int i) { collect (i, false); Item q = items[(size_t) i]; v2 p = q.mid (); remove (i); q.n = q.D ().fam == P_BOOST ? 0 : q.n, q.ext = q.pin = -1, q.in = q.out = 0; stock.push_back (q); say (E_SOLD, p, 0); }
 
 int64_t House::roomCost (int k) const { return (int64_t) ((float) ROOMS[k].cost * LINES[line].build + .5f); }
 bool House::roomReady (int k, std::string *y) const
@@ -349,6 +349,7 @@ int64_t House::collect (int i, bool byHand)
 }
 int House::pickExt (const Item &i) const	// l'extension que ce présentoir devrait montrer
 {
+	if (i.pin >= 0 && (size_t) i.pin < exts.size () && exts[(size_t) i.pin].out && (exts[(size_t) i.pin].stock > 0 || (i.ext == i.pin && i.n > 0))) return i.pin;	// (épuisée : une autre la remplace, en attendant)
 	int best = -1; float bs = 0;
 	for (size_t e = 0; e < exts.size (); e++) if (exts[e].out && (exts[e].stock > 0 || (i.ext == (int) e && i.n > 0))) {
 		float s = interest (exts[e]) + .02f;
@@ -357,8 +358,18 @@ int House::pickExt (const Item &i) const	// l'extension que ce présentoir devra
 	}
 	return best;
 }
+void House::setPin (int i, int e)	// le joueur choisit ce que montre un présentoir ; le changement se voit tout de suite
+{
+	Item &q = items[(size_t) i];
+	if (!q.shelf () || q.D ().fam != P_BOOST || e >= (int) exts.size () || (e >= 0 && !exts[(size_t) e].out)) return;
+	q.pin = e;
+	if (e < 0 || q.ext == e || exts[(size_t) e].stock <= 0) return;
+	if (q.ext >= 0) exts[(size_t) q.ext].stock += q.n;
+	q.n = 0, q.ext = -1, refill (i, false);
+}
 bool House::canRefill (const Item &q) const
 {
+	if (q.shelf () && q.D ().fam == P_BOOST && q.pin >= 0 && q.ext != q.pin && pickExt (q) == q.pin) return true;	// (la voilà réimprimée)
 	if (!q.shelf () || q.n * 2 > q.cap ()) return false;
 	if (q.D ().fam != P_BOOST) return true;
 	int e = pickExt (q); return e >= 0 && exts[(size_t) e].stock > 0;
@@ -366,7 +377,7 @@ bool House::canRefill (const Item &q) const
 bool House::refill (int i, bool byHand, int most)
 {
 	Item &q = items[(size_t) i];
-	if (!q.shelf () || q.n >= q.cap ()) return false;
+	if (!q.shelf () || (q.n >= q.cap () && !(q.pin >= 0 && q.ext != q.pin && canRefill (q)))) return false;
 	int k = std::min (q.cap () - q.n, most);
 	if (q.D ().fam == P_BOOST) {
 		int e = pickExt (q);
