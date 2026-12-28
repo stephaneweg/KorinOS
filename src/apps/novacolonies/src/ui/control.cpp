@@ -786,7 +786,7 @@ void TextureRect::draw ()
 		r.pos = (size - r.size) * 0.5f;
 	}
 	if (stretch == 2) Canvas::push_clip (Rect2 (Vec2 (), size));
-	Canvas::texture_id (id, r, self_modulate, flip_y);
+	Canvas::texture_id (id, r, self_modulate, !texture);	// (gl_tex : un rendu OpenGL, sa première ligne est en bas)
 	if (stretch == 2) Canvas::pop_clip ();
 }
 

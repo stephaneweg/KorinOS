@@ -228,8 +228,7 @@ struct Label : Control
 struct TextureRect : Control
 {
 	TexRef texture;
-	unsigned gl_tex = 0;		// texture GL directe (rendu hors écran)
-	bool flip_y = false;
+	unsigned gl_tex = 0;		// texture GL directe (rendu hors écran : origine en bas, dessinée retournée en y)
 	bool expand = false;		// EXPAND_IGNORE_SIZE
 	int stretch = 0;		// 0 STRETCH_SCALE, 1 KEEP_ASPECT_CENTERED, 2 KEEP_ASPECT_COVERED
 	TextureRect () { cls = "TextureRect"; mouse_filter = MOUSE_FILTER_PASS; }
