@@ -19,5 +19,7 @@ règles, même GUI, son… bref, même jeu ». Fait dans `src/apps/novacolonies`
   +0x14 dans glkit.so) après des dizaines de lancements a disparu au redémarrage : état du pilote, pas du code.
 - **Publié : novacolonies 1.0.0 (28/12/2026)**, demande de l'utilisateur ; archive de 91,2 Mo : GitHub refuse un fichier de plus de
   100 Mo, à surveiller si `game/` grossit (sinon `release = 1`). Vérifié sous QEMU : une image sans fenêtre (softpipe, 170 s).
-- 28/12/2026, 1.0.1 (à publier) : les miniatures (barre de construction, fenêtres) étaient à l'envers. Un `RenderTarget` a sa première ligne
+- 28/12/2026, **1.0.1 publiée** : les miniatures (barre de construction, fenêtres) étaient à l'envers. Un `RenderTarget` a sa première ligne
   en bas : `TextureRect` retourne maintenant toujours `gl_tex` ; `Canvas::texture_id` sur un rendu demande `flip_y = true`.
+  Vérifié avant / après par une construction native Linux (EGL sans surface, llvmpipe : quelques secondes ; `sfx.cpp` remplacé par un
+  bouchon, `armgl_*` par EGL, `-Uunix`) : sous QEMU sans KVM, softpipe n'a rien rendu en 15 min avec `scenario=demo`.
