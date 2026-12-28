@@ -1,5 +1,7 @@
 // bot.cpp -- Korin Arcade : un joueur automatique, pour régler l'équilibre sans image. Il joue la vraie simulation.
 //   bot [jours] [graine] [préfixe des sauvegardes] [une tous les N jours]        FUZZ=1 : des gestes au hasard, pour chercher les fautes
+//   PROFILE=0 il gère tout et prévoit (défaut), 1 distrait (ne garde rien, n'augmente la puissance qu'après trois coupures), 2 l'aide de gestion
+//   CSV=fichier : un tableau par jour ; CHECK=1 : échoue si une borne de l'équilibre est franchie
 #include "../../src/apps/korinarcade/hall.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -47,13 +49,25 @@ static bool tryPlace (int def, int from = -1, int skin = 0)
 	return false;
 }
 
-static int64_t spent[8];
+static int profile, trips, tripsAt, outs; static int64_t spent[8];
 static void shop ()
 {
 	for (size_t i = 0; i < A.quests.size (); i++) if (A.questReady (A.quests[i])) { A.claim ((int) i); break; }
 	if (A.starReady ()) A.nextStar ();
 	for (int i = 0; i < (int) A.stock.size (); i++) if (tryPlace (A.stock[(size_t) i].def, i)) break;
-	int64_t res = 60 * A.star; for (auto &w : A.staff) res += w.wage ();
+	int64_t res = 60 * A.star + (profile == 1 ? 0 : A.owed () + A.dayNeed () * std::min (2, 7 - A.weekday ()));
+	if (profile != 2) {	// la gestion
+		if (A.gridNext < 0 && A.grid + 1 < NGRIDS && A.money > GRIDS[A.grid + 1].cost && (profile == 1 ? trips - tripsAt >= 3 : A.d.peak > .8f * A.cap ())) tripsAt = trips, A.askGrid ();
+		A.autoSup = A.star >= 2 && profile == 0 ? SU_WHOLE : SU_MARKET;
+	}
+	if ((A.count ("snackbar") || A.stored () > 6) && A.stored () + 6 > A.storeMax () && A.count ("shelf_s") < 5 && A.money - res > 300) tryPlace (defOf ("shelf_s"));
+	if (profile != 1) {
+		if (A.star >= 3 && !A.manager () && A.level >= TRADES[T_MANAGER].level) for (size_t c = 0; c < A.cand.size (); c++) if (A.cand[c].trade == T_MANAGER) { A.hire ((int) c); break; }
+		if (A.star >= 3 && !(A.gadgets & GR_ECO) && A.money - res > 4000) A.buyGadget (GR_ECO);
+		if (A.star >= 3 && A.solar < 3 && A.money - res > 9000) A.buySolar ();
+		if (A.star >= 4 && !(A.gadgets & GR_BATTERY) && A.money - res > 20000) A.buyGadget (GR_BATTERY);
+		if (A.star >= 2) for (int k = 0; k < NROOMS; k++) if (A.open (k) && !(A.led >> k & 1) && A.money - res > 3000) { A.buyLed (k); break; }
+	}
 	auto can = [&] (int64_t c) { return A.money - res >= c; };
 	// ce qu'une quête demande
 	for (auto &q : A.quests) for (int k = 0; k < 3; k++) {
@@ -63,7 +77,7 @@ static void shop ()
 		if (g.stat == ST_DECOR || g.stat == S_BEAUTY) { static const char *N[] = { "plant_a", "poster0", "n_star", "plant_c", "lamp", "n_heart", "jukebox", "hero", "dino" }; int D = defOf (N[R.i (9)]); if (DEFS[D].level <= A.level && can (A.costOf (D))) { tryPlace (D); return; } }
 	}
 	static const int trades[4] = { T_HOST, T_TECH, T_COOK, T_DEV };
-	int have[4] = {}, mach = 0; for (auto &w : A.staff) have[w.trade]++; for (auto &q : A.items) mach += q.machine ();
+	int have[NTRADES] = {}, mach = 0; for (auto &w : A.staff) have[w.trade]++; for (auto &q : A.items) mach += q.machine ();
 	for (int T : trades) for (size_t c = 0; c < A.cand.size (); c++) if (A.cand[c].trade == T && TRADES[T].level <= A.level && A.money > A.cand[c].wage () * 6 && have[T] < (T == T_HOST ? 1 + mach / 14 : T == T_TECH ? (mach + 6) / 14 : T == T_COOK ? A.count ("snackbar") * (A.star > 2 ? 2 : 1) : A.count ("desk"))) { if (A.hire ((int) c)) return; }
 	for (int k = 1; k < NROOMS; k++) if (A.roomReady (k) && can (A.roomCost (k))) { spent[1] += A.roomCost (k); A.buyRoom (k); return; }
 	int saving = 0; for (int k = 1; k < NROOMS; k++) if (A.roomReady (k)) { int64_t c = A.roomCost (k); if (!saving || c < saving) saving = (int) c; }
@@ -108,7 +122,9 @@ int main (int n, char **a)
 {
 	int days = n > 1 ? atoi (a[1]) : 60; uint32_t seed = n > 2 ? (uint32_t) atoi (a[2]) : 1;
 	bool fuzz = getenv ("FUZZ");
-	R.s = seed * 7919 + 1; A.fresh ("Bot", seed);
+	R.s = seed * 7919 + 1; profile = getenv ("PROFILE") ? atoi (getenv ("PROFILE")) : 0; A.fresh ("Bot", seed, 0, 0, profile == 2);
+	FILE *csv = getenv ("CSV") ? fopen (getenv ("CSV"), "w") : nullptr; if (csv) fprintf (csv, "seed,day,star,level,rep,money,games,snack,lots,wages,power,rent,other,guests,dishes,machines,staff,kwh,peak,cap,trips,outs,waste,bill,owed,stored,room\n");
+	int at[6] = {}, tripsAll = 0, wasteAll = 0; int64_t dishesAll = 0; int bestStar = 1;
 	int lv = 1, st = 1; double real = 0;
 	for (int D = 0; D < days; D++) {
 		float act = 0;
@@ -120,35 +136,45 @@ int main (int n, char **a)
 				if (fuzz && R.i (3)) {
 					int i = A.items.empty () ? 0 : R.i ((int) A.items.size ()); bool ok = (size_t) i < A.items.size () && A.items[(size_t) i].def >= 0;
 					if (R.i (30) == 0) A.money += 20000 * A.star, A.parts += 20; if (R.i (60) == 0) A.addXp ((int) A.need (A.level)); if (R.i (400) == 0 && A.star < 5) A.star++;
-					switch (R.i (17)) {
+					switch (R.i (24)) {
 					case 0: if (ok) A.move (i, R.i (GW), R.i (GH), R.i (4)); break; case 1: if (ok && R.i (3) == 0) A.sell (i); break; case 2: if (ok && R.i (3) == 0) A.store (i); break; case 3: if (ok && R.i (3) == 0) A.recycle (i); break;
 					case 4: case 5: case 6: A.place (R.i (NDEFS - 2), R.i (GW), R.i (GH), R.i (4)); break; case 7: A.hire (R.i (5)); break; case 8: if (R.i (4) == 0) A.fire (R.i (8)); break; case 9: A.launch (1 + R.i (5)); break;
 					case 10: A.startGame (R.i (NGENRES), R.i (NTHEMES), R.i (NTOUCHES), R.i (3), A.games.empty () ? -1 : R.i ((int) A.games.size ()) - 1); break; case 11: if (!A.lots.empty ()) { int l = R.i ((int) A.lots.size ()); A.bid (l); if (R.i (2)) A.settle (l); } break;
 					case 12: if (!A.stock.empty ()) { int s = R.i ((int) A.stock.size ()); A.place (A.stock[(size_t) s].def, R.i (GW), R.i (GH), R.i (4), 0, s); } break; case 13: A.buyRoom (R.i (NROOMS)); break;
 					case 14: if (ok && A.items[(size_t) i].state == 2) A.debug (i, R.i (2)); break; case 15: if (!A.games.empty ()) A.copy (R.i ((int) A.games.size ())), A.sellLicence (R.i ((int) A.games.size ())); break;
+					case 17: { int c[NGOODS]; for (int &k : c) k = R.i (4) ? 0 : R.i (5) - 1; A.order (c, R.i (NSUPPLIERS)); break; } case 18: if (ok) A.setOff (i, R.i (2)); break; case 19: A.askGrid (); if (R.i (4) == 0) A.shed (); break;
+					case 20: A.buyLed (R.i (NROOMS)), A.buySolar (), A.buyGadget (1 + R.i (2)); break; case 21: A.toggleContract (1 << R.i (3)), A.assist = R.i (6) == 0, A.autoPay = R.i (3), A.autoOrder = R.i (4), A.cover = 1 + R.i (4), A.autoSup = R.i (NSUPPLIERS); break;
+					case 22: A.payBill (R.i (3) - 1); if (R.i (3) == 0) A.money = R.i (3) * 1000; break; case 23: for (int &k : A.menu) if (R.i (3) == 0) k = R.i (NDISHES + 1) - 1; A.hold[R.i (NGOODS)] = R.i (6) - 1; break;
 					case 16: { std::string s = A.save (); Hall h; if (!h.load (s)) return printf ("RELECTURE\n"), 1; std::string t = h.save (); size_t k = 0; while (k < s.size () && s[k] == t[k]) k++; h.guests.clear (); if (R.i (3) == 0) A = h; if (k < s.size () && s.compare (0, 60, t, 0, 60) == 0 && s.size () != t.size () && h.night) return printf ("DIFFÉRENT %zu\n", k), 1; break; }
 					}
 				}
 				if (A.proj.dil >= 0) A.answer (R.i (2)), did = true;
 				for (size_t i = 0; i < A.items.size () && !did; i++) if (A.items[i].def >= 0 && A.items[i].state == 1) A.tap ((int) i), did = true;
 				for (size_t i = 0; i < A.items.size () && !did; i++) if (A.items[i].def >= 0 && A.items[i].state == 2) A.debug ((int) i, true), did = true;
-				if (A.evNow == EV_POWER && !did) A.breaker (), did = true;
+				if (A.dark () && !did) { A.breaker (), did = true; if (!A.dark () && profile == 0 && A.trip == false && A.evNow != EV_POWER && A.kva > A.cap ()) A.shed (); }
+				if (!did && A.offN () && A.d.peak < .7f * A.cap () && R.i (20) == 0) for (size_t i = 0; i < A.items.size (); i++) if (A.items[i].off) { A.setOff ((int) i, false); break; }
 				for (size_t i = 0; i < A.items.size () && !did; i++) if (A.items[i].boxN > 18) { int k = 0; for (size_t j = 0; j < A.items.size () && k < 3; j++) if (A.items[j].boxN > 8) A.collect ((int) j, true), k++; did = true; }
 				for (size_t i = 0; i < A.items.size () && !did; i++) if (A.items[i].def >= 0 && A.items[i].D ().seat == S_COUNTER) did = A.serve ((int) i);
 				if (!did && !A.trash.empty () && R.i (2)) A.cleanAt (A.trash[0].p, 1, true), did = true;
 				if (!did || R.i (6) == 0) shop ();
 			}
-			for (auto &e : A.ev) { if (e.k == E_STAR) printf ("      *** étoile %d au jour %d, %.1f h\n", e.a, A.day, real / 3600); if (e.k == E_ROOM) printf ("      + %s\n", ROOMS[e.a].name); if (e.k == E_GAME) printf ("      jeu %s : %d\n", A.games[(size_t) e.a].name.c_str (), (int) e.n); if (getenv ("EV") && e.k == E_EVENTEND) printf ("      %s : %lld %s\n", EVENTS[e.a].name, (long long) e.n, e.s.c_str ()); }
+			for (auto &e : A.ev) { trips += e.k == E_TRIP, outs += e.k == E_OUT; if (e.k == E_WASTE) wasteAll += (int) e.n; if (e.k == E_STAR) printf ("      *** étoile %d au jour %d, %.1f h\n", e.a, A.day, real / 3600); if (e.k == E_ROOM) printf ("      + %s\n", ROOMS[e.a].name); if (e.k == E_GAME) printf ("      jeu %s : %d\n", A.games[(size_t) e.a].name.c_str (), (int) e.n); if (getenv ("EV") && e.k == E_EVENTEND) printf ("      %s : %lld %s\n", EVENTS[e.a].name, (long long) e.n, e.s.c_str ()); }
 			A.ev.clear ();
 		}
 		const DaySum &q = A.hist.back (); int mach = 0; for (auto &i : A.items) mach += i.machine ();
 		if (A.level != lv || A.star != st || D % 5 == 4 || days <= 20) printf ("j%3d %4.1fh niv %2d %d* rép %.2f argent %7lld recette %6lld (jeux %lld snack %lld lots -%lld sal. -%lld cour. -%lld) clients %3d/%d heureux %d refusés %d parties %d | %d mach. %zu empl. %zu coins q %d/%d pièces %d charme %.0f obj %d\n", A.day, real / 3600, A.level, A.star, A.rep, (long long) A.money, (long long) q.in (), (long long) q.games, (long long) q.snack, (long long) q.lots, (long long) q.wages, (long long) q.power, q.guests, A.capacity (), q.happy, q.away, q.plays, mach, A.staff.size (), A.corners.size (), (int) std::count (A.questDone.begin (), A.questDone.end (), 1), NQUESTS, A.parts, A.beauty (), A.goalsDone ());
 		lv = A.level, st = A.star;
 		if (n > 4 && A.day % atoi (a[4]) == 0) { char nm[300]; snprintf (nm, sizeof nm, "%s%d.txt", a[3], A.day); FILE *f = fopen (nm, "w"); std::string s = A.save (); fwrite (s.data (), 1, s.size (), f), fclose (f); }
-		if (A.money < 0) A.borrow ();
+		if (csv) fprintf (csv, "%u,%d,%d,%d,%.2f,%lld,%lld,%lld,%lld,%lld,%lld,%lld,%lld,%d,%d,%d,%zu,%.0f,%.1f,%.1f,%d,%d,%d,%lld,%lld,%d,%d\n", seed, A.day, A.star, A.level, A.rep, (long long) A.money, (long long) q.games, (long long) q.snack, (long long) q.lots, (long long) q.wages, (long long) q.power, (long long) q.rent, (long long) q.other, q.guests, q.dishes, mach, A.staff.size (), q.kwh, q.peak, A.cap (), trips - tripsAll, outs, q.waste, (long long) (A.weekday () == 6 ? A.lastBill : 0), (long long) A.owed (), A.stored (), A.storeMax ());
+		tripsAll = trips, outs = 0, dishesAll += q.dishes; if (A.star > bestStar) bestStar = A.star, at[bestStar] = A.day;
+		if (A.money < 0 || A.overdue ()) A.borrow ();
+		if (!A.bills.empty ()) A.payBill (0);
 		A.nextDay ();
 		if (A.money < -500 * A.star * A.star) { printf ("ruine au jour %d : %lld\n", A.day, (long long) A.money); }
 	}
+	if (csv) fclose (csv);
+	printf ("FIN graine %u profil %d : étoiles %d %d %d %d, coupures %d, invendus %d sur %lld plats, argent %lld\n", seed, profile, at[2], at[3], at[4], at[5], trips, wasteAll, (long long) dishesAll, (long long) A.money);
+	if (getenv ("CHECK")) { bool bad = !at[3] || at[3] > (profile == 1 ? 38 : 32) || (profile == 0 && trips > days / 5) || (profile == 2 && trips) || wasteAll > dishesAll / 12; if (bad) return puts ("HORS DES BORNES"), 1; }
 	if (getenv ("Q")) for (auto &q : A.quests) printf ("quête %s\n", QUESTS[q.q].title);
 	return 0;
 }

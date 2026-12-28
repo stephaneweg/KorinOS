@@ -124,7 +124,7 @@ static void rgb (uint32_t c, float &r, float &g, float &b) { r = (c >> 16 & 255)
 void World::reset ()
 {
 	if (defM.empty ()) for (int i = 0; i < NDEFS; i++) defM.push_back (M (DEFS[i].id));
-	bits.clear (), cars.clear (), seenRev = -1, dirty = true, hover = hidden = -1, busX = vanX = -99;
+	bits.clear (), cars.clear (), seenRev = -1, dirty = true, hover = hidden = -1, busX = -99;
 	static const float LZ[2] = { OZ + GH + 3.55f, OZ + GH + 4.45f };
 	for (int i = 0; i < 7; i++) cars.push_back ({ M (("car" + std::to_string (r.i (4))).c_str ()), r.i (4), r.f (-10, 90), LZ[i & 1], r.f (2.6f, 4.0f) * (i & 1 ? -1 : 1) });
 }
@@ -213,6 +213,10 @@ void World::paint (Hall &h)
 	for (int x = 0; x <= GW; x++) { bool a = x > 0 && h.owned (x - 1, GH - 1), b = x < GW && h.owned (x, GH - 1); if (a != b || (a && b && x % 4 == 0 && x != 12)) walls.push_back ({ poh, po, inst ({ (float) OX + x, 0, (float) ZS }), 0 }); }
 	v3 door { OX + 13.0f, 0, (float) ZS };
 	put ("gate", door, 0), put ("mat", { door.x, 0.005f, door.z + .62f }, 0), lamp (lights, door.x, door.z + .5f, 2.4f, .52f, .24f, .44f);
+	// le compteur, la batterie ; les ombrières sur le parking
+	put ("meter", { OX + 10.6f, 0, OZ + GH + .32f }, 0);
+	if (h.gadgets & GR_BATTERY) put ("battery", { OX + 9.6f, 0, OZ + GH + .38f }, 0);
+	for (int k = 0; k < h.solar; k++) put ("solar", { OX - 4.1f, 0, OZ + 17.6f - 5.2f * (float) k }, 0);
 	// le nom, en lettres posées sur la façade
 	{
 		std::string up; for (size_t i = 0; i < h.name.size (); i++) { unsigned char c = (unsigned char) h.name[i]; if (c == 0xC3 && i + 1 < h.name.size ()) { unsigned char d = (unsigned char) h.name[++i] & 0x1F; static const char *T = "AAAAAAACEEEEIIIIDNOOOOO OUUUUY  "; up += T[d]; } else if (c < 0x80) up += (char) toupper (c); }
@@ -280,8 +284,8 @@ void World::update (Hall &h, float dt, float time, const View &)
 {
 	bool disco = h.evNow == EV_DANCE || h.evNow == EV_TOURNEY;
 	if (dirty || seenRev != h.rev || seenCity != h.city || seenName != h.name) paint (h);
-	power += ((h.evNow == EV_POWER ? 0.0f : 1.0f) - power) * std::min (1.0f, dt * 6);
-	if (h.evNow == EV_POWER && r.f () < dt * 2) power = .5f;	// (ça clignote)
+	power += ((h.dark () ? 0.0f : 1.0f) - power) * std::min (1.0f, dt * 6);
+	if (h.dark () ? r.f () < dt * 2 : h.over && r.f () < dt * 5) power = h.dark () ? .5f : r.f (.35f, .8f);	// (ça clignote ; en surcharge, les néons tremblent)
 	if ((lightT -= dt) <= 0 && (disco || seenDisco)) {
 		lightT = .10f;
 		if (disco) {
@@ -293,7 +297,8 @@ void World::update (Hall &h, float dt, float time, const View &)
 		} else G.setLights (lights.data ());
 		seenDisco = disco;
 	}
-	for (Car &c : cars) { c.x += c.sp * dt; if (c.x > MAPW + 12) c.x = -12; if (c.x < -12) c.x = MAPW + 12; }
+	for (Car &c : cars) { if (c.sp > 0) { float z = OZ + GH + (h.van.st == 2 && fabsf (c.x - OX - h.van.x) < 5 ? 3.82f : 3.55f); c.z += clampf (z - c.z, -dt * .5f, dt * .5f); } c.x += c.sp * dt;	// (on contourne la camionnette)
+		 if (c.x > MAPW + 12) c.x = -12; if (c.x < -12) c.x = MAPW + 12; }
 	if (h.evNow == EV_BUS && busX < -90) busX = -16;
 	if (busX > -90) { float stop = OX + 8; float v = busX < stop - .2f ? std::min (5.0f, (stop - busX) * 1.2f + .4f) : h.evNow == EV_BUS && h.evT > EVENTS[EV_BUS].dur - 14 ? 0 : 4; busX += v * dt; if (busX > MAPW + 10) busX = -99; }
 	// des étincelles et de la fumée sur ce qui est en panne
@@ -350,10 +355,12 @@ void World::drawItem (Hall &h, const Item &q, float time, bool ghost, bool ok)
 	if (ghost) { i.a[1] += .03f; if (!ok) i.tint[0] = 255, i.tint[1] = 60, i.tint[2] = 50, i.tint[3] = 120; G.ghost (m, i); return; }
 	if (q.hit > 0) { float k = sinf (q.hit * 9) * q.hit * .10f; i.b[1] = 1 + k, i.b[0] = 1 - k * .5f; }
 	if (q.state == 1) i.tint[0] = 10, i.tint[1] = 10, i.tint[2] = 26, i.tint[3] = 165, i.a[3] += sinf (time * 26) * .012f;
+	else if (heat && (q.machine () || q.shop ())) { float n = (float) h.netOf (q, h.t < 60 && h.day > 1) / (float) std::max (60, d.cost / 25), k = clampf (n * .5f + .5f, 0, 1); i.tint[0] = (uint8_t) (240 * (1 - k)), i.tint[1] = (uint8_t) (60 + 170 * k), i.tint[2] = 50, i.tint[3] = 175; }
+	else if (q.off) i.tint[0] = 8, i.tint[1] = 9, i.tint[2] = 20, i.tint[3] = 140;
 	else if ((int) (&q - h.items.data ()) == hover) i.tint[0] = i.tint[1] = i.tint[2] = 255, i.tint[3] = 34;
 	G.add (m, i);
 	if (d.seat == S_COUNTER) {	// la carte du moment, posée sur le comptoir
-		int n = 0; for (int k : h.menu) if (k >= 0 && h.dishOk (k) && n < 3) { v2 o { (n - 1) * .98f + .32f, .05f }; float ry = q.r * PI / 2; v2 p { cosf (ry) * o.x + sinf (ry) * o.y, -sinf (ry) * o.x + cosf (ry) * o.y }; G.add (M (DISHES[k].model), inst (at (q.mid () + p, .86f), ry + .5f, .85f)); n++; }
+		int n = 0; for (int k : h.menu) if (k >= 0 && h.dishReady (k) && n < 3) { v2 o { (n - 1) * .98f + .32f, .05f }; float ry = q.r * PI / 2; v2 p { cosf (ry) * o.x + sinf (ry) * o.y, -sinf (ry) * o.x + cosf (ry) * o.y }; G.add (M (DISHES[k].model), inst (at (q.mid () + p, .86f), ry + .5f, .85f)); n++; }
 	} else if (d.seat == S_SERVE) {
 		float ry = q.r * PI / 2; int n = 0, first = 0; for (const Item &o : h.items) { if (&o == &q) break; first += o.def == q.def; }
 		for (int k = first * 6; k < first * 6 + 6 && k < 12; k++, n++) if (h.shelf[k] >= 0) { v2 o { (n % 6 - 2.5f) * .44f, .60f }; v2 p { cosf (ry) * o.x + sinf (ry) * o.y, -sinf (ry) * o.x + cosf (ry) * o.y }; G.add (M (PRIZES[h.shelf[k]].model), inst (at (q.mid () + p, .84f), ry, .62f)); }
@@ -404,8 +411,19 @@ void World::draw (Hall &h, float time, float, float yaw)
 		if (h.night || !G.visible (at (w.p), .5f)) continue;
 		Inst i = inst (at (w.p, w.pose == PO_WALK ? fabsf (sinf (time * 9)) * .025f : 0), w.ry, 1, hashf (w.first, w.trade, 2), w.variant);
 		pose (i, w.pose); G.add (M (w.model), i);
+		if (w.spot == -9 && w.pose == PO_WAVE) hand (M ("placard"), w.p, w.ry, .16f, .52f + .04f * sinf (time * 5 + (float) w.first), 1.2f);
 	}
 	for (Car &c : cars) if (G.visible ({ c.x, 0, c.z }, 1)) G.add (c.m, inst ({ c.x, 0, c.z }, c.sp > 0 ? PI / 2 : -PI / 2, 1, 0, c.v));
+	if (h.van.st) G.add (M ("van"), inst (at ({ h.van.x, GH + (h.van.st == 2 ? 2.98f : 2.98f + .55f * clampf (fabsf (h.van.x - 15.2f) / 5, 0, 1)) }), PI / 2, 1));
+	for (const Visitor &v : h.visitors) {
+		if (!G.visible (at (v.p), .6f)) continue;
+		bool walk = v.pose == PO_WALK || v.pose == PO_CARRY; float y = walk ? fabsf (sinf (time * 9)) * .025f : 0;
+		Inst i = inst (at (v.p, y), v.ry, 1, .2f * (float) v.kind, v.kind == V_COURIER ? v.variant : 0);
+		pose (i, v.kind == V_POST && v.phase == 1 ? (int) PO_WALK : v.pose), G.add (M (v.kind == V_COURIER ? "courier" : v.kind == V_ELEC ? "worker" : "postie"), i);
+		if (v.kind == V_COURIER && v.good >= 0) hand (M ("crate"), v.p, v.ry, .32f, y + .26f, 1), hand (M (goodOf (v.good).model), v.p, v.ry, .32f, y + .40f, .75f);
+		else if (v.kind == V_POST && v.phase < 3) hand (M ("envelope"), v.p, v.ry, .24f, y + .36f, 1);
+	}
+	if (h.van.st == 2) { int n = 0; for (int k : h.cargo) n += k; for (int k = 0; k < std::min (4, (n + CRATE * 2 - 1) / (CRATE * 2)); k++) G.add (M ("crate"), inst (at ({ h.van.x - 1.55f, GH + 2.95f }, .26f * (float) k), .1f * (float) (k % 3) - .1f)); }
 	if (busX > -90) G.add (M ("bus"), inst ({ busX, 0, OZ + GH + 3.5f }, PI / 2, 1));
 	if (h.evNow == EV_HAPPY || h.evNow == EV_BIRTHDAY) for (int s = -1; s <= 1; s += 2) G.add (M ("balloons"), inst ({ OX + 13 + s * 1.45f, 0, OZ + GH + .5f }, 0, 1.2f, s * .2f));
 	if (h.evNow == EV_RAIN && G.view.half < 20) for (int i = 0; i < 160 * density; i++) {	// (dehors seulement)

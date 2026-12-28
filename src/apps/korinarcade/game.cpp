@@ -15,7 +15,7 @@ namespace kv {
 Play P;
 static GameHost H;
 static std::vector<std::string> g_snd;
-static bool g_quit, g_full, g_fullAsk;
+static bool g_quit, g_full, g_fullAsk, g_v1;
 static std::map<std::string, std::string> g_dict;
 static const v3 CENTRE { OX + 13.0f, 0, OZ + 17.0f };
 
@@ -110,6 +110,11 @@ SlotInfo slotInfo (int i)
 void gameSave ()
 {
 	if (P.screen != 1 || P.slot < 0 || P.demo) return;
+	if (g_v1) {	// une partie d'avant la refonte : on garde l'ancien fichier à côté
+		std::string o = readAll (slotPath (P.slot)), b = slotPath (P.slot); b.replace (b.size () - 4, 4, ".ka1.txt");
+		if (!o.compare (0, 4, "KA1 ") && readAll (b).empty ()) writeAll (b, o);
+		g_v1 = false;
+	}
 	if (!writeAll (slotPath (P.slot), A.save ())) toast (tr ("La partie n'a pas pu être enregistrée."), "i_cross");
 	saveOptions ();
 	P.saveT = P.t;
@@ -119,28 +124,28 @@ static void enter ()
 {
 	P.screen = 1, P.demo = false, P.mode = M_SELECT, P.panel = PN_NONE, P.sel = P.selG = -1, P.queue.clear (), P.flies.clear (), P.pops.clear (), P.toasts.clear ();
 	P.at = P.want = CENTRE, P.half = 13, P.wantHalf = A.rooms == 1 ? 6.2f : 8.0f, P.quarter = 0, P.yaw = PI / 4, P.speed = 1, P.shownInit = false;
-	W.reset (), W.saleMode = W.low = false;
+	W.reset (), W.saleMode = W.low = W.heat = false;
 	A.ev.clear ();
 	P.saveT = P.enterT = P.t;
 	if (A.night) P.queue.push_back ({ PN_DAY, 0, 0, "" });
 	saveOptions ();
 }
 
-void startNew (int slot, const std::string &name, int city, int bonus)
+void startNew (int slot, const std::string &name, int city, int bonus, bool help)
 {
 	P.slot = slot;
 	uint32_t seed = (uint32_t) (P.t * 1000) * 2654435761u ^ (uint32_t) (int64_t) H.unixTime;
-	A.fresh (name.empty () ? "Korin Arcade" : name, seed % 100000 + 1, city, bonus);
-	enter ();
+	A.fresh (name.empty () ? "Korin Arcade" : name, seed % 100000 + 1, city, bonus, help);
+	g_v1 = false, enter ();
 	gameSave ();
 	P.queue.push_back ({ PN_WELCOME, 0, 0, "" });
 }
 
 bool startLoad (int slot)
 {
-	Hall c;
-	if (!c.load (readAll (slotPath (slot)))) return false;
-	A = c, P.slot = slot;
+	Hall c; std::string s = readAll (slotPath (slot));
+	if (!c.load (s)) return false;
+	A = c, P.slot = slot, g_v1 = !s.compare (0, 4, "KA1 ");
 	enter ();
 	return true;
 }
@@ -154,7 +159,7 @@ void toTitle ()
 	if (A.night) A.nextDay ();
 	A.t = 190, A.ev.clear ();
 	P.at = P.want = CENTRE, P.yaw = PI / 4, P.quarter = 0;
-	W.reset (), W.saleMode = W.low = false;
+	W.reset (), W.saleMode = W.low = W.heat = false;
 }
 
 // --- petits effets ----------------------------------------------------------------------------------------------------
@@ -232,6 +237,16 @@ static void events ()
 		case E_ROOM: confetti (60), W.burst (W.at (e.p, .5f), 90, 0, 5, 2, .07f), sfx ("fanfare"), toast (fmt (tr ("%s est à vous !"), tr (ROOMS[e.a].name)), "i_door"); break;
 		case E_LEVELSTAFF: toast (fmt (tr ("%s passe au niveau %d."), e.s.c_str (), (int) e.n), "i_star"), sfx ("item"); break;
 		case E_NO: sfx ("no"); break;
+		case E_OVER: toast (tr (A.assist ? "La ligne est à sa limite : Gilda s'en occupe." : "La ligne est en surcharge ! Éteignez une machine, vite."), "i_bolt"), sfx ("bug"); break;
+		case E_TRIP: sfx ("powerdown"), P.shake = .2f, toast (tr ("Tout a sauté ! Relancez les disjoncteurs."), "i_bolt"); break;
+		case E_GRID: W.burst (W.at (e.p, 1), 40, 0x7fd4ff, 3.2f, 1, .07f), sfx ("powerup"), toast (fmt (tr ("Nouvelle ligne : %d kVA."), (int) (e.n / 10)), "i_bolt"); break;
+		case E_BILL: if (!A.bills.empty ()) P.queue.push_back ({ PN_MONEY, 0, 0, "" }); break;
+		case E_PAID: toast (fmt (tr ("Facture payée : %s."), num (e.n).c_str ()), "i_bill"), sfx ("coin"); break;
+		case E_LATE: toast (tr ("Une facture est en retard : 5 % de plus, et les fournisseurs attendent."), "i_bill"), sfx ("no"), P.queue.push_back ({ PN_MONEY, 0, 0, "" }); break;
+		case E_DELIVERED: W.dust (W.at (e.p), 1, 1), flyTo (e.a >= 0 ? goodOf (e.a).model : "i_box", a, 5, 0, fmt ("+%d", (int) e.n), 0xffe0a8, .9f); if (vis) sfx ("place"); break;
+		case E_OUT: toast (fmt (tr ("Plus de « %s » en stock."), tr (goodOf (e.a).name)), goodOf (e.a).model); break;
+		case E_WASTE: toast (fmt (tr ("%d invendus périmés ce matin."), (int) e.n) + (e.a > 0 ? " " + fmt (tr ("L'assurance rend %s."), num (e.a).c_str ()) : ""), "i_broom"); break;
+		case E_TELL: P.queue.push_back ({ PN_TELL, e.a, 0, "" }); break;
 		default: break;
 		}
 	}
@@ -329,6 +344,8 @@ static int bestRot (int def)	// dos au mur ; un décor mural suit le mur le plus
 	return r < 0 ? P.rot : r;
 }
 
+static bool dry (const Item &q) { return q.shop () ? !A.have (Hall::goodOfItem (q)) && !q.off : q.D ().seat == S_COUNTER && A.menuN () && !A.readyN (); }	// plus rien à vendre
+
 static void click (int i)	// un objet de la salle
 {
 	Item &q = A.items[(size_t) i];
@@ -336,6 +353,7 @@ static void click (int i)	// un objet de la salle
 	if (q.state == 2) { P.arg = i, P.open (PN_BUG), sfx ("open"); return; }
 	if (q.D ().seat == S_COUNTER && A.serve (i)) { sfx ("serve"); return; }
 	if (q.boxN > 0 && (q.machine () || q.shop ())) { A.collect (i, true); return; }
+	if (dry (q)) { P.open (PN_STOCK), sfx ("open"); return; }
 	P.sel = i, P.selG = -1, sfx ("open");
 }
 static bool sweepable (int i) { return i >= 0 && A.items[(size_t) i].boxN > 0 && !urgent (A.items[(size_t) i]); }
@@ -436,6 +454,7 @@ void gameKey (int k, unsigned ch, bool d)
 	case 'm': setMode (M_MOVE); break;
 	case 'x': setMode (M_SELL); break;
 	case 'p': P.photo = !P.photo; break;
+	case 'g': W.heat = !W.heat, sfx ("click"); break;
 	case ' ': P.speed = P.speed ? 0 : 1, sfx ("click"); break;
 	case '1': case '&': P.speed = 1; break;
 	case '3': case '"': P.speed = 3; break;
@@ -508,6 +527,7 @@ static void bubbles ()
 		if (q.state == 1) ic = "i_wrench", c = C_RED, fr = (float) q.taps / 3, k = 1.25f;
 		else if (q.state == 2) ic = "i_bug", c = C_PURPLE, k = 1.25f;
 		else if (!q.reach) ic = "i_door", c = C_RED;
+		else if (dry (q) && f <= .3f && !A.night) ic = "i_box", c = C_RED;
 		else if (f > .30f) ic = "i_coin", fr = f, c = f >= 1 ? C_RED : C_GOLD, k = .8f + .35f * f;
 		else if (q.D ().seat == S_COUNTER) {
 			bool staffed = false; for (const Worker &w : A.staff) staffed |= w.trade == T_COOK && w.item == (int) i;
@@ -684,7 +704,7 @@ std::vector<std::string> &gameSounds () { return g_snd; }
 GameMood gameMood ()
 {
 	int n = 0; for (const Guest &g : A.guests) n += g.inside;
-	return { A.evNow == EV_DANCE ? 1.0f : A.night ? .2f : smooth (17, 21, A.hour ()), P.speed == 0 && P.screen ? 0 : clampf ((float) n / 90, 0, 1), P.o.sound, P.o.music, P.screen == 0, P.half, A.evNow == EV_POWER ? 1.0f : 0 };
+	return { A.evNow == EV_DANCE ? 1.0f : A.night ? .2f : smooth (17, 21, A.hour ()), P.speed == 0 && P.screen ? 0 : clampf ((float) n / 90, 0, 1), P.o.sound, P.o.music, P.screen == 0, P.half, A.dark () ? 1.0f : 0 };
 }
 
 // --- vérification automatique : une partie courte par les mêmes gestes que le joueur ----------------------------------
@@ -712,6 +732,17 @@ int gameSelftest (std::string &rep)
 	for (int i = 0; i < 9000 && !A.night; i++) A.tick (.05f);
 	ok (A.night && A.hist.size () == 1 && A.guests.empty (), "la journée se termine");
 	A.nextDay (); ok (A.day == 2 && !A.night, "le lendemain commence");
+	{	// la gestion : une livraison, une surcharge, une facture
+		A.fresh ("Gestion", 9); A.money = 90000, A.level = 12, A.star = 2; A.place (defOf ("vending"), 14, 15, 0);
+		for (int i = 0; i < 900; i++) A.tick (.05f);
+		ok (A.have (G_CAN) > 0 && A.stat[ST_CRATES] > 0, "le livreur remplit la réserve");
+		for (auto &q : A.items) q.off = false; A.level = 30, A.star = 5, A.money = 900000; for (int i = 0; i < 6; i++) A.place (defOf (i < 4 ? "vr" : "racer"), 8 + 2 * (i % 5), 16 + 2 * (i / 5), 0);
+		bool tr_ = false; for (int i = 0; i < 2400 && !tr_; i++) A.tick (.05f), tr_ = A.trip;
+		ok (tr_, "une surcharge fait sauter le courant"); while (A.trip) A.breaker ();
+		A.setOff (3, true); ok (A.offN () == 1 && A.askGrid () && A.gridNext == 1, "éteindre, demander plus de puissance");
+		A.autoPay = false; for (int k = 0; k < 7; k++) { A.t = DAYLEN; for (int i = 0; i < 900 && !A.night; i++) A.tick (.05f); if (A.day == 7) break; A.nextDay (); }
+		ok (A.bills.size () == 1 && A.grid == 1 && A.payBill (0) && A.bills.empty (), "la facture du dimanche se paie");
+	}
 	bool m = true;
 	auto has = [&] (const char *n) { if (G.model (n) < 0) m = false, rep += std::string ("      modèle absent : ") + n + "\n"; };
 	for (int i = 0; i < NDEFS; i++) has (DEFS[i].id);
@@ -725,6 +756,12 @@ int gameSelftest (std::string &rep)
 	for (auto &q : DILEMMAS) has (q.who);
 	for (int i = 1; i < NEVENTS; i++) has (EVENTS[i].icon);
 	for (int i = 0; i < NFAM; i++) has (FAMS[i].icon);
+	for (int g = 0; g < NGOODS; g++) has (goodOf (g).model);
+	for (auto &q : SUPPLIERS) has (q.model);
+	for (auto &q : CONTRACTS) has (q.icon);
+	for (auto &q : BILLICONS) has (q);
+	for (auto &q : TELLS) has (q.who);
+	for (const char *q : { "van", "crate", "meter", "battery", "solar", "placard", "envelope", "postie", "i_bill", "i_plug", "i_sun", "i_shelf" }) has (q);
 	ok (m, "chaque objet, plat, lot, personnage et icône a son modèle");
 	A = s;
 	W.reset ();

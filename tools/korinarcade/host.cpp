@@ -1,6 +1,7 @@
 // host.cpp -- Korin Arcade sur le banc d'essai Linux, conduit par un script sur l'entrée (coordonnées : 720 de haut).
 //   wait s | move x y | down | up | click x y | rclick x y | wclick x z | wdrag x0 z0 x1 z1 (cases de la salle) | wheel n | key c|code
 //   panel n [a b] | tab n | half h | at x z | hour h | sel n | mode n | build id | give | level n | load f | event n | shot f.ppm | selftest | state
+//   deliver s (une livraison, s secondes après l'arrivée) | late (une facture en retard : la grève) | trip (la ligne saute) | slot n (ouvre la partie n et l'enregistre)
 #include "../korinville/host_egl.h"
 #include "state.h"
 #include <string.h>
@@ -45,6 +46,10 @@ int main (int n, char **a)
 		else if (c == "sel") i >> P.sel, run (0.3);
 		else if (c == "mode") { int m; i >> m, setMode (m), run (0.1); }
 		else if (c == "build") { std::string d; i >> d; setBuild (defOf (d.c_str ())), run (0.1); }
+		else if (c == "deliver") { int c2[NGOODS] = {}; for (int g = 0; g < NGOODS; g++) if (A.active (g)) c2[g] = 2; A.order (c2, SU_FLASH); for (int k = 0; k < 400; k++) A.tick (.05f); i >> x; for (int k = 0; k < (int) (x * 20); k++) A.tick (.05f); run (.1); }
+		else if (c == "late") { Bill b; b.day = A.day - 8, b.a[0] = 90000000, b.late = true, A.bills.push_back (b); for (int k = 0; k < 500; k++) A.tick (.05f); P.queue.clear (); A.ev.clear (); run (.3); }
+		else if (c == "trip") { A.grid = 0, A.assist = false, A.solar = 0, A.gadgets = 0; for (int k = 0; k < 900 && !A.trip; k++) A.tick (.05f); P.queue.clear (), run (1); }
+		else if (c == "slot") { int k; i >> k; printf ("partie %d : %d\n", k + 1, startLoad (k)); run (.5), gameSave (); }
 		else if (c == "give") A.money += 500000, A.parts += 200, run (.1);
 		else if (c == "level") i >> A.level, run (.1);
 		else if (c == "star") i >> A.star, run (.1);

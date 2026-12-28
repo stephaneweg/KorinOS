@@ -23,6 +23,13 @@ for _f in ('push', 'pop', 'pivot', 'kit', 'faces', 'box', 'cyl', 'lathe', 'spher
     setattr(Piece, _f, _w)
 
 
+_kit = Piece.kit
+def _soft(self, k, *a, **q):    # (un kit absent : la piece est notee incomplete, pack.py --add la refuse)
+    if os.path.isdir('%s/%s' % (KITS, KIT[k])): _kit(self, k, *a, **q)
+    else: self.partial = True
+Piece.kit = _soft; Piece.partial = False
+
+
 def new(name, s=S, **k):
     m = Piece(name, **k); m.push(s=s); ALL.append(m)
     m.piv[8] = [0, 0, 0, 20]; m.piv[9] = [0, 0, 0, 21]; m.piv[15] = [0, 0, 0, 5]
@@ -437,3 +444,23 @@ icon('prize', lambda m: (m.box(0, .05, 0, .7, .5, .7, 'gum', .02), m.box(0, .5, 
 icon('gift', lambda m: ticket_(m, 'purple', 'lav')); icon('cup', lambda m: m.kit('f', 'cup-coffee', (0, 0, 0), 2.6)); icon('photo', lambda m: (m.box(0, .15, 0, .84, .56, .3, 'dark', .05), m.box(-.2, .7, 0, .24, .1, .2, 'dark', .02), m.push((0, .43, .15), rx=90), m.cyl(0, 0, 0, .2, .14, 'silver', seg=16), m.cyl(0, .14, 0, .14, .02, 'neonb', seg=16), m.pop()))
 icon('up', lambda m: (m.push((0, .5, 0)), m.extrude([(-.15, -.45), (.15, -.45), (.15, .02), (.36, .02), (0, .46), (-.36, .02), (-.15, .02)], .2, 'neong', bevel=.04), m.pop())); icon('card', lambda m: (m.push((0, .5, 0), rz=8), m.box(0, -.42, 0, .62, .84, .06, 'white', .03), quad(m, 0, -.32, .034, .48, .5, 'purple'), quad(m, 0, .24, .034, .48, .08, 'gold'), m.pop())); icon('crown', lambda m: (m.lathe(0, 0, [(.3, .2), (.38, .44)], 'gold', 14, True), [m.push(ry=i * 60) or m.pyramid(.34, .42, 0, .16, .3, .1, 'gold') or m.sphere(.35, .74, 0, .05, 'neonr', 7) or m.pop() for i in range(6)]))
 icon('rotate', lambda m: (m.torus(0, .5, 0, .32, .075, 'white', 'z', 22, 7, 20, 310), m.push((.33, .56, 0), rz=8), m.extrude([(-.2, -.02), (.2, -.02), (0, .26)], .14, 'white', bevel=.02), m.pop())); icon('crossw', lambda m: [m.push((0, .5, 0), rz=a) or m.box(0, -.42, 0, .2, .84, .16, 'white', .04) or m.pop() for a in (-45, 45)])
+
+# === la gestion : livraisons, compteur, ombrieres, facture (econ.cpp) ==================================================
+def cap_(m, c='orange'): m.cyl(0, .60, 0, .205, .07, c, .19, 14); m.sphere(0, .66, 0, .17, c, 12, .5); m.box(0, .605, .2, .27, .02, .15, c, .008)
+def courier_(m): cap_(m); m.box(0, .16, .118, .2, .1, .02, 'orange', .005)
+def postie(m): cap_(m, 'navy'); m.box(0, .66, .165, .07, .05, .02, 'gold', .005); m.box(-.2, .1, .02, .1, .17, .2, 'brown', .02); m.box(-.2, .22, .02, .11, .06, .21, 'darkwood', .01); m.tube([(-.17, .27, .06), (0, .38, .13), (.13, .4, .04)], .012, 'darkwood', 5)
+def steward(m): [m.torus(a * .075, .47, .19, .05, .01, 'gold', 'z', 12, 5) for a in (-1, 1)]; m.box(.0, .30, .125, .045, .09, .02, 'red', .005); m.box(.2, .22, .12, .15, .2, .02, 'wood', .005); m.box(.2, .235, .132, .12, .15, .006, 'white', 0)
+person('courier', 'character-male-a', extra=courier_); person('postie', 'character-female-c', extra=postie); person('manager', 'character-male-e', extra=steward)
+m = new('crate', 1); m.kit('k', 'crate', (0, 0, 0), .24)
+m = new('shelf_s'); m.kit('sh', 'shelf-boxes', (0, 0, 0), .72)
+m = new('meter', 1); m.box(0, 0, 0, .62, .12, .3, 'stone', .02); m.box(0, .12, 0, .56, .92, .24, 'slate', .02); m.box(0, .16, .122, .46, .5, .02, 'grey', .01); m.box(0, .72, .122, .4, .22, .02, 'white', .01); quad(m, 0, .75, .135, .32, .14, 'screen')
+m.push((0, .24, .14), s=.32); m.extrude([(-.05, .0), (.32, .56), (.06, .56), (.2, 1.0), (-.3, .42), (-.03, .42)], .06, 'yellow'); m.pop(); m.tube([(-.2, 1.04, 0), (-.2, 1.3, 0), (-.2, 1.3, -.2)], .03, 'dark', 6); m.box(.2, 1.04, 0, .08, .06, .08, 'dark', .01)
+m = new('solar', 1); [m.box(x, 0, z, .1, h, .1, 'white', .01) for x in (-1.6, 1.6) for z, h in ((-1.2, 2.0), (1.2, 1.55))]
+m.push((0, 1.78, 0), rx=10.6); m.box(0, 0, 0, 3.9, .06, 3.1, 'silver', .01); [m.box(-1.43 + i * .955, .06, -1.01 + j * 1.01, .9, .035, .95, 'navy', .005) or [m.box(-1.43 + i * .955 + a * .3, .096, -1.01 + j * 1.01, .012, .004, .95, 'sky', 0) for a in (-.5, .5)] or [m.box(-1.43 + i * .955, .096, -1.01 + j * 1.01 + b * .32, .9, .004, .012, 'sky', 0) for b in (-.5, .5)] for i in range(4) for j in range(3)]; m.pop()
+m = new('battery', 1); m.box(0, 0, 0, .9, .1, .5, 'stone', .02); m.box(0, .1, 0, .8, .95, .42, 'white', .05); [m.box(-.22 + i * .15, .32, .215, .1, .42, .012, 'neong', 0) for i in range(4)]; m.box(0, .86, .215, .5, .05, .012, 'dark', 0)
+m = new('placard', 1); m.cyl(0, 0, 0, .018, .62, 'wood', seg=6); m.box(0, .5, 0, .5, .3, .03, 'white', .008); text(m, 'GREVE', 0, .59, .022, .13, 'red', .008)
+m = new('envelope', 1); m.box(0, 0, 0, .3, .2, .02, 'cream', .005); m.box(0, .08, .012, .05, .05, .01, 'red', .01)
+icon('bill', lambda m: (m.push((0, .5, 0), rz=-8), m.box(0, -.3, 0, .92, .62, .08, 'cream', .03), m.faces([[(-.44, .3, .045), (0, -.04, .06), (.44, .3, .045)]], 'sand'), m.push((0, -.02, .07), rx=90), m.cyl(0, -.02, 0, .11, .04, 'red', seg=14, base=True), m.pop(), m.pop()))
+icon('plug', lambda m: (m.push((0, .5, 0), rz=-35), m.box(0, -.12, 0, .44, .3, .26, 'green', .06), [m.box(x, .18, 0, .07, .24, .06, 'silver', .01) for x in (-.11, .11)], m.tube([(0, -.12, 0), (0, -.32, 0), (.1, -.44, 0), (.25, -.46, 0)], .045, 'dark', 7), m.pop()))
+icon('sun', lambda m: (m.sphere(0, .5, 0, .26, 'yellow', 16), [m.push((0, .5, 0), rz=a * 45) or m.box(0, .33, 0, .08, .15, .06, 'orange', .02) or m.pop() for a in range(8)]))
+icon('shelf', lambda m: m.kit('sh', 'shelf-boxes', (0, 0, 0), .95))

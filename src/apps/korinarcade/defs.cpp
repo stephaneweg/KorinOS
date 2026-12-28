@@ -41,8 +41,8 @@ const Def DEFS[] = {
 	{ "guitar", "Rock Star", "Cinq boutons de couleur et on se croit au stade.", K_ARCADE, MUSIC, 2, 1, 20, 9800, 83, 26, 13, 0, 3, 0, S_TWO, PO_PLAY, FL_MUSIC, .02f },
 	{ "karaoke", "Scène karaoké", "Le courage se vend au snack, juste à côté.", K_ARCADE, MUSIC, 2, 2, 24, 16500, 90, 36, 18, 0, 3, 2, S_RIDE, PO_DANCE, FL_MUSIC | FL_BIG, .025f },
 
-	{ "gacha", "Boule surprise", "On tourne, ça tombe, on en veut une autre.", K_ARCADE, F_NONE, 1, 1, 3, 480, 34, 5, 6, 0, 0, 1, S_FRONT, PO_PLAY, 0, .02f },
-	{ "photobooth", "Photomaton", "Quatre poses, quatre grimaces.", K_ARCADE, F_NONE, 1, 1, 11, 2300, 58, 12, 9, 0, 0, 2, S_FRONT, PO_WAVE, 0, .02f },
+	{ "gacha", "Boule surprise", "On tourne, ça tombe, on en veut une autre.", K_ARCADE, F_NONE, 1, 1, 3, 480, 40, 7, 6, 0, 0, 1, S_FRONT, PO_PLAY, 0, .02f },
+	{ "photobooth", "Photomaton", "Quatre poses, quatre grimaces.", K_ARCADE, F_NONE, 1, 1, 11, 2300, 66, 17, 9, 0, 0, 2, S_FRONT, PO_WAVE, 0, .02f },
 
 	// le snack
 	{ "vending", "Distributeur", "Des sodas frais, sans personne derrière.", K_SNACK, F_NONE, 1, 1, 2, 350, 0, 4, 3, 0, 0, 0, S_FRONT, PO_PLAY, FL_DRINK, .025f },
@@ -52,8 +52,9 @@ const Def DEFS[] = {
 	{ "stove", "Fourneau", "Burgers, frites et tacos.", K_SNACK, F_NONE, 1, 1, 6, 700, 0, 0, 0, 0, 0, 0, S_NONE, 0, FL_MOD, .02f },
 	{ "fountain_s", "Fontaine à sodas", "Trois goûts, et le quatrième qu'on fait en mélangeant.", K_SNACK, F_NONE, 1, 1, 7, 600, 0, 0, 0, 0, 0, 0, S_NONE, 0, FL_MOD, .02f },
 	{ "oven", "Four", "Pizzas et gaufres.", K_SNACK, F_NONE, 1, 1, 9, 1500, 0, 0, 0, 0, 0, 0, S_NONE, 0, FL_MOD, .02f },
-	{ "fridge", "Grand frigo", "Glaces, coupes et sushis.", K_SNACK, F_NONE, 1, 1, 13, 2800, 0, 0, 0, 0, 0, 0, S_NONE, 0, FL_MOD, .02f },
+	{ "fridge", "Grand frigo", "Glaces, coupes et sushis. Douze caisses de plus en réserve.", K_SNACK, F_NONE, 1, 1, 13, 2800, 0, 0, 0, 0, 0, 0, S_NONE, 0, FL_MOD, .02f },
 	{ "kitchen", "Plan de travail", "Le cuisinier va plus vite avec un évier.", K_SNACK, F_NONE, 1, 1, 8, 900, 0, 0, 0, 0, 0, 0, S_NONE, 0, FL_MOD, .01f },
+	{ "shelf_s", "Étagère de réserve", "Douze caisses de plus pour le snack.", K_SNACK, F_NONE, 1, 1, 5, 280, 0, 0, 0, 0, 0, 0, S_NONE, 0, 0, 0 },
 	{ "table2", "Table et deux chaises", "Pour manger assis, donc pour rester plus longtemps.", K_SNACK, F_NONE, 2, 1, 5, 220, 0, 0, 0, 0, 0, 1, S_CHAIRS, PO_EATSIT, 0, 0 },
 	{ "stools", "Bar et tabourets", "Deux places, peu de sol.", K_SNACK, F_NONE, 1, 1, 7, 320, 0, 0, 0, 0, 0, 1, S_STOOLS, PO_EATSIT, 0, 0 },
 	{ "booth", "Banquette", "Le rouge des vrais dîners américains.", K_SNACK, F_NONE, 2, 1, 9, 650, 0, 0, 0, 0, 0, 3, S_BOOTH, PO_EATSIT, 0, 0 },
@@ -115,21 +116,36 @@ const Def DEFS[] = {
 const int NDEFS = (int) (sizeof DEFS / sizeof *DEFS);
 int defOf (const char *id) { for (int i = 0; i < NDEFS; i++) if (!strcmp (DEFS[i].id, id)) return i; return -1; }
 
+static const struct { const char *id; float k; } KVA[] = {
+	{ "cab_shoot", .3f }, { "cab_maze", .3f }, { "cab_block", .3f }, { "cab_fight", .4f }, { "cab_race", .5f }, { "cab_table", .3f }, { "pin_a", .4f }, { "pin_b", .4f }, { "pin_c", .5f }, { "stu0", .4f }, { "rare0", .4f },
+	{ "claw", .5f }, { "mole", .5f }, { "skee", .4f }, { "basket", .4f }, { "wheel", .5f }, { "hammer", .4f }, { "pusher", .8f }, { "hockey", .9f }, { "billiard", .1f }, { "bowling", 1.5f },
+	{ "racer", 1.8f }, { "moto", 1.8f }, { "ski", 1.5f }, { "cockpit", 3 }, { "vr", 2.5f }, { "dance", 1.5f }, { "drums", 1.2f }, { "guitar", 1.2f }, { "karaoke", 2.5f }, { "gacha", .1f }, { "photobooth", .6f },
+	{ "vending", .6f }, { "popcorn", 1.2f }, { "icecart", .8f }, { "snackbar", .6f }, { "stove", 4 }, { "fountain_s", 1 }, { "oven", 5 }, { "fridge", .8f }, { "kitchen", .5f }, { "prizebar", .3f },
+	{ "bench", .5f }, { "press", 2 }, { "desk", .4f }, { "coffee", .8f }, { "server", 1.2f }, { "speaker", .5f }, { "jukebox", .5f }, { "disco", .3f }, { "robot", .2f }, { "aquarium", .6f }, { "fountain", .8f },
+	{ "lamp", .1f }, { "n_star", .1f }, { "n_heart", .1f }, { "n_play", .1f }, { "n_insert", .1f }, { "n_ghost", .1f }, { "n_open", .1f },
+};
+float kvaOf (int def)
+{
+	static float t[256]; static bool ok;
+	if (!ok) { ok = true; for (auto &q : KVA) { int k = defOf (q.id); if (k >= 0) t[k] = q.k; } }
+	return def >= 0 && def < 256 ? t[def] : 0;
+}
+
 const FamDef FAMS[NFAM] = {
 	{ "Divers", "", 0xa9b4c8, "i_coin" }, { "Rétro", "Coin rétro", 0x37d0ff, "cab_shoot" }, { "Flippers", "Galerie des flippers", 0xff9a3c, "pin_a" }, { "Tickets", "Fête foraine", 0xffd23c, "i_tick" },
 	{ "À deux", "Coin des duels", 0x5fe07a, "hockey" }, { "Simulateurs", "Circuit", 0xff5a5a, "racer" }, { "Musique", "Dancefloor", 0xff62d0, "dance" },
 };
 
 const RoomDef ROOMS[NROOMS] = {
-	{ "Le garage", "Là où tout commence.", 8, 14, 10, 8, 0, 1, 1, false, 0 },
-	{ "L'aile ouest", "De la place pour les coins à thème.", 0, 14, 8, 8, 3000, 4, 1, false, 1 },
-	{ "L'aile est", "Côté rue : idéale pour le snack.", 18, 14, 8, 8, 6500, 6, 2, false, 1 },
-	{ "La grande salle", "Le cœur du bâtiment.", 8, 7, 10, 7, 14000, 9, 2, false, 1 },
-	{ "Le salon ouest", "Calme, au fond.", 0, 7, 8, 7, 28000, 13, 3, false, 2 | 8 },
-	{ "Le salon est", "Assez grand pour une piste de bowling.", 18, 7, 8, 7, 42000, 15, 3, false, 4 | 8 },
-	{ "Le studio", "Créer ses propres jeux.", 0, 0, 9, 7, 22000, 11, 3, true, 8 | 16 },
-	{ "L'atelier", "Restaurer les trouvailles du marché.", 9, 0, 8, 7, 17000, 10, 3, true, 8 },
-	{ "La scène", "Un grand plateau pour les soirs de fête.", 17, 0, 9, 7, 120000, 20, 4, false, 8 | 32 },
+	{ "Le garage", "Là où tout commence.", 8, 14, 10, 8, 0, 1, 1, false, 0, 400 },
+	{ "L'aile ouest", "De la place pour les coins à thème.", 0, 14, 8, 8, 3000, 4, 1, false, 1, 500 },
+	{ "L'aile est", "Côté rue : idéale pour le snack.", 18, 14, 8, 8, 6500, 6, 2, false, 1, 600 },
+	{ "La grande salle", "Le cœur du bâtiment.", 8, 7, 10, 7, 14000, 9, 2, false, 1, 900 },
+	{ "Le salon ouest", "Calme, au fond.", 0, 7, 8, 7, 28000, 13, 3, false, 2 | 8, 1200 },
+	{ "Le salon est", "Assez grand pour une piste de bowling.", 18, 7, 8, 7, 42000, 15, 3, false, 4 | 8, 1400 },
+	{ "Le studio", "Créer ses propres jeux.", 0, 0, 9, 7, 22000, 11, 3, true, 8 | 16, 1100 },
+	{ "L'atelier", "Restaurer les trouvailles du marché.", 9, 0, 8, 7, 17000, 10, 3, true, 8, 1000 },
+	{ "La scène", "Un grand plateau pour les soirs de fête.", 17, 0, 9, 7, 120000, 20, 4, false, 8 | 32, 2400 },
 };
 const StyleDef FLOORS[NFLOORS] = {
 	{ "Moquette cosmique", 0, 1, 1 }, { "Béton ciré", 0, 1, 0 }, { "Damier rouge", 40, 2, 1 }, { "Parquet", 60, 3, 1 }, { "Carrelage clair", 60, 4, 1 }, { "Moquette néon", 90, 6, 2 }, { "Damier noir et blanc", 90, 8, 2 },
@@ -145,6 +161,37 @@ const Dish DISHES[NDISHES] = {
 	{ "f_shake", "Milk-shake", "f_shake", 5, 17, 8, "fountain_s", 0, 3, 3, 25 }, { "f_pizza", "Pizza", "f_pizza", 8, 25, 9, "oven", 3, 0, 0, 65 }, { "f_waffle", "Gaufre", "f_waffle", 5, 20, 10, "oven", 0, 3, 0, 35 },
 	{ "f_taco", "Tacos", "f_taco", 9, 29, 12, "stove", 3, 0, 1, 60 }, { "f_icecream", "Cornet glacé", "f_icecream", 6, 24, 13, "fridge", 0, 3, 3, 20 }, { "f_sushi", "Sushis", "f_sushi", 16, 46, 16, "fridge", 2, 0, 3, 50 },
 	{ "f_sundae", "Coupe géante", "f_sundae", 13, 42, 18, "fridge", 0, 4, 3, 40 }, { "f_ribs", "Ribs au miel", "f_ribs", 22, 64, 21, "oven", 4, 1, 0, 80 },
+};
+static const int KEEP[NDISHES] = { 6, 40, 4, 15, 12, 5, 7, 7, 6, 5, 25, 3, 14, 5 };
+Good goodOf (int g)
+{
+	if (g == G_CAN) return { "Canettes", "f_can", 1, 60, 2 };
+	if (g == G_CORN) return { "Pop-corn", "f_popcorn", 2, 30, 4 };
+	const Dish &d = DISHES[g];
+	return { d.name, d.model, d.cost, KEEP[g], d.level };
+}
+const Supplier SUPPLIERS[NSUPPLIERS] = {
+	{ "Le marché du quartier", "Livré demain matin. Tout se garde un jour de plus.", "courier", 0, 1, 1, 1, 1, 1 },
+	{ "Le grossiste", "15 % moins cher, mais après-demain, et six caisses au moins.", "courier", 1, .85f, 2, 6, 0, 2 },
+	{ "Flash", "Dans l'heure, 40 % plus cher. Pour rattraper une rupture.", "courier", 2, 1.4f, 0, 1, 0, 1 },
+};
+const GridDef GRIDS[NGRIDS] = { { 9.2f, 0 }, { 17.3f, 450 }, { 27.7f, 900 }, { 43.6f, 2400 }, { 55.4f, 4000 }, { 80, 7500 }, { 110, 12000 }, { 160, 20000 } };
+const ContractDef CONTRACTS[NCONTRACTS] = {
+	{ "Assurance", "3 % de plus sur la facture. Rembourse les amendes et la moitié des invendus.", "i_heart" },
+	{ "Tarif de nuit", "Le courant coûte 25 % de moins après 18 h, 12 % de plus avant.", "i_clock" },
+	{ "Courant vert", "10 % plus cher. Les clients l'apprécient : la réputation monte un peu chaque jour.", "i_plug" },
+};
+const char *const BILLNAMES[NBL] = { "Salaires", "Électricité", "Entretien", "Loyer", "Fournisseurs", "Assurance" }, *const BILLICONS[NBL] = { "i_people", "i_bolt", "i_wrench", "i_door", "i_truck", "i_heart" };
+const TellDef TELLS[NTELLS] = {
+	{ "worker", "Le compteur", "Chaque machine tire sur la ligne, et la ligne a une limite : la jauge, sous l'heure. Si elle déborde trop longtemps, tout saute. Touchez la jauge pour demander plus de puissance." },
+	{ "gilda", "L'enveloppe du dimanche", "Chaque dimanche soir, la facture : salaires, courant, entretien, loyer. La pastille de votre argent dit ce qu'il faut garder de côté. Et la première, je t'en paie la moitié." },
+	{ "cook", "Le stock du snack", "Ce qu'on vend, il faut l'avoir ! Je t'ai pris de quoi commencer. Ensuite, la commande type repart toute seule chaque soir ; règle-la, ou commande toi-même, dans « Le stock »." },
+	{ "worker", "Ça a sauté", "Trop de machines à la fois. Relancez les disjoncteurs, éteignez les plus gourmandes, ou demandez une ligne plus grosse : deux jours de délai." },
+	{ "worker", "Deux étoiles, deux idées", "Le grossiste accepte de nous livrer : moins cher, mais un jour plus tard. Et dans « L'énergie », des ampoules LED pour alléger la ligne." },
+	{ "host", "Voir plus grand", "Un intendant peut prendre la réserve et les prix en main. Et l'énergie a du neuf : veille automatique, ombrières solaires, contrats. La touche G colore la salle : vert, ça rapporte ; rouge, ça coûte." },
+	{ "barnabe", "Bravo. Vraiment.", "Une batterie garde le soleil pour le soir et efface les coupures. Je vous le dis parce que vous l'auriez trouvé. À Mégafun, nous avons un groupe électrogène. Il fume." },
+	{ "gilda", "Du nouveau dans la boutique", "Pendant ton absence, j'ai mis de l'ordre : la facture passe le dimanche, le snack a une réserve, et la ligne électrique une limite. Ta puissance et trois jours de réserve sont offerts, et je t'aide pour tout. Pour gérer toi-même : « L'argent »." },
+	{ "host", "On fait la grève", "La facture est en retard, chef, et nos salaires sont dessus. On revient dès qu'elle est payée. Gilda prête, si besoin." },
 };
 const Duo DUOS[] = { { 5, 4, "Le classique" }, { 0, 1, "Le stade" }, { 7, 1, "La soirée film" }, { 8, 10, "La fête foraine" }, { 9, 3, "La fiesta" }, { 2, 6, "Le goûter" }, { 13, 4, "Le grand ranch" }, { 11, 12, "Le chic" } };
 const int NDUOS = 8;
@@ -168,7 +215,7 @@ const char *const FIRST[] = { "Adam", "Agathe", "Alix", "Amine", "Anouk", "Aya",
 const int NFIRST = 48;
 
 const TradeDef TRADES[NTRADES] = {
-	{ "Animateur", "Vide les caisses et nettoie la salle.", "host", 38, 5 }, { "Technicien", "Répare, entretient et restaure.", "worker", 48, 7 }, { "Cuisinier", "Sert au comptoir du snack.", "cook", 44, 5 }, { "Créateur", "Invente vos jeux au studio.", "coder", 85, 11 },
+	{ "Animateur", "Vide les caisses et nettoie la salle.", "host", 38, 5 }, { "Technicien", "Répare, entretient et restaure.", "worker", 48, 7 }, { "Cuisinier", "Sert au comptoir du snack.", "cook", 44, 5 }, { "Créateur", "Invente vos jeux au studio.", "coder", 85, 11 }, { "Intendant", "Négocie les prix, évite les ruptures et coupe les veilles inutiles. Hors de l'effectif.", "manager", 95, 13 },
 };
 const TraitDef TRAITS[NTRAITS] = {
 	{ "Rapide", "Marche et travaille plus vite." }, { "Souriant", "Les clients autour sont plus contents." }, { "Économe", "Son salaire est plus bas." }, { "Apprenti", "Apprend deux fois plus vite." },
@@ -253,6 +300,10 @@ const QuestDef QUESTS[] = {
 	{ W_GILDA, 24, 4, 27, "Le secret de l'oncle Paul", "Ton oncle dessinait des bornes. Il n'en a jamais construit une seule. Fais un jeu dont il serait fier.", { { S_BESTGAME, nullptr, 90, "Sortir un jeu noté 9" }, { ST_HAPPY, nullptr, 1500, "1 500 clients ravis" }, G0 }, 45000, 520, 0, "Il aurait râlé. Donc il aurait adoré." },
 	{ W_BARNABE, 26, 4, 28, "Le dernier duel", "Une semaine. Vous et moi. Le perdant porte la casquette de l'autre.", { { ST_WEEKS, nullptr, 5, "Battre Mégafun cinq semaines" }, { S_DAYGUESTS, nullptr, 300, "300 clients en une journée" }, G0 }, 80000, 600, 0, "Elle est… seyante, votre casquette." },
 	{ W_GILDA, 28, 5, 29, "La borne en or", "Une dernière chose, et après je te laisse tranquille. Offre-toi la borne en or. Tu l'as bien méritée.", { { S_HAVE, "goldcab", 1, "Installer la borne en or" }, { S_RATING, nullptr, 47, "Une réputation de 4,7" }, G0 }, 100000, 700, 0, "Bon. Et le grenier, tu en ferais quoi ?" },
+	{ W_MARCEL, 6, 1, -1, "Le quai de livraison", "Un snack sans caisses, c'est un comptoir. Règle ta commande, et regarde le camion travailler.", { { ST_CRATES, nullptr, 25, "Recevoir 25 caisses" }, G0, G0 }, 800, 50, 0, "Rien de tel que l'odeur du carton le matin." },
+	{ W_ISA, 7, 2, -1, "Plus de jus", "Le tableau chauffe, chef. Appelle le réseau avant qu'il ne nous appelle.", { { ST_GRID, nullptr, 1, "Faire augmenter la puissance" }, { S_MACHINES, nullptr, 18, "Avoir 18 machines" }, G0 }, 1500, 80, 3, "Écoute ça : plus un seul néon qui tremble." },
+	{ W_GILDA, 9, 2, -1, "Les bons comptes", "Une facture payée, c'est une facture qu'on ne relit pas. Ton oncle, lui, les collectionnait.", { { ST_BILLS, nullptr, 3, "Payer 3 factures à l'heure" }, G0, G0 }, 2500, 110, 0, "Je les ai encadrées. Dans l'entrée." },
+	{ W_NINA, 14, 3, -1, "La salle au soleil", "Des panneaux sur un parking d'arcade ! Mes abonnés vont fondre. Au sens propre.", { { ST_SOLAR, nullptr, 2, "Installer 2 ombrières solaires" }, G0, G0 }, 8000, 240, 0, "Le titre : « Ils jouent au soleil sans bronzer »." },
 };
 const int NQUESTS = (int) (sizeof QUESTS / sizeof *QUESTS);
 
@@ -282,6 +333,8 @@ const EventDef EVENTS[NEVENTS] = {
 	{ "Averse", "On s'abrite chez vous, et on reste.", "i_door", 5, 1, 0, 80, false },
 	{ "La critique", "Elle prend des notes. Elle ne sourit pas. Elle a faim.", "girl_d", 9, 2, 0, 60, false },
 	{ "Sortie d'école", "Deux classes et un seul professeur.", "i_people", 9, 2, 0, 60, false },
+	{ "Alerte du réseau", "Restez sous 70 % de votre puissance : le réseau vous dira merci en pièces.", "i_plug", 9, 2, 0, 60, false },
+	{ "Grève des camions", "Rien ne roule : les livraisons prévues demain prendront un jour de plus.", "i_truck", 8, 2, 0, 40, false },
 };
 
 const CityDef CITIES[NCITIES] = {

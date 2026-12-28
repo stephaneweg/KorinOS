@@ -16,6 +16,7 @@ struct Item {
 	int64_t box = 0, earned = 0, today = 0;	// la caisse, le total, la journée
 	int boxN = 0, plays = 0, playsToday = 0;
 	int state = 0, taps = 0;		// 0 marche, 1 en panne, 2 déréglée (elle donne trop)
+	bool off = false; float kwh = 0, net = 0;	// éteinte ; le courant du jour ; ce qu'elle a rapporté hier, tout compris
 	// le moment
 	std::vector<int> sit, line;		// les clients (id) assis et ceux qui attendent
 	int corner = -1; bool reach = true; float hit = 0, busy = 0;
@@ -58,10 +59,19 @@ struct Project { bool on = false; std::string name; int genre = 0, theme = 0, to
 struct Lot { int kind = 0, def = -1, rare = -1, n = 0, bid = 0, value = 0, limit = 0; int state = 0; };	// kind : 0 borne usée, 1 rareté, 2 caisse de pièces ; state : 0 en vente, 1 à vous, 2 perdu, 3 votre offre tient
 struct Resto { int def = -1, rare = -1; float prog = 0; };
 struct QRun { int q = 0; int64_t base[3] = {}; };
-struct DaySum { int day = 0, guests = 0, happy = 0, plays = 0, dishes = 0, prizes = 0, away = 0; int64_t games = 0, snack = 0, lots = 0, wages = 0, power = 0, other = 0; float rep = 0; int64_t net () const { return games + snack + other - lots - wages - power; } int64_t in () const { return games + snack; } };
+struct DaySum { int day = 0, guests = 0, happy = 0, plays = 0, dishes = 0, prizes = 0, away = 0; int64_t games = 0, snack = 0, lots = 0, wages = 0, power = 0, other = 0, rent = 0; float rep = 0, kwh = 0, peak = 0; int waste = 0; int64_t net () const { return games + snack + other - lots - wages - power - rent; } int64_t in () const { return games + snack; } };
+
+// la réserve, les livraisons, les factures (econ.cpp)
+struct Batch { int g = 0, n = 0, until = 0; };	// until : le dernier jour où l'on peut le vendre
+struct Order { int sup = 0, day = 0; float at = 0; int n[NGOODS] = {}; int units () const { int k = 0; for (int q : n) k += q; return k; } };	// n : des unités
+struct Bill { int day = 0; int64_t a[NBL] = {}; bool late = false; int64_t total () const { int64_t k = 0; for (int64_t q : a) k += q; return k; } int limit () const { return day + 5; } };
+enum { V_COURIER, V_ELEC, V_POST };
+struct Visitor { int kind = 0, phase = 0, trips = 0, good = -1, pose = PO_WALK, variant = 0; v2 p; float ry = 0, t = 0; std::vector<v2> path; size_t at = 0; int load[NGOODS] = {}; };
+struct Van { float x = -99; int st = 0, sup = 0; };	// 0 absente, 1 arrive, 2 garée, 3 repart
 
 enum EvK { E_MONEY, E_XP, E_LEVEL, E_STAR, E_QUEST, E_NEWQUEST, E_MEDAL, E_BROKEN, E_FIXED, E_TAP, E_PLACED, E_SOLD, E_CLEANED, E_SERVED, E_COMBO, E_JACKPOT, E_PRIZE, E_EVENT, E_EVENTEND, E_CORNER, E_GAME, E_DILEMMA, E_RESTORED,
-	E_PARTS, E_CLOSE, E_NIGHT, E_MORNING, E_ROOM, E_NO, E_HAPPY, E_PLAY, E_BUG, E_BREAKER, E_WEEK, E_LEVELSTAFF, E_TOAST, E_COIN };
+	E_PARTS, E_CLOSE, E_NIGHT, E_MORNING, E_ROOM, E_NO, E_HAPPY, E_PLAY, E_BUG, E_BREAKER, E_WEEK, E_LEVELSTAFF, E_TOAST, E_COIN,
+	E_TRIP, E_GRID, E_BILL, E_PAID, E_LATE, E_DELIVERED, E_OUT, E_TELL, E_OVER, E_WASTE };
 struct Ev { int k = 0; v2 p { -1, -1 }; int64_t n = 0; int a = 0; std::string s; };
 
 struct Corner { int fam = 0, n = 0; v2 p; };
@@ -91,16 +101,26 @@ struct Hall {
 	bool finale = false, spoken = false;		// (la fin a été montrée ; l'habitué du jour est passé)
 	int bestDay = 0; int64_t bestMoney = 0;
 	double played = 0;
+	// la gestion (econ.cpp)
+	bool assist = false, autoPay = true, autoOrder = true, old = false;	// assist : Gilda s'occupe de tout ; old : une partie d'avant la refonte
+	int cover = 2, autoSup = 0, hold[NGOODS];			// jours d'avance, fournisseur, et par article : - 1 selon les ventes, sinon des caisses
+	std::vector<Batch> pantry; std::vector<Order> orders; std::vector<Bill> bills;
+	int64_t due[NBL] = {}, lastBill = 0; int billsN = 0, trust = 0;	// trust : semaines sans retard
+	float sold[NGOODS] = {}; int soldDay[NGOODS] = {}; uint32_t seen = 0, told = 0; int promo = -1;
+	int grid = 0, gridNext = -1, gridDay = 0, led = 0, gadgets = 0, solar = 0, contracts = 0;
+	float loadH[12] = {}, loadY[12] = {}, battery = 0, energy = 0;	// energy : le prix du courant du jour
 
 	// le moment
 	std::vector<Guest> guests; std::vector<Trash> trash; std::vector<Ev> ev; std::vector<Corner> corners;
 	int cell[GH][GW], wallc[GH][GW]; float charm[GH][GW], loud[GH][GW]; uint8_t crowd[GH + 1][GW];
 	int rev = 0;					// change avec le plan (world.cpp refait ses textures)
+	float kva = 0, sun = 0, heat = 0, loadT = 0, slowT = 0, tripT = 0, alertBad = 0, restless = 0; bool trip = false, over = false; int cargo[NGOODS] = {}, posted = 0; uint32_t outSaid = 0;
+	std::vector<Visitor> visitors; Van van;
 	float spawn = 0; int nextId = 1, trashId = 1, combo = 0; float comboT = 0;
 	std::string why;				// pourquoi un geste est refusé
 	Rng r;
 
-	void fresh (const std::string &nm, uint32_t sd, int cty = 0, int bon = 0);
+	void fresh (const std::string &nm, uint32_t sd, int cty = 0, int bon = 0, bool help = false);
 	void tick (float dt);
 	std::string save (); bool load (const std::string &s);
 
@@ -140,7 +160,7 @@ struct Hall {
 	bool cleanAt (v2 p, float rad, bool byHand);
 	int serve (int i);					// un coup de main au comptoir -> clients servis
 	bool snackOk () const; int count (const char *id) const; int countFam (int f, bool ok = false) const; int menuN () const, shelfN () const, shelfMax () const;
-	bool dishOk (int k) const;
+	bool dishOk (int k) const; bool dishReady (int k) const { return dishOk (k) && have (k) > 0; } int readyN () const { int n = 0; for (int k : menu) n += k >= 0 && dishReady (k); return n; }
 	int capacity () const;
 
 	// l'équipe
@@ -155,11 +175,25 @@ struct Hall {
 	// ce qui se passe
 	bool canLaunch (int e, std::string *why = nullptr) const; int64_t eventCost (int e) const; bool launch (int e); void breaker ();
 	float arrivals () const;				// clients par seconde
+	// l'électricité
+	float cap () const { return GRIDS[grid].kva; } float draw () const, lightKva (int room) const, sunKva () const, tariff () const; float standby () const;
+	bool dark () const { return trip || evNow == EV_POWER; } int shed (); void setOff (int i, bool off); int offN () const;
+	bool askGrid (); int64_t ledCost (int room) const, solarCost () const { return 2000 + 700 * solar; } bool buyLed (int room), buySolar (), buyGadget (int g); static int64_t gadgetCost (int g) { return g == GR_ECO ? 2500 : 6000; } static int gadgetStar (int g) { return g == GR_ECO ? 3 : 4; }
+	bool toggleContract (int c);
+	// la réserve
+	int have (int g) const, incoming (int g) const, storeMax () const, stored () const, lastDay (int g) const; bool active (int g) const; static int goodOfItem (const Item &i);
+	int64_t cratePrice (int g, int sup) const; bool order (const int *crates, int sup, bool ask = true); bool supplierOk (int s, std::string *why = nullptr) const; int targetOf (int g) const; int64_t autoBuy (); int take (int g);
+	bool credit () const { return trust >= 3 && !overdue (); } const Worker *manager () const { for (auto &w : staff) if (w.trade == T_MANAGER) return &w; return nullptr; }
+	// les factures
+	int64_t rentWeek () const, owed () const, maintenance () const; bool overdue () const { for (auto &b : bills) if (day > b.limit ()) return true; return false; } bool strike () const { for (auto &b : bills) if (day > b.day + 7) return true; return false; }
+	bool payBill (int i); void tell (int k) { if (!(told >> k & 1)) told |= 1u << k, say (E_TELL, { -1, -1 }, 0, k); }
+	int64_t netOf (const Item &i, bool yesterday = false) const;	// ce qu'elle rapporte vraiment
+	int64_t dayNeed () const;		// ce qu'une journée ajoute à la facture
 	// la progression
 	int64_t value (const Goal &g, const QRun *q = nullptr, int k = 0) const;
 	int goalsDone () const; bool starReady () const; void nextStar ();
 	bool questReady (const QRun &q) const; void claim (int qi);
-	int64_t need (int lv) const; int cap () const { return star * 6; }
+	int64_t need (int lv) const; int maxLevel () const { return star * 6; }
 	bool borrow (); int64_t borrowable () const;
 	void nextDay (); void endDay ();
 	float hour () const { return 10 + 12 * (t < DAYLEN ? t / DAYLEN : 1); }
@@ -181,7 +215,8 @@ private:
 	void startEvent (int e), endEvent (), stepEvent (float dt), release (Project &p);
 	void quests_ (), medals_ (), candidates (); void emote (Guest &g, const char *ic) { g.emo = ic, g.emoT = 1.8f; }
 	void breakDown (int i);
-	bool powered (const Item &i) const { return evNow != EV_POWER || i.D ().fam == FLIP; }
+	bool powered (const Item &i) const { return !i.off && (!dark () || i.D ().fam == FLIP); }
+	void econTick (float dt), econNight (), econMorning (), cut (int i), stepPower (float dt), stepVisitors (float dt), deliver (Visitor &v), addStock (int g, int n, int more), migrate (), applyGrid (), newGoods (), makeBill (), picket (Worker &w, float dt);
 	uint32_t pathStamp = 0;
 };
 
