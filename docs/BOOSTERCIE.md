@@ -79,4 +79,4 @@ sh tools/office/build.sh boostercie      # Pi
 - Korin PC sous QEMU q35 (`tools/boostercie/pctest.py`) : lancement, `--selftest` 15 sur 15 et écran titre, sans GPU (`--flat`).
 - Pi : compilé et lié en AArch64, jamais lancé.
 - **Pas confirmé** : l'essai sur un vrai PC (images par seconde, son), tout sur le Pi. Un grand complexe demande environ 410 000
-  triangles par image ; la qualité « Légère » est là pour les petites machines. Paquet pas encore publié.
+  triangles par image ; la qualité « Légère » est là pour les petites machines. Le paquet PC `boostercie` 1.0.0 est publié (28/12/2026, korin-package).
