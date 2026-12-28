@@ -18,7 +18,7 @@ The portraits on the left open the quests; a hand shows where to act at first.
 | | |
 |---|---|
 | Machines | seven kinds; four of the same family side by side make a **theme corner** (+20%) |
-| Snack bar | a counter, a menu of six dishes, tables: customers stay longer |
+| Snack bar | a counter, a menu of six dishes, tables: customers stay longer. What it sells is bought ahead |
 | Prizes | tickets are traded at the counter; a fine shelf makes people play |
 | Team | hosts, technicians, cooks and designers; they learn on the job |
 | Workshop | cabinets and rarities to win at Monday's auctions, then restore |
@@ -31,8 +31,23 @@ The portraits on the left open the quests; a hand shows where to act at first.
 * **Prices** have three notches, in “Report and prices”, “The snack bar” and “Prizes”.
 * **Stars**: three goals out of five and a level are enough. Each star opens new rooms, machines and customers.
 * **Megafun**, across the street, counts its customers too: whoever has most on Sunday evening wins the week.
-* **Out of money?** “Report and prices”: Aunt Gilda lends some.
+* **Out of money?** “Money”: Aunt Gilda lends some.
 * After the fifth star you can start over in **another city**, with a bonus.
+
+## Running the shop
+
+* **The bill** comes every Sunday evening: wages, electricity, upkeep, rent. “Money” shows what to set aside and the next seven
+  days. Pay it before Friday; late, it costs 5% more, suppliers wait, then the team goes on strike. The **rent** rises with every
+  room you add.
+* **The power line** has a limit: the gauge, under the clock. Too long in the red and everything trips: reset the three breakers.
+  Switch a machine off (its card, the bolt), ask for **more power** (it takes two days), or use less: LEDs, automatic standby,
+  solar canopies, a battery.
+* **Snack bar stock**: every dish is bought ready-made, in crates of ten, and keeps for a while. The **standing order** goes out by
+  itself every evening. Three suppliers: the market (tomorrow), the wholesaler (in two days, cheaper), Flash (within the hour,
+  dearer). Shelves and fridges give more room.
+* **The steward**, at three stars, haggles over prices and tops up the stock.
+* **The G key** colours the machines: green earns, red costs more than it makes.
+* **“Gilda helps me with everything”**, in “Money”: she pays, orders and watches the line. Tick or untick it any time.
 
 ## Mouse and keyboard
 
@@ -47,6 +62,7 @@ The portraits on the left open the quests; a hand shows where to act at first.
 | Space, 1, 3 | pause, normal speed, three times faster |
 | C | recentre the view |
 | + and - | zoom |
+| G | which machines earn, in colours |
 | P | photo mode |
 | F9 | full screen |
 | Esc | menu |
@@ -57,4 +73,5 @@ The portraits on the left open the quests; a hand shows where to act at first.
 
 ## Saved games
 
-`HOME:/korinarcade/arcade1.txt` to `arcade3.txt`; `options.txt` keeps the settings.
+`HOME:/korinarcade/arcade1.txt` to `arcade3.txt`; `options.txt` keeps the settings. A game from before version 1.1 is
+converted when opened; the old one stays beside it, as `arcade1.ka1.txt`.

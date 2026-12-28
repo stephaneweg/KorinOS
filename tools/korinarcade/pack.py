@@ -2,8 +2,10 @@
 """pack.py -- src/apps/korinarcade/data/arcade.pak, avec les outils de Korinville (tools/korinville : meshlib, pakfile).
 
     KENNEY_KITS=~/kits python3 tools/korinarcade/pack.py [sortie] [nom...]     (~/kits : voir kaykit.py)
+    KENNEY_KITS=~/kits python3 tools/korinarcade/pack.py --add nom...          (refait ou ajoute ces modeles dans le
+        paquet existant, sans toucher aux autres : il suffit des kits dont ils viennent)
 """
-import colorsys, os, sys
+import colorsys, os, struct, sys
 import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.append(os.path.join(HERE, '../korinville'))
@@ -22,6 +24,32 @@ meshlib._c('skA', 56, *SKINS[0].split()[:2]); meshlib._c('skB', 57, *SKINS[0].sp
 meshlib._c('screen', 59, '20264e', '141834', 0); meshlib._c('gum', 60, 'ff5fa8', 'd12f8e'); meshlib._c('greyhair', 61, 'eceaf2', 'b8b6c8')
 O, V, G, B = (2, 2), (6, 2), (1, 2), (5, 2)
 pakfile.TINTS = {}; pakfile.RAWVAR = {'a': 2}
+PAK = os.path.join(HERE, '../../src/apps/korinarcade/data/arcade.pak')
+def add(names):
+    n = 1 + len(SKINS); LAYER['korin'] = 0                       # (les couches du paquet : korin, les habits des bornes, les kits, les passants)
+    for k in meshlib.KIT: LAYER[k] = n; n += 1 + pakfile.RAWVAR.get(k, 0) + (4 if k == 'p' else 0)
+    b = open(PAK, 'rb').read(); T = 324
+    mg, nm, nv, ni, nl, ext = struct.unpack('<4sIIIIf', b[:24]); assert mg == b'KVP1' and nl == n, (nl, n)
+    p = 24 + nm * T; pal = b[p:p + nl * 16384]; p += nl * 16384; V = b[p:p + nv * 16]; I = np.frombuffer(b, '<u4', ni, p + nv * 16)
+    tab = {b[24 + i * T:56 + i * T].rstrip(b'\0').decode(): b[24 + i * T:24 + (i + 1) * T] for i in range(nm)}
+    import models
+    ms = [m for m in models.ALL if m.V and m.name in names]; assert {m.name for m in ms} == set(names), set(names) - {m.name for m in ms}
+    assert not [m.name for m in ms if m.partial], [m.name for m in ms if m.partial]
+    # une piece qui fixe l'echelle : le paquet garde la sienne
+    big = max(np.abs(np.concatenate(m.V)).max() for m in ms); assert big <= ext, (big, ext)
+    ref = models.Piece('~'); ref.V, ref.N, ref.C, ref.L, ref.I = [np.array([[ext / 1.0001, 0, 0]] * 3)], [np.array([[0, 1, 0]] * 3)], [np.zeros((3, 3))], [np.zeros(3, int)], [np.array([[0, 1, 2]])]
+    t = PAK + '.add'; pakfile.write(t, ms + [ref], np.frombuffer(pal, np.uint8).reshape(nl, 256, 16, 4), {LAYER['korin'], LAYER['a'], LAYER['p']}); c = open(t, 'rb').read(); os.remove(t)
+    _, m2, v2, i2, _, e2 = struct.unpack('<4sIIIIf', c[:24]); assert abs(e2 - ext) < 1e-4, (e2, ext)
+    q = 24 + m2 * T + nl * 16384; V2 = c[q:q + v2 * 16]; I2 = np.frombuffer(c, '<u4', i2, q + v2 * 16)
+    new = {c[24 + i * T:56 + i * T].rstrip(b'\0').decode(): c[24 + i * T:24 + (i + 1) * T] for i in range(m2 - 1)}
+    ot, ov, oi, nv_, ni_ = [], [], [], 0, 0
+    for name in list(tab) + [k for k in new if k not in tab]:
+        e, vb, ib = (new[name], V2, I2) if name in new else (tab[name], V, I)
+        f, k = struct.unpack('<II', e[32:40]); J = ib[f:f + k]; lo, hi = (int(J.min()), int(J.max()) + 1) if k else (0, 0)
+        ot.append(e[:32] + struct.pack('<II', ni_, k) + e[40:]); ov.append(vb[lo * 16:hi * 16]); oi.append((J - lo + nv_).astype('<u4').tobytes()); nv_ += hi - lo; ni_ += k
+    with open(PAK, 'wb') as f: f.write(b'KVP1' + struct.pack('<IIIIf', len(ot), nv_, ni_, nl, ext) + b''.join(ot) + pal + b''.join(ov) + b''.join(oi))
+    print('%s : %d modeles (%d refaits ou ajoutes), %d triangles' % (PAK, len(ot), len(new), ni_ // 3))
+if sys.argv[1:2] == ['--add']: add(sys.argv[2:]); sys.exit()
 pal, nvar = pakfile.layers()
 hexc = pakfile.hexc
 # les teintes des passants : tout ce qui n'est ni peau, ni cheveux bruns, ni gris tourne dans le cercle des couleurs

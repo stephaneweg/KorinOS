@@ -12,6 +12,7 @@ struct World {
 	int hover = -1, hidden = -1, sale = -1;	// un objet sous la souris, un objet en main, une pièce à vendre montrée
 	int tryZone = -1, tryStyle = 0; bool tryWall = false;	// (l'essai d'un sol ou d'un mur, au survol)
 	int look (const Hall &h, int q, bool wall) const { return tryZone >= 0 && tryWall == wall && tryZone == Hall::zone (q) ? tryStyle : (wall ? h.wallS : h.floorS)[q]; }
+	bool heat = false;		// la salle colorée par ce que chaque machine rapporte
 	bool saleMode = false, dirty = true, low = false;	// low : murs tous bas (poser des objets)
 	float density = 1, power = 1;
 	static void hooks ();			// avant G.init
@@ -36,7 +37,7 @@ private:
 	struct Car { int m, v; float x, z, sp; }; std::vector<Car> cars;
 	std::vector<int> defM;
 	int seenRev = -1, seenCity = -1, seenWalls = 0; std::string seenName; bool seenDisco = false;
-	float spark = 0, busX = -99, vanX = -99, lightT = 0;
+	float spark = 0, busX = -99, lightT = 0;
 	Rng r;
 	void paint (Hall &h);
 	void lamp (std::vector<uint8_t> &t, float x, float z, float rad, float R, float Gg, float B);

@@ -18,7 +18,7 @@ Les portraits, à gauche, ouvrent les quêtes ; une main montre où agir au déb
 | | |
 |---|---|
 | Machines | sept sortes ; quatre d'une même famille côte à côte font un **coin à thème** (+20 %) |
-| Snack | un comptoir, une carte de six plats, des tables : les clients restent plus longtemps |
+| Snack | un comptoir, une carte de six plats, des tables : les clients restent plus longtemps. Ce qu'il vend s'achète d'avance |
 | Lots | les tickets s'échangent au comptoir ; une belle vitrine fait jouer |
 | Équipe | animateurs, techniciens, cuisiniers et créateurs ; ils progressent en travaillant |
 | Atelier | des bornes et des raretés à gagner aux enchères du lundi, puis à restaurer |
@@ -33,8 +33,23 @@ Les portraits, à gauche, ouvrent les quêtes ; une main montre où agir au déb
 * **Les étoiles** : trois objectifs sur cinq et un niveau suffisent. Chaque étoile ouvre des pièces, des machines et des
   clients nouveaux.
 * **Mégafun**, la salle d'en face, compte ses clients aussi : qui en a le plus le dimanche soir gagne la semaine.
-* **Plus un sou ?** « Bilan et prix » : tante Gilda prête.
+* **Plus un sou ?** « L'argent » : tante Gilda prête.
 * Après la cinquième étoile, on peut tout recommencer dans **une autre ville**, avec un bonus.
+
+## Tenir la boutique
+
+* **La facture** arrive chaque dimanche soir : salaires, électricité, entretien, loyer. « L'argent » montre ce qu'il faut garder
+  et les sept jours à venir. Elle se paie avant le vendredi ; en retard, elle coûte 5 % de plus, les fournisseurs attendent, puis
+  l'équipe fait grève. Le **loyer** monte à chaque pièce ajoutée.
+* **La ligne électrique** a une limite : la jauge, sous l'heure. Au rouge trop longtemps, tout saute : relancez les trois
+  disjoncteurs. Éteignez une machine (sa fiche, l'éclair), demandez **plus de puissance** (deux jours de délai), ou consommez moins :
+  LED, veille automatique, ombrières solaires, batterie.
+* **Le stock du snack** : chaque plat s'achète fini, par caisses de dix, et se garde plus ou moins longtemps. La **commande type**
+  repart seule chaque soir. Trois fournisseurs : le marché (demain), le grossiste (après-demain, moins cher), Flash (dans l'heure,
+  plus cher). Étagères et frigos agrandissent la réserve.
+* **L'intendant**, à trois étoiles, négocie les prix et dépanne le stock.
+* **La touche G** colore les machines : vert, elle rapporte ; rouge, elle coûte plus qu'elle ne gagne.
+* **« Gilda m'aide pour tout »**, dans « L'argent » : elle paie, commande et surveille la ligne. À cocher ou décocher quand on veut.
 
 ## Souris et clavier
 
@@ -49,6 +64,7 @@ Les portraits, à gauche, ouvrent les quêtes ; une main montre où agir au déb
 | Espace, 1, 3 | pause, vitesse normale, trois fois plus vite |
 | C | recentrer la vue |
 | + et - | zoomer |
+| G | les machines qui rapportent, en couleurs |
 | P | mode photo |
 | F9 | plein écran |
 | Échap | menu |
@@ -59,4 +75,5 @@ Les portraits, à gauche, ouvrent les quêtes ; une main montre où agir au déb
 
 ## Les parties
 
-`HOME:/korinarcade/arcade1.txt` à `arcade3.txt` ; `options.txt` garde les réglages.
+`HOME:/korinarcade/arcade1.txt` à `arcade3.txt` ; `options.txt` garde les réglages. Une partie d'avant la version 1.1 est
+convertie à l'ouverture ; l'ancienne reste à côté, en `arcade1.ka1.txt`.

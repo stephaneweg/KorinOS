@@ -9,7 +9,7 @@ namespace kv {
 
 enum Mode { M_SELECT, M_BUILD, M_MOVE, M_SELL, M_FLOOR, M_WALL };
 enum Panel { PN_NONE, PN_SHOP, PN_STAFF, PN_SNACK, PN_PRIZES, PN_STUDIO, PN_DILEMMA, PN_GAME, PN_MARKET, PN_EVENTS, PN_STAR, PN_STATS, PN_MEDALS, PN_MENU, PN_OPTIONS, PN_HELP, PN_WELCOME, PN_NEW, PN_DELETE,
-	PN_LEVEL, PN_STARUP, PN_MEDAL, PN_DAY, PN_WEEK, PN_QUEST, PN_LOAN, PN_CITY, PN_RARE, PN_BUG, PN_EVENT };
+	PN_LEVEL, PN_STARUP, PN_MEDAL, PN_DAY, PN_WEEK, PN_QUEST, PN_LOAN, PN_CITY, PN_RARE, PN_BUG, PN_EVENT, PN_ENERGY, PN_MONEY, PN_STOCK, PN_TELL };
 enum Tab { TB_ARCADE, TB_SNACK, TB_PRIZE, TB_STAFF, TB_DECOR, TB_FLOOR, TB_WALL, TB_ROOM, TB_STOCK, NTABS };
 
 struct Fly { std::string ico; v2 a, v; int hud; double t0; float up; int done; };
@@ -35,6 +35,7 @@ struct Play {
 	float caps = 0;
 	int panel = PN_NONE, arg = 0, arg2 = 0, sel = -1, selG = -1, tab = TB_ARCADE, slotSel = -1; std::string args;
 	int genre = 0, theme = 0, touch = 0, diff = 1, sequel = -1;
+	int cart[NGOODS] = {}, sup = 0; bool help = false;	// la commande en cours ; « Gilda m'aide » d'une nouvelle partie
 	double panelT = 0, saveT = 0, enterT = 0, lastCorner = -99;
 	std::vector<Wait> queue; std::vector<Bub> bubs;
 	bool typing = false, enter = false; std::string input;
@@ -50,7 +51,7 @@ extern Play P;
 struct SlotInfo { bool used = false, bad = false; std::string name; int level = 0, star = 0, day = 0, city = 0; double played = 0; };
 SlotInfo slotInfo (int i);
 std::string slotPath (int i);
-void startNew (int slot, const std::string &name, int city = 0, int bonus = 0);
+void startNew (int slot, const std::string &name, int city = 0, int bonus = 0, bool help = false);
 bool startLoad (int slot);
 void toTitle (), applyQuality (), saveOptions (), askQuit (), askFull ();
 void toast (const std::string &s, const std::string &ico), confetti (int n), fail ();

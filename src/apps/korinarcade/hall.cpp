@@ -130,7 +130,7 @@ void Hall::rebuild ()
 		q.reach = v.empty () || std::any_of (v.begin (), v.end (), [] (const Place &p) { return p.ok; });
 		q.corner = -1;
 	}
-	for (int z = 0; z < GH; z++) for (int x = 0; x < GW; x++) if (owned (x, z)) { int q = roomAt (x, z); charm[z][x] += 1.5f * (float) (FLOORS[floorS[q]].beauty + WALLS[wallS[q]].beauty); }
+	for (int z = 0; z < GH; z++) for (int x = 0; x < GW; x++) if (owned (x, z)) { int q = roomAt (x, z); charm[z][x] += 1.5f * (float) (FLOORS[floorS[q]].beauty + WALLS[wallS[q]].beauty) + (led >> q & 1 ? 1.0f : 0); }
 	// ce qu'on atteint vraiment depuis l'entrée
 	static int seen[GH + 1][GW]; memset (seen, 0, sizeof seen);
 	std::vector<std::pair<int, int>> st { { 12, GH }, { 13, GH } };
@@ -255,7 +255,7 @@ int Hall::place (int def, int x, int z, int rot, int skin, int from)
 	}
 	if (!canPlace (def, x, z, rot)) return say (E_NO), -1;
 	Item q;
-	if (from >= 0) q = stock[(size_t) from], stock.erase (stock.begin () + from); else pay (costOf (def)), q.def = def, q.skin = skin;
+	if (from >= 0) q = stock[(size_t) from], stock.erase (stock.begin () + from); else pay (costOf (def)), q.def = def, q.skin = skin, q.off = false;
 	q.x = x, q.z = z, q.r = rot, q.sit.clear (), q.line.clear ();
 	size_t i = 0;
 	while (i < items.size () && items[i].def >= 0) i++;
@@ -465,7 +465,7 @@ float Hall::arrivals () const
 	float a = 0; int same[256] = {};
 	bool prizes = shelfN () > 0;
 	for (const Item &q : items) {
-		if (!q.machine () || q.state == 1 || !q.reach) continue;
+		if (!q.machine () || q.state == 1 || !q.reach || q.off) continue;
 		int key = q.game >= 0 ? NDEFS + q.game : q.rare >= 0 ? NDEFS + 64 + q.rare : q.def, n = same[key & 255]++;
 		a += fun (q) / 55 * (n == 0 ? 1 : n == 1 ? .65f : .4f) * (q.D ().tickets && !prizes ? .7f : 1);
 	}
@@ -559,7 +559,8 @@ void Hall::wantFood (Guest &g)
 		if (q.def < 0 || !q.reach || q.state == 1 || !powered (q)) continue;
 		bool bar = q.D ().seat == S_COUNTER;
 		if (!bar && !q.shop ()) continue;
-		if (bar && !menuN ()) continue;
+		if (bar && !readyN ()) continue;
+		if (q.shop () && !have (goodOfItem (q))) continue;
 		if (q.shop () && (q.boxN >= boxCap () || priceOf (q) > g.money)) continue;
 		int free_ = 0; for (int s : q.sit) free_ += s == 0;
 		float s = len (q.mid () - g.p) * .6f + (float) q.line.size () * 5 + (free_ ? 0 : 6) - (bar ? 9 + 1.5f * (float) menuN () : 0) + (q.D ().flags & FL_FOOD ? 0.0f : 5) + r.f (0, 5);
@@ -712,7 +713,7 @@ void Hall::serveOne (Item &q, Guest &g, float rate)	// servi au comptoir : un pl
 {
 	(void) rate;
 	int m[6], n = 0;
-	for (int k : menu) if (k >= 0 && dishOk (k)) m[n++] = k;
+	for (int k : menu) if (k >= 0 && dishReady (k)) m[n++] = k;
 	Place p = places (q)[(size_t) g.seat];
 	static const float K[3] = { .75f, 1, 1.35f };
 	float mul = K[price[1]] * CITIES[city].money * (1 + .15f * (float) bonus) * (evNow == EV_BIRTHDAY ? 1.4f : 1);
@@ -724,16 +725,16 @@ void Hall::serveOne (Item &q, Guest &g, float rate)	// servi au comptoir : un pl
 		if (s > best) best = s, a = m[i];
 	}
 	if (a < 0) { release (g); g.p = { p.cx + .5f, p.cz + .5f }, g.hunger = .3f, g.st = GS_LOOK, g.t = .3f, g.mood -= 3; return; }
-	int64_t pay_ = 0, cost = 0; int sold = 0, b = -1; bool duo = false;
-	auto one = [&] (int k) { int pr = std::max (1, (int) ((float) DISHES[k].price * mul * (evNow == EV_HEAT && DISHES[k].fresh ? 1.5f : 1) + .5f)); pay_ += pr, cost += DISHES[k].cost, sold++; };
+	int64_t pay_ = 0; int n2 = 0, b = -1; bool duo = false;
+	auto one = [&] (int k) { int pr = std::max (1, (int) ((float) DISHES[k].price * mul * (evNow == EV_HEAT && DISHES[k].fresh ? 1.5f : 1) + .5f)); pay_ += pr, take (k), n2++; };
 	one (a);
 	for (int i = 0; i < NDUOS; i++) for (int j = 0; j < n; j++) if ((DUOS[i].a == a && DUOS[i].b == m[j]) || (DUOS[i].b == a && DUOS[i].a == m[j])) if (r.f () < .5f + (count ("menuboard") ? .15f : 0)) b = m[j], duo = true;
 	if (b < 0 && n > 1 && r.f () < .22f + (count ("menuboard") ? .12f : 0)) { b = m[r.i (n)]; if (b == a) b = -1; }
 	if (b >= 0 && (float) (DISHES[a].price + DISHES[b].price) * mul <= g.money) one (b); else duo = false;
 	if (duo) pay_ += pay_ / 10;
-	g.money -= (float) pay_, g.spent += (int) pay_, money += pay_ - cost, d.snack += pay_, d.lots += cost, stat[ST_EARNED] += pay_, q.today += pay_, q.earned += pay_, q.plays++;
-	if (evNow) evGain += pay_ - cost;
-	d.dishes += sold, stat[ST_DISHES] += sold, addXp (sold + DISHES[a].price / 16);
+	g.money -= (float) pay_, g.spent += (int) pay_, money += pay_, d.snack += pay_, stat[ST_EARNED] += pay_, q.today += pay_, q.earned += pay_, q.plays++;
+	if (evNow) evGain += pay_;
+	d.dishes += n2, stat[ST_DISHES] += n2, addXp (n2 + DISHES[a].price / 16);
 	g.mood += (duo ? 7 : 4) + (price[1] == 0 ? 2 : price[1] == 2 ? -3 : 0) + std::min (3.0f, (float) n * .5f), g.hunger = 0, g.stay += 16, g.food = a, g.ate = true;
 	say (E_SERVED, g.p, pay_, a);
 	release (g);
@@ -830,7 +831,7 @@ void Hall::stepGuest (Guest &g, float dt)
 			return;
 		}
 		int pr = priceOf (q);
-		if ((float) pr <= g.money && q.boxN < boxCap () && q.state != 1) {
+		if ((float) pr <= g.money && q.boxN < boxCap () && q.state != 1 && take (goodOfItem (q))) {
 			g.money -= (float) pr, g.spent += pr, q.box += pr, q.boxN++, q.today += pr, q.earned += pr, q.plays++, q.playsToday++, d.snack += pr, stat[ST_EARNED] += pr, d.dishes++, stat[ST_DISHES]++, addXp (1);
 			g.hunger = std::max (0.0f, g.hunger - (q.D ().flags & FL_FOOD ? .6f : .45f)), g.mood += 2 + (float) (q.D ().beauty > 2), g.stay += 6, g.food = q.D ().flags & FL_DRINK ? 1 : 0;
 			say (E_SERVED, g.p, pr, -1);
@@ -856,11 +857,11 @@ void Hall::stepGuest (Guest &g, float dt)
 
 int Worker::wage () const { return (int) ((float) TRADES[trade].wage * (1 + .35f * (float) (level - 1)) * (trait == 2 ? .7f : 1) + .5f); }
 int Hall::staffMax () const { static const int N[5] = { 2, 5, 10, 15, 20 }; return N[std::clamp (star, 1, 5) - 1]; }
-int Hall::places (int trade) const { return trade == T_COOK ? count ("snackbar") * 2 : trade == T_DEV ? count ("desk") : 99; }
+int Hall::places (int trade) const { return trade == T_COOK ? count ("snackbar") * 2 : trade == T_DEV ? count ("desk") : trade == T_MANAGER ? 1 : 99; }
 void Hall::candidates ()
 {
 	cand.clear ();
-	for (int i = 0; i < 4; i++) {
+	for (int i = 0; i < NTRADES; i++) {
 		Worker w;
 		w.trade = i, w.level = 1 + (level > 12 && r.i (4) == 0) + (level > 20 && r.i (5) == 0), w.trait = r.i (NTRAITS), w.first = r.i (NFIRST), w.model = TRADES[i].model, w.variant = i == T_TECH || i == T_COOK ? r.i (5) : 0;
 		if (i != T_DEV && w.trait == 6) w.trait = 0;
@@ -872,11 +873,11 @@ bool Hall::hire (int c)
 	if (c < 0 || (size_t) c >= cand.size ()) return false;
 	Worker w = cand[(size_t) c];
 	if (TRADES[w.trade].level > level) return why = tr ("Pas encore : montez de niveau."), say (E_NO), false;
-	if ((int) staff.size () >= staffMax ()) return why = tr ("L'équipe est au complet : une étoile de plus l'agrandit."), say (E_NO), false;
+	if (w.trade != T_MANAGER && (int) staff.size () - (manager () != nullptr) >= staffMax ()) return why = tr ("L'équipe est au complet : une étoile de plus l'agrandit."), say (E_NO), false;
 	int n = 0; for (auto &q : staff) n += q.trade == w.trade;
-	if (n >= places (w.trade)) return why = tr (w.trade == T_COOK ? "Il faut un comptoir du snack (deux cuisiniers par comptoir)." : "Il faut un bureau libre dans le studio."), say (E_NO), false;
+	if (n >= places (w.trade)) return why = tr (w.trade == T_COOK ? "Il faut un comptoir du snack (deux cuisiniers par comptoir)." : w.trade == T_MANAGER ? "Un seul intendant suffit." : "Il faut un bureau libre dans le studio."), say (E_NO), false;
 	if (money < w.wage ()) return why = tr ("Pas assez d'argent."), say (E_NO), false;
-	pay (w.wage ()), d.wages += w.wage ();
+	// (sa première journée se paie avec les autres, sur la facture)
 	w.p = { 12.6f, 20.5f };
 	staff.push_back (w), stat[ST_HIRED]++;
 	Worker k = w; k.first = r.i (NFIRST), k.trait = r.i (NTRAITS), k.level = 1; cand[(size_t) c] = k;
@@ -889,6 +890,7 @@ void Hall::stepWorker (Worker &w, float dt)
 {
 	auto go = [&] (int cx, int cz) { if (!route (w.p, cx, cz, true, w.path)) return false; w.at = 0, w.task = 1; return true; };
 	auto gain = [&] (float n) { w.xp += n * (w.has (3) ? 2 : 1); static const float L[3] = { 70, 260, 1e9f }; if (w.xp > L[std::min (w.level, 3) - 1] && w.level < 3) w.level++, say (E_LEVELSTAFF, w.p, w.level, 0, FIRST[w.first]); };
+	if (strike () || w.spot == -9) { picket (w, dt); return; }
 	float rate = w.rate ();
 	if (w.has (1) && !closing) for (Guest &g : guests) if (g.inside && len (g.p - w.p) < 2.5f) g.mood += dt * .16f;
 	if (w.has (5) && w.task == 1 && cleanAt (w.p, .7f, false)) gain (.5f);
@@ -963,6 +965,18 @@ void Hall::stepWorker (Worker &w, float dt)
 			if (r.i (6) == 0) { int x = (int) w.p.x + r.i (9) - 4, z = (int) w.p.y + r.i (9) - 4; if (walk (x, z, true) && z < GH) go (x, z); }
 		}
 		return;
+	case T_MANAGER:
+		gain (dt * .03f);
+		if (w.task == 2) { w.pose = PO_WORK; if ((w.t += dt) < 3) return; w.task = 0; }
+		if ((w.phase -= dt) > 0) { w.pose = PO_IDLE; return; }
+		w.phase = 4;
+		{
+			std::vector<int> v; for (size_t i = 0; i < items.size (); i++) if (items[i].def >= 0 && (items[i].shop () || items[i].D ().seat == S_COUNTER || !strcmp (items[i].D ().id, "shelf_s") || (items[i].machine () && r.i (6) == 0))) v.push_back ((int) i);
+			if (v.empty ()) return;
+			const Item &q = items[(size_t) v[(size_t) r.i ((int) v.size ())]];
+			for (int k = 0; k < 6; k++) { int x = q.x + r.i (q.w () + 2) - 1, z = q.z + r.i (q.d () + 2) - 1; if (walk (x, z, true) && z < GH && go (x, z)) return; }
+		}
+		return;
 	case T_COOK: case T_DEV: {
 		const char *id = w.trade == T_COOK ? "snackbar" : "desk"; int per = w.trade == T_COOK ? 2 : 1;
 		if (w.item < 0) {
@@ -1009,6 +1023,7 @@ int64_t Hall::projCost (int s) const { return (int64_t) ((900 + 700 * star * sta
 float Hall::devRate () const
 {
 	float v = 0; int n = 0;
+	if (strike ()) return 0;
 	for (auto &w : staff) if (w.trade == T_DEV) v += w.rate () * (n++ ? .7f : 1);
 	return v * (count ("coffee") ? 1.12f : 1);
 }
@@ -1159,11 +1174,13 @@ void Hall::startEvent (int e)
 	else if (e == EV_BUS) for (int i = 0; i < 20; i++) spawnGuest (r.i (NTYPES), 1 + (float) i * .5f);
 	else if (e == EV_SCHOOL) for (int i = 0; i < 14; i++) spawnGuest (G_TEEN, 1 + (float) i * .5f);
 	else if (e == EV_CRITIC) spawnGuest (G_VIDEO, 0);
-	else if (e == EV_POWER) { for (size_t i = 0; i < items.size (); i++) if (items[i].def >= 0 && !powered (items[i])) for (Guest &g : guests) if (g.item == (int) i && g.st == GS_PLAY) { auto v = places (items[i]); if (v[(size_t) g.seat].ok) g.p = { v[(size_t) g.seat].cx + .5f, v[(size_t) g.seat].cz + .5f }; release (g), g.y = 0, g.st = GS_LOOK, g.t = 2, g.mood -= 3, emote (g, "i_bolt"); } }
+	else if (e == EV_POWER) { trip = false; for (size_t i = 0; i < items.size (); i++) if (items[i].def >= 0 && !powered (items[i])) cut ((int) i); }
+	else if (e == EV_ALERT) alertBad = 0;
+	else if (e == EV_TRUCKS) { for (Order &o : orders) if (o.day > day) o.day++; }
 	else if (e == EV_RECORD) { std::vector<int> v; for (size_t i = 0; i < items.size (); i++) if (items[i].machine () && items[i].state == 0 && items[i].reach) v.push_back ((int) i); if (v.empty ()) { evNow = 0; return; } evItem = v[(size_t) r.i ((int) v.size ())], items[(size_t) evItem].wear = std::max (items[(size_t) evItem].wear, .3f); }
 	say (E_EVENT, { -1, -1 }, 0, e);
 }
-void Hall::breaker () { if (evNow != EV_POWER) return; breakers--, say (E_BREAKER, { -1, -1 }, breakers); if (breakers <= 0) evT = 0; }
+void Hall::breaker () { if (trip) { say (E_BREAKER, { -1, -1 }, --breakers); if (breakers <= 0) trip = false, heat = -8; return; } if (evNow != EV_POWER) return; breakers--, say (E_BREAKER, { -1, -1 }, breakers); if (breakers <= 0) evT = 0; }
 void Hall::endEvent ()
 {
 	int e = evNow; std::string s;
@@ -1174,7 +1191,7 @@ void Hall::endEvent ()
 	case EV_INSPECT: {
 		int bad = (int) trash.size (); for (auto &q : items) bad += q.def >= 0 && q.state == 1 ? 2 : 0;
 		if (bad <= 3 + star) n = 60 * star * star + 100, money += n, d.other += n, rep = std::min (5.0f, rep + .12f), snprintf (b, sizeof b, "%s", tr ("Impeccable ! L'inspecteur a même souri."));
-		else n = -std::min<int64_t> (std::max<int64_t> (money, 0) / 10, 80 * star * star), money += n, d.other += n, rep = std::max (.5f, rep - .10f), snprintf (b, sizeof b, "%s", tr ("Trop de déchets ou de pannes : une amende."));
+		else n = contracts & CT_INSURE ? 0 : -std::min<int64_t> (std::max<int64_t> (money, 0) / 10, 80 * star * star), money += n, d.other += n, rep = std::max (.5f, rep - .10f), snprintf (b, sizeof b, "%s", tr ("Trop de déchets ou de pannes : une amende."));
 		break;
 	}
 	case EV_RECORD:
@@ -1184,6 +1201,8 @@ void Hall::endEvent ()
 		break;
 	case EV_CRITIC: if (rep > 3.4f && trash.size () < 6) rep = std::min (5.0f, rep + .15f), n = 0, snprintf (b, sizeof b, "%s", tr ("« Une adresse à retenir. » Elle a repris un donut.")); else rep = std::max (.5f, rep - .06f), n = 0, snprintf (b, sizeof b, "%s", tr ("« Du potentiel. » C'est dit poliment.")); break;
 	case EV_POWER: snprintf (b, sizeof b, "%s", tr (breakers <= 0 ? "Et la lumière fut. Bien joué !" : "Le courant est revenu tout seul.")); if (breakers <= 0) addXp (10 + level); n = 0; break;
+	case EV_ALERT: if (alertBad < 15) n = (int64_t) (cap () * 12), money += n, d.other += n, snprintf (b, sizeof b, "%s", tr ("Le réseau a tenu, en partie grâce à vous.")); else n = 0, snprintf (b, sizeof b, "%s", tr ("Le réseau a tenu. Sans votre aide.")); break;
+	case EV_TRUCKS: n = 0, snprintf (b, sizeof b, "%s", tr ("Les camions repartent. Les livraisons ont un jour de retard.")); break;
 	default: snprintf (b, sizeof b, "%s", tr ("C'était une belle affluence.")); if (EVENTS[e].launched) rep = std::min (5.0f, rep + .04f), addXp (15 + level * 5); break;
 	}
 	say (E_EVENTEND, { -1, -1 }, n, e, b);
@@ -1205,14 +1224,14 @@ void Hall::addXp (int n, v2 p, bool show)
 {
 	xp += n;
 	if (show) say (E_XP, p, n);
-	while (level < cap () && xp >= need (level)) {
+	while (level < maxLevel () && xp >= need (level)) {
 		xp -= need (level), level++;
 		int64_t g = 60 + 18 * level * level;
 		money += g, parts += level % 3 == 0 ? 2 : 0;
 		say (E_LEVEL, { -1, -1 }, level);
 		quests_ ();
 	}
-	if (level >= cap ()) xp = std::min (xp, need (level));
+	if (level >= maxLevel ()) xp = std::min (xp, need (level));
 }
 float Hall::beauty () const
 {
@@ -1247,7 +1266,7 @@ int64_t Hall::value (const Goal &g, const QRun *q, int k) const
 	}
 }
 int Hall::goalsDone () const { if (star >= 5) return 0; int n = 0; for (auto &g : STARS[star].g) n += value (g) >= g.n; return n; }
-bool Hall::starReady () const { return star < 5 && goalsDone () >= 3 && level >= cap () - (star == 1 ? 1 : 2); }
+bool Hall::starReady () const { return star < 5 && goalsDone () >= 3 && level >= maxLevel () - (star == 1 ? 1 : 2); }
 void Hall::nextStar ()
 {
 	if (!starReady ()) return;
@@ -1256,6 +1275,7 @@ void Hall::nextStar ()
 	money += g, parts += 4 * star;
 	say (E_STAR, { -1, -1 }, g, star);
 	addXp (0), candidates (), quests_ ();
+	if (star == 2) tell (TL_STAR2); else if (star == 3) tell (TL_STAR3); else if (star == 4) tell (TL_STAR4);
 }
 bool Hall::questReady (const QRun &q) const { const QuestDef &Q = QUESTS[q.q]; for (int k = 0; k < 3; k++) if (Q.g[k].text && value (Q.g[k], &q, k) < Q.g[k].n) return false; return true; }
 void Hall::claim (int qi)
@@ -1291,7 +1311,7 @@ void Hall::medals_ ()
 		say (E_MEDAL, { -1, -1 }, g, i);
 	}
 }
-int64_t Hall::borrowable () const { return loan > 0 ? 0 : 400 * star * star + 100 * level; }
+int64_t Hall::borrowable () const { return loan > 0 ? 0 : 400 * star * star + 100 * level + lastBill; }
 bool Hall::borrow () { int64_t n = borrowable (); if (!n) return false; money += n, loan = n * 11 / 10; return true; }
 
 // --- le temps ---------------------------------------------------------------------------------------------------------
@@ -1327,6 +1347,7 @@ void Hall::tick (float dt)
 	for (size_t i = 0; i < staff.size (); i++) stepWorker (staff[i], dt);
 	for (Item &q : items) { q.hit = std::max (0.0f, q.hit - dt * 3); if (q.state == 3) { if ((q.busy -= dt) <= 0) q.state = 0; } else q.busy = std::max (0.0f, q.busy - dt); }
 	stepEvent (dt);
+	econTick (dt);
 	// le studio et l'atelier avancent pendant la journée
 	if (proj.on && proj.dil < 0) {
 		proj.prog += dt / DAYLEN * devRate () / proj.days;
@@ -1350,9 +1371,8 @@ void Hall::endDay ()
 	ev.erase (std::remove_if (ev.begin (), ev.end (), [] (const Ev &e) { return e.k == E_MONEY; }), ev.end ());
 	for (Guest &g : guests) release (g);
 	guests.clear ();
-	for (auto &w : staff) d.wages += w.wage (), money -= w.wage (), w.path.clear (), w.task = 0, w.pose = PO_IDLE;
-	int64_t pw = 0; for (auto &q : items) if (q.def >= 0) pw += (int64_t) ((float) (q.rare >= 0 ? 3000 : q.D ().cost) * q.D ().power);
-	d.power = pw, money -= pw;
+	for (auto &w : staff) w.path.clear (), w.task = 0, w.pose = PO_IDLE;
+	econNight ();
 	if (loan > 0) { int64_t n = std::min (loan, std::max<int64_t> (d.in () / 5, 20)); loan -= n, money -= n, d.other -= n; }
 	d.day = day, d.rep = rep;
 	bestDay = std::max (bestDay, d.guests), bestMoney = std::max<int64_t> (bestMoney, d.in ());
@@ -1365,6 +1385,7 @@ void Hall::endDay ()
 		say (E_WEEK, { -1, -1 }, win);
 	}
 	for (Item &q : items) if (q.def >= 0) q.age++;
+	if (weekday () == 6) makeBill ();
 	say (E_NIGHT), quests_ (), medals_ ();
 }
 
@@ -1385,16 +1406,18 @@ void Hall::nextDay ()
 	evNow = evPlan = 0, evItem = -1;
 	if (day > 3 && r.f () < .5f) {
 		std::vector<int> v;
-		for (int e = 1; e < NEVENTS; e++) if (!EVENTS[e].launched && EVENTS[e].level <= level && EVENTS[e].star <= star && cool[e] <= day) v.push_back (e);
+		for (int e = 1; e < NEVENTS; e++) if (!EVENTS[e].launched && EVENTS[e].level <= level && EVENTS[e].star <= star && cool[e] <= day && !(e == EV_POWER && (gadgets & GR_BATTERY)) && !(e == EV_ALERT && !grid) && !(e == EV_TRUCKS && !count ("snackbar"))) v.push_back (e);
 		if (!v.empty ()) evPlan = v[(size_t) r.i ((int) v.size ())], evAt = r.f (50, 190), cool[evPlan] = day + 6;
 	}
+	econMorning ();
 	rebuild (), quests_ ();
 	say (E_MORNING);
 }
 
-void Hall::fresh (const std::string &nm, uint32_t sd, int cty, int bon)
+void Hall::fresh (const std::string &nm, uint32_t sd, int cty, int bon, bool help)
 {
 	*this = Hall ();
+	assist = help; for (int &k : hold) k = -1;
 	name = nm, seed = sd, r.s = sd * 2654435761u | 1, city = cty, bonus = bon;
 	money = 400 + 300 * bon, parts = 2, rep = 3.0f;
 	for (int i = 0; i < NROOMS; i++) floorS[i] = 0, wallS[i] = 0;
@@ -1411,7 +1434,7 @@ void Hall::fresh (const std::string &nm, uint32_t sd, int cty, int bon)
 // --- la sauvegarde : une seule description pour écrire et relire ------------------------------------------------------
 
 struct Ar {
-	bool in; std::string s; size_t p = 0; bool bad = false;
+	bool in; std::string s; size_t p = 0; bool bad = false; int v = 2;	// v : la version du fichier (KA1, KA2)
 	void num (double &v) { if (!in) { char t[40]; snprintf (t, sizeof t, "%.9g ", v); s += t; return; } if (p >= s.size ()) { bad = true; v = 0; return; } char *e; const char *b = s.c_str () + p; v = strtod (b, &e); if (e == b) bad = true; p = (size_t) (e - s.c_str ()) + 1; }
 	template<class T> void io (T &v) { if constexpr (std::is_integral_v<T> && sizeof (T) == 8) { if (!in) { s += std::to_string (v) + " "; return; } char *e; const char *b = s.c_str () + std::min (p, s.size ()); v = (T) strtoll (b, &e, 10); if (e == b) bad = true; p = (size_t) (e - s.c_str ()) + 1; } else { double q = (double) v; num (q); if (in) v = std::is_same_v<T, bool> ? (T) (q != 0) : (T) q; } }
 	void io (std::string &v) { int n = (int) v.size (); io (n); if (!in) { s += v + " "; return; } if (n < 0 || n > 400 || p + (size_t) n > s.size ()) { bad = true; return; } v = s.substr (p, (size_t) n), p += (size_t) n + 1; }
@@ -1426,6 +1449,7 @@ static void item (Ar &a, Item &q, size_t games)
 	a.def (q.def), a.lim (q.x, 0, GW), a.lim (q.z, 0, GH), a.lim (q.r, 0, 3), a.lim (q.skin, 0, 32), a.lim (q.game, -1, (int) games - 1), a.lim (q.rare, -1, NRARES - 1), a.lim (q.up, 0, 7);
 	a.all (q.wear, q.age, q.box, q.earned, q.today, q.boxN, q.plays, q.playsToday), a.lim (q.state, 0, 3), a.lim (q.taps, 0, 3);
 	if (a.in && q.state == 3) q.state = 0;
+	if (a.v >= 2) a.all (q.off, q.kwh, q.net);
 }
 static void body (Ar &a, Hall &h)
 {
@@ -1448,24 +1472,40 @@ static void body (Ar &a, Hall &h)
 	a.vec (h.quests, [&] (QRun &q) { a.lim (q.q, 0, NQUESTS - 1), a.arr (q.base); }, 10), a.vec (h.questDone, [&] (uint8_t &q) { a.io (q); }, 500);
 	for (int &k : h.medal) a.lim (k, 0, 3);
 	a.all (h.weekG, h.rivalG), a.arr (h.lastWeek), a.io (h.weeks);
-	auto sum = [&] (DaySum &d) { a.all (d.day, d.guests, d.happy, d.plays, d.dishes, d.prizes, d.away, d.games, d.snack, d.lots, d.wages, d.power, d.other, d.rep); };
+	auto sum = [&] (DaySum &d) { a.all (d.day, d.guests, d.happy, d.plays, d.dishes, d.prizes, d.away, d.games, d.snack, d.lots, d.wages, d.power, d.other, d.rep); if (a.v >= 2) a.all (d.rent, d.kwh, d.peak, d.waste); };
 	sum (h.d), a.vec (h.hist, sum, 60);
-	a.lim (h.evPlan, 0, NEVENTS - 1), a.io (h.evAt), a.arr (h.cool), a.all (h.finale, h.bestDay, h.bestMoney, h.played);
+	a.lim (h.evPlan, 0, NEVENTS - 1), a.io (h.evAt); for (int k = 0; k < (a.v >= 2 ? (int) NEVENTS : 15); k++) a.io (h.cool[k]);	// (KA1 : quinze événements)
+	a.all (h.finale, h.bestDay, h.bestMoney, h.played);
 	a.vec (h.trash, [&] (Trash &q) { a.all (q.p.x, q.p.y, q.kind, q.a), q.id = h.trashId++; }, 100);
+	if (a.v < 2) return;
+	a.all (h.assist, h.autoPay, h.autoOrder), a.lim (h.cover, 1, 4), a.lim (h.autoSup, 0, NSUPPLIERS - 1);
+	int ng = NGOODS; a.io (ng); if (ng != NGOODS) { a.bad = true; return; }
+	for (int &k : h.hold) a.lim (k, -1, 99);
+	a.vec (h.pantry, [&] (Batch &q) { a.lim (q.g, 0, NGOODS - 1), a.lim (q.n, 0, 100000), a.io (q.until); }, 600);
+	std::vector<Order> o = h.orders;
+	if (!a.in) { Order c; c.day = h.day; for (int i = 0; i < NGOODS; i++) c.n[i] = h.cargo[i]; for (auto &v : h.visitors) for (int i = 0; i < NGOODS; i++) c.n[i] += v.load[i]; if (c.units ()) o.push_back (c); }	// (ce qui est dans le camion ou en main)
+	a.vec (o, [&] (Order &q) { a.lim (q.sup, 0, NSUPPLIERS - 1), a.all (q.day, q.at); for (int &k : q.n) a.lim (k, 0, 100000); }, 200);
+	if (a.in) h.orders = o;
+	a.vec (h.bills, [&] (Bill &q) { a.io (q.day), a.arr (q.a), a.io (q.late); }, 60);
+	a.arr (h.due), a.all (h.lastBill, h.billsN, h.trust), a.arr (h.sold), a.arr (h.soldDay), a.all (h.seen, h.told), a.lim (h.promo, -1, NGOODS - 1);
+	a.lim (h.grid, 0, NGRIDS - 1), a.lim (h.gridNext, -1, NGRIDS - 1), a.all (h.gridDay, h.led), a.lim (h.gadgets, 0, 3), a.lim (h.solar, 0, 3), a.lim (h.contracts, 0, 7);
+	a.arr (h.loadH), a.arr (h.loadY), a.all (h.battery, h.energy, h.posted);
 }
-std::string Hall::save () { Ar a { false, "KA1 ", 0, false }; body (a, *this); uint32_t c = 7; for (char k : a.s) c = c * 31 + (uint8_t) k; return a.s + "fin " + std::to_string (c) + "\n"; }
+std::string Hall::save () { Ar a { false, "KA2 ", 0, false, 2 }; body (a, *this); uint32_t c = 7; for (char k : a.s) c = c * 31 + (uint8_t) k; return a.s + "fin " + std::to_string (c) + "\n"; }
 bool Hall::load (const std::string &s)
 {
 	size_t e = s.rfind ("fin ");
-	if (s.compare (0, 4, "KA1 ") || e == std::string::npos) return false;
+	int v = !s.compare (0, 4, "KA1 ") ? 1 : !s.compare (0, 4, "KA2 ") ? 2 : 0;
+	if (!v || e == std::string::npos) return false;
 	uint32_t c = 7; for (size_t i = 0; i < e; i++) c = c * 31 + (uint8_t) s[i];
 	if (strtoul (s.c_str () + e + 4, nullptr, 10) != c) return false;
-	Ar a { true, s.substr (0, e), 4, false };
-	Hall h; h.trashId = 1;
+	Ar a { true, s.substr (0, e), 4, false, v };
+	Hall h; h.trashId = 1; for (int &k : h.hold) k = -1;
 	body (a, h);
 	if (a.bad || !(h.rooms & 1)) return false;
 	*this = h;
 	rebuild ();
+	if (v < 2) migrate ();
 	uint32_t rs = r.s;	// (les clients du retour ne changent pas la suite)
 	if (!night && !closing) { int n = (int) (arrivals () * 70); for (int i = 0; i < std::min (n, capacity () * 3 / 4); i++) spawnGuest (std::min (r.i (3), 2), 0, -1, true); }
 	r.s = rs;

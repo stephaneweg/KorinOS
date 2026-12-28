@@ -1,7 +1,7 @@
 # Korin Arcade : refonte de l'économie
 
-28/12/2026. État : **étude**, rien n'est écrit dans le jeu ; la refonte pour tous avec aide de
-gestion est décidée, les autres points de la partie 12 restent ouverts. Demande de l'utilisateur : des salaires périodiques, une puissance
+28/12/2026. État : **réalisée** le même jour (étapes 0 à 5), pas encore publiée ; ce texte est l'étude d'origine, la partie 12 dit ce qui
+a été décidé et ce qui a changé. Demande de l'utilisateur : des salaires périodiques, une puissance
 électrique limitée qu'on fait augmenter, des factures, un stock du snack commandé à des fournisseurs, et la suite dans le même
 esprit. Code lu : `src/apps/korinarcade` (1.0.1). Mesures : le joueur automatique, voir l'annexe.
 
@@ -403,16 +403,31 @@ Chaque étape laisse un jeu complet et publiable. L'ordre met le moins risqué e
 
 Si l'une devait sauter, ce serait l'étape 3 : les étapes 1 et 2 tiennent seules, et suffisent à changer l'impression de gestion.
 
-## 12. À décider
+## 12. Décidé, et ce qui a changé
 
-1. ~~Refonte pour tous avec une aide de gestion, ou mode séparé ?~~ **Décidé par l'utilisateur le 28/12/2026 : refonte pour tous, avec l'aide
-   de gestion.**
-2. **Factures chaque semaine**, avec un simple bilan du mois ? *Conseillé : oui.*
-3. **La surcharge coupe-t-elle vraiment le courant ?** *Conseillé : oui, après 12 secondes d'alerte, et jamais avec l'aide cochée.*
-4. **Le stock à six denrées avec commande type** : assez fin, ou trop simple ? *Conseillé : commencer ainsi.*
-5. **Des charges plutôt qu'un loyer**, puisque les pièces sont achetées ? *Conseillé : oui.*
-6. **Redonner les kits de Kenney et de KayKit** pour l'étape 5 (compteur, factrice, caisses, ombrières) ?
-7. **S'arrêter pour jouer après l'étape 2**, avant de lancer le stock ? *Conseillé : oui.*
+Réponses de l'utilisateur (28/12/2026) : refonte pour tous avec aide de gestion ; factures en fin de semaine ; une surcharge coupe le
+courant ; kits redonnés ; tout faire d'un coup.
+
+| Sujet | Dans l'étude | Dans le jeu |
+|---|---|---|
+| Stock du snack (5.2) | six denrées partagées | **des produits finis** (demande de l'utilisateur) : 14 plats, canettes, pop-corn, par caisses de dix |
+| Loyer (5.3) | des charges fixes par case | **un loyer qui monte à chaque pièce** (demande de l'utilisateur), de 400 à 9 500 par semaine ; les travaux se paient toujours une fois |
+| Paliers de puissance (5.1) | 430 à 2 750 | 450 à 20 000, et un huitième palier (160 kVA) |
+| Solaire, veille | 6 kVA, 30 à 12 % | trois ombrières de 4 kVA, 30 à 15 % : plus fort, la charge disparaissait |
+| Rappel et grève | samedi | samedi : 5 % et livraisons arrêtées ; grève le lundi d'après |
+| Distributeur et chariots | hors du système | ils ont leur stock |
+
+Mesuré avec le bot sur le vrai jeu (douze parties) :
+
+| Joueur | 2ᵉ étoile | 3ᵉ étoile | Coupures | Invendus |
+|---|---|---|---|---|
+| Prévoyant (8 parties) | jours 9 à 12 | jours 25 à 28 ; une à 40, bloquée par son plan de salle | 0 à 10 | 3 à 8 % |
+| Distrait (2) | jour 7 | jours 21 et 24 | 14 et 23 en 45 jours | 2 % |
+| Avec l'aide (2) | jour 9 | jours 24 et 25 | aucune | 2 % |
+
+La 4ᵉ étoile vient entre les jours 62 et 71 (quatre parties). Charges fixes : 21 à 28 % de la recette, 12 à 34 % avant. **À surveiller en
+jouant** : le distrait avance un peu plus vite que le prévoyant, parce qu'il n'épargne rien ; les coupures le gênent, mais ne le
+ruinent pas. La 5ᵉ étoile n'est pas remesurée.
 
 ## Annexe : comment c'est mesuré
 
