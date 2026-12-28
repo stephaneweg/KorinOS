@@ -1569,3 +1569,6 @@ Souris : tirer pour se déplacer, molette pour zoomer, clic pour agir, clic droi
 Des cartes, une presse, un magasin et des gens formidables = Cards, a press, a shop and wonderful people
 Sans rien écrire : Booster & Cie = Leave it blank: Booster & Cie
 %s + %s : %s = %s + %s: %s
+Maison = House
+Booster & Cie demande OpenGL ES 3 (GlKit) : pas de GPU ni de rendu par le processeur ici. = Booster & Cie needs OpenGL ES 3 (GlKit): no GPU and no software rendering here.
+Pas de surface OpenGL pour la fenêtre. = No OpenGL surface for the window.

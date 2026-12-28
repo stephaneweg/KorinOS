@@ -60,7 +60,8 @@ lui, en temps de jeu à vitesse normale : 2ᵉ étoile vers 30 minutes, 3ᵉ ver
   cartes), et des modèles communs de Korin Arcade. Les kits CC0 de Kenney et de KayKit sont hors du dépôt :
   `KENNEY_KITS=/chemin/des/kits python3 tools/boostercie/pack.py`. Changer `pieces.py` sans refaire le paquet ne change rien au jeu.
 * `data/demo.txt`, le complexe de l'écran titre : `build/boostercie/demo 1 > src/apps/boostercie/data/demo.txt`.
-* Les textes sont en français dans le code, en anglais dans `data/lang/en.txt` ; `lang/en.txt` n'a que ce que montre UIKit.
+* Les textes sont en français dans le code, en anglais dans `data/lang/en.txt`, avec ceux du menu et des messages d'UIKit : l'app installée n'a qu'un `lang/en.txt`, et un
+  `src/apps/boostercie/lang/en.txt` serait écrasé par lui.
 
 ## 6. Construire
 
