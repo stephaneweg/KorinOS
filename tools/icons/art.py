@@ -1429,6 +1429,24 @@ def donjonsarl(ic):
     ic.raised(ic.rr(46, 28, 8, 23, 3.4), Grad(0xFFF0A0, 0xF7BC30, 90))
 
 
+@icon('boostercie', 0xFF9A3C, 0xC8324E)
+def boostercie(ic):
+    # un booster qui s'ouvre, un éventail de cartes dessous, une étoile dorée sur le sachet
+    ic.fill(ic.ell(50, 95, 40, 6), 0x3A0C24, .4)
+    for a, x, y, c0, c1 in ((-24, 26, 38, 0x6FD0FF, 0x2C82D8), (24, 74, 38, 0x9BE88A, 0x3AA850), (0, 50, 30, 0xFFF3C0, 0xFFC63C)):
+        ic.push(rot=a, c=(x, y))
+        ic.raised(ic.rr(x - 17, y - 24, 34, 48, 4), Grad(0xFFFFFF, 0xEDE6DA, 90))
+        ic.fill(ic.rr(x - 13, y - 20, 26, 40, 2.4), Grad(c0, c1, 90))
+        ic.pop()
+    ic.raised(ic.soften(ic.poly([(24, 42), (76, 42), (78, 92), (22, 92)]), 2), Grad(0x8A5CF0, 0x4A2AB0, 90))
+    ic.fill(ic.poly([(24, 42)] + [(24 + 52 * k / 12, 38 if k % 2 else 43) for k in range(13)] + [(76, 48), (24, 48)]), Grad(0xE8DCFF, 0xB49CF0, 90))
+    ic.fill(ic.rr(22.6, 86, 54.8, 5.4, 1), 0xCFC0F8, .8)
+    pts = [(50 + (16 if k % 2 == 0 else 7) * math.sin(k * math.pi / 5), 67 - (16 if k % 2 == 0 else 7) * math.cos(k * math.pi / 5)) for k in range(10)]
+    ic.raised(ic.soften(ic.poly(pts), 1.4), Grad(0xFFEE90, 0xF6A41C, 90))
+    if not ic.small:
+        ic.fill(ic.poly([(30, 48), (37, 48), (33, 86), (26, 86)]), 0xFFFFFF, .22)
+
+
 @icon('korinville', 0x9BE08A, 0x3FA6C8)
 def korinville(ic):
     # trois maisons de couleur devant une tour, sur une colline, un soleil derrière

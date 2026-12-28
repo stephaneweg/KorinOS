@@ -1,5 +1,5 @@
 #!/bin/sh
-# host.sh -- Booster & Cie sur Linux (banc d'essai) : construit host et bot dans le dossier donné (build/boostercie).
+# host.sh -- Booster & Cie sur Linux (banc d'essai) : construit host, bot et demo dans le dossier donné (build/boostercie).
 #   sh tools/boostercie/host.sh [dossier] ; puis <dossier>/host 1280 720 src/apps/boostercie/data /tmp/saves < script
 R=$(cd "$(dirname "$0")/../.." && pwd); A=$R/src/apps/boostercie; T=$R/tools/boostercie; O=${1:-$R/build/boostercie}
 mkdir -p "$O"; F="-std=gnu++20 -O2 -Wall -Wextra -Wno-misleading-indentation ${CXXFLAGS:-} -I$A -I$T"
@@ -9,4 +9,4 @@ done; wait
 [ -e "$O/fail" ] && { rm "$O/fail"; exit 1; }
 S="$O/house.o $O/trade.o $O/defs.o $O/tales.o"
 L="$O/gfx.o $O/ui.o $S $O/world.o $O/game.o $O/panels.o"
-g++ $F "$T/host.cpp" $L -o "$O/host" -lEGL -lGLESv2 ${LDFLAGS:-} & g++ $F "$T/bot.cpp" $S -o "$O/bot" ${LDFLAGS:-} & wait
+g++ $F "$T/host.cpp" $L -o "$O/host" -lEGL -lGLESv2 ${LDFLAGS:-} & g++ $F "$T/bot.cpp" $S -o "$O/bot" ${LDFLAGS:-} & wait g++ $F "$T/demo.cpp" $S -o "$O/demo" ${LDFLAGS:-}

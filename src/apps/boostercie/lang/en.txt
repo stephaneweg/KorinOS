@@ -1,0 +1,7 @@
+# Booster & Cie : ce que montre UIKit (le menu, les messages) ; les textes du jeu sont dans data/lang/en.txt
+Maison = House
+Sauver = Save
+Plein écran = Full screen
+Comment jouer = How to play
+Booster & Cie demande OpenGL ES 3 (GlKit) : pas de GPU ni de rendu par le processeur ici. = Booster & Cie needs OpenGL ES 3 (GlKit): no GPU and no software rendering here.
+Pas de surface OpenGL pour la fenêtre. = No OpenGL surface for the window.

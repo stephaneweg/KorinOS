@@ -400,7 +400,7 @@ build_one () { # nom
 	terracube)	# (le bac à sable de blocs : OpenGL ES 3 par GlKit, le GPU Intel ou softpipe ; json.c de libacp : le MCP)
 		FLAGS="$FLAGS -I$ROOT/src/lib/acp"
 		glkit_extra || return 0 ;;
-	korinville|korinarcade|donjonsarl)	# (docs/KORINVILLE.md, docs/KORINARCADE.md, docs/DONJONSARL.md, le même moteur : OpenGL ES 3 par GlKit, le GPU Intel ou softpipe)
+	korinville|korinarcade|donjonsarl|boostercie)	# (docs/KORINVILLE.md, docs/KORINARCADE.md, docs/DONJONSARL.md, docs/BOOSTERCIE.md, le même moteur : OpenGL ES 3 par GlKit, le GPU Intel ou softpipe)
 		glkit_extra || return 0 ;;
 	novacolonies)	# (le port natif du jeu Godot, son README.md : GlKit, FreeType et libpng ; game/, ses ressources, va dans l'app)
 		glkit_extra || return 0

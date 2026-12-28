@@ -34,7 +34,7 @@ int main (int n, char **a)
 	put ("press_c", 21, 1, 0), put ("cut_c", 24, 1, 0), put ("pack_c", 25, 1, 0), put ("pallet", 27, 1, 0), put ("press_b", 21, 4, 0), put ("cut_b", 23, 4, 0), put ("pack_b", 24, 4, 0), put ("pallet", 25, 4, 0), put ("pallet_b", 28, 1, 0), put ("paper", 20, 0);
 	// des extensions, pour garnir les rayons
 	static const int TH[5] = { 0, 1, 2, 4, 7 };
-	for (int i = 0; i < 5; i++) { Ext e = A.exts[0]; e.theme = TH[i], e.name = A.extName (TH[i], 3), e.out = true, e.day = 1 + i, e.score = 70 + 5 * i, e.stock = 700; if (i) A.exts.push_back (e); else A.exts[0] = e; }
+	for (int i = 0; i < 5; i++) { Ext e = A.exts[0]; e.theme = TH[i], e.name = A.extName (TH[i], 3), e.out = true, e.day = 1 + i, e.score = 70 + 5 * i, e.stock = 700; for (Card &c : e.cards) c.name = THEMES[TH[i]].noun[c.noun]; if (i) A.exts.push_back (e); else A.exts[0] = e; }
 	int k = 0; for (Item &q : A.items) if (q.shelf ()) q.n = q.cap (), q.ext = q.D ().fam == P_BOOST ? 4 - k++ % 5 : -1;
 	static const int T[13] = { T_SELL, T_SELL, T_SELL, T_REF, T_REF, T_CONCEPT, T_CONCEPT, T_CONCEPT, T_ARTIST, T_ARTIST, T_PRINT, T_PRINT, T_PRINT };
 	A.staff.clear (); for (int i = 0; i < 13; i++) { Worker w; w.trade = T[i], w.level = 3, w.first = i * 2 % NFIRST, w.model = TRADES[T[i]].model, w.trait = i % 3, w.variant = i % 3, w.p = { 14.f + (float) (i % 4), 18.f + (float) (i % 3) }; A.staff.push_back (w); }

@@ -621,7 +621,7 @@ static void extP ()
 	for (int i = 0; i < NINTENTS; i++) {
 		float X = x + (float) i * 216.5f, Y = y + 10; bool on = P.intent == i; int kn = A.known[P.theme][i];
 		if (cell (X, Y, 210, 76, on)) P.intent = i, sfx ("click");
-		U.icon (INTENTS[i].icon, X + 30, Y + 36, 46), U.fit (X + 58, Y + 24, 15.5f, 110, tr (INTENTS[i].name), on ? 0xffffff : C_INK, LEFT, TITLE), U.para (X + 58, Y + 28, 146, 12.5f, tr (INTENTS[i].text), on ? 0xe9e0ff : C_SOFT, LEFT, true, 3);
+		U.icon (INTENTS[i].icon, X + 30, Y + 36, 46), U.fit (X + 58, Y + 24, 15.5f, 110, tr (INTENTS[i].name), on ? 0xffffff : C_INK, LEFT, TITLE), U.para (X + 58, Y + 27, 148, 12, tr (INTENTS[i].text), on ? 0xe9e0ff : C_SOFT, LEFT, true, 3);
 		static const uint32_t K[5] = { 0, C_RED, C_GREY, C_GREEN, C_GOLD }; if (kn) U.pie (X + 194, Y + 16, 7, 1, 0xffffff), U.pie (X + 194, Y + 16, 5.5f, 1, K[kn]);
 	}
 	y += 112;

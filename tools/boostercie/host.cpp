@@ -4,6 +4,7 @@
 #include "../korinville/host_egl.h"
 #include "state.h"
 #include <string.h>
+#include <algorithm>
 #include <chrono>
 #include <iostream>
 #include <sstream>
@@ -58,6 +59,7 @@ int main (int n, char **a)
 		else if (c == "load") { std::string f; i >> f; auto v = hostFile (f.c_str ()); printf ("load %d\n", A.load (std::string (v.begin (), v.end ()))); if (A.night) A.nextDay (); W.reset (), P.screen = 1, P.demo = false, P.slot = 2, P.panel = PN_NONE; for (int k = 0; k < 900; k++) A.tick (.05f); A.ev.clear (), run (0.5); }
 		else if (c == "shot") { std::string f; i >> f; hostShot (f.c_str ()); }
 		else if (c == "selftest") { std::string r; int b = gameSelftest (r); printf ("%s%d échec(s)\n", r.c_str (), b); if (b) return 1; }
+		else if (c == "weights") { std::vector<std::pair<int, std::string>> v; for (auto &m : G.models) v.push_back ({ m.count / 3, m.name }); std::sort (v.rbegin (), v.rend ()); for (int k = 0; k < 70; k++) printf ("%s %d%s", v[(size_t) k].second.c_str (), v[(size_t) k].first, k % 10 == 9 ? "\n" : ", "); }
 		else if (c == "state") printf ("t %.1f écran %d panneau %d mode %d niveau %d étoile %d argent %lld jour %d h %.1f clients %zu objets %zu quêtes %zu%s, %d triangles\n", t, P.screen, P.panel, P.mode, A.level, A.star, (long long) A.money, A.day, A.hour (), A.guests.size (), A.items.size (), A.quests.size (), A.quests.empty () ? "" : (std::string (" [") + QUESTS[A.quests[0].q].title + "]").c_str (), G.tris);
 		else if (!c.empty () && c[0] != '#') printf ("? %s\n", l.c_str ());
 		gameSounds ().clear ();

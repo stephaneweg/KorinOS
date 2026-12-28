@@ -736,9 +736,9 @@ int gameSelftest (std::string &rep)
 	auto ok = [&] (bool c, const char *n) { rep += std::string (c ? "ok    " : "ÉCHEC ") + n + "\n"; bad += !c; };
 	House s = A;
 	A.fresh ("Essai", 7);
-	ok (A.items.size () == 7 && A.staff.size () == 3 && A.exts.size () == 1, "le garage de départ");
+	ok (A.items.size () == 13 && A.staff.size () == 3 && A.exts.size () == 1, "le garage de départ");
 	int b = A.place (defOf ("shelf_start"), 11, 15, 0);
-	ok (b == 7 && A.items[7].reach, "poser un rayon");
+	ok (b == 13 && A.items[13].reach, "poser un rayon");
 	ok (A.place (defOf ("rack_a"), DOOR, GH - 1, 0) < 0, "l'entrée reste libre");
 	for (int i = 0; i < 1600; i++) A.tick (.05f);
 	ok (A.stat[ST_SALES] > 0 && !A.guests.empty (), "des clients entrent et achètent");

@@ -44,7 +44,7 @@ for app; do
 		# tools/pc/apps.sh)
 		FLAGS="$FLAGS -I$ROOT/src/lib/acp -I$ROOT/tools/mesa/armgl -I$ROOT/prebuilt/mesa/include -I$ROOT/src/kits/gpukit/gl"
 		SSL="$ROOT/prebuilt/mesa/lib/libglkit.a" ;;
-	korinville|korinarcade|donjonsarl)	# (docs/KORINVILLE.md, docs/KORINARCADE.md, docs/DONJONSARL.md : OpenGL ES 3 par GlKit, comme TerraCube)
+	korinville|korinarcade|donjonsarl|boostercie)	# (docs/KORINVILLE.md, docs/KORINARCADE.md, docs/DONJONSARL.md, docs/BOOSTERCIE.md : OpenGL ES 3 par GlKit, comme TerraCube)
 		FLAGS="$FLAGS -I$ROOT/tools/mesa/armgl -I$ROOT/prebuilt/mesa/include"
 		SSL="$ROOT/prebuilt/mesa/lib/libglkit.a" ;;
 	musicmachine)	# (le moteur de Koton, inclus par ses koton_*.cpp : ui/json.hpp)

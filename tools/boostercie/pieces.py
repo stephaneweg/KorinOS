@@ -33,7 +33,8 @@ def stamp(m, name, x, y, z, s=1, ry=0): m.push((x, y, z), ry=ry, s=s); stamp1(m,
 # === les objets de papier =============================================================================================
 def packet(m, x, y, z, w=.13, ry=0, rx=0, gold=0):    # un sachet de cartes, face a +z
     a, b, c = ('skA', 'skB', 'skM') if not gold else ('gold', 'orange', 'neony'); h = w * 1.5
-    m.push((x, y, z), ry=ry, rx=rx); big = w > .2; m.box(0, h * .07, 0, w * .97, h * .86, w * .10, a, .004); m.box(0, h * .13, 0, w * .84, h * .74, w * .20, a, w * .07 if big else .004)
+    m.push((x, y, z), ry=ry, rx=rx); big = w > .2; m.box(0, h * .07, 0, w * .97, h * .86, w * (.10 if big else .20), a, .004 if big else 0)
+    if big: m.box(0, h * .13, 0, w * .84, h * .74, w * .20, a, w * .07)
     for e in (0, 1):    # les soudures, dentelees sur les grands
         m.box(0, h * .02 if not e else h * .89, 0, w * 1.03, h * .09, w * .035, b, 0)
         if big: [m.extrude([(-w * .052, 0), (w * .052, 0), (0, h * .03)] if e else [(-w * .052, 0), (0, -h * .03), (w * .052, 0)], w * .035, b, (-w * .463 + k * w * .1029, h * (.98 if e else .02), 0), 0) for k in range(10)]
@@ -104,7 +105,7 @@ tiers('case_a', 14, lambda m, i: shown(m, i, 1.38, 7, 0))
 m = new('case_b'); case(m, 1.38, 'black', 'gold'); [m.cyl(x, .545, -.12, .05, .03, 'black', seg=10) or stamp(m, n, x, .575, -.12, .19) for x, n in ((-.46, 'c00'), (0, 'c44'), (.46, 'c91'))]; m.box(0, .50, -.18, 1.30, .015, .02, 'lamp', 0)
 tiers('case_b', 14, lambda m, i: shown(m, i, 1.38, 7, 1))
 m = new('goods'); m.box(0, 0, 0, .64, .06, .46, 'gum', .02); [m.box(0, .06 + i * .20, -.02 - i * .10, .60, .03, .40 - i * .11, 'white', .008) for i in range(3)]; [m.box(x, .06, -.16, .03, .74, .10, 'gum', 0) for x in (-.29, .29)]; m.box(0, .72, -.18, .62, .20, .05, 'gum', .04); m.extrude([(.0052 * 16 * math.sin(t) ** 3, .82 + .0052 * (13 * math.cos(t) - 5 * math.cos(2 * t) - 2 * math.cos(3 * t) - math.cos(4 * t))) for t in [6.283 * i / 20 for i in range(20)]][::-1], .03, 'white', (0, 0, -.15), bevel=.004)
-tiers('goods', 9, lambda m, i: stamp(m, ('c02', 'c42', 'c91', 'c50', 'c70', 'c95', 'c73', 'c80', 'c52')[i], -.19 + (i % 3) * .19, .09 + (i // 3) * .20, .08 - (i // 3) * .11, .165))
+tiers('goods', 6, lambda m, i: stamp(m, ('c02', 'c42', 'c91', 'c50', 'c70', 'c73')[i], -.15 + (i % 2) * .30, .09 + (i // 2) * .20, .08 - (i // 2) * .11, .185))
 m = new('limit'); m.cyl(0, 0, 0, .15, .03, 'dark', seg=14); m.cyl(0, .03, 0, .018, .52, 'silver', seg=7); m.box(0, .50, 0, .44, .40, .04, 'red', .03); m.box(0, .52, .012, .39, .35, .03, 'white', .02); text(m, '3', -.10, .59, .03, .20, 'red', .012); packet(m, .09, .58, .036, .13)
 m = new('bigpack'); m.cyl(0, 0, 0, .36, .06, 'dark', seg=20); m.torus(0, .06, 0, .33, .015, 'neony', 'y', 22, 5); packet(m, 0, .06, 0, .62); m.push((0, .40, .076), s=(1, 1, .3)); stamp(m, 'c00', 0, 0, 0, .30); m.pop()
 m = new('goldcard'); m.cyl(0, 0, 0, .34, .07, 'darkwood', seg=22); m.cyl(0, .07, 0, .28, .30, 'marble' if 'marble' in P else 'white', .24, 20); m.cyl(0, .37, 0, .29, .04, 'gold', seg=22); m.torus(0, .03, 0, .345, .014, 'neony', 'y', 24, 5); m.piv[7] = [0, 0, 0, 24]; m.limb = 7

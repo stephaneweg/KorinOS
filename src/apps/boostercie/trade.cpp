@@ -642,6 +642,7 @@ void House::starters ()
 	auto put = [&] (const char *id, int x, int z, int k) { Item q; q.def = defOf (id), q.x = x, q.z = z, q.r = k; items.push_back (q); };
 	put ("till", 16, 16, 0), put ("rack_a", 13, 15, 0);
 	put ("desk_c", 14, 8, 0);
+	put ("poster0", 11, 14, 0), put ("rug_a", 12, 19, 0), put ("plant_a", 19, 21, 0), put ("bench_s", 18, 21, 2), put ("poster0", 17, 7, 0), put ("plant_a", 10, 8, 0);	// (de quoi se sentir chez soi)
 	put ("press_a", 22, 7, 0), put ("cut_a", 24, 7, 0), put ("pack_a", 25, 7, 0), put ("pallet", 27, 7, 0);
 	static const struct { const char *n; int t, tr, f; } W[3] = { { "Nadia", T_CONCEPT, 6, 0 }, { "Sam", T_SELL, 1, 0 }, { "Bruno", T_PRINT, 4, 0 } };
 	for (auto &k : W) { Worker w; w.name = k.n, w.trade = k.t, w.trait = k.tr, w.model = TRADES[k.t].model, w.p = { DOOR + .5f, 19.5f }; if (k.t == T_PRINT) w.p = { 23.5f, 9.5f }; if (k.t == T_CONCEPT) w.p = { 15.5f, 10.5f }; staff.push_back (w); }

@@ -1,0 +1,11 @@
+# Manifeste de Booster & Cie, la gestion d'un éditeur de jeu de cartes (docs/BOOSTERCIE.md)
+name     = Booster & Cie
+category = Jeux
+description = Booster & Cie, diriger en 3D une maison d'édition de cartes à collectionner : un atelier où naissent les extensions, une imprimerie, un magasin et une salle de jeu dans un seul complexe ; des cartes qui deviennent cultes ou se font interdire, des tournois, des commandes à livrer, une équipe, 27 quêtes, cinq étoiles et un rival à battre.
+keywords = jeu cartes collection booster tcg éditeur imprimerie magasin tournoi gestion tycoon simulation 3d
+help = Suivez Nadia, Sam et Bruno : les portraits, à gauche, montrent les quêtes, et une main indique où agir au début.
+help = Une extension : vous donnez la direction (thème, intention, touche, ambition), l'équipe invente les cartes, puis vous jugez la maquette et choisissez le tirage.
+help = Souris : tirez le sol pour vous déplacer, la molette pour zoomer, un clic pour agir ; gardez le bouton enfoncé et passez d'une bulle à l'autre pour vider les caisses, garnir les rayons et faire avancer les piles d'un geste.
+help = Une machine coincée : trois clics la débloquent. Quelqu'un secoue ou pèse les boosters : touchez-le pour le raisonner.
+help = Clavier : B catalogue, M déplacer, X vendre, R tourner un objet, A et E tourner la vue, Espace pause, 1 et 3 la vitesse, P photo, F9 plein écran, Échap menu.
+help = Les trois parties sont dans HOME:/boostercie ; elles s'enregistrent toutes seules.
