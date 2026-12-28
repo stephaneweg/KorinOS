@@ -1429,22 +1429,79 @@ def donjonsarl(ic):
     ic.raised(ic.rr(46, 28, 8, 23, 3.4), Grad(0xFFF0A0, 0xF7BC30, 90))
 
 
-@icon('boostercie', 0xFF9A3C, 0xC8324E)
+@icon('boostercie', 0x35C9B4, 0x138A94)
 def boostercie(ic):
-    # un booster qui s'ouvre, un éventail de cartes dessous, une étoile dorée sur le sachet
-    ic.fill(ic.ell(50, 95, 40, 6), 0x3A0C24, .4)
-    for a, x, y, c0, c1 in ((-24, 26, 38, 0x6FD0FF, 0x2C82D8), (24, 74, 38, 0x9BE88A, 0x3AA850), (0, 50, 30, 0xFFF3C0, 0xFFC63C)):
-        ic.push(rot=a, c=(x, y))
-        ic.raised(ic.rr(x - 17, y - 24, 34, 48, 4), Grad(0xFFFFFF, 0xEDE6DA, 90))
-        ic.fill(ic.rr(x - 13, y - 20, 26, 40, 2.4), Grad(c0, c1, 90))
+    # un booster au dragon, penché, devant un éventail de cartes ; aux petites tailles, le booster seul, plus grand
+    sm = ic.small
+    if not sm:
+        for k in range(12):     # des rayons très doux derrière
+            a = math.radians(k * 30 + 8)
+            ic.fill(inter(ic.rr(8, 9, 84, 75, 12), ic.poly([(50, 50), (50 + 90 * math.cos(a), 50 + 90 * math.sin(a)), (50 + 90 * math.cos(a + .26), 50 + 90 * math.sin(a + .26))])), 0xFFFFFF, .10)
+    # l'éventail : une carte bleue, une dorée
+    for a, c0, c1 in ((-17, 0x5CB8FF, 0x2466D8), (17, 0xFFD75A, 0xF28A1C)):
+        ic.push(rot=a, c=(50, 98), dy=1)
+        ic.raised(ic.rr(33, 17, 34, 52, 4.6), Grad(0xFFFFFF, 0xE9E3F2, 90))
+        ic.fill(ic.rr(36, 20, 28, 46, 2.6), Grad(c0, c1, 90))
+        if not sm:
+            if a < 0:       # une goutte (l'océan) ; une étoile sur l'autre
+                ic.fill(ic.soften(add(ic.circ(40.8, 31.4, 3.6), ic.poly([(40.8, 22.6), (37.6, 29.8), (44, 29.8)])), .4), 0xFFFFFF, .94)
+            else:
+                ic.fill(ic.soften(ic.star(57.2, 28.6, 5.8, 2.7), .5), 0xFFFFFF, .95)
         ic.pop()
-    ic.raised(ic.soften(ic.poly([(24, 42), (76, 42), (78, 92), (22, 92)]), 2), Grad(0x8A5CF0, 0x4A2AB0, 90))
-    ic.fill(ic.poly([(24, 42)] + [(24 + 52 * k / 12, 38 if k % 2 else 43) for k in range(13)] + [(76, 48), (24, 48)]), Grad(0xE8DCFF, 0xB49CF0, 90))
-    ic.fill(ic.rr(22.6, 86, 54.8, 5.4, 1), 0xCFC0F8, .8)
-    pts = [(50 + (16 if k % 2 == 0 else 7) * math.sin(k * math.pi / 5), 67 - (16 if k % 2 == 0 else 7) * math.cos(k * math.pi / 5)) for k in range(10)]
-    ic.raised(ic.soften(ic.poly(pts), 1.4), Grad(0xFFEE90, 0xF6A41C, 90))
-    if not ic.small:
-        ic.fill(ic.poly([(30, 48), (37, 48), (33, 86), (26, 86)]), 0xFFFFFF, .22)
+    # le booster : un sachet, ses deux soudures dentelées
+    ic.push(rot=-5, c=(50, 48), scale=1.1 if sm else 1, dy=-1 if sm else 0)
+    L, R, T, B, n = 29, 71, 15, 80, 9
+    st = (R - L) / n
+    zig = [(L, T)] + [p for k in range(n) for p in ((L + st * (k + .5), T - 2.6), (L + st * (k + 1), T))]
+    zag = [p for k in range(n) for p in ((R - st * (k + .5), B + 2.6), (R - st * (k + 1), B))]
+    side = lambda x, d: [(x, T + 9), (x + d, T + 13), (x + d * 1.3, 48), (x + d, B - 13), (x, B - 9)]
+    pack = ic.poly(zig + side(R, 1.6) + [(R, B)] + zag + side(L, -1.6)[::-1])
+    ic.shadow(pack, dy=2.2, blur=2.2, op=.34, dx=0)
+    ic.raised(pack, Grad(0x9A62F6, 0x5226B8, 90), sh=False)
+    top, bot = inter(pack, ic.rr(20, 8, 60, 15, 0)), inter(pack, ic.rr(20, 73, 60, 14, 0))
+    for m in (top, bot):
+        ic.fill(m, Grad(0xF3EBFF, 0xC4ABF6, 90))
+    if not sm:
+        for y0, y1 in ((T - 3, 23), (73, B + 3)):       # les stries de la soudure
+            ic.fill(inter(pack, ic.many([[(x, y0), (x + .9, y0), (x + .9, y1), (x, y1)] for x in (L + st * (k + .5) - .45 for k in range(n))])), 0x7A54C8, .34)
+    ic.fill(inter(pack, add(ic.rr(20, 23, 60, 1.3), ic.rr(20, 71.7, 60, 1.3))), 0x35147E, .5)
+    # le reflet du papier brillant, sous le médaillon
+    body = inter(pack, ic.rr(20, 24.3, 60, 47.4))
+    ic.fill(inter(body, ic.poly([(56, 20), (66, 20), (44, 84), (34, 84)])), 0xFFFFFF, .16)
+    if not sm:
+        ic.fill(inter(body, ic.poly([(69, 20), (72, 20), (50, 84), (47, 84)])), 0xFFFFFF, .13)
+    # le médaillon et le dragon
+    cx, cy, r = 50, 47.8, 19.6
+    ic.raised(ic.circ(cx, cy, r), Grad(0xFFF2A8, 0xFFB62E, 90))
+    if not sm:
+        ic.fill(ic.ring(cx, cy, r - 1.6, .9), 0xFFFFFF, .55)
+    cy += 1.4
+    for s in (-1, 1):
+        q = lambda *p: [(cx + s * x, cy + y) for x, y in p]
+        fin = ic.soften(ic.poly(q((8, -7), (18.6, -10.5), (16.2, -5.6), (18.8, -2), (15, .6), (15.6, 5), (8, 5))), .45)      # la collerette, en aile
+        ic.fill(fin, Grad(0xFF9A3C, 0xE4562A, 90))
+        if not sm:
+            ic.fill(ic.many([q((8, -4.6), (17, -9.6), (8, -3)), q((8, -.6), (17.2, -2.2), (8, .8)), q((8, 2.4), (14.6, 4.2), (8, 3.8))]), 0xB8322C, .6)
+        horn = [(3.6, -8), (5.2, -13), (9.4, -17.6), (14, -18.8), (11.6, -14.6), (10.4, -10.6), (10, -6)]
+        ic.fill(ic.soften(ic.poly(q(*horn)), .5), Grad(0xFFFFFF, 0xDCCBEF, 90))
+    head = ic.soften(ic.poly([(cx + x, cy + y) for x, y in ((-6, -11), (6, -11), (11, -7), (12, -1), (9.6, 4), (9.4, 8.6), (6, 12), (-6, 12), (-9.4, 8.6), (-9.6, 4), (-12, -1), (-11, -7))]), 2)
+    ic.fill(head, Grad(0xFF705A, 0xD42A3C, 90))
+    ic.fill(ic.soften(ic.poly([(cx, cy - 17), (cx - 3.2, cy - 9), (cx, cy - 4.6), (cx + 3.2, cy - 9)]), .5), Grad(0xFFE27A, 0xFFB02E, 90))     # la crête
+    if not sm:
+        ic.fill(inter(head, ic.ell(cx, cy + 8, 9.6, 6)), 0xFF8E70, .55)
+    for s in (-1, 1):
+        q = lambda *p: [(cx + s * x, cy + y) for x, y in p]
+        ic.fill(ic.ell(cx + s * 5.6, cy - 1.6, 3.9, 4.4), 0xFFFFFF)
+        ic.fill(ic.ell(cx + s * 5, cy - 1, 2.4, 3.1), 0x2A1140)
+        ic.fill(ic.soften(ic.poly(q((1.2, -4.4), (10.6, -8.2), (10.8, -5.4), (1.6, -2.6))), .5), 0xB01F34)     # les sourcils, malins
+        if not sm:
+            ic.fill(ic.circ(cx + s * 5 - .8, cy - 2, .95), 0xFFFFFF)
+            ic.fill(ic.ell(cx + s * 3.1, cy + 4.9, 1.1, .8), 0x8A1A2C)
+    if not sm:
+        ic.fill(ic.arc(cx, cy + 6.4, 6.2, 22, 158, 1, ry=2.8), 0x7A1428)
+    for s in (-1, 1):
+        ic.fill(ic.poly([(cx + s * 2.7, cy + 8.6), (cx + s * 5.4, cy + 7.8), (cx + s * 4.2, cy + (11.6 if not sm else 11.2))]), 0xFFFFFF)
+    ic.pop()
 
 
 @icon('korinville', 0x9BE08A, 0x3FA6C8)
