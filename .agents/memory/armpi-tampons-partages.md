@@ -20,4 +20,11 @@ lance alors qu'il reste de la RAM, jusqu'à la fermeture d'un onglet. Il pensait
 - Restent : 64 sockets (netd MAX_SOCK), 32 clients de nvgpu et 64 d'intelgpu, 64 services, 128 images d'exécutables,
   128 surfaces de Jet à la fois.
 
+**Publié : pc 2026.11.166 (28/12/2026)**, quatre fichiers seulement (pub.py --only) : korin/kernel.elf, sys/elegant, sys/svc/netd,
+bin/buffers. Pas dedans : les services de fichiers (toujours 48 clients : au-delà, transferts par petits messages), l'initrd.
+**Le noyau PC publié n'est pas celui de main** : 165 était, à l'octet près, le commit c37a60e9 (09/12) ; 166 est c37a60e9 plus
+le seul correctif (git diff 7d5f6433~1 7d5f6433 -- src/kernel). Les commits du noyau de e07b0529 à d9bfdf27 (pages au-dessus
+de 1 Go, code de l'initrd copié, délai d'appel de 90 s) n'ont jamais été livrés ni essayés sur un vrai PC. Elegant : a3995b4e~1
+plus MAX_WINDOWS. Retrouver la base d'un binaire publié : construire chaque commit et comparer avec cmp (5 s par noyau).
+
 **How to apply:** une app qui ne s'ouvre pas : `buffers` au Terminal, puis le journal. Voir [[armpi-process-sans-plafond]].
