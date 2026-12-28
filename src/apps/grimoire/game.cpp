@@ -342,7 +342,7 @@ void Table::hud ()
 			U.fit (cx - cw / 2 + 20, y - 17, 18, cw - 40, typing.text + (fmodf (now, 1) < .5f ? "|" : " "), PAPER);
 		} else if (mine && h && world->ended.empty ()) {
 			std::string t = phase == REC ? h->name + " parle…" : phase == HEAR ? "J'écoute…" : h->name + ", à toi !";
-			std::string s = phase == REC ? "Relâcher Espace pour finir" : phase == HEAR ? "" : mic ? "Maintenir Espace pour parler, 1 à 8 pour changer de joueur" : "Entrée pour écrire, 1 à 8 pour changer de joueur";
+			std::string s = phase == REC ? "Relâcher Espace pour finir" : phase == HEAR ? "" : mic && !cfg.mistralKey.empty () ? "Maintenir Espace pour parler, 1 à 8 pour changer de joueur" : "Entrée pour écrire, 1 à 8 pour changer de joueur";
 			float w = std::max (U.width (t, 22), U.width (s, 13)) + 90;
 			plate (cx - w / 2, y - 62, w, 62);
 			uint32_t c = PC[(active - 1) & 7];
@@ -378,7 +378,7 @@ void Table::hud ()
 		}
 	});
 	float b = now - stage.bannerAt;	// le nom du lieu
-	if (b < 3) { float a = std::min (1.0f, std::min (b * 3, (3 - b) * 1.5f)); sides (both, [&] { U.text (cx, U.h / 2 + (both ? 60 : 0) - 110 + (both ? 150 : 0), 44, stage.banner, 0xffeec2, CENTER, kv::TITLE, a, INK, 5); }); }
+	if (b < 3) { float a = std::min (1.0f, std::min (b * 3, (3 - b) * 1.5f)); sides (both, [&] { U.text (cx, U.h / 2 + (both ? 190 : -110), 44, stage.banner, 0xffeec2, CENTER, kv::TITLE, a, INK, 5); }); }
 	float t = now - stage.toastAt;
 	if (t < 4.5f && !stage.toast.empty ()) sides (both, [&] { float a = std::min (1.0f, (4.5f - t) * 2), w = U.width (stage.toast, 16) + 44, x = U.w - M - w, y = U.h - M - 74 - 50; plate (x, y, w, 36, .85f * a, 18); U.text (x + w / 2, y + 24, 16, stage.toast, 0xffdf94, CENTER, BODY, a); });
 	if (!notice.empty ()) { float w = std::min (U.w - 2 * M, U.width (notice, 14) + 40); plate (cx - w / 2, U.h / 2 - 17, w, 34, .92f, 17); U.fit (cx, U.h / 2 + 5, 14, w - 30, notice, 0xffc6a0, CENTER); }

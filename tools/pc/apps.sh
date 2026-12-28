@@ -54,7 +54,7 @@ ALL="letters sheet slides folio diagram base cardfile media circuits basic qbasi
 courier calendar notes paint pdf photos printd archiver iconedit disks pinball critters arabesque pocketqi help imageview
 screenshot budget ndsemu nesemu gbemu gbaemu snesemu n64emu gcemu n3dsemu terminal files welcome editor viewer calculator uidemo builder mediaplayer mixer music piano
 recorder targets bubbles arkanoid pkgman pkg pkgd webd smbd smbfs oauthd keyvault gdrivefs taskd webstudio koton musicmachine manuscript llm vibe claude mai forge
-2048 clock control fmtracker freecell gamelib invaders mandelbrot pipes same snake solitaire taskman vmmanager tetris installer weather asteroids parkingjam jamendo korinedk spotify netflix disneyplus tf1plus primevideo terracube korinville korinarcade donjonsarl relics undervault win16 morpho drums imgmount musesetup musechat"
+2048 clock control fmtracker freecell gamelib invaders mandelbrot pipes same snake solitaire taskman vmmanager tetris installer weather asteroids parkingjam jamendo korinedk spotify netflix disneyplus tf1plus primevideo terracube korinville korinarcade donjonsarl grimoire relics undervault win16 morpho drums imgmount musesetup musechat"
 # (le Pi : les services du PC qu'il n'a pas encore)
 # (pkgapplet : le volet Logiciels de Réglages seul, sys/applets/pkg.so ; l'app pkgman du Pi vient de tools/pkg/build.sh)
 [ "$ARCH" = x86_64 ] || ALL="webd smbd smbfs oauthd keyvault gdrivefs taskd pkgapplet"
@@ -402,6 +402,11 @@ build_one () { # nom
 		glkit_extra || return 0 ;;
 	korinville|korinarcade|donjonsarl|boostercie)	# (docs/KORINVILLE.md, docs/KORINARCADE.md, docs/DONJONSARL.md, docs/BOOSTERCIE.md, le même moteur : OpenGL ES 3 par GlKit, le GPU Intel ou softpipe)
 		glkit_extra || return 0 ;;
+	grimoire)	# (docs/GRIMOIRE.md : le rendu de Korinville, ui/json.hpp de Koton, OpenSSL pour le MJ et la voix ; games/ : plus bas)
+		[ -f "$OSSL/lib/libssl.a" ] || { note "$app : pas construite (OpenSSL $ARCH absent : $TPHINT)"; return 0; }
+		glkit_extra || return 0
+		FLAGS="$FLAGS -I$OSSL/include -I$ROOT/src/apps/koton"
+		EXTRA="$EXTRA -L$OSSL/lib -lssl -lcrypto" ;;
 	novacolonies)	# (le port natif du jeu Godot, son README.md : GlKit, FreeType et libpng ; game/, ses ressources, va dans l'app)
 		glkit_extra || return 0
 		FT=$ROOT/build/pc/ftlibs
@@ -516,6 +521,7 @@ build_one () { # nom
 	# (l'aide de l'app et ses images, comme build.ps1 sur le Pi : le menu Aide de menubar, help.app)
 	for f in help_*.md; do [ ! -f "$f" ] || cp "$f" "$D/"; done
 	[ ! -d help ] || cp -r help "$D/"
+	[ "$app" != grimoire ] || for g in "$ROOT"/games/*/; do mkdir -p "$D/games"; python3 "$ROOT/tools/grimoire/mkgame.py" "$g" "$D/games/$(basename "$g").grim"; done
 	[ "$app" != novacolonies ] || { rm -rf "$D/game" "$D/defs"; cp -r game "$D/"; }	# (data/ : les tables d'où viennent src/data/*.cpp)
 	case $app in forge|korinedk) cp -r lang "$D/" ;; esac	# (Forge charge sa table : tools/lang/merge.py la saute)
 	[ "$app" != n3dsemu ] || cp sysfont.bcfnt "$D/"	# (la police partagée de la console, comme tools/emu/build.sh)

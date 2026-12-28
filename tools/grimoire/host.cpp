@@ -25,7 +25,7 @@ int main (int n, char **a)
 	int W_ = atoi (a[1]), H_ = atoi (a[2]);
 	if (!hostGL (W_, H_)) return puts ("pas de GL"), 1;
 	GameHost h;
-	h.data = a[3], h.saves = a[4], h.unixTime = 1.8e9, h.quality = 2;
+	h.data = a[3], h.saves = a[4], h.unixTime = 1.8e9, h.quality = getenv ("QUALITY") ? atoi (getenv ("QUALITY")) : 2;
 	gr::plat.games = { a[5] };
 	for (int i = 6; i < n; i++) gr::plat.mods.push_back (a[i]);
 	gr::plat.micOpen = [] { return true; }, gr::plat.micRead = micRead;
@@ -71,7 +71,7 @@ int main (int n, char **a)
 		else if (c == "shot") { std::string f; i >> f; hostShot (f.c_str ()); }
 		else if (c == "digest") printf ("%s\n", T.world->digest ().c_str ());
 		else if (c == "selftest") { std::string r; int b = gameSelftest (r); printf ("%s%d échec(s)\n", r.c_str (), b); if (b) return 1; }
-		else if (c == "state") printf ("t %.1f écran %d phase %d zone %s/%s joueur %d combat %d fin « %s » avis « %s » sous-titre « %s »\n", t, T.screen, T.phase, T.world->areaId.c_str (), T.world->sceneId.c_str (), T.active, T.world->turn, T.world->ended.c_str (), T.notice.c_str (), T.stage.sub.text.c_str ());
+		else if (c == "state") printf ("%d triangles, t %.1f écran %d phase %d zone %s/%s joueur %d combat %d fin « %s » avis « %s » sous-titre « %s »\n", G.tris, t, T.screen, T.phase, T.world->areaId.c_str (), T.world->sceneId.c_str (), T.active, T.world->turn, T.world->ended.c_str (), T.notice.c_str (), T.stage.sub.text.c_str ());
 		else if (!c.empty () && c[0] != '#') printf ("? %s\n", l.c_str ());
 		fflush (stdout);
 	}

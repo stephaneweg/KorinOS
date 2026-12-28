@@ -1,0 +1,10 @@
+# Manifeste de Grimoire, le jeu de rôle de table avec un maître du jeu qui parle (docs/GRIMOIRE.md)
+name     = Grimoire
+category = Jeux
+description = Grimoire, un jeu de rôle projeté sur la table : un maître du jeu artificiel raconte et joue les personnages à voix haute, chaque joueur lui répond au micro. Un premier jeu est fourni : Le Pont aux Corbeaux.
+keywords = jeu rôle rpg donjon table projecteur maître voix micro ia mistral claude 3d
+help = Avant la première partie, écrivez votre clé Mistral dans HOME:/grimoire/config.ini : elle sert au maître du jeu, à sa voix et à l'écoute. Sans clé, un conteur simple mène la partie par écrit.
+help = Quand votre nom s'affiche, maintenez Espace, parlez, puis relâchez. Le micro est ignoré tant que le maître du jeu parle.
+help = Les touches 1 à 8 changent de joueur, les flèches mènent le groupe à la scène voisine, Entrée permet d'écrire au lieu de parler.
+help = F2 affiche la mire du projecteur, F9 le plein écran, Échap la pause. R réessaie après une panne du réseau.
+help = D'autres jeux : posez leur fichier .grim dans HOME:/grimoire/games.
