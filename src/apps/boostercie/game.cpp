@@ -785,6 +785,14 @@ int gameSelftest (std::string &rep)
 	A.money += 5000; ok (A.print (0, 0), "valider et choisir le tirage");
 	for (int i = 0; i < 60000 && !A.exts[1].out; i++) { A.tick (.05f); for (size_t k = 0; k < A.items.size (); k++) { if (A.items[k].state == 1) A.tap ((int) k); if (A.items[k].mach () && A.items[k].out) A.push ((int) k, true); } if (A.night) A.nextDay (); }
 	ok (A.exts[1].out, "l'extension sort de l'imprimerie");
+	{
+		int R = 0; for (size_t i = 0; i < A.items.size (); i++) if (A.items[i].shelf () && A.items[i].D ().fam == P_BOOST) R = (int) i;
+		A.exts[0].stock += 60, A.exts[1].stock += 60; int n0 = A.palletN () + A.items[(size_t) R].n; bool good = true;
+		for (int e = 0; e < 2; e++) A.setPin (R, e), good = good && A.items[(size_t) R].ext == e && A.items[(size_t) R].n > 0 && A.palletN () + A.items[(size_t) R].n == n0;
+		int s0 = A.exts[1].stock; A.exts[1].stock = 0, A.items[(size_t) R].n = 0; good = good && A.pickExt (A.items[(size_t) R]) == 0; A.exts[1].stock = s0;
+		House q; std::string s = A.save (); good = good && q.load (s) && q.items[(size_t) R].pin == 1;	// (gardé dans la partie, et une partie d'avant s'ouvre encore)
+		ok (good, "choisir l'extension d'un présentoir");
+	}
 	std::string t = A.save (); static House k, k2;
 	ok (k.load (t) && k2.load (k.save ()) && k.save () == k2.save () && k.money == A.money, "la sauvegarde relue est identique");
 	ok (!k.load (t.substr (0, t.size () / 2)), "une sauvegarde tronquée est refusée");

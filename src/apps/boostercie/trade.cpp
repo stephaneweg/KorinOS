@@ -227,7 +227,7 @@ void House::release (int i)	// la sortie : la foule, et la note
 	int n = std::clamp ((int) ((float) capacity () * .35f * (.4f + e.hype) * (.6f + (float) e.score / 120)), 4, 46);
 	if (closing || night || t > DAYLEN - 50) rush = n; else for (int k = 0; k < n; k++) spawnGuest (k % 3 ? r.i (star > 1 ? 5 : 3) : G_CREA, (float) k * .5f);
 	if (level >= 6 && e.hype > .35f) spawnGuest (star > 2 ? G_SPEC : G_PRO, 0, -1, false, SH_SCALP);
-	for (Item &q : items) if (q.shelf () && q.D ().fam == P_BOOST && q.ext != i && q.n * 3 < q.cap ()) { if (q.ext >= 0) exts[(size_t) q.ext].stock += q.n; q.n = 0, q.ext = -1; }	// (le présentoir se libère pour la nouveauté)
+	for (Item &q : items) if (q.shelf () && q.D ().fam == P_BOOST && q.ext != i && q.pin < 0 && q.n * 3 < q.cap ()) { if (q.ext >= 0) exts[(size_t) q.ext].stock += q.n; q.n = 0, q.ext = -1; }	// (le présentoir se libère pour la nouveauté)
 	say (E_OUT, { -1, -1 }, e.score, i);
 	quests_ (), medals_ ();
 }
@@ -740,6 +740,7 @@ static void body (Ar &a, House &h)
 	sum (h.d), a.vec (h.hist, sum, 60);
 	a.lim (h.evPlan, 0, NEVENTS - 1), a.io (h.evAt), a.arr (h.cool), a.lim (h.fmt_, 0, 2), a.all (h.finale, h.bestDay, h.bestBoost, h.bestMoney, h.rush, h.played);
 	a.vec (h.trash, [&] (Trash &q) { a.all (q.p.x, q.p.y, q.kind, q.a), q.id = h.trashId++; }, 100);
+	if (!a.in || a.p < a.s.size ()) { std::vector<int> v; for (Item &q : h.items) v.push_back (q.pin); a.vec (v, [&] (int &k) { a.lim (k, -1, n - 1); }); if (a.in && !a.bad) for (size_t i = 0; i < std::min (v.size (), h.items.size ()); i++) h.items[i].pin = v[i]; }	// (absent des parties d'avant la 1.0.2)
 }
 std::string House::save () { Ar a { false, "BC1 ", 0, false }; body (a, *this); uint32_t c = 7; for (char k : a.s) c = c * 31 + (uint8_t) k; return a.s + "fin " + std::to_string (c) + "\n"; }
 bool House::load (const std::string &s)

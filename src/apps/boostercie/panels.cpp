@@ -186,7 +186,7 @@ static void itemCard ()
 	const char *txt = d.text;
 	float dh = *txt ? U.para (0, 0, 300, 13.5f, tr (txt), 0, LEFT, false) : 0;
 	int lines = shelf ? 4 : mach ? 4 : table ? 4 + A.shopTable (q) : snack ? 3 : stock ? 3 : q.till () ? 2 : 1;
-	if (shelf && d.fam == P_BOOST) lines++;
+	if (shelf && d.fam == P_BOOST) lines += 2;
 	float H_ = 126 + dh + (float) lines * 24 + (nu ? 92 : 0) + 58, w = 336, x = U.w - w - 86, y = std::max (96.0f, std::min (112.0f, U.h - H_ - 80));
 	U.panel (x, y, w, H_);
 	uint32_t col = d.fam ? FAMS[d.fam].col : d.cat == K_SNACK ? C_ORANGE : d.cat == K_DECOR ? C_TEAL : d.cat == K_PRESS ? C_SLATE : C_PURPLE;
@@ -202,7 +202,16 @@ static void itemCard ()
 	if (dh > 0) Y += U.para (X, Y, 300, 13.5f, tr (txt)) + 20; else Y += 8;
 	auto row = [&] (const char *ic, const char *n, const std::string &v, uint32_t c = C_INK) { stat (X, Y, 300, ic, tr (n), v, c), Y += 24; };
 	if (shelf) {
-		if (d.fam == P_BOOST) { if (q.ext >= 0) { const Ext &e = A.exts[(size_t) q.ext]; packPic (X + 12, Y - 5, 28, e.theme), U.fit (X + 30, Y, 14, 220, e.name, C_INK, LEFT, TITLE), U.text (X + 300, Y, 14.5f, note (e.score), scoreCol (e.score), RIGHT, TITLE); } else U.text (X + 30, Y, 14, tr ("Vide"), C_RED); Y += 24; }
+		if (d.fam == P_BOOST) {	// ce qu'il montre : on touche pour choisir
+			bool o = U.hot (X, Y - 14, 300, 42), gone = q.pin >= 0 && q.ext != q.pin;
+			U.rect (X, Y - 14, 300, 42, 13, o ? 0xfff3cf : 0xffffff);
+			if (q.ext >= 0) { const Ext &e = A.exts[(size_t) q.ext]; packPic (X + 20, Y + 7, 36, e.theme), U.fit (X + 42, Y + 3, 15, 190, e.name, C_INK, LEFT, TITLE), U.text (X + 266, Y + 13, 17, note (e.score), scoreCol (e.score), RIGHT, TITLE); } else U.text (X + 42, Y + 3, 15, tr ("Vide"), C_RED);
+			U.fit (X + 42, Y + 20, 12.5f, 190, tr (gone ? "Votre choix est épuisé : en attendant" : q.pin >= 0 ? "Votre choix" : "Choisie par l'équipe"), gone ? C_ORANGE : q.pin >= 0 ? C_PURPLE : C_SOFT);
+			U.line (X + 281, Y + 1, X + 287, Y + 7, 3, C_PURPLE), U.line (X + 287, Y + 7, X + 281, Y + 13, 3, C_PURPLE);
+			if (o) U.tip = tr ("Choisir l'extension présentée");
+			if (U.area (X, Y - 14, 300, 42)) { int s = P.sel; P.open (PN_SHELF), P.arg = s, sfx ("open"); return; }
+			Y += 48;
+		}
 		row ("i_fun", "Attrait", fmt ("%d", (int) A.fun (q)), A.fun (q) > 80 ? 0x2b9a3a : C_INK), row ("i_coin", "Prix", num (A.priceOf (q))), row ("i_box", "Contenu", fmt ("%d / %d", q.n, q.cap ()), q.n ? C_INK : C_RED), row ("i_clock", "Visites aujourd'hui", num (q.usesToday));
 	} else if (mach) {
 		row ("i_print", "En une fois", fmt (tr ("%d en %s s"), d.cap, dec (d.dur / (q.up & 1 ? 1.22f : 1), 1).c_str ())), row ("i_box", "Attend devant", d.fam == M_PRESS ? fmt (tr ("%d à imprimer"), [] { int n = 0; for (auto &j : A.jobs) n += j.qty - j.begun; return n; } ()) : num (q.in)), row ("i_check", "Prêt à avancer", num (q.out)), row ("i_wrench", "Usure", fmt ("%d %%", (int) (q.wear * 100)), q.wear > .5f ? C_RED : C_INK);
@@ -1133,6 +1142,34 @@ static void eventEnd ()
 	if (P.arg2) U.text (g_x + 180, g_y + 178, 24, signedNum (P.arg2), P.arg2 < 0 ? C_RED : 0x2b9a3a, LEFT, TITLE);
 	if (U.button (g_x + 180, g_y + 228, 200, 44, tr ("Continuer"), C_GREEN, true, nullptr, 17) || P.enter) P.close ();
 }
+static void shelfP ()	// ce que montre un présentoir
+{
+	int it = P.arg; if ((size_t) it >= A.items.size () || !A.items[(size_t) it].shelf () || A.items[(size_t) it].D ().fam != P_BOOST) { P.close (); return; }
+	if (!frame (tr ("Que présenter ici ?"), "rack_a", 620, 520, C_PURPLE)) { P.sel = it; return; }
+	const Item &q = A.items[(size_t) it];
+	std::vector<int> v { -1 }; for (int i = (int) A.exts.size (); i-- > 0;) if (A.exts[(size_t) i].out) v.push_back (i);
+	std::stable_sort (v.begin () + 1, v.end (), [] (int a, int b) { return (A.exts[(size_t) a].stock > 0) > (A.exts[(size_t) b].stock > 0); });	// (de la plus récente à la plus ancienne, les épuisées à la fin)
+	float x = g_x + 24, y = g_y + 40, w = 572, lh = 410, so = U.scroll (360, x, y, w, lh, (float) v.size () * 72); int pick = -2;
+	U.clip (x, y, w, lh);
+	for (size_t j = 0; j < v.size (); j++) {
+		int i = v[j]; float Y = y + 2 + (float) j * 72 - so; if (Y > y + lh || Y < y - 74) continue;
+		bool on = q.pin == i, o = U.hot (x, Y, w - 12, 66);
+		U.rect (x, Y, w - 12, 66, 14, on ? 0xe9e0ff : o ? 0xf4efff : 0xffffff); if (on) U.border (x, Y, w - 12, 66, 14, 2.5f, C_PURPLE);
+		if (i < 0) U.icon ("i_people", x + 34, Y + 33, 50), U.text (x + 70, Y + 29, 17, tr ("L'équipe choisit"), C_INK, LEFT, TITLE), U.fit (x + 70, Y + 50, 14, 470, tr ("Elle met ce que le public demande le plus, et varie d'un présentoir à l'autre."), C_SOFT);
+		else {
+			const Ext &e = A.exts[(size_t) i]; float in = A.interest (e); int sh = 0; for (auto &k : A.items) sh += k.shelf () && k.D ().fam == P_BOOST && k.ext == i && k.n;
+			packPic (x + 34, Y + 33, 58, e.theme), U.fit (x + 70, Y + 27, 17, 270, e.name, e.stock ? C_INK : C_SOFT, LEFT, TITLE);
+			U.icon ("i_heart", x + 79, Y + 46, 19), U.bar (x + 92, Y + 41, 90, 10, std::min (1.0f, in / 1.6f), in > .8f ? C_GREEN : in > .4f ? C_GOLD : C_GREY); if (U.hot (x + 70, Y + 34, 114, 24)) U.tip = tr ("L'envie du public. Une vieille extension se vend encore, mais doucement.");
+			if (sh) U.fit (x + 194, Y + 51, 13, 150, fmt (tr (sh > 1 ? "sur %d présentoirs" : "sur %d présentoir"), sh), C_SOFT);
+			if (e.stock) U.text (x + 440, Y + 40, 17, num (e.stock), C_INK, RIGHT, TITLE), U.icon ("i_box", x + 460, Y + 34, 28); else U.text (x + 474, Y + 39, 14, tr ("Épuisée"), C_RED, RIGHT, TITLE);
+			U.text (x + 544, Y + 42, 22, note (e.score), scoreCol (e.score), RIGHT, TITLE);
+		}
+		if (U.area (x, Y, w - 12, 66)) pick = i;
+	}
+	U.unclip ();
+	U.para (g_x + 30, g_y + 474, 560, 13.5f, tr ("Quand votre choix est épuisé, une autre extension prend sa place jusqu'au prochain tirage."), C_SOFT, CENTER);
+	if (pick > -2) { A.setPin (it, pick), P.close (), P.sel = it, sfx ("pop"); }
+}
 static void loanP ()
 {
 	int64_t n = A.borrowable (); if (!n) { P.close (); return; }
@@ -1267,7 +1304,7 @@ void panels ()
 	case PN_SHOP: shop (); break; case PN_STAFF: staff (); break; case PN_EXT: extP (); break; case PN_DILEMMA: dilemma (); break; case PN_MOCK: mockP (); break; case PN_OUT: outP (); break; case PN_ALBUM: albumP (); break; case PN_PRESS: pressP (); break;
 	case PN_NEWS: newsP (); break; case PN_TOLD: toldP (); break; case PN_EVENTS: eventsP (); break; case PN_STAR: starP (); break; case PN_STATS: statsP (); break; case PN_MEDALS: medals (); break; case PN_MENU: menu (); break; case PN_OPTIONS: options (); break;
 	case PN_HELP: help (); break; case PN_WELCOME: welcome (); break; case PN_NEW: newP (); break; case PN_DELETE: deleteP (); break; case PN_LEVEL: levelP (); break; case PN_STARUP: starUp (); break; case PN_DAY: dayP (); break;
-	case PN_WEEK: weekP (); break; case PN_QUEST: questP (); break; case PN_LOAN: loanP (); break; case PN_LINE: lineP (); break; case PN_EVENT: eventEnd (); break;
+	case PN_WEEK: weekP (); break; case PN_QUEST: questP (); break; case PN_LOAN: loanP (); break; case PN_SHELF: shelfP (); break; case PN_LINE: lineP (); break; case PN_EVENT: eventEnd (); break;
 	default: break;
 	}
 	if (P.screen == 1 && !P.photo && (!P.modal () || P.panel == PN_EXT)) guideHand ();

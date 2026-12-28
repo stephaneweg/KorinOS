@@ -39,9 +39,10 @@ Booster & Cie) : reconstruire et essayer les quatre.
 * **Une petite table au magasin** (`FL_SHOP` : table de jeu, d'initiation, des échanges) : elle attire un peu de monde, et une
   partie sur deux donne envie d'acheter (`Guest::keen` : le client repasse devant les rayons, + 25 %). Au garage : environ
   + 15 % de clients et + 20 % de boosters pour une table, bien moins pour la deuxième. Elle ne compte pas pour les tournois.
-
 * Les palettes sont la réserve commune : garnir un présentoir y puise (des cartons volent de l'une à l'autre, `hopFrom`), le camion
   aussi. Pleines, elles portent une bulle rouge et le jeu dit quoi faire, une fois par remplissage.
+* Chaque présentoir a un choix (`Item::pin`, `House::setPin`) : une extension, ou l'équipe décide. Épuisée, une autre la remplace
+  jusqu'au retirage. Ces choix sont à la fin de la sauvegarde ; ils manquent dans les parties d'avant la 1.0.2.
 
 ## 3. Lancer, sauvegarder
 
