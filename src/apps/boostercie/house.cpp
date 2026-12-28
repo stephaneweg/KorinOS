@@ -519,7 +519,7 @@ void House::spawnGuest (int type, float delay, int person, bool inside, int shad
 	const TypeDef &T = TYPES[type];
 	g.id = nextId++, g.type = type, g.first = r.i (NFIRST), g.person = person, g.reg = reg, g.shady = shady;
 	g.model = person >= 0 ? PEOPLE[person].model : reg >= 0 ? REGS[reg].model : shady ? "shady" : T.models[r.i (5)], g.variant = person >= 0 ? PEOPLE[person].variant : reg >= 0 ? REGS[reg].variant : shady ? shady - 1 : r.i (5);
-	static const float M[5] = { 30, 52, 92, 150, 215 };
+	static const float M[5] = { 25, 32, 45, 62, 84 };
 	g.money = M[std::clamp (star, 1, 5) - 1] * r.f (.6f, 1.5f) * T.money * LINES[line].money * (1 + .15f * (float) bonus) * (1 + .02f * (float) level) * (shady == SH_SCALP ? 12 : 1);
 	g.stay = r.f (62, 130) * (evNow == EV_RAIN ? 1.5f : 1), g.hunger = r.f (0, .45f), g.mood = 62 + r.f (0, 12), g.speed = shady == SH_SCALP ? 3.4f : r.f (1.5f, 2.0f), g.lane = r.f (-.20f, .20f), g.phase = r.f ();
 	bool left = r.i (2);
@@ -925,7 +925,7 @@ void House::stepGuest (Guest &g, float dt)
 
 // --- l'équipe ---------------------------------------------------------------------------------------------------------
 
-int Worker::wage () const { return (int) ((float) TRADES[trade].wage * (1 + .35f * (float) (level - 1)) * (trait == 2 ? .7f : 1) + .5f); }
+int Worker::wage () const { return (int) ((name.empty () ? 1 : .4f) * (float) TRADES[trade].wage * (1 + .35f * (float) (level - 1)) * (trait == 2 ? .7f : 1) + .5f); }
 int House::staffMax () const { static const int N[5] = { 5, 10, 16, 23, 30 }; return N[std::clamp (star, 1, 5) - 1]; }
 int House::places (int trade) const { return trade == T_CONCEPT ? count ("desk_c") : trade == T_ARTIST ? count ("desk_a") : 99; }
 int House::team (int trade, int *best) const { int n = 0, b = 0; for (auto &w : staff) if (w.trade == trade) n++, b = std::max (b, w.level); if (best) *best = b; return n; }

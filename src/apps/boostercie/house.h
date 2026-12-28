@@ -18,7 +18,7 @@ struct Item {
 	int state = 0, taps = 0;		// 0 marche, 1 en panne
 	// le moment
 	std::vector<int> sit, line; bool reach = true; float hit = 0, busy = 0; int staffed = 0;
-	const Def &D () const { return DEFS[def]; }
+	const Def &D () const { return DEFS[def < 0 ? 0 : def]; }
 	int w () const { return r & 1 ? D ().d : D ().w; }
 	int d () const { return r & 1 ? D ().w : D ().d; }
 	v2 mid () const { return { x + w () * .5f, z + d () * .5f }; }
@@ -103,7 +103,7 @@ struct House {
 	int64_t weekG = 0, rivalG = 0, lastWeek[2] = {}; int weeks = 0;
 	DaySum d; std::vector<DaySum> hist;
 	int evNow = 0, evPlan = 0, evPhase = 0, evExt = -1; float evT = 0, evAt = 0; int64_t evGain = 0; int cool[NEVENTS] = {}; int fin[2] = { 0, 0 };
-	int fmt_ = 1;					// la formule du tournoi : amical, classique, gros lots
+	int fmt_ = 1; std::string evWin;					// la formule du tournoi : amical, classique, gros lots
 	bool finale = false, spoken = false;
 	int bestDay = 0, bestBoost = 0; int64_t bestMoney = 0;
 	int rush = 0;					// ceux qui attendront devant la porte
@@ -200,6 +200,7 @@ private:
 	void stepWorker (Worker &w, float dt); void idle (Worker &w, bool staffer);
 	bool follow (v2 &p, float &ry, std::vector<v2> &path, size_t &at, float v, float dt, float lane);
 	void stepMach (int i, float dt), stored (int n), stepProj (float dt), release (int e);
+	void queue (int n), misprint (int e);
 	void startEvent (int e), endEvent (), stepEvent (float dt); void startFinal ();
 	void quests_ (), medals_ (), candidates (); void emote (Guest &g, const char *ic) { g.emo = ic, g.emoT = 1.8f; }
 	void breakDown (int i); void starters ();
