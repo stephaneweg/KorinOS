@@ -76,7 +76,7 @@ sh tools/office/build.sh boostercie      # Pi
   l'album, les commandes, les événements regardés en français et en anglais ; quatre panneaux aussi en 1024×600 et en 760×900 ;
   six parties de gestes au hasard dans l'interface et deux dans les règles sous ASan et UBSan, aucune faute du jeu.
 - Les 27 effets et la musique, calculés hors du jeu : aucun muet, aucun saturé. **Pas écoutés.**
-- Korin PC sous QEMU q35 (`tools/boostercie/pctest.py`) : lancement et `--selftest` 15 sur 15, sans GPU.
+- Korin PC sous QEMU q35 (`tools/boostercie/pctest.py`) : lancement, `--selftest` 15 sur 15 et écran titre, sans GPU (`--flat`).
 - Pi : compilé et lié en AArch64, jamais lancé.
 - **Pas confirmé** : l'essai sur un vrai PC (images par seconde, son), tout sur le Pi. Un grand complexe demande environ 410 000
   triangles par image ; la qualité « Légère » est là pour les petites machines. Paquet pas encore publié.
