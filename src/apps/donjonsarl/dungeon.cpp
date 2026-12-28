@@ -468,18 +468,19 @@ void Dungeon::stepGroup (Group &g, float dt)
 		const Group *first = nullptr; for (const Group &q : groups) if (q.st == G_QUEUE) { first = &q; break; }
 		if (first == &g && still) {
 			float cmin = 9; for (Hero &h : g.h) cmin = std::min (cmin, h.courage); g.path = course (g.special == EV_CHOSEN || g.special == EV_INSPECT ? 9 : cmin);
-			if (!g.path.empty ()) { int s = g.path[0].slot; g.delay += dt; if (room[s].group == 0 && (!doable (s) || g.delay > 7)) { advance (g), queue_ (); break; } }
+			if (!g.path.empty ()) { int s = g.path[0].slot; if (room[s].group <= 0) g.delay += dt; if (room[s].group == 0 && (!doable (s) || g.delay > (manned (s) ? 11 : 7))) { advance (g), queue_ (); break; } }
 		}
 		if (g.wait > 62 && g.special != EV_INSPECT) { g.angry = true, d.away += (int) g.h.size (); for (Hero &h : g.h) h.b.feel ("i_sad", 4); rate (g), out (g), queue_ (); }
 		break; }
 	case G_WALK: if (still) g.st = G_SCENE, begin (g.path[(size_t) g.at].slot, g); break;
 	case G_SCENE: break;		// (stepRoom)
 	case G_DOOR: {
-		g.delay += dt, g.wait += dt * .8f;
+		g.wait += dt * .8f;
 		if ((size_t) g.at + 1 >= g.path.size ()) { advance (g); break; }
 		int s = g.path[(size_t) g.at + 1].slot;
 		if (room[s].def < 0) { g.path.erase (g.path.begin () + g.at + 1); break; }
-		if (room[s].group == 0 && (!doable (s) || g.delay > 6)) advance (g);
+		if (room[s].group <= 0) g.delay += dt;	// (la patience part de la salle libre : le temps de la remettre en place)
+		if (room[s].group == 0 && (!doable (s) || g.delay > (manned (s) ? 10 : 6))) advance (g);
 		else if (g.delay > 2.5f && r.f () < dt * .25f) for (Hero &h : g.h) if (!h.out && h.b.dur <= 0 && r.f () < .5f) h.b.play ("yawn", 2.0f), h.b.feel ("i_clock");
 		break; }
 	case G_SHOP:
@@ -638,7 +639,8 @@ void Dungeon::stepWorker (Worker &w, float dt)
 	for (Chore &k : chores) if (!k.who && room[k.slot].group <= 0) {
 		if (k.kind == CH_COIN && !w.has (TR_ZEALOUS) && w.level < 2) continue;
 		float e = hypotf (k.p.x - w.b.p.x, k.p.y - w.b.p.y) + (k.must () ? 0 : 25);
-		for (const Group &g : groups) if (g.st > G_QUEUE && g.st < G_SHOP && (size_t) g.at + 1 < g.path.size () && g.path[(size_t) g.at + 1].slot == k.slot) e -= 12;
+		for (const Group &g : groups) if (g.st > G_QUEUE && g.st < G_SHOP && (size_t) g.at + 1 < g.path.size () && g.path[(size_t) g.at + 1].slot == k.slot) e -= g.st == G_DOOR ? 40 : 12;	// (à la porte : d'abord)
+			else if (g.st == G_QUEUE && g.delay > 0 && !g.path.empty () && g.path[0].slot == k.slot) e -= 40;
 		if (room[k.slot].group < 0 && !w.has (TR_ZEALOUS)) e += 6;
 		if (e < best) best = e, q = &k;
 	}

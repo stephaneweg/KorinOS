@@ -8,4 +8,4 @@ for f in gfx ui dungeon scenes defs world game panels audio; do
 done; wait
 [ -e "$O/fail" ] && { rm "$O/fail"; exit 1; }
 L="$O/gfx.o $O/ui.o $O/dungeon.o $O/scenes.o $O/defs.o $O/world.o $O/game.o $O/panels.o"
-g++ $F "$T/host.cpp" $L -o "$O/host" -lEGL -lGLESv2 ${LDFLAGS:-} & g++ $F "$T/bot.cpp" "$O/dungeon.o" "$O/scenes.o" "$O/defs.o" -o "$O/bot" ${LDFLAGS:-} & g++ $F "$T/demo.cpp" "$O/dungeon.o" "$O/scenes.o" "$O/defs.o" -o "$O/demo" ${LDFLAGS:-} & wait
+g++ $F "$T/host.cpp" $L -o "$O/host" -lEGL -lGLESv2 ${LDFLAGS:-} & g++ $F "$T/bot.cpp" "$O/dungeon.o" "$O/scenes.o" "$O/defs.o" -o "$O/bot" ${LDFLAGS:-} & g++ $F "$T/demo.cpp" "$O/dungeon.o" "$O/scenes.o" "$O/defs.o" -o "$O/demo" ${LDFLAGS:-} & g++ $F "$T/crew.cpp" "$O/dungeon.o" "$O/scenes.o" "$O/defs.o" -o "$O/crew" ${LDFLAGS:-} & wait

@@ -131,6 +131,7 @@ struct Dungeon {
 	float ticket (const std::vector<Step> &p) const;
 	int chainAt (const std::vector<Step> &p, size_t i) const;	// l'enchaînement qui se termine ici, ou -1
 	int doable (int slot) const { int n = 0; for (auto &c : chores) n += c.slot == slot && c.must (); return n; }
+	bool manned (int slot) const { for (auto &c : chores) if (c.slot == slot && c.must () && c.who) return true; return false; }	// un régisseur y est, ou y court : on patiente un peu plus
 	int sweep (v2 p, float rad);			// la main du joueur passe là -> ce qu'elle a remis en place
 	bool prompt (int slot);				// souffler
 	bool diversion ();

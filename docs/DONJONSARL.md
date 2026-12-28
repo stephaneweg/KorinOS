@@ -26,6 +26,9 @@ reconstruire et essayer les trois.
 * Une journée va de 9 h à 21 h, en `DAYLEN` secondes. La nuit attend le bilan.
 * Le parcours suit la rangée du fond vers l'est, puis celle de devant vers l'ouest. Une place vide est un couloir ; un groupe
   attend devant une salle qui n'est pas prête, et son attente retient les suivants.
+* Il finit par entrer quand même : 6 s après que la salle s'est vidée (10 s si un régisseur y est ou y court). Les régisseurs vont
+  d'abord là où l'on attend à la porte. Cinq débutants seuls : 2 à 6 % d'entrées dans une salle pas prête, de 7 à 11 salles
+  (`tools/donjonsarl/crew.cpp`). En 1.0.0 la patience courait dès l'arrivée à la porte : près de 50 %, quel que soit leur nombre.
 * `Dungeon::fun ()` donne le plaisir d'une salle à une sorte de héros, selon la tension accumulée (`Track`), la répétition, le ton
   et le niveau. Le panneau du parcours s'en sert : ce qu'il prévoit est ce qui se joue.
 * On ne remet pas une salle en place devant les héros qui y sont (`Dungeon::sweep`) ; les pièces tombées se ramassent toujours.
