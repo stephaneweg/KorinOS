@@ -33,8 +33,13 @@ def stamp(m, name, x, y, z, s=1, ry=0): m.push((x, y, z), ry=ry, s=s); stamp1(m,
 # === les objets de papier =============================================================================================
 def packet(m, x, y, z, w=.13, ry=0, rx=0, gold=0):    # un sachet de cartes, face a +z
     a, b, c = ('skA', 'skB', 'skM') if not gold else ('gold', 'orange', 'neony'); h = w * 1.5
-    m.push((x, y, z), ry=ry, rx=rx); m.box(0, 0, 0, w, h, w * .22, a, .004); m.box(0, h * .90, 0, w * 1.02, h * .10, w * .08, b, 0); m.box(0, 0, 0, w * 1.02, h * .10, w * .08, b, 0)
-    disc(m, 0, h * .50, w * .118, w * .34, b, 10); disc(m, 0, h * .50, w * .124, w * .24, c, 8); m.pop()
+    m.push((x, y, z), ry=ry, rx=rx); big = w > .2; m.box(0, h * .07, 0, w * .97, h * .86, w * .10, a, .004); m.box(0, h * .13, 0, w * .84, h * .74, w * .20, a, w * .07 if big else .004)
+    for e in (0, 1):    # les soudures, dentelees sur les grands
+        m.box(0, h * .02 if not e else h * .89, 0, w * 1.03, h * .09, w * .035, b, 0)
+        if big: [m.extrude([(-w * .052, 0), (w * .052, 0), (0, h * .03)] if e else [(-w * .052, 0), (0, -h * .03), (w * .052, 0)], w * .035, b, (-w * .463 + k * w * .1029, h * (.98 if e else .02), 0), 0) for k in range(10)]
+    disc(m, 0, h * .50, w * .102 + (0 if big else .0), w * .34, b, 10 if not big else 20); disc(m, 0, h * .50, w * .108, w * .27, c, 8 if not big else 20)
+    if big: m.extrude(star(5, w * .20, w * .09), w * .05, 'neony' if not gold else 'white', (0, h * .5, w * .13), .004)
+    m.pop()
 def deck(m, x, y, z, s=1, ry=0): m.push((x, y, z), ry=ry, s=s); m.box(0, 0, 0, .10, .13, .06, 'skA', .006); quad(m, 0, .03, .031, .07, .07, 'skM'); m.box(0, .13, 0, .105, .02, .065, 'skB', .004); m.pop()
 def kitbox(m, x, y, z, s=1, ry=0): m.push((x, y, z), ry=ry, s=s); m.box(0, 0, 0, .22, .26, .10, 'skA', .008); quad(m, 0, .03, .051, .18, .12, 'skM'); quad(m, 0, .17, .051, .18, .06, 'skB'); m.pop()
 def tcard(m, x, y, z, c='purple', ry=0, s=1, up=False, art=None):    # une carte : a plat, ou debout
@@ -47,6 +52,7 @@ def layout(m, y, R_, w=.62, d=.40):    # une partie en cours : deux camps, deux 
         for i in range(3): tcard(m, s * w * .16 + R_.uniform(-.008, .008), y, (i - 1) * .125 + .06, R_.choice(CS), s * 90 + R_.uniform(-5, 5), .82, art=R_.choice(CS))
         m.box(s * w * .34, y, s * d * .30, .10, .035, .07, 'skA', .003); m.sphere(s * w * .38, y + .015, -s * d * .28, .018, R_.choice(CS), 6)
 m = new('pack', 1, ao=.1); packet(m, 0, 0, 0, .30)
+GL['&'] = '.#../#.#./.#../#.##/.###'.split('/'); m = new('L_&', 1, ao=0); text(m, '&', 0, 0, 0, .36, 'neony', .05)	# (l'esperluette de l'enseigne)
 m = new('goldpack', 1, ao=.1); packet(m, 0, 0, 0, .5, gold=1); [m.extrude(star(4, .07, .02), .03, 'neony', p, .005) for p in ((-.32, .62, .05), (.33, .5, .05), (.28, .1, .06))]
 m = new('packi', 1, ao=.1); m.push((0, 0, 0), rx=0, rz=-7); packet(m, 0, .06, 0, .56); m.pop()    # l'icone
 m = new('startbox', 1, ao=.1); kitbox(m, 0, 0, 0, 1.6)
@@ -101,6 +107,8 @@ m = new('goods'); m.box(0, 0, 0, .64, .06, .46, 'gum', .02); [m.box(0, .06 + i *
 tiers('goods', 9, lambda m, i: stamp(m, ('c02', 'c42', 'c91', 'c50', 'c70', 'c95', 'c73', 'c80', 'c52')[i], -.19 + (i % 3) * .19, .09 + (i // 3) * .20, .08 - (i // 3) * .11, .165))
 m = new('limit'); m.cyl(0, 0, 0, .15, .03, 'dark', seg=14); m.cyl(0, .03, 0, .018, .52, 'silver', seg=7); m.box(0, .50, 0, .44, .40, .04, 'red', .03); m.box(0, .52, .012, .39, .35, .03, 'white', .02); text(m, '3', -.10, .59, .03, .20, 'red', .012); packet(m, .09, .58, .036, .13)
 m = new('bigpack'); m.cyl(0, 0, 0, .36, .06, 'dark', seg=20); m.torus(0, .06, 0, .33, .015, 'neony', 'y', 22, 5); packet(m, 0, .06, 0, .62); m.push((0, .40, .076), s=(1, 1, .3)); stamp(m, 'c00', 0, 0, 0, .30); m.pop()
+m = new('goldcard'); m.cyl(0, 0, 0, .34, .07, 'darkwood', seg=22); m.cyl(0, .07, 0, .28, .30, 'marble' if 'marble' in P else 'white', .24, 20); m.cyl(0, .37, 0, .29, .04, 'gold', seg=22); m.torus(0, .03, 0, .345, .014, 'neony', 'y', 24, 5); m.piv[7] = [0, 0, 0, 24]; m.limb = 7
+m.box(0, .50, 0, .40, .56, .035, 'gold', .03); quad(m, 0, .54, .020, .33, .48, 'ivory'); m.push((0, .62, .02), s=(1, 1, .25)); stamp(m, 'c00', 0, 0, 0, .28); m.pop(); m.extrude(star(5, .055, .026), .02, 'orange', (0, .575, .022), 0); m.push((0, 0, 0), ry=180); quad(m, 0, .54, .020, .33, .48, 'purple'); m.extrude(star(5, .12, .055), .02, 'gold', (0, .78, .022), 0); m.pop(); m.limb = 0
 m = new('cutout'); m.box(0, 0, -.04, .44, .03, .24, 'brown', .01); m.box(0, .02, 0, .66, 1.02, .03, 'cream', .04); flat(m, 'c40', 0, .08, .03, .84)
 m = new('dragon', ao=.4); m.box(0, 0, 0, 1.30, .14, 1.30, 'stone', .05); m.box(0, .14, 0, 1.14, .05, 1.14, 'grey', .03); quad(m, 0, .03, .652, .5, .08, 'gold'); stamp(m, 'c00', 0, .19, 0, 1.22)
 m = new('knight', ao=.4); m.box(0, 0, 0, .62, .16, .62, 'dark', .03); quad(m, 0, .04, .312, .4, .08, 'gold')

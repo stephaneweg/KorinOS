@@ -175,7 +175,7 @@ const EventDef EVENTS[NEVENTS] = {
 	{ "Averse", "On s'abrite chez vous, et on fait une partie.", "i_door", 4, 1, 0, 80, false, false },
 	{ "Le magazine", "Le journaliste de « Pioche » prend des notes. Il a déjà corné une carte.", "man_d", 9, 2, 0, 60, false, false },
 	{ "Bourrage général", "Toutes les machines ont avalé la même feuille. Trois tapes chacune !", "i_wrench", 6, 1, 0, 40, false, false },
-	{ "Une vedette masquée", "Lunettes noires, grand chapeau, trois classeurs. Tout le monde fait semblant de ne rien voir.", "p_glasses", 12, 2, 0, 55, false, false },
+	{ "Une vedette masquée", "Lunettes noires, grand chapeau, trois classeurs. Tout le monde fait semblant de ne rien voir.", "shady", 12, 2, 0, 55, false, false },
 };
 
 const char *const CLIENTS[NCLIENTS] = { "Le Dé Pipé", "Librairie Plume", "Au Bon Tirage", "Jeux du Port", "La Pioche", "Kiosque de la gare", "Grand Bazar", "Chez Momo", "La Tour de Cartes", "Supermarché Tutti", "Le Troll Joufflu", "Aéroport, porte 12" };

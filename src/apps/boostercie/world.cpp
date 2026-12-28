@@ -180,18 +180,18 @@ void World::paint (House &h)
 	}
 	// la rue, la cour, les arbres, les immeubles, et l'usine de Cartamax
 	for (int x = 3; x < MAPW; x += 7) {
-		if (x != 59) put ("streetlamp", { x + .5f, 0, ZS + 2.72f }, 0), lamp (lights, x + .5f, ZS + 3.2f, 3.4f, .80f, .62f, .38f);
-		put ("streetlamp", { x + 4.0f, 0, ZS + 5.28f }, PI), lamp (lights, x + 4.0f, ZS + 4.8f, 3.4f, .80f, .62f, .38f);
+		if (x != 59) put ("streetlamp", { x + .5f, 0, ZS + 2.72f }, 0), lamp (lights, x + .5f, ZS + 3.2f, 3.4f, .80f * dusk, .62f * dusk, .38f * dusk);
+		put ("streetlamp", { x + 4.0f, 0, ZS + 5.28f }, PI), lamp (lights, x + 4.0f, ZS + 4.8f, 3.4f, .80f * dusk, .62f * dusk, .38f * dusk);
 	}
 	put ("drum", { OX + GW + .7f, 0, OZ + 12.4f }, 0), put ("pallet", { OX + GW + .8f, 0, OZ + 6.5f }, .1f), put ("pallet", { OX + GW + .8f, .14f, OZ + 6.5f }, .3f), put ("pallet", { OX + GW + 1.0f, 0, OZ + 14.0f }, 1.5f), put ("cone", { OX + GW + 2.4f, 0, OZ + 5.6f }, 0), put ("cone", { OX + GW + 6.4f, 0, OZ + 5.6f }, 0);
-	put ("streetlamp", { OX + GW + .5f, 0, OZ + 11.5f }, PI / 2, .9f), lamp (lights, OX + GW + 1.6f, OZ + 10.0f, 3.6f, .80f, .66f, .42f);
+	put ("streetlamp", { OX + GW + .5f, 0, OZ + 11.5f }, PI / 2, .9f), lamp (lights, OX + GW + 1.6f, OZ + 10.0f, 3.6f, .80f * dusk, .66f * dusk, .42f * dusk);
 	for (int x = 1; x < MAPW; x += 4) if (x < OX - 6 || x > OX + GW + 7) tree (x + .5f, ZS + 7.6f, (uint32_t) x); else put ("bush", { x + .5f, 0, ZS + 7.4f }, x * 1.7f, 1.1f, hashf (x, 3));
 	for (int z = 6; z < GH; z += 3) put (z % 2 ? "bush" : "pine", { OX + GW + 7.6f, 0, OZ + z + .5f }, z * 1.3f, z % 2 ? 1.1f : .75f, hashf (z, 3));
 	uint32_t s = 77;
-	auto bld = [&] (float x, float z, float ry, uint32_t k) { char n[8]; snprintf (n, sizeof n, "bld%u", k % 8); put (n, { x, 0, z }, ry, 1.1f, hashf ((int) x, (int) z, 8), (int) (k / 8 % 3)); lamp (lights, x, z + 1.2f, 3, .5f, .38f, .24f); };
+	auto bld = [&] (float x, float z, float ry, uint32_t k) { char n[8]; snprintf (n, sizeof n, "bld%u", k % 8); put (n, { x, 0, z }, ry, 1.1f, hashf ((int) x, (int) z, 8), (int) (k / 8 % 3)); lamp (lights, x, z + 1.2f, 3, .5f * dusk, .38f * dusk, .24f * dusk); };
 	for (int x = 4; x < MAPW; x += 6) bld ((float) x, OZ - 12.0f, 0, hash2 (x, 1, s)), bld (x + 1.0f, ZS + 13.0f, PI, hash2 (x, 2, s));
 	for (int z = 14; z < ZS; z += 6) { if (z != 26 && z != 32) bld (OX - 14.0f, (float) z, PI / 2, hash2 (z, 3, s)); bld (OX + GW + 13.0f, (float) z, -PI / 2, hash2 (z, 4, s)); }
-	put ("bld_r", { OX - 13.0f, 0, OZ + 9.0f }, PI / 2, 1.5f), put ("vanx", { OX - 9.4f, 0, OZ + 13.4f }, 2.6f), lamp (lights, OX - 10.5f, OZ + 9.0f, 3.4f, .42f, .46f, .54f);
+	put ("bld_r", { OX - 13.0f, 0, OZ + 9.0f }, PI / 2, 1.5f), put ("vanx", { OX - 9.4f, 0, OZ + 13.4f }, 2.6f), lamp (lights, OX - 10.5f, OZ + 9.0f, 3.4f, .42f * dusk, .46f * dusk, .54f * dusk);
 	for (int z = 1; z < MAPH; z++) for (int x = 1; x < MAPW; x++) {
 		uint8_t *p = cell (x, z);
 		if (p[0] || (x > OX - 8 && x < OX + GW + 8 && z > OZ - 2)) continue;
@@ -225,7 +225,7 @@ void World::paint (House &h)
 	}
 	for (int x = 0; x <= GW; x++) { bool a = x > 0 && h.owned (x - 1, GH - 1), b = x < GW && h.owned (x, GH - 1); if (a != b || (a && b && x % 5 == 0 && x != DOOR + 1)) walls.push_back ({ poh, po, inst ({ (float) OX + x, 0, (float) ZS }), 0 }); }
 	v3 door { OX + DOOR + 1.0f, 0, (float) ZS };
-	put ("gate", door, 0), put ("mat", { door.x, 0.005f, door.z + .62f }, 0), lamp (lights, door.x, door.z + .5f, 2.6f, .62f, .40f, .30f);
+	put ("gate", door, 0), put ("mat", { door.x, 0.005f, door.z + .62f }, 0), lamp (lights, door.x, door.z + .5f, 2.6f, .62f * (.4f + .6f * dusk), .40f * (.4f + .6f * dusk), .30f * (.4f + .6f * dusk));
 	// le nom, en lettres posées sur la façade
 	{
 		std::string up; for (size_t i = 0; i < h.name.size (); i++) { unsigned char c = (unsigned char) h.name[i]; if (c == 0xC3 && i + 1 < h.name.size ()) { unsigned char d = (unsigned char) h.name[++i] & 0x1F; static const char *T = "AAAAAAACEEEEIIIIDNOOOOO OUUUUY  "; up += T[d]; } else if (c < 0x80) up += (char) toupper (c); }
@@ -235,10 +235,10 @@ void World::paint (House &h)
 		float sc = std::min (1.45f, 3.6f / std::max (.5f, wd)), x = cx - wd * sc / 2;
 		for (int i = 0; i < 4; i++) sign.push_back ({ M ("signboard"), inst ({ cx - 1.5f + i, .60f, ZS + .02f }), 1 });
 		for (char c : up) { char n[8]; snprintf (n, sizeof n, "L_%c", c); int m = c == ' ' ? -1 : M (n); if (m >= 0) sign.push_back ({ m, inst ({ x + adv (c) * sc / 2, .60f + .31f - .18f * sc, ZS + .10f }, 0, sc), 1 }); x += adv (c) * sc; }
-		lamp (lights, cx, ZS + .7f, 2.2f, .42f, .28f, .50f);
+		lamp (lights, cx, ZS + .7f, 2.2f, .42f * (.3f + .7f * dusk), .28f * (.3f + .7f * dusk), .50f * (.3f + .7f * dusk));
 	}
 	// la lumière : chaque lieu a la sienne, puis les lampes, les vitrines et les tables
-	static const uint8_t AMB[NZONES][3] = { { 138, 122, 98 }, { 66, 54, 100 }, { 132, 120, 100 }, { 110, 116, 122 } };
+	static const uint8_t AMB[NZONES][3] = { { 124, 114, 100 }, { 66, 54, 100 }, { 132, 120, 100 }, { 110, 116, 122 } };
 	for (int z = 0; z < GH * FINE; z++) for (int x = 0; x < GW * FINE; x++) if (h.owned (x / FINE, z / FINE)) {
 		uint8_t *p = &lights[(size_t) ((z + OZ * FINE) * FW + x + OX * FINE) * 4]; const uint8_t *c = AMB[House::zoneAt (x / FINE, z / FINE)];
 		p[0] = c[0], p[1] = c[1], p[2] = c[2], p[3] = 255;
@@ -255,7 +255,7 @@ void World::paint (House &h)
 		else if (q.shelf ()) { rgb (FAMS[d.fam].col, a, b, c); L (m + f * .7f, 1.5f + .15f * d.w, .40f + a * .30f, .36f + b * .30f, .30f + c * .30f); }
 		else if (!strncmp (d.id, "n_", 2)) { static const uint32_t K[3] = { 0xffd23c, 0x40d0ff, 0xff4f8a }; rgb (K[(size_t) q.def % 3], a, b, c); L (m, 2.6f, a * .72f, b * .72f, c * .72f); }
 		else if (!strcmp (d.id, "lamp")) L (m, 2.6f, .92f, .66f, .34f);
-		else if (d.flags & (FL_FOOD | FL_DRINK) || q.till ()) L (m + f * .5f, 1.9f, .78f, .62f, .42f);
+		else if (d.flags & (FL_FOOD | FL_DRINK) || q.till ()) L (m + f * .5f, 1.8f, .60f, .50f, .36f);
 		else if (!strcmp (d.id, "desk_a") || !strcmp (d.id, "lightbox")) L (m, 1.7f, .84f, .74f, .54f);
 		else if (!strcmp (d.id, "desk_c")) L (m, 1.4f, .60f, .66f, .74f);
 		else if (!strcmp (d.id, "aquarium") || !strcmp (d.id, "wscreen")) L (m + f * .4f, 2.2f, .20f, .60f, .80f);
@@ -299,6 +299,8 @@ static int filmed (const House &h) { for (size_t i = 0; i < h.items.size (); i++
 
 void World::update (House &h, float dt, float time, const View &)
 {
+	float dk = roundf (light (h, 0, 0).night * 5) / 5;	// les lampadaires s'allument le soir, par paliers
+	if (dk != dusk) dusk = dk, dirty = true;
 	if (dirty || seenRev != h.rev || seenName != h.name) paint (h);
 	bool show = h.evNow && (EVENTS[h.evNow].match || h.evNow == EV_PREVIEW);
 	if ((lightT -= dt) <= 0 && (show || seenShow)) {	// les projecteurs, un soir de tournoi ou d'avant-première
@@ -393,7 +395,7 @@ void World::drawItem (House &h, const Item &q, float time, bool ghost, bool ok)
 	Inst i = place (h, q.def, q.mid (), q.r, var);
 	if (!strcmp (d.id, "goldcard")) i.a[1] += .02f;
 	if (ghost) { i.a[1] += .03f; if (!ok) i.tint[0] = 255, i.tint[1] = 60, i.tint[2] = 50, i.tint[3] = 120; G.ghost (m, i); return; }
-	i.tint[1] = q.mach () && q.state == 0 && q.busy > 0 ? 255 : 0;
+	i.tint[1] = (q.mach () && q.state == 0 && q.busy > 0) || !strcmp (d.id, "goldcard") ? 255 : 0;
 	if (q.hit > 0) { float k = sinf (q.hit * 9) * q.hit * .10f; i.b[1] = 1 + k, i.b[0] = 1 - k * .5f; }
 	if (q.state == 1) i.tint[0] = 10, i.tint[1] = 10, i.tint[2] = 26, i.tint[3] = 150, i.a[3] += sinf (time * 26) * .012f;
 	else if ((int) (&q - h.items.data ()) == hover) i.tint[0] = i.tint[1] = i.tint[2] = 255, i.tint[3] = 34;

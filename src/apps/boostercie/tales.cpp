@@ -56,16 +56,16 @@ const Dilemma DILEMMAS[] = {
 	{ "ines", "Je peux filmer l'atelier ? Mes abonnés vont adorer.", { { "Laisser filmer", "Tout le monde en parle déjà.", .05f, 0, 0, 0, .16f, 0 }, { "Garder le secret", "On travaille au calme.", -.08f, .03f, .02f, .02f, 0, 0 } } },
 	{ "coder", "Les règles tiennent sur quatre pages. On coupe ?", { { "Une page, pas plus", "On a jeté trois pages. Personne ne les a réclamées.", .10f, .10f, 0, .03f, 0, 0 }, { "Tout est important", "Page deux, alinéa trois…", 0, -.03f, 0, .07f, 0, 0 } } },
 	{ "worker", "J'ai de l'encre dorée au fond de la réserve. Elle date un peu.", { { "Tout dorer", "Ça brille. Ça colle un peu.", 0, 0, .11f, 0, .06f, 10 }, { "La garder", "Pour une grande occasion.", 0, 0, 0, 0, 0, 0 } } },
-	{ "lea", "Moi, je mettrais un chat.", { { "Mettre un chat", "Il y a un chat. Il est parfait.", .05f, .10f, .03f, 0, .04f, 0 }, { "Pas de chat", "Léa s'en souviendra.", 0, 0, 0, .02f, 0, 0 } } },
+	{ "girl_a", "Moi, je mettrais un chat.", { { "Mettre un chat", "Il y a un chat. Il est parfait.", .05f, .10f, .03f, 0, .04f, 0 }, { "Pas de chat", "Léa s'en souviendra.", 0, 0, 0, .02f, 0, 0 } } },
 	{ "coder", "On a perdu un classeur. Deux jours de notes.", { { "Tout refaire, en mieux", "Finalement, c'est mieux.", .25f, .08f, 0, .08f, 0, 0 }, { "Improviser", "Ça tient. À peu près.", 0, .02f, 0, -.08f, 0, 0 } } },
 	{ "victor", "Joli projet. Je vous le rachète avant qu'il ne vous ruine ?", { { "Refuser poliment", "L'équipe est remontée à bloc.", -.05f, .06f, 0, .02f, .02f, 0 }, { "Lui montrer la porte", "On en parle dans tout le quartier.", 0, 0, 0, 0, .12f, 0 } } },
 	{ "artist", "La plus belle carte ne sert à rien en jeu. C'est grave ?", { { "La rendre utile", "Belle et utile. Rare.", .10f, .06f, 0, .04f, 0, 0 }, { "Elle est belle, ça suffit", "On l'encadrera.", 0, 0, .07f, 0, .05f, 0 } } },
 	{ "coder", "Les testeurs veulent une revanche. Et une autre. Ils sont là depuis hier.", { { "Commander des pizzas", "Quarante parties de plus.", .10f, .02f, 0, .11f, 0, 8 }, { "Les renvoyer chez eux", "Ils ont emporté les brouillons.", 0, 0, 0, 0, .06f, 0 } } },
 	{ "worker", "On pourrait faire des cartes rondes ?", { { "Allez, des rondes", "La découpe pleure. Les clients, non.", .15f, .08f, .05f, -.03f, .08f, 12 }, { "Elles roulent", "Très juste.", 0, 0, 0, .02f, 0, 0 } } },
-	{ "sam", "Les clients demandent tous la même chose : c'est pour quand ?", { { "« Bientôt »", "Un mot, mille rumeurs.", 0, 0, 0, 0, .13f, 0 }, { "Donner une date", "Et on la tiendra.", -.10f, -.03f, 0, -.02f, .09f, 0 } } },
+	{ "host", "Les clients demandent tous la même chose : c'est pour quand ?", { { "« Bientôt »", "Un mot, mille rumeurs.", 0, 0, 0, 0, .13f, 0 }, { "Donner une date", "Et on la tiendra.", -.10f, -.03f, 0, -.02f, .09f, 0 } } },
 	{ "coder", "Une carte dit « piochez jusqu'à demain ». Quelqu'un l'a fait.", { { "La corriger", "« Piochez deux cartes. » Dommage.", .05f, 0, 0, .10f, 0, 0 }, { "C'est l'esprit du jeu", "Il pioche encore.", 0, .09f, 0, -.07f, .06f, 0 } } },
 	{ "rosa", "Je signe un dessin pour vous, si vous me laissez choisir le monstre.", { { "Carte blanche", "C'est un canard. Il est superbe.", .10f, .02f, .14f, 0, .05f, 14 }, { "Pas cette fois", "Rosa a dessiné le canard quand même. Chez elle.", 0, 0, 0, 0, 0, 0 } } },
-	{ "tom", "J'ai relu les règles. J'ai 212 questions.", { { "Répondre aux 212", "Il en a trouvé trois de plus.", .20f, 0, 0, .16f, 0, 0 }, { "Répondre aux dix premières", "Les plus polies.", .05f, 0, 0, .06f, 0, 0 } } },
+	{ "referee", "J'ai relu les règles. J'ai 212 questions.", { { "Répondre aux 212", "Il en a trouvé trois de plus.", .20f, 0, 0, .16f, 0, 0 }, { "Répondre aux dix premières", "Les plus polies.", .05f, 0, 0, .06f, 0, 0 } } },
 };
 const int NDILEMMAS = (int) (sizeof DILEMMAS / sizeof *DILEMMAS);
 

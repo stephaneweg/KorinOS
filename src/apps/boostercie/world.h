@@ -13,6 +13,7 @@ struct World {
 	int tryZone = -1, tryStyle = 0; bool tryWall = false;	// (l'essai d'un sol ou d'un mur, au survol)
 	int look (const House &h, int zone, bool wall) const { return tryZone >= 0 && tryWall == wall && tryZone == zone ? tryStyle : (wall ? h.wallS : h.floorS)[zone]; }
 	bool saleMode = false, dirty = true, low = false;	// low : murs tous bas (poser des objets)
+	float dusk = -1;			// les lampes de la rue : 0 le jour, 1 la nuit
 	float density = 1;
 	static void hooks ();			// avant G.init
 	void reset ();				// après G.init, et quand la partie change
