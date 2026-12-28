@@ -39,6 +39,20 @@ void guardFlush ();				// attend la fin des enregistrements
 bool guardFailed ();				// un enregistrement a échoué depuis le dernier appel
 bool sessionLocked ();				// le coffre de Korin s'est refermé
 std::string vaultPath ();
+bool handOver (const std::string &what);	// une app déjà ouverte prend la demande (« fill », « show[\nfichier] ») ; sinon, c'est nous
+std::string takeRequest ();			// la demande d'un second lancement ("" : aucune)
+
+// ---- la petite fenêtre qui remplit (fill.cpp) : Ctrl+Alt+P, dans n'importe quel programme ------------------------------------------
+
+extern long g_main, g_fill;			// les deux fenêtres (0 : fermée)
+bool vaultOpen ();
+void vaultOpened (Unlock u);			// ouverte par la petite fenêtre : l'app suit
+void showMain ();
+void fillShow ();
+void fillHide ();
+void fillEvent (long type);
+void fillTheme ();
+bool fillFailed ();				// la frappe n'a pas pu finir
 
 // ---- les dialogues (dialogs.cpp) ---------------------------------------------------------------------------------------------------
 

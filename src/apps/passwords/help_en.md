@@ -16,6 +16,16 @@ Your user names and passwords, encrypted, in one app. To open it: your session p
 - **Copy** (Ctrl+P): paste with Ctrl+V. The password never enters the clipboard history and is erased after 30 seconds. Another copy replaces it.
 - Ctrl+B copies the user name; Ctrl+U opens the site in Jet.
 
+## Fill a field directly
+
+In any program, click the field to fill, then press **Ctrl+Alt+P**. A small window shows your entries; those whose name or site is in the window's title come first. Type a few letters to search, then:
+
+- **Enter** types the password;
+- **Shift+Enter** types the user name;
+- **Ctrl+Enter** types the user name, goes to the next field (Tab) and types the password: click the user name field first.
+
+Nothing goes through the clipboard, and the form is never sent for you: you confirm it yourself. Check the program's name at the top of the small window before filling. After a first fill, the session password is not asked again until the app locks.
+
 ## Generator
 
 **Generator** (Ctrl+G), or **Generate…** in an entry: random characters, or a **phrase of words**, easier to remember and type.

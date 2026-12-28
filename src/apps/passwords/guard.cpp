@@ -26,6 +26,42 @@ static std::atomic<bool> s_failed, s_locked, s_watch;
 static std::string s_dir;
 static const char KEY_NAME[] = "vault-key";
 
+// un second lancement écrit sa demande dans « request » ; l'app ouverte la prend (le fichier disparaît)
+static std::mutex s_askLock;
+static std::string s_ask;
+static void listen ()
+{
+	std::string f = s_dir + "/request", t;
+	for (;; usleep (200000))
+		if (!access (f.c_str (), F_OK) && readFile (f, t))
+		{
+			unlink (f.c_str ());
+			{ std::lock_guard<std::mutex> l (s_askLock); s_ask = t; }
+			usleep (800000);
+			std::lock_guard<std::mutex> l (s_askLock);
+			if (s_ask.empty () || !g_main) continue;
+			unsigned long m[64] = { 8, (unsigned long) g_main };	// (un dialogue est ouvert : WS_OP_RAISE le montre ; la demande suivra)
+			KV_SYSCALL (0x51, m, 0);
+		}
+}
+std::string takeRequest ()
+{
+	std::lock_guard<std::mutex> l (s_askLock);
+	std::string t;
+	t.swap (s_ask);
+	return t;
+}
+bool handOver (const std::string &what)
+{
+	std::string run = s_dir + "/running", f = s_dir + "/request";
+	if (!access (run.c_str (), F_OK) && writeFile (f, what))
+		for (int i = 0; i < 16; i++) { usleep (50000); if (access (f.c_str (), F_OK)) return true; }
+	unlink (f.c_str ());			// (personne : l'app d'avant s'est arrêtée sans le dire)
+	writeFile (run, std::to_string (getpid ()));
+	std::thread (listen).detach ();
+	return false;
+}
+
 std::string vaultPath () { return s_dir + "/vault.kpw"; }
 bool vaultExists () { return !access (vaultPath ().c_str (), F_OK); }
 

@@ -919,6 +919,7 @@ Opérations ajoutées à Elegant pour UIKit (numéros après ceux de `armpi.inc`
 | `WS_OP_MAXIMIZE` (27) | a id → 0 : comme le bouton agrandir ; `WEV_RESIZE` suit (`E_INVAL` sans `WF_RESIZABLE`) |
 | `WS_OP_CURSOR_GET` (28) | → forme `UC_*` dessinée (`rdpd`, pour le message CURSOR) |
 | `WS_OP_DESK` (29) | a espace (-1 : garder), b nombre (0 : garder ; 1 à 8) → courant \| nombre << 8 \| compteur << 16. Une fenêtre normale s'ouvre sur l'espace courant et n'est montrée que là ; `WF_BACK` et `WF_TOP` sont sur tous ; `WS_OP_RAISE` d'une fenêtre d'un autre espace y va ; Ctrl+Alt+Gauche / Droite : l'espace voisin |
+| `WS_OP_FILL` (43) | l'app Mots de passe seule : taper dans la fenêtre d'où vient Ctrl+Alt+P (`fill.c`, `docs/MOTS-DE-PASSE.md`) |
 | `WS_OP_SCREEN_SET` (30) | a largeur, b hauteur, c attente de confirmation en ms (0 : définitif) → 0 ; `E_BUSY` une attente en cours, `E_INVAL`, `E_IO` (16.1) |
 | `WS_OP_SCREEN_KEEP` (31) | a 1 garder, 0 revenir tout de suite → 0 |
 | `WS_OP_SCREEN_MODES` (32) | → nombre ; a, b taille native (0 : inconnue), c, d taille actuelle ; données : entrées `WSM_*` (largeur, hauteur, `WSMF_EDID`, `WSMF_NATIVE`) |

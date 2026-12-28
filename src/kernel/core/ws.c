@@ -101,6 +101,14 @@ int64_t sys_ws_post(int64_t pid, uint64_t uev)
 	if (me->pid != ws_pid && !svc_owner_has(me, SVF_POST))
 		return E_PERM;
 	uint8_t ev[EV_SIZE];
+	if (!uev) { /* sans événement -> combien attendent (Elegant : ne pas déborder la file d'un programme occupé) */
+		uint64_t f = sched_lock_take();
+		struct process *p = proc_get((int)pid);
+		struct evq *q = p && !p->reaping ? p->evq : 0;
+		int64_t n = !p || p->reaping ? E_SRCH : q ? (int64_t)q->count : 0;
+		sched_lock_give(f);
+		return n;
+	}
 	if (copy_from_user(ev, uev, EV_SIZE))
 		return E_FAULT;
 	uint64_t f = sched_lock_take();

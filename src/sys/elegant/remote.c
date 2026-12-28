@@ -163,6 +163,20 @@ int ws_sysui_caller(void)
 	return !*pre && ws_same_file(full);
 }
 
+/* l'appelant est-il ce programme (chemin et contenu de son image), et pas un script qu'il lirait ? */
+int ws_is_exe(const char *path)
+{
+	if (korin_sys2(SYS_PROC_EXE, M32(msg, WM_PID), ws_pex) < 0 || (*(u32 *)ws_pex & 5) != 1)
+		return 0;
+	ws_pex[40 + 127] = 0;
+	const char *e = (const char *)ws_pex + 40, *c = e;
+	while (*c && *c != ':' && c - e < 8)
+		c++;
+	if (*c == ':' && c[1] == '/' && !exe_alias(e, c))
+		e = c + 1;
+	return ws_ieq(e, path) && ws_same_file(path);
+}
+
 /* la fenêtre est-elle à l'appelant, ou l'appelant est-il de la liste ? */
 static int ws_may(const struct win *w)
 {

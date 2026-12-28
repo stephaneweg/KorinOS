@@ -16,6 +16,16 @@ Vos identifiants et mots de passe, chiffrés, dans une seule app. Pour l'ouvrir 
 - **Copier** (Ctrl+P) : collez avec Ctrl+V. Le mot de passe n'entre pas dans l'historique du presse-papiers et s'efface seul après 30 secondes. Une autre copie le remplace.
 - Ctrl+B copie l'identifiant ; Ctrl+U ouvre le site dans Jet.
 
+## Remplir un champ directement
+
+Dans n'importe quel programme, cliquez dans le champ à remplir, puis faites **Ctrl+Alt+P**. Une petite fenêtre montre vos fiches ; celles dont le nom ou le site est dans le titre de la fenêtre viennent en premier. Tapez quelques lettres pour chercher, puis :
+
+- **Entrée** tape le mot de passe ;
+- **Maj+Entrée** tape l'identifiant ;
+- **Ctrl+Entrée** tape l'identifiant, passe au champ suivant (Tab) et tape le mot de passe : cliquez d'abord dans le champ de l'identifiant.
+
+Rien ne passe par le presse-papiers, et le formulaire n'est jamais envoyé à votre place : à vous de valider. Vérifiez le nom du programme, en haut de la petite fenêtre, avant de remplir. Après un premier remplissage, le mot de passe de la session n'est plus demandé jusqu'au verrouillage.
+
 ## Le générateur
 
 **Générateur** (Ctrl+G), ou **Générer…** dans une fiche : des caractères au hasard, ou une **phrase de mots**, plus facile à retenir et à taper.

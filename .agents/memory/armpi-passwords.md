@@ -11,4 +11,6 @@ générateur. Première partie faite (app, générateur, copie secrète, sauvega
   « Shift+ », pas « Ctrl+, » : le raccourci des Préférences de Korin EDK ne marche donc pas).
 * Piège : une vue non marquée (`ui_view_dirty`) garde son ancien dessin quand on la remontre ; dans un dialogue, il faut
   `ui_view_flush` soi-même ; Entrée dans un champ rend UN_ACTIVATE du champ, pas le bouton par défaut.
-* Reste (validé par l'utilisateur comme suite) : collage direct par une petite fenêtre, import CSV ; Jet plus tard.
+* Collage direct (28/12/2026) : Ctrl+Alt+P, `src/sys/elegant/fill.c` (`WS_OP_FILL`, cette app seule) et `fill.cpp` ; l'app
+  est unique (fichier `request`). Elegant, le noyau (`WS_POST` sans événement) et le dictionnaire : paquet `pc`.
+* Reste (validé par l'utilisateur comme suite) : import CSV ; remplissage dans Jet plus tard.

@@ -167,5 +167,8 @@ WF_APPGRID		= 131072	; role : la grille des applications de la vue d'ensemble (l
 					; montent en rangee en haut, elle monte du bas)
 WS_OP_OVERVIEW		= 42		; a -1 basculer, 0 fermer, 1 ouvrir, 2 lire -> 1 ouverte / 0 fermee ;
 					; 3 / 4 : le bureau passe en vue d'ensemble / au bureau classique -> 0
+WS_OP_FILL		= 43		; (l'app Mots de passe seule) tape dans la fenetre d'ou vient Ctrl+Alt+P :
+					; a 0 lire -> a pid, donnees titre ; 1 taper les donnees (16 o) ;
+					; 2 finir, elle revient devant ; 3 finir (src/sys/elegant/fill.c)
 WS_DRAG_IMG_W		= 256		; (Elegant coupe le rectangle a cette taille)
 WS_DRAG_IMG_H		= 160

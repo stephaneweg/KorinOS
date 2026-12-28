@@ -204,6 +204,9 @@ long req_screen_keep(void);
 long req_screen_modes(void);
 long req_win_place(void);
 long req_win_top(void);
+long req_fill(void); /* fill.c */
+long fill_key(const u8 *in);
+int ws_is_exe(const char *path); /* remote.c */
 void screen_tick(void);
 long win_is_max(struct win *w);
 void restore_clear(struct win *w);

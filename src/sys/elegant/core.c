@@ -724,6 +724,8 @@ void in_event(const u8 *in)
 		}
 		if (desk_key(in)) /* Ctrl+Alt+Gauche, Droite : espace de travail voisin */
 			return;
+		if (fill_key(in)) /* Ctrl+Alt+P : Mots de passe (fill.c) */
+			return;
 		struct win *t = key_target();
 		if (!t)
 			return;
@@ -1502,6 +1504,7 @@ void req_handle(long n)
 	case WS_OP_DESK: r = req_desk(); break;
 	case WS_OP_WIN_DRAG: r = req_win_drag(); break;
 	case WS_OP_MINIMIZE: r = req_minimize(); break;
+	case WS_OP_FILL: r = req_fill(); break; /* Mots de passe (fill.c) */
 	case WS_OP_WIN_THUMB: r = req_win_thumb(); break; /* vignette (snapshot.c) */
 	case WS_OP_OVERVIEW: r = req_overview(); break; /* vue d'ensemble (overview.c) */
 	case WS_OP_EXIT: /* fin d'un process : ses fenêtres (le noyau n'attend pas de réponse) */

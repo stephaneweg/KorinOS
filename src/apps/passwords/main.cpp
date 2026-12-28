@@ -4,12 +4,12 @@
 // la liste, la fiche, et l'écran verrouillé. docs/MOTS-DE-PASSE.md.
 //
 //   passwords [sauvegarde.kpw]
+//   passwords --fill		(Elegant, Ctrl+Alt+P) la petite fenêtre qui remplit : fill.cpp
 //
 #include "app.h"
 #include "../../lib/keyvault/clipsecret.h"
 #include <algorithm>
 #include <map>
-#include <signal.h>
 #include <stdarg.h>
 #include <string.h>
 #include <time.h>
@@ -22,7 +22,7 @@ Vault g_vault;
 enum { BAR = 50, FOOT = 26, SIDE = 184, DAY = 86400, TRASH_DAYS = 30 };
 enum { V_ALL, V_STAR, V_CHECK, V_TRASH, V_CAT };		// ce que montre la liste ; V_CAT + n : une catégorie
 enum { C_NEW = 1, C_BACKUP, C_RESTORE, C_LOCK, C_PREFS, C_RESCUE, C_EDIT = 20, C_DUP, C_TRASH, C_STAR, C_HISTORY, C_COPYPASS, C_COPYUSER, C_COPYURL, C_OPENURL, C_EMPTY,
-	C_GENERATE = 40, C_FIND, C_ALL, C_CHECK, C_UNTRASH };
+	C_GENERATE = 40, C_FIND, C_ALL, C_CHECK, C_UNTRASH, C_FILL };
 
 static const unsigned *s_jet;
 static bool s_open, s_reveal, s_hasPassword;
@@ -47,7 +47,7 @@ std::string fmt (const char *f, ...)
 	va_end (a);
 	return b;
 }
-void say (const std::string &s) { s_say = s; s_sayAt = nowMs (); ui_view_dirty (s_foot); }
+void say (const std::string &s) { s_say = s; s_sayAt = nowMs (); if (g_main) ui_view_dirty (s_foot); }
 void touch () { s_input = nowMs (); }
 bool idle () { return s_open && g_vault.prefs.lockMinutes && nowMs () - s_input > (u64) g_vault.prefs.lockMinutes * 60000; }
 void saveVault () { guardSave (g_vault); }
@@ -361,12 +361,14 @@ static void lock (const char *why)
 	s_rows.clear ();
 	s_id.clear ();
 	s_view = V_ALL;
-	ui_list_clear (s_list);
-	ui_list_clear (s_side);
-	ui_w_set_text (s_find, (long) "");
 	s_note.clear ();
 	s_say = why;
 	s_hasPassword = accountHasPassword ();
+	if (!g_main) return;
+	ui_window_use (g_main);
+	ui_list_clear (s_list);
+	ui_list_clear (s_side);
+	ui_w_set_text (s_find, (long) "");
 	on_resize (ui.w, ui.h);
 	ui_w_focus (s_hasPassword ? s_pw : s_go);
 }
@@ -377,14 +379,18 @@ static void opened (bool isNew)
 	s_say.clear ();
 	touch ();
 	size_t n = g_vault.items.size ();
+	s_hasPassword = accountHasPassword ();
 	g_vault.purgeOld ((u64) time (nullptr), (u64) TRASH_DAYS * DAY);
 	if (g_vault.items.size () != n) saveVault ();
+	if (!g_main) return;			// (la petite fenêtre seule)
+	ui_window_use (g_main);
 	refresh ();
 	on_resize (ui.w, ui.h);
 	ui_w_focus (s_find);
 	if (isNew && ui_message ((long) TR ("Mots de passe"), (long) TR ("Choisir un mot de passe de secours ? Sans lui, si le mot de passe de la session est remis à zéro un jour, le coffre de Korin est vidé et vos fiches ne peuvent plus être ouvertes."), UM_YESNO) == 1)
 		chooseRescue ();
 }
+static void after_unlock (Unlock u);
 static void open_gate ()
 {
 	std::string p = s_hasPassword ? (const char *) ui_w_get_text (s_pw) : "";
@@ -392,6 +398,10 @@ static void open_gate ()
 	ui_w_set_text (s_pw, (long) "");
 	Unlock u = unlockVault (p);
 	wipe (p);
+	after_unlock (u);
+}
+static void after_unlock (Unlock u)
+{
 	if (u == U_OK || u == U_NEW) { opened (u == U_NEW); return; }
 	if (u == U_LOST_RESCUE)
 	{
@@ -429,6 +439,13 @@ static void open_url (const std::string &u)
 		execl ("/apps/jet.app/main", "/apps/jet.app/main", t.c_str (), (char *) 0);
 		_exit (127);
 	}
+}
+static void restore_file ()
+{
+	if (!s_open || s_file.empty ()) return;
+	std::string f;
+	f.swap (s_file);
+	if (restoreDialog (f)) refresh ();
 }
 static void command (int id)
 {
@@ -477,6 +494,7 @@ static void command (int id)
 	case C_OPENURL: if (e && !e->url.empty ()) open_url (e->url); break;
 	case -1: s_reveal = !s_reveal; s_revealAt = nowMs (); ui_view_dirty (s_card); break;
 	case C_GENERATE: generatorDialog (nullptr); break;
+	case C_FILL: fillShow (); break;
 	case C_FIND: ui_w_focus (s_find); break;
 	case C_ALL: case C_CHECK: s_view = id == C_ALL ? V_ALL : V_CHECK; ui_w_set_text (s_find, (long) ""); refresh (); break;
 	case C_BACKUP: backupDialog (); break;
@@ -489,7 +507,7 @@ static void command (int id)
 static const char MENU[] =
 	"MFichier\nI1\tNouvelle fiche…\tCtrl+N\n-\nI2\tSauvegarder…\tCtrl+S\nI3\tRestaurer une sauvegarde…\tCtrl+O\n-\nI6\tMot de passe de secours…\nI5\tPréférences…\n-\nI4\tVerrouiller\tCtrl+L\n"
 	"MFiche\nI25\tCopier le mot de passe\tCtrl+P\nI26\tCopier l'identifiant\tCtrl+B\nI28\tOuvrir le site\tCtrl+U\n-\nI20\tModifier…\tCtrl+E\nI21\tDupliquer\nI23\tFavori\tCtrl+D\nI24\tAnciens mots de passe…\n-\nI22\tMettre à la corbeille\nI29\tVider la corbeille…\n"
-	"MOutils\nI40\tGénérateur…\tCtrl+G\nI41\tRechercher\tCtrl+F\nI42\tToutes les fiches\nI43\tMots de passe à revoir\n";
+	"MOutils\nI40\tGénérateur…\tCtrl+G\nI45\tRemplir un champ…\tCtrl+Alt+P\nI41\tRechercher\tCtrl+F\nI42\tToutes les fiches\nI43\tMots de passe à revoir\n";
 
 static void context ()
 {
@@ -505,31 +523,17 @@ static void context ()
 	if (r >= 0) command (e->deleted ? del[r] : use[r]);
 }
 
-// une app déjà ouverte : son numéro de process dans « running »
-static bool already_open (const std::string &f)
-{
-	std::string t;
-	if (readFile (f, t))
-	{
-		int pid = atoi (t.c_str ());
-		if (pid > 0 && pid != getpid () && kill (pid, 0) == 0
-			&& ui_message ((long) TR ("Mots de passe"), (long) TR ("L'app semble déjà ouverte. L'ouvrir une seconde fois ? (Les deux fenêtres écriraient le même fichier.)"), UM_YESNO) != 1) return true;
-	}
-	writeFile (f, std::to_string (getpid ()));
-	return false;
-}
+// ---- les fenêtres : celle de l'app, et la petite qui remplit (fill.cpp) --------------------------------------------------------------------
 
-int main (int argc, char **argv)
+long g_main;
+bool vaultOpen () { return s_open; }
+
+static void open_main ()
 {
-	const char *home = getenv ("HOME");
-	std::string dir = std::string (home && *home ? home : "/home") + "/passwords", run = dir + "/running";
-	if (!uikit_open (&ui)) return 1;
-	s_jet = (const unsigned *) ui_tokens ();
-	if (argc > 1) s_file = argv[1];
 	long scr[4] = { 0, 0, 0, 0 }, w = 1000, h = 620;
 	if (ui_screen ((long) scr) >= 0 && scr[0] > 0) { w = std::min (w, scr[0] - 40); h = std::min (h, scr[1] - scr[2] - scr[3] - 60); }
-	if (ui_window_ex (-1, -1, w, h, (long) TR ("Mots de passe"), WF_RESIZABLE) <= 0) return 1;
-	guardStart (dir);
+	g_main = ui_window_ex (-1, -1, w, h, (long) TR ("Mots de passe"), WF_RESIZABLE);
+	if (g_main <= 0) _exit (1);
 	ui_min_size (780, 460);
 	ui_on_resize ((long) on_resize, 0);
 	ui_menu ((long) MENU);
@@ -559,18 +563,66 @@ int main (int argc, char **argv)
 	ui_textbox_hint (s_pw, (long) TR ("Mot de passe de la session"));
 	s_go = button (TR ("Ouvrir"), UB_DEFAULT);
 	s_hasPassword = accountHasPassword ();
+	if (s_open) refresh ();
 	on_resize (ui.w, ui.h);
-	ui_w_focus (s_hasPassword ? s_pw : s_go);
+	ui_w_focus (s_open ? s_find : s_hasPassword ? s_pw : s_go);
+}
+void showMain ()
+{
+	if (!g_main) { open_main (); return; }
+	ui_window_use (g_main);
+	ui_raise (g_main);
+}
+void vaultOpened (Unlock u)
+{
+	if (u == U_OK) { opened (false); return; }
+	showMain ();				// (premier usage, clé perdue... : la même suite qu'à l'écran verrouillé)
+	after_unlock (u);
+}
+static void request (const std::string &r)
+{
+	if (r == "fill") { fillShow (); return; }
+	showMain ();
+	if (r.size () > 5) s_file = r.substr (5);	// « show\n<sauvegarde> »
+	restore_file ();
+}
+
+int main (int argc, char **argv)
+{
+	const char *home = getenv ("HOME");
+	std::string dir = std::string (home && *home ? home : "/home") + "/passwords", what = "show";
+	if (argc > 1) what = !strcmp (argv[1], "--fill") ? "fill" : std::string ("show\n") + argv[1];
+	guardStart (dir);
+	if (handOver (what)) return 0;
+	if (!uikit_open (&ui)) return 1;
+	s_jet = (const unsigned *) ui_tokens ();
+	s_hasPassword = accountHasPassword ();
+	request (what);
 	ui_view_flush ();
-	if (already_open (run)) return 0;
 
 	for (u64 last = 0;;)
 	{
-		long t = ui_event (200);
-		if (t == WEV_CLOSE) break;
-		if (t == WEV_THEME) { s_jet = (const unsigned *) ui_tokens (); on_resize (ui.w, ui.h); }
+		if (!g_main && !g_fill && (!s_open || idle ())) break;	// (après avoir rempli, l'app reste ouverte, sans fenêtre, jusqu'au verrouillage)
+		long t = ui_event (200), at = t > 0 ? ui_ev_field (&ui, EV_WIN) : 0;
+		if (t == WEV_CLOSE) { if (g_fill && at == g_fill) { fillHide (); continue; } break; }
+		if (t == WEV_THEME)
+		{
+			s_jet = (const unsigned *) ui_tokens ();
+			fillTheme ();
+			if (g_main) { ui_window_use (g_main); on_resize (ui.w, ui.h); }
+		}
 		if (t == WEV_KEY || t == WEV_MOUSE || t == WEV_WHEEL || t == WEV_MENU) touch ();
-		if (t == WEV_MENU) command ((int) ui_ev_field (&ui, EV_CODE));
+		if (g_fill && (at == g_fill || t <= 0))
+		{
+			ui_window_use (g_fill);
+			fillEvent (t);
+			if (t <= 0 && g_fill) ui_w_idle ();
+			if (g_fill) ui_view_flush ();
+			if (g_main) ui_window_use (g_main);
+			if (t > 0) t = 0;
+		}
+		if (!g_main) ;
+		else if (t == WEV_MENU) command ((int) ui_ev_field (&ui, EV_CODE));
 		else if (t > 0)
 		{
 			bool press = t == WEV_KEY && ui_ev_field (&ui, EV_KIND) != 0;
@@ -578,7 +630,7 @@ int main (int argc, char **argv)
 			if (!s_open)
 			{
 				if ((wd == s_go || wd == s_pw) && code == UN_ACTIVATE) open_gate ();
-				if (s_open && !s_file.empty ()) { std::string f; f.swap (s_file); if (restoreDialog (f)) refresh (); }
+				restore_file ();
 			}
 			else if (wd == s_side && code == UN_CHANGE) { s_view = (int) std::max (0L, ui_w_get_value (s_side)); ui_w_set_text (s_find, (long) ""); ui_w_draw (s_find); s_scroll = 0; fill_list (); ui_w_enable (s_edit, current () != nullptr); }
 			else if (wd == s_find && code == UN_CHANGE) { s_scroll = 0; fill_list (); }
@@ -603,23 +655,26 @@ int main (int argc, char **argv)
 			}
 		}
 		else ui_w_idle ();
+		std::string ask = takeRequest ();
+		if (!ask.empty ()) request (ask);
+		if (fillFailed ()) { showMain (); ui_message ((long) TR ("Remplir un champ"), (long) TR ("La fenêtre à remplir ne répond plus, ou s'est fermée : le champ n'est peut-être rempli qu'en partie."), UM_OK); }
 		u64 now = nowMs ();
 		if (idle ()) lock (TR ("Verrouillé après un moment sans activité."));
 		if (sessionLocked () && s_open && s_hasPassword) lock ("");
-		if (s_reveal && now - s_revealAt > 30000) { s_reveal = false; ui_view_dirty (s_card); }
+		if (s_reveal && now - s_revealAt > 30000) { s_reveal = false; if (g_main) ui_view_dirty (s_card); }
 		if (s_plainId && now > s_plainUntil) plain_drop ();
-		if (now - last >= 500)
+		if (g_main && now - last >= 500)
 		{
 			last = now;
 			if (s_copyUntil && now > s_copyUntil) { s_copyUntil = 0; say (TR ("Le mot de passe copié est effacé.")); }
 			if (s_copyUntil || (!s_say.empty () && now - s_sayAt > 8000)) { if (now - s_sayAt > 8000) s_say.clear (); ui_view_dirty (s_foot); }
 			if (guardFailed ()) ui_message ((long) TR ("Mots de passe"), (long) TR ("Vos changements n'ont pas pu être écrits sur le disque. Faites de la place, puis modifiez une fiche pour recommencer."), UM_OK);
 		}
-		ui_view_flush ();
+		if (g_main) { ui_window_use (g_main); ui_view_flush (); }
 	}
 	guardFlush ();
 	plain_drop ();
 	g_vault.close ();
-	unlink (run.c_str ());
+	unlink ((dir + "/running").c_str ());
 	_exit (0);
 }

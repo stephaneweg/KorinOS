@@ -296,7 +296,7 @@ retirerait pas le réveil de 2 ms de `usbd`.
 | `0x51` | `WS_CALL` | message 512 o | résultat (réponse dans le message) |
 | `0x52` | `WS_NEXT` | message, attente ms | n° de requête (serveur) |
 | `0x53` | `WS_REPLY` | n° de requête, message | 0 (serveur) |
-| `0x54` | `WS_POST` | pid, événement 32 o | 0 (serveur, ou service `SVF_POST` : busd, [BUS.md](BUS.md)) |
+| `0x54` | `WS_POST` | pid, événement 32 o (noyau C : 0, seulement compter) | 0, ou les événements en attente chez pid (événement 0) (serveur, ou service `SVF_POST` : busd, [BUS.md](BUS.md)) |
 | `0x55` | `WS_DISPLAY` | tampon 40 o {adresse, largeur, hauteur, pas, adresse physique (ARM) du framebuffer} | 0 (serveur) ; l'adresse physique sert au DMA 2D d'Elegant |
 | `0x56` | `EV_WAIT` | événement 32 o, attente ms | type (0 : aucun) |
 | `0x57` | `SCREEN_INFO` | tampon {largeur, hauteur, barre} | 0 |
