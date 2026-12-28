@@ -213,7 +213,8 @@ bool House::canPlace (int def, int x, int z, int rot, int self)
 		if (d.cat == K_STUDIO && q != Z_STUDIO) return why = tr ("Ce meuble va dans l'atelier."), false;
 		if (d.cat == K_PRESS && q != Z_PRESS) return why = tr ("Cette machine va dans l'imprimerie."), false;
 		if (d.cat == K_SHOP && q != Z_SHOP) return why = tr ("Ce meuble va dans le magasin."), false;
-		if (d.cat == K_PLAY && q != Z_PLAY) return why = tr (open (R_PLAY) ? "Ce meuble va dans la salle de jeu." : "Il faut d'abord ouvrir la salle de jeu (catalogue, Agrandir)."), false;
+		if (!wall && q != zoneAt (x, z)) return why = tr ("Il y a un mur au milieu."), false;
+		if (d.cat == K_PLAY && q != Z_PLAY && !((d.flags & FL_SHOP) && q == Z_SHOP)) return why = tr (open (R_PLAY) ? "Ce meuble va dans la salle de jeu." : "Il faut d'abord ouvrir la salle de jeu (catalogue, Agrandir)."), false;
 		if (d.cat == K_SNACK && q >= Z_STUDIO) return why = tr ("Les clients n'entrent pas ici."), false;
 		if (wall) { int o = wallc[j][i]; if (o >= 0 && o != self) return why = tr ("Il y a déjà quelque chose au mur."), false; if (edge (i, j, (rot + 2) & 3) != 1) return why = tr ("Il faut un mur derrière."), false; }
 		else if (rug) { for (size_t k = 0; k < items.size (); k++) { const Item &o = items[k]; if (o.def >= 0 && (int) k != self && (o.D ().flags & FL_RUG) && i >= o.x && j >= o.z && i < o.x + o.w () && j < o.z + o.d ()) return why = tr ("Il y a déjà un tapis."), false; } }
@@ -499,11 +500,13 @@ float House::arrivals () const
 	for (const Item &q : items) {
 		if (q.def < 0 || !q.reach || (!q.shelf () && !q.table () && !(q.snack () && q.D ().fun))) continue;
 		int n = same[q.def & 255]++;
-		a += fun (q) / 50 * (n == 0 ? 1 : n == 1 ? .72f : n < 5 ? .5f : .35f) * (q.table () ? .75f : 1);
+		a += fun (q) / 50 * (n == 0 ? 1 : n == 1 ? .72f : n < 5 ? .5f : .35f) * (shopTable (q) ? .3f : q.table () ? .75f : 1);
 	}
 	a = 25 * powf (a / 3, .76f);
 	int food = 0; for (const Item &q : items) food += q.snack () && (q.D ().flags & (FL_FOOD | FL_DRINK)) && q.reach;
 	a += (float) std::min (food, 6) * 2 + std::min (beauty (), 60.0f) * .30f;
+	int st = 0; for (const Item &q : items) st += q.def >= 0 && q.reach && shopTable (q);
+	a *= 1 + (st ? .05f : 0) + (st > 1 ? .03f : 0);	// (une partie dans la vitrine, on entre voir)
 	a *= (.32f + .22f * rep) * LINES[line].guests;
 	static const float W[7] = { .85f, .9f, 1.15f, .95f, 1.1f, 1.45f, 1.3f }, H[12] = { .8f, .8f, .9f, .8f, 1.0f, 1.2f, 1.4f, 1.4f, 1.3f, 1.1f, .8f, .4f };
 	a *= W[weekday ()] * H[std::clamp ((int) hour () - 10, 0, 11)];
@@ -742,18 +745,19 @@ void House::endBrowse (Guest &g)
 	float K = price[f == P_BOOST ? 0 : 1] == 0 ? 1.15f : price[f == P_BOOST ? 0 : 1] == 2 ? .78f : 1;
 	if (f == P_BOOST) {
 		const Ext &e = exts[(size_t) q.ext];
-		float ap = clampf ((.35f + .65f * interest (e)) * T.intent[e.intent] * T.fam[f] * K, .1f, 2.4f);
+		float ap = clampf ((.35f + .65f * interest (e)) * T.intent[e.intent] * T.fam[f] * K * (g.keen ? 1.25f : 1), .1f, 2.4f);
 		if (g.shady == SH_SCALP) k = count ("limit") ? 3 : std::min (q.n, 40 + 20 * star);
 		else if (r.f () < .30f + .55f * ap) k = std::max (1, (int) (g.money * r.f (.25f, .60f) * std::min (ap, 1.5f) / (float) pr + r.f () * .8f));
 		k = std::min ({ k, q.n, (int) (g.money / (float) pr) });
 		if (k > 0) g.basketN += k, g.ext = q.ext, g.hand = "pack", g.handV = 1 + e.theme;
 		if (g.shady == SH_SCALP && k > 5) { for (Guest &o : guests) if (o.inside && &o != &g && len (o.p - g.p) < 5) o.mood -= 3, emote (o, "i_soso"); rep = std::max (.5f, rep - .01f); }
 	} else {
-		float ap = T.fam[f] * K * fun (q) / 60;
+		float ap = T.fam[f] * K * fun (q) / 60 * (g.keen ? 1.25f : 1);
 		if (r.f () < .25f + .5f * ap) k = f == P_ACC && r.i (3) == 0 ? 2 : f == P_SINGLE ? 1 + r.i (1 + star / 2) : 1;
 		k = std::min ({ k, q.n, (int) (g.money / (float) pr) });
 		if (k > 0) { g.hand = f == P_START ? "startbox" : f == P_ACC ? "binder" : f == P_SINGLE ? "card" : "plush", g.handV = f == P_SINGLE || f == P_GOODS ? r.i (5) : 0; if (f == P_SINGLE) stat[ST_SINGLES] += k; }
 	}
+	if (k > 0) g.keen = false;
 	if (k > 0) q.n -= k, q.uses += k, q.usesToday += k, q.today += k * pr, q.earned += k * pr, g.basket += k * pr, g.cost += (int) ((float) (k * pr) * (1 - FAMS[f].margin)), g.money -= (float) (k * pr), g.bought += k, g.mood += 3 + (K > 1.1f ? 1 : K < .9f ? -2 : 0);
 	else g.mood -= .5f;
 	stand (g, p), g.t = .3f;
@@ -877,6 +881,7 @@ void House::stepGuest (Guest &g, float dt)
 		g.plays++, d.games++, stat[ST_GAMES]++, addXp (1 + q.D ().price / 4), g.stay += 6;
 		for (int k = 2; k > 0; k--) g.last[k] = g.last[k - 1];
 		g.last[0] = g.item;
+		if (shopTable (q) && !g.keen && r.i (2)) g.keen = true, g.got &= ~(1 << P_BOOST | 1 << P_START | 1 << P_ACC);	// (il repasse devant les rayons)
 		if (win && r.f () < .5f) emote (g, pick<const char *> (r, { "i_happy", "i_star", "i_heart" }));
 		if (!g.final && vs && f > .6f && r.f () < .42f && g.stay > 0 && !closing && g.money >= (float) priceOf (q) && q.boxN < boxCap ()) { g.next = GS_PLAY; sitDown (g); return; }	// « La revanche ! »
 		g.final = false, stand (g, p), g.t = win ? 1.6f : .7f, g.pose = win ? PO_CHEER : r.i (3) ? PO_IDLE : PO_SAD;

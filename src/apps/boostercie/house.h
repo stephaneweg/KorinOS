@@ -45,7 +45,7 @@ struct Guest {
 	int last[3] = { -1, -1, -1 };
 	int pose = PO_IDLE; const char *hand = nullptr; int handV = 0; float walk = 0;
 	const char *emo = nullptr; float emoT = 0;
-	bool inside = false, final = false;
+	bool inside = false, final = false, keen = false;	// keen : une partie au magasin lui a donné envie
 };
 struct Worker {
 	int trade = 0, level = 1, trait = 0, first = 0, variant = 0; float xp = 0; const char *model = "host";
@@ -123,6 +123,7 @@ struct House {
 
 	// le plan
 	static int roomAt (int x, int z);
+	bool shopTable (const Item &q) const { return q.table () && zoneAt (q.x, q.z) == Z_SHOP; }	// une petite table au milieu des rayons
 	static int zoneAt (int x, int z) { int q = roomAt (x, z); return q < 0 ? -1 : ROOMS[q].zone; }
 	bool open (int room) const { return rooms >> room & 1; }
 	bool owned (int x, int z) const { int q = roomAt (x, z); return q >= 0 && open (q); }

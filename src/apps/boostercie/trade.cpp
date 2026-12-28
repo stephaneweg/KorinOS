@@ -360,7 +360,7 @@ bool House::canLaunch (int e, std::string *y) const
 	if (night || closing || t > DAYLEN - q.dur) return no ("Trop tard pour aujourd'hui.");
 	if (evNow) return no ("Un événement à la fois.");
 	if (cool[e] > day) return cool[e] - day == 1 ? no ("De nouveau possible demain.") : no ("De nouveau possible dans %d jours.", cool[e] - day);
-	int seats = 0; for (auto &i : items) if (i.table () && i.reach) seats += (int) i.sit.size ();
+	int seats = 0; for (auto &i : items) if (i.table () && i.reach && !shopTable (i)) seats += (int) i.sit.size ();
 	if (e == EV_TOURNEY && seats < 4) return no ("Il faut quatre places de jeu.");
 	if (e == EV_THEME && seats < 8) return no ("Il faut huit places de jeu.");
 	if (e == EV_PREVIEW) { int l = latest (); if (l < 0 || day - exts[(size_t) l].day > 2) return no ("Il faut une extension sortie depuis deux jours au plus."); }
@@ -399,7 +399,7 @@ void House::startEvent (int e)
 }
 void House::startFinal ()
 {
-	int tb = -1; for (size_t i = 0; i < items.size (); i++) if (items[i].table () && items[i].reach && items[i].sit.size () >= 2 && (tb < 0 || (items[i].D ().flags & FL_WATCH) > (items[(size_t) tb].D ().flags & FL_WATCH) || (!(items[(size_t) tb].D ().flags & FL_WATCH) && items[i].D ().fun > items[(size_t) tb].D ().fun))) tb = (int) i;
+	int tb = -1; for (size_t i = 0; i < items.size (); i++) if (items[i].table () && items[i].reach && !shopTable (items[i]) && items[i].sit.size () >= 2 && (tb < 0 || (items[i].D ().flags & FL_WATCH) > (items[(size_t) tb].D ().flags & FL_WATCH) || (!(items[(size_t) tb].D ().flags & FL_WATCH) && items[i].D ().fun > items[(size_t) tb].D ().fun))) tb = (int) i;
 	if (tb < 0) return;
 	std::vector<std::pair<float, int>> v;
 	for (Guest &g : guests) if (g.inside && !g.basket && !g.shady && g.st != GS_PAY && (g.type == G_PRO || g.type == G_CREA || g.type == G_NEW)) v.push_back ({ r.f () + (g.type == G_PRO ? .3f : 0) + (g.reg >= 0 ? .5f : 0) + (g.item == tb ? .4f : 0), g.id });

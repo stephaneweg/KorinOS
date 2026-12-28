@@ -37,6 +37,10 @@ Booster & Cie) : reconstruire et essayer les quatre.
 * Une étoile demande trois objectifs sur cinq et un niveau.
 * Les noms des extensions et des cartes sont gardés dans la sauvegarde, dans la langue où ils ont été inventés.
 
+- **Une petite table au magasin** (`FL_SHOP` : table de jeu, d'initiation, des échanges) : elle attire un peu de monde, et une
+  partie sur deux donne envie d'acheter (`Guest::keen` : le client repasse devant les rayons, + 25 %). Au garage : environ
+  + 15 % de clients et + 20 % de boosters pour une table, bien moins pour la deuxième. Elle ne compte pas pour les tournois.
+
 ## 3. Lancer, sauvegarder
 
 `boostercie [--full] [--size LxH] [--quality 0..3] [--direct | --copy] [--flat] [--selftest [s]]` : comme Korinville. Les

@@ -740,6 +740,11 @@ int gameSelftest (std::string &rep)
 	int b = A.place (defOf ("shelf_start"), 11, 15, 0);
 	ok (b == 13 && A.items[13].reach, "poser un rayon");
 	ok (A.place (defOf ("rack_a"), DOOR, GH - 1, 0) < 0, "l'entrée reste libre");
+	{
+		int s = 0, big = 0, wall = 0, D = defOf ("table_a"), B = defOf ("table_b");	// (une petite table va au milieu des rayons, pas une grande, et pas à cheval sur un mur)
+		for (int z = 0; z < GH; z++) for (int x = 0; x < GW; x++) for (int q = 0; q < 2; q++) if (House::zoneAt (x, z) == Z_SHOP) { bool c = A.canPlace (D, x, z, q); s += c, big += A.canPlace (B, x, z, q), wall += c && House::zoneAt (q ? x : x + 1, q ? z + 1 : z) != Z_SHOP; }
+		ok (s && !big && !wall, "une petite table au magasin");
+	}
 	for (int i = 0; i < 1600; i++) A.tick (.05f);
 	ok (A.stat[ST_SALES] > 0 && !A.guests.empty (), "des clients entrent et achètent");
 	int64_t m0 = A.money, box = 0; for (size_t i = 0; i < A.items.size (); i++) box += A.collect ((int) i, true);
