@@ -1,0 +1,475 @@
+// tools.cpp -- Grimoire : les outils du MJ. C'est tout ce qu'un LLM peut faire à la partie : chaque appel est vérifié, et un
+// appel impossible est refusé avec sa raison (le MJ se corrige) sans rien changer. Un jeu ajoute les siens (game.json, « tools »).
+#include "master.h"
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
+#include <algorithm>
+
+namespace gr {
+
+#define EACH(v, list) for (const Val *v = (list).first (); v; v = v->next)
+
+struct Param { const char *name, *type, *help; bool need; };
+struct Tool { const char *name, *help; std::vector<Param> params; bool (*fn) (World &, const Val &, Reply &); };
+
+static std::string list (const Val &o) { std::string s; EACH (v, o) s += std::string (s.empty () ? "" : ", ") + v->key; return s; }
+static bool isDir (const std::string &s, int &dx, int &dy)
+{
+	std::string f = fold (s);
+	dx = f == "est" || f == "droite" ? 1 : f == "ouest" || f == "gauche" ? -1 : 0, dy = f == "sud" || f == "bas" ? 1 : f == "nord" || f == "haut" ? -1 : 0;
+	return dx || dy;
+}
+
+struct Tools {
+	// un héros debout, désigné par son numéro, son id ou son nom ; en combat, celui dont c'est le tour
+	static Actor *player (World &w, const Val &v, Reply &r, bool act)
+	{
+		std::string n = v.isStr () ? v.asStr () : v.isNull () ? "" : str ("%d", v.asInt ());
+		Actor *a = n.empty () && w.turn >= 0 ? w.current () : w.actor (n);
+		if (!a || a->kind != "hero") { r.fail ("joueur inconnu : « " + n + " » (donner son numéro)"); return nullptr; }
+		if (!a->up ()) { r.fail (a->name + (a->dead ? " est mort" : " est à terre et ne peut rien faire")); return nullptr; }
+		if (act && w.turn >= 0) {
+			if (w.current () != a) { r.fail ("ce n'est pas son tour : c'est à " + (w.current () ? w.current ()->name : "?")); return nullptr; }
+			if (a->acted) { r.fail (a->name + " a déjà agi à ce tour : appeler fin_de_tour"); return nullptr; }
+		}
+		return a;
+	}
+	static int difficulty (World &w, const Val &v)
+	{
+		if (v.isStr ()) { EACH (d, (*w.rules)["difficulties"]) if (same (d->key, v.asStr ())) return d->asInt (); int n = atoi (v.asStr ()); if (n) return std::max (2, std::min (30, n)); return 12; }
+		return std::max (2, std::min (30, v.asInt (12)));
+	}
+	// l'approche : hors combat tout le groupe vient, en combat le héros marche de ce qui lui reste
+	static bool near (World &w, Actor &a, Cell to, int reach, Reply &r)
+	{
+		if (dist (a.at, to) <= reach) return true;
+		if (w.turn >= 0) return w.moveOne (a, to, reach, a.speed - a.moved, r);
+		return w.moveGroup (a, to, reach, "", r);
+	}
+
+	static bool state (World &w, const Val &, Reply &r)
+	{
+		r.raw ("scene", w.sceneJson (true)), r.raw ("groupe", w.partyJson ()), r.txt ("memoire", w.digest ());
+		return true;
+	}
+	static bool say (World &w, const Val &a, Reply &r)
+	{
+		std::string t = a["texte"].asStr (), who = a["personnage"].asStr (), id;
+		if (t.empty ()) return r.fail ("texte vide");
+		if (t.size () > 700) return r.fail ("réplique trop longue : 600 caractères au plus");
+		if (!who.empty () && !same (who, "mj") && !same (who, "narrateur")) {
+			Actor *q = w.actor (who);
+			if (!q || q->hidden || !w.inScene (q->at)) return r.fail ("« " + who + " » n'est pas ici");
+			if (q->kind == "hero") return r.fail ("ne pas parler à la place d'un joueur");
+			if (q->dead) return r.fail (q->name + " est mort");
+			id = q->id;
+		}
+		emitSpeech (w, id, t, a["emotion"].asStr ("neutral"));
+		return true;
+	}
+	static bool move (World &w, const Val &a, Reply &r)
+	{
+		std::string to = a["vers"].asStr ();
+		bool group = w.turn < 0 && (a["qui"].isNull () || same (a["qui"].asStr (), "groupe"));
+		if (w.turn < 0 && !group && a["qui"].isStr ()) if (Actor *n = w.actor (a["qui"].asStr ())) if (n->kind == "npc") {	// un personnage se déplace dans la scène
+			Cell c; int reach = 1;
+			if (!target (w, a, to, c, reach, r)) return false;
+			return w.moveOne (*n, c, reach, 60, r);
+		}
+		Actor *h;
+		if (group) { auto l = w.heroes (true); if (l.empty ()) return r.fail ("plus personne debout"); h = l[0]; }
+		else if (!(h = player (w, a["qui"], r, false))) return false;
+		if (w.turn >= 0 && w.current () != h) return r.fail ("ce n'est pas son tour : c'est à " + (w.current () ? w.current ()->name : "?"));
+		int dx, dy;
+		if (isDir (to, dx, dy)) {
+			if (w.turn >= 0) return r.fail ("on ne quitte pas la scène en plein combat");
+			return leave (w, *h, dx, dy, r);
+		}
+		Cell c; int reach = 1;
+		if (!target (w, a, to, c, reach, r)) return false;
+		if (w.turn >= 0) { if (!w.moveOne (*h, c, reach, h->speed - h->moved, r)) return false; r.num ("pas_restants", std::max (0, h->speed - h->moved)); return true; }
+		return w.moveGroup (*h, c, reach, "", r);
+	}
+	static bool target (World &w, const Val &a, const std::string &to, Cell &c, int &reach, Reply &r)
+	{
+		Cell o;
+		w.area ()->origin (w.sceneId, o);
+		if (a["case"].isArr () && to.empty ()) { c = { o.x + a["case"][0].asInt (-1), o.y + a["case"][1].asInt (-1) }, reach = 0; if (!w.inScene (c)) return r.fail (str ("case hors de la scène (%d x %d)", w.area ()->sw, w.area ()->sh)); if (!w.free (c)) return r.fail ("case occupée ou infranchissable"); return true; }
+		if (Actor *t = w.actor (to)) if (!t->hidden && w.inScene (t->at)) { c = t->at; return true; }
+		if (Object *t = w.object (to)) if (!t->hidden && !t->gone && w.inScene (t->at)) { c = t->at; return true; }
+		return r.fail ("destination inconnue : « " + to + " ». Donner l'id d'un personnage ou d'un objet présent, une case, ou nord, sud, est, ouest");
+	}
+	static bool leave (World &w, Actor &h, int dx, int dy, Reply &r)
+	{
+		const Area *a = w.area ();
+		Cell o;
+		a->origin (w.sceneId, o);
+		std::string n = a->sceneAt ({ o.x + a->sw / 2 + dx * a->sw, o.y + a->sh / 2 + dy * a->sh });
+		if (n.empty ()) return r.fail ("rien dans cette direction");
+		const Val &s = a->scene (n);
+		if (!w.when (s["when"], &h)) return r.fail (std::string ("passage impossible : ") + s["blocked"].asStr ("le chemin est fermé"));
+		Cell best; int bd = 1 << 30;	// deux pas après le bord : tout le groupe tient dans la nouvelle scène
+		for (int i = 0; i < (dx ? a->sh : a->sw); i++) for (int depth = 1; depth <= 2; depth++) {
+			Cell c = dx ? Cell { dx > 0 ? o.x + a->sw - 1 + depth : o.x - depth, o.y + i } : Cell { o.x + i, dy > 0 ? o.y + a->sh - 1 + depth : o.y - depth };
+			if (!w.free (c, &h, true)) continue;
+			int d = (int) w.path (h, c, 0, true, n).size ();
+			if (d && d - depth * 3 < bd) bd = d - depth * 3, best = c;
+		}
+		if (bd == 1 << 30) return r.fail ("le chemin est bouché de ce côté");
+		return w.moveGroup (h, best, 0, n, r);
+	}
+	static bool check (World &w, const Val &a, Reply &r)
+	{
+		Actor *h = player (w, a["joueur"], r, true);
+		if (!h) return false;
+		int adv = same (a["avantage"].asStr (), "avantage") ? 1 : same (a["avantage"].asStr (), "desavantage") ? -1 : 0;
+		w.test (*h, a["competence"].asStr (), difficulty (w, a["difficulte"]), adv, a["raison"].asStr (), r);
+		if (r.ok && w.turn >= 0) h->acted = true;
+		return r.ok;
+	}
+	static bool dice (World &w, const Val &a, Reply &r)
+	{
+		Roll q = eval (a["formule"].asStr (), nullptr);
+		if (!q.err.empty () || q.dice.empty ()) return r.fail ("formule illisible, exemple : 2d6+1");
+		Ev &e = w.emit (E_DICE);
+		e.text = a["raison"].asStr (), e.dice = q.dice, e.a = (int) q.total, e.b = 0;
+		r.num ("total", q.total);
+		return true;
+	}
+	static bool interact (World &w, const Val &a, Reply &r)
+	{
+		Actor *h = player (w, a["joueur"], r, true);
+		if (!h) return false;
+		std::string id = a["cible"].asStr (), act = a["action"].asStr (), hid = h->id;
+		Object *o = w.object (id);
+		Actor *n = o ? nullptr : w.actor (id);
+		if (o && (o->hidden || o->gone || !w.inScene (o->at))) o = nullptr;
+		if (n && (n->hidden || n->kind == "hero" || !w.inScene (n->at))) n = nullptr;
+		if (!o && !n) return r.fail ("« " + id + " » n'est pas ici ; voir la liste des objets et des présents (lire_etat)");
+		const Val *on = nullptr;
+		if (o) on = &(*o->def)["on"];
+		else EACH (s, (**w.area ()->j)["scenes"]) EACH (d, (*s)["actors"]) if (n->id == (*d)["id"].asStr ()) on = &(*d)["on"];
+		const Val *todo = nullptr;
+		if (on) EACH (v, *on) if (same (v->key, act)) todo = v;
+		bool open = o && same (act, "ouvrir");
+		if (!todo && !open) return r.fail ("action impossible : « " + act + " » ; ici : " + (on && on->size () ? list (*on) : "aucune") + ". Pour le reste, raconter, ou faire un tester.");
+		Cell at = o ? o->at : n->at;
+		std::string key = o ? o->id : n->id;
+		if (!near (w, *h, at, 1, r)) return false;
+		h = w.actor (hid), o = w.object (key);
+		if (!h || !h->up () || dist (h->at, at) > (o ? std::max (o->w, o->h) : 1)) { r.tell.push_back ("Arrêté avant d'arriver."); return true; }
+		w.emit (E_ANIM, hid).text = "interact";
+		if (w.turn >= 0) h->acted = true;
+		if (open && o->open) return r.fail ("c'est déjà ouvert");
+		if (open && o->locked) {
+			std::string k = (*o->def)["key"].asStr ();
+			bool have = false;
+			for (Actor *q : w.heroes ()) have |= !k.empty () && q->has (k);
+			if (!have) { w.emit (E_SOUND).text = "locked"; r.f.push_back ({ "verrouille", "true" }); r.tell.push_back ((*o->def)["lockedText"].asStr ("C'est verrouillé.")); if ((*o->def)["pick"].isNum ()) r.tell.push_back (str ("Peut se crocheter : tester, puis action crocheter (difficulté %d).", (*o->def)["pick"].asInt ())); return true; }
+			o->locked = false, r.tell.push_back ("La clé tourne dans la serrure.");
+		}
+		std::string mark = "fait:" + key + ":" + fold (act);
+		const Val &t = todo ? *todo : Val::null ();
+		if (t.isObj ()) {
+			if (!w.when (t["when"], h)) return r.fail (t["refuse"].asStr ("impossible maintenant"));
+			if (t["once"].asBool (true) && w.flag (mark)) { r.tell.push_back (t["again"].asStr ("Déjà fait : il n'y a plus rien de neuf.")); return true; }
+		}
+		w.flags[mark] = 1;
+		if (open) { o->open = true; Ev &e = w.emit (E_OPEN, key); e.a = 1; }
+		w.run (t.isObj () ? t["do"] : t, h, o, r);
+		return true;
+	}
+	static bool strike (World &w, const Val &a, Reply &r)
+	{
+		if (w.turn < 0) return r.fail ("pas de combat en cours : appeler commencer_combat d'abord");
+		Actor *h = player (w, a["joueur"], r, true);
+		if (!h) return false;
+		Actor *t = w.actor (a["cible"].asStr ());
+		if (!t || t->hidden || t->dead || !w.inScene (t->at)) return r.fail ("cible absente ou déjà vaincue");
+		if (t->side != "foes") return r.fail (t->name + " n'est pas un ennemi");
+		std::string hid = h->id, tid = t->id, weapon = a["arme"].asStr ();
+		const Val &items = (*w.rules)["items"];
+		int range = items[h->weapon.c_str ()]["range"].asInt (1);
+		for (auto &i : h->items) if (!weapon.empty () && (same (i, weapon) || same (w.itemName (i), weapon))) range = items[i.c_str ()]["range"].asInt (1);
+		if (!near (w, *h, t->at, range, r)) return false;
+		h = w.actor (hid), t = w.actor (tid);
+		if (!h || !h->up () || !t) return true;
+		int adv = same (a["avantage"].asStr (), "avantage") ? 1 : same (a["avantage"].asStr (), "desavantage") ? -1 : 0;
+		if (!w.attack (*h, *t, weapon, adv, r)) return false;
+		if ((h = w.actor (hid))) h->acted = true;
+		return true;
+	}
+	static bool spell (World &w, const Val &a, Reply &r)
+	{
+		Actor *h = player (w, a["joueur"], r, true);
+		if (!h) return false;
+		const Val *s = nullptr; std::string id;
+		for (auto &k : h->spells) { const Val &q = (*w.rules)["spells"][k.c_str ()]; if (same (k, a["sort"].asStr ()) || same (q["name"].asStr (), a["sort"].asStr ())) s = &q, id = k; }
+		if (!s) { std::string l; for (auto &k : h->spells) l += (l.empty () ? "" : ", ") + k; return r.fail (h->name + " ne connaît pas ce sort ; il connaît : " + (l.empty () ? "aucun" : l)); }
+		const Val &x = *s;
+		EACH (c, x["cost"]) if (h->res[c->key] < c->asInt ()) return r.fail (std::string ("plus assez de ") + c->key);
+		std::string to = x["to"].asStr ("foe");
+		Actor *t = to == "self" ? h : w.actor (a["cible"].isStr () ? a["cible"].asStr () : a["cible"].isNum () ? str ("%d", a["cible"].asInt ()) : "");
+		if (!t || t->hidden || t->dead || !w.inScene (t->at)) return r.fail ("cible absente");
+		if (to == "foe" && t->side != "foes") return r.fail (t->name + " n'est pas un ennemi");
+		if (to == "foe" && w.turn < 0) return r.fail ("pas de combat en cours : appeler commencer_combat d'abord");
+		if (to == "ally" && t->side == "foes") return r.fail (t->name + " est un ennemi");
+		int range = x["range"].asInt (6);
+		if (dist (h->at, t->at) > range || !w.sight (h->at, t->at)) return r.fail (str ("hors de portée ou caché (portée %d cases)", range));
+		EACH (c, x["cost"]) h->res[c->key] -= c->asInt ();
+		if (w.turn >= 0) h->acted = true;
+		std::string hid = h->id, abil = x["ability"].asStr ("int");
+		h->face = (float) atan2 (t->at.x - h->at.x, t->at.y - h->at.y);
+		std::vector<std::string> hits;
+		int rad = x["radius"].asInt (0);
+		for (Actor *q : w.here ()) if (q == t || (rad && to == "foe" && q->side == "foes" && dist (q->at, t->at) <= rad)) hits.push_back (q->id);
+		{ Ev &e = w.emit (E_ANIM, hid); e.text = "cast", e.to = t->id, e.extra = x["fx"].asStr ("magic"), e.a = 1; }
+		r.txt ("sort", x["name"].asStr (id.c_str ()));
+		int dc = (int) w.roll (h, w.expr ("spellDc", "8 + mod + prof"), abil, true).total;
+		std::string res;
+		for (auto &k : hits) {
+			t = w.actor (k), h = w.actor (hid);
+			bool full = true;
+			if (x["save"].isStr ()) {
+				Roll q = w.roll (t, w.expr ("save", "1d20 + mod"), x["save"].asStr ());
+				full = q.total < dc;
+				Ev &e = w.emit (E_DICE, k);
+				e.text = std::string ("Résiste : ") + x["name"].asStr (), e.dice = q.dice, e.a = (int) q.total, e.b = dc, e.c = q.first, e.ok = !full;
+			}
+			res += (res.empty () ? "" : ",") + quote (t->name + (x["save"].isStr () ? full ? " subit le sort" : " résiste en partie" : ""));
+			if (x["damage"].isStr ()) { int n = (int) w.roll (h, x["damage"].asStr (), abil, true).total; w.hurt (*t, full ? n : n / 2, x["type"].asStr ("magie"), h, r); }
+			if (x["heal"].isStr ()) w.heal (*t, std::max (1, (int) w.roll (h, x["heal"].asStr (), abil, true).total), r);
+			if (full && !t->dead && x["condition"].isStr () && std::find (t->conditions.begin (), t->conditions.end (), x["condition"].asStr ()) == t->conditions.end ()) t->conditions.push_back (x["condition"].asStr ());
+			w.run (x["do"], t, nullptr, r);
+		}
+		r.raw ("effet", "[" + res + "]");
+		return r.ok;
+	}
+	static bool use (World &w, const Val &a, Reply &r)
+	{
+		Actor *h = player (w, a["joueur"], r, true);
+		if (!h) return false;
+		std::string id;
+		for (auto &i : h->items) if (same (i, a["objet"].asStr ()) || same (w.itemName (i), a["objet"].asStr ())) id = i;
+		if (id.empty ()) return r.fail (h->name + " n'a pas cet objet");
+		const Val &d = (*w.rules)["items"][id.c_str ()];
+		if (!d["use"].isArr ()) return r.fail (w.itemName (id) + " ne s'utilise pas seul ; pour une serrure ou un lieu : interagir");
+		Actor *t = a["cible"].isNull () ? h : w.actor (a["cible"].isStr () ? a["cible"].asStr () : str ("%d", a["cible"].asInt ()));
+		if (!t || !w.inScene (t->at) || t->dead) return r.fail ("cible absente");
+		std::string hid = h->id, tid = t->id;
+		if (!near (w, *h, t->at, 1, r)) return false;
+		if (!(h = w.actor (hid)) || !h->up ()) return true;
+		w.emit (E_ANIM, hid).text = "use";
+		if (w.turn >= 0) h->acted = true;
+		if (d["consume"].asBool (true)) h->items.erase (std::find (h->items.begin (), h->items.end (), id));
+		w.run (d["use"], w.actor (tid), nullptr, r);
+		return true;
+	}
+	static bool life (World &w, const Val &a, Reply &r)
+	{
+		Actor *t = w.actor (a["cible"].isStr () ? a["cible"].asStr () : str ("%d", a["cible"].asInt ()));
+		int v = a["valeur"].asInt (), lim = (*w.rules)["gmMaxDamage"].asInt (10);
+		if (!t || t->hidden || t->dead) return r.fail ("cible absente");
+		if (!v) return r.fail ("valeur nulle");
+		if (abs (v) > lim) return r.fail (str ("au plus %d PV d'un coup hors des attaques et des sorts", lim));
+		if (v > 0) w.heal (*t, v, r); else w.hurt (*t, -v, a["type"].asStr ("physique"), nullptr, r);
+		r.num ("pv", t->hp);
+		return r.ok;
+	}
+	static bool give (World &w, const Val &a, Reply &r)
+	{
+		Actor *h = player (w, a["joueur"], r, false);
+		if (!h) return false;
+		std::string id;
+		EACH (i, (*w.rules)["items"]) if (same (i->key, a["objet"].asStr ()) || same ((*i)["name"].asStr (), a["objet"].asStr ())) id = i->key;
+		if (id.empty ()) return r.fail ("cet objet n'existe pas dans ce jeu : ne pas l'inventer");
+		if (!a["de"].isNull ()) {
+			Actor *f = w.actor (a["de"].isStr () ? a["de"].asStr () : str ("%d", a["de"].asInt ()));
+			if (!f || !f->has (id)) return r.fail ("celui qui donne n'a pas cet objet");
+			f->items.erase (std::find (f->items.begin (), f->items.end (), id));
+		} else if (!(*w.rules)["items"][id.c_str ()]["gm"].asBool ()) return r.fail (w.itemName (id) + " se trouve dans le décor (interagir) : le MJ ne le donne pas de lui-même");
+		h->items.push_back (id);
+		Ev &e = w.emit (E_GIVE, h->id);
+		e.text = w.itemName (id), e.extra = (*w.rules)["items"][id.c_str ()]["icon"].asStr ();
+		return true;
+	}
+	static bool fight (World &w, const Val &a, Reply &r)
+	{
+		if (w.turn >= 0) return r.fail ("le combat est déjà commencé");
+		EACH (e, a["ennemis"]) if (Actor *n = w.actor (e->asStr ())) if (n->kind != "hero" && !n->hidden && w.inScene (n->at)) n->side = "foes";
+		w.combatStart (r);
+		return w.turn >= 0 ? true : r.fail ("aucun ennemi ici : donner dans « ennemis » les id de présents devenus hostiles");
+	}
+	static bool next (World &w, const Val &, Reply &r)
+	{
+		if (w.turn < 0) return r.fail ("pas de combat en cours");
+		w.combatNext (r);
+		return true;
+	}
+	static bool effect (World &w, const Val &a, Reply &r)
+	{
+		std::string n = a["nom"].asStr ();
+		bool known = false;
+		EACH (f, (*w.game)["effects"]) known |= same (f->key, n), n = same (f->key, n) ? f->key : n;
+		if (!known) return r.fail ("effet inconnu ; possibles : " + list ((*w.game)["effects"]));
+		Cell c = w.heroes ().empty () ? Cell () : w.heroes ()[0]->at;
+		std::string to = a["cible"].asStr ();
+		if (!to.empty ()) { if (Actor *t = w.actor (to)) c = t->at; else if (Object *o = w.object (to)) c = o->at; else return r.fail ("cible absente"); }
+		Ev &e = w.emit (E_FX);
+		e.text = n, e.at = c;
+		return true;
+	}
+	static bool choices (World &w, const Val &a, Reply &r)
+	{
+		std::vector<std::string> l;
+		EACH (c, a["choix"]) if (c->isStr () && c->slen_) l.push_back (c->asStr ());
+		if (l.size () < 2 || l.size () > 4) return r.fail ("de deux à quatre choix");
+		for (auto &s : l) if (s.size () > 90) return r.fail ("choix trop long : 80 caractères au plus");
+		Ev &e = w.emit (E_CHOICES);
+		e.list = l;
+		if (!a["joueur"].isNull ()) if (Actor *h = w.actor (a["joueur"].isStr () ? a["joueur"].asStr () : str ("%d", a["joueur"].asInt ()))) e.who = h->id;
+		return true;
+	}
+	static bool wait (World &w, const Val &a, Reply &r)
+	{
+		if (w.turn >= 0 && w.current () && w.current ()->acted) return r.fail (w.current ()->name + " a fini d'agir : appeler fin_de_tour, raconter ce que font les ennemis, puis rendre la parole");
+		std::string who;
+		if (w.turn >= 0 && w.current ()) who = w.current ()->id;
+		else if (!a["joueur"].isNull ()) {
+			std::string n = a["joueur"].isStr () ? a["joueur"].asStr () : str ("%d", a["joueur"].asInt ());
+			Actor *h = same (n, "tous") || n == "0" ? nullptr : w.actor (n);
+			if (h && h->kind == "hero") who = h->id;
+		}
+		w.waiting = who, w.endsTurn = true;
+		return true;
+	}
+	static bool note (World &w, const Val &a, Reply &r)
+	{
+		std::string t = fold (a["type"].asStr ()), x = a["texte"].asStr ();
+		if (t != "decision" && t != "joueur" && t != "fait") return r.fail ("type : decision, joueur ou fait");
+		if (x.empty () || x.size () > 260) return r.fail ("une phrase, 240 caractères au plus");
+		int p = a["joueur"].isStr () ? atoi (a["joueur"].asStr ()) : a["joueur"].asInt ();
+		if (t == "joueur" && !w.hero (p)) return r.fail ("donner le numéro du joueur observé");
+		std::vector<int> old;
+		EACH (i, a["remplace"]) old.push_back (i->asInt ());
+		size_t gone = 0;
+		for (auto &n : w.notes) gone += std::find (old.begin (), old.end (), n.id) != old.end ();
+		if (w.notes.size () - gone >= 40) return r.fail ("mémoire pleine (40 notes) : fondre d'anciennes notes en une seule, en donnant leurs numéros dans « remplace »");
+		w.notes.erase (std::remove_if (w.notes.begin (), w.notes.end (), [&] (const Note &n) { return std::find (old.begin (), old.end (), n.id) != old.end (); }), w.notes.end ());
+		Note n;
+		n.id = ++w.noteId, n.type = t, n.text = x, n.player = w.hero (p) ? p : 0;
+		w.notes.push_back (n);
+		r.num ("note", n.id);
+		return true;
+	}
+	static bool finish (World &w, const Val &a, Reply &r)
+	{
+		if (!w.ended.empty ()) return r.fail ("la partie est déjà terminée");
+		std::string i = a["issue"].asStr ();
+		const Val &e = (*w.game)["endings"][i.c_str ()];
+		if (!e.isObj ()) return r.fail ("issue inconnue ; possibles : " + list ((*w.game)["endings"]));
+		if (!w.when (e["when"])) return r.fail ("cette fin n'est pas encore possible : la quête continue");
+		w.ended = i;
+		Ev &v = w.emit (E_END);
+		v.text = i, v.extra = e["text"].asStr ();
+		w.endsTurn = true;
+		return true;
+	}
+};
+
+static const std::vector<Tool> &table ()
+{
+	static const std::vector<Tool> T = {
+		{ "lire_etat", "Relit l'état complet : scène, objets, présents, groupe, mémoire. À appeler en cas de doute.", {}, Tools::state },
+		{ "parler", "Fait dire une réplique à un personnage présent, avec sa voix. La narration, elle, s'écrit directement en texte : elle est lue à voix haute.",
+			{ { "texte", "string", "La réplique, sans guillemets ni didascalie", true }, { "personnage", "string", "L'id du personnage présent (ou « narrateur » pour le récit)", true }, { "emotion", "neutral|happy|sad|excited|curious|angry", "Le ton", false } }, Tools::say },
+		{ "deplacer", "Déplace le groupe (ou, en combat, le héros dont c'est le tour). Vers nord, sud, est ou ouest : le groupe passe dans la scène voisine.",
+			{ { "vers", "string", "nord, sud, est, ouest, ou l'id d'un objet ou d'un présent", false }, { "case", "case", "[colonne, ligne] dans la scène, à la place de « vers »", false }, { "qui", "string", "« groupe » (par défaut), un numéro de joueur, ou l'id d'un personnage", false } }, Tools::move },
+		{ "tester", "Le moteur lance les dés pour une action incertaine d'un joueur et donne l'issue. À appeler avant de raconter le résultat. Jamais pour ce qui est évident.",
+			{ { "joueur", "integer", "Numéro du joueur", true }, { "competence", "string", "Compétence ou caractéristique", true }, { "difficulte", "string", "Un des niveaux des règles, ou un nombre", true }, { "raison", "string", "Ce qui est tenté, en quelques mots, montré à l'écran", true }, { "avantage", "aucun|avantage|desavantage", "Selon la situation", false } }, Tools::check },
+		{ "lancer_des", "Lance des dés sans joueur ni enjeu précis (météo, hasard).", { { "formule", "string", "Par exemple 2d6+1", true }, { "raison", "string", "Pourquoi", true } }, Tools::dice },
+		{ "interagir", "Un joueur agit sur un objet ou un personnage présent, avec une des actions listées pour lui. Le moteur approche le joueur et applique ce que prévoit le scénario.",
+			{ { "joueur", "integer", "Numéro du joueur", true }, { "cible", "string", "L'id de l'objet ou du personnage", true }, { "action", "string", "Une des « actions » de la cible, ou ouvrir", true } }, Tools::interact },
+		{ "commencer_combat", "Commence un combat : le moteur tire l'initiative et fait jouer les ennemis seuls.", { { "ennemis", "list", "Les id de présents neutres devenus hostiles", false } }, Tools::fight },
+		{ "attaquer", "En combat, le héros dont c'est le tour attaque un ennemi (il s'approche s'il le peut).",
+			{ { "joueur", "integer", "Numéro du joueur", true }, { "cible", "string", "L'id de l'ennemi", true }, { "arme", "string", "Une de ses armes, sinon l'habituelle", false }, { "avantage", "aucun|avantage|desavantage", "Selon la situation ou l'idée du joueur", false } }, Tools::strike },
+		{ "lancer_sort", "Un joueur lance un des sorts qu'il connaît.", { { "joueur", "integer", "Numéro du joueur", true }, { "sort", "string", "Le sort", true }, { "cible", "string", "L'id de la cible", false } }, Tools::spell },
+		{ "utiliser_objet", "Un joueur utilise un objet de son sac (potion…).", { { "joueur", "integer", "Numéro du joueur", true }, { "objet", "string", "L'objet", true }, { "cible", "string", "Un autre joueur, sinon lui-même", false } }, Tools::use },
+		{ "fin_de_tour", "En combat, termine le tour du héros. Les ennemis jouent, puis le résultat dit ce qui s'est passé et à qui de jouer.", {}, Tools::next },
+		{ "modifier_pv", "Blesse (valeur négative) ou soigne hors des attaques et des sorts : une chute, un repas…", { { "cible", "string", "Numéro du joueur ou id", true }, { "valeur", "integer", "Points de vie, signés", true }, { "raison", "string", "Pourquoi", true } }, Tools::life },
+		{ "donner_objet", "Donne un objet existant du jeu à un joueur, ou d'un joueur à un autre.", { { "joueur", "integer", "Qui reçoit", true }, { "objet", "string", "L'objet", true }, { "de", "string", "Le joueur qui le donne", false } }, Tools::give },
+		{ "effet", "Montre un effet visuel et sonore.", { { "nom", "string", "Un effet du jeu", true }, { "cible", "string", "Un id présent", false } }, Tools::effect },
+		{ "proposer_choix", "Affiche deux à quatre pistes sur la table. Les joueurs restent libres de faire autre chose.", { { "choix", "list", "Les pistes, courtes", true }, { "joueur", "integer", "À qui elles s'adressent", false } }, Tools::choices },
+		{ "noter", "Ta mémoire à long terme : une décision importante, ce que tu observes du comportement d'un joueur, un fait à retenir. Tu oublies tout le reste après cinq minutes.",
+			{ { "type", "decision|joueur|fait", "La sorte de note", true }, { "texte", "string", "Une phrase", true }, { "joueur", "integer", "Le joueur observé", false }, { "remplace", "ints", "Numéros des notes que celle-ci remplace", false } }, Tools::note },
+		{ "terminer", "Termine l'aventure, quand sa fin est atteinte.", { { "issue", "string", "Une des fins du jeu", true } }, Tools::finish },
+		{ "attendre_joueur", "Rend la parole aux joueurs : le micro ne s'ouvre qu'après. À appeler à la fin de chacun de tes tours, après la narration.", { { "joueur", "integer", "Le joueur à qui tu t'adresses, 0 pour tous", false } }, Tools::wait },
+	};
+	return T;
+}
+
+static std::string schema (const std::vector<Param> &ps)
+{
+	std::string s = "{\"type\":\"object\",\"properties\":{", need;
+	bool any = false;
+	for (auto &p : ps) {
+		std::string t = p.type, k;
+		if (t == "case") k = "\"type\":\"array\",\"items\":{\"type\":\"integer\"},\"minItems\":2,\"maxItems\":2";
+		else if (t == "list") k = "\"type\":\"array\",\"items\":{\"type\":\"string\"}";
+		else if (t == "ints") k = "\"type\":\"array\",\"items\":{\"type\":\"integer\"}";
+		else if (t.find ('|') != std::string::npos) k = "\"type\":\"string\",\"enum\":[\"" + replaceAll (t, "|", "\",\"") + "\"]";
+		else k = "\"type\":\"" + t + "\"";
+		s += (any ? "," : "") + quote (p.name) + ":{" + k + ",\"description\":" + quote (p.help) + "}", any = true;
+		if (p.need) need += (need.empty () ? "" : ",") + quote (p.name);
+	}
+	return s + "},\"required\":[" + need + "]}";
+}
+
+std::string World::toolsJson (const char *style) const
+{
+	bool claude = !strcmp (style, "anthropic");
+	std::string s = "[";
+	auto add = [&] (const std::string &n, const std::string &h, const std::string &p) {
+		s += s.size () > 1 ? "," : "";
+		if (claude) s += "{\"name\":" + quote (n) + ",\"description\":" + quote (h) + ",\"input_schema\":" + p + "}";
+		else s += "{\"type\":\"function\",\"function\":{\"name\":" + quote (n) + ",\"description\":" + quote (h) + ",\"parameters\":" + p + "}}";
+	};
+	for (auto &t : table ()) add (t.name, t.help, schema (t.params));
+	EACH (t, (*game)["tools"]) {	// les outils du jeu
+		std::vector<Param> ps;
+		EACH (p, (*t)["params"]) ps.push_back ({ p->key, (*p)["type"].asStr ("string"), (*p)["help"].asStr (), (*p)["required"].asBool () });
+		add (t->key, (*t)["help"].asStr (), schema (ps));
+	}
+	return s + "]";
+}
+
+std::string World::call (const std::string &name, const std::string &args)
+{
+	Reply r;
+	endsTurn = false;
+	json::Doc d;
+	std::string a = args.empty () ? "{}" : args;
+	if (!d.parse (a.data (), a.size (), json::TOLERANT) || !d.root ().isObj ()) r.fail ("arguments illisibles : un objet JSON est attendu");
+	else if (!ended.empty () && name != "parler" && name != "attendre_joueur" && name != "lire_etat" && name != "effet" && name != "noter") r.fail ("la partie est terminée : conclure, puis attendre_joueur");
+	else {
+		const Val &v = d.root ();
+		bool found = false;
+		for (auto &t : table ()) if (name == t.name) {
+			found = true;
+			for (auto &p : t.params) if (p.need && v[p.name].isNull ()) { r.fail (std::string ("argument manquant : ") + p.name); break; }
+			if (r.ok) t.fn (*this, v, r);
+		}
+		if (!found) EACH (t, (*game)["tools"]) if (name == t->key) {
+			found = true;
+			Actor *who = v["joueur"].isNull () ? (heroes (true).empty () ? nullptr : heroes (true)[0]) : actor (v["joueur"].isStr () ? v["joueur"].asStr () : str ("%d", v["joueur"].asInt ()));
+			if (!when ((*t)["when"], who)) r.fail ((*t)["refuse"].asStr ("impossible maintenant"));
+			else run ((*t)["do"], who, nullptr, r);
+		}
+		if (!found) r.fail ("outil inconnu : " + name);
+	}
+	combatCheck (r);
+	return r.json ();
+}
+
+}

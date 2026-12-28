@@ -56,6 +56,8 @@ struct Ui {
 	float pop (float t) const;				// une entrée qui rebondit : 0 -> 1
 
 	void rawKeep (bool k) { over |= k; }
+	size_t mark () const { return v.size (); }
+	void turn (size_t from, float cx, float cy, int quarters);	// tourne ce qui est dessiné depuis mark (), autour d’un point (une table vue de quatre côtés)
 private:
 	struct V { float x, y, u, v, b[4]; uint32_t c, c2; float mode; };
 	std::vector<V> v;

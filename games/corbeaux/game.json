@@ -1,0 +1,87 @@
+// Le Pont aux Corbeaux : un jeu pour Grimoire (docs/GRIMOIRE.md). Tout ce qui fait ce jeu est dans ce dossier.
+{
+	"format": 1,
+	"id": "corbeaux",
+	"title": "Le Pont aux Corbeaux",
+	"subtitle": "Une nuit, un pont, un roi qui ne dort pas",
+	"voice": "fr_marie",
+	"models": { "pak": "assets/models.pak", "die": "d20", "ring": "ring" },
+	"start": { "area": "vallee", "scene": "village", "light": "soir" },
+
+	"gm": "Le ton : un conte d'automne, un peu inquiétant, avec de l'humour chez les gobelins et de la tendresse chez les villageois. Une partie dure une petite demi-heure : fais avancer.\nL'intrigue : chaque nuit, les corbeaux se posent par centaines sur le pont de Saulnoir et les morts du cimetière se relèvent. Il y a cent ans, le roi Aldemar a été trahi sur ce pont : l'ancêtre d'Odile, le passeur, lui avait juré passage, puis l'a livré contre de l'or. Aldemar attend qu'on lui rende son sceau et qu'on dise la vérité. Personne au village ne l'avoue.\nLe chemin : au village on apprend que les morts viennent du cimetière, au nord-est, après le pont. La crypte est fermée par une clé d'argent, que les gobelins de Grukk ont prise au fossoyeur ; ils tiennent le pont. On peut les battre, les effrayer, les payer d'un pain ou d'une bonne histoire. Le sceau du roi est dans une barque pourrie, au sud, sur la berge. Dans la crypte, le roi se bat, sauf si on lui rend le sceau et la vérité.\nIl y a deux belles fins : vaincre le roi, ou lui rendre la paix. Ne révèle ni la trahison ni le sceau tant que les joueurs ne les ont pas trouvés.",
+	"opening": "Le soir tombe sur Saulnoir. Au-dessus des toits, des corbeaux passent, si nombreux qu'on n'entend plus la rivière. Ils vont tous au même endroit : le vieux pont.",
+
+	"quests": {
+		"corbeaux": { "name": "Comprendre pourquoi les morts se relèvent", "when": "parle_odile or parle_aubergiste", "done": "paix or dead.roi" },
+		"cle": { "name": "Trouver la clé d'argent de la crypte", "when": "sait_cle and not has.cle_argent and not open.porte_crypte", "done": "has.cle_argent or open.porte_crypte" },
+		"sceau": { "name": "Rendre son sceau au roi Aldemar", "when": "has.sceau and connait_roi", "done": "paix" }
+	},
+	"endings": {
+		"paix": { "title": "Le roi s'endort", "gm": "le sceau rendu et la vérité dite au roi", "when": "paix", "text": "Aldemar referme la main sur son sceau. Dehors, les corbeaux s'envolent d'un seul coup, et pour la première fois depuis cent ans, on entend la rivière." },
+		"victoire": { "title": "Le trône est vide", "gm": "le roi Aldemar est vaincu", "when": "dead.roi", "text": "La couronne roule sur les dalles et s'arrête à vos pieds. Les morts se recouchent. Sur le pont, un seul corbeau reste, et il vous regarde." },
+		"defeat": { "title": "La nuit gagne", "gm": "tout le groupe est tombé", "when": "defaite", "text": "Au matin, le village trouvera de nouvelles tombes au bord du chemin, et des corbeaux un peu plus nombreux." }
+	},
+	"on": { "defeat": [{ "flag": "defaite" }, { "end": "defeat", "text": "Au matin, le village trouvera de nouvelles tombes au bord du chemin, et des corbeaux un peu plus nombreux." }] },
+
+	// un outil propre à ce jeu : le MJ l'appelle quand un joueur dit la vérité au roi
+	"tools": {
+		"rendre_la_paix": {
+			"help": "À appeler quand, devant le roi Aldemar, un joueur lui rend son sceau et reconnaît la trahison du passeur. Le moteur vérifie que le groupe a le sceau et connaît la vérité.",
+			"params": { "joueur": { "type": "integer", "help": "Le joueur qui parle au roi", "required": true } },
+			"when": "has.sceau and connait_trahison and salle_du_roi and not dead.roi",
+			"refuse": "Il manque quelque chose : être devant le roi, avoir le sceau royal, et connaître la trahison du passeur (le registre du péage).",
+			"do": [{ "take": "sceau" }, { "side": "neutral", "to": "roi" }, { "flag": "paix" }, { "fx": "sacre" }, { "light": "aube" }, { "end": "paix", "text": "Aldemar referme la main sur son sceau. Dehors, les corbeaux s'envolent d'un seul coup, et pour la première fois depuis cent ans, on entend la rivière." }, { "tell": "Le roi pose sa hache. Les morts se recouchent. L'aube entre dans la crypte." }]
+		}
+	},
+
+	"effects": {
+		"feu": { "name": "une gerbe de flammes", "color": [1, 0.5, 0.12], "count": 34, "rise": 1.6, "spread": 0.5, "size": 0.18, "sound": "fire" },
+		"explosion": { "name": "une grande explosion", "color": [1, 0.55, 0.18], "count": 90, "rise": 2.2, "spread": 2.4, "size": 0.26, "radius": 0.8, "shake": 0.9, "sound": "boom" },
+		"froid": { "name": "un souffle glacé", "color": [0.6, 0.85, 1], "count": 40, "rise": 0.7, "spread": 0.7, "kind": 1, "size": 0.14, "sound": "ice" },
+		"soin": { "name": "une lumière douce", "color": [0.5, 1, 0.55], "count": 30, "rise": 1.3, "spread": 0.15, "kind": 1, "size": 0.13, "sound": "heal" },
+		"sacre": { "name": "un éclat doré", "color": [1, 0.88, 0.45], "count": 60, "rise": 2.0, "spread": 0.5, "kind": 1, "size": 0.16, "sound": "bell" },
+		"corbeaux": { "name": "une nuée de corbeaux", "color": [0.07, 0.06, 0.1], "count": 70, "rise": 3.4, "spread": 2.0, "radius": 1.4, "size": 0.2, "life": 1.6, "sound": "crow" },
+		"tonnerre": { "name": "un coup de tonnerre", "color": [0.8, 0.85, 1], "count": 20, "rise": 3, "spread": 2, "shake": 0.7, "sound": "thunder" },
+		"brume": { "name": "une nappe de brume", "color": [0.7, 0.75, 0.85], "count": 46, "rise": 0.25, "spread": 1.0, "radius": 1.6, "size": 0.45, "life": 2.4, "sound": "wind" },
+		"terre": { "name": "la terre qui se soulève", "color": [0.4, 0.3, 0.2], "count": 34, "rise": 2.0, "spread": 0.8, "gravity": 5, "size": 0.13, "sound": "rumble", "shake": 0.25 },
+		"impact": { "name": "un choc", "color": [1, 0.9, 0.7], "count": 14, "rise": 1.0, "spread": 1.6, "life": 0.4, "size": 0.1 },
+		"heal": { "name": "un soin", "color": [0.5, 1, 0.55], "count": 20, "rise": 1.2, "spread": 0.15, "kind": 1, "size": 0.12 },
+		"item": { "name": "une trouvaille", "color": [1, 0.85, 0.4], "count": 16, "rise": 1.3, "spread": 0.4, "kind": 1, "size": 0.11 },
+		"eau": { "name": "une gerbe d'eau", "color": [0.55, 0.8, 0.95], "count": 40, "rise": 2.4, "spread": 0.9, "gravity": 6, "size": 0.12, "sound": "splash" }
+	},
+
+	"lights": {
+		"jour": { "dir": [0.45, 0.8, 0.35], "sun": [1.0, 0.95, 0.85], "sky": [0.55, 0.65, 0.85], "ground": [0.36, 0.36, 0.30] },
+		"soir": { "dir": [-0.62, 0.62, 0.30], "sun": [1.05, 0.66, 0.40], "sky": [0.42, 0.42, 0.62], "ground": [0.28, 0.24, 0.26], "night": 0.25, "glow": 0.36, "gloom": 0.3 },
+		"nuit": { "dir": [0.35, 0.8, 0.45], "sun": [0.34, 0.44, 0.72], "sky": [0.22, 0.27, 0.46], "ground": [0.13, 0.14, 0.22], "night": 0.8, "glow": 0.6, "gloom": 0.7 },
+		"crypte": { "dir": [0.3, 0.9, 0.35], "sun": [0.42, 0.42, 0.58], "sky": [0.27, 0.27, 0.38], "ground": [0.15, 0.14, 0.20], "night": 0.7, "glow": 1.0, "indoor": 0.35, "gloom": 1.0 },
+		"aube": { "dir": [0.6, 0.6, 0.3], "sun": [1.0, 0.80, 0.60], "sky": [0.55, 0.55, 0.70], "ground": [0.32, 0.28, 0.30], "night": 0.1, "glow": 0.6, "indoor": 0.1, "gloom": 0.1 }
+	},
+
+	// les cases : ce que veut dire chaque caractère d'une carte
+	"legend": {
+		".": { "ground": "grass" },
+		",": { "ground": "path" },
+		":": { "ground": "paving" },
+		"w": { "ground": "field" },
+		"~": { "ground": "water", "block": true, "see": true },
+		"=": { "ground": "water", "y": 0.16 },
+		"T": { "ground": "grass", "model": ["oak_a", "oak_b", "oak_c", "oak_a", "birch"], "jitter": 0.35, "scale": 1.0, "block": true },
+		"P": { "ground": "grass", "model": ["pine_a", "pine_b", "pine_a", "pine_c"], "jitter": 0.35, "block": true },
+		"D": { "ground": "grass", "model": "deadtree", "jitter": 0.3, "scale": 1.1, "block": true },
+		"o": { "ground": "grass", "model": ["bush_a", "bush_b"], "jitter": 0.25, "block": true, "see": true },
+		"R": { "ground": "grass", "model": ["rock_b", "rock_a"], "jitter": 0.2, "block": true, "see": true },
+		"C": { "ground": "grass", "model": "cliff", "jitter": 0.1, "block": true },
+		"i": { "ground": "grass", "model": "reeds", "jitter": 0.5 },
+		"F": { "ground": "grass", "model": "fence", "block": true, "see": true },
+		"g": { "ground": "grass", "model": ["grave_a", "grave_b", "grave_c"], "block": true, "see": true },
+		"H": { "ground": "grass", "block": true },
+		"#": { "ground": "void", "model": ["block", "block_b", "block"], "block": true, "cut": 0.68 },
+		"+": { "ground": "slabs", "variant": 2 }
+	},
+	"scatter": {
+		"grass": [["grass", 0.42], ["grass2", 0.30], ["flower_y", 0.05], ["flower_w", 0.05], ["flower_p", 0.03], ["pebbles", 0.05]],
+		"field": [["grass", 0.35]],
+		"slabs": [["pebbles", 0.06]]
+	}
+}
