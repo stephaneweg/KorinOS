@@ -73,7 +73,7 @@ Un seul grand plateau, vu comme Korin Arcade : murs du fond hauts, cloisons bass
 |---|---|
 | **10 secondes** | Débloquer la presse, regarnir un rayon, encaisser, trancher un litige à une table |
 | **Une journée (5 min)** | Régler la production, suivre un tournoi, répondre à une nouvelle, lire le bilan |
-| **Une extension (6 à 8 jours)** | Choisir le projet, fixer le tirage et la date, lancer, voir ce qu'il devient |
+| **Une extension (6 à 8 jours)** | Donner la direction, laisser développer, valider la sortie, voir ce qu'elle devient |
 | **Une étoile** | Une aile de plus, de nouvelles machines, un plus grand tournoi |
 
 **Le geste central** : la tournée. On tient le bouton et on passe sur les bulles du complexe : caisses à vider, rayons à regarnir,
@@ -81,20 +81,36 @@ cartons à envoyer, presse à relancer. C'est ce qui marche déjà dans Korin Ar
 
 ## 4. L'atelier : l'équipe crée, vous dirigez
 
-Lancer une extension demande **un seul écran et quatre choix** :
+Demande de l'utilisateur (28/12/2026) : « on va faire comme dans arcade : je donne une direction, ils développent, puis je valide la
+release ». Le studio de Korin Arcade sert donc de modèle ; la validation est neuve, car là-bas un jeu fini sort tout seul.
+
+**1. La direction**, sur un seul écran :
 
 | Choix | Exemples | Ce qu'il change |
 |---|---|---|
 | **Le thème** | Dragons, pirates, robots, cuisine… | Le public attiré, la mode du moment |
 | **L'intention** | Grand public, compétition, collection | Qui achète, et ce qui peut mal tourner |
-| **L'équipe** | Deux à cinq créatifs | La qualité, les surprises, la durée |
-| **Le temps de test** | Court, normal, long | Le risque de sortir une carte trop forte |
+| **La touche** | Cartes dorées, humour, grande saga, artiste invité… | Ce dont on parlera |
+| **L'ambition** | Petite, normale, grande | Le coût, la durée, les attentes |
 
-Ensuite, **on regarde l'équipe travailler** : croquis au mur, débats autour de la table, feuilles froissées, parties d'essai. Elle annonce
-ses trouvailles d'une phrase, avec la carte en image : « Nadia a créé *Le Dragon de Minuit*. L'équipe l'adore. Les testeurs, moins. »
+On peut aussi donner une suite à une extension aimée. Le nom est proposé, et peut être changé.
 
-De temps en temps vient **un dilemme, en deux réponses** : garder cette carte trop forte qui fera vendre, ou l'adoucir ? Une ou deux fois
-par extension, jamais davantage.
+**2. Le développement.** On regarde l'équipe travailler : croquis au mur, débats autour de la table, feuilles froissées, parties
+d'essai. Elle annonce ses trouvailles d'une phrase : « Nadia a créé *Le Dragon de Minuit*. L'équipe l'adore. Les testeurs, moins. »
+Un ou deux **dilemmes** en deux réponses, comme au studio. Le reste du complexe continue de tourner.
+
+**3. La validation.** L'équipe apporte la maquette au bureau. Un écran montre le visuel de l'extension, ses trois cartes vedettes et
+l'avis de trois personnes : la conception, les testeurs, le magasin. Les avis sont utiles, jamais certains. On répond :
+
+| Réponse | Effet |
+|---|---|
+| **On sort !** | On choisit le tirage (prudent, normal, énorme), et la presse démarre |
+| **Encore un peu** | L'équipe corrige un point signalé : quelques jours et un peu d'argent ; l'attente monte, puis lasse |
+| **On oublie** | Le projet part au tiroir ; ses idées serviront au suivant |
+
+Rien ne presse : la maquette attend sur le bureau, et l'équipe s'impatiente gentiment.
+
+**4. La sortie** : presse, cartons, vitrine, file dans la rue, puis **le verdict** de la presse et des joueurs.
 
 Les cartes ont un nom, une image et une réputation. **Ni coût, ni force, ni texte de règles à lire.** Un **album** garde la mémoire de la
 maison : chaque extension, ses vedettes, ses scandales, ses champions. Les images sont composées avec les modèles 3D du jeu.
@@ -218,7 +234,7 @@ Les sons comptent beaucoup ici : papier déchiré, battement de presse, cartes q
 | Étape | Contenu | On continue si |
 |---|---|---|
 | **1. Le complexe vivant** | Les quatre lieux, l'équipe et les clients qui vont et viennent, achètent, échangent, jouent | c'est agréable à regarder sans rien faire |
-| **2. Une extension, du croquis au client** | Projet en quatre choix, création, presse, mise en paquet, jour de sortie | on la suit des yeux de bout en bout |
+| **2. Une extension, du croquis au client** | Direction, développement, validation, presse, mise en paquet, jour de sortie | on la suit des yeux de bout en bout |
 | **3. La vie des cartes** | Images composées, réputation, nouvelles, dilemmes, album, tournois | on a envie de savoir ce que devient sa carte |
 | **4. L'entreprise** | Étoiles, quêtes, confiance, contrats, événements, rival | le joueur automatique tient la courbe |
 | **5. Finitions** | Apprentissage, sons, anglais, essais dans Korin, paquet | |
@@ -239,6 +255,7 @@ Les sons comptent beaucoup ici : papier déchiré, battement de presse, cartes q
 |---|---|
 | Jouer soi-même aux cartes ? | **Non** |
 | Concevoir ses cartes ? | **Non** : l'équipe les crée, dans le scénario ; on reste en vue hélicoptère |
+| Le déroulé d'une extension | **Comme au studio de Korin Arcade** : il donne la direction, l'équipe développe, il valide la sortie |
 | Le nom | **Booster & Cie** (disponibilité non vérifiée) |
 
 Reste une proposition sans objection : un thème libre à chaque extension.
