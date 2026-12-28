@@ -1,0 +1,11 @@
+# Manifeste de Korinville, la construction de ville (docs/KORINVILLE.md)
+name     = Korinville
+category = Jeux
+description = Korinville, bâtir sa ville en 3D : maisons, commerces, champs, usines, services et merveilles dans une vallée à agrandir ; un train et un bateau à envoyer au loin, 59 quêtes, des collections, des médailles et cinquante niveaux ; le jour et la nuit, des voitures et des passants, une musique qui s'improvise.
+keywords = jeu ville construction city builder cityville maisons commerces ferme champs gestion simulation 3d train bateau quêtes
+help = Suivez Léa : son portrait, à gauche, montre la quête en cours, et une main indique où agir au début.
+help = Souris : tirez le sol pour vous déplacer, la molette pour zoomer, un clic pour encaisser, récolter, semer ou bâtir ; gardez le bouton enfoncé et passez sur plusieurs bulles pour tout ramasser d'un geste.
+help = Clic droit sur un bâtiment (ou un appui long) : sa fiche, pour l'améliorer, le déplacer, changer sa couleur ou le démolir.
+help = Clavier : B construire, T routes, M déplacer, X démolir, L acheter un terrain, C commandes, O collections, A et E tourner la vue, R tourner un bâtiment, P photo, F9 plein écran, Échap menu.
+help = Pas envie d'attendre l'énergie ? Menu > Réglages > Énergie : illimitée (mode détente).
+help = Les trois villes sont dans HOME:/korinville ; elles s'enregistrent toutes seules.

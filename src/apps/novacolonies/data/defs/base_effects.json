@@ -1,0 +1,7 @@
+{
+ "MAX_SHIPS": 8,
+ "SHIP_SCALE": 0.32,
+ "FAR": 70.0,
+ "FAR_UP": 28.0,
+ "RAID_DURATION": 9.5
+}

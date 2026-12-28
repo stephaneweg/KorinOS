@@ -1,0 +1,19 @@
+{
+ "MASK_RES": 128,
+ "LAYERS": [
+  [
+   0.95,
+   0.72,
+   0.0
+  ],
+  [
+   1.75,
+   0.45,
+   5.3
+  ]
+ ],
+ "REVEAL_TIME": 1.6,
+ "CLEAR_OWNED": 1.0,
+ "CLEAR_SPOTTED": 0.62,
+ "CLEAR_FRONTIER": 0.4
+}

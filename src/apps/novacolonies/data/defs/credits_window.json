@@ -1,0 +1,54 @@
+{
+ "ASSETS": [
+  [
+   "models",
+   [
+    [
+     "KayKit : Space Base Bits (+ Extra)",
+     "Kay Lousberg — www.kaylousberg.com",
+     "CC0 1.0"
+    ],
+    [
+     "Spaceships — Corvettes, Frigates, Destroyers, Light Cruisers",
+     "CraftPix.net",
+     "craftpix.net/file-licenses"
+    ],
+    [
+     "Spaceship Blocks Collection",
+     "",
+     ""
+    ]
+   ]
+  ],
+  [
+   "sounds",
+   [
+    [
+     "Sci-Fi Sounds",
+     "Kenney — www.kenney.nl",
+     "CC0 1.0"
+    ],
+    [
+     "Interface Sounds",
+     "Kenney — www.kenney.nl",
+     "CC0 1.0"
+    ]
+   ]
+  ],
+  [
+   "fonts",
+   [
+    [
+     "Lilita One",
+     "Juan Montoreano",
+     "SIL Open Font License 1.1"
+    ],
+    [
+     "Nunito",
+     "The Nunito Project Authors",
+     "SIL Open Font License 1.1"
+    ]
+   ]
+  ]
+ ]
+}

@@ -1,0 +1,8 @@
+# Manifeste de Nova Colonies (port natif du jeu Godot SpaceGame, voir README.md)
+name        = Nova Colonies
+category    = Jeux
+description = Nova Colonies, jeu de gestion spatiale en 3D : bâtir une colonie sur une grille hexagonale, explorer sous les nuages avec des drones, produire énergie et ressources en temps réel (même jeu fermé), rechercher, construire des flottes, espionner, attaquer les pirates, rivaliser avec des empires, revoir les combats en cinématique.
+keywords    = jeu espace stratégie gestion colonie planètes hexagones vaisseaux flotte pirates empires recherche ogame 3d
+help        = Clic gauche : choisir une case ou un bâtiment ; bouton du milieu enfoncé ou ZQSD : déplacer la vue ; clic droit enfoncé : pivoter ; molette : zoomer.
+help        = La barre du bas construit (une carte, puis la case) ; les boutons de droite ouvrent la galaxie, les empires, la recherche, le chantier spatial, les rapports et le menu (langue, son, plein écran, nouvelle partie).
+help        = Le didacticiel d'ARIA guide les premières minutes (Menu › Revoir le didacticiel). Échap ferme les fenêtres ; la partie est sauvegardée toute seule.

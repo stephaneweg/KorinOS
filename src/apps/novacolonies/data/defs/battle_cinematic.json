@@ -1,0 +1,13 @@
+{
+ "INTRO": 3.2,
+ "ROUND_TIME": 3.6,
+ "MAX_MODELS": 6,
+ "SIDE_X": 12.0,
+ "SUPERLASER_TIME": 5.2,
+ "SUPERLASER_COLOR": [
+  0.35,
+  1.0,
+  0.45,
+  1.0
+ ]
+}

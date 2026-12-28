@@ -1395,6 +1395,61 @@ def cosmozoom(ic):
     ic.pop()
 
 
+@icon('korinarcade', 0x6A3AE0, 0x1C1248)
+def korinarcade(ic):
+    # une borne d'arcade allumée sur une moquette de néon, une pièce et une étoile
+    ic.fill(ic.ell(50, 96, 60, 20), Grad(0xE0489A, 0x7A2AC0, 90))
+    ic.fill(ic.ell(50, 90, 30, 6), 0x140C34, .45)
+    ic.raised(ic.soften(ic.poly([(29, 10), (71, 10), (74, 26), (70, 52), (77, 60), (77, 90), (23, 90), (23, 60), (30, 52), (26, 26)]), 2), Grad(0x3C9BFF, 0x1F4FC8, 90))
+    ic.fill(ic.rr(30, 13, 40, 11, 3), Grad(0xFFE98A, 0xFFB52E, 90))
+    ic.fill(ic.rr(31, 28, 38, 26, 3), 0x0C0A26)
+    for y, xs, c in ((33, (37, 45, 53, 61), 0xFF62B8), (40, (41, 49, 57), 0x5CF0FF)):
+        for x in xs:
+            ic.fill(ic.rr(x - 1.5, y, 5, 4, 1), c)
+    ic.fill(ic.rr(47, 48, 6, 3.4, 1), 0x7DFF9A)
+    ic.raised(ic.soften(ic.poly([(27, 57), (73, 57), (79, 68), (21, 68)]), 1.4), Grad(0xFF7AC4, 0xD0308C, 90))
+    ic.fill(ic.circ(36, 60.5, 4), Grad(0xFF6A5E, 0xD02A38, 100))
+    for x, c in ((51, 0xFFE14A), (58, 0x7DFF9A), (65, 0x5CF0FF)):
+        ic.fill(ic.circ(x, 62.5, 2.5), c)
+    ic.fill(ic.rr(34, 74, 32, 12, 2), 0x143A98)
+    ic.fill(ic.rr(39, 77, 6, 6, 1), 0xFF7A3C)
+    ic.fill(ic.rr(55, 77, 6, 6, 1), 0xFF7A3C)
+    ic.raised(ic.circ(80, 78, 13), Grad(0xFFE27A, 0xF0A018, 100))
+    ic.fill(ic.circ(80, 78, 9), Grad(0xFFC93C, 0xE58A12, 100))
+    ic.fill(ic.rr(78.4, 72, 3.4, 12, 1.4), 0xFFF3B0)
+
+
+@icon('korinville', 0x9BE08A, 0x3FA6C8)
+def korinville(ic):
+    # trois maisons de couleur devant une tour, sur une colline, un soleil derrière
+    ic.fill(ic.circ(76, 24, 11), Grad(0xFFF0A0, 0xFFC93C, 100))
+    if not ic.small:
+        ic.fill(ic.ell(24, 22, 11, 4), 0xFFFFFF, .75)
+        ic.fill(ic.ell(33, 18, 7, 3.4), 0xFFFFFF, .75)
+    ic.fill(ic.ell(50, 100, 66, 30), Grad(0x8ED84E, 0x4FA83A, 90))
+    # la tour et ses fenêtres
+    ic.raised(ic.rr(40, 18, 21, 58, 2.4), Grad(0x7C9BFF, 0x4A62D8, 90))
+    ic.fill(ic.rr(38, 15, 25, 6, 2), Grad(0xFFFFFF, 0xD8E0F6, 90))
+    for y in (26, 36, 46):
+        for x in (44.5, 53):
+            ic.fill(ic.rr(x, y, 4.4, 6, 1), 0xFFE89A)
+    # une maison : façade, toit, porte
+    def house(x, y, w, h, wall, roof, roof2):
+        ic.raised(ic.rr(x, y, w, h, 1.6), Grad(wall, 0xE4DCCB, 90))
+        ic.fill(ic.soften(ic.poly([(x - 4, y + 2), (x + w / 2, y - 14), (x + w + 4, y + 2)]), .8), Grad(roof, roof2, 90))
+        ic.fill(ic.rr(x + w / 2 - 3.2, y + h - 11, 6.4, 11, 1.4), roof2)
+        if not ic.small:
+            ic.fill(ic.rr(x + 3, y + 5, 5, 5, 1), 0x7CC8F0)
+            ic.fill(ic.rr(x + w - 8, y + 5, 5, 5, 1), 0x7CC8F0)
+    house(12, 58, 25, 23, 0xFFF6E4, 0xFF7A59, 0xD9482E)
+    house(64, 58, 25, 23, 0xFFF6E4, 0x46C08A, 0x1E8F62)
+    house(37, 66, 27, 24, 0xFFFFFF, 0xFFC62E, 0xE58A12)
+    # deux arbres
+    for x, y, r in ((9, 82, 6), (93, 83, 6)):
+        ic.fill(ic.rr(x - 1.3, y, 2.6, 9, 1), 0x8A5A34)
+        ic.fill(ic.circ(x, y - 2, r), Grad(0x4CC09A, 0x238A6C, 100))
+
+
 @icon('terracube', 0x86CDF5, 0x3B86D6)
 def terracube(ic):
     # un bloc d'herbe vu de trois quarts, dans le ciel

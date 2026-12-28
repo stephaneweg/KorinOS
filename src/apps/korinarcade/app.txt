@@ -1,0 +1,11 @@
+# Manifeste de Korin Arcade, la gestion d'une salle d'arcade (docs/KORINARCADE.md)
+name     = Korin Arcade
+category = Jeux
+description = Korin Arcade, gérer sa salle d'arcade en 3D : bornes, flippers, pinces à peluches et simulateurs, un snack et sa carte, des lots contre des tickets, un atelier pour restaurer des raretés, un studio pour créer ses propres jeux ; une équipe, quatorze événements, 31 quêtes, cinq étoiles et un rival à battre.
+keywords = jeu arcade salle gestion tycoon bornes flipper snack restaurant atelier studio simulation 3d
+help = Suivez tante Gilda : les portraits, à gauche, montrent les quêtes, et une main indique où agir au début.
+help = Souris : tirez le sol pour vous déplacer, la molette pour zoomer, un clic pour agir ; gardez le bouton enfoncé et passez d'une machine à l'autre pour vider toutes les caisses d'un geste.
+help = Une machine qui fume : trois clics la réparent. Clic droit ou appui long : sa fiche, pour l'améliorer, la déplacer ou la vendre.
+help = Quatre machines d'une même famille côte à côte forment un coin à thème : elles plaisent 20 % de plus.
+help = Clavier : B catalogue, M déplacer, X vendre, R tourner un objet, A et E tourner la vue, Espace pause, 1 et 3 la vitesse, P photo, F9 plein écran, Échap menu.
+help = Les trois parties sont dans HOME:/korinarcade ; elles s'enregistrent toutes seules.
