@@ -145,7 +145,7 @@ struct Dungeon {
 	void answer (int c);
 	// la progression
 	int64_t value (const Goal &g, const QRun *q = nullptr, int k = 0) const;
-	int goalsDone () const; int needLevel () const { return cap () - (star == 1 ? 1 : 2); } bool starReady () const; void nextStar ();
+	int goalsDone () const; int needLevel () const { static const int M[5] = { 1, 4, 2, 2, 2 }; return cap () - M[star - 1]; } bool starReady () const; void nextStar ();
 	bool questReady (const QRun &q) const; void claim (int qi);
 	int64_t need (int lv) const; int cap () const { return star * 6; }
 	bool borrow (); int64_t borrowable () const;
