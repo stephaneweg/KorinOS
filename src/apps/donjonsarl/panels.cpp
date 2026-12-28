@@ -333,7 +333,7 @@ void hud ()
 		};
 		b ("i_stats", C_BLUE, "Bilan et prix", PN_STATS);
 		b ("i_book", 0xb0762a, "Les avis", PN_REVIEWS);
-		if (A.level >= 3) b ("i_mask", C_GREEN, "L'équipe", PN_STAFF, (int) A.staff.size () < A.staffMax () && A.level >= 6 && A.staff.empty () ? -1 : 0);
+		if (A.level >= 3) b ("i_mask", C_GREEN, "L'équipe", PN_STAFF, (int) A.staff.size () < A.staffMax () && A.level >= TRADES[T_SETTER].level && A.staff.empty () ? -1 : 0);
 		int ne = 0; for (int e = 1; e < NEVENTS; e++) ne += EVENTS[e].launched && A.canLaunch (e);
 		if (A.level >= 7) b ("i_event", C_PINK, "Événements", PN_EVENTS, ne && A.evNow == 0 ? ne : 0);
 		// la vue

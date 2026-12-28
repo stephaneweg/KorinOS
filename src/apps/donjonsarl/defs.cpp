@@ -104,7 +104,7 @@ const ChainDef CHAINS[NCHAINS] = {
 };
 
 const TradeDef TRADES[NTRADES] = {
-	{ "Régisseur", "Remet les salles en place pendant que vous regardez ailleurs.", "gob_a", 30, 6 },
+	{ "Régisseur", "Remet les salles en place pendant que vous regardez ailleurs.", "gob_a", 30, 3 },
 	{ "Figurant", "Tête d'affiche d'une salle : combat, piège ou énigme. Elle plaît davantage.", "sk_rogue", 34, 3 },
 	{ "Doublure", "Seconde la vedette d'un final. Le bouquet n'en est que plus beau.", "sk_mage", 60, 10 },
 	{ "Accueil", "Sert à la taverne, vend à la boutique, console à l'infirmerie.", "innkeeper", 32, 6 },
@@ -136,7 +136,7 @@ const Dilemma DILEMMAS[NDILEMMAS] = {
 
 const StarDef STARS[5] = {
 	{ "La cave de l'oncle Aldric", "Trois salles, quatre squelettes et beaucoup de poussière", {} },
-	{ "L'attraction du village", "Les coulisses s'ouvrent : des régisseurs, une taverne, des pièges", { { ST_GROUPS, nullptr, 20, "Recevoir 20 groupes" }, { S_ROOMS, nullptr, 5, "Avoir 5 salles différentes sur le parcours" }, { ST_CHORES, nullptr, 100, "Remettre 100 éléments en place" }, { S_DAYMONEY, nullptr, 700, "Encaisser 700 en une journée" }, { S_RATING, nullptr, 34, "Atteindre 3,4 de réputation" } } },
+	{ "L'attraction du village", "Les coulisses s'ouvrent : une vraie équipe, une taverne, des pièges", { { ST_GROUPS, nullptr, 20, "Recevoir 20 groupes" }, { S_ROOMS, nullptr, 5, "Avoir 5 salles différentes sur le parcours" }, { ST_CHORES, nullptr, 100, "Remettre 100 éléments en place" }, { S_DAYMONEY, nullptr, 700, "Encaisser 700 en une journée" }, { S_RATING, nullptr, 34, "Atteindre 3,4 de réputation" } } },
 	{ "Le donjon conventionné", "Des énigmes, une boutique, un raccourci, et des héros exigeants", { { ST_HAPPY, nullptr, 150, "Renvoyer 150 héros ravis" }, { S_STAFF, nullptr, 5, "Employer 5 personnes" }, { ST_CHAINS, nullptr, 5, "Découvrir 5 enchaînements" }, { S_DAYMONEY, nullptr, 3500, "Encaisser 3 500 en une journée" }, { S_RATING, nullptr, 37, "Atteindre 3,7 de réputation" } } },
 	{ "La destination de l'année", "La grande séance du soir, l'arène, le golem", { { ST_FINALS, nullptr, 120, "Jouer 120 finals" }, { S_COURSE, nullptr, 8, "Un parcours de 8 salles" }, { ST_CHAINS, nullptr, 12, "Découvrir 12 enchaînements" }, { S_DAYMONEY, nullptr, 14000, "Encaisser 14 000 en une journée" }, { S_RATING, nullptr, 41, "Atteindre 4,1 de réputation" } } },
 	{ "La légende", "Le dragon titulaire, et maître Oubliette au premier rang", { { ST_FIVES, nullptr, 250, "Recevoir 250 avis à cinq étoiles" }, { S_ROOMLEVEL, nullptr, 6, "Six salles au niveau 3" }, { ST_CHAINS, nullptr, 20, "Découvrir 20 enchaînements" }, { S_DAYMONEY, nullptr, 32000, "Encaisser 32 000 en une journée" }, { ST_WEEKS, nullptr, 3, "Battre Oubliettes & Fils 3 semaines" } } },
@@ -157,7 +157,7 @@ const QuestDef QUESTS[] = {
 	{ W_PERCEVAL, 5, 1, 3, "Un adversaire à ma mesure", "Voilà onze ans que je cherche ma princesse. Il me faudrait, juste avant la sortie, quelqu'un de noir, de grand, et qui tombe bien.", { { S_HAVE, "bknight", 1, "Installer le chevalier noir" }, { ST_FINALS, nullptr, 5, "Jouer 5 finals" } }, 400, 40, "Quel combat ! Je reviens mardi. Il sera guéri mardi ?" },
 	{ W_GUILDA, 5, 1, 4, "La bonne réputation", "La Guilde note tout. À trois étoiles et demie de moyenne, je vous inscris sur nos dépliants. Entre la boue et les marais.", { { S_RATING, nullptr, 33, "Atteindre 3,3 de réputation" }, { ST_HAPPY, nullptr, 40, "Renvoyer 40 héros ravis" } }, 450, 45, "Page quatre, en bas, à gauche. C'est un début." },
 	// l'attraction du village
-	{ W_GRUMEAU, 6, 2, -1, "Mes cousins cherchent du travail", "Chef, on court trop. J'ai des cousins. Ils savent remonter un squelette les yeux fermés. Des fois la tête est à l'envers, mais bon.", { { ST_HIRED, nullptr, 1, "Embaucher un régisseur" } }, 500, 40, "Il a fini avant moi. Je lui ai fait un croche-patte. C'est la famille." },
+	{ W_GRUMEAU, 3, 1, -1, "Mes cousins cherchent du travail", "Chef, on court trop. J'ai des cousins. Ils savent remonter un squelette les yeux fermés. Des fois la tête est à l'envers, mais bon.", { { S_STAFF, "setter", 1, "Embaucher un régisseur" } }, 220, 25, "Il a fini avant moi. Je lui ai fait un croche-patte. C'est la famille." },
 	{ W_OSCAR, 6, 2, 8, "Un endroit à nous", "Entre deux morts, on s'assoit où ? Une loge, avec une machine à café, et les copains du quartier se remontent tout seuls. Parole d'os.", { { S_PLACE, "lodge", 1, "Installer une loge en coulisses" } }, 600, 50, "Il y a une affiche « 0 jour sans accident ». On est très fiers." },
 	{ W_ALDRIC, 7, 2, 8, "Une taverne, évidemment", "Ils attendent debout, dans le froid, avec de l'argent dans les poches. Ça me fend le cœur. Sers-leur à boire.", { { S_TAVERN, nullptr, 1, "Ouvrir la taverne" }, { ST_BEERS, nullptr, 20, "Servir 20 chopes" } }, 700, 60, "Santé ! Ils attendent en chantant. J'en ai même vu un reprendre la file." },
 	{ W_THORVALD, 7, 2, 8, "Le registre", "Je suis le comptable de la banque. Je resterai dans vos couloirs. Ne faites pas attention à moi. Vous dépensez beaucoup en os.", { { S_DAYMONEY, nullptr, 1200, "Encaisser 1 200 en une journée" } }, 800, 60, "Bénéfice. Quel joli mot. Je vous l'encadre." },

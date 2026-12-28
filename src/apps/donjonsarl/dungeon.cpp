@@ -540,7 +540,7 @@ void Dungeon::stepRoom (int s, float dt)
 
 // --- l'équipe ---------------------------------------------------------------------------------------------------------
 
-int Dungeon::staffMax () const { static const int M[5] = { 1, 5, 9, 14, 20 }; return M[star - 1]; }
+int Dungeon::staffMax () const { static const int M[5] = { 2, 5, 9, 14, 20 }; return M[star - 1]; }
 int Dungeon::wage (const Worker &w) const { return (int) ((float) TRADES[w.trade].wage * (.7f + .3f * (float) w.level) * (1 + .75f * (float) (star - 1)) * (w.has (TR_CHEAP) ? .66f : 1) * (buff[B_WAGE] > 0 ? .7f : buff[B_WAGE] < 0 ? 1.3f : 1)); }
 bool Dungeon::fits (const Worker &w, int s) const
 {
@@ -687,7 +687,7 @@ int64_t Dungeon::value (const Goal &g, const QRun *q, int k) const
 	case S_DAYGROUPS: { int m = d.groups; for (auto &h : hist) m = std::max (m, q ? (h.day >= q->base[k] ? h.groups : 0) : h.groups); return m; }
 	case S_DAYMONEY: { int64_t m = d.in (); for (auto &h : hist) m = std::max (m, h.in ()); return m; }
 	case S_RATING: return (int64_t) (rep * 10 + .001f);
-	case S_STAFF: return (int64_t) staff.size ();
+	case S_STAFF: { int64_t n = 0; for (const Worker &w : staff) n += !g.what || w.trade == T_SETTER; return n; }	// (g.what : les régisseurs seulement)
 	case S_LEVEL: return level;
 	case S_HAVE: { int i = roomOf (g.what); return count (i); }
 	case S_PLACE: for (int i = 0; i < NPLACES; i++) if (!strcmp (PLACES[i].id, g.what)) return countPlace (i); return 0;

@@ -30,6 +30,7 @@ reconstruire et essayer les trois.
   et le niveau. Le panneau du parcours s'en sert : ce qu'il prévoit est ce qui se joue.
 * On ne remet pas une salle en place devant les héros qui y sont (`Dungeon::sweep`) ; les pièces tombées se ramassent toujours.
 * `Dungeon::doubt ()` : ce que voient les héros fait monter le doute ; à 100, le groupe est démasqué et part fâché.
+* Les régisseurs arrivent au niveau 3, avec la quête de Grumeau (`TRADES`, `QUESTS`) ; deux personnes au plus à la première étoile.
 * Une étoile demande trois objectifs sur cinq et un niveau.
 
 ## 3. Lancer, sauvegarder
@@ -47,7 +48,7 @@ printf 'load partie.txt\nshot vue.ppm\n' | build/donjonsarl/host 1280 720 src/ap
 Les commandes du script sont en tête de `tools/donjonsarl/host.cpp` ; `stage SALLE NIVEAU T` montre une salle à l'instant T de sa
 scène. `bot.cpp` joue seul la vraie simulation (`[jours] [graine] [préfixe] [une sauvegarde tous les N jours]`, `FUZZ=1` pour des
 gestes au hasard, `LAZY=1` pour un joueur qui ne range rien). Mesuré avec lui, en temps de jeu à vitesse normale : 2ᵉ étoile
-vers 12 minutes, 3ᵉ vers 1 h 15, 4ᵉ vers 4 h, 5ᵉ vers 7 h 30.
+vers 12 minutes, 3ᵉ vers 1 h 15, 4ᵉ vers 3 h 45, 5ᵉ vers 7 h.
 
 ## 5. Les modèles, l'écran titre, les langues
 
