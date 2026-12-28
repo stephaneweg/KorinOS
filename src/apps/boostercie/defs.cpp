@@ -23,10 +23,10 @@ const Def DEFS[] = {
 	{ "gacha", "Boule surprise", "On tourne, ça tombe, on en veut une autre.", K_SHOP, F_SNACK, 1, 1, 4, 380, 34, 4, 5, 0, 0, 1, S_FRONT, PO_PLAY, 0, .02f },
 
 	// la salle de jeu
-	{ "table_a", "Table de jeu", "Un tapis, deux chaises, une amitié en suspens.", K_PLAY, F_PLAY, 2, 1, 2, 160, 48, 2, 24, 0, 0, 1, S_PAIR, PO_CARDS, 0, .01f },
+	{ "table_a", "Table de jeu", "Un tapis, deux chaises, une amitié en suspens.", K_PLAY, F_PLAY, 2, 1, 2, 160, 48, 2, 24, 0, 0, 1, S_PAIR, PO_CARDS, FL_SHOP, .01f },
 	{ "table_b", "Grande table", "Quatre places. Quelqu'un explique les règles à quelqu'un d'autre.", K_PLAY, F_PLAY, 2, 2, 5, 480, 54, 3, 26, 0, 1, 1, S_FOUR, PO_CARDS, 0, .01f },
-	{ "demo", "Table d'initiation", "Des cartes géantes pour apprendre. Les débutants l'adorent.", K_PLAY, F_PLAY, 2, 1, 6, 620, 58, 2, 22, 0, 0, 2, S_PAIR, PO_CARDS, 0, .01f },
-	{ "trade", "Table des échanges", "« Deux contre une ? » « Trois. » « Tope là. »", K_PLAY, F_PLAY, 2, 1, 8, 900, 60, 3, 18, 0, 0, 2, S_PAIR, PO_CARDS, 0, .01f },
+	{ "demo", "Table d'initiation", "Des cartes géantes pour apprendre. Les débutants l'adorent.", K_PLAY, F_PLAY, 2, 1, 6, 620, 58, 2, 22, 0, 0, 2, S_PAIR, PO_CARDS, FL_SHOP, .01f },
+	{ "trade", "Table des échanges", "« Deux contre une ? » « Trois. » « Tope là. »", K_PLAY, F_PLAY, 2, 1, 8, 900, 60, 3, 18, 0, 0, 2, S_PAIR, PO_CARDS, FL_SHOP, .01f },
 	{ "table_c", "Table de tournoi", "Un tapis brodé, un chronomètre, un silence.", K_PLAY, F_PLAY, 2, 1, 12, 1900, 72, 6, 25, 0, 0, 2, S_PAIR, PO_CARDS, 0, .01f },
 	{ "table_d", "Longue table de tournoi", "Quatre joueurs, deux duels, quatre mines graves.", K_PLAY, F_PLAY, 2, 2, 18, 5200, 80, 8, 25, 0, 1, 3, S_FOUR, PO_CARDS, 0, .01f },
 	{ "film", "Table filmée", "Deux chaises, trois caméras. Les finales s'y jouent, et la foule se serre autour.", K_PLAY, F_PLAY, 3, 2, 14, 6000, 86, 9, 26, 0, 1, 6, S_FILM, PO_CARDS, FL_WATCH, .015f },

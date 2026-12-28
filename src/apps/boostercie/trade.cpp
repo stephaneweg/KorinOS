@@ -119,6 +119,29 @@ static Card makeCard (House &h, const Ext &e, float str)
 	c.name = form (tr (SUFFIX[h.r.i (NSUFFIX)]), tr (THEMES[e.theme].noun[c.noun])), c.str = clampf (.45f + str * .5f + h.r.f (-.2f, .2f), 0, 1), c.fame = .15f;
 	return c;
 }
+// (« %1$s » et « %2$s » : posés à la main, le printf de Korin ne connaît pas les arguments numérotés)
+std::string findLine (int k, const std::string &by, const std::string &card)
+{
+	std::string o; int n = 0;
+	for (const char *f = tr (FINDS[k].text); *f;) {
+		if (f[0] == '%' && f[1] == 's') o += n++ ? card : by, f += 2;
+		else if (f[0] == '%' && (f[1] == '1' || f[1] == '2') && f[2] == '$' && f[3] == 's') o += f[1] == '1' ? by : card, f += 4;
+		else o += *f++;
+	}
+	return o;
+}
+// les phrases qu'une 1.0.0 a gardées sans leurs noms (« $s ») : la carte d'abord, puis la personne
+static void mend (Ext &e)
+{
+	size_t m = 0;
+	for (auto &s : e.log) {
+		size_t p = s.find ("$s");
+		if (p != std::string::npos) {
+			s.replace (p, 2, m < e.cards.size () ? e.cards[m].name : e.name), m++;
+			if ((p = s.find ("$s")) != std::string::npos) s.replace (p, 2, "Nadia");
+		} else if (m < e.cards.size () && s.find (e.cards[m].name) != std::string::npos) m++;
+	}
+}
 void House::stepProj (float dt)
 {
 	if (proj.phase != PH_DEV || proj.dil >= 0) return;
@@ -134,7 +157,7 @@ void House::stepProj (float dt)
 		std::string by = "Nadia"; int n = 0; for (auto &w : staff) if (w.trade == f.trade && r.i (++n) == 0) by = who (w);
 		e.fun += f.fun * .35f, e.art += f.art * .35f, e.bal += f.bal * .35f, e.hype += f.hype * .6f, c.fame += f.hype + r.f (0, .15f);
 		e.cards.push_back (c), proj.found++;
-		std::string s = form (tr (f.text), by.c_str (), c.name.c_str ());
+		std::string s = findLine (k, by, c.name);
 		e.log.push_back (s), say (E_FIND, { -1, -1 }, (int64_t) e.cards.size () - 1, k, s);
 	}
 	int nd = e.size ? 2 : 1;
@@ -337,7 +360,7 @@ bool House::canLaunch (int e, std::string *y) const
 	if (night || closing || t > DAYLEN - q.dur) return no ("Trop tard pour aujourd'hui.");
 	if (evNow) return no ("Un événement à la fois.");
 	if (cool[e] > day) return cool[e] - day == 1 ? no ("De nouveau possible demain.") : no ("De nouveau possible dans %d jours.", cool[e] - day);
-	int seats = 0; for (auto &i : items) if (i.table () && i.reach) seats += (int) i.sit.size ();
+	int seats = 0; for (auto &i : items) if (i.table () && i.reach && !shopTable (i)) seats += (int) i.sit.size ();
 	if (e == EV_TOURNEY && seats < 4) return no ("Il faut quatre places de jeu.");
 	if (e == EV_THEME && seats < 8) return no ("Il faut huit places de jeu.");
 	if (e == EV_PREVIEW) { int l = latest (); if (l < 0 || day - exts[(size_t) l].day > 2) return no ("Il faut une extension sortie depuis deux jours au plus."); }
@@ -376,7 +399,7 @@ void House::startEvent (int e)
 }
 void House::startFinal ()
 {
-	int tb = -1; for (size_t i = 0; i < items.size (); i++) if (items[i].table () && items[i].reach && items[i].sit.size () >= 2 && (tb < 0 || (items[i].D ().flags & FL_WATCH) > (items[(size_t) tb].D ().flags & FL_WATCH) || (!(items[(size_t) tb].D ().flags & FL_WATCH) && items[i].D ().fun > items[(size_t) tb].D ().fun))) tb = (int) i;
+	int tb = -1; for (size_t i = 0; i < items.size (); i++) if (items[i].table () && items[i].reach && !shopTable (items[i]) && items[i].sit.size () >= 2 && (tb < 0 || (items[i].D ().flags & FL_WATCH) > (items[(size_t) tb].D ().flags & FL_WATCH) || (!(items[(size_t) tb].D ().flags & FL_WATCH) && items[i].D ().fun > items[(size_t) tb].D ().fun))) tb = (int) i;
 	if (tb < 0) return;
 	std::vector<std::pair<float, int>> v;
 	for (Guest &g : guests) if (g.inside && !g.basket && !g.shady && g.st != GS_PAY && (g.type == G_PRO || g.type == G_CREA || g.type == G_NEW)) v.push_back ({ r.f () + (g.type == G_PRO ? .3f : 0) + (g.reg >= 0 ? .5f : 0) + (g.item == tb ? .4f : 0), g.id });
@@ -689,6 +712,7 @@ static void ext (Ar &a, Ext &e)
 	a.all (e.part, e.day, e.score, e.out, e.dead, e.fun, e.art, e.bal, e.hype, e.buzz, e.stock, e.sold, e.printed, e.earned);
 	a.vec (e.cards, [&] (Card &c) { a.io (c.name), a.lim (c.noun, 0, NNOUNS - 1), a.lim (c.state, 0, NCARDSTATES - 1), a.all (c.str, c.fame); }, 20);
 	a.vec (e.log, [&] (std::string &s) { a.io (s); }, 60);
+	if (a.in) mend (e);
 }
 static void body (Ar &a, House &h)
 {

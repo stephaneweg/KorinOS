@@ -36,6 +36,9 @@ Booster & Cie) : reconstruire et essayer les quatre.
   histoire attend au moins douze jours avant de revenir.
 * Une étoile demande trois objectifs sur cinq et un niveau.
 * Les noms des extensions et des cartes sont gardés dans la sauvegarde, dans la langue où ils ont été inventés.
+* **Une petite table au magasin** (`FL_SHOP` : table de jeu, d'initiation, des échanges) : elle attire un peu de monde, et une
+  partie sur deux donne envie d'acheter (`Guest::keen` : le client repasse devant les rayons, + 25 %). Au garage : environ
+  + 15 % de clients et + 20 % de boosters pour une table, bien moins pour la deuxième. Elle ne compte pas pour les tournois.
 
 ## 3. Lancer, sauvegarder
 
@@ -79,4 +82,4 @@ sh tools/office/build.sh boostercie      # Pi
 - Korin PC sous QEMU q35 (`tools/boostercie/pctest.py`) : lancement, `--selftest` 15 sur 15 et écran titre, sans GPU (`--flat`).
 - Pi : compilé et lié en AArch64, jamais lancé.
 - **Pas confirmé** : l'essai sur un vrai PC (images par seconde, son), tout sur le Pi. Un grand complexe demande environ 410 000
-  triangles par image ; la qualité « Légère » est là pour les petites machines. Le paquet PC `boostercie` 1.0.0 est publié (28/12/2026, korin-package).
+  triangles par image ; la qualité « Légère » est là pour les petites machines. Le paquet PC `boostercie` 1.0.1 est publié (28/12/2026, korin-package).

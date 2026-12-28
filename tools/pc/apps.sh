@@ -508,6 +508,7 @@ build_one () { # nom
 		fi
 	fi
 	cp app.txt "$D/"
+	[ ! -f "$ROOT/tools/icons/rendered/$(basename "$D" .app).rgba" ] || cp "$ROOT/tools/icons/rendered/$(basename "$D" .app).rgba" "$D/icon.rgba"	# (publiée seule par pub.py, une app partait sans icône)
 	[ ! -f SKILL.md ] || cp SKILL.md "$D/"	# (la compétence des agents : clé skill de app.txt, docs/ABI.md)
 	[ ! -f webapp.txt ] || cp webapp.txt "$D/"	# (une app web sur le moteur de Jet : src/extra/onyxports/jet/webapp.cpp)
 	[ ! -f user.css ] || cp user.css "$D/"	# (sa feuille de style, ajoutée par Jet à chaque page : engine_set_user_css)
