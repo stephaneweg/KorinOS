@@ -1,22 +1,27 @@
-# Éditeur de cartes à collectionner : proposition de design
+# Booster & Cie : proposition de design
 
 28/12/2026. État : **proposition, rien n'est commencé**. Demande de l'utilisateur : un tycoon d'éditeur de TCG, avec l'atelier de
 conception, l'imprimerie, le magasin et la salle de tournoi, **le tout dans un seul complexe**. Il ajoute : « j'aime le côté vivant
-des petites personnes qui vont et viennent ». Nom de travail : **Booster & Cie** (à choisir, partie 14).
+des petites personnes qui vont et viennent ». Nom **retenu le 28/12/2026 : Booster & Cie**.
+
+**Précision de l'utilisateur (28/12/2026)** : on ne joue pas aux cartes et on ne les conçoit pas. C'est **dans le scénario** : « on a
+créé telle extension, telle carte ». On voit l'entreprise **en vue hélicoptère**, sans entrer dans les détails. Les parties 1, 3, 4, 6, 13
+et 14 suivent cette précision.
 
 ## 1. L'idée
 
-> **Vous inventez un jeu de cartes. Les gens que vous voyez dans votre bâtiment y jouent vraiment.**
+> **Vous dirigez la maison qui édite un jeu de cartes. Votre équipe l'invente, et tout le bâtiment en vit.**
 
 Une carte naît sur une table à dessin, sort de la presse, voyage sur un chariot, se vend dans un paquet au comptoir, et se
 retrouve le vendredi soir en finale. On peut la suivre des yeux du début à la fin, sans quitter le bâtiment.
 
-Trois règles tranchent chaque question :
+Quatre règles tranchent chaque question :
 
-1. **Tout passe par quelqu'un.** Une information importante se voit d'abord sur une personne : une joueuse qui saute de joie, un
+1. **Vue hélicoptère.** On décide comme un patron : quoi lancer, quand, combien, avec qui. Jamais carte par carte.
+2. **Tout passe par quelqu'un.** Une information importante se voit d'abord sur une personne : une joueuse qui saute de joie, un
    client devant un rayon vide, un maquettiste qui froisse sa feuille. Les chiffres viennent après.
-2. **Le métagame n'est pas truqué.** Quelles cartes dominent, cela sort de vraies parties simulées (partie 6).
-3. **Une carte ratée est une histoire, pas une punition.** Trop forte, elle se vend, puis fâche. Pas de défaite sèche.
+3. **Le jeu raconte ce qui s'est passé** : « l'équipe a créé *Le Dragon de Minuit* ; il gagne tout depuis vendredi ».
+4. **Une carte ratée est une histoire, pas une punition.** Trop forte, elle se vend, puis fâche. Pas de défaite sèche.
 
 ### Ce qui existe déjà
 
@@ -66,35 +71,33 @@ Un seul grand plateau, vu comme Korin Arcade : murs du fond hauts, cloisons bass
 
 | Durée | Ce qu'on fait |
 |---|---|
-| **10 secondes** | Débloquer la presse, regarnir un rayon, ouvrir un paquet-test, trancher un litige à une table |
-| **Une journée (5 min)** | Régler la production, suivre un tournoi, retoucher une carte, lire le bilan |
-| **Une extension (6 à 8 jours)** | Concevoir, tester, tirer, lancer, observer, corriger |
+| **10 secondes** | Débloquer la presse, regarnir un rayon, encaisser, trancher un litige à une table |
+| **Une journée (5 min)** | Régler la production, suivre un tournoi, répondre à une nouvelle, lire le bilan |
+| **Une extension (6 à 8 jours)** | Choisir le projet, fixer le tirage et la date, lancer, voir ce qu'il devient |
 | **Une étoile** | Une aile de plus, de nouvelles machines, un plus grand tournoi |
 
-**Le geste central** : ouvrir les paquets de contrôle à la sortie de la presse, d'un glissé qui déchire l'emballage. On découvre ses
-propres cartes imprimées. C'est l'équivalent de « vider les caisses ». Il est agréable et facultatif : un employé peut s'en charger.
+**Le geste central** : la tournée. On tient le bouton et on passe sur les bulles du complexe : caisses à vider, rayons à regarnir,
+cartons à envoyer, presse à relancer. C'est ce qui marche déjà dans Korin Arcade et Donjon SARL.
 
-## 4. L'atelier : concevoir
+## 4. L'atelier : l'équipe crée, vous dirigez
 
-On ne dessine pas cent cartes à la main. Une extension se compose en trois temps :
+Lancer une extension demande **un seul écran et quatre choix** :
 
-1. **Le concept** : un thème (dragons, pirates, robots, cuisine…), un ton, une ou deux mécaniques, un nombre de cartes.
-2. **L'équipe propose** les cartes selon ce concept et son talent. On garde, on refait, on pousse ou on affaiblit.
-3. **Les trois à cinq cartes vedettes**, elles, se règlent à la main : coût, force, vie, pouvoir, illustration, nom.
-
-| Réglage | Effet immédiat | Effet plus tard |
+| Choix | Exemples | Ce qu'il change |
 |---|---|---|
-| Carte puissante | L'annonce fait parler, les paquets partent | Risque de domination, de lassitude, de bannissement |
-| Nouvelle mécanique | Attire les experts | Plus de règles : les débutants décrochent |
-| Réimpression | Contente les nouveaux | Fait baisser la valeur des collections |
-| Belle illustration | Contente les collectionneurs | Aucun risque, mais plus de travail |
+| **Le thème** | Dragons, pirates, robots, cuisine… | Le public attiré, la mode du moment |
+| **L'intention** | Grand public, compétition, collection | Qui achète, et ce qui peut mal tourner |
+| **L'équipe** | Deux à cinq créatifs | La qualité, les surprises, la durée |
+| **Le temps de test** | Court, normal, long | Le risque de sortir une carte trop forte |
 
-**Les testeurs jouent pour de vrai à une table de l'atelier.** Plus ils testent, plus la prévision est fiable : « la carte 14 gagne
-trop », avec un doute affiché. On ne peut pas tout tester : la communauté trouvera toujours quelque chose.
+Ensuite, **on regarde l'équipe travailler** : croquis au mur, débats autour de la table, feuilles froissées, parties d'essai. Elle annonce
+ses trouvailles d'une phrase, avec la carte en image : « Nadia a créé *Le Dragon de Minuit*. L'équipe l'adore. Les testeurs, moins. »
 
-**Les illustrations** sont composées par le jeu : créature, pose, fond, cadre, couleurs, en rendant les modèles 3D dans une image.
-Des milliers de cartes différentes sans une seule image dessinée. **À essayer en premier** : si les cartes ne sont pas belles, le
-jeu perd son attrait.
+De temps en temps vient **un dilemme, en deux réponses** : garder cette carte trop forte qui fera vendre, ou l'adoucir ? Une ou deux fois
+par extension, jamais davantage.
+
+Les cartes ont un nom, une image et une réputation. **Ni coût, ni force, ni texte de règles à lire.** Un **album** garde la mémoire de la
+maison : chaque extension, ses vedettes, ses scandales, ses champions. Les images sont composées avec les modèles 3D du jeu.
 
 ## 5. L'imprimerie : produire
 
@@ -107,29 +110,27 @@ Quatre postes à relier, visibles et animés : **presse → découpe → tri et 
 - Papier et encre sont livrés selon une commande type qui se renouvelle seule. Pas de liste de matériaux.
 - Entre deux extensions, la presse prend des **commandes extérieures** (affiches, menus) : elle ne reste jamais arrêtée.
 
-## 6. Le métagame : le cœur du jeu
+## 6. La vie des cartes
 
-Chaque joueur du tournoi possède un paquet de trente cartes **prises dans vos extensions**. Les parties se jouent carte par carte,
-avec des règles simples : coût, force, vie, une douzaine de pouvoirs. Les gagnants sont copiés, les perdants changent d'idée.
+Une fois vendue, une extension **vit toute seule**, et on l'apprend par les gens : une carte devient la vedette du mois, une autre est
+détestée, une troisième, oubliée, vaut soudain une fortune.
 
-**Essai fait** (`tools/tcgtycoon/metagame.cpp`, 112 cartes tirées au hasard, 4 factions, 64 joueurs, 12 semaines) :
+| Ce qui arrive | Ce qu'on voit | Ce qu'on peut décider |
+|---|---|---|
+| Une carte domine | Le même dragon sur toutes les tables, des soupirs | L'interdire, ou laisser faire |
+| Une carte devient culte | Attroupement devant la vitrine | La rééditer, ou entretenir la rareté |
+| L'extension lasse | Les tables se vident, les conversations changent | Avancer la suivante, lancer un tournoi |
+| Une carte est ratée | Des rires, une vidéo moqueuse | S'excuser, ou en faire un produit dérivé |
 
-| Question | Résultat |
-|---|---|
-| Est-ce assez rapide ? | Oui : environ 400 000 parties par seconde sur la machine d'essai, un seul fil. Une semaine de jeu demande environ 2 000 parties |
-| Une carte trop forte se répand-elle ? | Oui : de 17 à 50 % des paquets en 12 semaines ; une carte à peine trop forte, de 12 à 42 % |
-| Le métagame reste-t-il varié ? | **Pas tout seul.** Quand tous copient le vainqueur, une faction atteint environ 90 % dans 4 essais sur 6 |
-| Comment l'éviter ? | Avec 3 joueurs sur 5 fidèles à leur faction : la première reste entre 29 et 51 %, sur les 6 essais |
+**En coulisses**, un petit moteur de parties rend ces histoires cohérentes ; le joueur n'en voit jamais les chiffres. L'essai
+`tools/tcgtycoon/metagame.cpp` (112 cartes au hasard, 4 factions, 64 joueurs, 12 semaines) montre que c'est possible :
 
-La leçon compte pour le design : **les joueurs doivent avoir du caractère**. Les fidèles, les collectionneurs et les farfelus gardent
-le jeu vivant. C'est aussi ce qui les rend intéressants à regarder. Limites de l'essai : six tirages, un joueur automatique
-simple, des cartes sans enchaînements entre elles.
+- environ 400 000 parties par seconde sur la machine d'essai, pour environ 2 000 par semaine de jeu ;
+- une carte trop forte passe de 17 à 50 % des paquets ;
+- si tous copient le vainqueur, une faction atteint environ 90 % dans 4 essais sur 6 ; avec 3 joueurs sur 5 fidèles à la leur, la
+  première reste entre 29 et 51 %. **Les clients doivent donc avoir du caractère.**
 
-**Ce que le joueur en voit** : une fresque dans la salle de tournoi, avec les factions en couleurs ; les cartes du moment au
-comptoir, dont le prix monte ; les conversations. Les tableaux détaillés existent, mais rien n'oblige à les lire.
-
-**Intervenir** : corriger une carte à la prochaine impression, l'interdire en tournoi (ses propriétaires grondent), ou imprimer
-sa réponse dans l'extension suivante. Ou ne rien faire, et l'assumer.
+Si ce moteur se révèle inutile à l'usage, un tirage au sort bien écrit le remplacera : ce qui compte, c'est l'histoire racontée.
 
 ## 7. Le magasin et la salle de tournoi
 
@@ -138,7 +139,7 @@ cartes chères. Aux tables libres, les clients échangent, et ces échanges font
 
 **Tournoi** : on choisit le format, le prix d'entrée, les lots et l'affiche.
 
-- Une partie suivie de près s'affiche **sur la table filmée**, en grand, avec les vraies cartes et un commentaire.
+- Une partie suivie de près s'affiche **sur la table filmée**, en grand : deux cartes qui s'affrontent, les réactions, un commentaire d'une ligne.
 - L'arbitre court d'une table à l'autre. Un litige se tranche en un clic, et votre choix fait jurisprudence.
 - La finale assombrit la salle, attroupe le public et peut lancer une vedette, dont tout le monde copie le paquet.
 
@@ -216,10 +217,10 @@ Les sons comptent beaucoup ici : papier déchiré, battement de presse, cartes q
 
 | Étape | Contenu | On continue si |
 |---|---|---|
-| **1. La carte** | Illustrations composées, cadre, rareté, ouverture d'un paquet | on a envie d'en ouvrir un deuxième |
-| **2. La salle vivante** | Magasin, tables, clients qui achètent, échangent et jouent des parties simulées | c'est agréable à regarder sans rien faire |
-| **3. La fabrication** | Atelier, chaîne d'impression, jour de sortie | la carte se suit de bout en bout |
-| **4. L'entreprise** | Équipe, étoiles, tournois, confiance, événements, rival | le joueur automatique tient la courbe |
+| **1. Le complexe vivant** | Les quatre lieux, l'équipe et les clients qui vont et viennent, achètent, échangent, jouent | c'est agréable à regarder sans rien faire |
+| **2. Une extension, du croquis au client** | Projet en quatre choix, création, presse, mise en paquet, jour de sortie | on la suit des yeux de bout en bout |
+| **3. La vie des cartes** | Images composées, réputation, nouvelles, dilemmes, album, tournois | on a envie de savoir ce que devient sa carte |
+| **4. L'entreprise** | Étoiles, quêtes, confiance, contrats, événements, rival | le joueur automatique tient la courbe |
 | **5. Finitions** | Apprentissage, sons, anglais, essais dans Korin, paquet | |
 
 **Repris** : rendu, interface, sons calculés, sauvegardes, langues, déplacements, équipe, quêtes et bancs d'essai des jeux précédents.
@@ -227,15 +228,17 @@ Les sons comptent beaucoup ici : papier déchiré, battement de presse, cartes q
 
 **Risques**, du plus grand au plus petit :
 
-1. **Trop de texte et de cartes à lire.** D'où l'équipe qui propose, et trois à cinq cartes réglées à la main.
-2. **Des cartes toutes semblables.** D'où l'étape 1.
+1. **Des histoires qui se répètent.** Une vue d'ensemble vit de ses nouvelles : il en faut beaucoup, et qu'elles dépendent des choix.
+2. **Trop de monde à animer dans quatre lieux.** À mesurer dès l'étape 1.
 3. **Des causes invisibles** : « pourquoi mes ventes baissent ? ». Un client doit toujours pouvoir le dire.
 4. **Un équilibre instable** à long terme, après dix extensions. À mesurer avec le joueur automatique, et par le retrait des vieilles cartes.
 
-## 14. À décider
+## 14. Décisions
 
-1. **Peut-on jouer soi-même une partie de cartes ?** *Conseillé : pas dans la première version.* On regarde les parties ; y jouer
-   serait un second jeu, à ajouter ensuite puisque les règles existeront déjà.
-2. **Créer ses cartes** : tout à la main, ou l'équipe propose et on règle les vedettes ? *Conseillé : l'équipe propose.*
-3. **L'univers des cartes** : libre à chaque extension, ou un seul monde ? *Conseillé : libre, avec une dizaine de thèmes.*
-4. **Le nom** : *Booster & Cie* (conseillé), *Première Édition*, *Korin Cards*. Leur disponibilité n'a pas été vérifiée.
+| Question | Décision de l'utilisateur, 28/12/2026 |
+|---|---|
+| Jouer soi-même aux cartes ? | **Non** |
+| Concevoir ses cartes ? | **Non** : l'équipe les crée, dans le scénario ; on reste en vue hélicoptère |
+| Le nom | **Booster & Cie** (disponibilité non vérifiée) |
+
+Reste une proposition sans objection : un thème libre à chaque extension.
