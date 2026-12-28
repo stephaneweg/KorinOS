@@ -402,6 +402,12 @@ build_one () { # nom
 		glkit_extra || return 0 ;;
 	korinville|korinarcade|donjonsarl)	# (docs/KORINVILLE.md, docs/KORINARCADE.md, docs/DONJONSARL.md, le même moteur : OpenGL ES 3 par GlKit, le GPU Intel ou softpipe)
 		glkit_extra || return 0 ;;
+	novacolonies)	# (le port natif du jeu Godot, son README.md : GlKit, FreeType et libpng ; game/, ses ressources, va dans l'app)
+		glkit_extra || return 0
+		FT=$ROOT/build/pc/ftlibs
+		[ -f "$FT/lib/libfreetype.a" ] || sh "$ROOT/tools/pc/ftlibs.sh" >/dev/null
+		FLAGS="$FLAGS -Isrc -Ithird_party -I$FT/include -I$FT/include/freetype2"
+		EXTRA="$EXTRA $FT/lib/libfreetype.a $FT/lib/libpng16.a $FT/lib/libz.a" ;;
 	n3dsemu)	# (la 3DS, docs/EMULATEURS.md : l'ARM11 et son recompilateur x86-64, n3ds/n3ds_jit_x64.cpp ; le PICA200 par
 		# GlKit, n3ds/n3ds_gl.cpp : le GPU Intel, sinon softpipe ; n3ds_kern.S reste au Pi, le C++ fait ses boucles)
 		# (-mssse3 : les permutations de composantes des vertex shaders, __builtin_shuffle, en un PSHUFB : 3,8 fois plus
@@ -435,7 +441,7 @@ build_one () { # nom
 	cd "$S"
 	{
 		echo 'all:'
-		{ find . -name '*.c' -o -name '*.cpp' | sed 's#^\./##' | grep -v '^data/' | grep -v '^applet/' | grep -v '^mame/' | grep -v '^web/'
+		{ find . -name '*.c' -o -name '*.cpp' | sed 's#^\./##' | grep -v '^data/' | grep -v '^applet/' | grep -v '^mame/' | grep -v '^web/' | { if [ "$app" = novacolonies ]; then grep '^src/'; else cat; fi; }
 		  case $app in vibe|claude|mai) ls "$ROOT"/src/lib/acp/*.c ;; manuscript) ls "$ROOT"/src/lib/copilot/*.cpp ;; forge) echo "$ROOT/src/lib/acp/json.c"; ls "$ROOT"/src/lib/copilot/*.cpp ;; terracube) echo "$ROOT/src/lib/acp/json.c" ;; musechat) ls "$ROOT"/src/apps/pocketqi/core/*.c ;;
 		  korinedk) for z in adler32 compress crc32 deflate inffast inflate inftrees trees zutil; do echo "$ROOT/src/extra/zlib-1.3.1/$z.c"; done ;; esac; } | while read -r f; do
 			# (une source hors du dossier de l'app : son .o sous son seul nom)
@@ -509,6 +515,7 @@ build_one () { # nom
 	# (l'aide de l'app et ses images, comme build.ps1 sur le Pi : le menu Aide de menubar, help.app)
 	for f in help_*.md; do [ ! -f "$f" ] || cp "$f" "$D/"; done
 	[ ! -d help ] || cp -r help "$D/"
+	[ "$app" != novacolonies ] || { rm -rf "$D/game" "$D/defs"; cp -r game "$D/"; }	# (data/ : les tables d'où viennent src/data/*.cpp)
 	case $app in forge|korinedk) cp -r lang "$D/" ;; esac	# (Forge charge sa table : tools/lang/merge.py la saute)
 	[ "$app" != n3dsemu ] || cp sysfont.bcfnt "$D/"	# (la police partagée de la console, comme tools/emu/build.sh)
 	# (win16 : le lecteur Z: de sa machine DOS, COMMAND.COM de FreeCOM fait par tools/win16/build-freecom.sh)
