@@ -46,7 +46,7 @@ static void guide ()
 	case ST_BUILT: g_wantTab = TB_ROOMS, g_wantDef = RK_CHEST, build = A.money >= A.costOf (RK_CHEST); break;
 	case S_HAVE: g_wantTab = TB_ROOMS, g_wantDef = roomOf (g->what), build = A.money >= A.costOf (g_wantDef); break;
 	case S_COLS: g_wantTab = TB_GROW, build = A.money >= A.colCost (); break;
-	case ST_CHORES: case ST_SWEEPS: if (P.panel == PN_NONE) for (const Chore &c : A.chores) if (c.must () && A.room[c.slot].group <= 0 && pointAt (c.p, .3f)) return; break;
+	case ST_CHORES: case ST_SWEEPS: if (P.panel == PN_NONE) for (const Chore &c : A.chores) if (c.must () && A.room[c.slot].group <= 0 && pointAt (c.p, 1.0f)) return; break;
 	case ST_PROMPTS: if (P.panel == PN_NONE && !P.bubs.empty ()) point (P.bubs[0].p.x, P.bubs[0].p.y); break;
 	default: break;
 	}
@@ -872,12 +872,12 @@ static void help ()
 {
 	if (!frame (tr ("Comment jouer"), "i_help", 900, 530, C_BLUE)) return;
 	static const struct { const char *i, *t, *s; } K[8] = {
-		{ "i_bones", "Après chaque groupe", "Les squelettes sont par terre, les pièges détendus, les coffres vides. Bouton tenu, passez dessus : la série rapporte plus." }, { "i_plan", "Le parcours", "L'ordre des salles fait tout : la tension monte, retombe, puis le final. Certains enchaînements sont magiques." },
+		{ "i_bones", "Après chaque groupe", "Les squelettes sont par terre, les pièges détendus, les coffres vides. Touchez leurs bulles, ou passez dessus bouton tenu : la série rapporte plus." }, { "i_plan", "Le parcours", "L'ordre des salles fait tout : la tension monte, retombe, puis le final. Certains enchaînements sont magiques." },
 		{ "i_bubble", "Le souffleur", "Une bulle sur scène ? Un acteur a un trou. Touchez-la vite, la salle plaira davantage." }, { "i_eye", "Le doute", "Un squelette qu'on relève, un décor en carton… S'ils comprennent, c'est fini. La diversion leur fait oublier." },
 		{ "i_people", "Les héros", "Chacun ses goûts et son courage. Un ton doux pour les familles, corsé pour les barbares." }, { "i_mask", "L'équipe", "Les régisseurs remettent en place, les figurants jouent les vedettes, l'accueil sert à boire." },
 		{ "i_beer", "Autour", "La taverne fait patienter la file. La boutique vend des souvenirs aux héros contents." }, { "i_star", "Les étoiles", "Trois objectifs sur cinq : une galerie de plus, de nouvelles salles, et des héros plus exigeants." } };
 	for (int i = 0; i < 8; i++) { float x = g_x + 22 + (float) (i & 1) * 432, y = g_y + 40 + (float) (i / 2) * 94; U.rect (x, y, 424, 86, 15, 0xffffff), U.icon (K[i].i, x + 42, y + 42, 66), U.text (x + 86, y + 28, 17, tr (K[i].t), C_INK, LEFT, TITLE), U.para (x + 86, y + 34, 330, 13.5f, tr (K[i].s)); }
-	U.para (g_x + 30, g_y + 430, 840, 14, tr ("Souris : tirer pour se déplacer, molette pour zoomer, clic pour agir ou ouvrir une fiche, bouton tenu sur le désordre pour ranger, clic droit pour annuler.\nClavier : flèches se déplacer, A et E tourner la vue, B catalogue, L parcours, M déplacer, V diversion, Espace pause, 1 et 3 la vitesse, C recentrer, P photo, F9 plein écran, Échap menu."), C_SOFT);
+	U.para (g_x + 30, g_y + 430, 840, 14, tr ("Souris : tirer pour se déplacer, molette pour zoomer, clic pour agir ou ouvrir une fiche, clic sur une bulle ou bouton tenu sur le désordre pour ranger, clic droit pour annuler.\nClavier : flèches se déplacer, A et E tourner la vue, B catalogue, L parcours, M déplacer, V diversion, Espace pause, 1 et 3 la vitesse, C recentrer, P photo, F9 plein écran, Échap menu."), C_SOFT);
 }
 static void setRow (float y, const char *n, int &v, int lo, int hi, const std::string &val)
 {

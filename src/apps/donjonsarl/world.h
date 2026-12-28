@@ -12,7 +12,7 @@ struct Bit { v3 p, v; float life, max, size, grow, grav; uint32_t col; int kind;
 struct Prop { const char *m; float u, v, y = 0, ry = 0, s = 1; int var = -1; float P = -1; };	// var -1 : la pierre du donjon ; P : la position de ce qui bouge
 struct World {
 	int hover = -1, hoverPlace = -1, hidden = -1, hoverBody = 0;	// une salle, un lieu sous la souris ; la salle qu'on déplace ; un groupe
-	bool dirty = true, low = false; int slotsOn = 0;	// slotsOn : 1 les places des salles se montrent, 2 celles des coulisses
+	bool dirty = true, low = false, signs = true; int slotsOn = 0;	// slotsOn : 1 les places des salles se montrent, 2 celles des coulisses ; signs : les icônes 3D de ce qui est à remettre (l'écran titre ; en jeu, des bulles)
 	float density = 1, power = 1;
 	static void hooks ();			// avant G.init
 	void reset ();

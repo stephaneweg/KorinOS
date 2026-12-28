@@ -1,5 +1,5 @@
 // host.cpp -- Donjon SARL sur le banc d'essai Linux, conduit par un script sur l'entrée (coordonnées : 720 de haut).
-//   wait s | move x y | down | up | click x y | rclick x y | wclick x z | wdrag x0 z0 x1 z1 (cases du donjon) | wheel n | key c|code
+//   wait s | move x y | down | up | click x y | rclick x y | wclick x z | wdrag x0 z0 x1 z1 (cases du donjon) | wheel n | fixes | fix (clic sur chaque bulle) | key c|code
 //   panel n [a b] | tab n | half h | at x z | hour h | sel n | mode n | room n | place n | plan | give | level n | load f | event n | shot f.ppm | selftest | state
 #include "../korinville/host_egl.h"
 #include "state.h"
@@ -34,6 +34,11 @@ int main (int n, char **a)
 		else if (c == "up") gameButton (0, false), run (0.05);
 		else if (c == "click" || c == "rclick") { int b = c[0] == 'r'; i >> x >> y, mv (x, y), run (0.05), gameButton (b, true), run (0.05), gameButton (b, false), run (0.1); }
 		else if (c == "wclick" || c == "wdrag") { i >> x >> y; at (x, y), run (0.12), gameButton (0, true), run (0.1); if (c == "wdrag") { i >> z >> w; for (int k = 1; k <= 12; k++) at (x + (z - x) * (float) k / 12, y + (w - y) * (float) k / 12), run (0.1); } gameButton (0, false), run (0.2); }
+		else if (c == "fixes") printf ("bulles %zu, à ranger %zu, fiche %d, panneau %d\n", P.fixes.size (), A.chores.size (), P.sel, P.panel);
+		else if (c == "fix") {	// clic au milieu de chaque bulle : une chose de moins, sans fiche ouverte
+			int bad = 0, n = (int) P.fixes.size (); for (int k = 0; k < n && !P.fixes.empty (); k++) { Bub b = P.fixes[0]; mv (b.p.x, b.p.y), run (.02, .02); gameButton (0, true), run (.02, .02), gameButton (0, false), run (.02, .02); for (auto &q : A.chores) bad += q.id == b.slot; bad += P.sel >= 0 || P.panel != PN_NONE; }
+			printf ("fix : %d clics, %d faute(s)\n", n, bad);
+		}
 		else if (c == "wheel") i >> x, gameWheel (x), run (0.4);
 		else if (c == "key") { std::string k; i >> k; int v = k.size () > 1 ? atoi (k.c_str ()) : k[0]; gameKey (v, (unsigned) v, true), run (0.05), gameKey (v, 0, false), run (0.05); }
 		else if (c == "panel") i >> x, P.open ((int) x), P.arg = P.arg2 = 0, i >> P.arg >> P.arg2, run (P.arg2 == 77 ? 4 : 0.8);

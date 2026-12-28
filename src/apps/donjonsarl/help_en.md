@@ -8,7 +8,7 @@ behind the scenes. The game holds three separate games; they save themselves.
 The portraits on the left open the quests; a hand shows where to act at first.
 
 1. A group comes in, plays its rooms, pays and leaves. Behind it: skeletons on the floor, sprung traps.
-2. **Hold the button** and sweep over them: everything goes back in place, and a chain earns more. Not in front of the heroes!
+2. **Touch the bubble** above each thing to put back, or **hold the button** and sweep over them: everything goes back in place, and a chain earns more. Not in front of the heroes!
 3. **The catalogue** (the hammer, bottom right): one more room, and every hero pays more.
 4. A **bubble** on stage? An actor forgot a line: click fast.
 5. At 9 pm the doors close: the day's report, some advice from Grumble, and off we go again.

@@ -273,10 +273,11 @@ static void pick ()
 {
 	v3 g = G.ground (U.mx * U.s, U.my * U.s);
 	P.gx = g.x - OX, P.gz = g.z - OZ;
-	P.hs = P.hp = P.hbub = -1, P.hg = 0, P.hmonster = false;
+	P.hs = P.hp = P.hbub = P.hfix = -1, P.hg = 0, P.hmonster = false;
 	if (U.over || P.screen != 1) return;
 	for (const Bub &b : P.bubs) if (hypotf (b.p.x - U.mx, b.p.y - U.my) < b.r * 1.2f) { P.hbub = b.slot; return; }
 	if (A.monsterSlot >= 0) { v2 s = screenOf (W.at (A.monster.p, .5f)); if (hypotf (s.x - U.mx, s.y - U.my) < clampf (300 / P.half, 24, 70)) { P.hmonster = true; return; } }
+	if (P.mode == M_SELECT && P.panel == PN_NONE) { float bd = 1; for (const Bub &b : P.fixes) { float l = hypotf (b.p.x - U.mx, b.p.y - U.my) / (b.r * 1.3f); if (l < bd) bd = l, P.hfix = b.slot; } if (P.hfix >= 0) return; }
 	P.hs = A.slotAt ({ P.gx, P.gz }), P.hp = Dungeon::placeAt ({ P.gx, P.gz }); if (P.hp >= A.cols * 2) P.hp = -1;
 	if (P.mode == M_SELECT) { float bd = clampf (17 * 7 / P.half, 9, 26); for (const Group &q : A.groups) if (q.st < G_GONE) for (const Hero &h : q.h) if (!h.out) { v2 s = screenOf (W.at (h.b.p, .5f * h.b.scale)); float l = hypotf (s.x - U.mx, (s.y - U.my) * .7f); if (l < bd) bd = l, P.hg = q.id; } }
 }
@@ -294,6 +295,17 @@ void setPlace (int kind) { setMode (M_PLACE), P.def = kind, P.panel = PN_NONE; }
 void scare () { if (!A.diversion ()) fail (); }
 
 static bool sweepable () { for (const Chore &c : A.chores) if (hypotf (c.p.x - P.gx, c.p.y - P.gz) < .75f && !(c.must () && A.room[c.slot].group > 0)) return true; return false; }
+
+// la main est sur des bulles, du point (x0, y0) à la souris : ce qu'elles montrent se remet en place
+static void sweepFixes (float x0, float y0)
+{
+	std::vector<int> ids; float dx = U.mx - x0, dy = U.my - y0, l2 = dx * dx + dy * dy;
+	for (const Bub &b : P.fixes) {
+		float k = l2 > 0 ? clampf (((b.p.x - x0) * dx + (b.p.y - y0) * dy) / l2, 0, 1) : 1;
+		if (hypotf (b.p.x - x0 - dx * k, b.p.y - y0 - dy * k) < b.r * 1.3f) ids.push_back (b.slot);
+	}
+	for (int id : ids) for (const Chore &c : A.chores) if (c.id == id) { A.sweep (c.p, .3f); break; }
+}
 
 static void release (bool clicked)	// le bouton gauche se relève sur le donjon
 {
@@ -325,6 +337,7 @@ static void release (bool clicked)	// le bouton gauche se relève sur le donjon
 // --- entrées ----------------------------------------------------------------------------------------------------------
 
 static float g_px, g_py, g_dx, g_dy;	// en pixels : appui, dernier point
+static float g_sx, g_sy;	// la souris à l'image d'avant, dans l'unité des panneaux
 static bool g_rdown, g_moved;
 static bool g_keys[512];
 
@@ -413,21 +426,29 @@ void lookTo (v3 p, float half) { P.want = p, P.want.y = 0; if (half > 0) P.wantH
 
 // --- bulles au-dessus du donjon ----------------------------------------------------------------------------------------
 
-static void bubble (v2 p, float r, const char *ico, uint32_t ring, float frac, float phase)
+static void bubble (v2 p, float r, const char *ico, uint32_t ring, float frac, float phase, uint32_t fill = 0xe8eef8)
 {
 	p.y += sinf ((float) P.t * 3 + phase) * r * 0.10f;
 	U.shadow (p.x - r, p.y - r, r * 2, r * 2, r, 5, 0.28f, 3);
 	U.line (p.x - r * .3f, p.y + r * .7f, p.x, p.y + r * 1.32f, r * 0.34f, 0xffffff), U.line (p.x + r * .3f, p.y + r * .7f, p.x, p.y + r * 1.32f, r * 0.34f, 0xffffff);
-	U.pie (p.x, p.y, r, 1, 0xffffff), U.pie (p.x, p.y, r * 0.9f, 1, 0xe8eef8);
+	U.pie (p.x, p.y, r, 1, 0xffffff), U.pie (p.x, p.y, r * 0.9f, 1, fill);
 	U.pie (p.x, p.y, r * 0.98f, frac, ring, 1, r * 0.80f);
 	U.icon (ico, p.x, p.y, r * 1.5f);
 }
 
 static void bubbles ()
 {
-	P.bubs.clear ();
+	P.bubs.clear (), P.fixes.clear ();
 	if (P.photo) return;
 	float r = clampf (15 * 7.5f / P.half, 12, 26);
+	if (P.mode == M_SELECT) {	// ce qui est à remettre : une bulle à toucher (jamais devant les héros), les plus proches de nous par-dessus
+		for (const Chore &c : A.chores) if (c.must () && A.room[c.slot].group <= 0) {
+			v2 p = screenOf (W.at (c.p, .75f)); float q = r * .92f * std::min (1.0f, c.age * 5 + .3f); p.y -= q * 1.3f;
+			if (p.x > -30 && p.y > -30 && p.x < U.w + 30 && p.y < U.h + 30) P.fixes.push_back ({ c.id, p, q });
+		}
+		std::sort (P.fixes.begin (), P.fixes.end (), [] (const Bub &a, const Bub &b) { return a.p.y < b.p.y; });
+		for (int hot = 0; hot < 2; hot++) for (const Bub &b : P.fixes) if ((b.slot == P.hfix) == (hot == 1)) for (const Chore &c : A.chores) if (c.id == b.slot) { bubble (b.p, b.r * (hot ? 1.18f : 1), CHORE_ICON[c.kind], hot ? C_GREEN : C_ORANGE, 1, (float) c.id, hot ? 0xa8e8b0 : 0xffcf7a); break; }
+	}
 	for (int i = 0; i < NSLOT; i++) if (A.room[i].prompt > 0) {	// un trou de mémoire : le souffleur
 		const Room &q = A.room[i]; v2 at = q.promptBy >= 0 && (size_t) q.promptBy < q.cast.size () ? q.cast[(size_t) q.promptBy].b.p : Dungeon::loc (i, 3.5f, 2);
 		v2 p = screenOf (W.at (at, 1.7f)); p.y -= r; float k = 1.35f + .12f * sinf ((float) P.t * 9);
@@ -450,12 +471,13 @@ static void bubbles ()
 		U.pie (p.x, p.y, q, 1, 0xffffff, .55f), U.pie (p.x, p.y, q * .86f, 1, C_GREEN, .8f), U.line (p.x - q * .45f, p.y, p.x + q * .45f, p.y, q * .22f, 0xffffff), U.line (p.x, p.y - q * .45f, p.x, p.y + q * .45f, q * .22f, 0xffffff);
 	}
 	if (P.mode != M_SELECT || P.panel != PN_NONE || U.over || P.sel >= 0 || P.selP >= 0 || P.selG) return;
-	if (P.hmonster) U.tip = fmt (tr ("Un vrai monstre ! Touchez-le encore %d fois"), A.monsterTaps);
+	if (P.hfix >= 0) U.tip = tr ("Touchez pour remettre en place");
+	else if (P.hmonster) U.tip = fmt (tr ("Un vrai monstre ! Touchez-le encore %d fois"), A.monsterTaps);
 	else if (P.hg) { if (const Group *g = A.group (P.hg)) if (const Hero *h = g->lead ()) U.tip = fmt ("%s\n%s", h->person >= 0 ? tr (PEOPLE[h->person].name) : FIRST[h->first], tr (TYPES[h->type].name)); }
 	else if (P.hs >= 0) {
 		const Room &q = A.room[P.hs]; int n = A.doable (P.hs);
 		if (q.def < 0) U.tip = tr ("Une place vide : touchez pour y installer une salle");
-		else U.tip = std::string (tr (q.D ().name)) + (n && q.group <= 0 ? "\n" + fmt (tr ("%d à remettre en place : bouton tenu, passez dessus"), n) : q.avg > 0 ? "\n" + fmt (tr ("Note moyenne : %d"), (int) q.avg) : "");
+		else U.tip = std::string (tr (q.D ().name)) + (n && q.group <= 0 ? "\n" + fmt (tr ("%d à remettre en place : touchez les bulles, ou passez dessus bouton tenu"), n) : q.avg > 0 ? "\n" + fmt (tr ("Note moyenne : %d"), (int) q.avg) : "");
 	} else if (P.hp >= 0) U.tip = A.place[P.hp].def >= 0 ? tr (PLACES[A.place[P.hp].def].name) : A.star >= 2 ? tr ("Une place dans les coulisses") : tr ("Les coulisses ouvrent à la deuxième étoile.");
 }
 
@@ -530,14 +552,17 @@ void gameFrame (int w, int h, double t, int fbo)
 	pick ();
 	toolGhost ();
 	if (P.screen == 1 && !P.overUi && !P.modal () && P.mode == M_SELECT && P.panel == PN_NONE) {	// la main qui passe et remet tout en place
-		if (U.pressed) { P.sweeping = P.hbub < 0 && !P.hmonster && sweepable (); if (P.sweeping) A.sweep ({ P.gx, P.gz }, .75f), P.none (); }
-		else if (U.down && P.sweeping) { static float lx, lz; float d = hypotf (P.gx - lx, P.gz - lz); int n = d < 8 && d > .5f ? (int) (d / .5f) : 0; for (int i = 0; i <= n; i++) { float k = n ? (float) i / (float) n : 1; A.sweep ({ lerp (n ? lx : P.gx, P.gx, k), lerp (n ? lz : P.gz, P.gz, k) }, .75f); } lx = P.gx, lz = P.gz; }
+		static float lx, lz;
+		if (U.pressed) { P.sweeping = P.hbub < 0 && !P.hmonster && (P.hfix >= 0 || sweepable ()); if (P.sweeping) { sweepFixes (U.mx, U.my), lx = P.gx, lz = P.gz; if (P.hfix < 0) A.sweep ({ P.gx, P.gz }, .75f); P.none (); } }
+		else if (U.down && P.sweeping && g_moved) { sweepFixes (g_sx, g_sy); float d = hypotf (P.gx - lx, P.gz - lz); int n = d < 8 && d > .5f ? (int) (d / .5f) : 0; for (int i = 0; i <= n; i++) { float k = n ? (float) i / (float) n : 1; A.sweep ({ lerp (n ? lx : P.gx, P.gx, k), lerp (n ? lz : P.gz, P.gz, k) }, .75f); } lx = P.gx, lz = P.gz; }
 	}
 	if (U.released) { if (P.screen == 1 && !P.uiPress && !P.modal () && !P.sweeping) release (!g_moved && !P.overUi); P.sweeping = false; }
+	g_sx = U.mx, g_sy = U.my;
 	if (P.rclick) {
 		P.rclick = false;
 		if (P.screen == 1) { if (P.panel != PN_NONE) { if (P.panel != PN_DILEMMA && P.panel != PN_DAY) P.close (); } else if (P.mode != M_SELECT) setMode (M_SELECT); else P.none (); }
 	}
+	W.signs = P.screen != 1;
 	W.draw (A, (float) t, P.yaw);
 	int grid = 0;
 	if (H.flat) glBindFramebuffer (GL_FRAMEBUFFER, (GLuint) fbo), glClearColor (0.16f, 0.14f, 0.3f, 1), glClear (GL_COLOR_BUFFER_BIT); else G.render (fbo, grid, g_cur, g_curCol);

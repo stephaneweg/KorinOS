@@ -66,6 +66,8 @@ sh tools/office/build.sh donjonsarl      # Pi
 
 ## 7. Ce qui est vérifié
 
+- Les bulles de ce qui est à remettre (`bubbles`, `sweepFixes` dans `game.cpp`) se visent à l'écran, pas au sol : un clic au
+  sol sur une icône en l'air tombait derrière elle et ouvrait la fiche. Essai : `fix` du banc clique chaque bulle.
 - Banc Linux (llvmpipe) : `--selftest` 12 sur 12 ; les 26 salles vues en pleine scène, les quatre côtés de la caméra, la nuit, la
   panne de magie, la pluie ; les panneaux regardés en français et en anglais, aussi en 1024×600 et en 760×900 avec les grands
   textes ; cinq parties de gestes au hasard dans l'interface et deux dans les règles sous ASAN et UBSAN, aucune faute.

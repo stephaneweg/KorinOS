@@ -8,7 +8,7 @@ Vous, vous passez derrière. Trois parties différentes tiennent dans le jeu ; e
 Les portraits, à gauche, ouvrent les quêtes ; une main montre où agir au début.
 
 1. Un groupe entre, joue ses salles, paie et repart. Derrière lui : des squelettes par terre, des pièges détendus.
-2. **Bouton tenu**, passez dessus : tout se remet en place d'un geste, et la série rapporte plus. Pas devant les héros !
+2. **Touchez la bulle** au-dessus de chaque chose à remettre, ou passez dessus **bouton tenu** : tout se remet en place d'un geste, et la série rapporte plus. Pas devant les héros !
 3. **Le catalogue** (le marteau, en bas à droite) : une salle de plus, et chaque héros paie plus cher.
 4. Une **bulle** sur scène ? Un acteur a oublié son texte : cliquez vite.
 5. À 21 h, on n'accepte plus personne : le bilan du jour, un conseil de Grumeau, et on recommence.

@@ -16,7 +16,7 @@ struct Pop { std::string s; v2 p; uint32_t col; double t; float size = 1; std::s
 struct Toast { std::string s, ico; double t; };
 struct Conf { v2 p, v; uint32_t col; float a, life, s; };
 struct Wait { int panel, a, b; std::string s; };
-struct Bub { int slot; v2 p; float r; };
+struct Bub { int slot; v2 p; float r; };	// (slot : la salle, ou l'id de la chose à remettre)
 struct Options { int quality = 2, sound = 7, music = 5, ui = 1; };
 
 struct Play {
@@ -27,14 +27,14 @@ struct Play {
 	Options o;
 	v3 at, want; float half = 8, wantHalf = 8, yaw = PI / 4, shake = 0; int quarter = 0;
 	float mpx = -1, mpy = -1, gx = 0, gz = 0;
-	int hs = -1, hp = -1, hg = 0, hbub = -1;	// la salle, le lieu, le groupe (id), la bulle du souffleur sous la souris
+	int hs = -1, hp = -1, hg = 0, hbub = -1, hfix = -1;	// la salle, le lieu, le groupe (id), la bulle du souffleur, celle d'une chose à remettre (id) sous la souris
 	bool hmonster = false;
 	bool overUi = false, uiPress = false, rclick = false, sweeping = false;
 	int mode = M_SELECT, def = 0, from = -1, held = -1; bool moveOnce = false;
 	float caps = 0;
 	int panel = PN_NONE, arg = 0, arg2 = 0, sel = -1, selP = -1, selG = 0, tab = TB_ROOMS, slotSel = -1; std::string args;
 	double panelT = 0, saveT = 0, enterT = 0;
-	std::vector<Wait> queue; std::vector<Bub> bubs;
+	std::vector<Wait> queue; std::vector<Bub> bubs, fixes;
 	bool typing = false, enter = false; std::string input;
 	std::vector<Fly> flies; std::vector<Pop> pops; std::vector<Toast> toasts; std::vector<Conf> conf;
 	v2 hudPos[8]; double hudPop[8] = {};	// 0 argent, 2 niveau, 3 réputation, 4 réserve

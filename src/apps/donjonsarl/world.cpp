@@ -395,7 +395,7 @@ void World::draw (Dungeon &h, float time, float yaw)
 		else if (c.kind == CH_COIN) G.add (model ("i_coin"), inst (at (c.p, .06f + bob), time * 2 + (float) c.id, .32f));
 		else if (h.room[c.slot].group <= 0) {
 			if (c.kind == CH_TIDY && c.a == 200) G.add (model (c.id & 1 ? "smoke" : "broken"), inst (at (c.p), (float) c.id, .55f));
-			float s = .50f * std::min (1.0f, c.age * 5 + .3f); G.add (model (CHORE_ICON[c.kind]), inst (at (c.p, .78f + bob), yaw, s));
+			float s = .50f * std::min (1.0f, c.age * 5 + .3f); if (signs) G.add (model (CHORE_ICON[c.kind]), inst (at (c.p, .78f + bob), yaw, s));
 		}
 	}
 	for (const Group &g : h.groups) for (const Hero &q : g.h) if (!q.out) { if (hoverBody == g.id) { Body b = q.b; if (!b.emo) b.emo = TYPES[q.type].like[LOOT] > 1.3f ? "i_loot" : "i_heart", b.emoT = 1; body (b, yaw); } else body (q.b, yaw); }
