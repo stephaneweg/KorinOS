@@ -1,6 +1,7 @@
 # Korin Arcade : refonte de l'économie
 
-28/12/2026. État : **étude**, rien n'est écrit dans le jeu. Demande de l'utilisateur : des salaires périodiques, une puissance
+28/12/2026. État : **étude**, rien n'est écrit dans le jeu ; la refonte pour tous avec aide de
+gestion est décidée, les autres points de la partie 12 restent ouverts. Demande de l'utilisateur : des salaires périodiques, une puissance
 électrique limitée qu'on fait augmenter, des factures, un stock du snack commandé à des fournisseurs, et la suite dans le même
 esprit. Code lu : `src/apps/korinarcade` (1.0.1). Mesures : le joueur automatique, voir l'annexe.
 
@@ -404,7 +405,8 @@ Si l'une devait sauter, ce serait l'étape 3 : les étapes 1 et 2 tiennent seule
 
 ## 12. À décider
 
-1. **Refonte pour tous avec une aide de gestion**, ou mode séparé ? *Conseillé : refonte avec aide.*
+1. ~~Refonte pour tous avec une aide de gestion, ou mode séparé ?~~ **Décidé par l'utilisateur le 28/12/2026 : refonte pour tous, avec l'aide
+   de gestion.**
 2. **Factures chaque semaine**, avec un simple bilan du mois ? *Conseillé : oui.*
 3. **La surcharge coupe-t-elle vraiment le courant ?** *Conseillé : oui, après 12 secondes d'alerte, et jamais avec l'aide cochée.*
 4. **Le stock à six denrées avec commande type** : assez fin, ou trop simple ? *Conseillé : commencer ainsi.*
