@@ -1,7 +1,7 @@
 # Manifeste de Booster & Cie, la gestion d'un éditeur de jeu de cartes (docs/BOOSTERCIE.md)
 name     = Booster & Cie
 category = Jeux
-description = Booster & Cie, diriger en 3D une maison d'édition de cartes à collectionner : un atelier où naissent les extensions, une imprimerie, un magasin et une salle de jeu dans un seul complexe ; des cartes qui deviennent cultes ou se font interdire, des tournois, des commandes à livrer, une équipe, 27 quêtes, cinq étoiles et un rival à battre.
+description = Booster & Cie, diriger en 3D une maison d'édition de cartes à collectionner : un atelier où naissent les extensions, une imprimerie, un magasin et une salle de jeu dans un seul complexe ; des cartes qui deviennent cultes ou se font interdire, des tournois, des commandes à livrer, une équipe, 30 quêtes, cinq étoiles et un rival à battre.
 keywords = jeu cartes collection booster tcg éditeur imprimerie magasin tournoi gestion tycoon simulation 3d
 help = Suivez Nadia, Sam et Bruno : les portraits, à gauche, montrent les quêtes, et une main indique où agir au début.
 help = Une extension : vous donnez la direction (thème, intention, touche, ambition), l'équipe invente les cartes, puis vous jugez la maquette et choisissez le tirage.

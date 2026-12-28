@@ -54,7 +54,7 @@ int main (int n, char **a)
 		else if (c == "ending") { P.queue.clear (), P.panel = PN_NONE; for (int k = 0; k < 9000 && !A.night; k++) A.tick (.05f); run (1.5); }
 		else if (c == "proj") { i >> P.arg; A.proj.dil = -1; if (!A.proj.phase) A.money += 90000, A.startExt (P.arg, P.arg % 3, P.arg % 6, 1, -1, A.extName (P.arg, 1)); else if (P.arg < 0) for (int k = 0; k < 9000 && A.proj.phase != PH_READY; k++) { A.tick (.05f); if (A.proj.dil >= 0) A.answer (0); if (A.night) A.nextDay (); } run (.3); }
 		else if (c == "dil") A.proj.dil = 1, P.open (PN_DILEMMA), run (.6);
-		else if (c == "story") { i >> A.news.story, A.news.ext = 0, A.news.card = 0, P.open (PN_NEWS), run (.6); }
+		else if (c == "story") { i >> A.news.story, A.news.story = std::clamp (A.news.story, 0, NSTORIES - 1), A.news.ext = 0, A.news.card = 0, P.open (PN_NEWS), run (.6); }
 		else if (c == "truck") A.truck = .3f, run (1);
 		else if (c == "load") { std::string f; i >> f; auto v = hostFile (f.c_str ()); printf ("load %d\n", A.load (std::string (v.begin (), v.end ()))); if (A.night) A.nextDay (); W.reset (), P.screen = 1, P.demo = false, P.slot = 2, P.panel = PN_NONE; for (int k = 0; k < 900; k++) A.tick (.05f); A.ev.clear (), run (0.5); }
 		else if (c == "shot") { std::string f; i >> f; hostShot (f.c_str ()); }

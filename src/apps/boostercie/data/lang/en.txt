@@ -1453,7 +1453,7 @@ Les habitués = The regulars
 Les extensions = The sets
 Pas encore croisé = Not met yet
 %d visites = %d visits
- · %d tournois gagnés =  · %d tournaments won
+ · tournois gagnés : %d =  · tournaments won: %d
 Jour %d · %s vendus = Day %d · %s sold
 Sous presse = In print
 %s\n%s\nForce : %d sur 10 · Renommée : %d sur 10 = %s\n%s\nStrength: %d out of 10 · Fame: %d out of 10
@@ -1568,3 +1568,4 @@ Trois objectifs sur cinq : de nouvelles pièces, de nouveaux publics, une équip
 Souris : tirer pour se déplacer, molette pour zoomer, clic pour agir, clic droit ou appui long pour la fiche d'un meuble.\nClavier : flèches se déplacer, A et E tourner la vue, B catalogue, M déplacer, X vendre, R tourner un objet, Espace pause, 1 et 3 la vitesse, C recentrer, P photo, F9 plein écran, Échap menu. = Mouse: drag to move, wheel to zoom, click to act, right click or long press for an object's sheet.\nKeyboard: arrows to move, A and E turn the view, B catalogue, M move, X sell, R turn an object, Space pause, 1 and 3 speed, C centre, P photo, F9 full screen, Esc menu.
 Des cartes, une presse, un magasin et des gens formidables = Cards, a press, a shop and wonderful people
 Sans rien écrire : Booster & Cie = Leave it blank: Booster & Cie
+%s + %s : %s = %s + %s: %s

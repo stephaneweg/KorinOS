@@ -799,7 +799,7 @@ static void albumP ()
 			U.rect (X, Y, 510, 96, 15, s.visits ? 0xffffff : 0xdde3ee), U.icon (G.model (r.model), X + 48, Y + 47, 92, r.variant, s.visits ? 1 : .35f, !s.visits, .35f, 1);
 			if (!s.visits) { U.text (X + 100, Y + 54, 16, tr ("Pas encore croisé"), C_SOFT); continue; }
 			int k = s.visits >= 16 ? 3 : s.visits >= 9 ? 2 : s.visits >= 4 ? 1 : 0; static const int NX[4] = { 4, 9, 16, 16 };
-			U.text (X + 100, Y + 28, 18, tr (r.name), C_INK, LEFT, TITLE), U.text (X + 494, Y + 28, 13, fmt (tr ("%d visites"), s.visits) + (s.wins ? fmt (tr (" · %d tournois gagnés"), s.wins) : ""), C_SOFT, RIGHT);
+			U.text (X + 100, Y + 28, 18, tr (r.name), C_INK, LEFT, TITLE), U.text (X + 494, Y + 28, 13, fmt (tr ("%d visites"), s.visits) + (s.wins ? fmt (tr (" · tournois gagnés : %d"), s.wins) : ""), C_SOFT, RIGHT);
 			para_ (X + 100, Y + 34, 390, 36, 15, tr (r.line[k]), C_INK); if (k < 3) U.bar (X + 100, Y + 78, 120, 8, (float) s.visits / (float) NX[k], C_GOLD); else U.icon ("i_heart", X + 110, Y + 80, 22);
 		}
 		return;
