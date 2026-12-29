@@ -796,6 +796,12 @@ void World::foeTurn (Actor &a, Reply &r)
 
 // --- ce que sait le MJ ------------------------------------------------------------------------------------------------
 
+std::string World::mimicOf (const Actor &a) const
+{
+	auto ar = areas.find (a.area);
+	if (ar != areas.end ()) EACH (s, (**ar->second->j)["scenes"]) EACH (d, (*s)["actors"]) if (a.id == (*d)["id"].asStr () && (*d)["mimic"].isStr ()) return (*d)["mimic"].asStr ();
+	return (*rules)["monsters"][a.def.c_str ()]["mimic"].asStr (a.mimic.c_str ());
+}
 std::string World::bags () const
 {
 	std::string s;
@@ -955,7 +961,7 @@ bool World::save (const std::string &path) const
 	w.key ("actors"), w.beginArr ();
 	for (auto &a : actors) {
 		w.beginObj ();
-		text ("id", a.id), text ("name", a.name), text ("model", a.model), text ("kind", a.kind), text ("side", a.side), text ("area", a.area), text ("weapon", a.weapon), text ("voice", a.voice), text ("def", a.def), text ("role", a.role);
+		text ("id", a.id), text ("name", a.name), text ("model", a.model), text ("kind", a.kind), text ("side", a.side), text ("area", a.area), text ("weapon", a.weapon), text ("voice", a.voice), text ("mimic", a.mimic), text ("def", a.def), text ("role", a.role);
 		w.key ("n"), w.beginArr (true);
 		for (int v : { a.player, a.at.x, a.at.y, a.hp, a.hpMax, a.armor, a.level, a.speed, (int) a.hidden, (int) a.dead, (int) a.down, (int) a.stable, a.saveOk, a.saveKo, (int) a.acted, a.moved, a.tests, a.passed, a.kills, a.dealt, a.taken, a.spoke, (int) lroundf (a.face * 1000), a.big, a.stamp }) w.integer (v);
 		w.endArr ();
@@ -997,7 +1003,7 @@ bool World::resume (const std::string &path, std::string &err)
 	EACH (s, j["actors"]) {
 		const Val &q = *s, &k = q["n"];
 		Actor a;
-		a.id = q["id"].asStr (), a.name = q["name"].asStr (), a.model = q["model"].asStr (), a.kind = q["kind"].asStr (), a.side = q["side"].asStr (), a.area = q["area"].asStr (), a.weapon = q["weapon"].asStr (), a.voice = q["voice"].asStr (), a.def = q["def"].asStr (), a.role = q["role"].asStr ();
+		a.id = q["id"].asStr (), a.name = q["name"].asStr (), a.model = q["model"].asStr (), a.kind = q["kind"].asStr (), a.side = q["side"].asStr (), a.area = q["area"].asStr (), a.weapon = q["weapon"].asStr (), a.voice = q["voice"].asStr (), a.mimic = q["mimic"].asStr (), a.def = q["def"].asStr (), a.role = q["role"].asStr ();
 		int i = 0;
 		auto g = [&] { return k[(unsigned) i++].asInt (); };
 		a.player = g (), a.at.x = g (), a.at.y = g (), a.hp = g (), a.hpMax = g (), a.armor = g (), a.level = g (), a.speed = g (), a.hidden = g (), a.dead = g (), a.down = g (), a.stable = g (), a.saveOk = g (), a.saveKo = g (), a.acted = g (), a.moved = g (), a.tests = g (), a.passed = g (), a.kills = g (), a.dealt = g (), a.taken = g (), a.spoke = g (), a.face = (float) g () / 1000, a.big = g (), a.stamp = g ();

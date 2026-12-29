@@ -41,17 +41,17 @@
 					"on": { "fouiller": { "do": [{ "give": "medaillon" }, { "flag": "connait_elia" }, { "tell": "Trois crochets vides, une odeur de métal chaud. Sur l'établi, un médaillon oublié : une petite fille qui rit. Au dos : « Élia, sept hivers. »" }] } } }
 			],
 			"actors": [
-				{ "id": "huguette", "name": "Huguette", "voice": "voice_592", "role": "la mairesse, énergique, tutoie tout le monde, cache sa peur derrière la soupe", "model": "mayor", "at": [6, 4], "face": 0.4,
+				{ "id": "huguette", "name": "Huguette", "voice": "voice_592", "mimic": "femme", "role": "la mairesse, énergique, tutoie tout le monde, cache sa peur derrière la soupe", "model": "mayor", "at": [6, 4], "face": 0.4,
 					"on": {
 						"parler": [{ "flag": "parle_maire" }, { "give": "soupe" }, { "tell": "Huguette tend une gourde de soupe. La neige fond, la montagne grogne, et Ysaure, la fondeuse, est partie il y a dix jours avec les trois cloches de la chapelle. Il faut quelqu'un pour aller voir là-haut. Le vieux Magni en sait plus long." }],
 						"questionner_sur_ysaure": [{ "flag": "connait_elia" }, { "tell": "Huguette baisse la voix : Ysaure a perdu sa fille, Élia, de froid, il y a trois hivers. Depuis, elle ne dormait plus. Ces derniers temps elle souriait, et disait que l'hiver allait finir." }]
 					} },
-				{ "id": "magni", "name": "Magni", "voice": "voice_3159", "role": "vieux nain mineur, bourru, dernier descendant des nains de Karn ; ses genoux ne montent plus la montagne", "model": "dwarf", "held": ["h_mug"], "at": [9, 4], "face": -0.4,
+				{ "id": "magni", "name": "Magni", "voice": "voice_3159", "mimic": "vieux", "role": "vieux nain mineur, bourru, dernier descendant des nains de Karn ; ses genoux ne montent plus la montagne", "model": "dwarf", "held": ["h_mug"], "at": [9, 4], "face": -0.4,
 					"on": {
 						"parler": [{ "flag": "parle_magni" }, { "flag": "sait_cloches" }, { "tell": "Magni explique : ces cloches, ce sont celles de ses ancêtres, une d'eau, une de vent, une de pierre. Ensemble elles ouvrent la porte de Karn, et elles chantent une berceuse. Pour qui ? Il hésite : pour ce qui dort dessous. Des bergers ont vu briller quelque chose sous la glace du lac, et entendu tinter la tour du Guet. La troisième, les gobelins la font sonner chaque soir." }],
 						"questionner_sur_le_dragon": [{ "flag": "sait_dragon" }, { "tell": "Magni finit par lâcher le mot : un dragon. Vharok. Il craint le froid, et son feu ne traverse pas la pierre. Son arrière-grand-père disait : « Quand il se tait, cache-toi. »" }]
 					} },
-				{ "id": "lison", "name": "Lison", "voice": "voice_3141", "role": "huit ans, courageuse, têtue, parle très vite", "model": "child", "at": [10, 7], "face": -0.8,
+				{ "id": "lison", "name": "Lison", "voice": "voice_3141", "mimic": "enfant", "role": "huit ans, courageuse, têtue, parle très vite", "model": "child", "at": [10, 7], "face": -0.8,
 					"on": { "parler": [{ "flag": "sait_tom" }, { "give": "potion" }, { "tell": "Lison raconte que son grand frère Tom a voulu suivre Ysaure, et que les gobelins l'ont pris. Elle donne la fiole de sa grand-mère, « pour quand on a mal »." }] } }
 			]
 		},
@@ -113,7 +113,7 @@
 				{ "id": "collet", "cells": [6, 4, 1, 1], "when": "not perrine_libre", "do": [{ "sound": "trap" }, { "tell": "Un nœud coulant claque sous la neige !" }, { "test": "acrobaties", "dc": 12, "why": "Sauter hors du collet", "pass": [{ "tell": "Un bond de côté : le collet se referme sur le vide." }], "fail": [{ "hurt": "1d6", "type": "contondant" }, { "tell": "Le voilà pendu par un pied, la tête dans la neige. Rien de cassé, sauf l'orgueil." }] }] }
 			],
 			"actors": [
-				{ "id": "perrine", "name": "Perrine", "voice": "voice_589", "role": "chasseuse, sèche et drôle, déteste devoir quelque chose à quelqu'un", "model": "huntress", "held": ["h_bow"], "at": [3, 5], "face": 1.57,
+				{ "id": "perrine", "name": "Perrine", "voice": "voice_589", "mimic": "femme", "role": "chasseuse, sèche et drôle, déteste devoir quelque chose à quelqu'un", "model": "huntress", "held": ["h_bow"], "at": [3, 5], "face": 1.57,
 					"on": {
 						"parler": { "once": false, "do": [{ "tell": "Perrine a la jambe prise dans un piège à mâchoires. Elle a vu Ysaure monter à la tour du Guet, au nord, avec une cloche. Et le grand tas de pierres, là-haut, n'est pas un tas de pierres : il pose des questions." }] },
 						"liberer": { "once": false, "when": "not perrine_libre", "refuse": "Elle est déjà libre.", "do": [{ "test": "athletisme", "dc": 10, "why": "Ouvrir les mâchoires du piège", "pass": [{ "flag": "perrine_libre" }], "fail": [{ "hurt": "1d4", "type": "tranchant" }, { "tell": "Les mâchoires se referment sur les doigts. Perrine rit, puis s'excuse." }] }, { "when": "perrine_libre", "tell": "Le piège cède. Perrine se relève en boitant : « J'ai une dette. Je paie toujours mes dettes. » Elle conseille de ne pas mentir au Guet, et d'écouter le vent." }] },
@@ -151,7 +151,7 @@
 					} }
 			],
 			"actors": [
-				{ "id": "guet", "type": "golem_garde", "name": "Le Guet", "voice": "voice_3159", "side": "neutral", "role": "golem de pierre, lent, poli, triste, adore les réponses justes", "at": [6, 4],
+				{ "id": "guet", "type": "golem_garde", "name": "Le Guet", "voice": "voice_3159", "mimic": "pierre", "side": "neutral", "role": "golem de pierre, lent, poli, triste, adore les réponses justes", "at": [6, 4],
 					"on": {
 						"parler": { "once": false, "do": [{ "tell": "Le Guet parle comme on roule un rocher : « Je n'ai pas de mains et j'ouvre les portes. Je n'ai pas de bouche et je hurle. Qui suis-je ? »" }] },
 						"bonne_reponse": { "words": ["vent", "vents", "bourrasque", "rafale", "tempete", "souffle", "bise"], "do": [{ "flag": "guet_passe" }, { "fx": "neige" }, { "tell": "« Le vent », répète le Guet, et une petite avalanche glisse de ses épaules : c'est un rire. Il s'écarte. « Montez. Vous êtes les premiers depuis trois cents ans. »" }] },
@@ -192,7 +192,7 @@
 						"voler": { "when": "not has.cloche_pierre", "refuse": "Le groupe l'a déjà.", "do": [{ "test": "crochetage", "dc": 15, "why": "Décrocher la cloche sans la faire sonner", "pass": [{ "give": "cloche_pierre" }, { "remove": "perche" }, { "tell": "Une main, un chiffon autour du battant : elle est dans le sac. Il ne faut pas traîner." }], "fail": [{ "fx": "note_pierre" }, { "tell": "Dong. Silence. Tout le camp se lève." }, { "side": "foes", "to": "grakk" }, { "side": "foes", "to": "pif" }, { "side": "foes", "to": "paf" }, { "side": "foes", "to": "pouf" }, { "combat": true }] }] } } }
 			],
 			"actors": [
-				{ "id": "grakk", "type": "grakk", "name": "Grakk", "voice": "voice_3159", "side": "neutral", "role": "chef gobelin, cuisinier raté, orgueilleux, cœur tendre qu'il cache ; parle de lui à la troisième personne", "at": [8, 4], "face": -1.57,
+				{ "id": "grakk", "type": "grakk", "name": "Grakk", "voice": "voice_3159", "mimic": "rauque", "side": "neutral", "role": "chef gobelin, cuisinier raté, orgueilleux, cœur tendre qu'il cache ; parle de lui à la troisième personne", "at": [8, 4], "face": -1.57,
 					"on": {
 						"parler": { "once": false, "do": [{ "tell": "Grakk raconte que le feu a pris leur maison, dans la mine. La dame en rouge lui a donné la cloche pour qu'il ne laisse passer personne. Grakk n'aime pas la dame en rouge. Grakk aime la soupe." }] },
 						"donner_la_soupe": { "when": "has.soupe", "refuse": "Le groupe n'a plus de soupe.", "do": [{ "take": "soupe" }, { "flag": "pacte_gobelin" }, { "tell": "Grakk goûte, s'assoit, et pleure un peu. « C'est donc ça, la soupe. » Il fait un pacte : la cloche et le garçon, contre la mine rendue aux gobelins. Et la recette." }] },
@@ -202,7 +202,7 @@
 				{ "id": "pif", "type": "gobelin", "name": "Pif", "side": "neutral", "role": "gobelin, applaudit tout ce que dit Grakk", "at": [9, 2], "face": -1.57 },
 				{ "id": "paf", "type": "gobelin_archer", "name": "Paf", "side": "neutral", "role": "gobelin, contredit Pif", "at": [10, 6], "face": -1.57, "when": "players > 2" },
 				{ "id": "pouf", "type": "gobelin", "name": "Pouf", "side": "neutral", "role": "gobelin, a toujours froid", "at": [6, 7], "face": 3.14, "when": "players > 4" },
-				{ "id": "tom", "name": "Tom", "voice": "voice_589", "role": "quatorze ans, frère de Lison, honteux de s'être fait prendre", "model": "farmer", "at": [13, 6], "face": 0 }
+				{ "id": "tom", "name": "Tom", "voice": "voice_589", "mimic": "jeune", "role": "quatorze ans, frère de Lison, honteux de s'être fait prendre", "model": "farmer", "at": [13, 6], "face": 0 }
 			]
 		},
 		"lac": {

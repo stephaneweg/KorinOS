@@ -514,17 +514,18 @@ void Table::hud ()
 	if (!menu && canTalk () && world->turn < 0 && !U.over && U.area (0, 0, U.w, U.h)) { Cell c; if (stage.cellAt (U.mx * U.s, U.my * U.s, c)) walk (c.x, c.y); }
 	if (menu) {
 		U.rect (0, 0, U.w, U.h, 0, INK, .55f);
-		plate (cx - 200, U.h / 2 - 190, 400, 440, .96f, 20);
+		plate (cx - 200, U.h / 2 - 212, 400, 502, .96f, 20);
 		U.text (cx, U.h / 2 - 148, 28, "Pause", 0xffdf94, CENTER, kv::TITLE);
-		U.fit (cx, U.h / 2 + 236, 12, 370, std::string ("Maître du jeu : ") + (master ? master->name () : "") + (served.empty () ? "" : " (" + served + ")") + "   ·   I : les sacs", DIM, CENTER);
+		U.fit (cx, U.h / 2 + 278, 12, 370, std::string ("Maître du jeu : ") + (master ? master->name () : "") + (served.empty () ? "" : " (" + served + ")") + "   ·   I : les sacs", DIM, CENTER);
 		float y = U.h / 2 - 126;
 		if (push (cx - 150, y, 300, 40, "Reprendre")) menu = false;
 		auto level = [&] (const char *n, int &v, float yy) { U.text (cx - 150, yy + 22, 15, n, PAPER); if (push (cx + 30, yy, 34, 30, "-")) v = std::max (0, v - 1), storeConfig (); U.text (cx + 90, yy + 22, 16, str ("%d", v), PAPER, CENTER); if (push (cx + 116, yy, 34, 30, "+")) v = std::min (10, v + 1), storeConfig (); };
 		level ("Volume du MJ", cfg.volume, y + 54), level ("Musique", cfg.music, y + 90), level ("Effets", cfg.sound, y + 126);
 		if (push (cx - 150, y + 170, 300, 36, cfg.turned ? "Textes : des deux côtés" : "Textes : d'un seul côté")) cfg.turned = !cfg.turned, storeConfig ();
 		if (push (cx - 150, y + 214, 300, 36, std::string ("Voix du MJ : ") + voiceName ())) nextVoice ();
-		if (push (cx - 150, y + 258, 300, 36, "Mire du projecteur")) menu = false, calib = true;
-		if (push (cx - 150, y + 302, 300, 40, "Sauver et quitter")) menu = false, act = HOME;
+		if (push (cx - 150, y + 258, 300, 36, cfg.mimic == 1 ? "Personnages : le MJ les imite" : cfg.mimic ? "Personnages : à deux voix" : "Personnages : chacun sa voix")) cfg.mimic = (cfg.mimic + 1) % 3, storeConfig ();
+		if (push (cx - 150, y + 302, 300, 36, "Mire du projecteur")) menu = false, calib = true;
+		if (push (cx - 150, y + 346, 300, 40, "Sauver et quitter")) menu = false, act = HOME;
 	}
 }
 

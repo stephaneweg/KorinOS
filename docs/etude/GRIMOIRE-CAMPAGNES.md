@@ -246,6 +246,12 @@ Korin que, plus tard, avec un serveur sur un autre système.
 
 À essayer d'abord : un seul écran, et le délai entre un coup reçu et la jauge qui baisse.
 
+### L'inventaire en icônes (idée de l'utilisateur, 29/12/2026)
+
+Sous la vignette, une barre de petites icônes : ce que le héros a en main et porte, dans 3 ou 4 cases. À décider : le sac est-il
+vraiment limité à ce nombre (une règle, qui oblige à se répartir les objets), ou la barre montre-t-elle les premiers et « +2 » ?
+Il faut une icône par objet, donnée par le jeu (`rules.json`, `items`). La même barre peut servir aux vignettes projetées.
+
 ## 16. Le poste de chaque joueur, tout en USB (idée de l'utilisateur, 29/12/2026)
 
 À faire plus tard, rien n'est essayé. Par siège : un bouton d'arcade, un écran, un micro.

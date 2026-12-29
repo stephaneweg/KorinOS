@@ -75,7 +75,7 @@
 					} }
 			],
 			"actors": [
-				{ "id": "dorin", "name": "Dorin", "voice": "voice_3159", "role": "architecte nain, squelette depuis trois cents ans, exquisement poli, maniaque du rangement, s'offusque qu'on le trouve effrayant", "model": "dorin", "held": ["h_hammer"], "at": [9, 5], "face": -0.4,
+				{ "id": "dorin", "name": "Dorin", "voice": "voice_3159", "mimic": "caverneux", "role": "architecte nain, squelette depuis trois cents ans, exquisement poli, maniaque du rangement, s'offusque qu'on le trouve effrayant", "model": "dorin", "held": ["h_hammer"], "at": [9, 5], "face": -0.4,
 					"on": {
 						"parler": { "once": false, "do": [{ "flag": "sait_pont" }, { "tell": "Dorin s'excuse pour la poussière. Le pont se relève au treuil, mais les braisillons ont emporté la manivelle dans la galerie, à l'ouest. « Une dame en rouge est passée. Elle n'a pas essuyé ses pieds. »" }] },
 						"demander_conseil": { "once": false, "do": [{ "flag": "sait_dragon" }, { "tell": "Dorin compte sur ses phalanges : l'archive, à l'est, garde le vrai nom de Vharok ; le roi, dans sa tombe, garde un lingot de givracier ; et la forge, au nord de la galerie, saurait en faire une arme. Et s'il inspire, il faut un pilier entre lui et vous." }] }
@@ -238,7 +238,7 @@
 					"on": { "se_reposer": { "when": "ysaure_reglee and not combat", "refuse": "Pas tant qu'Ysaure est là.", "again": "La source est tarie.", "do": [{ "level": 4 }, { "rest": true, "revive": true }, { "fx": "soin" }, { "tell": "L'eau est glacée, elle vient de la neige, tout là-haut. Les blessures se ferment. Chacun se sent prêt, ou fait semblant." }] } } }
 			],
 			"actors": [
-				{ "id": "ysaure", "type": "ysaure", "voice": "voice_3137", "side": "neutral", "role": "fondeuse de cloches, brillante, brisée par la mort de sa fille Élia ; parle doucement", "at": [7, 3],
+				{ "id": "ysaure", "type": "ysaure", "voice": "voice_3137", "mimic": "douce", "side": "neutral", "role": "fondeuse de cloches, brillante, brisée par la mort de sa fille Élia ; parle doucement", "at": [7, 3],
 					"on": {
 						"parler": { "once": false, "do": [{ "tell": "Ysaure ne se retourne pas. Elle ne veut de mal à personne. Le dragon a promis un été sans fin, et plus un enfant ne mourra de froid. Elle a peur qu'on l'arrête si près du but." }] },
 						"montrer_le_medaillon": { "when": "has.medaillon and not ysaure_reglee", "refuse": "Le groupe n'a pas de médaillon à lui montrer.", "do": [{ "take": "medaillon" }, { "flag": "ysaure_reglee" }, { "flag": "ysaure_alliee" }, { "flag": "connait_nom" }, { "side": "neutral", "to": "ysaure" }, { "side": "neutral", "to": "marteleur" }, { "tell": "Ysaure prend le médaillon à deux mains. Le Marteleur baisse les bras. « Élia aimait la neige », dit-elle enfin. Elle donne le vrai nom qu'elle a entendu en rêve : Auvharokh. Et elle promet de fêler ses écailles, s'il le faut, avec sa voix de fondeuse." }] },

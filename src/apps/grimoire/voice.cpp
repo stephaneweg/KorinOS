@@ -1,5 +1,6 @@
 // voice.cpp -- Grimoire : synthèse et transcription (voice.h).
 #include "voice.h"
+#include "mimic.h"
 #include "core.h"
 #include <math.h>
 #include <pthread.h>
@@ -28,7 +29,7 @@ static const Key KEYS[] = {
 	{ "claude_key", &Config::claudeKey, 0, 0, 0, "la clé d'API d'Anthropic, si brain = claude" },
 	{ "mistral_model", &Config::mistralModel, 0, 0, 0, "les modèles de Mistral, du préféré au secours, séparés par des virgules" }, { "claude_model", &Config::claudeModel, 0, 0, 0, "" }, { "claude_code_model", &Config::codeModel, 0, 0, 0, "opus, sonnet ou haiku, si brain = claude-code" }, { "claude_effort", &Config::effort, 0, 0, 0, "low, medium, high : la réflexion avant de répondre" },
 	{ "stt_model", &Config::sttModel, 0, 0, 0, "" }, { "tts_model", &Config::ttsModel, 0, 0, 0, "" }, { "mistral_url", &Config::mistralUrl, 0, 0, 0, "" }, { "claude_url", &Config::claudeUrl, 0, 0, 0, "" },
-	{ "narrator", &Config::narrator, 0, 0, 0, "la voix du MJ, un numéro ou un nom de Mistral (vide : celle du jeu)" }, { "voice", 0, 0, 0, &Config::voice, "1 : la narration est dite" }, { "volume", 0, 0, &Config::volume, 0, "la voix, 0 à 10" }, { "music", 0, 0, &Config::music, 0, "" }, { "sound", 0, 0, &Config::sound, 0, "" },
+	{ "narrator", &Config::narrator, 0, 0, 0, "la voix du MJ, un numéro ou un nom de Mistral (vide : celle du jeu)" }, { "mimic", 0, 0, &Config::mimic, 0, "1 : le MJ imite tous les personnages ; 2 : woman fait les femmes et les enfants ; 0 : chacun a sa voix" }, { "woman", &Config::woman, 0, 0, 0, "" }, { "voice", 0, 0, 0, &Config::voice, "1 : la narration est dite" }, { "volume", 0, 0, &Config::volume, 0, "la voix, 0 à 10" }, { "music", 0, 0, &Config::music, 0, "" }, { "sound", 0, 0, &Config::sound, 0, "" },
 	{ "margin", 0, &Config::margin, 0, 0, "marge du projecteur, en points (la mire : F2)" }, { "both_sides", 0, 0, 0, &Config::turned, "1 : les textes des deux côtés de la table" },
 	{ "price_in", 0, &Config::priceIn, 0, 0, "dollars par million de jetons lus (0 : le coût n'est pas compté)" }, { "price_cached", 0, &Config::priceCached, 0, 0, "" }, { "price_out", 0, &Config::priceOut, 0, 0, "" },
 	{ "price_stt", 0, &Config::priceStt, 0, 0, "dollars par minute écoutée" }, { "price_tts", 0, &Config::priceTts, 0, 0, "dollars par millier de caractères dits" },
@@ -113,7 +114,7 @@ std::vector<std::string> sentences (const std::string &text, size_t min, size_t 
 // --- dire -------------------------------------------------------------------------------------------------------------
 
 namespace speech {
-struct Clip { int id; std::string text, voice; std::vector<short> pcm; bool done = false, failed = false; double pos = 0; };
+struct Clip { int id; std::string text, voice, mimic; bool woman = false; std::vector<short> pcm; bool done = false, failed = false; double pos = 0; };
 typedef std::shared_ptr<Clip> P;
 static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t cv = PTHREAD_COND_INITIALIZER;
@@ -144,6 +145,8 @@ static void *loop (void *)
 		}
 		std::string body = "{\"model\":" + quote (cfg.ttsModel) + ",\"voice_id\":" + quote (c->voice) + ",\"response_format\":\"pcm\",\"stream\":true,\"input\":" + quote (c->text) + "}", why;
 		uint8_t f4[4]; int nf = 0;
+		Mimic as (mimicry (c->mimic), c->woman);
+		size_t got = 0;
 		Sse sse;
 		sse.data = [&] (const std::string &d) {
 			size_t a = d.find ("\"audio_data\"");
@@ -162,16 +165,20 @@ static void *loop (void *)
 				float x; memcpy (&x, f4, 4);
 				s.push_back ((short) std::max (-32767.0f, std::min (32767.0f, x == x ? x * 32767 : 0)));
 			}
+			got += s.size (), s = as.push (s);
 			Lock l (mu);
 			c->pcm.insert (c->pcm.end (), s.begin (), s.end ());
 		};
 		int code = http.post (cfg.mistralUrl + "/v1/audio/speech", "Authorization: Bearer " + cfg.mistralKey + "\r\nAccept: text/event-stream\r\n", "application/json", body, [&] (const char *p, size_t n) { sse.feed (p, n); return !cut; });
 		sse.feed ("\n", 1);
+		std::vector<short> end;
+		if (got) end = as.push ({}, true);
 		Lock l (mu);
-		c->done = true, c->failed = c->pcm.empty ();
+		c->pcm.insert (c->pcm.end (), end.begin (), end.end ());
+		c->done = true, c->failed = !got;
 		if (c->failed && code == 403 && http.err.find ("guardrail") != std::string::npos) lastErr = "une phrase refusée par le filtre du service de voix : elle se lit à l'écran";
 		else if (c->failed && !cut) lastErr = "voix : " + (!why.empty () ? why : code ? str ("HTTP %d ", code) + http.err.substr (0, 160) : http.err);
-		if (!c->failed) { UsageLock u; usage.chars += (long) c->text.size (), usage.spoken += (double) c->pcm.size () / 24000; }
+		if (!c->failed) { UsageLock u; usage.chars += (long) c->text.size (), usage.spoken += (double) got / 24000; }
 	}
 }
 void start (const Config &c)
@@ -189,12 +196,12 @@ void stop ()
 	pthread_join (th, nullptr);
 	running = false;
 }
-int say (const std::string &t, const std::string &voice)
+int say (const std::string &t, const std::string &voice, const std::string &mimic, bool woman)
 {
 	if (!running || t.empty ()) return 0;
 	Lock l (mu);
 	P c = std::make_shared<Clip> ();
-	c->id = ++next_, c->text = t, c->voice = voice;
+	c->id = ++next_, c->text = t, c->voice = voice, c->mimic = mimic, c->woman = woman;
 	clips[c->id] = c, todo.push_back (c);
 	pthread_cond_signal (&cv);
 	return c->id;

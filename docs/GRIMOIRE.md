@@ -62,6 +62,12 @@ La clé Mistral reste nécessaire pour la voix et l'écoute.
 Marie (`fr_marie`, la seule qui change de ton), une autre Marie, Manon, Léa, Camille (`narrator` dans `config.ini`). Le MJ et son modèle sont écrits en bas de la pause et
 dans le journal de la partie.
 
+**Les imitations** (`mimic.cpp`) : Voxtral ne suit pas de consigne de jeu (il la refuse, ou la lit). Le moteur transforme donc
+lui-même la voix du MJ quand un personnage parle : grave, rauque, aigu, enfant, jeune, femme, douce, vieille, vieux, caverneux,
+géant, pierre. Le jeu la choisit par `"mimic"` (personnage d'une zone, ou monstre de `rules.json`) ; pour les autres, le MJ la donne
+à l'outil `parler` (`imitation`), et elle reste au personnage. Le réglage `mimic` (pause, « Personnages ») : 1, le MJ imite tout le
+monde ; 2, la voix `woman` (`fr_marie`) fait les femmes et les enfants ; 0, chacun a sa `voice`.
+
 **Les sacs** : le moteur tient ce que chacun a en main et porte ; `has.objet` est vrai si un seul du groupe l'a. Le MJ reçoit les sacs
 à chaque parole, les relit par l'outil `inventaire`, et un refus lié à un objet dit qui l'a (`World::owns`).
 

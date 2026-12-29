@@ -1,4 +1,5 @@
 // stage.cpp -- Grimoire : la scène en 3D (stage.h). Tout ce qui est montré est nommé par les fichiers du jeu.
+#include "mimic.h"
 #include "stage.h"
 #include <math.h>
 #include <string.h>
@@ -383,11 +384,13 @@ void Stage::update (float dt, float now, bool hurry)
 	time = now;
 	// la voix : demandée dès que la réplique est écrite, pour qu'elle soit prête à son tour
 	for (auto &e : w->ev) if (e.k == E_SAY && !e.voice) {
-		std::string v;
-		if (Actor *a = e.who.empty () ? nullptr : w->actor (e.who)) v = a->voice;
-		if (e.who.empty () && !cfg->narrator.empty ()) v = cfg->narrator;
+		std::string v, as;
+		bool woman = false;
+		if (Actor *a = e.who.empty () ? nullptr : w->actor (e.who)) { if (cfg->mimic) as = w->mimicOf (*a); else v = a->voice; }
+		if (const Mimicry *m = cfg->mimic == 2 ? mimicry (as) : nullptr) if (m->wpitch > 0) woman = true, v = cfg->woman;
+		if (v.empty () && (e.who.empty () || cfg->mimic)) v = cfg->narrator;
 		if (v.empty ()) v = (*w->game)["voice"].asStr ("fr_marie");
-		int id = speech::say (e.text, v.find ("{}") != std::string::npos ? replaceAll (v, "{}", e.extra) : std::count (v.begin (), v.end (), '_') < 2 && !isdigit ((unsigned char) v.back ()) ? v + "_" + e.extra : v);
+		int id = speech::say (e.text, v.find ("{}") != std::string::npos ? replaceAll (v, "{}", e.extra) : std::count (v.begin (), v.end (), '_') < 2 && !isdigit ((unsigned char) v.back ()) ? v + "_" + e.extra : v, as, woman);
 		e.voice = id ? id : -1;
 	}
 	for (auto &e : w->ev) if (e.voice < 0) e.voice = 0, e.b = 1;	// (pas de voix)

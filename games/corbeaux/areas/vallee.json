@@ -35,9 +35,9 @@
 					"on": { "fouiller": { "do": [{ "test": "perception", "dc": 10, "why": "Regarder au fond du puits", "pass": [{ "give": "potion" }, { "tell": "Une fiole était cachée dans le seau." }], "fail": [{ "tell": "Rien que de l'eau noire, et un corbeau qui ricane." }] }] } } }
 			],
 			"actors": [
-				{ "id": "odile", "voice": "fr_marie", "name": "Odile", "role": "la doyenne, digne et cassante ; descendante du passeur qui a trahi le roi, elle en a honte et change de sujet quand on parle de lui", "model": "elder", "held": ["h_staff"], "at": [9, 3],
+				{ "id": "odile", "voice": "fr_marie", "mimic": "vieille", "name": "Odile", "role": "la doyenne, digne et cassante ; descendante du passeur qui a trahi le roi, elle en a honte et change de sujet quand on parle de lui", "model": "elder", "held": ["h_staff"], "at": [9, 3],
 					"on": { "parler": [{ "flag": "parle_odile" }, { "flag": "sait_cle" }, { "tell": "Odile supplie qu'on referme la crypte du cimetière, au nord-est, après le pont. Elle avait une clé d'argent : le fossoyeur la portait, les gobelins du pont l'ont dépouillé. Elle évite de parler du roi." }] } },
-				{ "id": "aubergiste", "voice": "voice_589", "name": "Bertille", "role": "l'aubergiste, chaleureuse, bavarde, offre à manger à qui l'écoute", "model": "innkeeper", "held": ["h_mug"], "at": [3, 3],
+				{ "id": "aubergiste", "voice": "voice_589", "mimic": "femme", "name": "Bertille", "role": "l'aubergiste, chaleureuse, bavarde, offre à manger à qui l'écoute", "model": "innkeeper", "held": ["h_mug"], "at": [3, 3],
 					"on": { "parler": [{ "flag": "parle_aubergiste" }, { "tell": "Bertille raconte que les gobelins du pont ne sont pas méchants, seulement affamés. Elle donne une miche de pain." }, { "give": "pain" }] } }
 			]
 		},
@@ -67,7 +67,7 @@
 				{ "id": "peage", "cells": [8, 4, 1, 2], "do": [{ "tell": "Grukk lève sa massue : « Halte ! C'est notre pont. On paie, ou on nage ! » Les corbeaux tournent la tête tous ensemble." }, { "fx": "corbeaux" }], "when": "not dead.grukk and not peage" }
 			],
 			"actors": [
-				{ "id": "grukk", "voice": "voice_3159", "type": "grukk", "side": "neutral", "role": "chef des gobelins, fier, affamé, vexé qu'on le traite de monstre", "at": [11, 4], "face": -1.57,
+				{ "id": "grukk", "voice": "voice_3159", "mimic": "rauque", "type": "grukk", "side": "neutral", "role": "chef des gobelins, fier, affamé, vexé qu'on le traite de monstre", "at": [11, 4], "face": -1.57,
 					"on": {
 						"parler": [{ "flag": "sait_cle" }, { "tell": "Grukk a faim et s'ennuie. La clé qui brille à son cou, il l'a prise à un vieux qui dormait près des tombes. Il veut bien l'échanger." }],
 						"donner_a_manger": { "when": "has.pain", "refuse": "Le groupe n'a rien à lui donner à manger.", "do": [{ "take": "pain" }, { "flag": "peage" }, { "give": "cle_argent" }, { "tell": "Grukk mord dans le pain, ferme les yeux, et lance la clé d'argent. « Passez. Vous êtes invités. »" }] },
@@ -75,8 +75,8 @@
 						"intimider": { "do": [{ "test": "intimidation", "dc": 14, "why": "Faire peur à Grukk", "pass": [{ "flag": "peage" }, { "give": "cle_argent" }, { "tell": "Les gobelins reculent. Grukk pose la clé par terre et s'écarte." }], "fail": [{ "tell": "Grukk éclate de rire, puis cesse de rire." }, { "side": "foes", "to": "grukk" }, { "side": "foes", "to": "snik" }, { "side": "foes", "to": "frouf" }, { "combat": true }] }] },
 						"defeat": [{ "flag": "peage" }, { "give": "cle_argent" }]
 					} },
-				{ "id": "snik", "voice": "voice_3141", "type": "gobelin", "name": "Snik", "side": "neutral", "role": "gobelin nerveux qui répète la fin des phrases de Grukk", "at": [12, 3], "face": -1.57 },
-				{ "id": "frouf", "voice": "voice_3137", "type": "gobelin", "name": "Frouf", "side": "neutral", "role": "gobelin rêveur, aime les corbeaux", "at": [12, 5], "face": -1.57 }
+				{ "id": "snik", "voice": "voice_3141", "mimic": "aigu", "type": "gobelin", "name": "Snik", "side": "neutral", "role": "gobelin nerveux qui répète la fin des phrases de Grukk", "at": [12, 3], "face": -1.57 },
+				{ "id": "frouf", "voice": "voice_3137", "mimic": "jeune", "type": "gobelin", "name": "Frouf", "side": "neutral", "role": "gobelin rêveur, aime les corbeaux", "at": [12, 5], "face": -1.57 }
 			]
 		},
 		"champs": {

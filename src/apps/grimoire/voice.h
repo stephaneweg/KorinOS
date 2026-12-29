@@ -14,6 +14,8 @@ struct Config {			// HOME:/grimoire/config.ini, et le coffre à secrets pour les
 	std::string mistralModel = "mistral-small-latest, voxtral-small-latest", claudeModel = "claude-opus-5-6", codeModel = "opus", effort = "low";
 	std::string sttModel = "voxtral-mini-latest", ttsModel = "voxtral-mini-tts-3-1";
 	std::string narrator;			// la voix du MJ (« » : celle du jeu)
+	int mimic = 1;				// 1 : le MJ imite tous les personnages ; 2 : une femme fait les femmes et les enfants ; 0 : chacun sa voix
+	std::string woman = "fr_marie";		// (sa voix)
 	std::string mistralUrl = "https://api.mistral.ai", claudeUrl = "https://api.anthropic.com";
 	bool voice = true; int volume = 9, music = 5, sound = 7;
 	float margin = 0;			// la marge du projecteur, en points
@@ -35,7 +37,7 @@ std::string speakable (const std::string &text);	// sans la mise en forme qu'un 
 namespace speech {
 void start (const Config &c);
 void stop ();
-int say (const std::string &text, const std::string &voice);	// demande la synthèse, -> un numéro (0 : pas de voix)
+int say (const std::string &text, const std::string &voice, const std::string &mimic = "", bool woman = false);	// demande la synthèse, -> un numéro (0 : pas de voix)
 void play (int id);			// commence dès que le son arrive
 enum State { WAITING, PLAYING, DONE, FAILED };
 State state (int id);

@@ -1,6 +1,7 @@
 // tools.cpp -- Grimoire : les outils du MJ. C'est tout ce qu'un LLM peut faire à la partie : chaque appel est vérifié, et un
 // appel impossible est refusé avec sa raison (le MJ se corrige) sans rien changer. Un jeu ajoute les siens (game.json, « tools »).
 #include "master.h"
+#include "mimic.h"
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -92,6 +93,7 @@ struct Tools {
 			}
 			Actor *p = w.actor (id);
 			if (!p) return true;
+			if (const char *m = a["imitation"].asStr (); mimicry (m)) p->mimic = m;
 			for (const std::string &n : { p->name, p->id }) if (t.size () > n.size () && same (t.substr (0, n.size ()), n)) { size_t i = t.find_first_not_of (" \t", n.size ()); if (i != std::string::npos && t[i] == ':') { i = t.find_first_not_of (" \t", i + 1); t = i == std::string::npos ? "" : t.substr (i); } }
 			if (t.size () > p->name.size () + 2 && same (t.substr (0, p->name.size ()), p->name) && t.find ("«") == std::string::npos) { emitSpeech (w, "", t, "neutral"); return true; }	// (« Magni s'approche » : du récit)
 			// « Il s'approche. « Halte ! » » : le récit au narrateur, les guillemets au personnage
@@ -488,7 +490,8 @@ static const std::vector<Tool> &table ()
 	static const std::vector<Tool> T = {
 		{ "lire_etat", "Relit l'état complet : scène, objets, présents, groupe, mémoire. À appeler en cas de doute.", {}, Tools::state },
 		{ "parler", "Fait dire une réplique à un personnage présent, avec sa voix. La narration, elle, s'écrit directement en texte : elle est lue à voix haute.",
-			{ { "texte", "string", "La réplique, sans guillemets ni didascalie", true }, { "personnage", "string", "L'id du personnage présent (ou « narrateur » pour le récit)", true }, { "emotion", "neutral|happy|sad|excited|curious|angry", "Le ton", false } }, Tools::say },
+			{ { "texte", "string", "La réplique, sans guillemets ni didascalie", true }, { "personnage", "string", "L'id du personnage présent (ou « narrateur » pour le récit)", true }, { "emotion", "neutral|happy|sad|excited|curious|angry", "Le ton", false },
+			  { "imitation", "grave|rauque|aigu|enfant|jeune|femme|douce|vieille|vieux|caverneux|géant|pierre", "Ta façon de l'imiter, d'après ce qu'il est ; elle lui reste. Le jeu l'a prévue pour ses personnages importants : ne sert que pour les autres", false } }, Tools::say },
 		{ "deplacer", "Déplace un héros dans la scène : lui seul bouge, les autres restent où ils sont. À appeler dès qu'un joueur s'approche de quelque chose, se place, se cache ou s'éloigne. Vers nord, sud, est ou ouest : tout le groupe passe dans la scène voisine (le moteur fait voter les autres d'abord).",
 			{ { "vers", "string", "nord, sud, est, ouest, l'id d'un objet ou d'un présent, ou un mot de « decor »", false }, { "case", "case", "[colonne, ligne] dans la scène, à la place de « vers »", false }, { "qui", "string", "Le numéro du joueur qui bouge (par défaut celui qui vient de parler), l'id d'un personnage, ou « groupe » si tous y vont ensemble", false } }, Tools::move },
 		{ "tester", "Le moteur lance les dés pour une action incertaine d'un joueur et donne l'issue. À appeler avant de raconter le résultat. Jamais pour ce qui est évident.",

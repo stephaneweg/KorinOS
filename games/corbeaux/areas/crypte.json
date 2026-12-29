@@ -92,7 +92,7 @@
 				{ "id": "sarcophage", "name": "le sarcophage", "model": "sarcophagus", "at": [11, 5], "size": [1, 2], "open": true, "on": { "fouiller": [{ "give": "potion" }, { "tell": "Sous le linceul, une fiole d'eau de la source." }] } }
 			],
 			"actors": [
-				{ "id": "roi", "voice": "voice_3159", "type": "squelette_roi", "side": "neutral", "role": "le roi mort, las, digne, attend depuis cent ans qu'on dise la vérité", "at": [8, 3], "face": 0,
+				{ "id": "roi", "voice": "voice_3159", "mimic": "caverneux", "type": "squelette_roi", "side": "neutral", "role": "le roi mort, las, digne, attend depuis cent ans qu'on dise la vérité", "at": [8, 3], "face": 0,
 					"on": {
 						"parler": [{ "tell": "Aldemar demande qui a brisé le serment du pont, et où est son sceau." }],
 						"defeat": [{ "fx": "corbeaux" }, { "end": "victoire", "text": "La couronne roule sur les dalles et s'arrête à vos pieds. Les morts se recouchent. Sur le pont, un seul corbeau reste, et il vous regarde." }]

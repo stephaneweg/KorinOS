@@ -4,7 +4,7 @@
 #   (paquets : libgles-dev libegl-dev libegl-mesa0 libssl-dev)
 R=$(cd "$(dirname "$0")/../.." && pwd); A=$R/src/apps/grimoire; T=$R/tools/grimoire; O=${1:-$R/build/grimoire}
 mkdir -p "$O"; F="-std=gnu++20 -O2 -Wall -Wextra -Wno-misleading-indentation ${CXXFLAGS:-} -I$R/src/apps/koton"; L=""
-for f in core net voice world party tools master claudecode gfx ui stage game tests audio; do
+for f in core net voice mimic world party tools master claudecode gfx ui stage game tests audio; do
 	L="$L $O/$f.o"
 	if [ ! -e "$O/$f.o" ] || [ -n "$(find "$A" "$A/../korinville" -maxdepth 1 \( -name "$f.cpp" -o -name '*.h' \) -newer "$O/$f.o")" ]; then g++ $F -c "$A/$f.cpp" -o "$O/$f.o" || touch "$O/fail" & fi
 done; wait

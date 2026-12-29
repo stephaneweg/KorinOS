@@ -1,5 +1,6 @@
 // tests.cpp -- Grimoire : ce que « grimoire --selftest » vérifie. D'abord le moteur (dés, règles, refus, mémoire), puis le jeu
 // ouvert : ses fichiers sont cohérents, ses scènes se rejoignent, et l'histoire (« corbeaux », « braise ») va jusqu'à ses fins.
+#include "mimic.h"
 #include "game.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -118,6 +119,25 @@ static void party (Check &C, Table &t)
 
 	emitSpeech (w, "", "Bonjour à tous !", "neutral"), emitSpeech (w, "", "Bienvenue à Hautecombe, un village enneigé où la peur se cache.", "neutral"), w.ev.clear ();
 	emitSpeech (w, "", "Bonjour à tous ! Bienvenue à Hautecombe, un village enneigé où la peur se cache.", "neutral"), C (w.ev.empty (), "le narrateur ne redit pas ses phrases, même recollées"), w.ev.clear ();
+	{	// les imitations : celles du jeu existent, et le son garde sa durée et sa force
+		auto ok = [&] (const Val &d) { if (d["mimic"].isStr ()) C (mimicry (d["mimic"].asStr ()) != nullptr, std::string ("imitation inconnue : ") + d["mimic"].asStr ()); };
+		EACH (m, (*w.rules)["monsters"]) ok (*m);
+		for (auto &a : w.areas) EACH (sc, (**a.second->j)["scenes"]) EACH (d, (*sc)["actors"]) ok (*d);
+		std::vector<short> in (24000);
+		for (size_t i = 0; i < in.size (); i++) in[i] = (short) (9000 * sinf ((float) i * .034f) + 3000 * sinf ((float) i * .11f));
+		C (Mimic (nullptr, false).push (in, true) == in, "sans imitation, le son est intact");
+		for (auto &m : mimicries ()) {
+			Mimic a (&m, false), b (&m, false);
+			auto whole = a.push (in, true);
+			std::vector<short> bits;
+			for (size_t i = 0; i < in.size (); i += 777) { auto q = b.push ({ in.begin () + (long) i, in.begin () + (long) std::min (in.size (), i + 777) }, i + 777 >= in.size ()); bits.insert (bits.end (), q.begin (), q.end ()); }
+			double e = 0, want = 24000 / (m.pitch * m.tempo) + (m.echo > 0 ? 4200 : 0);
+			for (short q : whole) e += (double) q * q;
+			C (fabs ((double) whole.size () - want) < 1500, std::string ("imitation, durée : ") + m.name);
+			C (sqrt (e / (double) whole.size ()) > 2500, std::string ("imitation, force : ") + m.name);
+			C (bits.size () == whole.size () && std::equal (bits.begin (), bits.end (), whole.begin (), [] (short p, short q) { return abs (p - q) < 40; }), std::string ("imitation, par morceaux : ") + m.name);
+		}
+	}
 	{	// les sacs : ce que l'un porte est au groupe, et un refus dit qui l'a
 		std::string id = (*w.rules)["items"].first ()->key;
 		for (Actor *h : w.heroes ()) h->items.erase (std::remove (h->items.begin (), h->items.end (), id), h->items.end ());

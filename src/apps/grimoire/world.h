@@ -13,7 +13,7 @@ struct Cell { int x = 0, y = 0; bool operator== (const Cell &o) const { return x
 inline int dist (Cell a, Cell b) { int dx = a.x > b.x ? a.x - b.x : b.x - a.x, dy = a.y > b.y ? a.y - b.y : b.y - a.y; return dx > dy ? dx : dy; }
 
 struct Actor {
-	std::string id, name, model, kind, side, area, weapon, voice, def, role;	// kind : hero, npc, monster ; side : heroes, foes, neutral ; def : son entrée dans rules.json
+	std::string id, name, model, kind, side, area, weapon, voice, mimic, def, role;	// kind : hero, npc, monster ; side : heroes, foes, neutral ; def : son entrée dans rules.json
 	int player = 0;		// la place à table d'un héros (1 à 8)
 	Cell at;
 	float face = 0;
@@ -157,6 +157,7 @@ struct World {
 	std::string sceneJson (bool full) const;	// ce que voit le MJ
 	std::string canDo () const;			// ce que l'outil interagir permet ici et maintenant : « id (action, action) »
 	std::string partyJson () const;
+	std::string mimicOf (const Actor &a) const;	// comment le MJ l'imite (mimic.h) : ce que dit le jeu, sinon son choix
 	std::string bags () const;			// ce que chacun a en main et dans son sac, en une phrase par héros
 	std::string owns (const char *when) const;	// après un refus : qui porte les objets que la condition demande
 	double bagsUntil = 0;				// les sacs s'affichent sur la table jusque-là (temps de jeu)

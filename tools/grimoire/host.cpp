@@ -2,9 +2,10 @@
 //   host L H données parties jeu [mod…] < script
 //   start h1 h2… | wait s | until (la parole revient aux joueurs, 90 s au plus) | say n texte | tool nom {json} | go zone scène
 //   key c|code | hold s (Espace) | mic fichier.wav | click x y (720 de haut) | fire effet x y | view (la scène, sans interface)
-//   give n objet (dans son sac) | shot f.ppm | state | digest | selftest | hurry | age s (vieillit la partie) | real (temps réel, pour les services)
+//   mimic brut imitation sortie [1 : une femme] | give n objet (dans son sac) | shot f.ppm | state | digest | selftest | hurry | age s (vieillit la partie) | real (temps réel, pour les services)
 #include "../korinville/host_egl.h"
 #include "../../src/apps/grimoire/game.h"
+#include "../../src/apps/grimoire/mimic.h"
 #include "../../src/apps/korinville/ui.h"
 #include "../../src/apps/korinville/audio.h"
 #include <string.h>
@@ -61,6 +62,18 @@ int main (int n, char **a)
 		else if (c == "key") { std::string k; i >> k; int v = k.size () > 1 ? atoi (k.c_str ()) : k[0]; gameKey (v, v < 256 ? (unsigned) v : 0, true), run (.07), gameKey (v, 0, false), run (.07); }
 		else if (c == "type") { std::getline (i >> std::ws, l); for (char k : l) gameKey (300, (unsigned char) k, true); run (.1); }
 		else if (c == "hold") { i >> x; gameKey (300 + 0x2C, ' ', true), run (x * .5), gameKey (300 + 0x2C, ' ', true), run (x * .5), gameKey (300 + 0x2C, 0, false), run (.07); }
+		else if (c == "mimic") {	// un son brut (s16 mono, 24 kHz) imité, par morceaux de 100 ms comme il arrive du service
+			std::string f, as, o; bool wo = false; i >> f >> as >> o >> wo;
+			auto v = hostFile (f.c_str ());
+			gr::Mimic m (gr::mimicry (as), wo);
+			std::vector<short> in (v.size () / 2), out;
+			memcpy (in.data (), v.data (), in.size () * 2);
+			auto t0 = std::chrono::steady_clock::now ();
+			for (size_t k = 0; k < in.size (); k += 2400) { auto q = m.push ({ in.begin () + (long) k, in.begin () + (long) std::min (in.size (), k + 2400) }, k + 2400 >= in.size ()); out.insert (out.end (), q.begin (), q.end ()); }
+			auto rms = [] (const std::vector<short> &s) { double a = 0; for (short q : s) a += (double) q * q; return sqrt (a / (double) std::max<size_t> (1, s.size ())); };
+			printf ("%s : %.2f s -> %.2f s, volume %.2f, %.1f ms\n", as.c_str (), (double) in.size () / 24000, (double) out.size () / 24000, rms (out) / rms (in), std::chrono::duration<double, std::milli> (std::chrono::steady_clock::now () - t0).count ());
+			if (FILE *q = fopen (o.c_str (), "wb")) fwrite (out.data (), 2, out.size (), q), fclose (q);
+		}
 		else if (c == "mic") { std::string f; i >> f; auto v = hostFile (f.c_str ()); micQ.assign ((v.size () > 44 ? v.size () - 44 : 0) / 2, 0), micAt = 0; if (!micQ.empty ()) memcpy (micQ.data (), v.data () + 44, micQ.size () * 2); }
 		else if (c == "click") i >> x >> y, gameMouse (x * U.s, y * U.s), run (.07), gameButton (0, true), run (.07), gameButton (0, false), run (.1);
 		else if (c == "fire") { std::string f; i >> f; int cx, cy; i >> cx >> cy; gr::Ev &e = T.world->emit (gr::E_FX); e.text = f, e.at = { cx, cy }; }
