@@ -19,6 +19,7 @@ struct Vis {			// un personnage à l'écran
 	std::vector<Cell> path; float step = 0;
 	bool shown = true, seen = false;
 	float hp = 1, hpMax = 1, hpAt = -9;
+	std::string weapon, got; std::vector<World::Slot> bag, quest; float gotAt = -9;	// ce que montre sa fiche, au rythme de l'image
 };
 struct Pop { std::string text; kv::v3 p; uint32_t col; float t0, size; };
 struct Subtitle { std::string who, text; bool npc = false; float t0 = -99; };

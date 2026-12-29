@@ -36,6 +36,7 @@ Pièges :
   `--system-prompt-file` ; `/bin/claude` de Korin ajoute ses serveurs MCP (korin, cortex), cachés par `--disallowedTools`. Vrai
   Claude sur le banc : première phrase 1 à 2 s, 4 à 8 s quand il appelle des outils avant ; opus bien meilleur conteur que haiku.
   Pas essayé dans Korin ;
+- sac (utilisateur, 29/12) : l'arme en main et 4 cases, en icônes ; la quête à part ; un objet trouvé ne se perd jamais ;
 - voix (utilisateur, 29/12) : Baptiste est le MJ ; il **imite** les personnages (« trop génial »), par transformation du son dans le
   moteur (`mimic.cpp`) ; Marie en réserve pour les femmes et les enfants (`mimic = 2`) ;
 - « vous avez les trois cloches », puis « tu ne l'as pas » (utilisateur, 29/12, pas reproduit à l'identique) : le MJ ne voyait les

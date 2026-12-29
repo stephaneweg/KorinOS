@@ -248,9 +248,9 @@ Korin que, plus tard, avec un serveur sur un autre système.
 
 ### L'inventaire en icônes (idée de l'utilisateur, 29/12/2026)
 
-Sous la vignette, une barre de petites icônes : ce que le héros a en main et porte, dans 3 ou 4 cases. À décider : le sac est-il
+Sous la vignette, une barre de petites icônes : ce que le héros a en main et porte, dans 3 ou 4 cases. **Fait sur les vignettes projetées** : l'arme en main, 4 cases de sac (une vraie
+limite), et les objets de quête à part. Il reste à la montrer sur les écrans des sièges. La question était : le sac est-il
 vraiment limité à ce nombre (une règle, qui oblige à se répartir les objets), ou la barre montre-t-elle les premiers et « +2 » ?
-Il faut une icône par objet, donnée par le jeu (`rules.json`, `items`). La même barre peut servir aux vignettes projetées.
 
 ## 16. Le poste de chaque joueur, tout en USB (idée de l'utilisateur, 29/12/2026)
 

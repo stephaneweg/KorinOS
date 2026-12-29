@@ -223,3 +223,21 @@ for i, f in enumerate(F_):
 m = new('ring', ao=0); m.torus(0, .03, 0, .40, .028, 'neony', 'y', 28, 5)
 
 CLIPS = ('idle', 'idle2', 'walk', 'run', 'use', 'interact', 'pick', 'throw', 'hit', 'ko', 'swing', 'slash', 'cast', 'block', 'ready', 'cheer', 'talk', 'think', 'look', 'sit', 'kneel', 'scared', 'laugh', 'sulk', 'wave', 'bow', 'lie', 'getup', 'fall0', 'pile0', 'rise0', 'jump', 'triumph', 'sneak')
+
+# --- les icones des sacs (rules.json, « icon » d'un objet) : de petits objets vus de pres --------------------------------
+m = new('i_potion', ao=.2); m.sphere(0, .24, 0, .23, 'die', 16); m.cyl(0, .42, 0, .075, .16, 'cream', seg=12); m.torus(0, .57, 0, .085, .022, 'cream'); m.cyl(0, .56, 0, .06, .10, 'wood', seg=10); m.sphere(-.09, .33, .17, .045, 'white', 8)
+m = new('i_rope', ao=.3); [m.torus(0, .06 + i * .085, 0, .27 - .012 * (i % 2), .052, 'thatch' if i % 2 else 'plank', seg=20) for i in range(4)]; m.tube([(.26, .32, 0), (.36, .20, .12), (.34, .05, .26), (.18, .04, .38)], .045, 'thatch', 8)
+m = new('i_bread', ao=.3); m.push((0, 0, 0), s=(1.5, .8, 1)); m.sphere(0, .20, 0, .25, 'plank', 14); m.pop()
+for x in (-.18, 0, .18): m.push((x, .37, 0), ry=28); m.box(0, 0, 0, .05, .04, .30, 'cream', .015); m.pop()
+m = new('i_seal', ao=.2); m.push((0, .3, 0), rx=62); m.cyl(0, 0, 0, .27, .07, 'die', .25, 18); m.torus(0, .075, 0, .19, .022, 'autumn2'); m.box(0, .07, 0, .20, .03, .06, 'gold', .01); m.box(0, .07, 0, .06, .03, .20, 'gold', .01); m.pop()
+m = new('i_amulet', ao=.2); m.push((0, .42, 0), rx=80); m.torus(0, 0, 0, .24, .02, 'bark'); m.pop(); m.sphere(0, .13, .06, .13, 'moss', 12, 1.15); m.sphere(0, .13, .15, .055, 'gold', 10)
+m = new('i_torch', ao=.2); m.push((0, 0, 0), rz=-24); m.cyl(0, 0, 0, .05, .52, 'bark', .06, 10); m.cyl(0, .50, 0, .09, .10, 'thatch', .10, 10); m.lathe(0, 0, [(.09, .58), (.15, .68), (.07, .88), (0, 1.0)], 'flame', 10); m.pop()
+m = new('i_book', ao=.2); m.push((0, .28, 0), rx=62, ry=0); m.box(0, 0, 0, .42, .05, .54, 'die', .015); m.box(.015, .05, 0, .39, .08, .50, 'cream', .01); m.box(0, .13, 0, .42, .05, .54, 'die', .015); m.box(0, .18, 0, .22, .01, .10, 'gold', 0); m.pop()
+for n, k, src in (('i_sword', 'kn', 'sword_1handed'), ('i_axe', 'ba', 'axe_2handed'), ('i_staff', 'ma', 'staff'), ('i_dagger', 'ro', 'dagger'), ('i_bow', 'ra', 'bow_withString'), ('i_crossbow', 'ro', 'crossbow_1handed'), ('i_mace', 't', 'mallet')):
+    m = new(n, ao=.2); m.push((0, 0, 0), ry=35 if n != 'i_crossbow' else 0, rz=0); m.push((0, 0, 0), rz=-42 if n != 'i_crossbow' else 0, rx=0 if n != 'i_crossbow' else -50); m.kit(k, src, (0, 0, 0), 1, rx=90 if n == 'i_bow' else 0); m.pop(); m.pop()
+def frame_icons():      # toutes a la meme taille, au milieu de leur case
+    for m in ALL:
+        if not m.name.startswith('i_') or getattr(m, 'framed', False): continue
+        V = np.concatenate(m.V); lo, hi = V.min(0), V.max(0); k = .74 / max(hi - lo); m.framed = True
+        for i in range(len(m.V)): m.V[i] = (m.V[i] - (lo + hi) / 2) * k + np.array([0, .37, 0])
+frame_icons()

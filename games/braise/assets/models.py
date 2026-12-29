@@ -152,3 +152,10 @@ def dragon_clips():
 _build = rig.build_clips
 def build_clips(): _build(); dragon_clips()
 rig.build_clips = build_clips
+# --- les icones des sacs (celles du premier jeu servent aussi) ---
+m = new('i_balm', ao=.2); m.cyl(0, 0, 0, .25, .24, 'ice', .23, 18); m.cyl(0, .24, 0, .26, .07, 'silver', .26, 18); m.sphere(0, .33, 0, .10, 'crystal', 10, .6)
+m = new('i_soup', ao=.2); m.sphere(0, .20, 0, .22, 'plank2', 14); m.sphere(0, .44, 0, .12, 'plank2', 12); m.cyl(0, .54, 0, .045, .08, 'cream', seg=10); m.torus(0, .335, 0, .115, .025, 'die')
+m = new('i_medal', ao=.2); m.push((0, .46, 0), rx=80); m.torus(0, 0, 0, .22, .018, 'gold'); m.pop(); m.push((0, .16, .05), rx=80); m.cyl(0, 0, 0, .17, .05, 'gold', .16, 18); m.sphere(0, .05, 0, .07, 'crystal', 10, .6); m.pop()
+m = new('i_crank', ao=.2); m.push((0, 0, 0), rz=-18); m.cyl(0, 0, 0, .05, .34, 'dstone', seg=10); m.box(.14, .32, 0, .38, .07, .09, 'silver', .015); m.cyl(.29, .36, 0, .055, .30, 'plank2', seg=10); m.pop()
+m = new('i_frostblade', ao=.2); m.push((0, 0, 0), ry=35); m.push((0, 0, 0), rz=-42); m.box(0, -.10, 0, .07, .26, .07, 'darkwood', .01); m.box(0, .14, 0, .34, .07, .10, 'silver', .01); m.box(0, .20, 0, .15, .86, .05, 'crystal', .01, .8); m.pyramid(0, 1.06, 0, .12, .16, .04, 'crystal'); m.pop(); m.pop()
+frame_icons()

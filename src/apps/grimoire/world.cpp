@@ -549,7 +549,7 @@ void World::run (const Val &l, Actor *who, Object *obj, Reply &r, int depth)
 		else if (Actor *t = actor (to)) target.push_back (t);
 		if (x["tell"].isStr ()) r.tell.push_back (x["tell"].asStr ());
 		if (x["flag"].isStr ()) setFlag (x["flag"].asStr (), x["value"].asDouble (1), r);
-		if (x["give"].isStr ()) { if (target.empty () && !heroes ().empty ()) target.push_back (heroes ()[0]); if (!target.empty ()) { std::string i = x["give"].asStr (); target[0]->items.push_back (i); Ev &g = emit (E_GIVE, target[0]->id); g.text = itemName (i), g.extra = (*rules)["items"][i.c_str ()]["icon"].asStr (); r.tell.push_back (target[0]->name + " reçoit : " + g.text + "."); } }
+		if (x["give"].isStr ()) { if (target.empty () && !heroes ().empty ()) target.push_back (heroes ()[0]); if (!target.empty ()) { std::string i = x["give"].asStr (); r.tell.push_back (stow (target[0], i, r)->name + " reçoit : " + itemName (i) + "."); } }
 		if (x["take"].isStr ()) for (Actor *h : heroes ()) { auto i = std::find (h->items.begin (), h->items.end (), x["take"].asStr ()); if (i != h->items.end ()) { h->items.erase (i); break; } }
 		if (x["open"].isStr () || x["close"].isStr ()) if (Object *q = object (x["open"].asStr (x["close"].asStr ()))) { q->open = x["open"].isStr (), q->locked = false, q->hidden = false; Ev &g = emit (E_OPEN, q->id); g.a = q->open; }
 		if (x["show"].isStr ()) { if (Object *q = object (x["show"].asStr ())) q->hidden = false, emit (E_SHOW, q->id).a = 1; for (auto &q : actors) if (q.area == areaId && q.id == x["show"].asStr () && q.hidden) { q.hidden = false; Ev &g = emit (E_SPAWN, q.id); g.at = q.at, g.extra = x["fx"].asStr (); } }
@@ -802,14 +802,46 @@ std::string World::mimicOf (const Actor &a) const
 	if (ar != areas.end ()) EACH (s, (**ar->second->j)["scenes"]) EACH (d, (*s)["actors"]) if (a.id == (*d)["id"].asStr () && (*d)["mimic"].isStr ()) return (*d)["mimic"].asStr ();
 	return (*rules)["monsters"][a.def.c_str ()]["mimic"].asStr (a.mimic.c_str ());
 }
+std::vector<World::Slot> World::bag (const Actor &a, bool quest) const
+{
+	std::vector<Slot> o;
+	bool hand = false;
+	for (auto &i : a.items) {
+		if (i == a.weapon && !hand) { hand = true; continue; }
+		if ((*rules)["items"][i.c_str ()]["quest"].asBool () != quest) continue;
+		auto s = std::find_if (o.begin (), o.end (), [&] (const Slot &q) { return q.id == i; });
+		if (s == o.end ()) o.push_back ({ i, 1 }); else s->n++;
+	}
+	return o;
+}
+bool World::room (const Actor &a, const std::string &item) const
+{
+	if (!bagSize () || (*rules)["items"][item.c_str ()]["quest"].asBool ()) return true;
+	auto b = bag (a);
+	for (auto &s : b) if (s.id == item) return true;
+	return (int) b.size () < bagSize ();
+}
+Actor *World::stow (Actor *h, const std::string &item, Reply &r)
+{
+	Actor *to = h;
+	if (!room (*h, item)) for (Actor *o : heroes (true)) if (to == h && o != h && room (*o, item)) to = o;
+	if (to != h) r.tell.push_back ("Le sac de " + h->name + " est plein : c'est " + to->name + " qui prend.");
+	else if (!room (*h, item)) r.tell.push_back ("Tous les sacs sont pleins : " + h->name + " déborde. Lui faire utiliser, donner ou jeter quelque chose (jeter_objet).");
+	to->items.push_back (item);
+	Ev &e = emit (E_GIVE, to->id);
+	e.text = itemName (item), e.extra = item;
+	return to;
+}
 std::string World::bags () const
 {
 	std::string s;
+	auto list = [&] (const std::vector<Slot> &b) { std::string l; for (auto &i : b) l += (l.empty () ? "" : ", ") + itemName (i.id) + (i.n > 1 ? str (" ×%d", i.n) : ""); return l; };
 	for (auto &a : actors) if (a.kind == "hero") {
-		std::string l;
-		bool hand = false;
-		for (auto &i : a.items) { if (i == a.weapon && !hand) { hand = true; continue; } l += (l.empty () ? "" : ", ") + itemName (i); }
+		auto b = bag (a);
+		std::string l = list (b), q = list (bag (a, true));
 		s += (s.empty () ? "" : " ; ") + a.name + " a " + (a.weapon.empty () ? "les mains vides" : "en main " + itemName (a.weapon)) + (l.empty () ? ", rien dans son sac" : ", dans son sac " + l);
+		if (bagSize ()) s += str (" (%d cases sur %d)", (int) b.size (), bagSize ());
+		if (!q.empty ()) s += ", et pour la quête " + q;
 	}
 	return s;
 }

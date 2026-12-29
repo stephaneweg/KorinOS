@@ -68,6 +68,12 @@ géant, pierre. Le jeu la choisit par `"mimic"` (personnage d'une zone, ou monst
 à l'outil `parler` (`imitation`), et elle reste au personnage. Le réglage `mimic` (pause, « Personnages ») : 1, le MJ imite tout le
 monde ; 2, la voix `woman` (`fr_marie`) fait les femmes et les enfants ; 0, chacun a sa `voice`.
 
+**Les cases** : chaque vignette montre en icônes l'arme en main, puis le sac. `"bag": 4` (`rules.json`, 0 : sans limite) en fixe les
+cases ; le même objet en double tient sur une, et un objet `"quest": true` n'en prend pas (cadre bleu). Un objet trouvé avec un sac
+plein va à un compagnon qui a de la place ; si tous sont pleins, il est pris quand même (case rouge), pour ne jamais bloquer
+l'histoire. `donner_objet` (avec `contre` pour un échange) refuse un sac plein, `jeter_objet` fait de la place, sauf pour l'arme en
+main et la quête. L'icône est un modèle de `models.pak` : `"icon": "i_potion"` (à la fin des `models.py`, `frame_icons` les cadre).
+
 **Les sacs** : le moteur tient ce que chacun a en main et porte ; `has.objet` est vrai si un seul du groupe l'a. Le MJ reçoit les sacs
 à chaque parole, les relit par l'outil `inventaire`, et un refus lié à un objet dit qui l'a (`World::owns`).
 

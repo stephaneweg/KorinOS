@@ -354,11 +354,21 @@ template<class F> static void sides (bool both, F f)
 	U.turn (m, U.w / 2, U.h / 2, 2);
 }
 
+void Table::slot (float x, float y, float z, const World::Slot *s, int look, float pop)
+{
+	U.rect (x, y, z, z, z * .22f, look == 1 ? 0x57431f : look == 2 ? 0x2c4458 : look == 3 ? 0x6b2b30 : 0x3a3046, s ? 1 : .55f);
+	if (look) U.border (x, y, z, z, z * .22f, 1.5f, look == 1 ? 0xe8b64a : look == 2 ? 0x7fd0f0 : 0xff8a7a, .9f);
+	if (!s) return;
+	const char *ic = (*world->rules)["items"][s->id.c_str ()]["icon"].asStr ();
+	if (int m = *ic ? model (ic) : -1; m >= 0) U.icon (m, x + z / 2, y + z / 2, z * .94f * pop);
+	else U.text (x + z / 2, y + z * .68f, z * .5f, world->itemName (s->id).substr (0, 1), PAPER, CENTER);
+	if (s->n > 1) U.text (x + z - 2, y + z - 2, z * .42f, str ("%d", s->n), PAPER, RIGHT, kv::BODY, 1, INK, 2.5f);
+}
 void Table::cards ()
 {
 	// 1 en bas à gauche, 2 en face, 3 en bas à droite, 4 en face…, puis les petits côtés
 	std::vector<Actor *> hs = world->heroes ();
-	float M = cfg.margin + 14, W = 214, H = 74;
+	float M = cfg.margin + 14, W = 214, H = 104;
 	for (Actor *h : hs) {
 		int s = h->player - 1;
 		bool top = s < 6 ? s & 1 : s == 7;
@@ -381,6 +391,18 @@ void Table::cards ()
 		for (auto &r : h->res) { const Val &d = (*world->rules)["resources"][r.first.c_str ()]; for (int i = 0; up && i < r.second && i < 6; i++) U.rect (rx, y + 50, 9, 9, 4.5f, (uint32_t) strtoul (d["color"].asStr ("7fb2ff"), nullptr, 16)), rx += 12; }
 		if (!up) U.text (x + 70, y + 60, 12, h->dead ? "Mort" : "À terre", 0xff8a7a);
 		else if (!h->conditions.empty ()) U.text (rx + 2, y + 59, 11, (*world->rules)["conditions"][h->conditions[0].c_str ()]["name"].asStr (), 0xd8b0ff);
+		if (v) {	// en main, le sac, puis ce qui sert à la quête
+			float z = 25, sx = x + 8, sy = y + 73;
+			auto pop = [&] (const std::string &i) { float t = now - v->gotAt; return i == v->got && t < .6f ? 1 + .5f * sinf (t * 5.236f) : 1; };
+			World::Slot arm { v->weapon, 1 };
+			slot (sx, sy, z, v->weapon.empty () ? nullptr : &arm, 1), sx += z + 6;
+			int lim = world->bagSize () ? world->bagSize () : (int) v->bag.size (), free = 7 - std::max (lim, (int) v->bag.size ());
+			for (int i = 0; i < std::min (6, std::max (lim, (int) v->bag.size ())); i++, sx += z + 2) slot (sx, sy, z, i < (int) v->bag.size () ? &v->bag[(size_t) i] : nullptr, i < lim ? 0 : 3, i < (int) v->bag.size () ? pop (v->bag[(size_t) i].id) : 1);
+			sx += 4;
+			int q = (int) v->quest.size (), show = free < 1 ? 0 : q > free - 1 ? std::max (0, free - 2) : q;
+			for (int i = 0; i < show; i++, sx += z + 2) slot (sx, sy, z, &v->quest[(size_t) i], 2, pop (v->quest[(size_t) i].id));
+			if (q > show) U.text (sx + 1, sy + 18, 13, str ("+%d", q - show), 0x7fd0f0);
+		}
 		if (top && cfg.turned) U.turn (m, U.w / 2, U.h / 2, 2);
 	}
 }
@@ -485,25 +507,39 @@ void Table::hud ()
 			}
 		}
 	});
-	if (bags || world->played < world->bagsUntil) sides (both, [&] {	// les sacs : ce que chacun a en main, puis le reste
+	if (bags || world->played < world->bagsUntil) sides (both, [&] {	// les sacs : ce que chacun a en main, puis le reste, avec les noms
 		std::vector<Actor *> hs = world->heroes ();
-		float bw = std::min (760.0f, U.w - 2 * M - 20), hh = (float) hs.size () * 30 + 24, y = U.h / 2 + 40;
-		plate (cx - bw / 2, y, bw, hh, .94f);
+		float bw = std::min (820.0f, U.w - 2 * M - 20), rh = std::min (46.0f, 212.0f / (float) hs.size ()), x = cx - bw / 2, y = U.h / 2 + 8, z = std::min (32.0f, rh - 4);
+		int lim = std::max (4, world->bagSize ());
+		float cw = (bw - 270) / (float) lim;
+		std::vector<std::pair<Actor *, World::Slot>> quest;
+		for (Actor *h : hs) for (auto &s : world->bag (*h, true)) quest.push_back ({ h, s });
+		plate (x, y, bw, rh * (float) hs.size () + (quest.empty () ? 16 : 54), .94f);
+		auto one = [&] (float px, float py, const World::Slot *s, int look, float w) { slot (px, py + (rh - z) / 2, z, s, look); if (s) U.fit (px + z + 5, py + rh / 2 + 5, 13, w - z - 10, world->itemName (s->id), look == 1 ? 0xffdf94 : PAPER); };
 		for (size_t i = 0; i < hs.size (); i++) {
-			float yy = y + 32 + (float) i * 30;
-			std::string l;
-			bool hand = false;
-			for (auto &q : hs[i]->items) { if (q == hs[i]->weapon && !hand) { hand = true; continue; } l += (l.empty () ? "" : ", ") + world->itemName (q); }
-			U.pie (cx - bw / 2 + 24, yy - 5, 7, 1, PC[(hs[i]->player - 1) & 7]);
-			U.fit (cx - bw / 2 + 40, yy, 16, 90, hs[i]->name, PAPER);
-			U.fit (cx - bw / 2 + 138, yy, 15, 170, hs[i]->weapon.empty () ? "—" : world->itemName (hs[i]->weapon), 0xffdf94);
-			U.fit (cx - bw / 2 + 320, yy, 15, bw - 340, l.empty () ? "rien dans le sac" : l, l.empty () ? DIM : PAPER);
+			float yy = y + 8 + rh * (float) i;
+			World::Slot arm { hs[i]->weapon, 1 };
+			auto b = world->bag (*hs[i]);
+			U.pie (x + 22, yy + rh / 2, 7, 1, PC[(hs[i]->player - 1) & 7]);
+			U.fit (x + 36, yy + rh / 2 + 6, 16, 74, hs[i]->name, PAPER);
+			one (x + 118, yy, hs[i]->weapon.empty () ? nullptr : &arm, 1, 140);
+			for (int k = 0; k < lim; k++) one (x + 264 + cw * (float) k, yy, k < (int) b.size () ? &b[(size_t) k] : nullptr, 0, cw);
+			if ((int) b.size () > lim) U.text (x + bw - 8, yy + rh / 2 + 5, 13, str ("+%d", (int) b.size () - lim), 0xff8a7a, RIGHT);
+		}
+		if (!quest.empty ()) {
+			float yy = y + 8 + rh * (float) hs.size (), qw = (bw - 90) / (float) std::max<size_t> (4, quest.size ());
+			U.text (x + 16, yy + 24, 14, "Quête", 0x7fd0f0);
+			for (size_t i = 0; i < quest.size (); i++) {
+				float px = x + 74 + qw * (float) i;
+				slot (px, yy + 4, 30, &quest[i].second, 2);
+				U.fit (px + 35, yy + 18, 12, qw - 40, world->itemName (quest[i].second.id), PAPER), U.fit (px + 35, yy + 32, 11, qw - 40, quest[i].first->name, DIM);
+			}
 		}
 	});
 	float b = now - stage.bannerAt;	// le nom du lieu
 	if (b < 3) { float a = std::min (1.0f, std::min (b * 3, (3 - b) * 1.5f)); sides (both, [&] { U.text (cx, U.h / 2 + (both ? 190 : -110), 44, stage.banner, 0xffeec2, CENTER, kv::TITLE, a, INK, 5); }); }
 	float t = now - stage.toastAt;
-	if (t < 4.5f && !stage.toast.empty ()) sides (both, [&] { float a = std::min (1.0f, (4.5f - t) * 2), w = U.width (stage.toast, 16) + 44, x = U.w - M - w, y = U.h - M - 74 - 50; plate (x, y, w, 36, .85f * a, 18); U.text (x + w / 2, y + 24, 16, stage.toast, 0xffdf94, CENTER, BODY, a); });
+	if (t < 4.5f && !stage.toast.empty ()) sides (both, [&] { float a = std::min (1.0f, (4.5f - t) * 2), w = U.width (stage.toast, 16) + 44, x = U.w - M - w, y = U.h - M - 104 - 50; plate (x, y, w, 36, .85f * a, 18); U.text (x + w / 2, y + 24, 16, stage.toast, 0xffdf94, CENTER, BODY, a); });
 	if (!notice.empty ()) { float w = std::min (U.w - 2 * M, U.width (notice, 14) + 40); plate (cx - w / 2, U.h / 2 - 17, w, 34, .92f, 17); U.fit (cx, U.h / 2 + 5, 14, w - 30, notice, 0xffc6a0, CENTER); }
 	if (!world->ended.empty () && phase == IDLE) {
 		plate (cx - 260, U.h / 2 - 110, 520, 220, .92f, 20);

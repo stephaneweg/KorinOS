@@ -223,6 +223,7 @@ Vis &Stage::make (const Actor &a)
 	Vis &v = vis[a.id];
 	v.model = a.model, v.held = a.held, v.p = pos (a.at), v.p.y = height (a.at), v.face = v.want = a.face, v.hp = (float) a.hp, v.hpMax = (float) a.hpMax, v.t = hash ((int) a.id.size (), a.id[0], 3) * 5, v.shown = !a.hidden, v.path.clear (), v.once.clear ();
 	{ int m = model (a.model); v.tall = a.big && m >= 0 ? G.models[(size_t) m].hi.y * .9f : 1.35f; }
+	if (a.kind == "hero") v.weapon = a.weapon, v.bag = w->bag (a), v.quest = w->bag (a, true);
 	rest (v, a);
 	return v;
 }
@@ -336,7 +337,8 @@ void Stage::begin (Ev &e)
 	case E_REVEAL: sounds.push_back ("secret"), cur.len = .6f; break;
 	case E_FX: burst (e.text, { pos (e.at).x, height (e.at), pos (e.at).z }), cur.len = .45f; break;
 	case E_SOUND: sounds.push_back (e.text); break;
-	case E_GIVE: toast = (a ? a->name : "") + " : " + e.text, toastAt = time, sounds.push_back ("item"); if (v) burst ("item", v->p), play (*v, "pick"); cur.len = .6f; break;
+	case E_GIVE: if (v && a) { bool q = (*w->rules)["items"][e.extra.c_str ()]["quest"].asBool (); auto &l = q ? v->quest : v->bag; auto i = std::find_if (l.begin (), l.end (), [&] (const World::Slot &s) { return s.id == e.extra; }); if (i == l.end ()) l.push_back ({ e.extra, 1 }); else i->n++; v->got = e.extra, v->gotAt = time; }
+		toast = (a ? a->name : "") + " : " + e.text, toastAt = time, sounds.push_back ("item"); if (v) burst ("item", v->p), play (*v, "pick"); cur.len = .6f; break;
 	case E_TOAST: toast = e.text, toastAt = time; break;
 	case E_CHOICES: choices = e.list; break;
 	case E_COMBAT:
@@ -382,6 +384,7 @@ void Stage::skip ()
 void Stage::update (float dt, float now, bool hurry)
 {
 	time = now;
+	if (!busy ()) for (auto &a : w->actors) if (a.kind == "hero") if (Vis *v = of (a.id)) v->weapon = a.weapon, v->bag = w->bag (a), v->quest = w->bag (a, true);
 	// la voix : demandée dès que la réplique est écrite, pour qu'elle soit prête à son tour
 	for (auto &e : w->ev) if (e.k == E_SAY && !e.voice) {
 		std::string v, as;

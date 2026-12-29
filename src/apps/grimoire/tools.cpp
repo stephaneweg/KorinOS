@@ -364,17 +364,53 @@ struct Tools {
 	{
 		Actor *h = player (w, a["joueur"], r, false);
 		if (!h) return false;
-		std::string id;
+		std::string id, back;
 		EACH (i, (*w.rules)["items"]) if (same (i->key, a["objet"].asStr ()) || same ((*i)["name"].asStr (), a["objet"].asStr ())) id = i->key;
 		if (id.empty ()) return r.fail ("cet objet n'existe pas dans ce jeu : ne pas l'inventer");
 		if (!a["de"].isNull ()) {
 			Actor *f = w.actor (a["de"].isStr () ? a["de"].asStr () : str ("%d", a["de"].asInt ()));
-			if (!f || !f->has (id)) return r.fail ("celui qui donne n'a pas cet objet");
+			if (!a["contre"].isNull ()) EACH (i, (*w.rules)["items"]) if (same (i->key, a["contre"].asStr ()) || same ((*i)["name"].asStr (), a["contre"].asStr ())) back = i->key;
+			if (f && !back.empty ()) {	// (un petit modèle inverse souvent un échange : une seule lecture est possible, la bonne)
+				if (f == h && f->has (id)) { for (Actor *o : w.heroes (true)) if (o != f && o->has (back)) { h = o; break; } }
+				else if (f != h && !f->has (id) && h->has (id) && f->has (back)) std::swap (f, h);
+			}
+			if (!f || !f->has (id)) {
+				std::string who;
+				for (Actor *o : w.heroes ()) if (o->has (id)) who += (who.empty () ? "" : " et ") + str ("%s (de : %d)", o->name.c_str (), o->player);
+				return r.fail ("celui qui donne n'a pas cet objet ; " + (who.empty () ? "personne ne l'a" : "c'est " + who + " qui l'a") + ". joueur : qui reçoit ; de : qui donne");
+			}
+			if (f == h) return r.fail ("joueur et de sont la même personne. joueur : qui reçoit ; de : qui donne");
+			if (id == f->weapon && std::count (f->items.begin (), f->items.end (), id) == 1) return r.fail ("c'est l'arme que " + f->name + " a en main : il la garde");
+			if (!a["contre"].isNull ()) {	// (un échange : les deux sacs peuvent être pleins)
+				if (back.empty () || !h->has (back)) return r.fail (h->name + " n'a pas cet objet à échanger");
+				if (back == h->weapon && std::count (h->items.begin (), h->items.end (), back) == 1) return r.fail ("c'est l'arme que " + h->name + " a en main : il la garde");
+			}
+			auto hi = h->items, fi = f->items;
 			f->items.erase (std::find (f->items.begin (), f->items.end (), id));
+			if (!back.empty ()) h->items.erase (std::find (h->items.begin (), h->items.end (), back));
+			if (!w.room (*h, id) || (!back.empty () && !w.room (*f, back))) {
+				h->items = hi, f->items = fi;
+				return r.fail (std::string ("le sac de ") + (w.room (*h, id) ? f->name : h->name) + " est plein : proposer un échange (contre), ou de jeter quelque chose");
+			}
+			if (!back.empty ()) f->items.push_back (back), r.tell.push_back (h->name + " donne en échange : " + w.itemName (back) + ".");
 		} else if (!(*w.rules)["items"][id.c_str ()]["gm"].asBool ()) return r.fail (w.itemName (id) + " se trouve dans le décor (interagir) : le MJ ne le donne pas de lui-même");
+		else if (!w.room (*h, id)) return r.fail ("le sac de " + h->name + " est plein : le donner à un autre, ou lui faire jeter ou utiliser quelque chose d'abord");
 		h->items.push_back (id);
 		Ev &e = w.emit (E_GIVE, h->id);
-		e.text = w.itemName (id), e.extra = (*w.rules)["items"][id.c_str ()]["icon"].asStr ();
+		e.text = w.itemName (id), e.extra = id;
+		return true;
+	}
+	static bool drop (World &w, const Val &a, Reply &r)
+	{
+		Actor *h = player (w, a["joueur"], r, false);
+		if (!h) return false;
+		std::string id;
+		for (auto &i : h->items) if (same (i, a["objet"].asStr ()) || same (w.itemName (i), a["objet"].asStr ())) id = i;
+		if (id.empty ()) return r.fail (h->name + " n'a pas cet objet");
+		if ((*w.rules)["items"][id.c_str ()]["quest"].asBool ()) return r.fail (w.itemName (id) + " sert à la quête, et ne prend pas de place : le garder");
+		if (id == h->weapon && std::count (h->items.begin (), h->items.end (), id) == 1) return r.fail ("c'est l'arme qu'il a en main : il la garde");
+		h->items.erase (std::find (h->items.begin (), h->items.end (), id));
+		r.tell.push_back (h->name + " laisse derrière lui : " + w.itemName (id) + ".");
 		return true;
 	}
 	static bool fight (World &w, const Val &a, Reply &r)
@@ -508,7 +544,8 @@ static const std::vector<Tool> &table ()
 		{ "modifier_pv", "Hors combat seulement pour blesser (valeur négative) : une chute, une brûlure. Ou soigne : un repas… Jamais pour les coups d'un combat, déjà comptés", { { "cible", "string", "Numéro du joueur ou id", true }, { "valeur", "integer", "Points de vie, signés", true }, { "raison", "string", "Pourquoi", true } }, Tools::life },
 		{ "inventaire", "Ce que chaque héros a en main et dans son sac, d'après le moteur. À appeler avant de dire que quelqu'un a, ou n'a pas, un objet, si le moindre doute existe ; et quand un joueur demande ce qu'il porte.",
 			{ { "montrer", "non|oui", "oui : l'affiche aussi sur la table, quand un joueur le demande", false } }, Tools::bags },
-		{ "donner_objet", "Donne un objet existant du jeu à un joueur, ou d'un joueur à un autre.", { { "joueur", "integer", "Qui reçoit", true }, { "objet", "string", "L'objet", true }, { "de", "string", "Le joueur qui le donne", false } }, Tools::give },
+		{ "donner_objet", "Donne un objet existant du jeu à un joueur, ou d'un joueur à un autre.", { { "joueur", "integer", "Qui reçoit", true }, { "objet", "string", "L'objet", true }, { "de", "string", "Le joueur qui le donne", false }, { "contre", "string", "Un échange : l'objet que celui qui reçoit donne en retour", false } }, Tools::give },
+		{ "jeter_objet", "Un joueur se débarrasse d'un objet de son sac, pour faire de la place. L'objet est perdu : seulement si le joueur l'a dit.", { { "joueur", "integer", "Numéro du joueur", true }, { "objet", "string", "L'objet", true } }, Tools::drop },
 		{ "effet", "Montre un effet visuel et sonore.", { { "nom", "string", "Un effet du jeu", true }, { "cible", "string", "Un id présent", false } }, Tools::effect },
 		{ "proposer_choix", "Affiche deux à quatre pistes sur la table. Les joueurs restent libres de faire autre chose.", { { "choix", "list", "Les pistes, courtes", true }, { "joueur", "integer", "À qui elles s'adressent", false } }, Tools::choices },
 		{ "proposer_vote", "Un joueur propose quelque chose qui engage tout le groupe (partir, négocier, attaquer par surprise, se séparer d'un objet, suivre un plan) : les autres votent, à tour de rôle ; sa voix compte déjà pour un oui. Pas pour ce qu'un joueur fait seul.",

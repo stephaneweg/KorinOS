@@ -42,6 +42,7 @@ struct Table {
 	bool canTalk () const;
 	void startRec (), stopRec (bool send), listen (float dt);
 	void update (float dt), frame (int w, int h, double t, int fbo), key (int k, unsigned ch, bool down), go (const char *dir), toggle (size_t i);
+	void slot (float x, float y, float size, const World::Slot *s, int look, float pop = 1);	// une case de sac ; look : 0 sac, 1 en main, 2 quête, 3 en trop
 	void cards (), overlay (), hud (), title (), pattern (), glClearFbo (int fbo, int w, int h);
 };
 extern Table T;

@@ -119,6 +119,31 @@ static void party (Check &C, Table &t)
 
 	emitSpeech (w, "", "Bonjour à tous !", "neutral"), emitSpeech (w, "", "Bienvenue à Hautecombe, un village enneigé où la peur se cache.", "neutral"), w.ev.clear ();
 	emitSpeech (w, "", "Bonjour à tous ! Bienvenue à Hautecombe, un village enneigé où la peur se cache.", "neutral"), C (w.ev.empty (), "le narrateur ne redit pas ses phrases, même recollées"), w.ev.clear ();
+	if (w.bagSize ()) {	// le sac : quatre cases, le même objet sur une, la quête à part, et rien ne se perd
+		EACH (i, (*w.rules)["items"]) if ((*i)["quest"].asBool () || (*i)["gm"].asBool ()) C ((*i)["icon"].isStr () && *(*i)["icon"].asStr (), std::string ("objet sans icône : ") + i->key);
+		std::vector<std::vector<std::string>> keep;
+		for (Actor *h : w.heroes ()) keep.push_back (h->items), h->items = { h->weapon };
+		std::vector<std::string> plain, quest;
+		EACH (i, (*w.rules)["items"]) if (std::string (i->key) != "unarmed") ((*i)["quest"].asBool () ? quest : plain).push_back (i->key);
+		Actor *a = w.hero (1), *b = w.hero (2);
+		plain.erase (std::remove_if (plain.begin (), plain.end (), [&] (const std::string &i) { return i == a->weapon || i == b->weapon; }), plain.end ());
+		Reply r;
+		size_t lim = (size_t) w.bagSize ();
+		for (size_t i = 0; i < lim; i++) C (w.stow (a, plain[i], r) == a, "le sac se remplit");
+		C (w.stow (a, plain[0], r) == a && w.bag (*a).size () == lim && w.bag (*a)[0].n == 2, "le même objet tient sur une case");
+		C (w.stow (a, quest[0], r) == a && w.bag (*a, true).size () == 1 && w.bag (*a).size () == lim, "la quête ne prend pas de place");
+		C (w.stow (a, plain[lim], r) == b && b->has (plain[lim]), "sac plein : un compagnon prend");
+		auto ok = [&] (const char *t, const std::string &j) { return w.call (t, j).find ("\"ok\":true") != std::string::npos; };
+		C (!ok ("donner_objet", "{\"joueur\":1,\"de\":2,\"objet\":\"" + plain[lim] + "\"}") && b->has (plain[lim]), "sac plein : don refusé, rien ne bouge");
+		C (ok ("donner_objet", "{\"joueur\":1,\"de\":2,\"objet\":\"" + plain[lim] + "\",\"contre\":\"" + plain[1] + "\"}") && a->has (plain[lim]) && b->has (plain[1]) && !a->has (plain[1]), "un échange");
+		C (ok ("donner_objet", "{\"joueur\":2,\"de\":1,\"objet\":\"" + plain[1] + "\",\"contre\":\"" + plain[lim] + "\"}") && a->has (plain[1]) && b->has (plain[lim]), "un échange dit à l'envers");
+		C (ok ("donner_objet", "{\"joueur\":1,\"de\":1,\"objet\":\"" + plain[1] + "\",\"contre\":\"" + plain[lim] + "\"}") && a->has (plain[lim]) && b->has (plain[1]), "un échange avec soi-même : l'autre est celui qui a l'objet");
+		C (!ok ("jeter_objet", "{\"joueur\":1,\"objet\":\"" + quest[0] + "\"}") && !ok ("jeter_objet", "{\"joueur\":1,\"objet\":\"" + a->weapon + "\"}"), "on ne jette ni la quête ni l'arme en main");
+		C (ok ("jeter_objet", "{\"joueur\":1,\"objet\":\"" + plain[2] + "\"}") && !a->has (plain[2]) && w.room (*a, plain[2]), "jeter fait de la place");
+		size_t n = 0;
+		for (Actor *h : w.heroes ()) h->items = keep[n++];
+		w.ev.clear ();
+	}
 	{	// les imitations : celles du jeu existent, et le son garde sa durée et sa force
 		auto ok = [&] (const Val &d) { if (d["mimic"].isStr ()) C (mimicry (d["mimic"].asStr ()) != nullptr, std::string ("imitation inconnue : ") + d["mimic"].asStr ()); };
 		EACH (m, (*w.rules)["monsters"]) ok (*m);

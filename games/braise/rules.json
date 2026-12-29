@@ -78,25 +78,26 @@
 				{ "below": 0.2, "do": [{ "tell": "Vharok saigne de l'or fondu. Il tremble. Pour la première fois, il a peur." }] }
 			] }
 	},
+	"bag": 4,
 	"items": {
 		"unarmed": { "name": "poings", "damage": "1", "ability": "for", "type": "contondant" },
-		"epee": { "name": "épée", "damage": "1d8", "ability": "for", "type": "tranchant" }, "hache": { "name": "grande hache", "damage": "1d12", "ability": "for", "type": "tranchant" },
-		"masse": { "name": "masse", "damage": "1d6", "ability": "for", "type": "contondant" }, "baton": { "name": "bâton", "damage": "1d6", "ability": "int", "type": "contondant" }, "dague": { "name": "dague", "damage": "1d6", "ability": "dex", "type": "perforant" },
-		"arc": { "name": "arc", "damage": "1d8", "ability": "dex", "type": "perforant", "range": 9 }, "arbalete": { "name": "arbalète", "damage": "1d6", "ability": "dex", "type": "perforant", "range": 7 },
-		"lame_givre": { "name": "la lame de givre", "damage": "1d10", "ability": "for", "type": "froid", "fx": "froid", "held": "h_frostblade" },
-		"arc_givre": { "name": "l'arc de givre", "damage": "1d8", "ability": "dex", "type": "froid", "range": 9, "fx": "froid", "held": "h_bow" },
-		"sceptre_givre": { "name": "le sceptre de givre", "damage": "1d8", "ability": "int", "type": "froid", "range": 6, "fx": "froid", "held": "h_staff" },
+		"epee": { "name": "épée", "icon": "i_sword", "damage": "1d8", "ability": "for", "type": "tranchant" }, "hache": { "name": "grande hache", "icon": "i_axe", "damage": "1d12", "ability": "for", "type": "tranchant" },
+		"masse": { "name": "masse", "icon": "i_mace", "damage": "1d6", "ability": "for", "type": "contondant" }, "baton": { "name": "bâton", "icon": "i_staff", "damage": "1d6", "ability": "int", "type": "contondant" }, "dague": { "name": "dague", "icon": "i_dagger", "damage": "1d6", "ability": "dex", "type": "perforant" },
+		"arc": { "name": "arc", "icon": "i_bow", "damage": "1d8", "ability": "dex", "type": "perforant", "range": 9 }, "arbalete": { "name": "arbalète", "icon": "i_crossbow", "damage": "1d6", "ability": "dex", "type": "perforant", "range": 7 },
+		"lame_givre": { "name": "la lame de givre", "icon": "i_frostblade", "damage": "1d10", "ability": "for", "type": "froid", "fx": "froid", "held": "h_frostblade" },
+		"arc_givre": { "name": "l'arc de givre", "icon": "i_bow", "damage": "1d8", "ability": "dex", "type": "froid", "range": 9, "fx": "froid", "held": "h_bow" },
+		"sceptre_givre": { "name": "le sceptre de givre", "icon": "i_staff", "damage": "1d8", "ability": "int", "type": "froid", "range": 6, "fx": "froid", "held": "h_staff" },
 		"hachette": { "name": "hachette", "damage": "1d6", "ability": "dex", "type": "tranchant" }, "massue": { "name": "massue", "damage": "1d8", "ability": "for", "type": "contondant" }, "arbalete_gobeline": { "name": "arbalète rafistolée", "damage": "1d6", "ability": "dex", "type": "perforant", "range": 7 },
 		"poing_de_pierre": { "name": "poing de pierre", "damage": "1d10", "ability": "for", "type": "contondant" }, "lame_rouillee": { "name": "lame rouillée", "damage": "1d6", "ability": "for", "type": "tranchant" }, "arbalete_osseuse": { "name": "arbalète d'os", "damage": "1d6", "ability": "dex", "type": "perforant", "range": 7 },
 		"griffes_ardentes": { "name": "griffes ardentes", "damage": "1d6", "ability": "dex", "type": "feu", "fx": "feu" }, "crachat_ardent": { "name": "crachat ardent", "damage": "1d6", "ability": "dex", "type": "feu", "range": 6, "fx": "feu" },
 		"hache_naine": { "name": "hache naine", "damage": "1d8", "ability": "for", "type": "tranchant" }, "flamme_vive": { "name": "flamme vive", "damage": "1d10", "ability": "int", "type": "feu", "range": 7, "fx": "feu" }, "poing_ardent": { "name": "poing ardent", "damage": "1d10", "ability": "for", "type": "contondant", "fx": "feu" },
 		"crocs": { "name": "crocs", "damage": "1d10", "ability": "for", "type": "perforant", "range": 2 },
-		"potion": { "name": "potion de soin", "gm": true, "use": [{ "heal": "2d4 + 4" }] },
-		"baume": { "name": "baume de givre", "use": [{ "condition": "ignifuge" }, { "heal": "1d6 + 2" }, { "tell": "Une fraîcheur de menthe : le feu fera moitié moins mal, jusqu'à la fin de l'aventure." }] },
-		"soupe": { "name": "gourde de soupe", "gm": true, "use": [{ "heal": "1d4 + 2" }] },
-		"corde": { "name": "corde", "gm": true }, "torche": { "name": "torche", "gm": true },
-		"cloche_eau": { "name": "la cloche d'eau" }, "cloche_vent": { "name": "la cloche de vent" }, "cloche_pierre": { "name": "la cloche de pierre" },
-		"medaillon": { "name": "le médaillon d'Élia" }, "manivelle": { "name": "la manivelle de fer" }, "lingot": { "name": "le lingot de givracier" }
+		"potion": { "name": "potion de soin", "icon": "i_potion", "gm": true, "use": [{ "heal": "2d4 + 4" }] },
+		"baume": { "name": "baume de givre", "icon": "i_balm", "use": [{ "condition": "ignifuge" }, { "heal": "1d6 + 2" }, { "tell": "Une fraîcheur de menthe : le feu fera moitié moins mal, jusqu'à la fin de l'aventure." }] },
+		"soupe": { "name": "gourde de soupe", "icon": "i_soup", "gm": true, "use": [{ "heal": "1d4 + 2" }] },
+		"corde": { "name": "corde", "icon": "i_rope", "gm": true }, "torche": { "name": "torche", "icon": "i_torch", "gm": true },
+		"cloche_eau": { "name": "la cloche d'eau", "icon": "bell_eau", "quest": true }, "cloche_vent": { "name": "la cloche de vent", "icon": "bell_vent", "quest": true }, "cloche_pierre": { "name": "la cloche de pierre", "icon": "bell_pierre", "quest": true },
+		"medaillon": { "name": "le médaillon d'Élia", "icon": "i_medal", "quest": true }, "manivelle": { "name": "la manivelle de fer", "icon": "i_crank", "quest": true }, "lingot": { "name": "le lingot de givracier", "icon": "ingot", "quest": true }
 	},
 	"spells": {
 		"trait_de_feu": { "name": "Trait de feu", "to": "foe", "range": 8, "ability": "int", "save": "dex", "damage": "1d10", "type": "feu", "fx": "feu" },

@@ -158,6 +158,11 @@ struct World {
 	std::string canDo () const;			// ce que l'outil interagir permet ici et maintenant : « id (action, action) »
 	std::string partyJson () const;
 	std::string mimicOf (const Actor &a) const;	// comment le MJ l'imite (mimic.h) : ce que dit le jeu, sinon son choix
+	struct Slot { std::string id; int n; };
+	std::vector<Slot> bag (const Actor &a, bool quest = false) const;	// son sac sans ce qu'il a en main, le même objet sur une case ; quest : ses objets de quête, qui n'en prennent pas
+	int bagSize () const { return (*rules)["bag"].asInt (0); }	// (0 : sans limite)
+	bool room (const Actor &a, const std::string &item) const;
+	Actor *stow (Actor *h, const std::string &item, Reply &r);	// range un objet trouvé : chez lui, sinon chez un compagnon qui a de la place
 	std::string bags () const;			// ce que chacun a en main et dans son sac, en une phrase par héros
 	std::string owns (const char *when) const;	// après un refus : qui porte les objets que la condition demande
 	double bagsUntil = 0;				// les sacs s'affichent sur la table jusque-là (temps de jeu)
