@@ -245,3 +245,26 @@ Korin que, plus tard, avec un serveur sur un autre système.
 - Un écran tactile pourrait en plus servir à voter oui ou non, à prendre la parole ou à la passer.
 
 À essayer d'abord : un seul écran, et le délai entre un coup reçu et la jauge qui baisse.
+
+## 16. Le poste de chaque joueur, tout en USB (idée de l'utilisateur, 29/12/2026)
+
+À faire plus tard, rien n'est essayé. Par siège : un bouton d'arcade, un écran, un micro.
+
+- **8 boutons d'arcade** sur un encodeur USB unique : 1 port. Chaque bouton est assigné à un siège.
+- **8 écrans USB** : 8 ports.
+- **8 micros USB** : 8 ports.
+
+Total 17 ports sur le hub. Ce que dit le code de Korin à cette date :
+
+| Élément | État | À faire |
+|---|---|---|
+| Encodeur | celui de l'utilisateur se présente en **manette USB** (il marchait sous Circle) ; Korin a le pilote `usbgamepad` | que Grimoire lise la manette, et l'assignation bouton → siège ; à essayer |
+| 8 micros | chaque micro est une entrée de `sound` (`ak_rec_open (0x200 + n)`), mais `sound` n'a que 4 entrées (`SS_IN_MAX`), `usbd` 4 flux de son à la fois (`XH_ISO_MAX`), et `usbaudio` garde le sien ouvert après la première écoute | fermer le flux quand personne n'écoute, ou relever les deux limites ; micros UAC1 |
+| 8 écrans | aucun pilote de port série USB ni d'écran USB | écrire un pilote (CDC-ACM), ou l'USB pour l'alimentation et le Wi-Fi pour l'image (section 15) |
+| Nombre d'appareils | `usbd` en accepte 32 par contrôleur, hubs compris ; un hub de 16 ports et plus en contient plusieurs | à compter sur le PC choisi |
+
+- **Un seul micro ouvert à la fois**, celui du bouton pressé : moins de débit, pas de voisin transcrit, et on sait qui parle.
+- **Reconnaître les sièges** : 8 micros identiques ne se distinguent que par leur prise. Un écran d'assignation : « appuyez sur
+  le bouton du siège 1, puis parlez dans son micro », gardé ensuite par prise du hub.
+- **Hub alimenté par le secteur**, dimensionné pour les 8 écrans.
+- Essai à faire avant d'acheter en nombre : 1 encodeur, 2 micros, 1 écran.
