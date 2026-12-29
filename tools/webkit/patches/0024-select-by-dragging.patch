@@ -1,0 +1,182 @@
+Korin: select the text of a page by dragging the mouse. WebKit builds this only with DRAG_SUPPORT (the drag and drop of the
+page itself: pasteboard, image under the pointer, which this port has not); the selection needs none of it.
+
+--- a/Source/WebCore/page/AutoscrollController.cpp
++++ b/Source/WebCore/page/AutoscrollController.cpp
+@@ -280,7 +280,7 @@
+             stopAutoscrollTimer();
+             return;
+         }
+-#if ENABLE(DRAG_SUPPORT)
++#if KORIN_SELECTION_BY_DRAGGING
+         frame->eventHandler().updateSelectionForMouseDrag();
+ #endif
+         CheckedRef { *m_autoscrollRenderer }->autoscroll(frame->eventHandler().targetPositionInWindowForSelectionAutoscroll());
+--- a/Source/WebCore/page/EventHandler.cpp
++++ b/Source/WebCore/page/EventHandler.cpp
+@@ -948,7 +948,7 @@
+     m_mousePressNode = event.targetNode();
+     protect(frame->document())->setFocusNavigationStartingNode(protect(event.targetNode()).get());
+ 
+-#if ENABLE(DRAG_SUPPORT)
++#if KORIN_SELECTION_BY_DRAGGING
+     m_dragStartPosition = flooredIntPoint(event.event().position());
+ #endif
+ 
+@@ -1008,7 +1008,7 @@
+     return protect(adjustedTarget->renderer())->visiblePositionForPoint(LayoutPoint(selectionEndPoint), HitTestSource::User);
+ }
+ 
+-#if ENABLE(DRAG_SUPPORT)
++#if KORIN_SELECTION_BY_DRAGGING
+ 
+ #if !PLATFORM(IOS_FAMILY)
+ 
+@@ -1034,8 +1034,12 @@
+ 
+     Ref frame = m_frame.get();
+ 
++#if ENABLE(DRAG_SUPPORT)
+     if (handleDrag(event, checkDragHysteresis))
+         return true;
++#else
++    UNUSED_PARAM(checkDragHysteresis);
++#endif
+ 
+     if (event.event().inputSource() == MouseEventInputSource::Automation)
+         return false;
+@@ -1059,7 +1063,9 @@
+     ASSERT(mouseDownMayStartSelect() || m_mouseDownMayStartAutoscroll);
+ #endif
+ 
++#if ENABLE(DRAG_SUPPORT)
+     m_mouseDownMayStartDrag = false;
++#endif
+ 
+     if (m_mouseDownMayStartAutoscroll && !panScrollInProgress()) {
+         if (m_autoscrollController->startAutoscrollForSelection(renderer))
+@@ -1077,6 +1083,7 @@
+     return true;
+ }
+     
++#if ENABLE(DRAG_SUPPORT)
+ bool EventHandler::eventMayStartDrag(const PlatformMouseEvent& event) const
+ {
+     // This is a pre-flight check of whether the event might lead to a drag being started.  Be careful
+@@ -1106,6 +1113,7 @@
+     RefPtr targetElement = result.targetElement();
+     return targetElement && page->dragController().draggableElement(frame.ptr(), targetElement.get(), result.roundedPointInInnerNodeFrame(), state);
+ }
++#endif // ENABLE(DRAG_SUPPORT)
+ 
+ void EventHandler::updateSelectionForMouseDrag()
+ {
+@@ -1239,7 +1247,7 @@
+         return range->makeWeakSimpleRange();
+     return std::nullopt;
+ }
+-#endif // ENABLE(DRAG_SUPPORT)
++#endif // KORIN_SELECTION_BY_DRAGGING
+ 
+ void EventHandler::lostMouseCapture()
+ {
+@@ -1287,7 +1295,7 @@
+     // on the selection, the selection goes away.  However, if we are
+     // editing, place the caret.
+     if (m_mouseDownWasSingleClickInSelection && m_selectionInitiationState != ExtendedSelection
+-#if ENABLE(DRAG_SUPPORT)
++#if KORIN_SELECTION_BY_DRAGGING
+             && m_dragStartPosition == flooredIntPoint(event.event().position())
+ #endif
+             && frame->selection().isRange()
+@@ -2484,7 +2492,7 @@
+ 
+     swallowEvent = !dispatchMouseEvent(eventNames().mousemoveEvent, protect(mouseEvent.targetNode()).get(), 0, platformMouseEvent, FireMouseOverOut::Yes);
+ 
+-#if ENABLE(DRAG_SUPPORT)
++#if KORIN_SELECTION_BY_DRAGGING
+     if (!swallowEvent || m_capturesDragging.inabilityReason() == CapturesDragging::InabilityReason::MouseMoveIsCancelled)
+         swallowEvent = handleMouseDraggedEvent(mouseEvent);
+ #endif
+--- a/Source/WebCore/page/EventHandler.h
++++ b/Source/WebCore/page/EventHandler.h
+@@ -127,6 +127,14 @@
+ enum class WheelEventProcessingSteps : uint8_t;
+ enum class WheelScrollGestureState : uint8_t;
+ 
++// Korin: the selection of text by dragging the mouse, which WebKit only has with DRAG_SUPPORT (the drag and drop of the
++// page's own things, which this port does not have).
++#if ENABLE(DRAG_SUPPORT) || PLATFORM(ONYX)
++#define KORIN_SELECTION_BY_DRAGGING 1
++#else
++#define KORIN_SELECTION_BY_DRAGGING 0
++#endif
++
+ #if ENABLE(DRAG_SUPPORT)
+ // The link drag hysteresis is much larger than the others because there
+ // needs to be enough space to cancel the link press without starting a link drag,
+@@ -165,7 +173,7 @@
+ 
+     WEBCORE_EXPORT VisiblePosition selectionExtentRespectingEditingBoundary(const VisibleSelection&, const LayoutPoint&, Node*);
+ 
+-#if ENABLE(DRAG_SUPPORT)
++#if KORIN_SELECTION_BY_DRAGGING
+     void updateSelectionForMouseDrag();
+ #endif
+ 
+@@ -448,6 +456,8 @@
+     static DragState& NODELETE dragState();
+     static const Seconds TextDragDelay;
+     void setDragStateSource(Element*) const;
++#endif
++#if KORIN_SELECTION_BY_DRAGGING
+     SimpleRange createSimpleRangeFromDragStartSelection() const;
+     std::optional<WeakSimpleRange> getWeakSimpleRangeFromSelection(const VisibleSelection&) const;
+ #endif
+@@ -475,7 +485,7 @@
+     bool startKeyboardScrollAnimationOnEnclosingScrollableContainer(ScrollDirection, ScrollGranularity, Node*, bool isKeyRepeat);
+     bool startKeyboardScrollAnimationOnPlugin(ScrollDirection, ScrollGranularity, RenderEmbeddedObject&, bool isKeyRepeat);
+ 
+-#if ENABLE(DRAG_SUPPORT)
++#if KORIN_SELECTION_BY_DRAGGING
+     bool handleMouseDraggedEvent(const MouseEventWithHitTestResults&, CheckDragHysteresis = ShouldCheckDragHysteresis);
+     bool NODELETE shouldAllowMouseDownToStartDrag() const;
+ #endif
+@@ -584,6 +594,8 @@
+ 
+ #if ENABLE(DRAG_SUPPORT)
+     OptionSet<DragSourceAction> updateDragSourceActionsAllowed() const;
++#endif
++#if KORIN_SELECTION_BY_DRAGGING
+     bool NODELETE supportsSelectionUpdatesOnMouseDrag() const;
+ #endif
+ 
+@@ -593,6 +605,8 @@
+ 
+ #if ENABLE(DRAG_SUPPORT)
+     bool eventLoopHandleMouseDragged(const MouseEventWithHitTestResults&);
++#endif
++#if KORIN_SELECTION_BY_DRAGGING
+     void updateSelectionForMouseDrag(const HitTestResult&);
+ #endif
+ 
+@@ -746,6 +760,10 @@
+     Timer m_holdEscKeyEventTimer;
+ #endif
+ 
++#if KORIN_SELECTION_BY_DRAGGING
++    LayoutPoint m_dragStartPosition;
++    std::optional<WeakSimpleRange> m_dragStartSelection;
++#endif
+ #if ENABLE(DRAG_SUPPORT)
+     // Click bookkeeping (`m_clickNode`, `m_clickCount`) is deliberately absent: a context menu should
+     // invalidate the pending click rather than preserve it, so the synthesized pair is left free to clear it.
+@@ -773,8 +791,6 @@
+     std::optional<PendingDragState> pendingDragStateToPreserveAcross(const PlatformMouseEvent&) const;
+     void restorePendingDragState(const PendingDragState&);
+ 
+-    LayoutPoint m_dragStartPosition;
+-    std::optional<WeakSimpleRange> m_dragStartSelection;
+     RefPtr<Element> m_dragTarget;
+     bool m_mouseDownMayStartDrag { false };
+     bool m_dragMayStartSelectionInstead { false };

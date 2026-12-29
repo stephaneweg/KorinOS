@@ -110,6 +110,12 @@ public:
         prepareTexture();
         std::swap(m_texture, m_compositorTexture);
         m_isCompositorTextureInitialized = true;
+        {
+            // Le tampon de dessin prend l'autre texture, sur le PC aussi : sinon tout se dessine dans la meme, et une
+            // image presentee sur deux est l'autre, jamais dessinee (la scene clignote)
+            ScopedRestoreReadFramebufferBinding fboBinding(m_isForWebGL2, m_state.boundReadFBO, m_fbo);
+            GL_FramebufferTexture2D(fboBinding.framebufferTarget(), GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_texture, 0);
+        }
 #if CPU(X86_64)
         // Korin PC : l'image presentee relue (de bas en haut, R G B A) et rangee pour la couche : de haut en bas,
         // 0xAARRGGBB (octets B G R A) ; le compositeur la televerse a sa prochaine image
@@ -135,8 +141,6 @@ public:
         }
         return;
 #endif
-        ScopedRestoreReadFramebufferBinding fboBinding(m_isForWebGL2, m_state.boundReadFBO, m_fbo);
-        GL_FramebufferTexture2D(fboBinding.framebufferTarget(), GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_texture, 0);
         copyToExternalTexture();
         GL_Flush();
         m_contents.externalPictureChanged();

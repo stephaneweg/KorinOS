@@ -1147,8 +1147,11 @@ int engine_tab_new (const char *typed)
 		smooth = v ? (*v && *v != '0') : access ("/etc/web-no-smooth-scroll", F_OK) != 0;
 		say ("smooth scrolling %s", smooth ? "on" : "off");
 	}
-	if (!s_scripts || s_compositing || s_console || smooth) {
+	{
 		WKPreferencesRef prefs = WKPreferencesCreate ();
+		// DataTransfer.items (off by default for this port): engine_give_files builds its files with it, and the
+		// sites read the files of a paste or of a drop there
+		WKPreferencesSetDataTransferItemsEnabled (prefs, true);
 		if (smooth) {
 			WKStringRef key = WKStringCreateWithUTF8CString ("ScrollAnimatorEnabled");
 			WKPreferencesSetBoolValueForKeyForTesting (prefs, true, key);
@@ -1629,7 +1632,7 @@ bool engine_give_files (int count, const char *const *names, const char *const *
 	unsigned long total = 0;
 	for (int i = 0; i < count; i++) total += sizes[i];
 	if (total > (unsigned long) ENGINE_GIVE_MAX) return false;
-	std::string js = "(function(){function f(s,t,n){var r=atob(s),a=new Uint8Array(r.length);"
+	std::string js = "(function(){try{function f(s,t,n){var r=atob(s),a=new Uint8Array(r.length);"
 		"for(var i=0;i<r.length;i++)a[i]=r.charCodeAt(i);return new File([a],n,{type:t,lastModified:Date.now()});}"
 		"var dt=new DataTransfer();";
 	for (int i = 0; i < count; i++) {
@@ -1637,27 +1640,44 @@ bool engine_give_files (int count, const char *const *names, const char *const *
 		base64 (js, data[i], sizes[i]);
 		js += "\"," + js_string (types[i] && *types[i] ? types[i] : "application/octet-stream") + "," + js_string (names[i]) + "));";
 	}
+	// What a page reads of a real drop or paste, and a DataTransfer made by a script does not give here: "Files" among the
+	// types, and an entry whose file can be read (webkitGetAsEntry: the drives; this file has no path on the disk)
+	js += "try{Object.defineProperty(dt,'types',{value:Object.freeze(['Files'])});}catch(_){}"
+		"function entry(f){return{isFile:true,isDirectory:false,name:f.name,fullPath:'/'+f.name,filesystem:{name:'',root:null},"
+		"file:function(ok){setTimeout(function(){ok(f);},0);},getParent:function(ok,ko){if(ko)setTimeout(ko,0);}};}"
+		"try{DataTransferItem.prototype.webkitGetAsEntry=function(){var f=this.getAsFile();return f?entry(f):null;};}catch(_){}"
+		// the element at a point, inside the frames of the same origin and the shadow trees
+		"function at(d,x,y){var e=d.elementFromPoint(x,y),n;"
+		"while(e&&e.shadowRoot&&(n=e.shadowRoot.elementFromPoint(x,y))&&n!==e)e=n;"
+		"if(e&&/^I?FRAME$/.test(e.tagName))try{var c=e.contentDocument,r=e.getBoundingClientRect();"
+		"if(c)return at(c,x-r.left-e.clientLeft,y-r.top-e.clientTop);}catch(_){}"
+		"return{el:e||d.body||d.documentElement,x:x,y:y};}"
+		"function make(el,type,init,key){var w=el.ownerDocument.defaultView||window,e=null;"
+		"var C=key=='dataTransfer'?w.DragEvent:w.ClipboardEvent;init.bubbles=init.cancelable=init.composed=true;init[key]=dt;"
+		"try{e=new C(type,init);}catch(_){e=new w.Event(type,{bubbles:true,cancelable:true,composed:true});}"
+		"if(e[key]!==dt)try{Object.defineProperty(e,key,{value:dt});}catch(_){}return e;}";
 	char xy[64];
 	snprintf (xy, sizeof xy, "var X=%d,Y=%d;", x, y);
 	js += xy;
 	if (drop)
-		js += "var el=document.elementFromPoint(X,Y)||document.body;"
-			"function fire(type){var e;try{e=new DragEvent(type,{bubbles:true,cancelable:true,composed:true,clientX:X,clientY:Y,dataTransfer:dt});}"
-			"catch(_){e=new Event(type,{bubbles:true,cancelable:true,composed:true});}"
-			"if(!e.dataTransfer)try{Object.defineProperty(e,'dataTransfer',{value:dt});}catch(_){}"
-			"return el.dispatchEvent(e);}"
-			"fire('dragenter');fire('dragover');var free=fire('drop');"
-			"var inp=(el.tagName=='INPUT'&&el.type=='file')?el:(el.closest?el.closest('label')&&el.closest('label').control:null);"
-			"if(free&&inp&&inp.type=='file'){inp.files=dt.files;inp.dispatchEvent(new Event('input',{bubbles:true}));"
-			"inp.dispatchEvent(new Event('change',{bubbles:true}));}"
-			"return free?'drop:free':'drop:taken';";
+		// Like a pointer that arrives, then lets go: many pages answer dragenter with a drop area laid over the page, so
+		// the drop goes a little later to what is then under the pointer, and only if dragover was accepted
+		js += "function fire(p,type){var e=make(p.el,type,{clientX:p.x,clientY:p.y,screenX:X,screenY:Y,view:p.el.ownerDocument.defaultView},'dataTransfer');"
+			"p.el.dispatchEvent(e);return e.defaultPrevented;}"
+			"var p=at(document,X,Y);fire(p,'dragenter');fire(p,'dragover');"
+			"setTimeout(function(){var q=at(document,X,Y);if(q.el!==p.el){fire(q,'dragenter');fire(p,'dragleave');}"
+			"var ok=fire(q,'dragover'),taken=ok&&fire(q,'drop');if(!ok)fire(q,'dragleave');"
+			"var l=q.el.closest?q.el.closest('label'):null,inp=(q.el.tagName=='INPUT'&&q.el.type=='file')?q.el:l&&l.control;"
+			"if(!taken&&inp&&inp.type=='file'){inp.files=dt.files;inp.dispatchEvent(new Event('input',{bubbles:true}));"
+			"inp.dispatchEvent(new Event('change',{bubbles:true}));}},120);"
+			"return 'drop';";
 	else
-		js += "var el=document.activeElement||document.body;var e=null;"
-			"try{e=new ClipboardEvent('paste',{bubbles:true,cancelable:true,composed:true,clipboardData:dt});}catch(_){}"
-			"if(!e||!e.clipboardData){e=new Event('paste',{bubbles:true,cancelable:true,composed:true});"
-			"try{Object.defineProperty(e,'clipboardData',{value:dt});}catch(_){}}"
-			"return el.dispatchEvent(e)?'paste:free':'paste:taken';";
-	js += "})()";
+		js += "var el=document.activeElement||document.body,n;for(;;){n=null;"
+			"if(el.shadowRoot)n=el.shadowRoot.activeElement;"
+			"else if(/^I?FRAME$/.test(el.tagName))try{n=el.contentDocument&&(el.contentDocument.activeElement||el.contentDocument.body);}catch(_){}"
+			"if(!n)break;el=n;}"
+			"var e=make(el,'paste',{},'clipboardData');el.dispatchEvent(e);return e.defaultPrevented?'paste:taken':'paste:free';";
+	js += "}catch(x){return 'error: '+x;}})()";
 	say ("%d file(s), %lu bytes, %s the page at %d,%d", count, total, drop ? "dropped on" : "pasted into", x, y);
 	engine_run_script (js.c_str (), [] (void *, const char *r) { say ("files given: %s", r); }, nullptr);
 	return true;

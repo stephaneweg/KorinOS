@@ -132,12 +132,13 @@ static inline int pf_give_paths (const char *list, int x, int y, bool drop, std:
 }
 
 // Ctrl+V dans la page : une image (copiée par une capture, Dessin...) ou des fichiers (copiés dans Fichiers) donnés à
-// la page -> true ; false : rien de tel, le collage ordinaire du texte (WebKit) se fait
+// la page -> true ; false : rien de tel, le collage ordinaire du texte (WebKit) se fait. « text » est demandé aussi : sans
+// lui, clipd rend une image ou des fichiers copiés avant le texte (la plus récente copie qui convient).
 static inline bool pf_paste (std::string &why)
 {
 	long rank = -1;
-	long n = uikit_call3 ((long (*) ()) ui_clip_take, (long) "image\0files\0\0", 0, 0, 0, &rank, 0);
-	if (n <= 0) return false;
+	long n = uikit_call3 ((long (*) ()) ui_clip_take, (long) "image\0files\0files-cut\0text\0", 0, 0, 0, &rank, 0);
+	if (n <= 0 || rank < 0 || rank > 2) return false;
 	if (rank == 0) {	// une image : ses pixels en PNG
 		long h = 0, bytes = 0;
 		long w = uikit_call3 ((long (*) ()) ui_clip_get_image, 0, 0, 0, 0, &h, &bytes);
@@ -152,8 +153,8 @@ static inline bool pf_paste (std::string &why)
 		if (!engine_give_files (1, &nm, &ty, &d, &s, 0, 0, false)) { why = "image trop grande"; return true; }
 		return true;
 	}
-	std::vector<char> b ((size_t) n + 1, 0);	// des fichiers : leurs chemins, un par ligne
-	long got = uikit_call3 ((long (*) ()) ui_clip_get_files, (long) b.data (), (long) b.size () - 1, 0, 0, 0, 0);
+	std::vector<char> b ((size_t) n + 1, 0);	// des fichiers : leurs chemins, un par ligne (la taille : avec le NUL)
+	long got = uikit_call3 ((long (*) ()) ui_clip_get_files, (long) b.data (), (long) b.size (), 0, 0, 0, 0);
 	if (got <= 0) return false;
 	b[(size_t) got < b.size () ? (size_t) got : b.size () - 1] = 0;
 	pf_give_paths (b.data (), 0, 0, false, why);
@@ -164,10 +165,10 @@ static inline bool pf_paste (std::string &why)
 static inline bool pf_drop (int x, int y, std::string &why)
 {
 	long kind = 0;
-	long n = uikit_drop_get (nullptr, 0, &kind);
+	char b[1024];		// (un dépôt : WS_DRAG_MAX, 464 octets au plus ; ui_drop_get écrit toujours, jamais de tampon nul :
+	long n = uikit_drop_get (b, sizeof b - 1, &kind);	// c'était le plantage de Jet à chaque dépôt)
 	if (n <= 0 || kind != UDT_FILES) return false;
-	std::vector<char> b ((size_t) n + 1, 0);
-	uikit_drop_get (b.data (), (long) b.size (), &kind);
-	pf_give_paths (b.data (), x, y, true, why);
+	b[n < (long) sizeof b ? n : (long) sizeof b - 1] = 0;
+	pf_give_paths (b, x, y, true, why);
 	return true;
 }
