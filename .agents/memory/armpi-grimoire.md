@@ -19,7 +19,8 @@ Décisions de l'utilisateur :
   seulement (pas de données personnelles, pas exposé à l'extérieur).
 
 État : vérifié sur le banc Linux, contre un faux Mistral et un faux Claude (`tools/grimoire/mock.py`), et en partie avec le vrai
-Mistral (voxtral-small) ; lié pour le Pi et le PC. Jamais lancé sous Korin, ni avec un vrai micro.
+Mistral (voxtral-small) ; lié pour le Pi et le PC. **Publié pour le PC le 29/12 (grimoire 1.0.0, korin-package)**, pas pour le Pi ; pas encore essayé
+sous Korin, ni avec un vrai micro. Jamais de clé dans le paquet : korin-package est public.
 
 Pièges :
 - un petit modèle raconte au lieu d'appeler l'outil, juge mal une énigme, dévoile l'intrigue : le corriger dans le moteur ou les
