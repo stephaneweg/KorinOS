@@ -20,7 +20,7 @@ struct Table {
 	Stage stage;
 	std::string id, save, notice, error, log;
 	std::vector<std::string> gameList, heroes, picked;
-	bool hasSave = false, menu = false, calib = false, quit = false, wantFull = false, full = false, vault = false, held = false, failed = false, hurry = false, gpuLost = false;
+	bool hasSave = false, menu = false, calib = false, quit = false, wantFull = false, full = false, vault = false, held = false, failed = false, hurry = false, gpuLost = false, nudged = false;
 	int active = 1;
 	struct Typing { bool on = false; std::string text; } typing;
 	bool mic = false, micTried = false;
@@ -31,7 +31,8 @@ struct Table {
 	bool open (const std::vector<std::string> &paths, std::string &err);
 	bool begin (bool resume, std::string &err);
 	void backdrop (), leave (), store (), storeConfig (), account (), journal (const std::string &l);
-	void tell (const std::string &what), says (int player, const std::string &text);
+	void tell (const std::string &what), says (int player, const std::string &text), ballot (int player, int voice, const std::string &words), pass (), walk (int x, int y);
+	bool nudge ();
 	bool canTalk () const;
 	void startRec (), stopRec (bool send), listen (float dt);
 	void update (float dt), frame (int w, int h, double t, int fbo), key (int k, unsigned ch, bool down), go (const char *dir), toggle (size_t i);

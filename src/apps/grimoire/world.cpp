@@ -166,7 +166,7 @@ bool World::start (const std::vector<std::string> &hs, std::string &err)
 {
 	if (hs.empty () || hs.size () > 8) { err = "de un à huit joueurs"; return false; }
 	actors.clear (), objects.clear (), zones.clear (), flags.clear (), visited.clear (), notes.clear (), quests.clear (), order.clear (), populated.clear (), ev.clear ();
-	noteId = 0, turn = -1, round = 0, ended.clear (), waiting.clear (), played = 0, areaId.clear (), sceneId.clear ();
+	noteId = 0, turn = -1, round = 0, ended.clear (), waiting.clear (), called.clear (), vote = Vote (), speaker = speeches = 0, agreed = false, played = 0, areaId.clear (), sceneId.clear ();
 	int n = 0;
 	for (auto &h : hs) {
 		const Val &d = (*rules)["heroes"][h.c_str ()];
@@ -681,6 +681,7 @@ void World::combatStart (Reply &r)
 {
 	std::vector<std::pair<double, std::string>> o;
 	int foes = 0;
+	vote = Vote ();
 	for (Actor *a : here ()) if (a->up () && (a->kind == "hero" || a->side == "foes" || a->side == "heroes")) {
 		o.push_back ({ roll (a, expr ("initiative", "1d20 + mod_dex")).total + (a->kind == "hero" ? .5 : 0), a->id });
 		foes += a->side == "foes", a->acted = false, a->moved = 0;
@@ -808,6 +809,7 @@ std::string World::partyJson () const
 		if (!a.spells.empty ()) s += ",\"sorts\":" + ids (a.spells);
 		if (!res.empty ()) s += ",\"reserves\":{" + res + "}";
 		if (!a.conditions.empty ()) s += ",\"conditions\":" + ids (a.conditions);
+		if (a.area == areaId && !a.dead) { std::string p = beside (a); if (!p.empty ()) s += ",\"pres_de\":" + quote (p); }
 		s += "}";
 	}
 	return s + "]";
@@ -863,6 +865,9 @@ std::string World::sceneJson (bool full) const
 		out += "}", any = true;
 	}
 	out += "]";
+	std::vector<std::string> dec;
+	for (auto &d : decor ()) if (std::find (dec.begin (), dec.end (), d.first) == dec.end ()) dec.push_back (d.first);
+	if (!dec.empty ()) out += ",\"decor\":" + ids (dec);
 	if (turn >= 0) { Actor *c = me.current (); out += str (",\"combat\":{\"manche\":%d,\"au_tour_de\":%s}", round, quote (c ? c->id : "").c_str ()); }
 	return out + "}";
 }
@@ -926,7 +931,7 @@ bool World::save (const std::string &path) const
 		w.beginObj ();
 		text ("id", a.id), text ("name", a.name), text ("model", a.model), text ("kind", a.kind), text ("side", a.side), text ("area", a.area), text ("weapon", a.weapon), text ("voice", a.voice), text ("def", a.def), text ("role", a.role);
 		w.key ("n"), w.beginArr (true);
-		for (int v : { a.player, a.at.x, a.at.y, a.hp, a.hpMax, a.armor, a.level, a.speed, (int) a.hidden, (int) a.dead, (int) a.down, (int) a.stable, a.saveOk, a.saveKo, (int) a.acted, a.moved, a.tests, a.passed, a.kills, a.dealt, a.taken, a.spoke, (int) lroundf (a.face * 1000), a.big }) w.integer (v);
+		for (int v : { a.player, a.at.x, a.at.y, a.hp, a.hpMax, a.armor, a.level, a.speed, (int) a.hidden, (int) a.dead, (int) a.down, (int) a.stable, a.saveOk, a.saveKo, (int) a.acted, a.moved, a.tests, a.passed, a.kills, a.dealt, a.taken, a.spoke, (int) lroundf (a.face * 1000), a.big, a.stamp }) w.integer (v);
 		w.endArr ();
 		map ("abil", a.abil), map ("res", a.res), list ("profs", a.profs), list ("items", a.items), list ("spells", a.spells), list ("held", a.held), list ("conditions", a.conditions);
 		w.endObj ();
@@ -969,7 +974,7 @@ bool World::resume (const std::string &path, std::string &err)
 		a.id = q["id"].asStr (), a.name = q["name"].asStr (), a.model = q["model"].asStr (), a.kind = q["kind"].asStr (), a.side = q["side"].asStr (), a.area = q["area"].asStr (), a.weapon = q["weapon"].asStr (), a.voice = q["voice"].asStr (), a.def = q["def"].asStr (), a.role = q["role"].asStr ();
 		int i = 0;
 		auto g = [&] { return k[(unsigned) i++].asInt (); };
-		a.player = g (), a.at.x = g (), a.at.y = g (), a.hp = g (), a.hpMax = g (), a.armor = g (), a.level = g (), a.speed = g (), a.hidden = g (), a.dead = g (), a.down = g (), a.stable = g (), a.saveOk = g (), a.saveKo = g (), a.acted = g (), a.moved = g (), a.tests = g (), a.passed = g (), a.kills = g (), a.dealt = g (), a.taken = g (), a.spoke = g (), a.face = (float) g () / 1000, a.big = g ();
+		a.player = g (), a.at.x = g (), a.at.y = g (), a.hp = g (), a.hpMax = g (), a.armor = g (), a.level = g (), a.speed = g (), a.hidden = g (), a.dead = g (), a.down = g (), a.stable = g (), a.saveOk = g (), a.saveKo = g (), a.acted = g (), a.moved = g (), a.tests = g (), a.passed = g (), a.kills = g (), a.dealt = g (), a.taken = g (), a.spoke = g (), a.face = (float) g () / 1000, a.big = g (), a.stamp = g ();
 		EACH (v, q["abil"]) a.abil[v->key] = v->asInt ();
 		EACH (v, q["res"]) a.res[v->key] = v->asInt ();
 		a.profs = strs (q["profs"]), a.items = strs (q["items"]), a.spells = strs (q["spells"]), a.held = strs (q["held"]), a.conditions = strs (q["conditions"]);
@@ -981,7 +986,8 @@ bool World::resume (const std::string &path, std::string &err)
 	// (les documents JSON ne se copient pas : le contenu passe d'un monde à l'autre, le jeu déjà lu reste)
 	areas.swap (n.areas), actors.swap (n.actors), objects.swap (n.objects), zones.swap (n.zones), flags.swap (n.flags), visited.swap (n.visited), notes.swap (n.notes), quests.swap (n.quests), order.swap (n.order), populated.swap (n.populated);
 	areaId = n.areaId, sceneId = n.sceneId, light = n.light, ended = n.ended, played = n.played, turn = n.turn, round = n.round, noteId = n.noteId;
-	ev.clear (), waiting.clear ();
+	ev.clear (), waiting.clear (), called.clear (), vote = Vote (), speaker = speeches = 0, agreed = false;
+	for (auto &a : actors) speeches = std::max (speeches, a.stamp);
 	show ();
 	if (turn >= 0) { Ev &e = emit (E_COMBAT); e.a = 1, e.list = order; if (Actor *c = current ()) emit (E_TURN, c->id).a = round; }
 	(void) each0;

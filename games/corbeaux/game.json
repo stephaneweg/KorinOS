@@ -79,6 +79,12 @@
 		"#": { "ground": "void", "model": ["block", "block_b", "block"], "block": true, "cut": 0.68 },
 		"+": { "ground": "slabs", "variant": 2 }
 	},
+	"decor": {
+		"oak": "chêne", "birch": "bouleau", "pine": "pin", "deadtree": "arbre mort", "bush": "buisson", "rock": "rocher", "cliff": "falaise", "fence": "clôture", "grave": "tombe", "water": "rivière",
+		"inn": "auberge", "house": "maison", "lamppost": "lampadaire", "barrel": "tonneau", "cart": "charrette", "signpost": "panneau", "bridge": "pont", "torchpole": "torche", "campfire": "feu de camp", "hay": "foin",
+		"dock": "ponton", "menhir": "menhir", "glowshroom": "champignon luisant", "mushrooms": "champignons", "log": "tronc", "stump": "souche", "tent": "tente", "trunk": "malle", "crypt": "crypte",
+		"ruin_wall": "mur en ruine", "ruin_column": "colonne brisée", "candles": "bougies", "pillar": "pilier", "rubble": "gravats", "banner": "bannière", "torch_wall": "torche", "throne": "trône", "coins": "pièces"
+	},
 	"scatter": {
 		"grass": [["grass", 0.42], ["grass2", 0.30], ["flower_y", 0.05], ["flower_w", 0.05], ["flower_p", 0.03], ["pebbles", 0.05]],
 		"field": [["grass", 0.35]],

@@ -25,6 +25,7 @@ struct Actor {
 	int big = 0;		// ce qu'il occupe autour de sa case (1 : trois cases sur trois)
 	bool acted = false; int moved = 0;	// le tour de combat en cours
 	int tests = 0, passed = 0, kills = 0, dealt = 0, taken = 0, spoke = 0;	// pour le condensé du MJ et le bilan
+	int stamp = 0;		// le rang de sa dernière parole : le plus petit parle ensuite
 	bool up () const { return !dead && !down; }
 	bool has (const std::string &item) const { for (auto &i : items) if (i == item) return true; return false; }
 };
@@ -55,7 +56,7 @@ struct Area {
 };
 
 // ce qui se voit et s'entend, dans l'ordre
-enum EvKind { E_SAY, E_AREA, E_SCENE, E_WALK, E_SPAWN, E_REMOVE, E_FACE, E_ANIM, E_DICE, E_ATTACK, E_HP, E_DOWN, E_OPEN, E_SHOW, E_REVEAL, E_FX, E_SOUND, E_GIVE, E_TOAST, E_CHOICES, E_COMBAT, E_TURN, E_LIGHT, E_QUEST, E_END };
+enum EvKind { E_SAY, E_AREA, E_SCENE, E_WALK, E_SPAWN, E_REMOVE, E_FACE, E_ANIM, E_DICE, E_ATTACK, E_HP, E_DOWN, E_OPEN, E_SHOW, E_REVEAL, E_FX, E_SOUND, E_GIVE, E_TOAST, E_CHOICES, E_VOTE, E_COMBAT, E_TURN, E_LIGHT, E_QUEST, E_END };
 struct Walk { std::string who; std::vector<Cell> path; };
 struct Ev {
 	EvKind k;
@@ -71,6 +72,12 @@ struct Ev {
 
 struct Note { int id = 0; std::string type, text; int player = 0; };	// ce que le MJ retient : decision, joueur, fait
 struct Quest { std::string id, name; bool done = false, shown = false; };
+
+struct Vote {			// une proposition pour tout le groupe : l'auteur compte pour un oui
+	bool open = false; int by = 0;
+	std::string what, heard, words, tool, args;	// tool, args : ce que le moteur fera si c'est oui
+	std::map<int, int> votes;			// joueur -> 1, -1, 0 (s'abstient)
+};
 
 struct Reply {			// la réponse d'un outil
 	bool ok = true;
@@ -102,6 +109,10 @@ struct World {
 	std::string heard;			// la dernière parole d'un joueur (« words » : une énigme se juge ici, pas chez le MJ)
 	std::deque<std::string> told;		// ce que les personnages viennent de dire (outil parler)
 
+	int speaker = 0, speeches = 0;		// qui vient de parler (0 : personne) ; le compte des paroles
+	std::string called;			// le héros que le MJ interroge dans sa dernière question
+	Vote vote; bool agreed = false;		// agreed : le groupe vient de dire oui, le MJ peut agir pour tous
+
 	bool load (const Files &f, std::string &err);				// le jeu, sans partie
 	bool start (const std::vector<std::string> &heroes, std::string &err);	// une partie neuve : l'id des héros, dans l'ordre des joueurs
 	bool save (const std::string &path) const;
@@ -120,6 +131,23 @@ struct World {
 	std::string itemName (const std::string &id) const;
 	double flag (const std::string &f) const { auto i = flags.find (f); return i == flags.end () ? 0 : i->second; }
 	bool when (const Val &v, const Actor *who = nullptr) const;	// une condition d'un jeu (absente : vraie)
+
+	// la vie du groupe (party.cpp)
+	void spoken (Actor &h);
+	Actor *nextUp ();
+	int whoseTurn ();				// à qui est la parole
+	std::string hint ();
+	std::vector<Actor *> voters ();
+	bool askVote (Actor &by, const std::string &what, const std::string &tool, const std::string &args, Reply &r);
+	static int ballot (const std::string &text);
+	bool cast (int player, int voice, const std::string &words, Reply &r);
+	void closeVote (Reply &r);
+	std::vector<std::pair<std::string, Cell>> decor () const;
+	bool decorAt (const Actor *a, const std::string &name, Cell &c) const;
+	std::string beside (const Actor &a) const;
+	static std::string way (const std::string &text);	// « vers l'est » -> est
+	std::string understand (Actor &h, const std::string &text);
+	bool walkTo (Actor &a, Cell to, int reach, Reply &r);
 
 	// les outils (tools.cpp)
 	std::string toolsJson (const char *style) const;	// « openai » (Mistral) ou « anthropic »

@@ -14,13 +14,16 @@ Décisions de l'utilisateur :
 - les règles dépendent du jeu ; vue du dessus, une scène à la fois, défilement vers la voisine (Zelda sur Game Boy) ;
 - **moteur et jeu séparés**, comme Doom et ses .wad (dossier ou archive `.grim`, mods empilables).
 - le MJ d'essai est Mistral (mistral-small, voxtral) ; **les essais se font d'abord sur Korin PC**, pas sur le Pi ;
+- **le MJ interroge chacun à tour de rôle**, une proposition au groupe **se vote** (son auteur compte pour un oui), et chaque héros
+  **se déplace seul** dans la scène ; le moteur le garantit (`party.cpp`), pas le modèle ;
+- fonctionnement, vue, combats et façon de parler : l'utilisateur dit que c'est ce qu'il imaginait, ne pas les refondre ;
 - plus tard : campagnes, sauvegarde sur serveur et rappel « Précédemment… » (docs/etude/GRIMOIRE-CAMPAGNES.md). Serveur en
   REST, d'abord natif de Korin et lançable sur la même machine (jeu sur localhost), portable ensuite ; sécurité de base
   seulement (pas de données personnelles, pas exposé à l'extérieur).
 
 État : vérifié sur le banc Linux, contre un faux Mistral et un faux Claude (`tools/grimoire/mock.py`), et en partie avec le vrai
-Mistral (voxtral-small) ; lié pour le Pi et le PC. **Publié pour le PC le 29/12 (grimoire 1.0.0, korin-package)**, pas pour le Pi ; pas encore essayé
-sous Korin, ni avec un vrai micro. Jamais de clé dans le paquet : korin-package est public.
+Mistral (voxtral-small) ; lié pour le Pi et le PC. **Publié pour le PC le 29/12 (grimoire 1.0.0, korin-package)**, pas pour le Pi. Essayé par
+l'utilisateur sur son PC sous Korin : le conteur, la voix et le micro marchent. Jamais de clé dans le paquet : korin-package est public.
 
 Pièges :
 - un petit modèle raconte au lieu d'appeler l'outil, juge mal une énigme, dévoile l'intrigue : le corriger dans le moteur ou les

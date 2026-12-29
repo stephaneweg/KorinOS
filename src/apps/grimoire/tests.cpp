@@ -104,6 +104,94 @@ static void content (Check &C, Table &t)
 	}
 }
 
+// le tour de table, les votes, et chacun sa place
+static void party (Check &C, Table &t)
+{
+	World w;
+	std::string err, r;
+	std::vector<std::string> l;
+	w.load (*t.files, err);
+	EACH (h, (*w.rules)["heroes"]) if (l.size () < 4) l.push_back (h->key);
+	C (w.start (l, err), "une table de quatre : " + err), w.ev.clear ();
+	auto speak = [&] (int p) { w.speaker = p, w.agreed = false, w.waiting.clear (), w.called.clear (), w.heard = "…", w.spoken (*w.hero (p)); };
+	auto spots = [&] { std::string s; for (Actor *h : w.heroes ()) s += str ("%d,%d ", h->at.x, h->at.y); return s; };
+
+	emitSpeech (w, "", "Bonjour à tous !", "neutral"), emitSpeech (w, "", "Bienvenue à Hautecombe, un village enneigé où la peur se cache.", "neutral"), w.ev.clear ();
+	emitSpeech (w, "", "Bonjour à tous ! Bienvenue à Hautecombe, un village enneigé où la peur se cache.", "neutral"), C (w.ev.empty (), "le narrateur ne redit pas ses phrases, même recollées"), w.ev.clear ();
+
+	std::string seq;
+	for (int i = 0, p = 1; i < 8; i++) speak (p), w.call ("attendre_joueur", str ("{\"joueur\":%d}", i % 2 ? 0 : p)), p = w.whoseTurn (), seq += str ("%d", p);
+	C (seq == "23412341", "chacun à tour de rôle, même si le MJ redonne la parole au même : " + seq);
+	speak (1), w.call ("attendre_joueur", "{\"joueur\":4}"), C (w.whoseTurn () == 4, "le MJ peut choisir quelqu'un d'autre");
+	speak (4), emitSpeech (w, "", "Le vent tombe. Et toi, " + w.hero (3)->name + ", que fais-tu ?", "neutral"), C (w.whoseTurn () == 3, "la parole va à celui que la question nomme");
+	for (int i = 0; i < 9; i++) speak (1 + i % 2), w.call ("attendre_joueur", str ("{\"joueur\":%d}", 2 - i % 2));
+	C (w.whoseTurn () > 2, "deux joueurs ne gardent pas la parole pour eux");
+	w.hero (3)->down = true, speak (2), w.spoken (*w.hero (4)), w.spoken (*w.hero (1)), C (w.whoseTurn () != 3, "pas à un héros à terre"), w.hero (3)->down = false;
+
+	static const struct { const char *t; int v; } SAY[] = { { "Oui", 1 }, { "Ouais, on y va !", 1 }, { "D'accord", 1 }, { "Je ne suis pas d'accord", -1 }, { "Non, pas question.", -1 }, { "Je suis pas pour", -1 }, { "Moi, je suis contre", -1 }, { "Pourquoi pas", 0 },
+		{ "Je suis pas contre", 1 }, { "Qu'est-ce qu'il y a là-bas ?", 0 }, { "Oui et non", 0 }, { "OK, je te suis", 1 }, { "Certainement pas !", -1 }, { "", 0 } };
+	for (auto &s : SAY) C (World::ballot (s.t) == s.v, std::string ("un avis : « ") + s.t + " »");
+
+	// une direction ouverte depuis le départ
+	std::string from = w.sceneId, way;
+	for (const char *d : { "nord", "est", "sud", "ouest" }) { speak (2); if (way.empty () && ok (w.call ("deplacer", std::string ("{\"vers\":\"") + d + "\"}")) && w.vote.open) way = d; else if (way.empty ()) w.vote = Vote (); }
+	C (!way.empty () && w.sceneId == from && w.vote.by == 2 && w.voters ().size () == 3, "partir, à l'initiative d'un joueur, se vote d'abord");
+	std::string go = "{\"vers\":\"" + way + "\"}";
+	auto cast = [&] (int p, const char *v) { w.speaker = p; return w.call ("voter", str ("{\"joueur\":%d,\"voix\":\"%s\"}", p, v)); };
+	speak (2), w.vote = Vote (), w.call ("deplacer", go);
+	C (!ok (w.call ("voter", "{\"joueur\":3,\"voix\":\"oui\"}")), "le MJ ne vote pas à la place de ceux qui n'ont rien dit");
+	C (!ok (cast (2, "non")) && !ok (w.call ("proposer_vote", "{\"joueur\":3,\"proposition\":\"chanter\"}")), "l'auteur ne vote pas, un seul vote à la fois");
+	C (w.whoseTurn () == 3, "le premier votant suit l'auteur"), cast (3, "non"), C (w.whoseTurn () == 4, "puis le suivant"), cast (4, "abstention"), r = cast (1, "non");
+	C (!w.vote.open && !w.agreed && w.sceneId == from && r.find ("rejeté") != std::string::npos, "deux non contre un oui : on reste");
+	speak (2), w.call ("deplacer", go), cast (3, "oui"), cast (4, "non"), r = cast (1, "non");
+	C (w.sceneId == from && r.find ("égalité") != std::string::npos, "à égalité, on ne le fait pas");
+	speak (1), w.call ("proposer_vote", "{\"joueur\":1,\"proposition\":\"monter le camp\"}"), C (ok (cast (1, "retirer")) && !w.vote.open, "l'auteur retire sa proposition");
+	speak (2), r = w.call ("proposer_vote", "{\"joueur\":2,\"proposition\":\"partir\",\"vers\":\"" + way + "\"}"), cast (3, "oui"), cast (4, "non"), C (w.sceneId == from, "personne ne bouge avant la dernière voix"), r = cast (1, "oui");
+	C (!w.vote.open && w.sceneId != from, "trois oui contre un non : le moteur y va de lui-même : " + r);
+	C (w.speaker == 2 && w.whoseTurn () != 2, "puis la parole passe à un autre");
+	w.ev.clear ();
+
+	// une parole sans ambiguïté se joue sans attendre le MJ
+	auto hears = [&] (int p, const std::string &t) { w.vote = Vote (), w.turn = -1, speak (p), w.heard = t; return w.understand (*w.hero (p), t); };
+	w.start (l, err), w.ev.clear ();
+	for (const char *t2 : { "Je propose de chanter une chanson", "Et si on offrait à boire à tout le monde ?", "On devrait se reposer un peu." }) C (!hears (1, t2).empty () && w.vote.open && w.vote.by == 1, std::string ("une proposition ouvre le vote : ") + t2);
+	C (hears (1, "Je propose de chanter").size () && w.vote.what == "chanter", "la proposition, sans « je propose » : " + w.vote.what);
+	std::string to = way == "est" ? "l'est" : way == "ouest" ? "l'ouest" : "le " + way;
+	C (!hears (2, "Allez, on y va, vers " + to + " !").empty () && w.vote.open && w.vote.tool == "deplacer", "« on y va, vers " + to + " » : un vote, et le moteur saura partir");
+	for (const char *t2 : { "Je ne vais pas par là", "Comment on va au nord ?", "Bonjour tout le monde", "J'ai une idée", "Il est tard" }) C (hears (1, t2).empty () && !w.vote.open, std::string ("rien à faire tout seul : ") + t2);
+	{
+		std::string near; Cell c;
+		for (auto &d : w.decor ()) if (near.empty () && w.decorAt (w.hero (4), d.first, c) && dist (w.hero (4)->at, c) > 1) { near = d.first; bool other = false; for (auto &o : w.objects) other |= fold (o.name).find (fold (near)) != std::string::npos; if (other) near.clear (); }
+		std::string was = spots ();
+		C (!hears (4, "Je vais me mettre derrière le " + near + ", sans bruit").empty () && dist (w.hero (4)->at, c) <= 9 && spots () != was && w.beside (*w.hero (4)).size (), "« derrière le " + near + " » : il y va, seul");
+	}
+	w.vote = Vote (), w.ev.clear ();
+
+	// chacun sa place
+	for (auto &a : w.areas) for (auto &g : a.second->grid) {
+		if (g.empty ()) continue;
+		w.turn = -1, w.speaker = 0;
+		Reply q;
+		w.enter (a.first, g, q, true), w.ev.clear ();
+		if (w.turn >= 0 || w.heroes (true).size () < 4) { w.turn = -1, w.order.clear (); for (Actor *h : w.heroes ()) h->down = h->dead = false, h->hp = h->hpMax; continue; }
+		std::set<std::string> seen;
+		for (auto &d : w.decor ()) if (seen.insert (d.first).second && w.turn < 0) {
+			Actor *h = w.hero (1 + (int) seen.size () % 4);
+			Cell c;
+			if (!w.decorAt (h, d.first, c)) continue;	// (hors d'atteinte : au-delà d'une rivière)
+			std::string was = spots (), sc = w.sceneId;
+			std::vector<Cell> o;
+			for (Actor *q2 : w.heroes ()) o.push_back (q2->at);
+			speak (h->player), r = w.call ("deplacer", "{\"vers\":" + quote (d.first) + "}");
+			if (w.sceneId != sc || w.turn >= 0 || r.find ("arrete_en_chemin") != std::string::npos) break;	// (un piège, une rencontre)
+			int moved = 0;
+			for (Actor *q2 : w.heroes ()) moved += q2 != h && !(q2->at == o[(size_t) (q2->player - 1)]);
+			C (ok (r) && dist (h->at, c) <= 1 && !moved, a.first + "/" + g + " : " + h->name + " va seul près de « " + d.first + " » " + r + " " + was);
+		}
+		w.ev.clear ();
+	}
+}
+
 static void refusals (Check &C, Table &t)
 {
 	World w;
@@ -260,7 +348,10 @@ static int braise (Check &C, Table &t, int players, Way how, std::string *log)
 			for (Actor *a : w.heroes ()) hp += a->hp, most += a->hpMax, down += !a->up ();
 			if (log) *log += str ("%s%s%d%%%s", what, lost ? "*" : " ", most ? hp * 100 / most : 0, down ? str ("(-%d)", down).c_str () : "") + str (" %dm; ", rounds);
 			if (!w.ended.empty ()) { C (w.ended == "defeat" && w.flag ("secours"), tag + "une défaite ne vient qu'après un secours : " + w.ended); return lost = 2, false; }
-			if (w.sceneId == sc && w.areaId == ar) return clean (), true;
+			if (w.sceneId == sc && w.areaId == ar) {	// (les joueurs 1 et 2 font la suite de l'histoire : s'ils sont tombés, l'essai les relève)
+				for (int p : { 1, 2 }) if (Actor *a = w.hero (p)) if (!a->up ()) a->dead = a->down = a->stable = false, a->hp = 5, a->at = w.heroes (true)[0]->at;
+				return clean (), true;
+			}
 			lost = 1;
 			C (w.flag ("secours") && w.turn < 0 && (int) w.heroes (true).size () == players, tag + "le groupe secouru est debout");
 			Reply q; w.enter (ar, sc, q, true), w.ev.clear ();
@@ -317,7 +408,8 @@ static int braise (Check &C, Table &t, int players, Way how, std::string *log)
 	must ("interagir", use (1, "perche", "prendre")), must ("interagir", use (1, "cage", "delivrer")), C (has ("cloche_pierre") && w.flag ("tom_libre"), tag + "la cloche de pierre et Tom");
 	go ("nord", "lac");
 	if (how.talk) { if (!has ("potion")) w.hero (1)->items.push_back ("potion"); must ("interagir", use (1, "stele", "verser_une_potion")), must ("interagir", use (1, "lueur", "prendre")); }
-	else { for (int i = 0; i < 40 && !has ("cloche_eau"); i++) { w.call ("interagir", use (1, "lueur", "briser_la_glace")); w.ev.clear (); if (w.hero (1)->hp < 5) w.hero (1)->hp = 5; } C (w.turn >= 0, tag + "les noyés se lèvent"); if (!battle ("lac", "")) return 2; }
+	else { w.hero (1)->hp = std::max (w.hero (1)->hp, 11);	// (la fissure, puis la glace : dix au plus d'un coup)
+		for (int i = 0; i < 40 && !has ("cloche_eau"); i++) { w.call ("interagir", use (1, "lueur", "briser_la_glace")); w.ev.clear (); if (w.hero (1)->hp < 5) w.hero (1)->hp = 5; } C (w.turn >= 0, tag + "les noyés se lèvent"); if (!battle ("lac", "")) return 2; }
 	C (has ("cloche_eau"), tag + "la cloche d'eau");
 	go ("sud", "camp"), go ("ouest", "croisee"), go ("nord", "porte");
 	wont ("interagir", use (1, "porte_karn", "entrer"));
@@ -367,8 +459,8 @@ static int braise (Check &C, Table &t, int players, Way how, std::string *log)
 int selftest (Table &t, std::string &rep)
 {
 	Check C { rep };
-	D.seed (4242);
-	engine (C), content (C, t), refusals (C, t);
+	D.seed (getenv ("GR_SEED") ? atoi (getenv ("GR_SEED")) : 4242);
+	engine (C), content (C, t), party (C, t), refusals (C, t);
 	if (t.id == "corbeaux") for (int i = 0; i < 12; i++) story (C, t, i % 3 == 0);
 	if (t.id == "braise") for (int k = 0, won = 0; k < 40; k++) {	// de deux à six joueurs, toutes les façons de jouer
 		std::string log;

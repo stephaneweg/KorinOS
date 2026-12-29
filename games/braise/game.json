@@ -108,6 +108,13 @@
 		"E": { "ground": "earth", "model": "emberrock", "jitter": 0.2, "block": true, "see": true, "light": [1, 0.42, 0.12, 1.8] },
 		"s": { "ground": "earth", "model": "stalagmite", "jitter": 0.2, "block": true }
 	},
+	"decor": {
+		"snowpine": "sapin", "deadtree": "arbre mort", "snowbush": "buisson", "snowrock": "rocher", "snowcliff": "falaise", "emberrock": "roche rougeoyante", "stalagmite": "stalagmite",
+		"ice": "glace", "lava": "lave", "statue": "statue", "brazier": "brasero", "pillar": "pilier", "rails": "rails", "crystals": "cristaux", "furnace": "fourneau", "banner": "bannière", "crates": "caisses",
+		"barrels": "tonneaux", "wall_shelf": "étagère", "shelf": "étagère", "candles": "bougies", "coins": "pièces", "hoard": "trésor", "chest_gold": "coffre doré", "snowinn": "auberge", "snowhouse": "maison",
+		"snowchapel": "chapelle", "lamppost": "lampadaire", "snowman": "bonhomme de neige", "sled": "luge", "signpost": "panneau", "cart": "charrette", "log": "tronc", "stump": "souche", "torchpole": "torche",
+		"tower": "tour", "ruin_wall": "mur en ruine", "ruin_column": "colonne brisée", "icespike": "pic de glace", "icefall": "cascade gelée", "tent": "tente", "campfire": "feu de camp", "totem": "totem", "keg": "tonnelet", "boat": "barque"
+	},
 	"scatter": {
 		"snow": [["snowdrift", 0.10], ["pebbles", 0.03], ["grass", 0.05]],
 		"slabs": [["pebbles", 0.06]],

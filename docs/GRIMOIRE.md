@@ -23,15 +23,34 @@ comme les `.wad` de Doom. Deux jeux, aux règles classiques à vingt faces :
 | Touche | |
 |---|---|
 | Espace (maintenu) | parler ; relâcher pour envoyer |
-| 1 à 8 | changer de joueur |
+| Tab | passer son tour de parole (ou s'abstenir, pendant un vote) |
+| O, N | voter oui ou non |
+| 1 à 8 | donner la parole à un autre joueur |
+| clic sur la table | le héros qui a la parole y va, seul |
 | Entrée | écrire au lieu de parler |
-| flèches | mener le groupe à la scène voisine |
+| flèches | mener le groupe à la scène voisine, sans vote : la table a déjà décidé |
 | R | réessayer après une panne |
 | F2 | la mire du projecteur (flèches : la marge) |
 | F9, Échap | plein écran, pause |
 
 Le micro est **ignoré tant que le MJ parle** ou réfléchit. Un appui de moins de 0,3 s ne compte pas ; à 20 s
 l'enregistrement part tout seul. Le son n'est gardé nulle part. Le micro USB du Pi doit être de classe UAC1.
+
+### La parole, les votes, la place de chacun
+
+Le moteur tient ces trois choses (`party.cpp`), parce qu'un petit modèle s'adresse toujours au même et oublie qui a dit oui.
+
+- **Chacun à tour de rôle.** Hors combat, la parole va à celui que nomme la dernière question du MJ, sinon à celui qui attend
+  depuis le plus longtemps ; jamais deux fois de suite au même. Si le MJ finit sans interroger personne, le moteur pose la
+  question : « Et toi, Mira, que fais-tu ? ». Un joueur peut toujours prendre la parole avec sa touche : l'autre reste le suivant.
+- **Ce qui engage le groupe se vote** : changer de scène, entrer ou descendre quelque part, et toute proposition (« je propose
+  de… », « et si on… », « on devrait… »). L'auteur compte pour un oui, les autres répondent à tour de rôle ; il faut plus de oui
+  que de non, l'égalité rejette. Un oui ou un non clair est compté sans appeler le MJ ; une question ou une hésitation va au
+  MJ, qui répond et redemande. À la dernière voix, le moteur fait lui-même le départ voté, et le MJ raconte. Pas de vote en
+  combat, ni quand un joueur attaque : c'est son geste.
+- **Chaque héros se déplace seul** dans la scène, vers un objet, un personnage, une case ou un élément du décor (« je vais me
+  mettre derrière le pilier »). Les autres ne bougent pas ; un compagnon s'écarte s'il occupe la seule place. Une action sur un
+  objet n'y amène que son auteur, et lui seul déclenche les pièges du chemin. Le groupe se rassemble au changement de scène.
 
 Sans clé, « le conteur » mène la partie : pas de voix, il comprend quelques mots (aller, ouvrir, fouiller, parler, attaquer).
 
@@ -41,7 +60,7 @@ coût. Le coût demande les prix (`price_*` de `config.ini`) : ils sont à 0, au
 ### Essayer sur Korin PC
 
 Construire (`sh tools/pc/apps.sh grimoire`, après OpenSSL et le GlKit du PC : [CONSTRUIRE.md](CONSTRUIRE.md)), puis installer
-l'app ou son paquet : `pkg add grimoire-1.0.0.opk`. Lancer Grimoire une fois, le quitter, écrire la clé dans
+l'app ou son paquet : `pkg add grimoire`, ou `pkg add` suivi du fichier `.opk`. Lancer Grimoire une fois, le quitter, écrire la clé dans
 `HOME:/grimoire/config.ini` (`mistral_key = …`), relancer, choisir « La Montagne de braise ».
 
 ### Les modèles de Mistral
@@ -71,6 +90,9 @@ KENNEY_KITS=~/kits python3 tools/grimoire/pack.py games/monjeu      # les modèl
 python3 tools/grimoire/mkgame.py games/monjeu monjeu.grim           # l'archive, à poser dans HOME:/grimoire/games
 grimoire --game monjeu.grim --mod variante/                         # un mod ne contient que les fichiers qu'il remplace
 ```
+
+`"decor"` de `game.json` donne un nom à ce qui n'est pas un objet du jeu : le début d'un nom de modèle ou de sol, et le mot que
+diront les joueurs (`"snowrock": "rocher"`). Un héros peut alors s'y placer.
 
 Les fichiers JSON admettent les commentaires `//`. `grimoire --selftest --game X` vérifie un jeu : modèles, armes, sorts et
 monstres cités existent, chaque scène a une place pour tous les héros.
@@ -180,7 +202,8 @@ s'affiche alors sans être dite, et la partie continue.
 
 **Pas vérifié** :
 
-- rien n'a tourné sous Korin, ni sur le PC ni sur le Pi : images par seconde, micro, coffre à secrets, GPU perdu ;
+- le Pi : rien n'y a tourné. Sur un PC sous Korin, le conteur, la voix et le micro marchent ; les images par seconde, le coffre à
+  secrets et la perte du GPU n'y ont pas été mesurés ;
 - la durée de « Braise » avec de vrais joueurs (elle est estimée), et la partie entière avec le vrai MJ ;
 - `mistral-small` : le compte d'essai le refuse (0 requête par minute) ;
 - le vrai Claude ; `claude-opus-5-6` demande un compte qui accepte 30 jours de conservation des données, sinon

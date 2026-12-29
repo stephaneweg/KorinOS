@@ -99,8 +99,8 @@ bool Table::begin (bool resume, std::string &err)
 
 void Table::tell (const std::string &what)
 {
-	stage.choices.clear (), notice.clear (), world->waiting.clear ();
-	asked = now, firstSound = -1;
+	stage.choices.clear (), notice.clear (), world->waiting.clear (), world->called.clear ();
+	asked = now, firstSound = -1, nudged = false;
 	master->turn (*world, what);
 	phase = MJ;
 }
@@ -110,11 +110,68 @@ void Table::says (int player, const std::string &text)
 {
 	Actor *h = world->hero (player);
 	if (!h || text.empty ()) { phase = IDLE; return; }
-	h->spoke++, world->heard = text, world->wounded = false;
+	h->spoke++;
+	if (world->vote.open && player != world->vote.by) if (int v = World::ballot (text)) {	// un oui ou un non clair : pas besoin du MJ
+		stage.sub = { h->name, text, false, now }, journal (h->name + " : " + text);
+		ballot (player, v, text);
+		return;
+	}
+	world->heard = text, world->wounded = false, world->speaker = player;
+	if (!world->vote.open) world->agreed = false, world->spoken (*h);
 	stage.sub = { h->name, text, false, now };
 	journal (h->name + " : " + text);
-	std::string over = world->handOver (*h);
-	tell (str ("joueur %d | %s a dit : « ", player, h->name.c_str ()) + text + " »" + (over.empty () ? "" : "\n[Le tour précédent est fini, raconte ce qui a suivi : " + over + "]"));
+	std::string over = world->handOver (*h), did = world->understand (*h, text);
+	if (traceTools && !did.empty ()) printf ("  compris : %s\n", did.c_str ());
+	tell (str ("joueur %d | %s a dit : « ", player, h->name.c_str ()) + text + " »" + (over.empty () ? "" : "\n[Le tour précédent est fini, raconte ce qui a suivi : " + over + "]") + (did.empty () ? "" : "\n[Le moteur a déjà fait : " + did + " Ne pas le refaire : en tenir compte et raconter.]"));
+}
+
+// une voix : le moteur compte et passe au suivant ; la dernière rend la main au MJ, avec le résultat
+void Table::ballot (int player, int voice, const std::string &words)
+{
+	Reply r;
+	std::string what = world->vote.what;
+	phase = IDLE;
+	if (!world->cast (player, voice, words, r)) { notice = r.err; return; }
+	if (!world->vote.open) { tell ("[Vote terminé sur « " + what + " ». Réponse du moteur : " + r.json () + "\nAnnonce le résultat et raconte la suite.]"); return; }
+	Actor *n = world->voters ()[0];
+	static const char *const ASK[] = { "Et toi, %s ?", "Qu'en dis-tu, %s ?", "%s, ton avis ?", "%s, tu en es ?" };
+	Ev &e = world->emit (E_SAY);
+	e.text = str (ASK[world->vote.votes.size () & 3], n->name.c_str ()), e.extra = "neutral";
+	journal ("MJ : " + e.text), active = n->player;
+}
+
+// le MJ a fini sans interroger celui à qui est la parole : le moteur le fait pour lui
+bool Table::nudge ()
+{
+	if (world->turn >= 0 || !world->ended.empty () || world->heroes (true).size () < 2) return false;
+	Actor *h = world->hero (world->whoseTurn ());
+	if (!h || world->called == h->id) return false;
+	static const char *const ASK[] = { "Et toi, %s, que fais-tu ?", "%s, à toi !", "Et %s, pendant ce temps ?", "%s, une idée ?" };
+	Ev &e = world->emit (E_SAY);
+	e.text = str (world->vote.open ? "%s, tu es d'accord ?" : ASK[world->speeches & 3], h->name.c_str ()), e.extra = "neutral", journal ("MJ : " + e.text);
+	return true;
+}
+
+void Table::pass ()	// Tab : il n'a rien à dire, au suivant
+{
+	Actor *h = world->hero (active);
+	if (!canTalk () || world->turn >= 0 || !h) return;
+	if (world->vote.open) { if (h->player != world->vote.by && !world->vote.votes.count (h->player)) ballot (h->player, 0, ""); return; }
+	world->spoken (*h), world->speaker = h->player, world->waiting.clear (), world->called.clear (), active = world->whoseTurn ();
+	stage.sounds.push_back ("yourturn");
+}
+
+void Table::walk (int x, int y)	// un clic sur la table : le héros qui a la parole y va, seul
+{
+	Actor *h = world->hero (active);
+	if (!canTalk () || world->turn >= 0 || !h || !h->up ()) return;
+	world->speaker = h->player;
+	std::string r = world->call ("deplacer", str ("{\"case\":[%d,%d],\"qui\":%d}", x, y, active));
+	Json j;
+	if (!j.d.parse (r.data (), r.size ())) return;
+	if (!j->operator[] ("ok").asBool ()) { notice = j->operator[] ("erreur").asStr (); return; }
+	notice.clear ();
+	if (j->operator[] ("infos").size () || world->turn >= 0) world->spoken (*h), tell ("[" + h->name + " se déplace dans la scène. Réponse du moteur : " + r + "\nRaconte ce qui lui arrive.]");
 }
 
 void Table::journal (const std::string &l)
@@ -185,11 +242,11 @@ void Table::update (float dt)
 		if (firstSound < 0 && speech::level () > .02f) firstSound = now - asked, journal (str ("(premier son après %.1f s)", firstSound));
 		std::string e = master->error ();
 		if (!e.empty ()) notice = std::string (master->name ()) + " : " + e + ". R pour réessayer.", failed = true, phase = IDLE, journal ("(" + e + ")");
+		else if (!master->busy () && !nudged && (nudged = true, nudge ())) {}
 		else if (!master->busy () && !stage.busy ()) {
 			phase = IDLE, failed = false;
-			Actor *n = world->waiting.empty () ? world->current () : world->actor (world->waiting);
-			if (n && n->player) active = n->player;
-			else if (Actor *a = world->hero (active)) { if (!a->up () && !world->heroes (true).empty ()) active = world->heroes (true)[0]->player; }
+			if (world->vote.open && world->voters ().empty ()) world->vote = Vote ();	// (les votants sont tombés)
+			if (int n = world->whoseTurn ()) active = n;
 			stage.sounds.push_back ("yourturn"), store ();
 			if (!world->ended.empty ()) account (), remove (save.c_str ()), hasSave = false;
 		}
@@ -201,6 +258,8 @@ void Table::go (const char *dir)	// les flèches : la scène voisine, sans atten
 {
 	if (!canTalk () || world->turn >= 0) return;
 	Actor *h = world->hero (active);
+	world->vote = Vote (), world->agreed = true;	// (la table a déjà décidé : pas de vote)
+	if (h) world->speaker = h->player, world->spoken (*h);
 	std::string r = world->call ("deplacer", std::string ("{\"vers\":\"") + dir + "\"}");
 	if (!r.compare (0, 11, "{\"ok\":false")) { Json j; if (j.d.parse (r.data (), r.size ())) notice = j->operator[] ("erreur").asStr (); return; }
 	tell (str ("[Le groupe%s part vers le %s. Réponse du moteur : ", h ? (" suit " + h->name + " et").c_str () : "", dir) + r + "\nRaconte ce qu'ils découvrent, puis rends la parole.]");
@@ -242,6 +301,8 @@ void Table::key (int k, unsigned ch, bool down)
 	if (ch >= '1' && ch <= '8' && phase == IDLE && world->hero ((int) (ch - '0'))) { active = (int) (ch - '0'); return; }
 	if (k == K_ENTER && canTalk ()) { typing.on = true; return; }
 	if ((ch == 'r' || ch == 'R') && failed && phase == IDLE) { failed = false, notice.clear (); if (master->retry ()) phase = MJ; return; }
+	if (k == K_TAB) { pass (); return; }
+	if (world->vote.open && canTalk () && strchr ("oOnN", ch < 128 ? (int) ch : 1) && ch) { if (active != world->vote.by && !world->vote.votes.count (active)) ballot (active, ch == 'o' || ch == 'O' ? 1 : -1, ""); return; }
 	if (k == K_UP) go ("nord");
 	if (k == K_DOWN) go ("sud");
 	if (k == K_LEFT) go ("ouest");
@@ -331,6 +392,7 @@ void Table::overlay ()
 
 void Table::hud ()
 {
+	stage.spot = canTalk () || phase == REC || phase == HEAR ? world->hero (active) ? world->hero (active)->id : "" : "";
 	overlay ();
 	cards ();
 	float M = cfg.margin + 14, cw = std::min (U.w - 2 * (M + 214 + 24), 720.0f), cx = U.w / 2;
@@ -339,13 +401,15 @@ void Table::hud ()
 		float y = U.h - M;
 		Actor *h = world->hero (active);
 		bool mine = canTalk () || phase == REC || phase == HEAR;
+		const Vote &V = world->vote;
+		bool vote = V.open && active != V.by && !V.votes.count (active);
 		if (typing.on) {
 			plate (cx - cw / 2, y - 62, cw, 62);
 			U.text (cx - cw / 2 + 20, y - 40, 13, (h ? h->name : "") + " dit :", PC[(active - 1) & 7]);
 			U.fit (cx - cw / 2 + 20, y - 17, 18, cw - 40, typing.text + (fmodf (now, 1) < .5f ? "|" : " "), PAPER);
 		} else if (mine && h && world->ended.empty ()) {
-			std::string t = phase == REC ? h->name + " parle…" : phase == HEAR ? "J'écoute…" : h->name + ", à toi !";
-			std::string s = phase == REC ? "Relâcher Espace pour finir" : phase == HEAR ? "" : mic && !cfg.mistralKey.empty () ? "Maintenir Espace pour parler, 1 à 8 pour changer de joueur" : "Entrée pour écrire, 1 à 8 pour changer de joueur";
+			std::string t = phase == REC ? h->name + " parle…" : phase == HEAR ? "J'écoute…" : h->name + (vote ? ", d'accord ?" : ", à toi !");
+			std::string s = phase == REC ? "Relâcher Espace pour finir" : phase == HEAR ? "" : vote ? mic && !cfg.mistralKey.empty () ? "Espace pour répondre, ou O pour oui, N pour non" : "O pour oui, N pour non, Entrée pour écrire" : mic && !cfg.mistralKey.empty () ? "Maintenir Espace pour parler, Tab pour passer" : "Entrée pour écrire, Tab pour passer";
 			float w = std::max (U.width (t, 22), U.width (s, 13)) + 90;
 			plate (cx - w / 2, y - 62, w, 62);
 			uint32_t c = PC[(active - 1) & 7];
@@ -355,7 +419,21 @@ void Table::hud ()
 			U.text (cx + 14, y - (s.empty () ? 24 : 33), 22, t, PAPER, CENTER);
 			U.text (cx + 14, y - 13, 13, s, DIM, CENTER);
 			y -= 72;
-			if (!stage.choices.empty () && phase == IDLE) {
+			if (V.open) {	// la proposition, et la voix de chacun
+				Actor *by = world->hero (V.by);
+				std::string t2 = (by ? by->name : "") + " propose : " + V.what;
+				auto hs = world->heroes (true);
+				float ww = std::min (cw, std::max (U.width (t2, 17) + 48, (float) hs.size () * 122 + 24)), x0 = cx - (float) hs.size () * 61;
+				plate (cx - ww / 2, y - 66, ww, 66, .86f);
+				U.fit (cx - std::min (ww - 48, U.width (t2, 17)) / 2, y - 42, 17, ww - 48, t2, PAPER);
+				for (size_t i = 0; i < hs.size (); i++) {
+					auto q = V.votes.find (hs[i]->player);
+					int k = hs[i]->player == V.by ? 1 : q == V.votes.end () ? 2 : q->second;
+					float x = x0 + (float) i * 122 + 8;
+					U.pie (x + 6, y - 20, 6, 1, k == 1 ? 0x6cc265 : k == -1 ? 0xe0503f : k ? 0x5a5066 : 0x9a90a5);
+					U.fit (x + 17, y - 15, 13, 98, hs[i]->name + (k == 1 ? " : oui" : k == -1 ? " : non" : k ? "" : " : —"), k == 2 ? DIM : PAPER);
+				}
+			} else if (!stage.choices.empty () && phase == IDLE) {
 				float hh = (float) stage.choices.size () * 26 + 18;
 				float ww = 0;
 				for (auto &k : stage.choices) ww = std::max (ww, U.width (k, 16));
@@ -391,6 +469,7 @@ void Table::hud ()
 		U.para (cx - 225, U.h / 2 - 42, 450, 16, stage.endText, PAPER, CENTER, true, 4);
 		if (push (cx - 90, U.h / 2 + 54, 180, 40, "Retour au titre")) act = HOME;
 	}
+	if (!menu && canTalk () && world->turn < 0 && !U.over && U.area (0, 0, U.w, U.h)) { Cell c; if (stage.cellAt (U.mx * U.s, U.my * U.s, c)) walk (c.x, c.y); }
 	if (menu) {
 		U.rect (0, 0, U.w, U.h, 0, INK, .55f);
 		plate (cx - 200, U.h / 2 - 190, 400, 380, .96f, 20);

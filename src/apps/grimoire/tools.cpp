@@ -40,12 +40,26 @@ struct Tools {
 		if (v.isStr ()) { EACH (d, (*w.rules)["difficulties"]) if (same (d->key, v.asStr ())) return d->asInt (); int n = atoi (v.asStr ()); if (n) return std::max (2, std::min (30, n)); return 12; }
 		return std::max (2, std::min (30, v.asInt (12)));
 	}
-	// l'approche : hors combat tout le groupe vient, en combat le héros marche de ce qui lui reste
+	// l'approche : hors combat il y va seul, les autres restent où ils sont ; en combat le héros marche de ce qui lui reste
 	static bool near (World &w, Actor &a, Cell to, int reach, Reply &r)
 	{
 		if (dist (a.at, to) <= reach && (w.turn < 0 || reach < 2 || w.sight (a.at, to))) return true;	// (en combat, il se place aussi pour voir sa cible)
 		if (w.turn >= 0) return w.moveOne (a, to, reach, a.speed - a.moved, r);
-		return w.moveGroup (a, to, reach, "", r);
+		return w.walkTo (a, to, reach, r);
+	}
+	static bool goes (const Val &v)	// des effets qui emmènent tout le groupe ailleurs
+	{
+		if (v.isObj () && v["goto"].isObj ()) return true;
+		if (v.isObj () || v.isArr ()) EACH (k, v) if (goes (*k)) return true;
+		return false;
+	}
+	// ce qui engage tout le groupe, à l'initiative d'un joueur, se vote d'abord ; -> vrai : le vote est ouvert, ne rien faire
+	static bool toVote (World &w, const std::string &what, const char *tool, const std::string &args, Reply &r)
+	{
+		Actor *by = w.speaker ? w.hero (w.speaker) : nullptr;
+		if (w.turn >= 0 || w.agreed || !by || !by->up () || w.heroes (true).size () < 2) return false;
+		w.askVote (*by, what, tool, args, r);
+		return true;
 	}
 
 	static bool state (World &w, const Val &, Reply &r)
@@ -103,36 +117,41 @@ struct Tools {
 	static bool move (World &w, const Val &a, Reply &r)
 	{
 		std::string to = a["vers"].asStr ();
-		bool group = w.turn < 0 && (a["qui"].isNull () || same (a["qui"].asStr (), "groupe"));
+		int dx, dy;
+		Actor *me = w.speaker ? w.hero (w.speaker) : nullptr;	// (sans précision : celui qui vient de parler, seul ; une direction : tout le groupe)
+		bool all = a["qui"].isStr () && same (a["qui"].asStr (), "groupe"), any = a["qui"].isNull () || (a["qui"].isStr () && !*a["qui"].asStr ());
+		bool alone = w.turn < 0 && any && me && me->up () && !isDir (to, dx, dy);
+		bool group = w.turn < 0 && !alone && (any || all);
 		if (w.turn < 0 && !group && a["qui"].isStr ()) if (Actor *n = w.actor (a["qui"].asStr ())) if (n->kind == "npc") {	// un personnage se déplace dans la scène
 			Cell c; int reach = 1;
-			if (!target (w, a, to, c, reach, r)) return false;
+			if (!target (w, a, to, n, c, reach, r)) return false;
 			return w.moveOne (*n, c, reach, 60, r);
 		}
 		Actor *h;
-		if (group) { auto l = w.heroes (true); if (l.empty ()) return r.fail ("plus personne debout"); h = l[0]; }
+		if (group) { auto l = w.heroes (true); if (l.empty ()) return r.fail ("plus personne debout"); h = me && me->up () ? me : l[0]; }
+		else if (alone) h = me;
 		else if (!(h = player (w, a["qui"], r, false))) return false;
 		if (w.turn >= 0 && w.current () != h) return r.fail ("ce n'est pas son tour : c'est à " + (w.current () ? w.current ()->name : "?"));
-		int dx, dy;
 		if (isDir (to, dx, dy)) {
 			if (w.turn >= 0) return r.fail ("on ne quitte pas la scène en plein combat");
-			return leave (w, *h, dx, dy, r);
+			return leave (w, *h, dx, dy, to, r);
 		}
 		Cell c; int reach = 1;
-		if (!target (w, a, to, c, reach, r)) return false;
+		if (!target (w, a, to, h, c, reach, r)) return false;
 		if (w.turn >= 0) { if (!w.moveOne (*h, c, reach, h->speed - h->moved, r)) return false; r.num ("pas_restants", std::max (0, h->speed - h->moved)); return true; }
-		return w.moveGroup (*h, c, reach, "", r);
+		return group ? w.moveGroup (*h, c, reach, "", r) : w.walkTo (*h, c, reach, r);
 	}
-	static bool target (World &w, const Val &a, const std::string &to, Cell &c, int &reach, Reply &r)
+	static bool target (World &w, const Val &a, const std::string &to, const Actor *h, Cell &c, int &reach, Reply &r)
 	{
 		Cell o;
 		w.area ()->origin (w.sceneId, o);
-		if (a["case"].isArr () && to.empty ()) { c = { o.x + a["case"][0].asInt (-1), o.y + a["case"][1].asInt (-1) }, reach = 0; if (!w.inScene (c)) return r.fail (str ("case hors de la scène (%d x %d)", w.area ()->sw, w.area ()->sh)); if (!w.free (c)) return r.fail ("case occupée ou infranchissable"); return true; }
+		if (a["case"].isArr () && to.empty ()) { c = { o.x + a["case"][0].asInt (-1), o.y + a["case"][1].asInt (-1) }, reach = 0; if (!w.inScene (c)) return r.fail (str ("case hors de la scène (%d x %d)", w.area ()->sw, w.area ()->sh)); if (!w.free (c, h)) reach = 1; return true; }	// (une case prise : juste à côté)
 		if (Actor *t = w.actor (to)) if (!t->hidden && w.inScene (t->at)) { c = t->at, reach += t->big; return true; }
 		if (Object *t = w.object (to)) if (!t->hidden && !t->gone && w.inScene (t->at)) { c = t->at; return true; }
-		return r.fail ("destination inconnue : « " + to + " ». Donner l'id d'un personnage ou d'un objet présent, une case, ou nord, sud, est, ouest");
+		if (!to.empty () && w.decorAt (h, to, c)) return true;
+		return r.fail ("destination inconnue : « " + to + " ». Donner l'id d'un personnage ou d'un objet présent, un mot de « decor », une case, ou nord, sud, est, ouest");
 	}
-	static bool leave (World &w, Actor &h, int dx, int dy, Reply &r)
+	static bool leave (World &w, Actor &h, int dx, int dy, const std::string &way, Reply &r)
 	{
 		const Area *a = w.area ();
 		Cell o;
@@ -149,6 +168,7 @@ struct Tools {
 			if (d && d - depth * 3 < bd) bd = d - depth * 3, best = c;
 		}
 		if (bd == 1 << 30) return r.fail ("le chemin est bouché de ce côté");
+		if (toVote (w, "partir vers " + std::string (dx > 0 ? "l'est" : dx < 0 ? "l'ouest" : dy > 0 ? "le sud" : "le nord"), "deplacer", "{\"vers\":" + quote (way) + "}", r)) return r.ok;
 		return w.moveGroup (h, best, 0, n, r);
 	}
 	static bool check (World &w, const Val &a, Reply &r)
@@ -215,6 +235,10 @@ struct Tools {
 			}
 			if (t["once"].asBool (true) && w.flag (mark)) { r.tell.push_back (t["again"].asStr ("Déjà fait : il n'y a plus rien de neuf.")); return true; }
 		}
+		if (goes (t.isObj () ? t["do"] : t)) {
+			std::string what = replaceAll (act, "_", " ") + " (" + (o ? o->name : n->name) + ")";
+			if (toVote (w, what, "interagir", dumpJson (a), r)) return r.ok;
+		}
 		bool again = w.flag (mark);
 		w.flags[mark] = 1;
 		if (open) { o->open = true; Ev &e = w.emit (E_OPEN, key); e.a = 1; }
@@ -259,6 +283,7 @@ struct Tools {
 		if (to == "foe" && w.turn < 0) return r.fail ("pas de combat en cours : appeler commencer_combat d'abord");
 		if (to == "ally" && t->side == "foes") return r.fail (t->name + " est un ennemi");
 		int range = x["range"].asInt (6);
+		if (w.turn < 0 && t != h && (gap (*h, *t) > range || !w.sight (h->at, t->at))) { std::string i = h->id, j = t->id; if (!near (w, *h, t->at, range + t->big, r)) return false; h = w.actor (i), t = w.actor (j); if (!h || !h->up () || !t) return true; }
 		if (gap (*h, *t) > range || !w.sight (h->at, t->at)) return r.fail (str ("hors de portée ou caché (portée %d cases)", range));
 		EACH (c, x["cost"]) h->res[c->key] -= c->asInt ();
 		if (w.turn >= 0) h->acted = true;
@@ -388,10 +413,34 @@ struct Tools {
 		else if (!a["joueur"].isNull ()) {
 			std::string n = a["joueur"].isStr () ? a["joueur"].asStr () : str ("%d", a["joueur"].asInt ());
 			Actor *h = same (n, "tous") || n == "0" ? nullptr : w.actor (n);
-			if (h && h->kind == "hero") who = h->id;
+			if (h && h->kind == "hero" && h->player != w.speaker) who = h->id;
 		}
+		if (w.vote.open && !w.voters ().empty ()) who.clear (), r.txt ("la_parole_est_a", w.voters ()[0]->name);
 		w.waiting = who, w.endsTurn = true;
 		return true;
+	}
+	static bool propose (World &w, const Val &a, Reply &r)
+	{
+		Actor *h = player (w, a["joueur"], r, false);
+		if (!h) return false;
+		std::string t = a["proposition"].asStr (), way = a["vers"].asStr ();
+		if (way.empty ()) way = World::way (t);	// (« partir vers l'est » : le moteur saura le faire)
+		if (t.empty () || t.size () > 140) return r.fail ("proposition : quelques mots, 120 caractères au plus");
+		if (w.agreed) return r.fail ("le groupe vient de dire oui : agir");
+		int dx, dy;
+		if (!way.empty () && isDir (way, dx, dy)) { w.speaker = h->player; if (leave (w, *h, dx, dy, way, r) || a["vers"].isStr ()) return r.ok; r.ok = true, r.err.clear (); }
+		return w.askVote (*h, t, "", "", r);
+	}
+	static bool ballot (World &w, const Val &a, Reply &r)
+	{
+		std::string v = fold (a["voix"].asStr ());
+		if (v == "retirer") { if (!w.vote.open) return r.fail ("aucun vote en cours"); w.vote = Vote (); r.tell.push_back ("La proposition est retirée, rien ne se fait."); return true; }
+		if (v != "oui" && v != "non" && v != "abstention") return r.fail ("voix : oui, non, abstention, ou retirer");
+		if (w.vote.open && w.speaker && w.speaker != w.vote.by) if (Actor *h = w.actor (a["joueur"].isStr () ? a["joueur"].asStr () : str ("%d", a["joueur"].asInt ()))) if (h->player != w.speaker) return r.fail ("ne pas voter à la place d'un joueur : " + h->name + " n'a pas parlé, c'est " + w.hero (w.speaker)->name + " qui vient de le faire");
+		Actor *h = player (w, a["joueur"], r, false);
+		if (!h) return false;
+		if (w.speaker == w.vote.by && w.vote.open) return r.fail ("personne n'a encore répondu : attendre_joueur, chacun votera de sa voix");
+		return w.cast (h->player, v == "oui" ? 1 : v == "non" ? -1 : 0, w.heard, r);
 	}
 	static bool note (World &w, const Val &a, Reply &r)
 	{
@@ -433,12 +482,12 @@ static const std::vector<Tool> &table ()
 		{ "lire_etat", "Relit l'état complet : scène, objets, présents, groupe, mémoire. À appeler en cas de doute.", {}, Tools::state },
 		{ "parler", "Fait dire une réplique à un personnage présent, avec sa voix. La narration, elle, s'écrit directement en texte : elle est lue à voix haute.",
 			{ { "texte", "string", "La réplique, sans guillemets ni didascalie", true }, { "personnage", "string", "L'id du personnage présent (ou « narrateur » pour le récit)", true }, { "emotion", "neutral|happy|sad|excited|curious|angry", "Le ton", false } }, Tools::say },
-		{ "deplacer", "Déplace le groupe (ou, en combat, le héros dont c'est le tour). Vers nord, sud, est ou ouest : le groupe passe dans la scène voisine.",
-			{ { "vers", "string", "nord, sud, est, ouest, ou l'id d'un objet ou d'un présent", false }, { "case", "case", "[colonne, ligne] dans la scène, à la place de « vers »", false }, { "qui", "string", "« groupe » (par défaut), un numéro de joueur, ou l'id d'un personnage", false } }, Tools::move },
+		{ "deplacer", "Déplace un héros dans la scène : lui seul bouge, les autres restent où ils sont. À appeler dès qu'un joueur s'approche de quelque chose, se place, se cache ou s'éloigne. Vers nord, sud, est ou ouest : tout le groupe passe dans la scène voisine (le moteur fait voter les autres d'abord).",
+			{ { "vers", "string", "nord, sud, est, ouest, l'id d'un objet ou d'un présent, ou un mot de « decor »", false }, { "case", "case", "[colonne, ligne] dans la scène, à la place de « vers »", false }, { "qui", "string", "Le numéro du joueur qui bouge (par défaut celui qui vient de parler), l'id d'un personnage, ou « groupe » si tous y vont ensemble", false } }, Tools::move },
 		{ "tester", "Le moteur lance les dés pour une action incertaine d'un joueur et donne l'issue. À appeler avant de raconter le résultat. Jamais pour ce qui est évident.",
 			{ { "joueur", "integer", "Numéro du joueur", true }, { "competence", "string", "Compétence ou caractéristique", true }, { "difficulte", "string", "Un des niveaux des règles, ou un nombre", true }, { "raison", "string", "Ce qui est tenté, en quelques mots, montré à l'écran", true }, { "avantage", "aucun|avantage|desavantage", "Selon la situation", false } }, Tools::check },
 		{ "lancer_des", "Lance des dés sans joueur ni enjeu précis (météo, hasard).", { { "formule", "string", "Par exemple 2d6+1", true }, { "raison", "string", "Pourquoi", true } }, Tools::dice },
-		{ "interagir", "Un joueur agit sur un objet ou un personnage présent, avec une des actions listées pour lui. Le moteur approche le joueur et applique ce que prévoit le scénario.",
+		{ "interagir", "Un joueur agit sur un objet ou un personnage présent, avec une des actions listées pour lui. Le moteur approche ce joueur, seul, et applique ce que prévoit le scénario.",
 			{ { "joueur", "integer", "Numéro du joueur", true }, { "cible", "string", "L'id de l'objet ou du personnage", true }, { "action", "string", "Une des « actions » de la cible, ou ouvrir", true } }, Tools::interact },
 		{ "commencer_combat", "Commence un combat : le moteur tire l'initiative et fait jouer les ennemis seuls.", { { "ennemis", "list", "Les id de présents neutres devenus hostiles", false } }, Tools::fight },
 		{ "attaquer", "En combat, le héros dont c'est le tour attaque un ennemi (il s'approche s'il le peut).",
@@ -450,10 +499,13 @@ static const std::vector<Tool> &table ()
 		{ "donner_objet", "Donne un objet existant du jeu à un joueur, ou d'un joueur à un autre.", { { "joueur", "integer", "Qui reçoit", true }, { "objet", "string", "L'objet", true }, { "de", "string", "Le joueur qui le donne", false } }, Tools::give },
 		{ "effet", "Montre un effet visuel et sonore.", { { "nom", "string", "Un effet du jeu", true }, { "cible", "string", "Un id présent", false } }, Tools::effect },
 		{ "proposer_choix", "Affiche deux à quatre pistes sur la table. Les joueurs restent libres de faire autre chose.", { { "choix", "list", "Les pistes, courtes", true }, { "joueur", "integer", "À qui elles s'adressent", false } }, Tools::choices },
+		{ "proposer_vote", "Un joueur propose quelque chose qui engage tout le groupe (partir, négocier, attaquer par surprise, se séparer d'un objet, suivre un plan) : les autres votent, à tour de rôle ; sa voix compte déjà pour un oui. Pas pour ce qu'un joueur fait seul.",
+			{ { "joueur", "integer", "Le numéro de celui qui propose", true }, { "proposition", "string", "Ce qu'il propose, à l'infinitif, en quelques mots", true }, { "vers", "string", "Si c'est partir dans une direction : nord, sud, est ou ouest", false } }, Tools::propose },
+		{ "voter", "Pendant un vote, la voix du joueur qui vient de parler, quand il s'est prononcé.", { { "joueur", "integer", "Son numéro", true }, { "voix", "oui|non|abstention|retirer", "Sa réponse ; retirer : l'auteur renonce à sa proposition", true } }, Tools::ballot },
 		{ "noter", "Ta mémoire à long terme : une décision importante, ce que tu observes du comportement d'un joueur, un fait à retenir. Tu oublies tout le reste après cinq minutes.",
 			{ { "type", "decision|joueur|fait", "La sorte de note", true }, { "texte", "string", "Une phrase", true }, { "joueur", "integer", "Le joueur observé", false }, { "remplace", "ints", "Numéros des notes que celle-ci remplace", false } }, Tools::note },
 		{ "terminer", "Termine l'aventure, quand sa fin est atteinte.", { { "issue", "string", "Une des fins du jeu", true } }, Tools::finish },
-		{ "attendre_joueur", "Rend la parole aux joueurs : le micro ne s'ouvre qu'après. À appeler à la fin de chacun de tes tours, après la narration.", { { "joueur", "integer", "Le joueur à qui tu t'adresses, 0 pour tous", false } }, Tools::wait },
+		{ "attendre_joueur", "Rend la parole aux joueurs : le micro ne s'ouvre qu'après. À appeler à la fin de chacun de tes tours, après la narration.", { { "joueur", "integer", "Le joueur à qui tu t'adresses, 0 : le moteur donne la parole au suivant", false } }, Tools::wait },
 	};
 	return T;
 }

@@ -35,6 +35,8 @@ public:
 	void update (float dt, float time, bool hurry = false);
 	void draw (int fbo, int vw, int vh);
 	bool busy () const { return cur.on || !w->ev.empty () || walking (); }
+	std::string spot;	// le héros qui a la parole : son cercle au sol
+	bool cellAt (float x, float y, Cell &c) const;
 	bool walking () const { for (auto &v : vis) if (!v.second.path.empty ()) return true; return false; }
 	void skip ();			// passe ce qui se joue (tests, impatience)
 

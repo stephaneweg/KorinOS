@@ -200,6 +200,17 @@ Light Stage::preset (const std::string &n) const
 	return o;
 }
 
+bool Stage::cellAt (float x, float y, Cell &c) const	// la case sous un point de l'image
+{
+	const Area *a = w->area ();
+	Cell o;
+	if (!a || !a->origin (w->sceneId, o)) return false;
+	float best = 1e9f;
+	v2 q0 = G.project (pos (o)), q1 = G.project (pos ({ o.x + 1, o.y }));
+	for (int i = 0; i < a->sh; i++) for (int j = 0; j < a->sw; j++) { Cell k { o.x + j, o.y + i }; v2 q = G.project (pos (k)); float d = hypotf (q.x - x, q.y - y); if (d < best) best = d, c = { j, i }; }
+	return best < fabsf (q1.x - q0.x) * .75f;
+}
+
 int Stage::clipOf (const Vis &v, const std::string &n) { int c = clip (v.model + "_" + n); return c >= 0 ? c : clip (n); }
 static bool bones (const Actor &a) { return a.model.compare (0, 8, "skeleton") == 0; }
 
@@ -267,7 +278,7 @@ void Stage::begin (Ev &e)
 		sub = { n ? n->name : "", e.text, n != nullptr, time };
 		if (e.voice) speech::play (e.voice);
 		cur.len = std::max (1.4f, (float) e.text.size () / 15);	// (le temps de lire, sans voix)
-		if (v && v->shown) { play (*v, clipOf (*v, "talk") >= 0 ? "talk" : "idle"); if (Vis *h = w->heroes ().empty () ? nullptr : of (w->heroes ()[0]->id)) v->want = atan2f (h->p.x - v->p.x, h->p.z - v->p.z); }
+		if (v && v->shown) { play (*v, clipOf (*v, "talk") >= 0 ? "talk" : "idle"); if (Vis *h = w->heroes ().empty () ? nullptr : of ((w->hero (w->speaker) ? w->hero (w->speaker) : w->heroes ()[0])->id)) v->want = atan2f (h->p.x - v->p.x, h->p.z - v->p.z); }
 		break;
 	}
 	case E_AREA:
@@ -333,6 +344,8 @@ void Stage::begin (Ev &e)
 		if (!combat) turnOf.clear ();
 		for (auto &q : w->actors) if (Vis *x = of (q.id)) if (!q.dead && !q.down) { rest (*x, q); if (!e.a && q.kind == "hero") play (*x, "cheer"); }
 		break;
+	case E_FACE: if (v) v->want = atan2f ((float) (e.at.x - (a ? a->at.x : e.at.x)), (float) (e.at.y - (a ? a->at.y : e.at.y))); break;
+	case E_VOTE: toast = str ("%s : %d oui, %d non", e.ok ? "Adopté" : "Rejeté", e.a, e.b), toastAt = time, choices.clear (), sounds.push_back (e.ok ? "quest" : "locked"), cur.len = .8f; break;
 	case E_TURN: turnOf = e.who, cur.len = .35f; break;
 	case E_LIGHT: { bool in = (*w->game)["lights"][light.c_str ()]["indoor"].asDouble () > 0, out = (*w->game)["lights"][e.text.c_str ()]["indoor"].asDouble () > 0; lightFrom = light, light = e.text, lightT = 0; if (in != out) buildArea (); cur.len = .4f; break; }
 	case E_QUEST: toast = (e.ok ? "Accompli : " : "Objectif : ") + e.text, toastAt = time, quest = true, sounds.push_back (e.ok ? "victory" : "quest"), cur.len = .4f; break;
@@ -484,7 +497,8 @@ void Stage::draw (int fbo, int vw, int vh)
 		G.add (model (q.model), i);
 		if (q.base != "lie" && q.base != "pile0") for (auto &h : q.held) G.add (model (h), i);
 	}
-	if (!turnOf.empty ()) if (Vis *q = of (turnOf)) { Inst i = inst ({ q->p.x, q->p.y + .03f, q->p.z }, time * .8f, 1 + .05f * sinf (time * 5)); G.add (model ((*w->game)["models"]["ring"].asStr ("ring")), i); }
+	const std::string &under = turnOf.empty () ? spot : turnOf;
+	if (!under.empty ()) if (Vis *q = of (under)) { Inst i = inst ({ q->p.x, q->p.y + .03f, q->p.z }, time * .8f, 1 + .05f * sinf (time * 5)); G.add (model ((*w->game)["models"]["ring"].asStr ("ring")), i); }
 	if (dice.on && !dice.dice.empty ()) {
 		float t = time - dice.t0;
 		Inst i = inst ({ cam.x, 2.2f, cam.z + .6f }, .35f, 1.5f * std::min (1.0f, t * 5));
