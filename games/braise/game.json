@@ -4,7 +4,7 @@
 	"id": "braise",
 	"title": "La Montagne de braise",
 	"subtitle": "La neige fond, et ce n'est pas le printemps",
-	"voice": "fr_marie",
+	"voice": "voice_3161",
 	"models": { "pak": "assets/models.pak", "die": "d20", "ring": "ring" },
 	"start": { "area": "hautecombe", "scene": "village", "light": "hiver" },
 

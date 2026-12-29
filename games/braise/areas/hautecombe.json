@@ -46,7 +46,7 @@
 						"parler": [{ "flag": "parle_maire" }, { "give": "soupe" }, { "tell": "Huguette tend une gourde de soupe. La neige fond, la montagne grogne, et Ysaure, la fondeuse, est partie il y a dix jours avec les trois cloches de la chapelle. Il faut quelqu'un pour aller voir là-haut. Le vieux Magni en sait plus long." }],
 						"questionner_sur_ysaure": [{ "flag": "connait_elia" }, { "tell": "Huguette baisse la voix : Ysaure a perdu sa fille, Élia, de froid, il y a trois hivers. Depuis, elle ne dormait plus. Ces derniers temps elle souriait, et disait que l'hiver allait finir." }]
 					} },
-				{ "id": "magni", "name": "Magni", "voice": "voice_3161", "role": "vieux nain mineur, bourru, dernier descendant des nains de Karn ; ses genoux ne montent plus la montagne", "model": "dwarf", "held": ["h_mug"], "at": [9, 4], "face": -0.4,
+				{ "id": "magni", "name": "Magni", "voice": "voice_3159", "role": "vieux nain mineur, bourru, dernier descendant des nains de Karn ; ses genoux ne montent plus la montagne", "model": "dwarf", "held": ["h_mug"], "at": [9, 4], "face": -0.4,
 					"on": {
 						"parler": [{ "flag": "parle_magni" }, { "flag": "sait_cloches" }, { "tell": "Magni explique : ces cloches, ce sont celles de ses ancêtres, une d'eau, une de vent, une de pierre. Ensemble elles ouvrent la porte de Karn, et elles chantent une berceuse. Pour qui ? Il hésite : pour ce qui dort dessous. Des bergers ont vu briller quelque chose sous la glace du lac, et entendu tinter la tour du Guet. La troisième, les gobelins la font sonner chaque soir." }],
 						"questionner_sur_le_dragon": [{ "flag": "sait_dragon" }, { "tell": "Magni finit par lâcher le mot : un dragon. Vharok. Il craint le froid, et son feu ne traverse pas la pierre. Son arrière-grand-père disait : « Quand il se tait, cache-toi. »" }]
@@ -151,7 +151,7 @@
 					} }
 			],
 			"actors": [
-				{ "id": "guet", "type": "golem_garde", "name": "Le Guet", "voice": "voice_3161", "side": "neutral", "role": "golem de pierre, lent, poli, triste, adore les réponses justes", "at": [6, 4],
+				{ "id": "guet", "type": "golem_garde", "name": "Le Guet", "voice": "voice_3159", "side": "neutral", "role": "golem de pierre, lent, poli, triste, adore les réponses justes", "at": [6, 4],
 					"on": {
 						"parler": { "once": false, "do": [{ "tell": "Le Guet parle comme on roule un rocher : « Je n'ai pas de mains et j'ouvre les portes. Je n'ai pas de bouche et je hurle. Qui suis-je ? »" }] },
 						"bonne_reponse": { "words": ["vent", "vents", "bourrasque", "rafale", "tempete", "souffle", "bise"], "do": [{ "flag": "guet_passe" }, { "fx": "neige" }, { "tell": "« Le vent », répète le Guet, et une petite avalanche glisse de ses épaules : c'est un rire. Il s'écarte. « Montez. Vous êtes les premiers depuis trois cents ans. »" }] },
@@ -202,7 +202,7 @@
 				{ "id": "pif", "type": "gobelin", "name": "Pif", "side": "neutral", "role": "gobelin, applaudit tout ce que dit Grakk", "at": [9, 2], "face": -1.57 },
 				{ "id": "paf", "type": "gobelin_archer", "name": "Paf", "side": "neutral", "role": "gobelin, contredit Pif", "at": [10, 6], "face": -1.57, "when": "players > 2" },
 				{ "id": "pouf", "type": "gobelin", "name": "Pouf", "side": "neutral", "role": "gobelin, a toujours froid", "at": [6, 7], "face": 3.14, "when": "players > 4" },
-				{ "id": "tom", "name": "Tom", "voice": "voice_3159", "role": "quatorze ans, frère de Lison, honteux de s'être fait prendre", "model": "farmer", "at": [13, 6], "face": 0 }
+				{ "id": "tom", "name": "Tom", "voice": "voice_589", "role": "quatorze ans, frère de Lison, honteux de s'être fait prendre", "model": "farmer", "at": [13, 6], "face": 0 }
 			]
 		},
 		"lac": {

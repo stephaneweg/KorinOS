@@ -44,7 +44,7 @@
 				{ "id": "faille", "name": "la faille vers le jour", "model": "icespike", "at": [11, 3], "hidden": true, "light": [0.4, 0.6, 1, 2.0], "on": { "remonter": { "do": [{ "goto": { "area": "hautecombe", "scene": "village" } }] } } }
 			],
 			"actors": [
-				{ "id": "dragon", "type": "dragon", "voice": "voice_3161", "side": "neutral", "role": "dragon de feu, vaniteux, ironique, très vieux, très seul ; enchaîné ici enfant par les nains", "at": [7, 2],
+				{ "id": "dragon", "type": "dragon", "voice": "voice_3159", "side": "neutral", "role": "dragon de feu, vaniteux, ironique, très vieux, très seul ; enchaîné ici enfant par les nains", "at": [7, 2],
 					"on": { "parler": { "once": false, "do": [{ "tell": "Vharok s'amuse. Il se vante d'avoir trompé Ysaure : à l'aube, il brûlera la vallée. Il demande à chacun ce qu'il vaut, et s'il préfère être mangé en premier ou en dernier." }] }, "defeat": [{ "flag": "fini" }, { "dismiss": "braisillon" }, { "dismiss": "cracheur" }] } }
 			]
 		}

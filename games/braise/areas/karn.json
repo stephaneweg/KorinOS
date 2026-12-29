@@ -75,7 +75,7 @@
 					} }
 			],
 			"actors": [
-				{ "id": "dorin", "name": "Dorin", "voice": "voice_3161", "role": "architecte nain, squelette depuis trois cents ans, exquisement poli, maniaque du rangement, s'offusque qu'on le trouve effrayant", "model": "dorin", "held": ["h_hammer"], "at": [9, 5], "face": -0.4,
+				{ "id": "dorin", "name": "Dorin", "voice": "voice_3159", "role": "architecte nain, squelette depuis trois cents ans, exquisement poli, maniaque du rangement, s'offusque qu'on le trouve effrayant", "model": "dorin", "held": ["h_hammer"], "at": [9, 5], "face": -0.4,
 					"on": {
 						"parler": { "once": false, "do": [{ "flag": "sait_pont" }, { "tell": "Dorin s'excuse pour la poussière. Le pont se relève au treuil, mais les braisillons ont emporté la manivelle dans la galerie, à l'ouest. « Une dame en rouge est passée. Elle n'a pas essuyé ses pieds. »" }] },
 						"demander_conseil": { "once": false, "do": [{ "flag": "sait_dragon" }, { "tell": "Dorin compte sur ses phalanges : l'archive, à l'est, garde le vrai nom de Vharok ; le roi, dans sa tombe, garde un lingot de givracier ; et la forge, au nord de la galerie, saurait en faire une arme. Et s'il inspire, il faut un pilier entre lui et vous." }] }

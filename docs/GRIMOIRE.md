@@ -58,8 +58,8 @@ paquet `claude-code`, et avoir tapé `claude` une fois dans un terminal pour se 
 titre passe d'un MJ possible à l'autre. `claude_code_model` vaut `opus` (ou `sonnet`, `haiku`) ; `claude_effort` compte aussi.
 La clé Mistral reste nécessaire pour la voix et l'écoute.
 
-**La voix du MJ** se choisit dans la pause (Échap), avec un essai : celle du jeu (`fr_marie`, avec ses émotions) ou Baptiste, Julien,
-Marie, Manon, Léa, Camille (`narrator` dans `config.ini`, une seule humeur). Le MJ et son modèle sont écrits en bas de la pause et
+**La voix du MJ** se choisit dans la pause (Échap), avec un essai : celle du jeu (Baptiste, choisi par l'utilisateur), Julien,
+Marie (`fr_marie`, la seule qui change de ton), une autre Marie, Manon, Léa, Camille (`narrator` dans `config.ini`). Le MJ et son modèle sont écrits en bas de la pause et
 dans le journal de la partie.
 
 **Les sacs** : le moteur tient ce que chacun a en main et porte ; `has.objet` est vrai si un seul du groupe l'a. Le MJ reçoit les sacs

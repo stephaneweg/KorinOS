@@ -4,7 +4,7 @@
 	"id": "corbeaux",
 	"title": "Le Pont aux Corbeaux",
 	"subtitle": "Une nuit, un pont, un roi qui ne dort pas",
-	"voice": "fr_marie",
+	"voice": "voice_3161",
 	"models": { "pak": "assets/models.pak", "die": "d20", "ring": "ring" },
 	"start": { "area": "vallee", "scene": "village", "light": "soir" },
 

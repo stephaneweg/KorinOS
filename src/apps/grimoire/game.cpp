@@ -312,7 +312,7 @@ void Table::key (int k, unsigned ch, bool down)
 	if (k == K_RIGHT) go ("est");
 }
 void Table::toggle (size_t i) { auto p = std::find (picked.begin (), picked.end (), heroes[i]); if (p != picked.end ()) { if (picked.size () > 1) picked.erase (p); } else if (picked.size () < 8) picked.push_back (heroes[i]); }
-static const char *const VOICES[][2] = { { "", "celle du jeu" }, { "voice_3161", "Baptiste" }, { "voice_3159", "Julien" }, { "voice_592", "Marie" }, { "voice_3137", "Manon" }, { "voice_589", "Léa" }, { "voice_3141", "Camille" } };
+static const char *const VOICES[][2] = { { "", "celle du jeu" }, { "voice_3161", "Baptiste" }, { "voice_3159", "Julien" }, { "fr_marie", "Marie (avec ses émotions)" }, { "voice_592", "Marie (l'autre)" }, { "voice_3137", "Manon" }, { "voice_589", "Léa" }, { "voice_3141", "Camille" } };
 const char *Table::voiceName () const { for (auto &v : VOICES) if (cfg.narrator == v[0]) return v[1]; return cfg.narrator.c_str (); }
 void Table::nextVoice ()
 {
@@ -322,9 +322,9 @@ void Table::nextVoice ()
 	cfg.narrator = VOICES[i][0], storeConfig ();
 	if (stage.busy () || !world) return;	// (le MJ parle : la suite se dira avec la nouvelle voix)
 	std::string v = i ? VOICES[i][0] : (*world->game)["voice"].asStr ("fr_marie");
-	if (!i && std::count (v.begin (), v.end (), '_') < 2) v += "_neutral";
+	if (std::count (v.begin (), v.end (), '_') < 2 && !isdigit ((unsigned char) v.back ())) v += "_neutral";
 	if (sample) speech::drop (sample);
-	sample = speech::say (i ? std::string ("Bonsoir, je suis ") + VOICES[i][1] + ". Installez-vous, l'aventure commence !" : "Bonsoir ! Installez-vous, l'aventure commence !", v);
+	sample = speech::say ("Bonsoir ! Installez-vous, l'aventure commence !", v);
 	if (sample) speech::play (sample);
 }
 std::vector<std::string> Table::brains () const
