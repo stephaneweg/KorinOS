@@ -118,6 +118,15 @@ static void party (Check &C, Table &t)
 
 	emitSpeech (w, "", "Bonjour à tous !", "neutral"), emitSpeech (w, "", "Bienvenue à Hautecombe, un village enneigé où la peur se cache.", "neutral"), w.ev.clear ();
 	emitSpeech (w, "", "Bonjour à tous ! Bienvenue à Hautecombe, un village enneigé où la peur se cache.", "neutral"), C (w.ev.empty (), "le narrateur ne redit pas ses phrases, même recollées"), w.ev.clear ();
+	{	// les sacs : ce que l'un porte est au groupe, et un refus dit qui l'a
+		std::string id = (*w.rules)["items"].first ()->key;
+		for (Actor *h : w.heroes ()) h->items.erase (std::remove (h->items.begin (), h->items.end (), id), h->items.end ());
+		C (w.owns (("has." + id).c_str ()).find ("personne") != std::string::npos, "un objet absent est dit absent");
+		w.hero (2)->items.push_back (id);
+		C (w.owns (("not vu and has." + id).c_str ()).find (w.hero (2)->name + " l'a") != std::string::npos, "un objet porté par un autre est au groupe");
+		C (w.bags ().find (w.itemName (id)) != std::string::npos && w.owns ("vu").empty (), "les sacs disent tout");
+		w.hero (2)->items.pop_back ();
+	}
 	{	// à qui le MJ s'adresse : le nom suivi d'une virgule passe avant celui dont on parle
 		std::string a = w.hero (1)->name, b = w.hero (2)->name;
 		emitSpeech (w, "", b + ", toi qui as l'oreille fine, redis-nous ce que disait " + a + " : d'accord ?", "neutral"), C (w.called == w.hero (2)->id, "la question va à celui qu'on interpelle"), w.ev.clear ();

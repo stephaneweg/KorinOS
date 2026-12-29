@@ -2,7 +2,7 @@
 //   host L H données parties jeu [mod…] < script
 //   start h1 h2… | wait s | until (la parole revient aux joueurs, 90 s au plus) | say n texte | tool nom {json} | go zone scène
 //   key c|code | hold s (Espace) | mic fichier.wav | click x y (720 de haut) | fire effet x y | view (la scène, sans interface)
-//   shot f.ppm | state | digest | selftest | hurry | age s (vieillit la partie) | real (temps réel, pour les services)
+//   give n objet (dans son sac) | shot f.ppm | state | digest | selftest | hurry | age s (vieillit la partie) | real (temps réel, pour les services)
 #include "../korinville/host_egl.h"
 #include "../../src/apps/grimoire/game.h"
 #include "../../src/apps/korinville/ui.h"
@@ -70,6 +70,7 @@ int main (int n, char **a)
 		else if (c == "real") real = true;
 		else if (c == "hurry") T.hurry = true;
 		else if (c == "shot") { std::string f; i >> f; hostShot (f.c_str ()); }
+		else if (c == "give") { int p; std::string it; i >> p >> it; T.world->hero (p)->items.push_back (it); }
 		else if (c == "digest") printf ("%s\n", T.world->digest ().c_str ());
 		else if (c == "selftest") { std::string r; int b = gameSelftest (r); printf ("%s%d échec(s)\n", r.c_str (), b); if (b) return 1; }
 		else if (c == "state") printf ("%d triangles, t %.1f écran %d phase %d zone %s/%s joueur %d combat %d fin « %s » avis « %s » sous-titre « %s »\n", G.tris, t, T.screen, T.phase, T.world->areaId.c_str (), T.world->sceneId.c_str (), T.active, T.world->turn, T.world->ended.c_str (), T.notice.c_str (), T.stage.sub.text.c_str ());

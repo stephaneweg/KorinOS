@@ -139,6 +139,7 @@ public:
 		unlink (sys.c_str ());
 	}
 	const char *name () const override { return "Claude Code"; }
+	std::string model () const override { return served; }
 	bool busy () const override { return active; }
 	std::string error () override { std::string e; e.swap (fault); return e; }
 
@@ -189,7 +190,7 @@ public:
 private:
 	static constexpr double OLD = 300;
 	Config cfg;
-	std::string cli, tools, sys, ask, prompt, note, done, fault;
+	std::string cli, tools, sys, ask, prompt, note, done, fault, served;
 	Cli p;
 	std::vector<Cli> old;		// ceux qui finissent
 	bool ready = false, used = false, running = false, active = false, again = false;	// prêt ; a déjà servi ; Claude travaille ; le jeu l'attend ; déjà relancé
@@ -279,6 +280,7 @@ private:
 		std::string t = e["type"].asStr ();
 		if (t == "message_start") {
 			const Val &u = e["message"]["usage"];
+			served = e["message"]["model"].asStr ();
 			{ UsageLock l; long c = u["cache_read_input_tokens"].asInt (); usage.calls++, usage.cached += c, usage.in += u["input_tokens"].asInt () + u["cache_creation_input_tokens"].asInt () + c; }
 			if (end && said) active = false;
 			whole = false, open = 0;

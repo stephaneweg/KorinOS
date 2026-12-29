@@ -21,6 +21,7 @@ public:
 	virtual bool retry () { return false; }
 	virtual void cancel () {}
 	virtual const char *name () const = 0;
+	virtual std::string model () const { return ""; }	// le modèle qui a vraiment répondu, dès qu'on le sait
 };
 std::unique_ptr<Master> makeMaster (const Config &c, const World &w);
 void emitSpeech (World &w, const std::string &who, const std::string &text, const std::string &emotion);	// une réplique, coupée en phrases

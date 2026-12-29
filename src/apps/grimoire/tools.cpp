@@ -225,7 +225,7 @@ struct Tools {
 		std::string mark = "fait:" + key + ":" + fold (act);
 		const Val &t = todo ? *todo : Val::null ();
 		if (t.isObj ()) {
-			if (!w.when (t["when"], h)) return r.fail (t["refuse"].asStr ("impossible maintenant"));
+			if (!w.when (t["when"], h)) return r.fail (std::string (t["refuse"].asStr ("impossible maintenant")) + w.owns (t["when"].asStr ()));
 			for (const char *k : { "words", "without" }) if (t[k].size () && !w.heard.empty ()) {
 				bool in = false;
 				std::string said = " " + fold (w.heard) + " ";
@@ -350,6 +350,13 @@ struct Tools {
 		if (v > 0) w.heal (*t, v, r); else w.hurt (*t, -v, a["type"].asStr ("physique"), nullptr, r);
 		r.num ("pv", t->hp);
 		return r.ok;
+	}
+	static bool bags (World &w, const Val &a, Reply &r)
+	{
+		r.raw ("groupe", w.partyJson ());
+		r.tell.push_back ("Ce que porte un héros sert à tout le groupe : inutile que ce soit celui qui parle.");
+		if (same (a["montrer"].asStr (), "oui")) w.bagsUntil = w.played + 15;
+		return true;
 	}
 	static bool give (World &w, const Val &a, Reply &r)
 	{
@@ -496,6 +503,8 @@ static const std::vector<Tool> &table ()
 		{ "utiliser_objet", "Un joueur utilise un objet de son sac (potion…).", { { "joueur", "integer", "Numéro du joueur", true }, { "objet", "string", "L'objet", true }, { "cible", "string", "Un autre joueur, sinon lui-même", false } }, Tools::use },
 		{ "fin_de_tour", "En combat, termine le tour du héros. Les ennemis jouent, puis le résultat dit ce qui s'est passé et à qui de jouer.", {}, Tools::next },
 		{ "modifier_pv", "Hors combat seulement pour blesser (valeur négative) : une chute, une brûlure. Ou soigne : un repas… Jamais pour les coups d'un combat, déjà comptés", { { "cible", "string", "Numéro du joueur ou id", true }, { "valeur", "integer", "Points de vie, signés", true }, { "raison", "string", "Pourquoi", true } }, Tools::life },
+		{ "inventaire", "Ce que chaque héros a en main et dans son sac, d'après le moteur. À appeler avant de dire que quelqu'un a, ou n'a pas, un objet, si le moindre doute existe ; et quand un joueur demande ce qu'il porte.",
+			{ { "montrer", "non|oui", "oui : l'affiche aussi sur la table, quand un joueur le demande", false } }, Tools::bags },
 		{ "donner_objet", "Donne un objet existant du jeu à un joueur, ou d'un joueur à un autre.", { { "joueur", "integer", "Qui reçoit", true }, { "objet", "string", "L'objet", true }, { "de", "string", "Le joueur qui le donne", false } }, Tools::give },
 		{ "effet", "Montre un effet visuel et sonore.", { { "nom", "string", "Un effet du jeu", true }, { "cible", "string", "Un id présent", false } }, Tools::effect },
 		{ "proposer_choix", "Affiche deux à quatre pistes sur la table. Les joueurs restent libres de faire autre chose.", { { "choix", "list", "Les pistes, courtes", true }, { "joueur", "integer", "À qui elles s'adressent", false } }, Tools::choices },
@@ -564,7 +573,7 @@ std::string World::call (const std::string &name, const std::string &args)
 		if (!found) EACH (t, (*game)["tools"]) if (name == t->key) {
 			found = true;
 			Actor *who = v["joueur"].isNull () ? (heroes (true).empty () ? nullptr : heroes (true)[0]) : actor (v["joueur"].isStr () ? v["joueur"].asStr () : str ("%d", v["joueur"].asInt ()));
-			if (!when ((*t)["when"], who)) r.fail ((*t)["refuse"].asStr ("impossible maintenant"));
+			if (!when ((*t)["when"], who)) r.fail (std::string ((*t)["refuse"].asStr ("impossible maintenant")) + owns ((*t)["when"].asStr ()));
 			else run ((*t)["do"], who, nullptr, r);
 		}
 		if (!found) r.fail ("outil inconnu : " + name);

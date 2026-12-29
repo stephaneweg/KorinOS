@@ -796,6 +796,32 @@ void World::foeTurn (Actor &a, Reply &r)
 
 // --- ce que sait le MJ ------------------------------------------------------------------------------------------------
 
+std::string World::bags () const
+{
+	std::string s;
+	for (auto &a : actors) if (a.kind == "hero") {
+		std::string l;
+		bool hand = false;
+		for (auto &i : a.items) { if (i == a.weapon && !hand) { hand = true; continue; } l += (l.empty () ? "" : ", ") + itemName (i); }
+		s += (s.empty () ? "" : " ; ") + a.name + " a " + (a.weapon.empty () ? "les mains vides" : "en main " + itemName (a.weapon)) + (l.empty () ? ", rien dans son sac" : ", dans son sac " + l);
+	}
+	return s;
+}
+std::string World::owns (const char *when) const
+{
+	std::string out, w = when ? when : "";
+	bool all = true, any = false;
+	for (size_t p = 0; (p = w.find ("has.", p)) != std::string::npos;) {
+		p += 4;
+		size_t e = p;
+		while (e < w.size () && (isalnum ((unsigned char) w[e]) || w[e] == '_')) e++;
+		std::string id = w.substr (p, e - p), who;
+		for (auto &a : actors) if (a.kind == "hero" && a.has (id)) who += (who.empty () ? "" : " et ") + a.name;
+		out += (any ? " ; " : "") + itemName (id) + (who.empty () ? " : personne dans le groupe ne l'a" : " : " + who + " l'a, donc le groupe l'a"), all &= !who.empty (), any = true;
+		p = e;
+	}
+	return !any ? "" : " [Vérifié par le moteur : " + out + "." + (all ? " Ce n'est donc pas un objet qui manque." : "") + "]";
+}
 std::string World::partyJson () const
 {
 	std::string s = "[";
@@ -804,8 +830,8 @@ std::string World::partyJson () const
 		for (auto &i : a.items) it.push_back (i + " (" + itemName (i) + ")");
 		std::string res, sp;
 		for (auto &k : a.res) res += (res.empty () ? "" : ",") + quote (k.first) + str (":%d", k.second);
-		s += std::string (s.size () > 1 ? "," : "") + str ("{\"joueur\":%d,\"id\":%s,\"nom\":%s,\"role\":%s,\"pv\":\"%d/%d\",\"etat\":%s,\"objets\":%s", a.player, quote (a.id).c_str (), quote (a.name).c_str (), quote (a.role).c_str (), a.hp, a.hpMax,
-			quote (a.dead ? "mort" : a.down ? "à terre" : "debout").c_str (), ids (it).c_str ());
+		s += std::string (s.size () > 1 ? "," : "") + str ("{\"joueur\":%d,\"id\":%s,\"nom\":%s,\"role\":%s,\"pv\":\"%d/%d\",\"etat\":%s,\"en_main\":%s,\"objets\":%s", a.player, quote (a.id).c_str (), quote (a.name).c_str (), quote (a.role).c_str (), a.hp, a.hpMax,
+			quote (a.dead ? "mort" : a.down ? "à terre" : "debout").c_str (), quote (a.weapon.empty () ? "" : itemName (a.weapon)).c_str (), ids (it).c_str ());
 		if (!a.spells.empty ()) s += ",\"sorts\":" + ids (a.spells);
 		if (!res.empty ()) s += ",\"reserves\":{" + res + "}";
 		if (!a.conditions.empty ()) s += ",\"conditions\":" + ids (a.conditions);

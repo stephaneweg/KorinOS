@@ -89,7 +89,8 @@ bool Table::begin (bool resume, std::string &err)
 	for (auto &a : world->actors) if (a.kind == "hero" && a.voice.empty ()) a.voice = "";
 	screen = PLAY, phase = IDLE, active = 1, notice.clear (), stage.voiceError.clear (), log = resume ? "" : "", firstSound = -1;
 	{ UsageLock l; usage = Usage (); }
-	journal (resume ? "— partie reprise —" : "— nouvelle partie —");
+	served.clear (), bags = false;
+	journal (std::string (resume ? "— partie reprise" : "— nouvelle partie") + ", maître du jeu : " + master->name () + " —");
 	if (!micTried && plat.micOpen) micTried = true, mic = plat.micOpen ();
 	std::string who;
 	for (Actor *h : world->heroes ()) who += str ("\njoueur %d | %s, %s", h->player, h->name.c_str (), h->role.c_str ());
@@ -238,6 +239,7 @@ void Table::update (float dt)
 	} else if (phase == MJ) {
 		size_t before = world->ev.size ();
 		master->pump (*world);
+		if (std::string m = master->model (); !m.empty () && m != served) served = m, journal ("(modèle : " + m + ")");
 		for (size_t i = before; i < world->ev.size (); i++) if (world->ev[i].k == E_SAY) journal ((world->ev[i].who.empty () ? "MJ" : world->actor (world->ev[i].who) ? world->actor (world->ev[i].who)->name : world->ev[i].who) + " : " + world->ev[i].text);
 		if (firstSound < 0 && speech::level () > .02f) firstSound = now - asked, journal (str ("(premier son après %.1f s)", firstSound));
 		std::string e = master->error ();
@@ -302,6 +304,7 @@ void Table::key (int k, unsigned ch, bool down)
 	if (k == K_ENTER && canTalk ()) { typing.on = true; return; }
 	if ((ch == 'r' || ch == 'R') && failed && phase == IDLE) { failed = false, notice.clear (); if (master->retry ()) phase = MJ; return; }
 	if (k == K_TAB) { pass (); return; }
+	if (ch == 'i' || ch == 'I') { bags = !(bags || world->played < world->bagsUntil), world->bagsUntil = 0; return; }
 	if (world->vote.open && canTalk () && strchr ("oOnN", ch < 128 ? (int) ch : 1) && ch) { if (active != world->vote.by && !world->vote.votes.count (active)) ballot (active, ch == 'o' || ch == 'O' ? 1 : -1, ""); return; }
 	if (k == K_UP) go ("nord");
 	if (k == K_DOWN) go ("sud");
@@ -309,6 +312,21 @@ void Table::key (int k, unsigned ch, bool down)
 	if (k == K_RIGHT) go ("est");
 }
 void Table::toggle (size_t i) { auto p = std::find (picked.begin (), picked.end (), heroes[i]); if (p != picked.end ()) { if (picked.size () > 1) picked.erase (p); } else if (picked.size () < 8) picked.push_back (heroes[i]); }
+static const char *const VOICES[][2] = { { "", "celle du jeu" }, { "voice_3161", "Baptiste" }, { "voice_3159", "Julien" }, { "voice_592", "Marie" }, { "voice_3137", "Manon" }, { "voice_589", "Léa" }, { "voice_3141", "Camille" } };
+const char *Table::voiceName () const { for (auto &v : VOICES) if (cfg.narrator == v[0]) return v[1]; return cfg.narrator.c_str (); }
+void Table::nextVoice ()
+{
+	size_t n = std::size (VOICES), i = 0;
+	while (i < n && cfg.narrator != VOICES[i][0]) i++;
+	i = i < n ? (i + 1) % n : 0;
+	cfg.narrator = VOICES[i][0], storeConfig ();
+	if (stage.busy () || !world) return;	// (le MJ parle : la suite se dira avec la nouvelle voix)
+	std::string v = i ? VOICES[i][0] : (*world->game)["voice"].asStr ("fr_marie");
+	if (!i && std::count (v.begin (), v.end (), '_') < 2) v += "_neutral";
+	if (sample) speech::drop (sample);
+	sample = speech::say (i ? std::string ("Bonsoir, je suis ") + VOICES[i][1] + ". Installez-vous, l'aventure commence !" : "Bonsoir ! Installez-vous, l'aventure commence !", v);
+	if (sample) speech::play (sample);
+}
 std::vector<std::string> Table::brains () const
 {
 	std::vector<std::string> l;
@@ -467,6 +485,21 @@ void Table::hud ()
 			}
 		}
 	});
+	if (bags || world->played < world->bagsUntil) sides (both, [&] {	// les sacs : ce que chacun a en main, puis le reste
+		std::vector<Actor *> hs = world->heroes ();
+		float bw = std::min (760.0f, U.w - 2 * M - 20), hh = (float) hs.size () * 30 + 24, y = U.h / 2 + 40;
+		plate (cx - bw / 2, y, bw, hh, .94f);
+		for (size_t i = 0; i < hs.size (); i++) {
+			float yy = y + 32 + (float) i * 30;
+			std::string l;
+			bool hand = false;
+			for (auto &q : hs[i]->items) { if (q == hs[i]->weapon && !hand) { hand = true; continue; } l += (l.empty () ? "" : ", ") + world->itemName (q); }
+			U.pie (cx - bw / 2 + 24, yy - 5, 7, 1, PC[(hs[i]->player - 1) & 7]);
+			U.fit (cx - bw / 2 + 40, yy, 16, 90, hs[i]->name, PAPER);
+			U.fit (cx - bw / 2 + 138, yy, 15, 170, hs[i]->weapon.empty () ? "—" : world->itemName (hs[i]->weapon), 0xffdf94);
+			U.fit (cx - bw / 2 + 320, yy, 15, bw - 340, l.empty () ? "rien dans le sac" : l, l.empty () ? DIM : PAPER);
+		}
+	});
 	float b = now - stage.bannerAt;	// le nom du lieu
 	if (b < 3) { float a = std::min (1.0f, std::min (b * 3, (3 - b) * 1.5f)); sides (both, [&] { U.text (cx, U.h / 2 + (both ? 190 : -110), 44, stage.banner, 0xffeec2, CENTER, kv::TITLE, a, INK, 5); }); }
 	float t = now - stage.toastAt;
@@ -481,15 +514,17 @@ void Table::hud ()
 	if (!menu && canTalk () && world->turn < 0 && !U.over && U.area (0, 0, U.w, U.h)) { Cell c; if (stage.cellAt (U.mx * U.s, U.my * U.s, c)) walk (c.x, c.y); }
 	if (menu) {
 		U.rect (0, 0, U.w, U.h, 0, INK, .55f);
-		plate (cx - 200, U.h / 2 - 190, 400, 380, .96f, 20);
+		plate (cx - 200, U.h / 2 - 190, 400, 440, .96f, 20);
 		U.text (cx, U.h / 2 - 148, 28, "Pause", 0xffdf94, CENTER, kv::TITLE);
+		U.fit (cx, U.h / 2 + 236, 12, 370, std::string ("Maître du jeu : ") + (master ? master->name () : "") + (served.empty () ? "" : " (" + served + ")") + "   ·   I : les sacs", DIM, CENTER);
 		float y = U.h / 2 - 126;
 		if (push (cx - 150, y, 300, 40, "Reprendre")) menu = false;
 		auto level = [&] (const char *n, int &v, float yy) { U.text (cx - 150, yy + 22, 15, n, PAPER); if (push (cx + 30, yy, 34, 30, "-")) v = std::max (0, v - 1), storeConfig (); U.text (cx + 90, yy + 22, 16, str ("%d", v), PAPER, CENTER); if (push (cx + 116, yy, 34, 30, "+")) v = std::min (10, v + 1), storeConfig (); };
-		level ("Voix du MJ", cfg.volume, y + 54), level ("Musique", cfg.music, y + 90), level ("Effets", cfg.sound, y + 126);
+		level ("Volume du MJ", cfg.volume, y + 54), level ("Musique", cfg.music, y + 90), level ("Effets", cfg.sound, y + 126);
 		if (push (cx - 150, y + 170, 300, 36, cfg.turned ? "Textes : des deux côtés" : "Textes : d'un seul côté")) cfg.turned = !cfg.turned, storeConfig ();
-		if (push (cx - 150, y + 214, 300, 36, "Mire du projecteur")) menu = false, calib = true;
-		if (push (cx - 150, y + 258, 300, 40, "Sauver et quitter")) menu = false, act = HOME;
+		if (push (cx - 150, y + 214, 300, 36, std::string ("Voix du MJ : ") + voiceName ())) nextVoice ();
+		if (push (cx - 150, y + 258, 300, 36, "Mire du projecteur")) menu = false, calib = true;
+		if (push (cx - 150, y + 302, 300, 40, "Sauver et quitter")) menu = false, act = HOME;
 	}
 }
 

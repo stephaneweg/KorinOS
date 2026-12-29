@@ -21,6 +21,9 @@ struct Table {
 	std::string id, save, notice, error, log;
 	std::vector<std::string> gameList, heroes, picked;
 	bool hasSave = false, menu = false, calib = false, quit = false, wantFull = false, full = false, vault = false, held = false, failed = false, hurry = false, gpuLost = false, nudged = false;
+	int sample = 0;			// l'essai d'une voix
+	bool bags = false;		// les sacs affichés (I)
+	std::string served;		// le modèle déjà écrit dans le journal
 	int active = 1;
 	struct Typing { bool on = false; std::string text; } typing;
 	bool mic = false, micTried = false;
@@ -30,6 +33,8 @@ struct Table {
 
 	bool open (const std::vector<std::string> &paths, std::string &err);
 	bool begin (bool resume, std::string &err);
+	void nextVoice ();		// une autre voix pour le MJ, et un essai
+	const char *voiceName () const;
 	std::vector<std::string> brains () const;	// les MJ possibles sur cette machine
 	void backdrop (), leave (), store (), storeConfig (), account (), journal (const std::string &l);
 	void tell (const std::string &what), says (int player, const std::string &text), ballot (int player, int voice, const std::string &words), pass (), walk (int x, int y);

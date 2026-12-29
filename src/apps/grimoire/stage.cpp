@@ -385,6 +385,7 @@ void Stage::update (float dt, float now, bool hurry)
 	for (auto &e : w->ev) if (e.k == E_SAY && !e.voice) {
 		std::string v;
 		if (Actor *a = e.who.empty () ? nullptr : w->actor (e.who)) v = a->voice;
+		if (e.who.empty () && !cfg->narrator.empty ()) v = cfg->narrator;
 		if (v.empty ()) v = (*w->game)["voice"].asStr ("fr_marie");
 		int id = speech::say (e.text, v.find ("{}") != std::string::npos ? replaceAll (v, "{}", e.extra) : std::count (v.begin (), v.end (), '_') < 2 && !isdigit ((unsigned char) v.back ()) ? v + "_" + e.extra : v);
 		e.voice = id ? id : -1;

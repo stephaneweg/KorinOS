@@ -30,6 +30,7 @@ comme les `.wad` de Doom. Deux jeux, aux règles classiques à vingt faces :
 | Entrée | écrire au lieu de parler |
 | flèches | mener le groupe à la scène voisine, sans vote : la table a déjà décidé |
 | R | réessayer après une panne |
+| I | les sacs : ce que chacun a en main et porte |
 | F2 | la mire du projecteur (flèches : la marge) |
 | F9, Échap | plein écran, pause |
 
@@ -56,6 +57,13 @@ Le moteur tient ces trois choses (`party.cpp`), parce qu'un petit modèle s'adre
 paquet `claude-code`, et avoir tapé `claude` une fois dans un terminal pour se connecter. Le bouton « Maître du jeu » de l'écran
 titre passe d'un MJ possible à l'autre. `claude_code_model` vaut `opus` (ou `sonnet`, `haiku`) ; `claude_effort` compte aussi.
 La clé Mistral reste nécessaire pour la voix et l'écoute.
+
+**La voix du MJ** se choisit dans la pause (Échap), avec un essai : celle du jeu (`fr_marie`, avec ses émotions) ou Baptiste, Julien,
+Marie, Manon, Léa, Camille (`narrator` dans `config.ini`, une seule humeur). Le MJ et son modèle sont écrits en bas de la pause et
+dans le journal de la partie.
+
+**Les sacs** : le moteur tient ce que chacun a en main et porte ; `has.objet` est vrai si un seul du groupe l'a. Le MJ reçoit les sacs
+à chaque parole, les relit par l'outil `inventaire`, et un refus lié à un objet dit qui l'a (`World::owns`).
 
 Sans clé, « le conteur » mène la partie : pas de voix, il comprend quelques mots (aller, ouvrir, fouiller, parler, attaquer).
 

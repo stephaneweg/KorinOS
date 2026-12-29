@@ -157,6 +157,9 @@ struct World {
 	std::string sceneJson (bool full) const;	// ce que voit le MJ
 	std::string canDo () const;			// ce que l'outil interagir permet ici et maintenant : « id (action, action) »
 	std::string partyJson () const;
+	std::string bags () const;			// ce que chacun a en main et dans son sac, en une phrase par héros
+	std::string owns (const char *when) const;	// après un refus : qui porte les objets que la condition demande
+	double bagsUntil = 0;				// les sacs s'affichent sur la table jusque-là (temps de jeu)
 	std::string digest () const;			// le condensé : statistiques, décisions, comportement des joueurs
 
 	// les règles
