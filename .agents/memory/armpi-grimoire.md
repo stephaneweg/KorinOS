@@ -22,7 +22,7 @@ Décisions de l'utilisateur :
   seulement (pas de données personnelles, pas exposé à l'extérieur).
 
 État : vérifié sur le banc Linux, contre un faux Mistral et un faux Claude (`tools/grimoire/mock.py`), et en partie avec le vrai
-Mistral (voxtral-small) ; lié pour le Pi et le PC. **Publié pour le PC le 29/12 (grimoire 1.0.0, korin-package)**, pas pour le Pi. Essayé par
+Mistral (voxtral-small) ; lié pour le Pi et le PC. **Publié pour le PC le 29/12 (grimoire 1.0.1, korin-package)**, pas pour le Pi. Essayé par
 l'utilisateur sur son PC sous Korin : le conteur, la voix et le micro marchent. Jamais de clé dans le paquet : korin-package est public.
 
 Pièges :
