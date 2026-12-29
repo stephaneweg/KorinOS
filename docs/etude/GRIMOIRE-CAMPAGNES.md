@@ -221,3 +221,27 @@ la table, ou depuis **le poste de travail du gestionnaire de la salle**. Depuis 
 1. démarre la partie pour un groupe, existant ou nouveau ;
 2. indique, pour chaque siège, le joueur s'il existe déjà ;
 3. sinon, choisit la fiche d'un nouveau personnage et son nom, libre ou proposé.
+
+## 15. Un petit écran devant chaque siège
+
+> Demande de l'utilisateur, 29/12/2026, à faire plus tard. Rien n'est fait ni essayé ; le matériel n'est pas choisi.
+
+Devant chaque siège (8 au plus), un petit écran montre la vignette du personnage : apparence, nom, jauge et points de vie, comme
+sur l'image projetée aujourd'hui. Deux pistes de l'utilisateur :
+
+- 8 écrans reliés à une carte branchée à l'ordinateur, avec du code pour y envoyer les images ;
+- 8 écrans avec chacun un ESP32, qui demandent leur image au PC de temps en temps, par le port série ou autrement.
+
+**Proposition : la seconde, par le Wi-Fi plutôt que par le port série.** Korin n'a pas de pilote de port série USB (cherché dans
+le dépôt le 29/12/2026), alors qu'il sait servir sur le réseau. L'USB ne sert qu'à l'alimentation. Le jeu tourne aussi bien sous
+Korin que, plus tard, avec un serveur sur un autre système.
+
+- `GET /sieges/{n}/vignette?v={version}` sur le serveur du jeu : l'image toute faite, à la taille de l'écran (JPEG), ou « rien de
+  neuf » (304). Un ESP32 demande une à deux fois par seconde ; l'image n'est refaite et envoyée que si elle change.
+- L'ESP32 ne connaît que son numéro de siège et l'adresse du serveur : la mise en page reste dans le jeu, sans reprogrammer les
+  écrans. Le lien siège → personnage est celui de la section 14.
+- Sans personnage : « Siège 3 ». Serveur perdu : la dernière image reste, avec un signe discret.
+- Côté moteur : dessiner la vignette hors écran, la relire (`glReadPixels`) seulement quand elle change, la compresser.
+- Un écran tactile pourrait en plus servir à voter oui ou non, à prendre la parole ou à la passer.
+
+À essayer d'abord : un seul écran, et le délai entre un coup reçu et la jauge qui baisse.
