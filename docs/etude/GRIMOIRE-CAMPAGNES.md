@@ -210,3 +210,14 @@ Une campagne est découpée en **arcs de 4 à 6 séances**, chacun avec une vrai
 - [ ] le rappel démarre en moins de 3 secondes et ne contient aucun fait inventé ;
 - [ ] la copie hors de la salle a été restaurée au moins une fois ;
 - [ ] une campagne d'essai de 10 séances reste cohérente.
+
+## 14. Le poste du gestionnaire et les sièges
+
+> Demande de l'utilisateur, 29/12/2026, à faire plus tard. Son message s'arrêtait au milieu d'une phrase : la liste est à compléter.
+
+Il faut pouvoir dire quel siège correspond à quel personnage. Deux possibilités, au choix de l'utilisateur : dans le moteur de
+la table, ou depuis **le poste de travail du gestionnaire de la salle**. Depuis ce poste, le gestionnaire :
+
+1. démarre la partie pour un groupe, existant ou nouveau ;
+2. indique, pour chaque siège, le joueur s'il existe déjà ;
+3. sinon, choisit la fiche d'un nouveau personnage et son nom, libre ou proposé.
