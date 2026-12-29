@@ -316,6 +316,12 @@ struct Tools {
 		if (!t || t->hidden || t->dead) return r.fail ("cible absente");
 		if (!v) return r.fail ("valeur nulle");
 		if (abs (v) > lim) return r.fail (str ("au plus %d PV d'un coup hors des attaques et des sorts", lim));
+		if (v < 0) {	// (un petit modèle « raconte » les coups en retirant des points : ils sont déjà comptés)
+			if (w.turn >= 0) return r.fail ("en combat, les outils ont déjà compté tous les dégâts : ne rien retirer, raconter ce qui s'est passé puis rendre la parole");
+			if (w.wounded) return r.fail ("une seule blessure par parole de joueur : raconter la suite");
+			if (t->hp <= 1) return r.fail ("trop faible pour être blessé hors d'un combat");
+			w.wounded = true, v = std::max (v, 1 - t->hp);
+		}
 		if (v > 0) w.heal (*t, v, r); else w.hurt (*t, -v, a["type"].asStr ("physique"), nullptr, r);
 		r.num ("pv", t->hp);
 		return r.ok;
@@ -440,7 +446,7 @@ static const std::vector<Tool> &table ()
 		{ "lancer_sort", "Un joueur lance un des sorts qu'il connaît.", { { "joueur", "integer", "Numéro du joueur", true }, { "sort", "string", "Le sort", true }, { "cible", "string", "L'id de la cible", false } }, Tools::spell },
 		{ "utiliser_objet", "Un joueur utilise un objet de son sac (potion…).", { { "joueur", "integer", "Numéro du joueur", true }, { "objet", "string", "L'objet", true }, { "cible", "string", "Un autre joueur, sinon lui-même", false } }, Tools::use },
 		{ "fin_de_tour", "En combat, termine le tour du héros. Les ennemis jouent, puis le résultat dit ce qui s'est passé et à qui de jouer.", {}, Tools::next },
-		{ "modifier_pv", "Blesse (valeur négative) ou soigne hors des attaques et des sorts : une chute, un repas…", { { "cible", "string", "Numéro du joueur ou id", true }, { "valeur", "integer", "Points de vie, signés", true }, { "raison", "string", "Pourquoi", true } }, Tools::life },
+		{ "modifier_pv", "Hors combat seulement pour blesser (valeur négative) : une chute, une brûlure. Ou soigne : un repas… Jamais pour les coups d'un combat, déjà comptés", { { "cible", "string", "Numéro du joueur ou id", true }, { "valeur", "integer", "Points de vie, signés", true }, { "raison", "string", "Pourquoi", true } }, Tools::life },
 		{ "donner_objet", "Donne un objet existant du jeu à un joueur, ou d'un joueur à un autre.", { { "joueur", "integer", "Qui reçoit", true }, { "objet", "string", "L'objet", true }, { "de", "string", "Le joueur qui le donne", false } }, Tools::give },
 		{ "effet", "Montre un effet visuel et sonore.", { { "nom", "string", "Un effet du jeu", true }, { "cible", "string", "Un id présent", false } }, Tools::effect },
 		{ "proposer_choix", "Affiche deux à quatre pistes sur la table. Les joueurs restent libres de faire autre chose.", { { "choix", "list", "Les pistes, courtes", true }, { "joueur", "integer", "À qui elles s'adressent", false } }, Tools::choices },

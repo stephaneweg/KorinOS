@@ -119,10 +119,14 @@ public:
 	void turn (World &w, const std::string &what) override
 	{
 		if (active || !up) return;
-		std::string can = what.compare (0, 7, "joueur ") ? "" : w.canDo ();	// (sous ses yeux au moment de choisir l'outil)
-		if (!can.empty ()) can = "\n[Si cette parole correspond à une action prévue ici, appeler d'abord interagir : " + can + "]";
-		// (un petit modèle récite ses informations : le ton se rappelle ici, les consignes du début sont trop loin)
-		if (!what.compare (0, 7, "joueur ")) can += "\n[Ton d'animateur chaleureux : réagis d'abord à ce que ce joueur vient de dire ou de faire, puis donne l'information avec tes mots, jamais en recopiant « infos ». Une pointe d'humour si le moment s'y prête, aucune devant un deuil. Exemple, pour « on peut goûter ? » : « Goûter ? À ce prix-là, vous finissez la marmite ! Asseyez-vous, j'ai un souci plus gros que mon chaudron. »]";
+		std::string can;	// (sous ses yeux au moment de choisir l'outil : un petit modèle a déjà oublié les consignes du début)
+		if (!what.compare (0, 7, "joueur ")) {
+			can = "\n[Ton : animateur chaleureux. Réponds à ce que ce joueur vient de dire, avec tes mots, sans recopier « infos ». Une pointe d'humour si le moment s'y prête, aucune devant un deuil. Exemple, pour « on peut goûter ? » : « Goûter ? À ce prix-là, vous finissez la marmite ! Asseyez-vous, j'ai un souci plus gros que mon chaudron. »]";
+			can += w.turn >= 0 ? "\n[COMBAT en cours. Si le joueur agit, appeler d'abord attaquer, lancer_sort, deplacer ou interagir, puis fin_de_tour ; raconter seulement ensuite ce que disent leurs réponses." : "\n[AVANT de raconter, l'outil. S'il attaque quelqu'un : commencer_combat, puis attaquer. Ne raconte jamais un coup, réussi ou manqué, sans la réponse de l'outil.";
+			std::string l = w.canDo ();
+			if (!l.empty ()) can += " Si cette parole correspond à une action prévue ici, interagir : " + l;
+			can += "]";
+		}
 		// le condensé : au premier tour, puis dès que la conversation dépasse cinq minutes
 		if (hist.empty () || (!turns.empty () && w.played - turns.front ().at > 300)) {
 			while (!turns.empty () && w.played - turns.front ().at > 150) turns.pop_front ();
@@ -132,7 +136,7 @@ public:
 			userText (t + "\n\n[Maintenant]\n" + what + can);
 		} else userText (what + can);
 		turns.push_back ({ what, "", w.played });
-		calls = talks = 0, said = false, active = true, waitEnd = false;
+		calls = talks = 0, said = talkNow = false, active = true, waitEnd = false;
 		post ();
 	}
 	bool retry () override	// (la conversation est intacte : elle n'a gardé que les réponses complètes)
@@ -176,7 +180,12 @@ public:
 				}
 				if (!o.calls.empty ()) toolResults (o.calls, res);
 				rounds = o.calls.empty () ? 0 : rounds + 1;
-				if (o.calls.empty () || (end && said) || rounds >= 8) { active = false, rounds = 0; return; }
+				if (o.calls.empty () || (end && said) || rounds >= 8) {
+					if (!said) fault = "le maître du jeu n'a rien dit";
+					active = false, rounds = 0;
+					return;
+				}
+				talkNow = !said && rounds >= 5;	// (assez d'outils : qu'il raconte)
 				more (), post ();
 			}
 		}
@@ -190,6 +199,8 @@ protected:
 	std::vector<std::string> open;		// des résultats d'outils qui attendent le prochain message
 	std::deque<Turn> turns;
 	Http http;
+
+	volatile bool talkNow = false;
 
 	virtual void userText (const std::string &t) = 0;
 	virtual void toolResults (const std::vector<ToolCall> &c, const std::vector<std::string> &r) = 0;
@@ -280,7 +291,7 @@ protected:
 	}
 	bool ask (const std::vector<std::string> &h, std::string &reply, std::vector<ToolCall> &calls, std::string &err) override
 	{
-		std::string b = "{\"model\":" + quote (at < models.size () ? models[at] : "") + ",\"stream\":true,\"temperature\":0.7,\"max_tokens\":1500,\"tool_choice\":" + quote (h.size () > 1 && !h.back ().compare (0, 14, "{\"role\":\"user\"") ? "any" : "auto") + ",\"tools\":" + tools + ",\"messages\":[{\"role\":\"system\",\"content\":" + quote (system) + "}";
+		std::string b = "{\"model\":" + quote (at < models.size () ? models[at] : "") + ",\"stream\":true,\"temperature\":0.7,\"max_tokens\":1500,\"tool_choice\":" + quote (talkNow ? "none" : h.size () > 1 && !h.back ().compare (0, 14, "{\"role\":\"user\"") ? "any" : "auto") + ",\"tools\":" + tools + ",\"messages\":[{\"role\":\"system\",\"content\":" + quote (system) + "}";
 		for (size_t i = 0; i < h.size (); i++) {
 			// (après un résultat d'outil, l'API veut une réponse avant une nouvelle parole)
 			if (i && !h[i].compare (0, 14, "{\"role\":\"user\"") && !h[i - 1].compare (0, 14, "{\"role\":\"tool\"")) b += ",{\"role\":\"assistant\",\"content\":\"…\"}";

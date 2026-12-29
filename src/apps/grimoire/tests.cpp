@@ -191,7 +191,7 @@ static void story (Check &C, Table &t, bool peace)
 
 // un combat joué comme à une table attentive : on relève, on boit, on s'abrite du souffle, on sonne les cloches ; -> les tours, -1 s'il ne finit pas
 struct Way { bool talk, side, bells, name; };	// parler plutôt que se battre, faire les détours, sonner devant le dragon, dire son nom
-static int play (World &w, const Way &how)
+static int play (World &w, const Way &how, Check &C)
 {
 	for (int n = 0; n < 900; n++) {
 		w.ev.clear ();
@@ -218,7 +218,16 @@ static int play (World &w, const Way &how)
 			Cell o; w.area ()->origin (w.sceneId, o);
 			for (Cell c : { Cell { 4, 5 }, Cell { 10, 5 }, Cell { 5, 7 }, Cell { 9, 7 }, Cell { 4, 6 }, Cell { 11, 5 } }) if (!w.sight ({ boss->at.x, boss->at.y }, { o.x + c.x, o.y + c.y }) && ok (w.call ("deplacer", str ("{\"joueur\":%d,\"case\":[%d,%d]}", a->player, c.x, c.y)))) break;
 		}
-		if (w.turn >= 0 && w.current () == a) w.call ("fin_de_tour", "{}");
+		if (w.turn >= 0 && w.current () == a) {	// (une manche sur deux, le MJ oublie de finir le tour : un autre joueur parle)
+			Actor *o = nullptr;
+			for (Actor *q : w.heroes ()) if (q != a) o = q;
+			if (o && w.round % 2) {
+				C (w.handOver (*a).empty () && w.current () == a, "il parle encore : son tour continue");
+				bool did = a->acted; std::string over = w.handOver (*o);
+				C (did == !over.empty (), "un autre parle : au suivant seulement s'il a agi");
+				if (over.empty ()) w.call ("fin_de_tour", "{}");
+			} else w.call ("fin_de_tour", "{}");
+		}
 	}
 	return -1;
 }
@@ -246,7 +255,7 @@ static int braise (Check &C, Table &t, int players, Way how, std::string *log)
 		std::string ar = w.areaId, sc = w.sceneId;
 		for (int k = 0; k < 2; k++) {
 			if (w.turn < 0) must ("commencer_combat", std::string ("{\"ennemis\":[") + ids + "]}");
-			int hp = 0, most = 0, down = 0, n = play (w, how), rounds = w.round;
+			int hp = 0, most = 0, down = 0, n = play (w, how, C), rounds = w.round;
 			C (n >= 0, tag + what + " ne finit pas");
 			for (Actor *a : w.heroes ()) hp += a->hp, most += a->hpMax, down += !a->up ();
 			if (log) *log += str ("%s%s%d%%%s", what, lost ? "*" : " ", most ? hp * 100 / most : 0, down ? str ("(-%d)", down).c_str () : "") + str (" %dm; ", rounds);
@@ -271,6 +280,14 @@ static int braise (Check &C, Table &t, int players, Way how, std::string *log)
 		emitSpeech (w, "", "Le vieux nain dit : « Encore vous ? Bonjour, voyageurs de la vallée. » Il soupire longuement [silence].", "neutral");
 		std::string n; for (auto &e : w.ev) if (e.k == E_SAY) n += e.text + "|";
 		C (n.find ("voyageurs") == std::string::npos && n.find ("soupire") != std::string::npos && n.find ("silence") == std::string::npos, tag + "le narrateur ne redit pas : " + n), w.ev.clear ();
+		if (!tag.empty () && w.turn < 0) {
+			Actor *h = w.heroes ()[0]; int hp = h->hp;
+			auto life = [&] { return w.call ("modifier_pv", "{\"cible\":\"1\",\"valeur\":-3,\"raison\":\"une chute\"}").find ("\"ok\":true") != std::string::npos; };
+			w.wounded = false; bool a = life (), b = life ();
+			C (a && !b && h->hp == hp - 3, tag + "une seule blessure de la main du MJ");
+			w.wounded = false, h->hp = 2, life (); C (h->hp == 1, tag + "le MJ ne met personne à terre");
+			w.wounded = false, h->hp = hp; int t = w.turn; w.turn = 0; C (!life () && h->hp == hp, tag + "ni de blessure à la main en combat"); w.turn = t, w.ev.clear ();
+		}
 		emitSpeech (w, "", "Le feu crépite doucement. Le feu crépite doucement. À toi !", "neutral"), n.clear ();
 		for (auto &e : w.ev) if (e.k == E_SAY) n += e.text + "|";
 		C (n.find ("crépite") == n.rfind ("crépite") && n.find ("crépite") != std::string::npos, tag + "le narrateur ne bégaie pas : " + n), w.ev.clear ();

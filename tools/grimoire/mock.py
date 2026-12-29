@@ -19,7 +19,7 @@ def need(c, what):
 
 def plan(last, step):
     """ce que fait le MJ a l'etape step d'un tour : (texte, [(outil, arguments)])"""
-    w = last.lower().split('[maintenant]')[-1].split('[si cette parole')[0]
+    w = last.lower().split('[maintenant]')[-1].split('[ton : ')[0]
     if 'commence' in w or 'reprend' in w:
         return ("Le soir tombe. Des corbeaux passent, par centaines. Que faites-vous ?", [('attendre_joueur', {'joueur': 1})]) if step else ("", [('lire_etat', {})])
     if step == 0:

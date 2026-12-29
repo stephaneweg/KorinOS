@@ -110,10 +110,11 @@ void Table::says (int player, const std::string &text)
 {
 	Actor *h = world->hero (player);
 	if (!h || text.empty ()) { phase = IDLE; return; }
-	h->spoke++, world->heard = text;
+	h->spoke++, world->heard = text, world->wounded = false;
 	stage.sub = { h->name, text, false, now };
 	journal (h->name + " : " + text);
-	tell (str ("joueur %d | %s a dit : « ", player, h->name.c_str ()) + text + " »");
+	std::string over = world->handOver (*h);
+	tell (str ("joueur %d | %s a dit : « ", player, h->name.c_str ()) + text + " »" + (over.empty () ? "" : "\n[Le tour précédent est fini, raconte ce qui a suivi : " + over + "]"));
 }
 
 void Table::journal (const std::string &l)

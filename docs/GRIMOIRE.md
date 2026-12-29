@@ -134,6 +134,8 @@ Un petit modèle oublie, en dit trop ou se trompe. Ce que le jeu et le moteur fo
 - la première fois qu'il fait parler un personnage, le moteur lui rend ce que ce personnage sait (`on.parler`) ;
 - son ton (un animateur chaleureux, parfois drôle, sobre devant un deuil) est dans les consignes communes à tous les jeux, et
   rappelé à côté de chaque parole de joueur ; le `gm` de `game.json` y ajoute le ton propre au jeu ;
+- il ne peut pas retirer de points de vie en combat (les outils les ont comptés) ; ailleurs, une blessure par parole, sans mettre
+  à terre ; le tour d'un héros qui a agi finit dès qu'un autre joueur parle ; après cinq séries d'outils sans un mot, il doit raconter (Mistral) ;
 - `words` et `without`, sur une action, cherchent des mots dans la parole du joueur : une énigme se juge là, pas chez le MJ ;
 - le nom du personnage, les apartés et les redites ne sont pas lus à voix haute ; un appel d'outil écrit dans le texte est
   exécuté au lieu d'être lu.

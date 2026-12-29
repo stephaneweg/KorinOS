@@ -98,6 +98,7 @@ struct World {
 	std::string ended, waiting;		// l'issue de la partie ; à qui le MJ a donné la parole (0 : tous)
 	std::deque<Ev> ev;
 	double played = 0;
+	bool wounded = false;		// le MJ a déjà blessé quelqu'un lui-même depuis la dernière parole
 	std::string heard;			// la dernière parole d'un joueur (« words » : une énigme se juge ici, pas chez le MJ)
 	std::deque<std::string> told;		// ce que les personnages viennent de dire (outil parler)
 
@@ -112,6 +113,7 @@ struct World {
 	Actor *actor (const std::string &idOrName);		// (tolérant : id, nom, « joueur 2 »)
 	Actor *hero (int player);
 	Object *object (const std::string &idOrName);
+	std::string handOver (const Actor &h);	// h parle : si le héros dont c'est le tour a déjà agi, son tour finit ; -> la réponse, ou ""
 	Actor *current ();					// à qui de jouer, en combat
 	std::vector<Actor *> heroes (bool upOnly = false), here ();
 	bool inScene (Cell c) const { const Area *a = area (); return a && a->sceneAt (c) == sceneId; }

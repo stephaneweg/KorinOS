@@ -867,6 +867,12 @@ std::string World::sceneJson (bool full) const
 	return out + "}";
 }
 
+std::string World::handOver (const Actor &h)
+{
+	Actor *c = turn >= 0 ? current () : nullptr;	// (un petit modèle oublie fin_de_tour, et le joueur suivant se ferait refuser)
+	return c && c != &h && c->kind == "hero" && c->acted ? call ("fin_de_tour", "{}") : "";
+}
+
 std::string World::canDo () const
 {
 	const Area *a = area ();
