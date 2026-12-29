@@ -1,0 +1,32 @@
+<!doctype html><meta charset=utf-8><title>essai</title><style>body{font:16px sans-serif;margin:8px;width:560px}#conv,textarea{border:1px solid #888;min-height:30px;width:540px;margin:4px 0}#log{font:12px monospace;white-space:pre-wrap;height:150px;overflow:hidden;background:#eee}
+#zone{border:2px dashed #888;height:60px}#over{display:none;position:fixed;left:0;top:0;width:100%;height:100%;background:#48f8}canvas{display:block}</style>
+<p id=t1>Premier paragraphe : le texte que la souris doit choisir ici.</p>
+<p id=t2>Second paragraphe, avec un <a href="#x">lien dedans</a> et du <b>gras</b>.</p>
+<div id=conv contenteditable></div>
+<div id=host></div>
+<div id=zone>zone de dépôt</div>
+<canvas id=c width=200 height=60></canvas>
+<div id=log></div>
+<img style="position:fixed;left:600px;top:20px" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAHgAAABQCAIAAABd+SbeAAAAzElEQVR4nO3QQRHAIADAMEDD5OD/kDUVK48lCnqdZz+D763bAX9hdMToiNERoyNGR4yOGB0xOmJ0xOiI0RGjI0ZHjI4YHTE6YnTE6IjREaMjRkeMjhgdMTpidMToiNERoyNGR4yOGB0xOmJ0xOiI0RGjI0ZHjI4YHTE6YnTE6IjREaMjRkeMjhgdMTpidMToiNERoyNGR4yOGB0xOmJ0xOiI0RGjI0ZHjI4YHTE6YnTE6IjREaMjRkeMjhgdMTpidMToiNERoyNGR4yOvB0lAbjjpR6wAAAAAElFTkSuQmCC"><div id=over>déposez ici</div>
+<script>
+var L=document.getElementById('log');
+function say(s){L.textContent=s+'\n'+L.textContent;fetch('/r',{method:'POST',body:s});}
+function q(i){return document.getElementById(i);}
+function desc(dt){var o=[...dt.types].join('+')+' files='+[...dt.files].map(f=>f.name+':'+f.type+':'+f.size)+' items='+[...dt.items].map(i=>i.kind+'/'+i.type);
+ for(var i of dt.items){var f=i.getAsFile();if(f)f.arrayBuffer().then(b=>say('  lu '+f.name+' '+b.byteLength+' '+[...new Uint8Array(b).slice(0,4)]));
+  var e=i.webkitGetAsEntry&&i.webkitGetAsEntry();if(e)e.file(g=>say('  entry '+e.name+' '+g.size),x=>say('  entry KO '+x));}return o;}
+q('conv').addEventListener('paste',e=>{if(e.clipboardData.files.length){e.preventDefault();say('conv colle '+desc(e.clipboardData));}else say('conv texte '+e.clipboardData.getData('text/plain'));});
+var r=q('host').attachShadow({mode:'open'});r.innerHTML='<textarea style="width:540px;height:30px"></textarea>';
+r.firstChild.addEventListener('paste',e=>{if(e.clipboardData.files.length){e.preventDefault();say('ombre colle '+desc(e.clipboardData));}else say('ombre texte '+e.clipboardData.getData('text/plain'));});
+// comme un disque en ligne : le voile se montre au dragenter, le dépôt se fait sur lui
+document.addEventListener('dragenter',e=>{if([...e.dataTransfer.types].includes('Files'))q('over').style.display='block';});
+q('over').addEventListener('dragover',e=>e.preventDefault());
+q('over').addEventListener('dragleave',e=>{q('over').style.display='none';});
+q('over').addEventListener('drop',e=>{e.preventDefault();q('over').style.display='none';say('voile depot '+desc(e.dataTransfer));});
+document.addEventListener('selectionchange',()=>{clearTimeout(window.T);T=setTimeout(()=>say('sel ['+getSelection()+']'),300);});
+document.addEventListener('copy',()=>say('copy'));
+var gl=q('c').getContext('webgl'),n=0;
+function draw(){if(!gl)return;gl.clearColor(n%3==0?1:0,n%3==1?1:0,n%3==2?1:0,1);gl.clear(gl.COLOR_BUFFER_BIT);n++;}
+draw();say('pret gl='+!!gl);
+q('c').onclick=()=>requestAnimationFrame(()=>{draw();say('image '+n);});
+</script>

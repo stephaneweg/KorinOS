@@ -861,6 +861,28 @@ wk2test sans JIT) gardent l'ancien chemin.
   de travail) : rien n'a manqué.
 * **ICU** : données liées dans le programme (15 Mo, filtrées) ; **polices** : `/fonts` (DejaVu).
 
+## Dépôt, collage de fichiers, sélection, WebGL qui clignote (29/12/2026)
+
+Quatre défauts vus par l'utilisateur, reproduits sous QEMU avec jet 1.4.25, puis corrigés :
+
+* **Déposer un fichier arrêtait Jet** : `pf_drop` (`pagefiles.h`) demandait la longueur par `uikit_drop_get (nullptr, 0)`,
+  mais `ui_drop_get` écrit toujours dans le tampon (faute de page, `cr2 0`). Un tampon fixe : un dépôt fait 464 octets
+  au plus (`WS_DRAG_MAX` ; au-delà, la liste des chemins est coupée par Elegant).
+* **Ctrl+V d'un fichier ou d'une image ne faisait rien** : `DataTransfer.items` est éteint par défaut pour ce port
+  (`DataTransferItemsEnabled`) ; le script d'`engine_give_files` levait une exception, dite nulle part. Jet allume le
+  réglage, et une exception est écrite au journal (`files given: error: …`). Le script donne aussi `types` = `Files`, une
+  entrée lisible (`webkitGetAsEntry`), entre dans les arbres « shadow » et les iframes de même origine, et envoie le
+  dépôt, un peu après `dragenter`, à ce qui est alors sous le pointeur (le voile « déposez ici » des disques en ligne).
+  Une iframe d'une autre origine ne reçoit rien.
+* **La souris ne choisissait pas de texte** : WebKit ne compile la sélection par glisser qu'avec `ENABLE(DRAG_SUPPORT)`.
+  Patch **`0024-select-by-dragging.patch`** : `KORIN_SELECTION_BY_DRAGGING` garde cette partie d'`EventHandler` sans le
+  glisser-déposer de WebKit.
+* **Une scène WebGL clignotait sur le PC** : `GraphicsContextGLOnyx::prepareForDisplay` échangeait les deux textures et
+  sortait avant de rattacher `m_fbo` à la nouvelle : une image présentée sur deux était une texture jamais dessinée
+  (noire). Le journal de `/etc/web-webgl-debug` (une image sur 30) ne montrait que les bonnes.
+
+Essai : `tools/webkit/tests/files/` (la page et son serveur). Pas essayé : claude.ai et Google Drive eux-mêmes, le ZBook.
+
 ## À essayer sur le PocketTerm
 
 `jsc -e print(6*7)`, `jsc /webkit/smoke.js`, `jsc /webkit/bench.js` (les premiers vrais

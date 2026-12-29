@@ -113,6 +113,15 @@ Les liens relatifs, les images et les feuilles de style rangés à côté du fic
 - Une liste déroulante d'un formulaire s'ouvre en menu sous le champ : choisissez une ligne, ou cliquez ailleurs pour la refermer sans rien changer.
 - Les messages d'une page (`alert`) et ses questions (`confirm`) s'affichent dans une boîte de dialogue **OK** ou **OK / Annuler**.
 
+## Copier, coller, déposer
+
+- **Du texte** : glissez la souris dessus pour le choisir (double-clic : un mot, triple-clic : un paragraphe), puis
+  **Ctrl+C**. **Ctrl+A** choisit toute la page.
+- **Une image ou des fichiers copiés** (une capture, « Copier l'image », un fichier copié dans Fichiers) : cliquez dans la
+  barre d'une conversation, puis **Ctrl+V** ; le site les reçoit comme pièces jointes, s'il l'accepte.
+- **Des fichiers** : glissez-les depuis Fichiers sur une page qui accepte un dépôt (32 Mo au plus en une fois, pas de
+  dossiers).
+
 ## Le menu du clic droit
 
 Un clic droit dans la page ouvre un menu selon ce qui est sous le pointeur :

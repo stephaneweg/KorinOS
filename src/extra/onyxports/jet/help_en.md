@@ -115,6 +115,14 @@ Relative links, images and style sheets stored next to the file are found as usu
 - A drop-down list in a form opens as a menu below the field: pick a line, or click elsewhere to close it without changing anything.
 - A page's messages (`alert`) and questions (`confirm`) show in a dialog box with **OK** or **OK / Cancel**.
 
+## Copy, paste, drop
+
+- **Text**: drag the mouse over it to select it (double click: a word, triple click: a paragraph), then **Ctrl+C**.
+  **Ctrl+A** selects the whole page.
+- **A copied image or copied files** (a screenshot, "Copy the image", a file copied in Files): click in a conversation's
+  text field, then press **Ctrl+V**; the site gets them as attachments, if it accepts them.
+- **Files**: drag them from Files onto a page that accepts a drop (32 MB at most at a time, no folders).
+
 ## The right-click menu
 
 A right click in the page opens a menu that depends on what is under the pointer:
