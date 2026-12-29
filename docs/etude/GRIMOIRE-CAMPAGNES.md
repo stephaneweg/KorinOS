@@ -268,3 +268,16 @@ Total 17 ports sur le hub. Ce que dit le code de Korin à cette date :
   le bouton du siège 1, puis parlez dans son micro », gardé ensuite par prise du hub.
 - **Hub alimenté par le secteur**, dimensionné pour les 8 écrans.
 - Essai à faire avant d'acheter en nombre : 1 encodeur, 2 micros, 1 écran.
+
+**Décidé par l'utilisateur (29/12/2026)** : tout passe par l'USB, images comprises, avec un pilote série USB écrit pour Korin (la
+proposition du Wi-Fi, section 15, est abandonnée) ; hub à alimentation externe ; un **écran de réglage** assigne à chaque siège son
+bouton, son micro et son petit écran.
+
+- **Pilote série USB** : viser la classe standard CDC-ACM (un seul pilote pour tous les appareils conformes), et des écrans à puce
+  USB intégrée (ESP32-S3). Une carte à convertisseur CH340 ou CP210x demanderait un pilote propre à cette puce, et sa vitesse série
+  limite l'envoi : 320 × 240 en 16 bits font 150 Ko, soit plus d'une seconde et demie à 921 600 bauds. N'envoyer que ce qui change.
+- **Réglage, siège par siège** : un des petits écrans affiche « Ce siège : appuyez sur votre bouton » ; l'appui lie l'écran et le
+  bouton ; puis « Parlez » lie le micro qui entend le plus fort. L'opérateur donne le numéro du siège, ou l'accepte dans l'ordre.
+- **Retrouver les appareils** : un écran par son numéro de série USB s'il en a un, sinon par sa prise ; un micro par sa prise ; un
+  bouton par son rang sur l'encodeur. Le réglage se garde avec la table, pas avec la partie, et peut se refaire siège par siège.
+- **Ordre proposé** : 1. boutons et écran de réglage ; 2. micros (limites à 8) ; 3. pilote série et un premier écran.
