@@ -9,6 +9,8 @@ Grimoire (29/12/2026) : docs/GRIMOIRE.md. Moteur `src/apps/grimoire`, jeux dans 
 Décisions de l'utilisateur :
 - toute la narration est **parlée** ; on n'interrompt pas le MJ (micro ignoré sauf quand il attend une réponse) ;
 - la mémoire du MJ est un **condensé** (statistiques, décisions, comportement observé), cinq minutes de paroles au plus ;
+- le MJ a un ton chaleureux d'animateur, avec parfois de l'humour (consignes du moteur, et rappel près de chaque parole : la
+  consigne seule ne suffit pas à voxtral-small) ;
 - les règles dépendent du jeu ; vue du dessus, une scène à la fois, défilement vers la voisine (Zelda sur Game Boy) ;
 - **moteur et jeu séparés**, comme Doom et ses .wad (dossier ou archive `.grim`, mods empilables).
 - le MJ d'essai est Mistral (mistral-small, voxtral) ; **les essais se font d'abord sur Korin PC**, pas sur le Pi ;

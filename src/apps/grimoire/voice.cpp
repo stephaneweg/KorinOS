@@ -168,7 +168,8 @@ static void *loop (void *)
 		sse.feed ("\n", 1);
 		Lock l (mu);
 		c->done = true, c->failed = c->pcm.empty ();
-		if (c->failed && !cut) lastErr = "voix : " + (!why.empty () ? why : code ? str ("HTTP %d ", code) + http.err.substr (0, 160) : http.err);
+		if (c->failed && code == 403 && http.err.find ("guardrail") != std::string::npos) lastErr = "une phrase refusée par le filtre du service de voix : elle se lit à l'écran";
+		else if (c->failed && !cut) lastErr = "voix : " + (!why.empty () ? why : code ? str ("HTTP %d ", code) + http.err.substr (0, 160) : http.err);
 		if (!c->failed) { UsageLock u; usage.chars += (long) c->text.size (), usage.spoken += (double) c->pcm.size () / 24000; }
 	}
 }

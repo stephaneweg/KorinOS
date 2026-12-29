@@ -220,7 +220,7 @@ struct Tools {
 		if (open) { o->open = true; Ev &e = w.emit (E_OPEN, key); e.a = 1; }
 		if (t.isArr () && again) { EACH (x, t) if ((*x)["tell"].isStr ()) r.tell.push_back ((*x)["tell"].asStr ()); }	// (une simple liste ne redonne rien : elle redit)
 		else w.run (t.isObj () ? t["do"] : t, h, o, r);
-		if (n && same (act, "parler") && w.actor (key) && w.turn < 0) r.tell.push_back ("Le faire répondre maintenant par l'outil parler (personnage : " + key + "), avec ses mots à lui.");
+		if (n && same (act, "parler") && w.actor (key) && w.turn < 0) r.tell.push_back ("Le faire répondre maintenant par l'outil parler (personnage : " + key + ") : il réagit d'abord à ce que le joueur vient de dire, puis donne l'essentiel avec ses mots à lui, sans recopier ces lignes.");
 		return true;
 	}
 	static bool strike (World &w, const Val &a, Reply &r)

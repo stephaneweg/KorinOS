@@ -132,6 +132,8 @@ Un petit modèle oublie, en dit trop ou se trompe. Ce que le jeu et le moteur fo
   peut pas le dire trop tôt ; avec `minutes`, il reçoit aussi des consignes de rythme ;
 - après une parole de joueur, il doit appeler au moins un outil, et voit la liste des actions possibles ici (Mistral) ;
 - la première fois qu'il fait parler un personnage, le moteur lui rend ce que ce personnage sait (`on.parler`) ;
+- son ton (un animateur chaleureux, parfois drôle, sobre devant un deuil) est dans les consignes communes à tous les jeux, et
+  rappelé à côté de chaque parole de joueur ; le `gm` de `game.json` y ajoute le ton propre au jeu ;
 - `words` et `without`, sur une action, cherchent des mots dans la parole du joueur : une énigme se juge là, pas chez le MJ ;
 - le nom du personnage, les apartés et les redites ne sont pas lus à voix haute ; un appel d'outil écrit dans le texte est
   exécuté au lieu d'être lu.
@@ -170,6 +172,9 @@ Mistral et le faux Claude. L'application se construit et se lie pour le Pi et po
 Essayé avec le vrai Mistral (voxtral-small pour le MJ, voix de Marie et des personnages), en écrivant les paroles des joueurs :
 premier son en 2 à 4 s le plus souvent, 15 s quand un combat s'ouvre ; 5 500 à 6 600 jetons lus par appel, dont les trois quarts
 en cache. **Un compte gratuit limité à 50 000 jetons par minute laisse 7 à 9 appels par minute**, juste assez pour une table calme.
+
+Le filtre de contenu de Mistral refuse parfois de dire une phrase innocente (« Vous n'avez pas le droit d'être ici. ») : elle
+s'affiche alors sans être dite, et la partie continue.
 
 **Pas vérifié** :
 

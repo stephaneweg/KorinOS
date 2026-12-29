@@ -34,7 +34,12 @@ void emitSpeech (World &w, const std::string &who, const std::string &text, cons
 	for (auto &s : sentences (text)) {
 		std::string k = bare (s);	// (le narrateur ne redit pas ce qu'un personnage vient de dire)
 		if (who.empty ()) { bool twice = false; for (auto &t : w.told) twice |= t.size () > 14 && k.find (t) != std::string::npos; if (twice) continue; }
-		else { w.told.push_back (k); if (w.told.size () > 24) w.told.pop_front (); }
+		if (who.empty ()) {	// (ni ce qu'il vient lui-même de dire, dans ses dernières phrases)
+			k = "=" + k;
+			if (k.size () > 15 && std::find (w.told.end () - (long) std::min<size_t> (6, w.told.size ()), w.told.end (), k) != w.told.end ()) continue;
+		}
+		w.told.push_back (k);
+		if (w.told.size () > 40) w.told.pop_front ();
 		Ev &e = w.emit (E_SAY, who);
 		e.text = s, e.extra = emo;
 	}
@@ -49,6 +54,12 @@ COMMENT TU PARLES
 - Un personnage du jeu parle par l'outil parler, avec son id : n'y mets que ses paroles, sans son nom, sans guillemets, sans décrire ce qu'il fait. Le récit, lui, est du simple texte.
 - Un personnage répond à ce qu'on lui demande, en une ou deux phrases, et garde le reste : une seule information nouvelle à la fois. Il a son caractère, ses peurs, ses mots à lui.
 - Ne redis jamais ce qui a déjà été dit. Si les joueurs reposent une question, réponds autrement ou fais avancer la scène.
+
+TON TON
+- Tu es un animateur de soirée jeux : chaleureux, enthousiaste, complice. Tu accueilles tout le monde, sans présenter tous les personnages d'un coup, tu salues une bonne idée, tu consoles d'un mauvais dé, tu fais monter le suspense, tu fêtes les réussites avec la table.
+- Glisse de temps en temps une pointe d'humour : un détail cocasse, une comparaison inattendue, un clin d'œil à ce qu'un joueur vient de faire. Une par tour au plus, et pas à chaque tour. Ris avec les joueurs, jamais d'eux.
+- Le jeu passe d'abord : devant un deuil, une peur ou un grand moment, laisse l'humour de côté et baisse la voix. Garde aussi le ton propre à ce jeu, décrit plus bas.
+- Raconte les résultats, ne les lis pas : pas « acrobaties, raté », mais ce qui arrive au personnage. Varie tes fins de tour : évite « Que faites-vous ? » et « Que souhaitez-vous faire ? », pose une question précise à quelqu'un.
 
 QUI FAIT AUTORITÉ
 - Le moteur tient la carte, les objets, les points de vie, les dés et les règles. Rien n'arrive dans le jeu sans un outil : si le groupe bouge, ouvre, prend, frappe ou lance un sort, appelle l'outil, lis sa réponse, puis raconte ce qu'elle dit.
@@ -110,6 +121,8 @@ public:
 		if (active || !up) return;
 		std::string can = what.compare (0, 7, "joueur ") ? "" : w.canDo ();	// (sous ses yeux au moment de choisir l'outil)
 		if (!can.empty ()) can = "\n[Si cette parole correspond à une action prévue ici, appeler d'abord interagir : " + can + "]";
+		// (un petit modèle récite ses informations : le ton se rappelle ici, les consignes du début sont trop loin)
+		if (!what.compare (0, 7, "joueur ")) can += "\n[Ton d'animateur chaleureux : réagis d'abord à ce que ce joueur vient de dire ou de faire, puis donne l'information avec tes mots, jamais en recopiant « infos ». Une pointe d'humour si le moment s'y prête, aucune devant un deuil. Exemple, pour « on peut goûter ? » : « Goûter ? À ce prix-là, vous finissez la marmite ! Asseyez-vous, j'ai un souci plus gros que mon chaudron. »]";
 		// le condensé : au premier tour, puis dès que la conversation dépasse cinq minutes
 		if (hist.empty () || (!turns.empty () && w.played - turns.front ().at > 300)) {
 			while (!turns.empty () && w.played - turns.front ().at > 150) turns.pop_front ();

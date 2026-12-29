@@ -271,6 +271,9 @@ static int braise (Check &C, Table &t, int players, Way how, std::string *log)
 		emitSpeech (w, "", "Le vieux nain dit : « Encore vous ? Bonjour, voyageurs de la vallée. » Il soupire longuement [silence].", "neutral");
 		std::string n; for (auto &e : w.ev) if (e.k == E_SAY) n += e.text + "|";
 		C (n.find ("voyageurs") == std::string::npos && n.find ("soupire") != std::string::npos && n.find ("silence") == std::string::npos, tag + "le narrateur ne redit pas : " + n), w.ev.clear ();
+		emitSpeech (w, "", "Le feu crépite doucement. Le feu crépite doucement. À toi !", "neutral"), n.clear ();
+		for (auto &e : w.ev) if (e.k == E_SAY) n += e.text + "|";
+		C (n.find ("crépite") == n.rfind ("crépite") && n.find ("crépite") != std::string::npos, tag + "le narrateur ne bégaie pas : " + n), w.ev.clear ();
 		w.flags.erase ("fait:magni:parler"), w.flags.erase ("sait_cloches"), w.flags.erase ("parle_magni");
 	}
 	auto go = [&] (const char *way, const char *scene) { must ("deplacer", str ("{\"vers\":\"%s\"}", way)), at (scene); };
