@@ -43,7 +43,7 @@ struct Tools {
 	// l'approche : hors combat tout le groupe vient, en combat le héros marche de ce qui lui reste
 	static bool near (World &w, Actor &a, Cell to, int reach, Reply &r)
 	{
-		if (dist (a.at, to) <= reach) return true;
+		if (dist (a.at, to) <= reach && (w.turn < 0 || reach < 2 || w.sight (a.at, to))) return true;	// (en combat, il se place aussi pour voir sa cible)
 		if (w.turn >= 0) return w.moveOne (a, to, reach, a.speed - a.moved, r);
 		return w.moveGroup (a, to, reach, "", r);
 	}
@@ -53,9 +53,14 @@ struct Tools {
 		r.raw ("scene", w.sceneJson (true)), r.raw ("groupe", w.partyJson ()), r.txt ("memoire", w.digest ());
 		return true;
 	}
+	static const Val &knows (World &w, const std::string &npc)	// ce qu'il dit quand on lui parle (« on.parler »)
+	{
+		EACH (s, (**w.area ()->j)["scenes"]) EACH (d, (*s)["actors"]) if (npc == (*d)["id"].asStr ()) return (*d)["on"]["parler"];
+		return Val::null ();
+	}
 	static bool say (World &w, const Val &a, Reply &r)
 	{
-		std::string t = a["texte"].asStr (), who = a["personnage"].asStr (), id;
+		std::string t = a["texte"].asStr (), who = a["personnage"].asStr (), id, tail;	// tail : le récit après ses paroles
 		if (t.empty ()) return r.fail ("texte vide");
 		if (t.size () > 700) return r.fail ("réplique trop longue : 600 caractères au plus");
 		if (!who.empty () && !same (who, "mj") && !same (who, "narrateur")) {
@@ -64,8 +69,35 @@ struct Tools {
 			if (q->kind == "hero") return r.fail ("ne pas parler à la place d'un joueur");
 			if (q->dead) return r.fail (q->name + " est mort");
 			id = q->id;
+			const Val &k = knows (w, id);	// la première fois, ce qu'il sait vient du jeu, pas du MJ
+			if (k.size () && w.turn < 0 && !w.flag ("fait:" + id + ":parler") && w.when (k["when"])) {
+				w.flags["fait:" + id + ":parler"] = 1;
+				auto l = w.heroes (true);
+				w.run (k.isObj () ? k["do"] : k, l.empty () ? nullptr : l[0], nullptr, r);
+				if (w.actor (id)) return r.fail ("réplique pas encore dite : lire dans « infos » ce que " + w.actor (id)->name + " a à dire ici, puis rappeler parler avec ses mots à lui, sans tout dire d'un coup");
+			}
+			Actor *p = w.actor (id);
+			if (!p) return true;
+			for (const std::string &n : { p->name, p->id }) if (t.size () > n.size () && same (t.substr (0, n.size ()), n)) { size_t i = t.find_first_not_of (" \t", n.size ()); if (i != std::string::npos && t[i] == ':') { i = t.find_first_not_of (" \t", i + 1); t = i == std::string::npos ? "" : t.substr (i); } }
+			if (t.size () > p->name.size () + 2 && same (t.substr (0, p->name.size ()), p->name) && t.find ("«") == std::string::npos) { emitSpeech (w, "", t, "neutral"); return true; }	// (« Magni s'approche » : du récit)
+			// « Il s'approche. « Halte ! » » : le récit au narrateur, les guillemets au personnage
+			size_t b = t.find ("«"), e = b == std::string::npos ? b : t.find ("»", b);
+			if (e != std::string::npos) {
+				auto trim = [] (const std::string &q) { size_t i = q.find_first_not_of (" \t\n"), j = q.find_last_not_of (" \t\n"); return i == std::string::npos ? std::string () : q.substr (i, j - i + 1); };
+				std::string before = trim (t.substr (0, b)), in = trim (t.substr (b + 2, e - b - 2)), after = trim (t.substr (e + 2));
+				size_t nb = in.find_first_not_of ("\xc2\xa0 ");
+				if (before.size () > 12 && !speakable (before).empty ()) emitSpeech (w, "", before, "neutral");
+				if (nb != std::string::npos && after.size () > 12 && after.find ("«") == std::string::npos) tail = after, after.clear ();
+				t = nb == std::string::npos ? before : before.size () > 12 || !tail.empty () ? in + (after.empty () ? "" : " " + after) : t;
+			}
+			// une phrase qu'il a déjà dite ne se redit pas
+			std::string out;
+			for (auto &q : sentences (t)) { std::string f; for (char c : fold (q)) if (isalnum ((unsigned char) c)) f += c; if (f.size () > 14 && std::find (w.told.begin (), w.told.end (), f) != w.told.end ()) continue; out += (out.empty () ? "" : " ") + q; }
+			if (out.empty ()) return r.fail (p->name + " l'a déjà dit, mot pour mot : dire autre chose, ou rendre la parole");
+			t = out;
 		}
 		emitSpeech (w, id, t, a["emotion"].asStr ("neutral"));
+		if (!tail.empty ()) emitSpeech (w, "", tail, "neutral");
 		return true;
 	}
 	static bool move (World &w, const Val &a, Reply &r)
@@ -96,7 +128,7 @@ struct Tools {
 		Cell o;
 		w.area ()->origin (w.sceneId, o);
 		if (a["case"].isArr () && to.empty ()) { c = { o.x + a["case"][0].asInt (-1), o.y + a["case"][1].asInt (-1) }, reach = 0; if (!w.inScene (c)) return r.fail (str ("case hors de la scène (%d x %d)", w.area ()->sw, w.area ()->sh)); if (!w.free (c)) return r.fail ("case occupée ou infranchissable"); return true; }
-		if (Actor *t = w.actor (to)) if (!t->hidden && w.inScene (t->at)) { c = t->at; return true; }
+		if (Actor *t = w.actor (to)) if (!t->hidden && w.inScene (t->at)) { c = t->at, reach += t->big; return true; }
 		if (Object *t = w.object (to)) if (!t->hidden && !t->gone && w.inScene (t->at)) { c = t->at; return true; }
 		return r.fail ("destination inconnue : « " + to + " ». Donner l'id d'un personnage ou d'un objet présent, une case, ou nord, sud, est, ouest");
 	}
@@ -155,10 +187,11 @@ struct Tools {
 		bool open = o && same (act, "ouvrir");
 		if (!todo && !open) return r.fail ("action impossible : « " + act + " » ; ici : " + (on && on->size () ? list (*on) : "aucune") + ". Pour le reste, raconter, ou faire un tester.");
 		Cell at = o ? o->at : n->at;
+		int reach = 1 + (n ? n->big : 0);
 		std::string key = o ? o->id : n->id;
-		if (!near (w, *h, at, 1, r)) return false;
+		if (!near (w, *h, at, reach, r)) return false;
 		h = w.actor (hid), o = w.object (key);
-		if (!h || !h->up () || dist (h->at, at) > (o ? std::max (o->w, o->h) : 1)) { r.tell.push_back ("Arrêté avant d'arriver."); return true; }
+		if (!h || !h->up () || dist (h->at, at) > (o ? std::max (o->w, o->h) : reach)) { r.tell.push_back ("Arrêté avant d'arriver."); return true; }
 		w.emit (E_ANIM, hid).text = "interact";
 		if (w.turn >= 0) h->acted = true;
 		if (open && o->open) return r.fail ("c'est déjà ouvert");
@@ -173,11 +206,21 @@ struct Tools {
 		const Val &t = todo ? *todo : Val::null ();
 		if (t.isObj ()) {
 			if (!w.when (t["when"], h)) return r.fail (t["refuse"].asStr ("impossible maintenant"));
+			for (const char *k : { "words", "without" }) if (t[k].size () && !w.heard.empty ()) {
+				bool in = false;
+				std::string said = " " + fold (w.heard) + " ";
+				for (char &c : said) if (!isalnum ((unsigned char) c)) c = ' ';
+				EACH (q, t[k]) in |= said.find (" " + fold (q->asStr ()) + " ") != std::string::npos;
+				if (in != (*k == 'w' && k[4] == 's')) return r.fail (in ? "le joueur a donné la bonne réponse : appeler l'action qui convient" : "ce n'est pas la bonne réponse : le joueur n'a pas dit le mot attendu ; appeler l'action qui convient, sans donner la réponse");
+			}
 			if (t["once"].asBool (true) && w.flag (mark)) { r.tell.push_back (t["again"].asStr ("Déjà fait : il n'y a plus rien de neuf.")); return true; }
 		}
+		bool again = w.flag (mark);
 		w.flags[mark] = 1;
 		if (open) { o->open = true; Ev &e = w.emit (E_OPEN, key); e.a = 1; }
-		w.run (t.isObj () ? t["do"] : t, h, o, r);
+		if (t.isArr () && again) { EACH (x, t) if ((*x)["tell"].isStr ()) r.tell.push_back ((*x)["tell"].asStr ()); }	// (une simple liste ne redonne rien : elle redit)
+		else w.run (t.isObj () ? t["do"] : t, h, o, r);
+		if (n && same (act, "parler") && w.actor (key) && w.turn < 0) r.tell.push_back ("Le faire répondre maintenant par l'outil parler (personnage : " + key + "), avec ses mots à lui.");
 		return true;
 	}
 	static bool strike (World &w, const Val &a, Reply &r)
@@ -192,7 +235,7 @@ struct Tools {
 		const Val &items = (*w.rules)["items"];
 		int range = items[h->weapon.c_str ()]["range"].asInt (1);
 		for (auto &i : h->items) if (!weapon.empty () && (same (i, weapon) || same (w.itemName (i), weapon))) range = items[i.c_str ()]["range"].asInt (1);
-		if (!near (w, *h, t->at, range, r)) return false;
+		if (!near (w, *h, t->at, range + t->big, r)) return false;
 		h = w.actor (hid), t = w.actor (tid);
 		if (!h || !h->up () || !t) return true;
 		int adv = same (a["avantage"].asStr (), "avantage") ? 1 : same (a["avantage"].asStr (), "desavantage") ? -1 : 0;
@@ -216,14 +259,14 @@ struct Tools {
 		if (to == "foe" && w.turn < 0) return r.fail ("pas de combat en cours : appeler commencer_combat d'abord");
 		if (to == "ally" && t->side == "foes") return r.fail (t->name + " est un ennemi");
 		int range = x["range"].asInt (6);
-		if (dist (h->at, t->at) > range || !w.sight (h->at, t->at)) return r.fail (str ("hors de portée ou caché (portée %d cases)", range));
+		if (gap (*h, *t) > range || !w.sight (h->at, t->at)) return r.fail (str ("hors de portée ou caché (portée %d cases)", range));
 		EACH (c, x["cost"]) h->res[c->key] -= c->asInt ();
 		if (w.turn >= 0) h->acted = true;
 		std::string hid = h->id, abil = x["ability"].asStr ("int");
 		h->face = (float) atan2 (t->at.x - h->at.x, t->at.y - h->at.y);
 		std::vector<std::string> hits;
 		int rad = x["radius"].asInt (0);
-		for (Actor *q : w.here ()) if (q == t || (rad && to == "foe" && q->side == "foes" && dist (q->at, t->at) <= rad)) hits.push_back (q->id);
+		for (Actor *q : w.here ()) if (q == t || (rad && to == "foe" && q->side == "foes" && gap (*q, *t) <= rad)) hits.push_back (q->id);
 		{ Ev &e = w.emit (E_ANIM, hid); e.text = "cast", e.to = t->id, e.extra = x["fx"].asStr ("magic"), e.a = 1; }
 		r.txt ("sort", x["name"].asStr (id.c_str ()));
 		int dc = (int) w.roll (h, w.expr ("spellDc", "8 + mod + prof"), abil, true).total;
@@ -240,7 +283,7 @@ struct Tools {
 			res += (res.empty () ? "" : ",") + quote (t->name + (x["save"].isStr () ? full ? " subit le sort" : " résiste en partie" : ""));
 			if (x["damage"].isStr ()) { int n = (int) w.roll (h, x["damage"].asStr (), abil, true).total; w.hurt (*t, full ? n : n / 2, x["type"].asStr ("magie"), h, r); }
 			if (x["heal"].isStr ()) w.heal (*t, std::max (1, (int) w.roll (h, x["heal"].asStr (), abil, true).total), r);
-			if (full && !t->dead && x["condition"].isStr () && std::find (t->conditions.begin (), t->conditions.end (), x["condition"].asStr ()) == t->conditions.end ()) t->conditions.push_back (x["condition"].asStr ());
+			if (full && !t->dead && x["condition"].isStr () && !w.addCondition (*t, x["condition"].asStr ())) r.tell.push_back (t->name + " n'y est pas sensible.");
 			w.run (x["do"], t, nullptr, r);
 		}
 		r.raw ("effet", "[" + res + "]");

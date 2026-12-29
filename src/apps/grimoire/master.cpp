@@ -30,7 +30,14 @@ std::string dumpJson (const Val &v)
 
 void emitSpeech (World &w, const std::string &who, const std::string &text, const std::string &emo)
 {
-	for (auto &s : sentences (text)) { Ev &e = w.emit (E_SAY, who); e.text = s, e.extra = emo; }
+	auto bare = [] (const std::string &t) { std::string o; for (char c : fold (t)) if (isalnum ((unsigned char) c)) o += c; return o; };
+	for (auto &s : sentences (text)) {
+		std::string k = bare (s);	// (le narrateur ne redit pas ce qu'un personnage vient de dire)
+		if (who.empty ()) { bool twice = false; for (auto &t : w.told) twice |= t.size () > 14 && k.find (t) != std::string::npos; if (twice) continue; }
+		else { w.told.push_back (k); if (w.told.size () > 24) w.told.pop_front (); }
+		Ev &e = w.emit (E_SAY, who);
+		e.text = s, e.extra = emo;
+	}
 }
 
 static const char *const RULES = R"(Tu es le maître du jeu d'un jeu de rôle joué autour d'une table. L'image du jeu est projetée sur la table ; les joueurs te parlent, et tu leur réponds à voix haute.
@@ -39,7 +46,9 @@ COMMENT TU PARLES
 - Tout ce que tu écris est dit à voix haute, tel quel, en français. Écris donc pour l'oreille : des phrases courtes, vivantes, sans titre, liste, parenthèse, chiffre de règle ni mise en forme.
 - Trois à cinq phrases par tour, sauf à l'ouverture et à la fin. Laisse vite la parole aux joueurs.
 - Tu t'adresses aux personnages par leur nom. Tu ne parles, ne décides et ne ressens jamais à la place d'un joueur.
-- Un personnage du jeu parle par l'outil parler, avec son id. Le récit, lui, est du simple texte.
+- Un personnage du jeu parle par l'outil parler, avec son id : n'y mets que ses paroles, sans son nom, sans guillemets, sans décrire ce qu'il fait. Le récit, lui, est du simple texte.
+- Un personnage répond à ce qu'on lui demande, en une ou deux phrases, et garde le reste : une seule information nouvelle à la fois. Il a son caractère, ses peurs, ses mots à lui.
+- Ne redis jamais ce qui a déjà été dit. Si les joueurs reposent une question, réponds autrement ou fais avancer la scène.
 
 QUI FAIT AUTORITÉ
 - Le moteur tient la carte, les objets, les points de vie, les dés et les règles. Rien n'arrive dans le jeu sans un outil : si le groupe bouge, ouvre, prend, frappe ou lance un sort, appelle l'outil, lis sa réponse, puis raconte ce qu'elle dit.
@@ -47,7 +56,7 @@ QUI FAIT AUTORITÉ
 - Un outil peut refuser (ok : false) : corrige-toi, ou raconte pourquoi c'est impossible. Ne parle jamais d'outil, de moteur ni d'erreur aux joueurs.
 - Demande un test seulement quand l'échec est possible et intéressant. Un échec fait avancer l'histoire autrement, il ne la bloque pas.
 - N'invente ni lieu, ni objet, ni personnage important : ils sont dans l'état du jeu. Les détails d'ambiance sont libres.
-- Ce qui est « pour_le_mj » est secret : fais-le découvrir, ne le récite pas.
+- Ce qui est « pour_le_mj » est secret : fais-le découvrir par petits morceaux, quand les joueurs cherchent ou demandent ; ne le récite jamais, même à l'ouverture.
 
 CE QUE DISENT LES JOUEURS
 - Leurs paroles arrivent transcrites : « joueur 1 | Nom a dit : … ». La transcription se trompe parfois : comprends l'intention, et redemande en restant dans l'histoire si elle t'échappe.
@@ -99,16 +108,18 @@ public:
 	void turn (World &w, const std::string &what) override
 	{
 		if (active || !up) return;
+		std::string can = what.compare (0, 7, "joueur ") ? "" : w.canDo ();	// (sous ses yeux au moment de choisir l'outil)
+		if (!can.empty ()) can = "\n[Si cette parole correspond à une action prévue ici, appeler d'abord interagir : " + can + "]";
 		// le condensé : au premier tour, puis dès que la conversation dépasse cinq minutes
 		if (hist.empty () || (!turns.empty () && w.played - turns.front ().at > 300)) {
 			while (!turns.empty () && w.played - turns.front ().at > 150) turns.pop_front ();
 			std::string t = "[État du jeu]\nGroupe : " + w.partyJson () + "\nScène : " + w.sceneJson (true) + "\nTa mémoire :\n" + w.digest ();
 			if (!turns.empty ()) { t += "\n\n[Les derniers échanges]"; for (auto &q : turns) t += "\n" + q.user + "\nToi : " + q.said; }
 			hist.clear (), open.clear ();
-			userText (t + "\n\n[Maintenant]\n" + what);
-		} else userText (what);
+			userText (t + "\n\n[Maintenant]\n" + what + can);
+		} else userText (what + can);
 		turns.push_back ({ what, "", w.played });
-		calls = 0, said = false, active = true, waitEnd = false;
+		calls = talks = 0, said = false, active = true, waitEnd = false;
 		post ();
 	}
 	bool retry () override	// (la conversation est intacte : elle n'a gardé que les réponses complètes)
@@ -138,7 +149,9 @@ public:
 				std::vector<std::string> res;
 				for (auto &c : o.calls) {
 					std::string r;
-					if (++calls > 24) r = "{\"ok\":false,\"erreur\":\"trop d'outils dans ce tour : finir le récit et rendre la parole\"}";
+					bool talk = c.name == "parler" && c.args.find ("narrateur") == std::string::npos;
+					if (talk && ++talks > 3) r = "{\"ok\":false,\"erreur\":\"les personnages ont assez parlé à ce tour : ne pas redire cette réplique, laisser les joueurs répondre (attendre_joueur)\"}";
+					else if (++calls > 24) r = "{\"ok\":false,\"erreur\":\"trop d'outils dans ce tour : finir le récit et rendre la parole\"}";
 					else {
 						size_t before = w.ev.size ();
 						r = w.call (c.name, c.args);
@@ -187,7 +200,7 @@ private:
 	pthread_cond_t cv = PTHREAD_COND_INITIALIZER;
 	pthread_t th;
 	bool up = false, quit = false, asked = false, active = false, said = false, waitEnd = false;
-	int calls = 0, rounds = 0;
+	int calls = 0, talks = 0, rounds = 0;
 	volatile bool stop = false;
 	std::vector<std::string> req;
 	std::deque<Out> out;
@@ -226,24 +239,42 @@ private:
 class Mistral : public Online
 {
 public:
-	Mistral (const Config &c, const World &w) : Online (c, w) { tools = w.toolsJson ("openai"); }
+	Mistral (const Config &c, const World &w) : Online (c, w)
+	{
+		tools = w.toolsJson ("openai");
+		std::string m;	// « un modèle, un autre » : le suivant quand le compte n'a pas droit au premier
+		for (char k : c.mistralModel + ",") if (k == ',') { if (!m.empty ()) models.push_back (m); m.clear (); } else if (k != ' ') m += k;
+	}
 	const char *name () const override { return "Mistral"; }
 protected:
+	std::vector<std::string> models; size_t at = 0;
 	void userText (const std::string &t) override { hist.push_back ("{\"role\":\"user\",\"content\":" + quote (t) + "}"); }
 	void toolResults (const std::vector<ToolCall> &c, const std::vector<std::string> &r) override
 	{
 		for (size_t i = 0; i < c.size (); i++) hist.push_back ("{\"role\":\"tool\",\"tool_call_id\":" + quote (c[i].id) + ",\"name\":" + quote (c[i].name) + ",\"content\":" + quote (r[i]) + "}");
 	}
+	static void textCalls (const std::string &t, std::vector<ToolCall> &calls)
+	{
+		size_t a = t.find ('{'), z = t.rfind ('}');
+		if (a == std::string::npos || z == std::string::npos || z < a) return;
+		std::string l = "[" + t.substr (a, z - a + 1) + "]";
+		Json j;
+		if (!j.d.parse (l.data (), l.size ())) return;
+		for (const Val *v = (*j).first (); v && calls.size () < 12; v = v->next) {
+			const Val &g = (*v)["arguments"];
+			if (*(*v)["name"].asStr ()) calls.push_back ({ str ("ecrit%04d", (int) calls.size ()), (*v)["name"].asStr (), g.isStr () ? g.asStr () : g.isNull () ? "{}" : dumpJson (g) });
+		}
+	}
 	bool ask (const std::vector<std::string> &h, std::string &reply, std::vector<ToolCall> &calls, std::string &err) override
 	{
-		std::string b = "{\"model\":" + quote (cfg.mistralModel) + ",\"stream\":true,\"temperature\":0.7,\"max_tokens\":1500,\"tool_choice\":\"auto\",\"tools\":" + tools + ",\"messages\":[{\"role\":\"system\",\"content\":" + quote (system) + "}";
+		std::string b = "{\"model\":" + quote (at < models.size () ? models[at] : "") + ",\"stream\":true,\"temperature\":0.7,\"max_tokens\":1500,\"tool_choice\":" + quote (h.size () > 1 && !h.back ().compare (0, 14, "{\"role\":\"user\"") ? "any" : "auto") + ",\"tools\":" + tools + ",\"messages\":[{\"role\":\"system\",\"content\":" + quote (system) + "}";
 		for (size_t i = 0; i < h.size (); i++) {
 			// (après un résultat d'outil, l'API veut une réponse avant une nouvelle parole)
-			if (i && !h[i].compare (0, 14, "{\"role\":\"user\"") && !h[i - 1].compare (0, 14, "{\"role\":\"tool\"")) b += ",{\"role\":\"assistant\",\"content\":\"(À vous.)\"}";
+			if (i && !h[i].compare (0, 14, "{\"role\":\"user\"") && !h[i - 1].compare (0, 14, "{\"role\":\"tool\"")) b += ",{\"role\":\"assistant\",\"content\":\"…\"}";
 			b += "," + h[i];
 		}
 		b += "]}";
-		std::string full, bad, finish;
+		std::string full, bad, finish, pend; bool json = false;	// pend : ce qui n'est pas encore dit
 		Sse sse;
 		sse.data = [&] (const std::string &d) {
 			if (d == "[DONE]") return;
@@ -252,7 +283,15 @@ protected:
 			const Val &v = *j, &c = v["choices"][0], &dl = c["delta"];
 			if (v["error"].isObj () || !strcmp (v["object"].asStr (), "error")) bad = d.substr (0, 200);
 			const Val &ct = dl["content"];
-			auto add = [&] (const char *s) { full += s, text (s); };
+			// (un petit modèle écrit parfois son appel dans le texte, [{"name": "parler", "arguments": {…}}] : ne pas le lire à voix haute)
+			auto add = [&] (const char *s) {
+				pend += s;
+				if (json) return;
+				size_t p = std::min (pend.find ("[{"), std::min (pend.find ("{\""), pend.find ("[TOOL")));
+				json = p != std::string::npos;
+				if (!json) { p = pend.find_last_of ("[{"); if (p == std::string::npos || pend.size () - p > 5) p = pend.size (); }
+				full += pend.substr (0, p), text (pend.substr (0, p)), pend.erase (0, p);
+			};
 			if (ct.isStr ()) add (ct.asStr ());
 			else for (const Val *p = ct.first (); p; p = p->next) if (!strcmp ((*p)["type"].asStr (), "text")) add ((*p)["text"].asStr ());	// (la réflexion n'est pas dite)
 			for (const Val *t = dl["tool_calls"].first (); t; t = t->next) {
@@ -270,10 +309,13 @@ protected:
 			if (u.isObj ()) { UsageLock l; usage.calls++, usage.in += u["prompt_tokens"].asInt (), usage.out += u["completion_tokens"].asInt (), usage.cached += u["prompt_tokens_details"]["cached_tokens"].asInt (); }
 		};
 		int code = http.post (cfg.mistralUrl + "/v1/chat/completions", "Authorization: Bearer " + cfg.mistralKey + "\r\nAccept: text/event-stream\r\n", "application/json", b, [&] (const char *p, size_t n) { sse.feed (p, n); return true; });
+		if ((code == 429 || code == 404 || code == 403) && at + 1 < models.size ()) { at++; return ask (h, reply, calls, err); }
 		if (code != 200) { err = failure (code); return false; }
 		sse.feed ("\n", 1);
 		if (!bad.empty ()) { err = bad; return false; }
 		if (finish.empty ()) { err = "réponse coupée"; return false; }
+		if (!json) full += pend, text (pend);
+		else if (calls.empty () && finish != "length") textCalls (pend, calls);
 		if (finish == "length") calls.clear ();	// (un appel tronqué ne s'exécute pas)
 		if (full.empty () && calls.empty ()) { err = "réponse vide"; return false; }
 		reply = "{\"role\":\"assistant\",\"content\":" + quote (full);

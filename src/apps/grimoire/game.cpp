@@ -110,7 +110,7 @@ void Table::says (int player, const std::string &text)
 {
 	Actor *h = world->hero (player);
 	if (!h || text.empty ()) { phase = IDLE; return; }
-	h->spoke++;
+	h->spoke++, world->heard = text;
 	stage.sub = { h->name, text, false, now };
 	journal (h->name + " : " + text);
 	tell (str ("joueur %d | %s a dit : « ", player, h->name.c_str ()) + text + " »");
@@ -302,8 +302,9 @@ void Table::overlay ()
 		Vis &v = k.second;
 		Actor *a = world->actor (k.first);
 		if (!a || !v.shown || v.hp <= 0 || !(stage.combat || now - v.hpAt < 2) || a->side == "neutral") continue;
-		v2 p = W ({ v.p.x, v.p.y + 1.25f, v.p.z });
-		U.rect (p.x - 24, p.y - 4, 48, 8, 4, INK, .8f), U.rect (p.x - 22, p.y - 2, 44 * std::max (.05f, v.hp / v.hpMax), 4, 2, a->side == "foes" ? 0xe0503f : 0x6cc265);
+		v2 p = W ({ v.p.x, v.p.y + v.tall - .1f, v.p.z });
+		float bw = a->big ? 70 : 24;
+		U.rect (p.x - bw, p.y - 4, bw * 2, 8, 4, INK, .8f), U.rect (p.x - bw + 2, p.y - 2, (bw * 2 - 4) * std::max (.05f, v.hp / v.hpMax), 4, 2, a->side == "foes" ? 0xe0503f : 0x6cc265);
 		if (a->side == "foes") U.text (p.x, p.y - 8, 12, a->name, PAPER, CENTER, BODY, .95f, INK, 2);
 	}
 	for (auto &q : stage.pops) { float t = now - q.t0; v2 p = W (q.p); U.text (p.x, p.y - 34 * sqrtf (t), q.size, q.text, q.col, CENTER, kv::TITLE, clampf ((1.5f - t) * 2.5f, 0, 1), INK, 3); }

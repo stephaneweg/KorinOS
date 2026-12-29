@@ -1,0 +1,110 @@
+// Les règles : le même jeu à vingt faces que « Le Pont aux Corbeaux », avec trois niveaux, le feu et le froid.
+{
+	"gm": "Chaque héros a six caractéristiques. Une action incertaine se joue à vingt faces, plus un bonus, contre une difficulté. En combat, chacun à son tour se déplace de six cases au plus et fait une action : attaquer, lancer un sort, utiliser un objet, interagir ou tenter autre chose. Un héros à zéro point de vie tombe ; un soin le relève. Une bonne idée ou un beau récit mérite l'avantage. Le groupe commence au niveau deux et gagne un niveau à chaque grande halte : le bivouac devant la porte, puis la source avant l'antre. Le froid fait deux fois plus mal aux créatures de feu.",
+	"expr": {
+		"mod": "floor((v - 10) / 2)", "proficiency": "2 + floor((level - 1) / 3)",
+		"test": "1d20 + mod + prof", "attack": "1d20 + mod + prof", "damage": "mod", "defense": "armor",
+		"initiative": "1d20 + mod_dex", "save": "1d20 + mod", "spellDc": "8 + mod + prof"
+	},
+	"critical": 20,
+	"speed": 6,
+	"gmMaxDamage": 8,
+	"dying": { "roll": "1d20", "dc": 10, "successes": 3, "failures": 3 },
+	"abilities": { "for": "Force", "dex": "Dextérité", "con": "Constitution", "int": "Intelligence", "sag": "Sagesse", "cha": "Charisme" },
+	"skills": {
+		"athletisme": { "name": "Athlétisme", "ability": "for" }, "acrobaties": { "name": "Acrobaties", "ability": "dex" }, "discretion": { "name": "Discrétion", "ability": "dex" }, "crochetage": { "name": "Crochetage", "ability": "dex" },
+		"histoire": { "name": "Histoire", "ability": "int" }, "arcanes": { "name": "Arcanes", "ability": "int" }, "investigation": { "name": "Investigation", "ability": "int" },
+		"perception": { "name": "Perception", "ability": "sag" }, "survie": { "name": "Survie", "ability": "sag" }, "intuition": { "name": "Intuition", "ability": "sag" }, "religion": { "name": "Religion", "ability": "sag" },
+		"persuasion": { "name": "Persuasion", "ability": "cha" }, "tromperie": { "name": "Tromperie", "ability": "cha" }, "intimidation": { "name": "Intimidation", "ability": "cha" }
+	},
+	"difficulties": { "facile": 8, "moyen": 12, "difficile": 16, "heroique": 20 },
+	"resources": { "magie": { "name": "Magie", "color": "6fa8ff" }, "foi": { "name": "Foi", "color": "ffd86b" } },
+	"conditions": {
+		"gele": { "name": "Gelé", "skip": true, "exposed": true },
+		"etourdi": { "name": "Étourdi", "skip": true, "exposed": true },
+		"apeure": { "name": "Apeuré", "hindered": true },
+		"ignifuge": { "name": "Ignifugé", "lasting": true, "resist": ["feu"] }
+	},
+	"heroes": {
+		"aldric": { "name": "Aldric", "role": "Chevalier", "trait": "solide et loyal", "model": "knight", "held": ["h_sword", "h_shield"], "hp": 27, "armor": 16, "level": 2,
+			"abilities": { "for": 16, "dex": 10, "con": 14, "int": 10, "sag": 11, "cha": 13 }, "skills": ["athletisme", "histoire", "intimidation"], "weapon": "epee", "items": ["epee", "potion", "corde"],
+			"levels": { "3": { "hp": 10, "armor": 1, "tell": "Son bouclier ne bouge plus d'un pouce." }, "4": { "hp": 10, "abilities": { "for": 18 }, "tell": "Ses coups portent plus fort." } } },
+		"mira": { "name": "Mira", "role": "Mage", "trait": "curieuse de tout", "model": "mage", "held": ["h_staff"], "hp": 17, "armor": 12, "level": 2,
+			"abilities": { "for": 8, "dex": 13, "con": 12, "int": 17, "sag": 13, "cha": 10 }, "skills": ["arcanes", "histoire", "investigation"], "weapon": "baton", "items": ["baton", "potion"], "spells": ["trait_de_feu", "givre", "boule_de_feu"], "resources": { "magie": 5 },
+			"levels": { "3": { "hp": 7, "spells": ["lance_de_glace"], "resources": { "magie": 7 }, "tell": "Elle apprend la lance de glace." }, "4": { "hp": 7, "abilities": { "int": 18 }, "resources": { "magie": 9 }, "tell": "Sa magie grandit." } } },
+		"brann": { "name": "Brann", "role": "Barbare", "trait": "fonce d'abord", "model": "barbarian", "held": ["h_axe"], "hp": 31, "armor": 14, "level": 2,
+			"abilities": { "for": 17, "dex": 12, "con": 16, "int": 8, "sag": 10, "cha": 11 }, "skills": ["athletisme", "survie", "intimidation"], "weapon": "hache", "items": ["hache", "potion"],
+			"levels": { "3": { "hp": 12, "abilities": { "for": 18 }, "tell": "Sa hache ne pèse plus rien." }, "4": { "hp": 12, "armor": 1, "tell": "Sa peau est un cuir." } } },
+		"sylve": { "name": "Sylve", "role": "Rôdeuse", "trait": "œil de faucon", "model": "ranger", "held": ["h_bow"], "hp": 21, "armor": 14, "level": 2,
+			"abilities": { "for": 12, "dex": 17, "con": 12, "int": 11, "sag": 14, "cha": 10 }, "skills": ["perception", "survie", "discretion", "acrobaties"], "weapon": "arc", "items": ["arc", "dague", "potion"],
+			"levels": { "3": { "hp": 8, "abilities": { "dex": 18 }, "tell": "Elle ne manque presque plus." }, "4": { "hp": 8, "armor": 1, "abilities": { "sag": 16 }, "tell": "Rien ne lui échappe." } } },
+		"nox": { "name": "Nox", "role": "Voleur", "trait": "doigts agiles", "model": "rogue_hood", "held": ["h_dagger"], "hp": 19, "armor": 14, "level": 2,
+			"abilities": { "for": 10, "dex": 17, "con": 12, "int": 13, "sag": 10, "cha": 14 }, "skills": ["crochetage", "discretion", "tromperie", "acrobaties", "perception"], "weapon": "dague", "items": ["dague", "arbalete", "potion"],
+			"levels": { "3": { "hp": 8, "abilities": { "dex": 18 }, "tell": "Ses mains vont plus vite que les yeux." }, "4": { "hp": 8, "armor": 1, "abilities": { "cha": 16 }, "tell": "On lui donnerait sa bourse." } } },
+		"anselme": { "name": "Anselme", "role": "Prêtre", "trait": "soigne et sermonne", "model": "hero_priest", "held": ["h_mace"], "hp": 23, "armor": 15, "level": 2,
+			"abilities": { "for": 13, "dex": 10, "con": 13, "int": 11, "sag": 16, "cha": 13 }, "skills": ["religion", "intuition", "persuasion"], "weapon": "masse", "items": ["masse", "potion"], "spells": ["soin", "lumiere_sacree"], "resources": { "foi": 4 },
+			"levels": { "3": { "hp": 9, "spells": ["priere"], "resources": { "foi": 6 }, "tell": "Il apprend la prière, qui soigne tout le groupe." }, "4": { "hp": 9, "abilities": { "sag": 18 }, "resources": { "foi": 8 }, "tell": "Sa foi déplacerait la montagne." } } }
+	},
+	"monsters": {
+		"gobelin": { "name": "Gobelin", "model": "goblin", "held": ["h_handaxe"], "hp": 9, "armor": 12, "speed": 6, "abilities": { "for": 10, "dex": 14, "con": 10, "int": 9, "sag": 8, "cha": 8 }, "weapon": "hachette" },
+		"gobelin_archer": { "name": "Gobelin archer", "model": "goblin", "held": ["h_crossbow"], "hp": 7, "armor": 12, "speed": 5, "abilities": { "for": 8, "dex": 14, "con": 10, "int": 9, "sag": 10, "cha": 8 }, "weapon": "arbalete_gobeline" },
+		"grakk": { "name": "Grakk", "model": "goblin_brute", "held": ["h_mace"], "hp": "14 + 4 * players", "armor": 13, "speed": 5, "abilities": { "for": 16, "dex": 10, "con": 14, "int": 11, "sag": 10, "cha": 13 }, "weapon": "massue" },
+		"golem_garde": { "name": "Le Guet", "model": "golem", "hp": "18 + 7 * players", "armor": 14, "speed": 4, "abilities": { "for": 17, "dex": 8, "con": 18, "int": 10, "sag": 14, "cha": 8 }, "weapon": "poing_de_pierre", "resist": ["perforant", "tranchant"], "weak": ["contondant"], "immune": ["poison"], "steady": ["apeure"] },
+		"noye": { "name": "Nain noyé", "model": "skeleton_warrior", "held": ["hb_blade", "hb_shield"], "hp": 12, "armor": 13, "speed": 5, "abilities": { "for": 13, "dex": 11, "con": 12, "int": 6, "sag": 8, "cha": 5 }, "weapon": "lame_rouillee", "weak": ["contondant", "sacre"], "resist": ["froid"], "immune": ["poison"] },
+		"noye_archer": { "name": "Nain noyé tireur", "model": "skeleton_rogue", "held": ["hb_crossbow"], "hp": 10, "armor": 12, "speed": 4, "abilities": { "for": 10, "dex": 13, "con": 10, "int": 6, "sag": 8, "cha": 5 }, "weapon": "arbalete_osseuse", "weak": ["contondant", "sacre"], "resist": ["froid"], "immune": ["poison"] },
+		"braisillon": { "name": "Braisillon", "model": "imp", "hp": 13, "armor": 13, "speed": 7, "level": 3, "abilities": { "for": 10, "dex": 15, "con": 12, "int": 8, "sag": 10, "cha": 8 }, "weapon": "griffes_ardentes", "weak": ["froid"], "immune": ["feu"] },
+		"cracheur": { "name": "Cracheur de braise", "model": "imp", "hp": 11, "armor": 13, "speed": 5, "level": 3, "abilities": { "for": 8, "dex": 16, "con": 10, "int": 10, "sag": 10, "cha": 8 }, "weapon": "crachat_ardent", "weak": ["froid"], "immune": ["feu"] },
+		"garde_royal": { "name": "Garde de Karn", "model": "skeleton_warrior", "held": ["hb_axe", "hb_shield"], "hp": 19, "armor": 14, "speed": 5, "level": 3, "abilities": { "for": 15, "dex": 11, "con": 14, "int": 8, "sag": 10, "cha": 8 }, "weapon": "hache_naine", "weak": ["contondant", "sacre"], "immune": ["poison"] },
+		"ysaure": { "name": "Ysaure", "model": "founder", "held": ["h_staff"], "hp": "14 + 6 * players", "armor": 13, "speed": 5, "level": 4, "abilities": { "for": 10, "dex": 13, "con": 13, "int": 17, "sag": 13, "cha": 16 }, "weapon": "flamme_vive", "resist": ["feu"] },
+		"golem_forge": { "name": "Le Marteleur", "model": "golem_forge", "hp": "16 + 7 * players", "armor": 14, "speed": 4, "level": 3, "abilities": { "for": 18, "dex": 8, "con": 18, "int": 5, "sag": 8, "cha": 5 }, "weapon": "poing_ardent", "weak": ["froid"], "resist": ["perforant", "tranchant"], "immune": ["feu", "poison"], "steady": ["apeure"] },
+		// le boss : il occupe trois cases sur trois et ne quitte pas son or. Manche 1, il mord ; 2, il inspire ; 3, il souffle ; et ainsi de suite.
+		"dragon": { "name": "Vharok", "model": "dragon", "big": 1, "hp": "46 + 38 * players", "armor": 15, "speed": 0, "level": 7, "abilities": { "for": 20, "dex": 12, "con": 20, "int": 16, "sag": 15, "cha": 19 }, "weapon": "crocs", "attacks": 2,
+			"weak": ["froid"], "immune": ["feu", "poison"], "steady": ["gele", "apeure"],
+			"turns": [
+				{ "every": 3, "from": 1, "when": "players > 3", "instead": false, "do": [{ "anim": "roar" }, { "tell": "Sa queue balaie la salle." }, { "to": "seen", "range": 3, "test": "acrobaties", "dc": 13, "why": "Sauter par-dessus la queue", "pass": [], "fail": [{ "hurt": "2d6", "type": "contondant" }] }] },
+				{ "every": 3, "from": 2, "do": [{ "anim": "roar" }, { "sound": "rumble" }, { "tell": "Vharok se dresse et inspire longuement. Une lueur monte dans sa gorge : au prochain tour, il soufflera le feu sur tous ceux qu'il voit. Il est encore temps de se cacher derrière un pilier." }] },
+				{ "every": 3, "from": 0, "do": [{ "anim": "fire" }, { "fx": "souffle", "at": [7, 4] }, { "tell": "Vharok souffle un torrent de feu sur toute la salle ; derrière un pilier, on ne sent que la chaleur." }, { "to": "seen", "test": "acrobaties", "dc": 14, "why": "Échapper au souffle", "pass": [{ "hurt": "2d8", "type": "feu" }], "fail": [{ "hurt": "4d8 + 2", "type": "feu" }] }] }
+			],
+			"hurt": [
+				{ "below": 0.5, "do": [
+					{ "anim": "roar" }, { "fx": "eruption", "at": [7, 5] }, { "light": "brasier" },
+					{ "when": "chant_eau and chant_vent and chant_pierre", "do": [{ "flag": "dragon_dort" }], "else": [
+						{ "tell": "Vharok est à moitié vaincu. Il hurle, la lave déborde, et des braisillons sortent du sol. « Assez joué », dit-il." },
+						{ "spawn": { "type": "braisillon", "at": [4, 5], "fx": "feu" }, "count": "max(1, floor((players - 1) / 2))" }, { "spawn": { "type": "cracheur", "at": [11, 5], "fx": "feu" } },
+						{ "when": "perrine_libre", "do": [{ "sound": "shoot" }, { "to": "dragon", "hurt": "2d8", "type": "froid" }, { "tell": "Une flèche blanche siffle depuis l'entrée : Perrine est venue, et sa pointe est de glace. « Dette payée ! », crie-t-elle." }] },
+						{ "when": "pacte_gobelin", "do": [{ "to": "all", "heal": "1d8 + 4" }, { "tell": "Grakk et ses gobelins déboulent en hurlant, jettent des seaux de neige partout, et repartent aussi vite. Tout le monde respire mieux." }] }] },
+					{ "when": "dragon_dort", "do": [{ "side": "neutral", "to": "dragon" }, { "dismiss": "braisillon" }, { "dismiss": "cracheur" }, { "flag": "fini" }, { "show": "faille" }, { "light": "apaise" }, { "tell": "Les trois notes tournent encore dans la salle. Vharok, blessé, n'a plus la force de leur résister : sa tête descend, ses yeux se ferment. Il dort. Au fond, une faille laisse entrer l'air froid : on peut remonter." }] }
+				] },
+				{ "below": 0.2, "do": [{ "tell": "Vharok saigne de l'or fondu. Il tremble. Pour la première fois, il a peur." }] }
+			] }
+	},
+	"items": {
+		"unarmed": { "name": "poings", "damage": "1", "ability": "for", "type": "contondant" },
+		"epee": { "name": "épée", "damage": "1d8", "ability": "for", "type": "tranchant" }, "hache": { "name": "grande hache", "damage": "1d12", "ability": "for", "type": "tranchant" },
+		"masse": { "name": "masse", "damage": "1d6", "ability": "for", "type": "contondant" }, "baton": { "name": "bâton", "damage": "1d6", "ability": "int", "type": "contondant" }, "dague": { "name": "dague", "damage": "1d6", "ability": "dex", "type": "perforant" },
+		"arc": { "name": "arc", "damage": "1d8", "ability": "dex", "type": "perforant", "range": 9 }, "arbalete": { "name": "arbalète", "damage": "1d6", "ability": "dex", "type": "perforant", "range": 7 },
+		"lame_givre": { "name": "la lame de givre", "damage": "1d10", "ability": "for", "type": "froid", "fx": "froid", "held": "h_frostblade" },
+		"arc_givre": { "name": "l'arc de givre", "damage": "1d8", "ability": "dex", "type": "froid", "range": 9, "fx": "froid", "held": "h_bow" },
+		"sceptre_givre": { "name": "le sceptre de givre", "damage": "1d8", "ability": "int", "type": "froid", "range": 6, "fx": "froid", "held": "h_staff" },
+		"hachette": { "name": "hachette", "damage": "1d6", "ability": "dex", "type": "tranchant" }, "massue": { "name": "massue", "damage": "1d8", "ability": "for", "type": "contondant" }, "arbalete_gobeline": { "name": "arbalète rafistolée", "damage": "1d6", "ability": "dex", "type": "perforant", "range": 7 },
+		"poing_de_pierre": { "name": "poing de pierre", "damage": "1d10", "ability": "for", "type": "contondant" }, "lame_rouillee": { "name": "lame rouillée", "damage": "1d6", "ability": "for", "type": "tranchant" }, "arbalete_osseuse": { "name": "arbalète d'os", "damage": "1d6", "ability": "dex", "type": "perforant", "range": 7 },
+		"griffes_ardentes": { "name": "griffes ardentes", "damage": "1d6", "ability": "dex", "type": "feu", "fx": "feu" }, "crachat_ardent": { "name": "crachat ardent", "damage": "1d6", "ability": "dex", "type": "feu", "range": 6, "fx": "feu" },
+		"hache_naine": { "name": "hache naine", "damage": "1d8", "ability": "for", "type": "tranchant" }, "flamme_vive": { "name": "flamme vive", "damage": "1d10", "ability": "int", "type": "feu", "range": 7, "fx": "feu" }, "poing_ardent": { "name": "poing ardent", "damage": "1d10", "ability": "for", "type": "contondant", "fx": "feu" },
+		"crocs": { "name": "crocs", "damage": "1d10", "ability": "for", "type": "perforant", "range": 2 },
+		"potion": { "name": "potion de soin", "gm": true, "use": [{ "heal": "2d4 + 4" }] },
+		"baume": { "name": "baume de givre", "use": [{ "condition": "ignifuge" }, { "heal": "1d6 + 2" }, { "tell": "Une fraîcheur de menthe : le feu fera moitié moins mal, jusqu'à la fin de l'aventure." }] },
+		"soupe": { "name": "gourde de soupe", "gm": true, "use": [{ "heal": "1d4 + 2" }] },
+		"corde": { "name": "corde", "gm": true }, "torche": { "name": "torche", "gm": true },
+		"cloche_eau": { "name": "la cloche d'eau" }, "cloche_vent": { "name": "la cloche de vent" }, "cloche_pierre": { "name": "la cloche de pierre" },
+		"medaillon": { "name": "le médaillon d'Élia" }, "manivelle": { "name": "la manivelle de fer" }, "lingot": { "name": "le lingot de givracier" }
+	},
+	"spells": {
+		"trait_de_feu": { "name": "Trait de feu", "to": "foe", "range": 8, "ability": "int", "save": "dex", "damage": "1d10", "type": "feu", "fx": "feu" },
+		"givre": { "name": "Étreinte de givre", "to": "foe", "range": 6, "ability": "int", "save": "con", "cost": { "magie": 1 }, "damage": "1d8", "type": "froid", "condition": "gele", "fx": "froid" },
+		"boule_de_feu": { "name": "Boule de feu", "to": "foe", "range": 8, "radius": 1, "ability": "int", "save": "dex", "cost": { "magie": 2 }, "damage": "3d6", "type": "feu", "fx": "explosion" },
+		"lance_de_glace": { "name": "Lance de glace", "to": "foe", "range": 8, "ability": "int", "save": "dex", "cost": { "magie": 1 }, "damage": "1d10 + 2", "type": "froid", "fx": "froid" },
+		"soin": { "name": "Soin", "to": "ally", "range": 5, "ability": "sag", "cost": { "foi": 1 }, "heal": "1d8 + mod + 2", "fx": "soin" },
+		"priere": { "name": "Prière", "to": "self", "range": 9, "ability": "sag", "cost": { "foi": 2 }, "do": [{ "to": "all", "heal": "1d8 + 3" }], "fx": "sacre" },
+		"lumiere_sacree": { "name": "Lumière sacrée", "to": "foe", "range": 6, "ability": "sag", "save": "sag", "damage": "1d8", "type": "sacre", "fx": "sacre" }
+	}
+}

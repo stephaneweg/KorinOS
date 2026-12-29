@@ -1,0 +1,212 @@
+# Sauvegarde des campagnes et rappel « Précédemment… »
+
+> Note de conception reçue le 29/12/2026, **à inclure plus tard** : rien de ce qui suit n’est fait. Ce que Grimoire a déjà
+> (docs/GRIMOIRE.md) : une sauvegarde complète par jeu sur la table, à chaque rendu de parole, et un condensé écrit par le
+> moteur (statistiques, décisions, observations). Manquent : le journal numéroté, les campagnes et leurs codes, le serveur de
+> la salle, le verrou, la fin de séance et le rappel.
+>
+> Décision du 29/12/2026 : le serveur de jeu est d'abord **un programme natif de Korin**, qu'on peut lancer sur la même
+> machine que le jeu, réglé alors sur `localhost`. Plus tard, le serveur pourra être une application Windows, Linux ou autre :
+> le protocole est en **REST** (HTTP et JSON, section 6) et ne suppose rien du système qui le sert.
+> Sécurité : une base suffit (pas de données personnelles ni financières, pas d'exposition à l'extérieur) : écoute locale ou
+> sur le réseau de la salle, un jeton partagé ; le contact du groupe (section 3 et 11) reste donc hors du premier serveur.
+
+Complément de la spécification du moteur de jeu RPG de table (Korin OS).
+
+## 1. Objectif
+
+Un groupe arrête sa partie, revient des jours ou des semaines plus tard, sur n'importe quelle table, et reprend exactement où il en était. La séance commence par un résumé raconté et rejoué sur la table.
+
+**Règle de base, comme dans le moteur :** le moteur détient les faits, le LLM les raconte. Rien de ce qui compte ne vit seulement dans la conversation avec le LLM.
+
+## 2. Architecture
+
+```
+ Table 1 --\
+ Table 2 ----> Serveur de la salle ----> API (LLM, voix)
+ Table 3 --/    base SQLite + cache audio
+                       |
+                       +--> copie chiffrée hors de la salle (chaque nuit)
+```
+
+- Un mini PC avec deux SSD en miroir et un onduleur.
+- Les clés d'API restent sur le serveur. Les tables n'en ont pas.
+- La table garde un tampon local : si le réseau de la salle coupe, elle renvoie les événements au retour. Sans Internet, la partie est conservée mais le MJ IA ne répond plus.
+
+## 3. Identifiants
+
+| Objet | Exemple | Support |
+|---|---|---|
+| Groupe | `G-7K3P-9QXM` | carte de groupe avec QR code |
+| Personnage | `P-4TZ8` | carte de personnage |
+| Séance | numéro d'ordre dans la campagne | interne |
+
+Identifiants tirés au hasard (non devinables), sans les caractères ambigus 0, O, 1, I.
+
+## 4. Ce qui est sauvegardé
+
+### 4.1 Journal des événements
+
+On ajoute, on ne modifie jamais. C'est le moteur qui écrit, à partir des outils exécutés.
+
+```json
+{
+  "seq": 412,
+  "seance": 3,
+  "heure": "2027-03-12T20:41:07",
+  "type": "combat",
+  "lieu": "crypte",
+  "case": [12, 7],
+  "acteurs": ["P-4TZ8", "squelette_1", "squelette_2"],
+  "issue": "victoire",
+  "consequences": ["P-4TZ8 blessé"],
+  "importance": 3
+}
+```
+
+Types : `arrivee`, `combat`, `decouverte`, `objet`, `choix`, `rencontre`, `promesse`, `trahison`, `blessure`, `mort`, `niveau`, `fin_arc`.
+
+Importance : 1 (détail), 2 (notable), 3 (majeur). Le moteur fixe la valeur selon le type. Le MJ peut la relever, jamais la baisser.
+
+Pour ce que le moteur ne voit pas (une promesse faite à voix haute, un mensonge), le LLM dispose de l'outil `noter_fait`.
+
+### 4.2 État
+
+Photographie complète : lieu, cases révélées, positions, points de vie, inventaires, portes, pièges, personnages non joueurs et leur attitude, fils d'intrigue ouverts, position dans l'arc.
+
+### 4.3 Résumés
+
+- **Résumé de séance :** 150 à 250 mots, écrit par le LLM à la fin, à partir du journal.
+- **Résumé de campagne :** 400 mots au maximum, mis à jour à chaque fin d'arc.
+
+### 4.4 Quand sauvegarder
+
+- chaque événement : immédiatement ;
+- état complet : à chaque changement de lieu, fin de combat, et au moins toutes les 3 minutes ;
+- fin de séance : état, résumé et rappel.
+
+Restauration : dernier état valide, puis rejeu des événements suivants. Le rejeu **applique les résultats enregistrés** : les dés ne sont pas relancés et le LLM n'est pas rappelé.
+
+## 5. Tables de la base
+
+| Table | Colonnes principales |
+|---|---|
+| `groupes` | id, nom, scénario, contact (facultatif), créé le, dernière séance |
+| `personnages` | id, groupe, pseudo, fiche (JSON), actif |
+| `seances` | groupe, numéro, début, fin, table, résumé, coût |
+| `evenements` | groupe, seq, séance, type, importance, données (JSON) |
+| `etats` | groupe, seq, version du format, données (JSON) |
+| `rappels` | groupe, séance, plan (JSON), fichiers audio |
+
+Chaque état porte un **numéro de version** : une nouvelle version du moteur doit savoir lire les anciennes campagnes.
+
+## 6. Protocole table ↔ serveur
+
+| Appel | Effet |
+|---|---|
+| `POST /seances` (id groupe) | ouvre la séance, renvoie état, résumés et rappel ; **verrouille le groupe** |
+| `POST /seances/{id}/evenements` | ajoute des événements, ignore les doublons (`seq`) |
+| `PUT /seances/{id}/etat` | enregistre une photographie |
+| `POST /seances/{id}/fin` | résumé, rappel, déverrouillage |
+| `GET /sante` | contrôle du serveur |
+
+Le verrou empêche d'ouvrir le même groupe sur deux tables. Il expire après 10 minutes sans nouvelle, et l'opérateur peut le lever.
+
+## 7. Fin de séance
+
+| Moment | Action |
+|---|---|
+| T − 20 min | le moteur prévient le MJ : conduire la scène vers une pause |
+| T − 5 min | dernier événement fort, question laissée ouverte, plus de nouveau combat |
+| T | `fin_seance` : sauvegarde, message aux joueurs, proposition de réserver la suite |
+
+Si un combat n'est pas terminé, il est sauvegardé tel quel (ordre des tours compris).
+
+## 8. Le rappel « Précédemment… »
+
+### 8.1 Choix des événements
+
+1. Prendre les événements de la dernière séance.
+2. Garder 5 à 8 événements, les plus importants d'abord.
+3. Toujours inclure les morts, les choix majeurs et les promesses non tenues.
+4. Ajouter au plus 2 événements anciens s'ils reviennent dans la séance qui commence.
+5. Les remettre dans l'ordre chronologique.
+
+### 8.2 Animations
+
+Une animation par type, réutilisable, qui reçoit le lieu, la case et les acteurs.
+
+| Type | Animation |
+|---|---|
+| `arrivee` | la carte se dévoile, les pions entrent |
+| `combat` | face-à-face, coups, chute des vaincus |
+| `decouverte`, `objet` | halo sur la case, objet agrandi |
+| `choix`, `promesse` | les deux personnages se rapprochent, symbole |
+| `trahison` | l'éclairage change, le pion se retourne |
+| `blessure`, `mort` | ralenti, assombrissement |
+| `niveau`, `fin_arc` | éclat et titre |
+
+### 8.3 Narration
+
+Le LLM reçoit seulement la liste des événements choisis et les noms des personnages. Consigne :
+
+> Raconte ces événements, dans l'ordre, au passé, en une ou deux phrases chacun. N'ajoute aucun fait, aucun personnage, aucune cause. Termine sur la situation actuelle et la question « Que faites-vous ? ».
+
+Il renvoie un plan :
+
+```json
+{
+  "etapes": [
+    { "seq": 388, "texte": "Vous êtes descendus dans la crypte, à la lueur d'une seule torche." },
+    { "seq": 412, "texte": "Deux squelettes vous attendaient. Aldric en garde la marque." }
+  ],
+  "relance": "La porte vient de céder. Que faites-vous ?"
+}
+```
+
+Le moteur vérifie que chaque `seq` fait partie de la sélection, puis génère la voix.
+
+### 8.4 Contraintes
+
+- durée : 60 à 90 secondes ;
+- généré à la fin de la séance, texte et audio mis en cache ;
+- bouton « passer » ;
+- sous-titres répétés sur les deux longs côtés de la table ;
+- en cas d'échec de la voix : animations et sous-titres seuls.
+
+## 9. Joueurs absents et nouveaux
+
+- **Absent :** son personnage reste au camp ou suit sans agir. Il ne peut ni mourir ni perdre d'objet.
+- **Nouveau :** il entre comme un personnage rencontré en route. Le moteur lui affiche le résumé de campagne.
+
+## 10. Cohérence sur la durée
+
+À chaque tour, le LLM reçoit : l'état utile à la scène, le résumé de campagne, le résumé de la dernière séance et les faits liés aux personnages présents. Jamais tout l'historique. La taille et le coût restent ainsi à peu près stables, même à la trentième séance.
+
+Une campagne est découpée en **arcs de 4 à 6 séances**, chacun avec une vraie fin.
+
+## 11. Vie privée
+
+- Pseudos pour les personnages ; contact facultatif, avec accord.
+- Aucun enregistrement de voix conservé.
+- Effacement après 12 mois sans séance (durée à valider), avec un avertissement avant si un contact existe.
+- Effacement ou copie des données sur demande du groupe.
+- Mineurs : règles à faire vérifier avant l'ouverture.
+
+## 12. Ordre de réalisation
+
+1. Journal et état en JSON, sauvegarde et reprise sur une seule table.
+2. Serveur SQLite et protocole.
+3. Résumé de séance.
+4. Rappel en texte seul.
+5. Animations par type, puis voix.
+6. Copie de nuit et essai de restauration.
+7. Plus tard : monde partagé entre les groupes.
+
+## 13. C'est réussi si
+
+- [ ] on débranche la table en plein combat et la reprise perd moins d'une minute de jeu ;
+- [ ] un groupe reprend sur une autre table ;
+- [ ] le rappel démarre en moins de 3 secondes et ne contient aucun fait inventé ;
+- [ ] la copie hors de la salle a été restaurée au moins une fois ;
+- [ ] une campagne d'essai de 10 séances reste cohérente.

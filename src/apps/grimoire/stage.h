@@ -12,6 +12,7 @@ constexpr int OX = 8, OZ = 5;		// la place de la zone dans le monde de gfx (80 x
 
 struct Vis {			// un personnage à l'écran
 	std::string model; std::vector<std::string> held;
+	float tall = 1.35f;		// où s'affichent ses points de vie
 	kv::v3 p { 0, 0, 0 };
 	float face = 0, want = 0, t = 0, once0 = 0, alpha = 1, flash = 0;
 	std::string base = "idle", once;	// le clip de fond, le clip joué une fois
@@ -77,6 +78,7 @@ private:
 	void aim (bool snap);
 	Vis *of (const std::string &id) { auto i = vis.find (id); return i == vis.end () ? nullptr : &i->second; }
 	Vis &make (const Actor &a);
+	static int clipOf (const Vis &v, const std::string &name);	// le geste propre à son modèle (« dragon_hit »), sinon celui de tous
 	void play (Vis &v, const std::string &clip) { v.once = clip, v.once0 = time; }
 	void rest (Vis &v, const Actor &a);
 	void burst (const std::string &fx, kv::v3 p, float scale = 1);

@@ -2,7 +2,8 @@
 """mock.py -- un faux Mistral et un faux Claude pour le banc d'essai de Grimoire : memes chemins, memes flux, et des verifications
 strictes de ce que le moteur envoie. Rien ne sort de la machine.
 
-    python3 tools/grimoire/mock.py PORT [--fail N] [--slow s]     (--fail N : une requete du MJ sur N echoue en 503)
+    python3 tools/grimoire/mock.py PORT [--fail N] [--slow s] [--text]     (--fail N : une requete du MJ sur N echoue en 503 ;
+                                                 --text : Mistral ecrit ses appels en JSON dans son texte, comme un petit modele)
 
 config.ini : mistral_url = claude_url = http://127.0.0.1:PORT, et des cles bidon. Le MJ suit un petit script : il lit l'etat, tente
 un outil impossible, agit d'apres le dernier mot du joueur (« sud », « odile »…), raconte et rend la parole. GET /report : le bilan.
@@ -18,7 +19,7 @@ def need(c, what):
 
 def plan(last, step):
     """ce que fait le MJ a l'etape step d'un tour : (texte, [(outil, arguments)])"""
-    w = last.lower().split('[maintenant]')[-1]
+    w = last.lower().split('[maintenant]')[-1].split('[si cette parole')[0]
     if 'commence' in w or 'reprend' in w:
         return ("Le soir tombe. Des corbeaux passent, par centaines. Que faites-vous ?", [('attendre_joueur', {'joueur': 1})]) if step else ("", [('lire_etat', {})])
     if step == 0:
@@ -75,6 +76,7 @@ class H(BaseHTTPRequestHandler):
         self.grow('mistral', m[1:])
         i = max(i for i, x in enumerate(m) if x['role'] == 'user'); step = sum(x['role'] == 'assistant' for x in m[i:])
         text, calls = plan(m[i]['content'], step)
+        if '--text' in sys.argv and step == 1: text, calls = 'Il se retourne. ' + json.dumps([dict(name=n, arguments=a) for n, a in calls], ensure_ascii=False), []
         ev = [(None, dict(object='chat.completion.chunk', choices=[dict(index=0, delta=dict(role='assistant', content=''), finish_reason=None)]))]
         for w in text.split(' ') if text else []: ev.append((None, dict(choices=[dict(index=0, delta=dict(content=w + ' '), finish_reason=None)])))
         tc = [dict(index=k, id='c%d_%d' % (N['mistral'], k), function=dict(name=n, arguments=json.dumps(a))) for k, (n, a) in enumerate(calls)]

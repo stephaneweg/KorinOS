@@ -180,4 +180,4 @@
 - [Korin EDK](armpi-korinedk.md) — client eD2k et Kad façon eMule/aMule, 1.0.0 publiée (PC) le 26/12 ; vérifié contre aMule, pas encore sur le vrai réseau
 - [Nova Colonies](armpi-novacolonies.md) — port natif C++/GlKit du jeu Godot SpaceGame dans src/apps/novacolonies (27/12/2026) ; ressources CraftPix dans le dépôt par choix de l'utilisateur
 - [Tampons partagés](armpi-tampons-partages.md) — 27/12 : plus aucune app ne s'ouvrait avec plusieurs onglets de Jet : 128 tampons pour tout le système ; 2 688, commande `buffers` ; publié pc 2026.11.166 (noyau c37a60e9 + correctif, pas celui de main)
-- [Grimoire](armpi-grimoire.md) — 28/12 : jeu de rôle de table, MJ LLM qui parle, moteur séparé des jeux (.grim) ; banc Linux et faux services seulement, jamais lancé sous Korin ni avec une vraie clé
+- [Grimoire](armpi-grimoire.md) — 29/12 : jeu de rôle de table, MJ LLM qui parle, moteur séparé des jeux (.grim), deux jeux ; banc Linux et vrai Mistral essayé, lié PC et Pi, jamais lancé sous Korin ; serveur REST de campagnes prévu

@@ -5,7 +5,12 @@ les personnages **à voix haute** ; les joueurs lui répondent au micro. Le mote
 n'agit que par des outils, et un appel impossible est refusé avec sa raison.
 
 Le moteur (`src/apps/grimoire`) ne contient aucun jeu. Un jeu est un dossier (`games/corbeaux`) ou une archive `.grim`,
-comme les `.wad` de Doom. Le premier est « Le Pont aux Corbeaux », une petite demi-heure, règles classiques à vingt faces.
+comme les `.wad` de Doom. Deux jeux, aux règles classiques à vingt faces :
+
+- **« Le Pont aux Corbeaux »** (`corbeaux`) : une petite demi-heure, pour découvrir ;
+- **« La Montagne de braise »** (`braise`) : écrite pour une heure et demie à deux heures. Un dehors enneigé de sept scènes, le
+  donjon des nains (sept scènes), et l'antre du dragon Vharok ; trois niveaux, sept combats dont la plupart s'évitent, des
+  alliés, et trois belles fins (le tuer, l'endormir, faire la paix). Un groupe battu est secouru une fois.
 
 ## Jouer
 
@@ -32,6 +37,18 @@ Sans clé, « le conteur » mène la partie : pas de voix, il comprend quelques 
 
 `HOME:/grimoire/<jeu>.log` garde les répliques, le délai du premier son et, à la fin, les jetons, les secondes de son et le
 coût. Le coût demande les prix (`price_*` de `config.ini`) : ils sont à 0, aucun prix n'est écrit d'avance.
+
+### Essayer sur Korin PC
+
+Construire (`sh tools/pc/apps.sh grimoire`, après OpenSSL et le GlKit du PC : [CONSTRUIRE.md](CONSTRUIRE.md)), puis installer
+l'app ou son paquet : `pkg add grimoire-1.0.0.opk`. Lancer Grimoire une fois, le quitter, écrire la clé dans
+`HOME:/grimoire/config.ini` (`mistral_key = …`), relancer, choisir « La Montagne de braise ».
+
+### Les modèles de Mistral
+
+`mistral_model` est une liste : si le compte refuse le premier (429, 403, 404), le suivant prend le relais. Par défaut
+`mistral-small-latest, voxtral-small-latest` pour le MJ, `voxtral-mini-tts-3-1` pour la voix, `voxtral-mini-latest` pour
+l'écoute. Une voix est un nom à émotions (`fr_marie`, complété en `fr_marie_sad`…) ou un numéro (`voice_3161`).
 
 ## Ce que retient le MJ
 
@@ -81,16 +98,48 @@ Les `actions` d'un objet ou d'un personnage (`on`) sont ce que le MJ peut appele
 | `give`, `take` | un objet |
 | `open`, `close`, `show`, `remove`, `reveal` | un objet, un personnage, une zone |
 | `side`, `to` | change de camp (`foes`, `neutral`, `heroes`) |
-| `spawn` | fait apparaître un monstre |
+| `spawn`, `count` | fait apparaître des monstres (`count` : une expression, avec `players`) |
+| `dismiss` | fait partir tous les monstres d'une sorte |
+| `level` | tout le groupe passe à ce niveau (`levels` des héros, dans `rules.json`) |
+| `rest` + `revive` | un repos ; avec `revive`, les morts reviennent |
+| `wield` | un objet devient l'arme de la cible, et se voit dans sa main |
+| `armor` | change l'armure de la cible |
+| `anim` | joue une animation |
 | `hurt` + `type`, `heal`, `rest`, `condition`, `cure` | |
 | `test`, `dc`, `why`, `pass`, `fail` | un jet, et ses deux suites |
 | `goto` | une autre scène, une autre zone |
 | `combat`, `end` + `text` | commence un combat, finit la partie |
 | `fx`, `sound`, `light`, `say` + `by` | |
 
-Une condition (`when`) lit les faits et `has.objet`, `dead.personnage`, `open.objet`, `combat`, `players`, `foes`.
+Une condition (`when`) lit les faits et `has.objet`, `dead.personnage`, `open.objet`, `combat`, `players`, `foes`, `hp.personnage` (en
+pour cent), `in.scene`, `minutes`. `to` choisit la cible : un id, `all`, `who`, ou `seen` (les héros que voit celui qui agit, à
+`range` cases au plus ; un pilier abrite).
 `tools` de `game.json` ajoute un outil au MJ (dans « Corbeaux » : `rendre_la_paix`). `effects` et `lights` se décrivent en
 quelques nombres.
+
+### Les monstres et le boss
+
+Dans `rules.json` : `hp` peut être une expression (`"20 + 10 * players"`), `big` élargit le monstre (1 : trois cases sur
+trois), `attacks` est son nombre de coups, `steady` les états qui ne le prennent pas. `turns` lui donne des manches spéciales
+(`every`, `from`, `when`, `do` ; `instead: false` s'il attaque quand même) et `hurt` ce qui arrive une fois sous une part de
+ses forces (`below`). Vharok inspire à la deuxième manche et souffle à la troisième : la table a un tour pour s'abriter.
+
+### Aider le MJ, et s'en méfier
+
+Un petit modèle oublie, en dit trop ou se trompe. Ce que le jeu et le moteur font pour lui :
+
+- `secrets`, d'une scène ou du jeu (`{ "when", "text" }`), ne lui donne l'intrigue qu'à mesure : ce qu'il ne sait pas, il ne
+  peut pas le dire trop tôt ; avec `minutes`, il reçoit aussi des consignes de rythme ;
+- après une parole de joueur, il doit appeler au moins un outil, et voit la liste des actions possibles ici (Mistral) ;
+- la première fois qu'il fait parler un personnage, le moteur lui rend ce que ce personnage sait (`on.parler`) ;
+- `words` et `without`, sur une action, cherchent des mots dans la parole du joueur : une énigme se juge là, pas chez le MJ ;
+- le nom du personnage, les apartés et les redites ne sont pas lus à voix haute ; un appel d'outil écrit dans le texte est
+  exécuté au lieu d'être lu.
+
+### Les modèles
+
+`models.py` d'un jeu peut reprendre celui d'un autre. Dans `palette.py`, `ALIAS` donne un autre nom à une couleur ; dans `models.py`,
+`ONLY_USED` ne garde que ceux que citent les fichiers du jeu.
 
 ## Le code
 
@@ -112,18 +161,23 @@ echo selftest | build/grimoire/host 640 360 src/apps/grimoire/data /tmp/parties 
 python3 tools/grimoire/mock.py 8911      # un faux Mistral et un faux Claude, stricts sur ce qu'ils reçoivent
 ```
 
-## État au 28/12/2026
+## État au 29/12/2026
 
-Vérifié sur le banc Linux : les règles, les refus, la sauvegarde, l'histoire jusqu'à ses deux fins, et les échanges avec le
-faux Mistral et le faux Claude (outils, panne et reprise, voix, micro, coupure à 20 s, condensé après cinq minutes).
-L'application se compile et se lie pour le Pi ; pour le PC, elle se compile (l'édition de liens demande le GlKit du PC).
+Vérifié sur le banc Linux : les règles, les refus, la sauvegarde ; « Corbeaux » jusqu'à ses deux fins ; « Braise » jouée 40 fois
+par des joueurs automatiques, de deux à six, jusqu'à ses quatre issues (`BALANCE=1` les raconte) ; les échanges avec le faux
+Mistral et le faux Claude. L'application se construit et se lie pour le Pi et pour le PC.
+
+Essayé avec le vrai Mistral (voxtral-small pour le MJ, voix de Marie et des personnages), en écrivant les paroles des joueurs :
+premier son en 2 à 4 s le plus souvent, 15 s quand un combat s'ouvre ; 5 500 à 6 600 jetons lus par appel, dont les trois quarts
+en cache. **Un compte gratuit limité à 50 000 jetons par minute laisse 7 à 9 appels par minute**, juste assez pour une table calme.
 
 **Pas vérifié** :
 
-- rien n'a tourné sous Korin : ni les images par seconde, ni un vrai micro, ni le coffre à secrets, ni un GPU perdu ;
-- aucun vrai service : ni la qualité du MJ, ni les 3 s avant le premier son, ni le prix ;
-- les noms de modèles de Mistral de `config.ini` (`mistral-large-latest`, `voxtral-mini-tts-3-0`, `voxtral-mini-latest`) et
-  les voix `fr_marie_*` viennent de la note de conception : à corriger dans `config.ini` ou `game.json` s'ils sont refusés ;
-- `claude-opus-5-6` demande un compte qui accepte 30 jours de conservation des données ; sinon, `claude-opus-5-5`.
+- rien n'a tourné sous Korin, ni sur le PC ni sur le Pi : images par seconde, micro, coffre à secrets, GPU perdu ;
+- la durée de « Braise » avec de vrais joueurs (elle est estimée), et la partie entière avec le vrai MJ ;
+- `mistral-small` : le compte d'essai le refuse (0 requête par minute) ;
+- le vrai Claude ; `claude-opus-5-6` demande un compte qui accepte 30 jours de conservation des données, sinon
+  `claude-opus-5-5`.
 
-Reste à faire : une icône, l'anglais, le plein écran d'office sur le projecteur.
+Reste à faire : une icône, l'anglais, le plein écran d'office sur le projecteur, et les campagnes sur plusieurs séances avec
+leur serveur et leur « Précédemment… » ([étude](etude/GRIMOIRE-CAMPAGNES.md)).

@@ -2,6 +2,7 @@
 // qui vérifie, applique, et décrit ce qui se voit par des événements (Ev) que la scène joue ensuite (stage.cpp).
 // Tout ce qui est propre à un jeu vient de ses fichiers : game.json, rules.json, areas/*.json (docs/GRIMOIRE.md).
 #pragma once
+#include <algorithm>
 #include <deque>
 #include <set>
 #include "core.h"
@@ -21,11 +22,14 @@ struct Actor {
 	std::vector<std::string> profs, items, spells, held, conditions;
 	bool hidden = false, dead = false, down = false, stable = false;
 	int saveOk = 0, saveKo = 0;
+	int big = 0;		// ce qu'il occupe autour de sa case (1 : trois cases sur trois)
 	bool acted = false; int moved = 0;	// le tour de combat en cours
 	int tests = 0, passed = 0, kills = 0, dealt = 0, taken = 0, spoke = 0;	// pour le condensé du MJ et le bilan
 	bool up () const { return !dead && !down; }
 	bool has (const std::string &item) const { for (auto &i : items) if (i == item) return true; return false; }
 };
+
+inline int gap (const Actor &a, const Actor &b) { return std::max (&a == &b ? 0 : 1, dist (a.at, b.at) - a.big - b.big); }	// de bord à bord
 
 struct Object {
 	std::string id, name, area;
@@ -94,6 +98,8 @@ struct World {
 	std::string ended, waiting;		// l'issue de la partie ; à qui le MJ a donné la parole (0 : tous)
 	std::deque<Ev> ev;
 	double played = 0;
+	std::string heard;			// la dernière parole d'un joueur (« words » : une énigme se juge ici, pas chez le MJ)
+	std::deque<std::string> told;		// ce que les personnages viennent de dire (outil parler)
 
 	bool load (const Files &f, std::string &err);				// le jeu, sans partie
 	bool start (const std::vector<std::string> &heroes, std::string &err);	// une partie neuve : l'id des héros, dans l'ordre des joueurs
@@ -119,6 +125,7 @@ struct World {
 	bool endsTurn = false;			// l'outil appelé rend la parole aux joueurs
 
 	std::string sceneJson (bool full) const;	// ce que voit le MJ
+	std::string canDo () const;			// ce que l'outil interagir permet ici et maintenant : « id (action, action) »
 	std::string partyJson () const;
 	std::string digest () const;			// le condensé : statistiques, décisions, comportement des joueurs
 
@@ -134,6 +141,9 @@ struct World {
 	void hurt (Actor &t, int n, const std::string &type, Actor *by, Reply &r);
 	void heal (Actor &t, int n, Reply &r);
 	void die (Actor &t, Actor *by, Reply &r);
+	void level (Actor &h, int n, Reply &r);	// jusqu'au niveau n : rules.json, « levels » du héros
+	void restHero (Actor &h, bool revive, Reply &r);
+	bool addCondition (Actor &t, const std::string &c);
 	void run (const Val &effects, Actor *who, Object *obj, Reply &r, int depth = 0);	// les effets écrits dans le jeu
 	bool enter (const std::string &areaId_, const std::string &scene, Reply &r, bool snap = false);
 	bool moveGroup (Actor &lead, Cell to, int reach, const std::string &scene2, Reply &r);

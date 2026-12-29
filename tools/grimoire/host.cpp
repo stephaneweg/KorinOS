@@ -30,6 +30,7 @@ int main (int n, char **a)
 	for (int i = 6; i < n; i++) gr::plat.mods.push_back (a[i]);
 	gr::plat.micOpen = [] { return true; }, gr::plat.micRead = micRead;
 	std::string err, l;
+	setvbuf (stdout, nullptr, _IOLBF, 0);
 	gr::traceTools = getenv ("TOOLS") != nullptr;
 	if (!gameInit (h, err)) return printf ("init : %s\n", err.c_str ()), 1;
 	double t = 0;
@@ -56,7 +57,7 @@ int main (int n, char **a)
 		else if (c == "until") { for (int k = 0; k < 1350 && !T.canTalk () && T.world->ended.empty () && !T.failed; k++) frame (1 / 15.0); run (.2); }
 		else if (c == "say") { int p; i >> p; std::getline (i >> std::ws, l); T.active = p, T.says (p, l), run (.1); }
 		else if (c == "tool") { std::string nm; i >> nm; l.clear (); std::getline (i >> std::ws, l); printf ("%s -> %s\n", nm.c_str (), T.world->call (nm, l.empty () ? "{}" : l).c_str ()), run (.1); }
-		else if (c == "go") { std::string ar, sc; i >> ar >> sc; gr::Reply r; T.world->ev.clear (), T.stage.skip (), T.master.reset (), T.phase = gr::Table::IDLE; bool ok = T.world->enter (ar, sc, r, true); printf ("go %s %s : %d %s\n", ar.c_str (), sc.c_str (), ok, r.err.c_str ()); run (.2); }
+		else if (c == "go") { std::string ar, sc; i >> ar >> sc; gr::Reply r; T.world->ev.clear (), T.stage.skip (), T.master = gr::makeMaster (T.cfg, *T.world), T.phase = gr::Table::IDLE; bool ok = T.world->enter (ar, sc, r, true); printf ("go %s %s : %d %s\n", ar.c_str (), sc.c_str (), ok, r.err.c_str ()); run (.2); }
 		else if (c == "key") { std::string k; i >> k; int v = k.size () > 1 ? atoi (k.c_str ()) : k[0]; gameKey (v, v < 256 ? (unsigned) v : 0, true), run (.07), gameKey (v, 0, false), run (.07); }
 		else if (c == "type") { std::getline (i >> std::ws, l); for (char k : l) gameKey (300, (unsigned char) k, true); run (.1); }
 		else if (c == "hold") { i >> x; gameKey (300 + 0x2C, ' ', true), run (x * .5), gameKey (300 + 0x2C, ' ', true), run (x * .5), gameKey (300 + 0x2C, 0, false), run (.07); }

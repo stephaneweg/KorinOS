@@ -1,7 +1,8 @@
 // tests.cpp -- Grimoire : ce que « grimoire --selftest » vérifie. D'abord le moteur (dés, règles, refus, mémoire), puis le jeu
-// ouvert : ses fichiers sont cohérents, ses scènes se rejoignent, et, pour « corbeaux », l'histoire va jusqu'à ses deux fins.
+// ouvert : ses fichiers sont cohérents, ses scènes se rejoignent, et l'histoire (« corbeaux », « braise ») va jusqu'à ses fins.
 #include "game.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <algorithm>
 
@@ -188,12 +189,174 @@ static void story (Check &C, Table &t, bool peace)
 	C (w.ended.empty () || !ok (w.call ("deplacer", "{\"vers\":\"sud\"}")), tag + "rien ne bouge après la fin");
 }
 
+// un combat joué comme à une table attentive : on relève, on boit, on s'abrite du souffle, on sonne les cloches ; -> les tours, -1 s'il ne finit pas
+struct Way { bool talk, side, bells, name; };	// parler plutôt que se battre, faire les détours, sonner devant le dragon, dire son nom
+static int play (World &w, const Way &how)
+{
+	for (int n = 0; n < 900; n++) {
+		w.ev.clear ();
+		if (w.turn < 0 || !w.ended.empty ()) return n;
+		Actor *a = w.current (), *foe = nullptr, *low = nullptr, *boss = w.areaId == "antre" ? w.actor ("dragon") : nullptr;
+		if (!a || a->kind != "hero") return -1;
+		std::string me = str ("%d", a->player), r = "{";
+		auto act = [&] (const std::string &tool, const std::string &args) { if (!ok (r) && w.turn >= 0 && w.current () == a) r = w.call (tool, "{\"joueur\":" + me + "," + args + "}"); };
+		auto knows = [&] (const char *s) { return std::find (a->spells.begin (), a->spells.end (), s) != a->spells.end (); };
+		for (Actor *q : w.here ()) if (q->side == "foes" && q->up () && !q->hidden && (!foe || gap (*a, *q) < gap (*a, *foe) || (gap (*a, *q) == gap (*a, *foe) && q->hp < foe->hp))) foe = q;
+		for (Actor *q : w.heroes ()) if (!q->dead && q != a && (q->down || q->hp * 3 < q->hpMax) && (!low || q->hp < low->hp)) low = q;
+		if (boss) {
+			for (const char *b : { "autel_eau", "autel_pierre", "autel_vent" }) if (how.bells && !w.flag (std::string ("chant_") + (b + 6)) && a->player % 2 == 1) { act ("interagir", str ("\"cible\":\"%s\",\"action\":\"sonner\"", b)); break; }
+			if (how.name && w.flag ("connait_nom") && !w.flag ("nom_dit")) act ("appeler_par_son_nom", "\"ton\":0");
+		}
+		if (low && knows ("soin")) act ("lancer_sort", "\"sort\":\"soin\",\"cible\":\"" + low->id + "\"");
+		if (low && low->down && a->has ("potion")) act ("utiliser_objet", "\"objet\":\"potion\",\"cible\":\"" + low->id + "\"");
+		if (a->hp * 3 < a->hpMax && a->has ("potion")) act ("utiliser_objet", "\"objet\":\"potion\"");
+		if (foe) {
+			for (const char *s : { "lance_de_glace", "givre", "trait_de_feu", "lumiere_sacree" }) if (knows (s) && !(boss && !strcmp (s, "trait_de_feu"))) act ("lancer_sort", str ("\"sort\":\"%s\",\"cible\":\"%s\"", s, foe->id.c_str ()));
+			act ("attaquer", "\"cible\":\"" + foe->id + "\"");
+		}
+		if (boss && w.turn >= 0 && w.current () == a && w.round % 3 == 2 && a->player % 3) {	// (il inspire : deux sur trois y pensent)
+			Cell o; w.area ()->origin (w.sceneId, o);
+			for (Cell c : { Cell { 4, 5 }, Cell { 10, 5 }, Cell { 5, 7 }, Cell { 9, 7 }, Cell { 4, 6 }, Cell { 11, 5 } }) if (!w.sight ({ boss->at.x, boss->at.y }, { o.x + c.x, o.y + c.y }) && ok (w.call ("deplacer", str ("{\"joueur\":%d,\"case\":[%d,%d]}", a->player, c.x, c.y)))) break;
+		}
+		if (w.turn >= 0 && w.current () == a) w.call ("fin_de_tour", "{}");
+	}
+	return -1;
+}
+
+// « La Montagne de braise », du village à l'épilogue ; -> les défaites (2 : perdue), et tour de quoi régler les combats
+static int braise (Check &C, Table &t, int players, Way how, std::string *log)
+{
+	static const char *TEAM[] = { "aldric", "mira", "anselme", "sylve", "brann", "nox" };
+	World w;
+	std::string err, r;
+	w.load (*t.files, err);
+	if (!w.start (std::vector<std::string> (TEAM, TEAM + players), err)) return C (false, err), 2;
+	std::string tag = str ("braise à %d (%s%s%s%s) : ", players, how.talk ? "parle" : "frappe", how.side ? ", détours" : "", how.bells ? ", cloches" : "", how.name ? ", nom" : "");
+	auto must = [&] (const std::string &tool, const std::string &args) {
+		for (int i = 0; i < 4; i++) { r = w.call (tool, args); if (r.find ("arrete_en_chemin") == std::string::npos || w.turn >= 0) break; }
+		w.ev.clear (); C (ok (r), tag + tool + " " + args + " -> " + r.substr (0, 260));
+	};
+	auto wont = [&] (const std::string &tool, const std::string &args) { r = w.call (tool, args), w.ev.clear (); C (!ok (r), tag + "devait être refusé : " + tool + " " + args + " -> " + r.substr (0, 200)); };
+	auto use = [&] (int who, const char *what, const char *action) { return str ("{\"joueur\":%d,\"cible\":\"%s\",\"action\":\"%s\"}", who, what, action); };
+	auto at = [&] (const char *s) { C (w.sceneId == s, tag + "devait être dans " + s + ", est dans " + w.sceneId); };
+	auto has = [&] (const char *i) { for (Actor *a : w.heroes ()) if (a->has (i)) return true; return false; };
+	auto clean = [&] { for (Actor *a : w.heroes ()) if (!a->dead) { for (int i = 0; i < 3 && a->has ("potion") && a->hp * 2 < a->hpMax; i++) w.call ("utiliser_objet", str ("{\"joueur\":%d,\"objet\":\"potion\"}", a->player)); } w.ev.clear (); };
+	int lost = 0;
+	auto battle = [&] (const char *what, const char *ids) {	// un combat, repris une fois si le groupe est secouru ; -> faux : perdu
+		std::string ar = w.areaId, sc = w.sceneId;
+		for (int k = 0; k < 2; k++) {
+			if (w.turn < 0) must ("commencer_combat", std::string ("{\"ennemis\":[") + ids + "]}");
+			int hp = 0, most = 0, down = 0, n = play (w, how), rounds = w.round;
+			C (n >= 0, tag + what + " ne finit pas");
+			for (Actor *a : w.heroes ()) hp += a->hp, most += a->hpMax, down += !a->up ();
+			if (log) *log += str ("%s%s%d%%%s", what, lost ? "*" : " ", most ? hp * 100 / most : 0, down ? str ("(-%d)", down).c_str () : "") + str (" %dm; ", rounds);
+			if (!w.ended.empty ()) { C (w.ended == "defeat" && w.flag ("secours"), tag + "une défaite ne vient qu'après un secours : " + w.ended); return lost = 2, false; }
+			if (w.sceneId == sc && w.areaId == ar) return clean (), true;
+			lost = 1;
+			C (w.flag ("secours") && w.turn < 0 && (int) w.heroes (true).size () == players, tag + "le groupe secouru est debout");
+			Reply q; w.enter (ar, sc, q, true), w.ev.clear ();
+			bool left = false;
+			for (Actor *a : w.here ()) left |= a->side == "foes" && a->up () && !a->hidden;
+			if (!left) return true;
+		}
+		return lost = 2, false;
+	};
+	{	// la voix des personnages : ce qu'ils savent d'abord, puis leurs seules paroles, sans nom ni redite
+		auto said = [&] (const char *t) { w.ev.clear (), r = w.call ("parler", std::string ("{\"personnage\":\"magni\",\"texte\":\"") + t + "\"}"); std::string s; for (auto &e : w.ev) if (e.k == E_SAY) s += (e.who.empty () ? "MJ" : e.who) + ":" + e.text + "|"; w.ev.clear (); return s; };
+		C (said ("Bonjour, voyageurs de la vallée.").empty () && !ok (r) && w.flag ("sait_cloches") > 0, tag + "Magni dit d'abord ce qu'il sait");
+		C (said ("Magni : Bonjour, voyageurs de la vallée.") == "magni:Bonjour, voyageurs de la vallée.|", tag + "le nom ne se lit pas");
+		C (said ("Bonjour, voyageurs de la vallée.").empty (), tag + "une redite ne se dit pas");
+		C (said ("Magni s'approche en boitant. « Encore vous ? »") == "MJ:Magni s'approche en boitant.|magni:Encore vous ?|", tag + "le récit au narrateur, les paroles au personnage : " + said ("Magni recule lentement. « Ma jambe ! »"));
+		{ std::string s = said ("« Laissez-moi dormir. » Sa tête retombe sur sa poitrine."); C (s == "magni:Laissez-moi dormir.|MJ:Sa tête retombe sur sa poitrine.|", tag + "le récit d'après ses paroles : " + s); }
+		emitSpeech (w, "", "Le vieux nain dit : « Encore vous ? Bonjour, voyageurs de la vallée. » Il soupire longuement [silence].", "neutral");
+		std::string n; for (auto &e : w.ev) if (e.k == E_SAY) n += e.text + "|";
+		C (n.find ("voyageurs") == std::string::npos && n.find ("soupire") != std::string::npos && n.find ("silence") == std::string::npos, tag + "le narrateur ne redit pas : " + n), w.ev.clear ();
+		w.flags.erase ("fait:magni:parler"), w.flags.erase ("sait_cloches"), w.flags.erase ("parle_magni");
+	}
+	auto go = [&] (const char *way, const char *scene) { must ("deplacer", str ("{\"vers\":\"%s\"}", way)), at (scene); };
+
+	must ("interagir", use (1, "huguette", "parler")), must ("interagir", use (2, "magni", "parler")), must ("interagir", use (2, "lison", "parler"));
+	must ("interagir", use (2, "chapelle", "fouiller")), C (has ("medaillon") && has ("soupe"), tag + "le médaillon et la soupe");
+	wont ("terminer", "{\"issue\":\"victoire\"}");
+	go ("nord", "croisee"), C (w.turn >= 0, tag + "l'embuscade");
+	if (!battle ("embuscade", "")) return 2;
+	C (w.flag ("embuscade") > 0, tag + "l'embuscade est finie");
+	must ("interagir", use (2, "borne", "lire"));
+	// à l'ouest : Perrine, le Guet
+	go ("ouest", "bois");
+	for (int i = 0; i < 30 && !w.flag ("perrine_libre"); i++) w.call ("interagir", use (1, "perrine", "liberer")), clean ();
+	go ("nord", "tour"), wont ("interagir", use (1, "escalier_tour", "monter"));
+	if (how.talk) w.heard = "C'est une clé ?", wont ("interagir", use (2, "guet", "bonne_reponse")), w.heard = "Je sais, c'est le vent !", wont ("interagir", use (2, "guet", "mauvaise_reponse")), w.heard.clear (), must ("interagir", use (2, "guet", "mauvaise_reponse")), must ("interagir", use (2, "guet", "bonne_reponse"));
+	else if (!battle ("guet", "\"guet\"")) return 2;
+	must ("interagir", use (1, "escalier_tour", "monter")), C (has ("cloche_vent"), tag + "la cloche de vent");
+	wont ("deplacer", "{\"vers\":\"est\"}");
+	go ("sud", "bois"), go ("est", "croisee"), go ("est", "camp");
+	// à l'est : Grakk, le lac
+	wont ("interagir", use (1, "perche", "prendre"));
+	if (how.talk) must ("interagir", use (1, "grakk", "donner_la_soupe")); else if (!battle ("grakk", "\"grakk\",\"pif\",\"paf\",\"pouf\"")) return 2;
+	must ("interagir", use (1, "perche", "prendre")), must ("interagir", use (1, "cage", "delivrer")), C (has ("cloche_pierre") && w.flag ("tom_libre"), tag + "la cloche de pierre et Tom");
+	go ("nord", "lac");
+	if (how.talk) { if (!has ("potion")) w.hero (1)->items.push_back ("potion"); must ("interagir", use (1, "stele", "verser_une_potion")), must ("interagir", use (1, "lueur", "prendre")); }
+	else { for (int i = 0; i < 40 && !has ("cloche_eau"); i++) { w.call ("interagir", use (1, "lueur", "briser_la_glace")); w.ev.clear (); if (w.hero (1)->hp < 5) w.hero (1)->hp = 5; } C (w.turn >= 0, tag + "les noyés se lèvent"); if (!battle ("lac", "")) return 2; }
+	C (has ("cloche_eau"), tag + "la cloche d'eau");
+	go ("sud", "camp"), go ("ouest", "croisee"), go ("nord", "porte");
+	wont ("interagir", use (1, "porte_karn", "entrer"));
+	must ("interagir", use (1, "feu_camp", "bivouaquer")), C (w.hero (1)->level == 3 && w.hero (1)->hp == w.hero (1)->hpMax && (int) w.heroes (true).size () == players, tag + "le bivouac : niveau 3, tout le monde debout");
+	{ int l = w.hero (1)->level; r = w.call ("interagir", use (1, "feu_camp", "bivouaquer")), w.ev.clear (); C (r.find ("seconde fois") != std::string::npos && w.hero (1)->level == l, tag + "on ne bivouaque qu'une fois"); }
+	must ("interagir", use (1, "socle_vent", "sonner")), wont ("interagir", use (1, "porte_karn", "entrer"));
+	for (const char *s : { "socle_eau", "socle_vent", "socle_pierre" }) must ("interagir", use (1, s, "sonner"));
+	must ("interagir", use (1, "porte_karn", "entrer")), at ("entree"), C (w.areaId == "karn", tag + "dans Karn");
+	must ("interagir", use (1, "coffre_entree", "ouvrir")), go ("nord", "hall");
+	must ("interagir", use (2, "dorin", "parler")), wont ("interagir", use (1, "treuil", "tourner")), wont ("deplacer", "{\"vers\":\"nord\"}");
+	go ("ouest", "galerie");
+	for (int i = 0; i < 4 && w.turn < 0 && !w.flag ("braisillons"); i++) w.call ("deplacer", "{\"case\":[6,4]}");
+	C (w.turn >= 0, tag + "les braisillons bondissent");
+	if (!battle ("galerie", "")) return 2;
+	must ("interagir", use (1, "wagonnet", "fouiller")), go ("est", "hall");
+	if (how.side) {
+		go ("est", "archive"), must ("interagir", use (2, "lutrin", "lire")), must ("interagir", use (2, "carnet", "lire")), must ("interagir", use (2, "coffre_bouche", "bonne_reponse"));
+		go ("nord", "tombe");
+		if (how.talk) must ("interagir", use (1, "roi_karn", "rendre_hommage"));
+		else { must ("interagir", use (1, "roi_karn", "arracher_le_lingot")), C (w.turn >= 0, tag + "les gardes se lèvent"); if (!battle ("tombe", "")) return 2; }
+		C (has ("lingot"), tag + "le lingot");
+		go ("sud", "archive"), go ("ouest", "hall"), go ("ouest", "galerie"), go ("nord", "forge");
+		for (int i = 0; i < 30 && has ("lingot"); i++) { w.call ("interagir", use (1, "enclume", "forger_une_lame")); w.ev.clear (); if (w.hero (1)->hp < 5) w.hero (1)->hp = 5; }
+		C (w.hero (1)->weapon == "lame_givre" && w.hero (1)->held[0] == "h_frostblade", tag + "la lame de givre est dans sa main");
+		go ("sud", "galerie"), go ("est", "hall");
+		for (Actor *a : w.heroes ()) if (a->has ("baume")) must ("utiliser_objet", str ("{\"joueur\":%d,\"objet\":\"baume\"}", a->player));
+	}
+	must ("interagir", use (1, "treuil", "tourner")), go ("nord", "seuil");
+	wont ("interagir", use (1, "descente", "descendre")), wont ("interagir", use (1, "source", "se_reposer"));
+	if (how.talk) must ("interagir", use (2, "ysaure", "montrer_le_medaillon")); else if (!battle ("ysaure", players > 1 ? "\"ysaure\",\"marteleur\"" : "\"ysaure\"")) return 2;
+	C (w.flag ("ysaure_reglee") > 0, tag + "Ysaure ne barre plus la route");
+	must ("interagir", use (1, "source", "se_reposer")), C (w.hero (1)->level == 4 && (int) w.heroes (true).size () == players, tag + "la source : niveau 4");
+	must ("interagir", use (1, "descente", "descendre")), at ("antre");
+	must ("interagir", use (1, "dragon", "parler")), wont ("terminer", "{\"issue\":\"alliance\"}");
+	std::string path = "";
+	if (!battle ("dragon", "\"dragon\"")) return 2;
+	C (w.flag ("fini") > 0 && w.turn < 0, tag + "le combat du dragon a une fin");
+	bool foes = false; for (Actor *a : w.here ()) foes |= a->side == "foes" && a->up () && !a->hidden;
+	C (!foes, tag + "plus d'ennemi debout dans l'antre");
+	must ("interagir", use (w.heroes (true)[0]->player, "faille", "remonter")), at ("village");
+	const char *end = w.flag ("dragon_ami") ? "alliance" : w.flag ("dragon_dort") ? "sommeil" : "victoire";
+	if (log) *log += end;
+	must ("terminer", str ("{\"issue\":\"%s\"}", end)), C (w.ended == end, tag + "la fin : " + w.ended);
+	return lost;
+}
+
 int selftest (Table &t, std::string &rep)
 {
 	Check C { rep };
 	D.seed (4242);
 	engine (C), content (C, t), refusals (C, t);
 	if (t.id == "corbeaux") for (int i = 0; i < 12; i++) story (C, t, i % 3 == 0);
+	if (t.id == "braise") for (int k = 0, won = 0; k < 40; k++) {	// de deux à six joueurs, toutes les façons de jouer
+		std::string log;
+		int lost = braise (C, t, 2 + k % 5, { k % 2 == 0, k % 3 != 0, k % 4 < 2, k % 8 == 5 }, &log);
+		won += lost < 2;
+		if (getenv ("BALANCE")) rep += str ("%d joueurs, %s : ", 2 + k % 5, lost == 2 ? "PERDU" : lost ? "secourus" : "gagné") + log + "\n";
+		if (k == 39) C (won >= 28, str ("l'aventure se gagne le plus souvent : %d fois sur 40", won));
+	}
 	rep += str ("grimoire : %d vérifications\n", C.n);
 	return C.bad;
 }

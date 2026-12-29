@@ -1,0 +1,116 @@
+// La Montagne de braise : un jeu pour Grimoire (docs/GRIMOIRE.md), d'une heure et demie à deux heures. Tout ce qui fait ce jeu est dans ce dossier.
+{
+	"format": 1,
+	"id": "braise",
+	"title": "La Montagne de braise",
+	"subtitle": "La neige fond, et ce n'est pas le printemps",
+	"voice": "fr_marie",
+	"models": { "pak": "assets/models.pak", "die": "d20", "ring": "ring" },
+	"start": { "area": "hautecombe", "scene": "village", "light": "hiver" },
+
+	"gm": "Le ton : une grande aventure d'hiver, chaleureuse au village, drôle chez les gobelins, majestueuse chez les nains, terrible devant le dragon.\nDURÉE : une heure et demie à deux heures. « Temps de jeu », dans ta mémoire, dit où tu en es. Repères : quitter le village vers dix minutes ; les trois cloches trouvées vers cinquante minutes ; le bivouac et la porte vers une heure ; Ysaure vers une heure vingt ; le dragon vers une heure et demie. En avance, laisse parler les personnages et les joueurs. En retard, raccourcis les trajets, fais donner les indices par ceux qu'on croise, et laisse de côté l'archive, la tombe et la forge.\nLE CHEMIN : au village on apprend l'histoire des cloches. De la croisée, on va dans l'ordre qu'on veut au bois puis à la tour, au camp puis au lac. Avec les trois cloches, on ouvre la porte de Karn, puis on descend dans la cité des nains.\nCE QUE TU SAIS : seulement ce que disent l'état du jeu et les outils. La suite de l'intrigue te sera donnée à mesure que les joueurs la découvrent : n'invente rien pour la deviner, laisse planer le mystère.",
+	"opening": "Dix jours avant le solstice, la neige de Hautecombe fond par en dessous. Les puits fument. Et cette nuit, pour la première fois depuis trois cents ans, la montagne a grogné.",
+
+	// l'intrigue, donnée au MJ à mesure que les joueurs la découvrent : ce qu'il ne sait pas, il ne peut pas le dire trop tôt
+	"secrets": [
+		{ "when": "not parle_magni", "text": "Personne ne sait ce qui réveille la montagne. Le vieux Magni sait des choses sur les cloches : le groupe doit aller lui parler." },
+		{ "when": "parle_magni and not karn_vu", "text": "Hautecombe gardait trois cloches naines. Il y a dix jours, Ysaure, la fondeuse, est partie avec. Les villageois ignorent pourquoi." },
+		{ "when": "has.medaillon or connait_elia", "text": "La fille d'Ysaure, Élia, est morte de froid il y a trois ans. Ce que veut Ysaure, personne au village ne le comprend encore." },
+		{ "when": "karn_vu", "text": "Ysaure a ouvert la porte et réveillé Vharok, un dragon endormi par les nains avec le chant des trois cloches. Dans Karn : la grande salle, son pont noyé dans la lave et sa manivelle dans la galerie à l'ouest ; l'archive à l'est, puis la tombe du roi ; la forge au nord de la galerie. L'archive, la tombe et la forge sont facultatives, et rendent le dragon plus facile. Contre lui : le froid, les piliers, les trois cloches sur leurs socles, et son vrai nom, qui est dans l'archive." },
+		{ "when": "preuve or vu_ysaure", "text": "En rêve, Vharok a promis à Ysaure la fin de l'hiver, pour que plus un enfant ne meure de froid. Il ment : à l'aube, il brûlera la vallée." }
+	],
+
+	"quests": {
+		"montagne": { "name": "Découvrir ce qui réveille la montagne", "when": "parle_maire or parle_magni", "done": "fini" },
+		"cloches": { "name": "Retrouver les trois cloches : l'eau, le vent, la pierre", "when": "sait_cloches", "done": "has.cloche_eau and has.cloche_vent and has.cloche_pierre" },
+		"tom": { "name": "Ramener Tom, le frère de Lison", "when": "sait_tom", "done": "tom_libre" },
+		"porte": { "name": "Ouvrir la porte de Karn", "when": "has.cloche_eau and has.cloche_vent and has.cloche_pierre", "done": "porte_ouverte" },
+		"pont": { "name": "Relever le pont noyé dans la lave", "when": "sait_pont", "done": "pont_leve" },
+		"ysaure": { "name": "Arrêter Ysaure, ou la convaincre", "when": "vu_ysaure", "done": "ysaure_reglee" },
+		"dragon": { "name": "Vaincre, endormir ou apaiser Vharok", "when": "vu_dragon", "done": "fini" }
+	},
+	"endings": {
+		"victoire": { "title": "Le feu s'éteint", "gm": "le dragon est mort et le groupe est rentré au village", "when": "dead.dragon", "text": "Sous la neige neuve, la montagne se tait pour de bon. On raconte encore, à Hautecombe, le nom de ceux qui sont descendus." },
+		"sommeil": { "title": "La berceuse des trois cloches", "gm": "le dragon dort de nouveau et le groupe est rentré au village", "when": "dragon_dort", "text": "Chaque soir, maintenant, trois cloches sonnent sur Hautecombe. L'eau, le vent, la pierre. Et tout en bas, quelqu'un respire, lentement." },
+		"alliance": { "title": "Un hiver plus doux", "gm": "la paix est faite avec le dragon et le groupe est rentré au village", "when": "dragon_ami", "text": "Les puits de Hautecombe fument toujours. Mais c'est une chaleur douce, et plus aucun enfant n'aura froid. Certaines nuits, une ombre immense passe devant la lune." },
+		"defeat": { "title": "L'aube rouge", "gm": "tout le groupe est tombé une seconde fois", "when": "defaite", "text": "Au matin, une lueur rouge se lève sur la vallée. Ce n'est pas le soleil." }
+	},
+	// la première fois que tout le groupe tombe, on le sauve ; la seconde, c'est fini
+	"on": { "defeat": [{ "when": "not secours", "do": [
+			{ "flag": "secours" },
+			{ "when": "karn_vu", "do": [{ "goto": { "area": "karn", "scene": "hall" } }, { "tell": "Tout le groupe est tombé. Il se réveille dans la grande salle de Karn : Dorin l'a traîné jusqu'ici, un par un, en s'excusant du désordre. C'était la seule fois : la prochaine défaite sera la dernière. Les ennemis sont restés où ils étaient." }],
+				"else": [{ "goto": { "area": "hautecombe", "scene": "village" } }, { "tell": "Tout le groupe est tombé. Il se réveille au village, sous des couvertures : des chasseurs l'ont ramené sur un traîneau. C'était la seule fois : la prochaine défaite sera la dernière. Les ennemis sont restés où ils étaient." }] },
+			{ "rest": true, "revive": true }],
+		"else": [{ "flag": "defaite" }, { "end": "defeat", "text": "Au matin, une lueur rouge se lève sur la vallée. Ce n'est pas le soleil." }] }] },
+
+	"tools": {
+		"appeler_par_son_nom": {
+			"help": "À appeler quand, devant le dragon, un joueur l'appelle par son vrai nom, Auvharokh, et lui parle. Une seule fois, et seulement quand il est déjà bien blessé (soixante pour cent de ses forces ou moins). Le moteur vérifie que le groupe connaît ce nom, lu dans l'archive ou donné par Ysaure, et fait le test.",
+			"params": { "joueur": { "type": "integer", "help": "Le joueur qui parle", "required": true } },
+			"when": "connait_nom and in.antre and not fini and not nom_dit and hp.dragon <= 60",
+			"refuse": "Pas encore : il faut avoir appris son vrai nom, et le dragon n'écoute que ceux qui lui ont tenu tête. Tant qu'il a plus de soixante pour cent de ses forces, il éclate de rire et n'écoute pas. On ne peut l'appeler ainsi qu'une fois.",
+			"do": [{ "flag": "nom_dit" }, { "sound": "bell" }, { "to": "dragon", "condition": "etourdi" },
+				{ "when": "ysaure_alliee", "do": [{ "test": "persuasion", "dc": 11, "why": "Parler au cœur du dragon", "pass": [{ "flag": "dragon_ami" }] }], "else": [{ "test": "persuasion", "dc": 15, "why": "Parler au cœur du dragon", "pass": [{ "flag": "dragon_ami" }] }] },
+				{ "when": "dragon_ami", "do": [{ "side": "neutral", "to": "dragon" }, { "dismiss": "braisillon" }, { "dismiss": "cracheur" }, { "flag": "fini" }, { "show": "faille" }, { "light": "apaise" }, { "tell": "Auvharokh : personne ne l'avait appelé ainsi depuis qu'il était petit. Il se tait longtemps. Il accepte la paix : il gardera sa chaleur pour les puits de Hautecombe, et qu'on ne l'enchaîne plus. Au fond, une faille laisse entrer l'air froid : on peut remonter." }],
+					"else": [{ "tell": "Le nom le frappe comme un coup : il vacille et perdra son prochain tour. Mais la colère revient. « Vous n'avez pas le droit de le dire. »" }, { "side": "foes", "to": "dragon" }, { "combat": true }] }]
+		}
+	},
+
+	"effects": {
+		"feu": { "name": "une gerbe de flammes", "color": [1, 0.5, 0.12], "count": 34, "rise": 1.6, "spread": 0.5, "size": 0.18, "sound": "fire" },
+		"explosion": { "name": "une grande explosion", "color": [1, 0.55, 0.18], "count": 90, "rise": 2.2, "spread": 2.4, "size": 0.26, "radius": 0.8, "shake": 0.9, "sound": "boom" },
+		"souffle": { "name": "un torrent de feu", "color": [1, 0.46, 0.10], "count": 190, "rise": 1.1, "spread": 3.6, "size": 0.36, "radius": 2.6, "life": 1.3, "shake": 0.8, "sound": "fire" },
+		"eruption": { "name": "la lave qui jaillit", "color": [1, 0.36, 0.08], "count": 120, "rise": 5.0, "spread": 2.6, "size": 0.20, "radius": 4.0, "life": 1.3, "gravity": 6, "shake": 1.0, "sound": "rumble" },
+		"froid": { "name": "un souffle glacé", "color": [0.6, 0.85, 1], "count": 40, "rise": 0.7, "spread": 0.7, "kind": 1, "size": 0.14, "sound": "ice" },
+		"soin": { "name": "une lumière douce", "color": [0.5, 1, 0.55], "count": 30, "rise": 1.3, "spread": 0.15, "kind": 1, "size": 0.13, "sound": "heal" },
+		"sacre": { "name": "un éclat doré", "color": [1, 0.88, 0.45], "count": 60, "rise": 2.0, "spread": 0.5, "kind": 1, "size": 0.16, "sound": "bell" },
+		"note_eau": { "name": "une note d'eau", "color": [0.5, 0.88, 1], "count": 70, "rise": 1.4, "spread": 1.8, "kind": 1, "size": 0.15, "sound": "bell" },
+		"note_vent": { "name": "une note de vent", "color": [1, 0.90, 0.55], "count": 70, "rise": 2.2, "spread": 2.2, "kind": 1, "size": 0.15, "sound": "bell" },
+		"note_pierre": { "name": "une note de pierre", "color": [1, 0.55, 0.28], "count": 70, "rise": 0.9, "spread": 1.6, "kind": 1, "size": 0.17, "sound": "bell" },
+		"neige": { "name": "une bourrasque de neige", "color": [0.95, 0.97, 1], "count": 90, "rise": 0.4, "spread": 2.6, "radius": 2.6, "size": 0.13, "life": 2.0, "sound": "wind" },
+		"tonnerre": { "name": "la montagne qui gronde", "color": [0.8, 0.75, 0.7], "count": 24, "rise": 2, "spread": 2, "shake": 0.9, "sound": "rumble" },
+		"terre": { "name": "la terre qui se soulève", "color": [0.5, 0.45, 0.45], "count": 34, "rise": 2.0, "spread": 0.8, "gravity": 5, "size": 0.13, "sound": "rumble", "shake": 0.25 },
+		"glace": { "name": "la glace qui craque", "color": [0.8, 0.94, 1], "count": 40, "rise": 2.2, "spread": 1.2, "gravity": 6, "size": 0.12, "sound": "ice", "shake": 0.3 },
+		"impact": { "name": "un choc", "color": [1, 0.9, 0.7], "count": 14, "rise": 1.0, "spread": 1.6, "life": 0.4, "size": 0.1 },
+		"heal": { "name": "un soin", "color": [0.5, 1, 0.55], "count": 20, "rise": 1.2, "spread": 0.15, "kind": 1, "size": 0.12 },
+		"item": { "name": "une trouvaille", "color": [1, 0.85, 0.4], "count": 16, "rise": 1.3, "spread": 0.4, "kind": 1, "size": 0.11 }
+	},
+
+	"lights": {
+		"hiver": { "dir": [0.50, 0.72, 0.38], "sun": [0.86, 0.80, 0.74], "sky": [0.46, 0.54, 0.74], "ground": [0.32, 0.35, 0.44], "night": 0.05, "glow": 0.30 },
+		"crepuscule": { "dir": [-0.66, 0.52, 0.32], "sun": [0.92, 0.56, 0.44], "sky": [0.36, 0.40, 0.66], "ground": [0.24, 0.24, 0.36], "night": 0.3, "glow": 0.5, "gloom": 0.25 },
+		"nuit": { "dir": [0.35, 0.8, 0.45], "sun": [0.36, 0.46, 0.74], "sky": [0.22, 0.28, 0.50], "ground": [0.13, 0.15, 0.26], "night": 0.8, "glow": 0.7, "gloom": 0.6 },
+		"karn": { "dir": [0.3, 0.9, 0.35], "sun": [0.46, 0.42, 0.46], "sky": [0.30, 0.28, 0.34], "ground": [0.18, 0.14, 0.15], "night": 0.7, "glow": 1.0, "indoor": 0.3, "gloom": 0.9 },
+		"antre": { "dir": [0.25, 0.9, 0.40], "sun": [0.62, 0.42, 0.34], "sky": [0.34, 0.25, 0.27], "ground": [0.26, 0.12, 0.09], "night": 0.65, "glow": 1.0, "indoor": 0.2, "gloom": 0.8 },
+		"brasier": { "dir": [0.25, 0.9, 0.40], "sun": [0.95, 0.48, 0.26], "sky": [0.44, 0.24, 0.20], "ground": [0.40, 0.14, 0.07], "night": 0.5, "glow": 1.2, "indoor": 0.1, "gloom": 0.8 },
+		"apaise": { "dir": [0.4, 0.8, 0.4], "sun": [0.62, 0.66, 0.80], "sky": [0.38, 0.42, 0.56], "ground": [0.22, 0.20, 0.24], "night": 0.4, "glow": 0.8, "indoor": 0.1, "gloom": 0.3 },
+		"aube": { "dir": [0.62, 0.55, 0.32], "sun": [1.05, 0.80, 0.60], "sky": [0.52, 0.55, 0.74], "ground": [0.36, 0.32, 0.38], "night": 0.05, "glow": 0.3 }
+	},
+
+	// les cases : ce que veut dire chaque caractère d'une carte
+	"legend": {
+		".": { "ground": "snow" },
+		",": { "ground": "path" },
+		":": { "ground": "paving" },
+		"i": { "ground": "ice" },
+		"I": { "ground": "ice", "block": true, "see": true },
+		"T": { "ground": "snow", "model": ["snowpine_a", "snowpine_b", "snowpine_a", "snowpine_c"], "jitter": 0.35, "block": true },
+		"D": { "ground": "snow", "model": "deadtree", "jitter": 0.3, "scale": 1.1, "block": true },
+		"o": { "ground": "snow", "model": "snowbush", "jitter": 0.25, "block": true, "see": true },
+		"R": { "ground": "snow", "model": ["snowrock_b", "snowrock_a"], "jitter": 0.2, "block": true, "see": true },
+		"C": { "ground": "snow", "model": "snowcliff", "jitter": 0.1, "scale": 1.05, "block": true },
+		"H": { "ground": "snow", "block": true },
+		"#": { "ground": "void", "model": ["block", "block_b", "block"], "block": true, "cut": 0.68 },
+		"+": { "ground": "slabs", "variant": 1 },
+		"-": { "ground": "slabs", "variant": 0 },
+		"e": { "ground": "earth" },
+		"l": { "ground": "lava", "block": true, "see": true, "light": [1, 0.40, 0.12, 2.4] },
+		"E": { "ground": "earth", "model": "emberrock", "jitter": 0.2, "block": true, "see": true, "light": [1, 0.42, 0.12, 1.8] },
+		"s": { "ground": "earth", "model": "stalagmite", "jitter": 0.2, "block": true }
+	},
+	"scatter": {
+		"snow": [["snowdrift", 0.10], ["pebbles", 0.03], ["grass", 0.05]],
+		"slabs": [["pebbles", 0.06]],
+		"earth": [["pebbles", 0.22]]
+	}
+}

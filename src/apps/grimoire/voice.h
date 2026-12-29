@@ -11,8 +11,8 @@ namespace gr {
 struct Config {			// HOME:/grimoire/config.ini, et le coffre à secrets pour les clés quand il y en a un
 	std::string brain = "auto";		// mistral, claude, conteur (sans réseau), auto : le premier qui a sa clé
 	std::string mistralKey, claudeKey;
-	std::string mistralModel = "mistral-large-latest", claudeModel = "claude-opus-5-6", effort = "low";
-	std::string sttModel = "voxtral-mini-latest", ttsModel = "voxtral-mini-tts-3-0";
+	std::string mistralModel = "mistral-small-latest, voxtral-small-latest", claudeModel = "claude-opus-5-6", effort = "low";
+	std::string sttModel = "voxtral-mini-latest", ttsModel = "voxtral-mini-tts-3-1";
 	std::string mistralUrl = "https://api.mistral.ai", claudeUrl = "https://api.anthropic.com";
 	bool voice = true; int volume = 9, music = 5, sound = 7;
 	float margin = 0;			// la marge du projecteur, en points

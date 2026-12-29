@@ -100,7 +100,8 @@ void World::place (Actor &a, const Val &d)	// d : ce que rules.json dit du héro
 {
 	const Val &r = *rules;
 	a.name = d["name"].asStr (a.id.c_str ()), a.model = d["model"].asStr ("knight"), a.role = d["role"].asStr (), a.voice = d["voice"].asStr (), a.weapon = d["weapon"].asStr ();
-	a.level = d["level"].asInt (1), a.armor = d["armor"].asInt (10), a.speed = d["speed"].asInt (r["speed"].asInt (6)), a.hpMax = a.hp = std::max (1, d["hp"].asInt (4));
+	a.level = d["level"].asInt (1), a.armor = d["armor"].asInt (10), a.speed = d["speed"].asInt (r["speed"].asInt (6)), a.big = d["big"].asInt ();
+	a.hpMax = a.hp = std::max (1, d["hp"].isStr () ? (int) eval (d["hp"].asStr (), [&] (const std::string &n) { return n == "players" ? (double) heroes ().size () : 0; }).total : d["hp"].asInt (4));	// (« 20 + 10 * players »)
 	EACH (v, d["abilities"]) a.abil[v->key] = v->asInt (10);
 	EACH (v, d["resources"]) a.res[v->key] = v->asInt ();
 	a.profs = strs (d["skills"]), a.items = strs (d["items"]), a.spells = strs (d["spells"]), a.held = strs (d["held"]);
@@ -144,7 +145,7 @@ void World::populate (Area &a)
 	EACH (s, (**a.j)["scenes"]) {
 		Cell o;
 		if (!a.origin (s->key, o)) continue;
-		EACH (n, (*s)["actors"]) spawn (*n, o, nullptr);
+		EACH (n, (*s)["actors"]) if (when ((*n)["when"])) spawn (*n, o, nullptr);
 		EACH (p, (*s)["objects"]) {
 			Object q;
 			q.id = (*p)["id"].asStr (), q.name = (*p)["name"].asStr (q.id.c_str ()), q.area = a.id, q.def = p;
@@ -266,6 +267,9 @@ bool World::when (const Val &v, const Actor *who) const
 		if (!n.compare (0, 4, "has.")) { for (auto &a : actors) if (a.kind == "hero" && a.has (n.substr (4))) return 1; return 0; }
 		if (!n.compare (0, 5, "dead.")) { for (auto &a : actors) if (a.id == n.substr (5)) return a.dead; return 0; }
 		if (!n.compare (0, 5, "open.")) { for (auto &o : objects) if (o.id == n.substr (5)) return o.open; return 0; }
+		if (!n.compare (0, 3, "hp.")) { for (auto &a : actors) if (a.id == n.substr (3)) return a.dead ? 0 : 100.0 * a.hp / std::max (1, a.hpMax); return 0; }	// (en centièmes)
+		if (!n.compare (0, 3, "in.")) return sceneId == n.substr (3);
+		if (n == "minutes") return floor (played / 60);
 		if (n == "combat") return turn >= 0;
 		if (n == "players") { double k = 0; for (auto &a : actors) k += a.kind == "hero"; return k; }
 		if (n == "foes") { double k = 0; for (auto &a : actors) k += a.area == areaId && a.side == "foes" && a.up () && !a.hidden && inScene (a.at); return k; }
@@ -311,7 +315,7 @@ bool World::free (Cell c, const Actor *me, bool allies) const
 		else if (d["block"].asBool (true) && !(o.open && d["passage"].asBool ())) block = true;
 	}
 	if (block) return false;
-	for (auto &q : actors) if (&q != me && q.area == areaId && !q.hidden && !q.dead && q.at == c && !(allies && me && (q.side == me->side || (turn < 0 && q.side == "neutral")))) return false;
+	for (auto &q : actors) if (&q != me && q.area == areaId && !q.hidden && !q.dead && dist (q.at, c) <= q.big && !(allies && me && (q.side == me->side || (turn < 0 && q.side == "neutral")))) return false;
 	return true;
 }
 
@@ -401,6 +405,7 @@ void World::hurt (Actor &t, int n, const std::string &type, Actor *by, Reply &r)
 	EACH (v, d["resist"]) if (same (v->asStr (), type)) n /= 2, note = "résiste";
 	EACH (v, d["weak"]) if (same (v->asStr (), type)) n *= 2, note = "vulnérable";
 	EACH (v, d["immune"]) if (same (v->asStr (), type)) n = 0, note = "immunisé";
+	for (auto &c : t.conditions) EACH (v, (*rules)["conditions"][c.c_str ()]["resist"]) if (same (v->asStr (), type)) n /= 2, note = "résiste";
 	if (!note.empty ()) r.tell.push_back (t.name + " est " + (note == "résiste" ? "résistant" : note) + " (" + type + ").");
 	n = std::max (0, n);
 	t.taken += std::min (n, t.hp);
@@ -408,6 +413,10 @@ void World::hurt (Actor &t, int n, const std::string &type, Actor *by, Reply &r)
 	t.hp = std::max (0, t.hp - n);
 	Ev &e = emit (E_HP, t.id);
 	e.a = -n, e.b = t.hp, e.c = t.hpMax;
+	if (t.hp > 0) {	// les paliers d'un adversaire : « hurt » : [{ "below": 0.5, "do": [...] }], une fois chacun
+		int k = 0; std::string id = t.id;
+		EACH (v, d["hurt"]) { std::string mark = str ("palier:%s:%d", id.c_str (), k++); if (t.hp <= t.hpMax * (*v)["below"].asDouble () && !flag (mark)) flags[mark] = 1, run ((*v)["do"], &t, nullptr, r); }
+	}
 	if (t.hp > 0 || !t.up ()) {
 		if (t.down && !t.dead && n > 0) { t.stable = false; if (++t.saveKo >= (*rules)["dying"]["failures"].asInt (3)) die (t, by, r); }
 		return;
@@ -418,6 +427,44 @@ void World::hurt (Actor &t, int n, const std::string &type, Actor *by, Reply &r)
 		r.tell.push_back (t.name + " tombe à 0 PV, inconscient et mourant : un soin le relève.");
 		if (heroes (true).empty ()) run ((*game)["on"]["defeat"], &t, nullptr, r);
 	} else die (t, by, r);
+}
+
+bool World::addCondition (Actor &t, const std::string &c)
+{
+	EACH (v, (*rules)[t.kind == "hero" ? "heroes" : "monsters"][t.def.c_str ()]["steady"]) if (c == v->asStr ()) return false;	// (ce qui ne prend pas sur lui)
+	if (std::find (t.conditions.begin (), t.conditions.end (), c) == t.conditions.end ()) t.conditions.push_back (c);
+	return true;
+}
+
+// les réserves pleines d'un héros à son niveau : celles du départ, puis ce que chaque niveau change
+void World::restHero (Actor &h, bool revive, Reply &r)
+{
+	if (h.dead && !revive) return;
+	if (h.dead) {
+		h.dead = false, h.down = true, h.hp = 0;
+		if (Actor *l = heroes (true).empty () ? nullptr : heroes (true)[0]) if (l->area == h.area) { h.at = { -100, -100 }; for (int k = 1, ok = 0; k < 8 && !ok; k++) for (int y = -k; y <= k && !ok; y++) for (int x = -k; x <= k && !ok; x++) { Cell c { l->at.x + x, l->at.y + y }; if (free (c, &h) && inScene (c)) h.at = c, ok = 1, emit (E_WALK).walks.push_back ({ h.id, { c } }); } }
+	}
+	heal (h, h.hpMax, r);
+	const Val &d = (*rules)["heroes"][h.def.c_str ()];
+	EACH (v, d["resources"]) h.res[v->key] = v->asInt ();
+	EACH (l, d["levels"]) if (atoi (l->key) <= h.level) EACH (v, (*l)["resources"]) h.res[v->key] = v->asInt ();
+}
+
+void World::level (Actor &h, int n, Reply &r)
+{
+	const Val &d = (*rules)["heroes"][h.def.c_str ()];
+	while (h.level < n) {
+		h.level++;
+		const Val &l = d["levels"][str ("%d", h.level).c_str ()];
+		h.hpMax += l["hp"].asInt (), h.armor += l["armor"].asInt ();
+		if (!h.dead && !h.down) h.hp += l["hp"].asInt ();
+		EACH (v, l["abilities"]) h.abil[v->key] = v->asInt ();
+		EACH (v, l["resources"]) h.res[v->key] = v->asInt ();
+		EACH (v, l["spells"]) h.spells.push_back (v->asStr ());
+		Ev &e = emit (E_HP, h.id);
+		e.a = 0, e.b = h.hp, e.c = h.hpMax;
+		r.tell.push_back (h.name + str (" passe au niveau %d. ", h.level) + l["tell"].asStr ());
+	}
 }
 
 void World::die (Actor &t, Actor *by, Reply &r)
@@ -439,7 +486,7 @@ bool World::attack (Actor &a, Actor &t, const std::string &weapon, int adv, Repl
 	std::string wid = a.weapon;
 	if (!weapon.empty ()) { wid.clear (); for (auto &i : a.items) if (same (i, weapon) || same (itemName (i), weapon)) wid = i; if (wid.empty ()) return r.fail (a.name + " n'a pas « " + weapon + " » ; objets : " + ids (a.items)); }
 	const Val &w = items[wid.c_str ()].isObj () ? items[wid.c_str ()] : items["unarmed"];
-	int range = w["range"].asInt (1), d = dist (a.at, t.at);
+	int range = w["range"].asInt (1), d = gap (a, t);
 	if (d > range) return r.fail (str ("hors de portée : %s est à %d cases, %s porte à %d. Déplacer d'abord %s.", t.name.c_str (), d, w["name"].asStr ("l'attaque"), range, a.name.c_str ()));
 	if (d > 1 && !sight (a.at, t.at)) return r.fail ("quelque chose cache la cible");
 	std::string abil = w["ability"].asStr ("for");
@@ -451,7 +498,7 @@ bool World::attack (Actor &a, Actor &t, const std::string &weapon, int adv, Repl
 	bool crit = q.first >= critAt, hit = crit || (q.first > 1 && q.total >= ac);
 	a.face = (float) atan2 (t.at.x - a.at.x, t.at.y - a.at.y);
 	Ev &e = emit (E_ATTACK, a.id);
-	e.to = t.id, e.text = w["name"].asStr ("attaque"), e.extra = w["fx"].asStr (), e.dice = q.dice, e.a = (int) q.total, e.b = ac, e.c = q.first, e.ok = hit, e.crit = crit, e.ranged = d > 1;
+	e.to = t.id, e.text = w["name"].asStr ("attaque"), e.extra = w["fx"].asStr (), e.dice = q.dice, e.a = (int) q.total, e.b = ac, e.c = q.first, e.ok = hit, e.crit = crit, e.ranged = d > 1 && range > 2;
 	r.txt ("attaquant", a.name), r.txt ("cible", t.name), r.num ("jet", q.total), r.num ("defense", ac), r.yes ("touche", hit);
 	if (crit) r.yes ("critique", true);
 	if (q.first == 1) r.yes ("maladresse", true);
@@ -491,6 +538,13 @@ void World::run (const Val &l, Actor *who, Object *obj, Reply &r, int depth)
 		std::vector<Actor *> target;
 		std::string to = x["to"].asStr ("who");
 		if (to == "all") target = heroes ();
+		else if (to == "seen") { int far = x["range"].asInt (99); if (who) for (Actor *h : heroes (true)) if (inScene (h->at) && gap (*who, *h) <= far && sight (who->at, h->at)) {
+			auto sg = [] (int v) { return v > 0 ? 1 : v < 0 ? -1 : 0; };	// (un pilier tout contre lui, vers celui qui le voit, l'abrite aussi)
+			int dx = sg (who->at.x - h->at.x), dy = sg (who->at.y - h->at.y);
+			bool safe = false;
+			for (Cell c : { Cell { h->at.x + dx, h->at.y }, Cell { h->at.x, h->at.y + dy } }) safe |= !(c == h->at) && gap (*who, *h) > 1 && !sight (h->at, { 2 * c.x - h->at.x, 2 * c.y - h->at.y });
+			if (!safe) target.push_back (h);
+		} }	// (un pilier protège du souffle)
 		else if (to == "who") { if (who) target.push_back (who); }
 		else if (Actor *t = actor (to)) target.push_back (t);
 		if (x["tell"].isStr ()) r.tell.push_back (x["tell"].asStr ());
@@ -505,8 +559,18 @@ void World::run (const Val &l, Actor *who, Object *obj, Reply &r, int depth)
 		if (x["spawn"].isObj ()) { std::string s = x["count"].isStr () ? x["count"].asStr () : str ("%d", x["count"].asInt (1)); int n = (int) roll (who, replaceAll (s, "players", str ("%d", (int) heroes ().size ()))).total; for (int i = 0; i < n && i < 12; i++) spawn (x["spawn"], o, &r); }
 		if (x["hurt"].isStr ()) { std::vector<std::string> t; for (Actor *q : target) t.push_back (q->id); for (auto &q : t) if (Actor *v = actor (q)) if (!v->dead) { int n = (int) roll (v, x["hurt"].asStr ()).total; r.tell.push_back (str ("%s perd %d PV.", v->name.c_str (), n)); hurt (*v, n, x["type"].asStr ("physique"), nullptr, r); } }
 		if (x["heal"].isStr ()) for (Actor *t : target) if (!t->dead) { int n = (int) roll (t, x["heal"].asStr ()).total; heal (*t, n, r); r.tell.push_back (str ("%s regagne des PV (%d sur %d).", t->name.c_str (), t->hp, t->hpMax)); }
-		if (x["rest"].asBool ()) for (Actor *t : heroes ()) if (!t->dead) { heal (*t, t->hpMax, r); EACH (v, (*rules)["heroes"][t->def.c_str ()]["resources"]) t->res[v->key] = v->asInt (); }
-		if (x["condition"].isStr ()) for (Actor *t : target) if (std::find (t->conditions.begin (), t->conditions.end (), x["condition"].asStr ()) == t->conditions.end ()) t->conditions.push_back (x["condition"].asStr ());
+		if (x["level"].isNum ()) for (Actor *t : heroes ()) level (*t, x["level"].asInt (), r);
+		if (x["rest"].asBool ()) for (Actor *t : heroes ()) restHero (*t, x["revive"].asBool (), r);
+		if (x["dismiss"].isStr ()) for (Actor *q : here ()) if (q->def == x["dismiss"].asStr () && q->kind == "monster") { q->hidden = true; Ev &g = emit (E_REMOVE, q->id); g.extra = x["fx"].asStr (); }
+		if (x["wield"].isStr ()) for (Actor *t : target) {	// (son arme de tous les jours, et ce qu'on lui voit en main)
+			const Val &i = (*rules)["items"][x["wield"].asStr ()];
+			t->weapon = x["wield"].asStr ();
+			if (!t->has (t->weapon)) t->items.push_back (t->weapon);
+			if (i["held"].isStr ()) { if (t->held.empty ()) t->held.push_back (""); t->held[0] = i["held"].asStr (); emit (E_ANIM, t->id).text = "cheer"; }
+		}
+		if (x["armor"].isNum ()) for (Actor *t : target) t->armor = std::max (1, t->armor + x["armor"].asInt ());
+		if (x["condition"].isStr ()) for (Actor *t : target) if (!t->dead) addCondition (*t, x["condition"].asStr ());
+		if (x["anim"].isStr ()) for (Actor *t : target) emit (E_ANIM, t->id).text = x["anim"].asStr ();
 		if (x["cure"].isStr ()) for (Actor *t : target) t->conditions.erase (std::remove (t->conditions.begin (), t->conditions.end (), x["cure"].asStr ()), t->conditions.end ());
 		if (x["test"].isStr ()) for (Actor *t : std::vector<Actor *> (target)) {	// un test, puis ce qui suit selon l'issue
 			std::string id = t->id;
@@ -516,11 +580,12 @@ void World::run (const Val &l, Actor *who, Object *obj, Reply &r, int depth)
 			r.tell.push_back (str ("%s : %s %s (%s).", t->name.c_str (), x["test"].asStr (), ok ? "réussi" : "raté", x["why"].asStr ("")));
 			run (ok ? x["pass"] : x["fail"], actor (id), obj, r, depth + 1);
 		}
-		if (x["fx"].isStr () && !x["spawn"].isObj () && !x["show"].isStr () && !x["remove"].isStr ()) { Ev &g = emit (E_FX); g.text = x["fx"].asStr (), g.at = at (); }
+		if (x["fx"].isStr () && !x["spawn"].isObj () && !x["show"].isStr () && !x["remove"].isStr () && !x["dismiss"].isStr ()) { Ev &g = emit (E_FX); g.text = x["fx"].asStr (), g.at = at (); }
 		if (x["sound"].isStr ()) emit (E_SOUND).text = x["sound"].asStr ();
 		if (x["light"].isStr ()) light = x["light"].asStr (), emit (E_LIGHT).text = light;
 		if (x["say"].isStr ()) { Ev &g = emit (E_SAY, x["by"].asStr ()); g.text = x["say"].asStr (), g.extra = x["emotion"].asStr ("neutral"); }
 		if (x["do"].isArr ()) run (x["do"], who, obj, r, depth + 1);
+		if (x["goto"].isObj () && turn >= 0) turn = -1, order.clear (), emit (E_COMBAT).a = -1;	// (on quitte le combat)
 		if (x["goto"].isObj ()) enter (x["goto"]["area"].asStr (areaId.c_str ()), x["goto"]["scene"].asStr (), r, true);
 		if (x["combat"].asBool () && turn < 0) combatStart (r);
 		if (x["end"].isStr () && ended.empty ()) { ended = x["end"].asStr (); Ev &g = emit (E_END); g.text = ended, g.extra = x["text"].asStr (); r.tell.push_back ("La partie se termine (" + ended + ") : raconter la fin."); }
@@ -693,12 +758,20 @@ void World::foeTurn (Actor &a, Reply &r)
 	const Val &w = (*rules)["items"][a.weapon.c_str ()];
 	int range = w["range"].asInt (1);
 	for (auto &c : a.conditions) if ((*rules)["conditions"][c.c_str ()]["skip"].asBool ()) { r.tell.push_back (a.name + " ne peut pas agir (" + c + ")."); a.conditions.erase (std::find (a.conditions.begin (), a.conditions.end (), c)); return; }
+	const Val &d = (*rules)["monsters"][a.def.c_str ()];
+	EACH (v, d["turns"]) {	// ce qu'il fait à la place de son attaque, une manche sur « every »
+		int every = std::max (1, (*v)["every"].asInt (1));
+		if (round % every != (*v)["from"].asInt (0) % every || !when ((*v)["when"], &a)) continue;
+		run ((*v)["do"], &a, nullptr, r);
+		if ((*v)["instead"].asBool (true)) return;
+	}
 	std::vector<Cell> way;
 	for (Actor *h : here ()) if (h->side == "heroes" && h->up ()) {
-		std::vector<Cell> p = path (a, h->at, range, true);
+		std::vector<Cell> p = path (a, h->at, range + a.big, true);
+		if (p.empty () && !a.speed && gap (a, *h) <= range && sight (a.at, h->at)) p.push_back (a.at);
 		if (!p.empty () && p.size () < best) best = p.size (), t = h, way = p;
 	}
-	if (!t) { r.tell.push_back (a.name + " cherche un passage."); return; }
+	if (!t) { r.tell.push_back (a.name + (a.speed ? " cherche un passage." : " n'atteint personne.")); return; }
 	std::string aid = a.id, tid = t->id;
 	if (way.size () > 1) {
 		size_t n = std::min (way.size (), (size_t) a.speed + 1);
@@ -706,15 +779,18 @@ void World::foeTurn (Actor &a, Reply &r)
 		way.resize (n);
 		if (n > 1) { a.at = way.back (), a.face = (float) atan2 (way[n - 1].x - way[n - 2].x, way[n - 1].y - way[n - 2].y); emit (E_WALK).walks.push_back ({ a.id, way }); }
 	}
-	if (dist (a.at, t->at) > range || (range > 1 && !sight (a.at, t->at))) { r.tell.push_back (a.name + " s'approche de " + t->name + "."); return; }
+	if (gap (a, *t) > range || (range > 1 && !sight (a.at, t->at))) { r.tell.push_back (a.name + " s'approche de " + t->name + "."); return; }
+	for (int blow = std::max (1, d["attacks"].asInt (1)); blow > 0 && turn >= 0; blow--) {
+	if (!actor (aid) || !actor (aid)->up () || !actor (tid) || !actor (tid)->up ()) break;
 	Reply q;
-	attack (a, *t, "", 0, q);
+	attack (*actor (aid), *actor (tid), "", 0, q);
 	std::string dmg;
 	bool hit = false;
 	for (auto &k : q.f) { if (k.first == "degats") dmg = k.second; if (k.first == "touche") hit = k.second == "true"; }
 	Actor *aa = actor (aid), *tt = actor (tid);
 	if (aa && tt) r.tell.push_back (aa->name + (hit ? " touche " + tt->name + " (" + dmg + str (" dégâts, il lui reste %d PV).", tt->hp) : " attaque " + tt->name + " et le manque."));
 	for (auto &s : q.tell) r.tell.push_back (s);
+	}
 }
 
 // --- ce que sait le MJ ------------------------------------------------------------------------------------------------
@@ -748,6 +824,7 @@ std::string World::sceneJson (bool full) const
 	std::string out = "{\"id\":" + quote (sceneId) + ",\"nom\":" + quote (s["name"].asStr ()) + ",\"lumiere\":" + quote (light);
 	if (full) {
 		std::string gm = s["gm"].asStr ();
+		EACH (k, (*game)["secrets"]) if (when ((*k)["when"])) gm += std::string (gm.empty () ? "" : " ") + (*k)["text"].asStr ();	// (l'intrigue, à mesure)
 		EACH (k, s["secrets"]) if (when ((*k)["when"])) gm += std::string (" ") + (*k)["text"].asStr ();
 		if (!gm.empty ()) out += ",\"pour_le_mj\":" + quote (gm);
 	}
@@ -759,7 +836,8 @@ std::string World::sceneJson (bool full) const
 		bool open = false;
 		for (int i = 0; i < (d.dx ? a->sh : a->sw) && !open; i++) {
 			Cell in = d.dx ? Cell { d.dx > 0 ? o.x + a->sw - 1 : o.x, o.y + i } : Cell { o.x + i, d.dy > 0 ? o.y + a->sh - 1 : o.y };
-			open = !a->tiles[(size_t) (in.y * a->w () + in.x)].block && !a->tiles[(size_t) ((in.y + d.dy) * a->w () + in.x + d.dx)].block;
+			auto walk = [&] (Cell c) { if (!a->tiles[(size_t) (c.y * a->w () + c.x)].block) return true; for (auto &q : objects) if (q.area == areaId && q.open && (*q.def)["bridges"].asBool () && c.x >= q.at.x && c.y >= q.at.y && c.x < q.at.x + q.w && c.y < q.at.y + q.h) return true; return false; };
+			open = walk (in) && walk ({ in.x + d.dx, in.y + d.dy });
 		}
 		if (open) ex += (ex.empty () ? "" : ",") + quote (d.n) + ":" + quote (visited.count (areaId + "/" + n) ? a->scene (n)["name"].asStr () : "(pas encore vu)");
 	}
@@ -771,6 +849,9 @@ std::string World::sceneJson (bool full) const
 		if (q->kind == "monster") out += str (",\"pv\":\"%d/%d\"", q->hp, q->hpMax);
 		if (full && !q->role.empty () && q->kind != "hero") out += ",\"role\":" + quote (q->role);
 		if (!q->conditions.empty ()) out += ",\"conditions\":" + ids (q->conditions);
+		std::vector<std::string> act;
+		EACH (z, (**a->j)["scenes"]) EACH (d, (*z)["actors"]) if (q->id == (*d)["id"].asStr ()) EACH (k, (*d)["on"]) if (strcmp (k->key, "defeat")) act.push_back (k->key);
+		if (!act.empty ()) out += ",\"actions\":" + ids (act);
 		out += "}", any = true;
 	}
 	out += "],\"objets\":[", any = false;
@@ -784,6 +865,21 @@ std::string World::sceneJson (bool full) const
 	out += "]";
 	if (turn >= 0) { Actor *c = me.current (); out += str (",\"combat\":{\"manche\":%d,\"au_tour_de\":%s}", round, quote (c ? c->id : "").c_str ()); }
 	return out + "}";
+}
+
+std::string World::canDo () const
+{
+	const Area *a = area ();
+	std::string out;
+	if (!a) return out;
+	auto add = [&] (const std::string &id, const Val &on) {
+		std::string l;
+		EACH (k, on) if (strcmp (k->key, "defeat") && !(!strcmp (k->key, "parler") && flag ("fait:" + id + ":parler")) && (!k->isObj () || (when ((*k)["when"]) && !((*k)["once"].asBool (true) && flag ("fait:" + id + ":" + fold (k->key)))))) l += (l.empty () ? "" : ", ") + std::string (k->key);
+		if (!l.empty ()) out += (out.empty () ? "" : " ; ") + id + " (" + l + ")";
+	};
+	for (Actor *q : const_cast<World *> (this)->here ()) EACH (z, (**a->j)["scenes"]) EACH (d, (*z)["actors"]) if (q->id == (*d)["id"].asStr () && !q->dead) add (q->id, (*d)["on"]);
+	for (auto &q : objects) if (q.area == areaId && !q.gone && !q.hidden && inScene (q.at)) add (q.id, (*q.def)["on"]);
+	return out;
 }
 
 std::string World::digest () const
@@ -824,7 +920,7 @@ bool World::save (const std::string &path) const
 		w.beginObj ();
 		text ("id", a.id), text ("name", a.name), text ("model", a.model), text ("kind", a.kind), text ("side", a.side), text ("area", a.area), text ("weapon", a.weapon), text ("voice", a.voice), text ("def", a.def), text ("role", a.role);
 		w.key ("n"), w.beginArr (true);
-		for (int v : { a.player, a.at.x, a.at.y, a.hp, a.hpMax, a.armor, a.level, a.speed, (int) a.hidden, (int) a.dead, (int) a.down, (int) a.stable, a.saveOk, a.saveKo, (int) a.acted, a.moved, a.tests, a.passed, a.kills, a.dealt, a.taken, a.spoke, (int) lroundf (a.face * 1000) }) w.integer (v);
+		for (int v : { a.player, a.at.x, a.at.y, a.hp, a.hpMax, a.armor, a.level, a.speed, (int) a.hidden, (int) a.dead, (int) a.down, (int) a.stable, a.saveOk, a.saveKo, (int) a.acted, a.moved, a.tests, a.passed, a.kills, a.dealt, a.taken, a.spoke, (int) lroundf (a.face * 1000), a.big }) w.integer (v);
 		w.endArr ();
 		map ("abil", a.abil), map ("res", a.res), list ("profs", a.profs), list ("items", a.items), list ("spells", a.spells), list ("held", a.held), list ("conditions", a.conditions);
 		w.endObj ();
@@ -867,7 +963,7 @@ bool World::resume (const std::string &path, std::string &err)
 		a.id = q["id"].asStr (), a.name = q["name"].asStr (), a.model = q["model"].asStr (), a.kind = q["kind"].asStr (), a.side = q["side"].asStr (), a.area = q["area"].asStr (), a.weapon = q["weapon"].asStr (), a.voice = q["voice"].asStr (), a.def = q["def"].asStr (), a.role = q["role"].asStr ();
 		int i = 0;
 		auto g = [&] { return k[(unsigned) i++].asInt (); };
-		a.player = g (), a.at.x = g (), a.at.y = g (), a.hp = g (), a.hpMax = g (), a.armor = g (), a.level = g (), a.speed = g (), a.hidden = g (), a.dead = g (), a.down = g (), a.stable = g (), a.saveOk = g (), a.saveKo = g (), a.acted = g (), a.moved = g (), a.tests = g (), a.passed = g (), a.kills = g (), a.dealt = g (), a.taken = g (), a.spoke = g (), a.face = (float) g () / 1000;
+		a.player = g (), a.at.x = g (), a.at.y = g (), a.hp = g (), a.hpMax = g (), a.armor = g (), a.level = g (), a.speed = g (), a.hidden = g (), a.dead = g (), a.down = g (), a.stable = g (), a.saveOk = g (), a.saveKo = g (), a.acted = g (), a.moved = g (), a.tests = g (), a.passed = g (), a.kills = g (), a.dealt = g (), a.taken = g (), a.spoke = g (), a.face = (float) g () / 1000, a.big = g ();
 		EACH (v, q["abil"]) a.abil[v->key] = v->asInt ();
 		EACH (v, q["res"]) a.res[v->key] = v->asInt ();
 		a.profs = strs (q["profs"]), a.items = strs (q["items"]), a.spells = strs (q["spells"]), a.held = strs (q["held"]), a.conditions = strs (q["conditions"]);

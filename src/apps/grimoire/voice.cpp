@@ -26,7 +26,7 @@ static const Key KEYS[] = {
 	{ "brain", &Config::brain, 0, 0, 0, "le MJ : mistral, claude, conteur (sans réseau), auto" },
 	{ "mistral_key", &Config::mistralKey, 0, 0, 0, "la clé d'API de Mistral : la voix, l'écoute, et le MJ si brain = mistral" },
 	{ "claude_key", &Config::claudeKey, 0, 0, 0, "la clé d'API d'Anthropic, si brain = claude" },
-	{ "mistral_model", &Config::mistralModel, 0, 0, 0, "" }, { "claude_model", &Config::claudeModel, 0, 0, 0, "" }, { "claude_effort", &Config::effort, 0, 0, 0, "low, medium, high : la réflexion avant de répondre" },
+	{ "mistral_model", &Config::mistralModel, 0, 0, 0, "les modèles de Mistral, du préféré au secours, séparés par des virgules" }, { "claude_model", &Config::claudeModel, 0, 0, 0, "" }, { "claude_effort", &Config::effort, 0, 0, 0, "low, medium, high : la réflexion avant de répondre" },
 	{ "stt_model", &Config::sttModel, 0, 0, 0, "" }, { "tts_model", &Config::ttsModel, 0, 0, 0, "" }, { "mistral_url", &Config::mistralUrl, 0, 0, 0, "" }, { "claude_url", &Config::claudeUrl, 0, 0, 0, "" },
 	{ "voice", 0, 0, 0, &Config::voice, "1 : la narration est dite" }, { "volume", 0, 0, &Config::volume, 0, "la voix, 0 à 10" }, { "music", 0, 0, &Config::music, 0, "" }, { "sound", 0, 0, &Config::sound, 0, "" },
 	{ "margin", 0, &Config::margin, 0, 0, "marge du projecteur, en points (la mire : F2)" }, { "both_sides", 0, 0, 0, &Config::turned, "1 : les textes des deux côtés de la table" },
@@ -74,15 +74,20 @@ std::string Config::provider () const
 std::string speakable (const std::string &t)
 {
 	std::string o;
+	int in = 0;		// (une didascalie entre parenthèses ou crochets ne se dit pas)
 	for (size_t i = 0; i < t.size (); i++) {
 		char c = t[i];
+		if (c == '(' || c == '[') { in++; continue; }
+		if (c == ')' || c == ']') { in = std::max (0, in - 1); continue; }
+		if (in) continue;
 		if (c == '*' || c == '#' || c == '`' || c == '_') continue;
 		if (c == '\n' || c == '\r' || c == '\t') c = ' ';
 		if (c == ' ' && (o.empty () || o.back () == ' ')) continue;
 		if (c == '-' && (o.empty ()) && i + 1 < t.size () && t[i + 1] == ' ') continue;
 		o += c;
 	}
-	return trim (o);
+	for (unsigned char c : o) if (isalnum (c) || c == 0xC3 || c == 0xC5) return trim (o);
+	return "";			// (« … » : rien à dire)
 }
 std::vector<std::string> sentences (const std::string &text, size_t min, size_t max)
 {

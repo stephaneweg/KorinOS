@@ -3,18 +3,26 @@ name: armpi-grimoire
 description: Grimoire, le jeu de rôle de table avec un MJ LLM qui parle (src/apps/grimoire, games/) ; décisions de l'utilisateur et état
 ---
 
-Grimoire (28/12/2026) : docs/GRIMOIRE.md. Moteur `src/apps/grimoire`, jeux dans `games/` (le premier : `corbeaux`).
+Grimoire (29/12/2026) : docs/GRIMOIRE.md. Moteur `src/apps/grimoire`, jeux dans `games/` : `corbeaux` (30 min) et `braise`
+(1 h 30 à 2 h, dehors enneigé, donjon, dragon).
 
 Décisions de l'utilisateur :
 - toute la narration est **parlée** ; on n'interrompt pas le MJ (micro ignoré sauf quand il attend une réponse) ;
 - la mémoire du MJ est un **condensé** (statistiques, décisions, comportement observé), cinq minutes de paroles au plus ;
 - les règles dépendent du jeu ; vue du dessus, une scène à la fois, défilement vers la voisine (Zelda sur Game Boy) ;
 - **moteur et jeu séparés**, comme Doom et ses .wad (dossier ou archive `.grim`, mods empilables).
+- le MJ d'essai est Mistral (mistral-small, voxtral) ; **les essais se font d'abord sur Korin PC**, pas sur le Pi ;
+- plus tard : campagnes, sauvegarde sur serveur et rappel « Précédemment… » (docs/etude/GRIMOIRE-CAMPAGNES.md). Serveur en
+  REST, d'abord natif de Korin et lançable sur la même machine (jeu sur localhost), portable ensuite ; sécurité de base
+  seulement (pas de données personnelles, pas exposé à l'extérieur).
 
-État : vérifié sur le banc Linux et contre un faux Mistral et un faux Claude (`tools/grimoire/mock.py`) ; lié pour le Pi.
-Jamais lancé sous Korin, ni avec une vraie clé, ni avec un vrai micro.
+État : vérifié sur le banc Linux, contre un faux Mistral et un faux Claude (`tools/grimoire/mock.py`), et en partie avec le vrai
+Mistral (voxtral-small) ; lié pour le Pi et le PC. Jamais lancé sous Korin, ni avec un vrai micro.
 
 Pièges :
+- un petit modèle raconte au lieu d'appeler l'outil, juge mal une énigme, dévoile l'intrigue : le corriger dans le moteur ou les
+  données (`secrets`, `words`, actions listées), pas par une consigne de plus ;
+- `Model.push()` rend l'objet : écrire `m.push (…) and … and m.pop ()`, jamais `or` (rien ne se dessinerait) ;
 - le rendu, l'interface et la fenêtre sont ceux de Korinville, inclus : `Ui::mark/turn` y ont été ajoutés pour Grimoire ;
 - Claude ne rend pas en texte ce qu'il écrit entre deux outils : le récit d'avant un outil passe par `parler` (« narrateur ») ;
 - l'historique envoyé ne se modifie jamais (blocs de réflexion, cache) : il s'allonge, ou repart du condensé.

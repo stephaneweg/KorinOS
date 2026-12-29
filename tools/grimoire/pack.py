@@ -18,13 +18,18 @@ free = [i for i in range(64) if i not in {p[1] * 16 + p[0] for p in meshlib.P.va
 for n in palette.UNUSED: del meshlib.P[n]
 assert len(free) >= len(palette.COLORS), 'pas assez de couleurs libres : %d pour %d' % (len(free), len(palette.COLORS))
 for (n, c), i in zip(palette.COLORS.items(), free): meshlib._c(n, i, *c)
+for n, k in getattr(palette, 'ALIAS', {}).items(): meshlib.P[n] = meshlib.P[k]      # un nom de couleur de plus, sans place de plus
 import pakfile
 pakfile.TINTS = {}; pakfile.RAWVAR = {}
 pal, _ = pakfile.layers()
 import models, rig
+if getattr(models, 'ONLY_USED', False):     # seulement ce que nomment les fichiers du jeu
+    text = ''.join(open(os.path.join(d, f), encoding='utf-8').read() for d in (game, os.path.join(game, 'areas')) for f in sorted(os.listdir(d)) if f.endswith('.json'))
+    models.ALL[:] = [m for m in models.ALL if '"%s"' % m.name in text]
 names = [m.name for m in models.ALL]; assert len(set(names)) == len(names), [n for n in names if names.count(n) > 1]
 rig.build_clips(); rig.CLIPS[:] = [c for c in rig.CLIPS if c[0] in models.CLIPS]
 assert len(rig.CLIPS) == len(models.CLIPS), set(models.CLIPS) - {c[0] for c in rig.CLIPS}
+assert all(len(m.V) for m in models.ALL), ('modele vide', [m.name for m in models.ALL if not len(m.V)])
 anim = rig.matrices(); assert len(rig.IDS) < 256 and anim[0].shape[0] <= 4096
 pakfile.write(os.path.join(assets, 'models.pak'), models.ALL, pal, set(), anim)
 if '-v' in sys.argv:

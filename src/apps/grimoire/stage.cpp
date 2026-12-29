@@ -34,9 +34,10 @@ vec3 slab_ (vec2 w, vec3 a, vec3 b, float n3, float wear)
 	return mix (a, b, hash_ (i)) * (0.93 + 0.14 * n3) * (1.0 - 0.34 * smoothstep (0.45, 0.485, e)) * wear;
 }
 )";
+// 14 neige, 15 glace, 16 lave (elle éclaire d'elle-même)
 // 9 dalles (vr : la pierre), 10 chemin de terre fondu dans l'herbe (mask : où il continue, E S O N), 11 parquet, 12 rien, 13 terre sombre
 static const char *FLOOR = R"(
-	if (kind >= 9 && kind <= 13) {
+	if (kind >= 9 && kind <= 16) {
 		if (kind == 9) {
 			vec3 a = vr == 1 ? vec3 (0.42, 0.40, 0.36) : vr == 2 ? vec3 (0.27, 0.25, 0.36) : vr == 3 ? vec3 (0.34, 0.40, 0.36) : vec3 (0.33, 0.32, 0.36);
 			c = slab_ (w, a, a * 1.18, n3, 0.92 + 0.12 * n1); spec = 0.10;
@@ -44,6 +45,7 @@ static const char *FLOOR = R"(
 		}
 		else if (kind == 10) {
 			float e = 9.0;
+			if (vr == 1) c = mix (vec3 (0.56, 0.64, 0.78), vec3 (0.78, 0.81, 0.87), smoothstep (0.25, 0.62, n1 * 0.6 + n2 * 0.4));	// (dans la neige)
 			if ((mask & 1) == 0) e = min (e, 1.0 - f.x);
 			if ((mask & 2) == 0) e = min (e, 1.0 - f.y);
 			if ((mask & 4) == 0) e = min (e, f.x);
@@ -58,6 +60,9 @@ static const char *FLOOR = R"(
 			c = mix (c * mix (1.0, 0.86, smoothstep (-0.05, 0.06, e)), p, k);
 		}
 		else if (kind == 11) { float col = floor (w.y * 3.0), y = w.x * 0.5 + hash_ (vec2 (col, 2.0)) * 3.0; c = mix (vec3 (0.42, 0.26, 0.14), vec3 (0.52, 0.34, 0.19), hash_ (vec2 (col, floor (y)))) * (0.90 + 0.16 * n3); c *= 1.0 - 0.4 * max (smoothstep (0.45, 0.485, abs (fract (w.y * 3.0) - 0.5)), smoothstep (0.49, 0.497, abs (fract (y) - 0.5))); }
+		else if (kind == 14) { float h = n1 * 0.6 + n2 * 0.4; c = mix (vec3 (0.56, 0.64, 0.78), vec3 (0.78, 0.81, 0.87), smoothstep (0.25, 0.62, h)) * (0.96 + 0.06 * n3); }
+		else if (kind == 15) { float v = abs (n2 - 0.5) * abs (n1 - 0.48); c = mix (vec3 (0.42, 0.63, 0.78), vec3 (0.66, 0.84, 0.93), n1) * (0.94 + 0.10 * n3); c = mix (vec3 (0.90, 0.97, 1.0), c, smoothstep (0.0, 0.006, v)); spec = 0.45; }
+		else if (kind == 16) { float a = texture (u_noise, w * 0.10 + vec2 (u_time * 0.010, u_time * 0.006)).r, b = texture (u_noise, w * 0.27 - vec2 (u_time * 0.012, -u_time * 0.009)).r; float k = smoothstep (0.30, 0.72, a * 0.65 + b * 0.35); c = mix (vec3 (0.16, 0.05, 0.05), mix (vec3 (0.95, 0.22, 0.04), vec3 (1.0, 0.78, 0.22), smoothstep (0.35, 0.95, k)), smoothstep (0.12, 0.42, k)); }
 		else if (kind == 12) c = vec3 (0.045, 0.04, 0.06);
 		else c = mix (vec3 (0.22, 0.18, 0.16), vec3 (0.31, 0.25, 0.21), n2) * (0.85 + 0.28 * n3);
 		vr = 0;
@@ -68,7 +73,7 @@ void stageHooks () { gfxLimb = LIMB, gfxFloor = FLOOR, gfxFloorFn = FLOORFN, g_m
 
 static int kindOf (const std::string &g)
 {
-	static const struct { const char *n; int k; } K[] = { { "grass", 0 }, { "paving", 2 }, { "field", 3 }, { "dirt", 4 }, { "lawn", 6 }, { "planks", 8 }, { "slabs", 9 }, { "path", 10 }, { "wood", 11 }, { "void", 12 }, { "earth", 13 }, { "water", 0 } };
+	static const struct { const char *n; int k; } K[] = { { "grass", 0 }, { "paving", 2 }, { "field", 3 }, { "dirt", 4 }, { "lawn", 6 }, { "planks", 8 }, { "slabs", 9 }, { "path", 10 }, { "wood", 11 }, { "void", 12 }, { "earth", 13 }, { "snow", 14 }, { "ice", 15 }, { "lava", 16 }, { "water", 0 } };
 	for (auto &k : K) if (g == k.n) return k.k;
 	return 0;
 }
@@ -76,7 +81,7 @@ static float hash (int x, int y, int k) { uint32_t h = (uint32_t) x * 73856093u 
 static v3 vec (const Val &v, v3 d = { 0, 0, 0 }) { return v.isArr () ? v3 { (float) v[0].asDouble (), (float) v[1].asDouble (), (float) v[2].asDouble () } : d; }
 int model (const std::string &n) { auto i = g_models.find (n); return i != g_models.end () ? i->second : g_models[n] = G.model (n.c_str ()); }
 static int clip (const std::string &n) { auto i = g_clips.find (n); return i != g_clips.end () ? i->second : g_clips[n] = G.clip (n.c_str ()); }
-static float clipLen (const std::string &n) { int c = clip (n); return c < 0 ? 0 : (float) G.clips[(size_t) c].count / std::max (1.0f, G.clips[(size_t) c].fps); }
+static float lenOf (int c) { return c < 0 ? 0 : (float) G.clips[(size_t) c].count / std::max (1.0f, G.clips[(size_t) c].fps); }
 
 float Stage::height (Cell c) const
 {
@@ -145,13 +150,13 @@ void Stage::buildArea ()
 			put ((*p)["model"].asStr (), { x, (float) (*p)["y"].asDouble (), z }, (float) (*p)["turn"].asDouble (), (float) (*p)["scale"].asDouble (1), (*p)["variant"].asInt ());
 			lamp ((*p)["light"], x, z);
 		}
-		EACH (p, (*s)["objects"]) lamp ((*p)["light"], (float) (OX + o.x + (*p)["at"][0].asInt ()) + .5f, (float) (OZ + o.y + (*p)["at"][1].asInt ()) + .5f);
+		EACH (p, (*s)["objects"]) if (!(*p)["hidden"].asBool ()) lamp ((*p)["light"], (float) (OX + o.x + (*p)["at"][0].asInt ()) + .5f, (float) (OZ + o.y + (*p)["at"][1].asInt ()) + .5f);
 	}
 	for (int y = 0; y < MAPH; y++) for (int x = 0; x < MAPW; x++) {
 		uint8_t *c = &cells[(size_t) (y * MAPW + x) * 4];
 		const std::string &n = at (x, y);
 		c[0] = (uint8_t) (n.empty () ? outside : kindOf (n));
-		if (n == "path") { auto same = [&] (int i, int j) { return i < 0 || j < 0 || i >= MAPW || j >= MAPH || at (i, j) == "path" || at (i, j) == "planks" || at (i, j) == "paving" || at (i, j) == "slabs"; }; c[1] = (uint8_t) (same (x + 1, y) | same (x, y + 1) << 1 | same (x - 1, y) << 2 | same (x, y - 1) << 3); }
+		if (n == "path") { auto same = [&] (int i, int j) { return i < 0 || j < 0 || i >= MAPW || j >= MAPH || at (i, j) == "path" || at (i, j) == "planks" || at (i, j) == "paving" || at (i, j) == "slabs"; }; c[1] = (uint8_t) (same (x + 1, y) | same (x, y + 1) << 1 | same (x - 1, y) << 2 | same (x, y - 1) << 3); for (int j = -1; j < 2; j++) for (int i = -1; i < 2; i++) if (x + i >= 0 && y + j >= 0 && x + i < MAPW && y + j < MAPH && at (x + i, y + j) == "snow") c[2] = 1; }
 	}
 	// la distance au rivage, signée, adoucie : des berges rondes sur une carte de cases
 	std::vector<float> wet ((size_t) (FW * FH)), tmp (wet.size ());
@@ -195,13 +200,17 @@ Light Stage::preset (const std::string &n) const
 	return o;
 }
 
+int Stage::clipOf (const Vis &v, const std::string &n) { int c = clip (v.model + "_" + n); return c >= 0 ? c : clip (n); }
+static bool bones (const Actor &a) { return a.model.compare (0, 8, "skeleton") == 0; }
+
 // --- les personnages --------------------------------------------------------------------------------------------------
 
-void Stage::rest (Vis &v, const Actor &a) { v.base = a.dead ? (clip ("fall0") >= 0 && a.def.compare (0, 4, "skel") == 0 ? "pile0" : "lie") : a.down ? "lie" : combat && a.side != "neutral" ? "ready" : "idle"; if (clip (v.base) < 0) v.base = "idle"; }
+void Stage::rest (Vis &v, const Actor &a) { v.base = a.dead ? (clip ("fall0") >= 0 && bones (a) ? "pile0" : "lie") : a.down ? "lie" : combat && a.side != "neutral" ? "ready" : "idle"; if (clipOf (v, v.base) < 0) v.base = "idle"; }
 Vis &Stage::make (const Actor &a)
 {
 	Vis &v = vis[a.id];
 	v.model = a.model, v.held = a.held, v.p = pos (a.at), v.p.y = height (a.at), v.face = v.want = a.face, v.hp = (float) a.hp, v.hpMax = (float) a.hpMax, v.t = hash ((int) a.id.size (), a.id[0], 3) * 5, v.shown = !a.hidden, v.path.clear (), v.once.clear ();
+	{ int m = model (a.model); v.tall = a.big && m >= 0 ? G.models[(size_t) m].hi.y * .9f : 1.35f; }
 	rest (v, a);
 	return v;
 }
@@ -258,7 +267,7 @@ void Stage::begin (Ev &e)
 		sub = { n ? n->name : "", e.text, n != nullptr, time };
 		if (e.voice) speech::play (e.voice);
 		cur.len = std::max (1.4f, (float) e.text.size () / 15);	// (le temps de lire, sans voix)
-		if (v && v->shown) { play (*v, clip ("talk") >= 0 ? "talk" : "idle"); if (Vis *h = w->heroes ().empty () ? nullptr : of (w->heroes ()[0]->id)) v->want = atan2f (h->p.x - v->p.x, h->p.z - v->p.z); }
+		if (v && v->shown) { play (*v, clipOf (*v, "talk") >= 0 ? "talk" : "idle"); if (Vis *h = w->heroes ().empty () ? nullptr : of (w->heroes ()[0]->id)) v->want = atan2f (h->p.x - v->p.x, h->p.z - v->p.z); }
 		break;
 	}
 	case E_AREA:
@@ -275,12 +284,12 @@ void Stage::begin (Ev &e)
 		for (auto &k : e.walks) if (Vis *q = of (k.who)) { q->path = k.path, q->step = 0; if (k.path.size () < 2) { q->p = pos (k.path[0]), q->path.clear (); } }
 		break;
 	case E_SPAWN:
-		if (a) { Vis &q = make (*a); q.p = pos (e.at), q.p.y = height (e.at), q.shown = true, q.alpha = 0; if (a->def.compare (0, 4, "skel") == 0 && clip ("rise0") >= 0) play (q, "rise0"), q.alpha = 1; if (!e.extra.empty ()) burst (e.extra, q.p); sounds.push_back ("spawn"); }
+		if (a) { Vis &q = make (*a); q.p = pos (e.at), q.p.y = height (e.at), q.shown = true, q.alpha = 0; if (bones (*a) && clip ("rise0") >= 0) play (q, "rise0"), q.alpha = 1; if (!e.extra.empty ()) burst (e.extra, q.p); sounds.push_back ("spawn"); }
 		cur.len = .7f;
 		break;
 	case E_REMOVE: if (v) { v->shown = false; if (!e.extra.empty ()) burst (e.extra, v->p); } cur.len = .3f; break;
 	case E_ANIM:
-		if (v) { play (*v, e.text); if (t && t != v) v->want = atan2f (t->p.x - v->p.x, t->p.z - v->p.z); }
+		if (v) { if (a) v->held = a->held; play (*v, e.text); if (t && t != v) v->want = atan2f (t->p.x - v->p.x, t->p.z - v->p.z); }
 		if (e.text == "cast") sounds.push_back ("cast");
 		cur.len = e.text == "cast" ? .9f : .5f;
 		break;
@@ -296,7 +305,7 @@ void Stage::begin (Ev &e)
 	case E_HP:
 		if (v) {
 			v->hpAt = time, v->hp = (float) e.b, v->hpMax = (float) e.c;
-			if (e.a) pops.push_back ({ str ("%+d", e.a), { v->p.x, v->p.y + 1.35f, v->p.z }, e.a < 0 ? 0xff6a5cu : 0x7fe08au, time, 30 });
+			if (e.a) pops.push_back ({ str ("%+d", e.a), { v->p.x, v->p.y + v->tall, v->p.z }, e.a < 0 ? 0xff6a5cu : 0x7fe08au, time, 30 });
 			if (e.a < 0) v->flash = 1, sounds.push_back (a && a->kind == "hero" ? "hurt" : "hit"); else if (e.a > 0) sounds.push_back ("heal"), burst ("heal", v->p);
 			if (e.a < 0 && e.b > 0) play (*v, "hit");
 		}
@@ -319,9 +328,10 @@ void Stage::begin (Ev &e)
 	case E_TOAST: toast = e.text, toastAt = time; break;
 	case E_CHOICES: choices = e.list; break;
 	case E_COMBAT:
-		combat = e.a, order = e.list, banner = e.a ? "Combat !" : "Victoire", bannerAt = time, sounds.push_back (e.a ? "combat" : "victory"), cur.len = 1.1f;
+		combat = e.a > 0, order = e.list;
+		if (e.a >= 0) banner = e.a ? "Combat !" : "Victoire", bannerAt = time, sounds.push_back (e.a ? "combat" : "victory"), cur.len = 1.1f;	// (-1 : le groupe a fui ou a été sauvé)
 		if (!combat) turnOf.clear ();
-		for (auto &q : w->actors) if (Vis *x = of (q.id)) if (!q.dead && !q.down) { rest (*x, q); if (!combat && q.kind == "hero") play (*x, "cheer"); }
+		for (auto &q : w->actors) if (Vis *x = of (q.id)) if (!q.dead && !q.down) { rest (*x, q); if (!e.a && q.kind == "hero") play (*x, "cheer"); }
 		break;
 	case E_TURN: turnOf = e.who, cur.len = .35f; break;
 	case E_LIGHT: { bool in = (*w->game)["lights"][light.c_str ()]["indoor"].asDouble () > 0, out = (*w->game)["lights"][e.text.c_str ()]["indoor"].asDouble () > 0; lightFrom = light, light = e.text, lightT = 0; if (in != out) buildArea (); cur.len = .4f; break; }
@@ -339,8 +349,8 @@ void Stage::apply (const Ev &e)	// au milieu d'une attaque ou d'un sort : le cou
 		play (*v, e.ranged ? "throw" : hash ((int) time, 3, 1) < .5f ? "swing" : "slash");
 		sounds.push_back (e.ranged ? "shoot" : "swing");
 		if (e.ranged && t) for (int i = 0; i < 9; i++) { float k = (float) i / 9; v3 p = v->p + (t->p - v->p) * k; sparks.push_back ({ { p.x, .8f, p.z }, { 0, 0, 0 }, .15f + k * .25f, .15f + k * .25f, .09f, 0xc8e8ffu, 0, 0 }); }
-		if (!e.ok) { if (t) pops.push_back ({ "Raté", { t->p.x, t->p.y + 1.35f, t->p.z }, 0xd8dcecu, time, 22 }); if (t && t->base != "lie") play (*t, "block"); }
-		else if (e.crit && t) pops.push_back ({ "Critique !", { t->p.x, t->p.y + 1.7f, t->p.z }, 0xffd45cu, time, 28 }), shake = .5f;
+		if (!e.ok) { if (t) pops.push_back ({ "Raté", { t->p.x, t->p.y + t->tall, t->p.z }, 0xd8dcecu, time, 22 }); if (t && t->base != "lie") play (*t, "block"); }
+		else if (e.crit && t) pops.push_back ({ "Critique !", { t->p.x, t->p.y + t->tall + .35f, t->p.z }, 0xffd45cu, time, 28 }), shake = .5f;
 		if (e.ok && t) burst (e.extra.empty () ? "impact" : e.extra, t->p, .8f);
 	} else if (e.k == E_ANIM && e.a == 1 && t) {
 		for (int i = 0; i < 12; i++) { float k = (float) i / 12; v3 p = v->p + (t->p - v->p) * k; sparks.push_back ({ { p.x, .9f, p.z }, { 0, .2f, 0 }, .15f + k * .35f, .15f + k * .35f, .13f, 0xffc0a0u, 1, 0 }); }
@@ -363,7 +373,7 @@ void Stage::update (float dt, float now, bool hurry)
 		std::string v;
 		if (Actor *a = e.who.empty () ? nullptr : w->actor (e.who)) v = a->voice;
 		if (v.empty ()) v = (*w->game)["voice"].asStr ("fr_marie");
-		int id = speech::say (e.text, v.find ("{}") != std::string::npos ? replaceAll (v, "{}", e.extra) : std::count (v.begin (), v.end (), '_') < 2 ? v + "_" + e.extra : v);
+		int id = speech::say (e.text, v.find ("{}") != std::string::npos ? replaceAll (v, "{}", e.extra) : std::count (v.begin (), v.end (), '_') < 2 && !isdigit ((unsigned char) v.back ()) ? v + "_" + e.extra : v);
 		e.voice = id ? id : -1;
 	}
 	for (auto &e : w->ev) if (e.voice < 0) e.voice = 0, e.b = 1;	// (pas de voix)
@@ -409,7 +419,7 @@ void Stage::update (float dt, float now, bool hurry)
 		} else if (Actor *a = w->actor (k.first)) if (w->ev.empty () && !cur.on) v.want = v.once.empty () && a->kind == "hero" && !combat ? v.want : v.want;
 		float d = remainderf (v.want - v.face, 2 * PI);
 		v.face += d * std::min (1.0f, dt * 11), v.t += dt, v.alpha = std::min (1.0f, v.alpha + dt * 2.5f), v.flash = std::max (0.0f, v.flash - dt * 3);
-		if (!v.once.empty ()) { float l = clipLen (v.once); if (l <= 0 || time - v.once0 > (v.once == "talk" ? 60 : l)) v.once.clear (), v.t = 0; }
+		if (!v.once.empty ()) { float l = lenOf (clipOf (v, v.once)); if (l <= 0 || time - v.once0 > (v.once == "talk" ? 60 : l)) v.once.clear (), v.t = 0; }
 	}
 	if (stepped && ++walked % 2) sounds.push_back ("step");
 	for (auto &o : w->objects) if (o.area == shownArea) {	// (l'état du monde a de l'avance : les objets suivent quand la file est passée)
@@ -466,8 +476,8 @@ void Stage::draw (int fbo, int vw, int vh)
 		Vis &q = k.second;
 		if (!q.shown || !G.visible (q.p, 2)) continue;
 		std::string c = !q.once.empty () ? q.once : !q.path.empty () ? "walk" : q.base;
-		int ci = clip (c);
-		if (ci < 0) ci = clip ("idle");
+		int ci = clipOf (q, c);
+		if (ci < 0) ci = clipOf (q, "idle");
 		Inst i = inst (q.p, q.face, .75f + .25f * q.alpha, 0, 0);
 		i.b[2] = ci < 0 ? 0 : G.clipRow (ci, !q.once.empty () ? time - q.once0 : q.t);
 		if (q.flash > 0) i.tint[0] = 255, i.tint[1] = 90, i.tint[2] = 70, i.tint[3] = (uint8_t) (q.flash * 170);
