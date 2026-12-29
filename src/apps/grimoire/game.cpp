@@ -279,17 +279,18 @@ void Table::cards ()
 		Vis *v = stage.vis.count (h->id) ? &stage.vis[h->id] : nullptr;
 		bool sel = h->player == active && (phase == IDLE || phase == REC || phase == HEAR), turn = stage.turnOf == h->id;
 		float hp = v ? v->hp : (float) h->hp, mx = v ? v->hpMax : (float) h->hpMax;
+		bool up = h->up () || (v && v->hp >= 1);	// (la fiche suit ce que l'image a déjà montré, pas l'état en avance)
 		uint32_t c = PC[s & 7];
-		plate (x, y, W, H, h->up () ? .84f : .62f);
+		plate (x, y, W, H, up ? .84f : .62f);
 		if (sel || turn) U.border (x - 2, y - 2, W + 4, H + 4, 16, turn && !sel ? 1.5f : 3, c, sel ? .75f + .25f * sinf (now * 5) : .6f);
-		U.icon (model (h->model), x + 34, y + 35, 62, 0, h->up () ? 1 : .5f, !h->up ());
+		U.icon (model (h->model), x + 34, y + 35, 62, 0, up ? 1 : .5f, !up);
 		U.rect (x + 6, y + 6, 20, 20, 10, c), U.text (x + 16, y + 21, 14, str ("%d", h->player), INK, CENTER);
-		U.fit (x + 70, y + 23, 17, W - 80, h->name, h->up () ? PAPER : 0x9a90a5);
+		U.fit (x + 70, y + 23, 17, W - 80, h->name, up ? PAPER : 0x9a90a5);
 		U.bar (x + 70, y + 32, W - 84, 11, mx > 0 ? hp / mx : 0, hp * 4 <= mx ? 0xe0503f : hp * 2 <= mx ? 0xe6a23c : 0x6cc265, 0x3a3046);
 		U.text (x + W - 14, y + 58, 12, str ("%d/%d", (int) hp, (int) mx), DIM, RIGHT);
 		float rx = x + 70;
-		for (auto &r : h->res) { const Val &d = (*world->rules)["resources"][r.first.c_str ()]; for (int i = 0; i < r.second && i < 6; i++) U.rect (rx, y + 50, 9, 9, 4.5f, (uint32_t) strtoul (d["color"].asStr ("7fb2ff"), nullptr, 16)), rx += 12; }
-		if (!h->up ()) U.text (x + 70, y + 60, 12, h->dead ? "Mort" : "À terre", 0xff8a7a);
+		for (auto &r : h->res) { const Val &d = (*world->rules)["resources"][r.first.c_str ()]; for (int i = 0; up && i < r.second && i < 6; i++) U.rect (rx, y + 50, 9, 9, 4.5f, (uint32_t) strtoul (d["color"].asStr ("7fb2ff"), nullptr, 16)), rx += 12; }
+		if (!up) U.text (x + 70, y + 60, 12, h->dead ? "Mort" : "À terre", 0xff8a7a);
 		else if (!h->conditions.empty ()) U.text (rx + 2, y + 59, 11, (*world->rules)["conditions"][h->conditions[0].c_str ()]["name"].asStr (), 0xd8b0ff);
 		if (top && cfg.turned) U.turn (m, U.w / 2, U.h / 2, 2);
 	}
