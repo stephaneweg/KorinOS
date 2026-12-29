@@ -31,4 +31,9 @@ Pièges :
 - `Model.push()` rend l'objet : écrire `m.push (…) and … and m.pop ()`, jamais `or` (rien ne se dessinerait) ;
 - le rendu, l'interface et la fenêtre sont ceux de Korinville, inclus : `Ui::mark/turn` y ont été ajoutés pour Grimoire ;
 - Claude ne rend pas en texte ce qu'il écrit entre deux outils : le récit d'avant un outil passe par `parler` (« narrateur ») ;
+- Claude Code (29/12, demande de l'utilisateur : « claude cli se connecte en MCP au jeu ») : `claudecode.cpp`, le jeu lance la CLI
+  comme le copilote de Koton ; pas d'outil « demander » qui bloque, un tour = un message. La consigne passe par
+  `--system-prompt-file` ; `/bin/claude` de Korin ajoute ses serveurs MCP (korin, cortex), cachés par `--disallowedTools`. Vrai
+  Claude sur le banc : première phrase 1 à 2 s, 4 à 8 s quand il appelle des outils avant ; opus bien meilleur conteur que haiku.
+  Pas essayé dans Korin ;
 - l'historique envoyé ne se modifie jamais (blocs de réflexion, cache) : il s'allonge, ou repart du condensé.

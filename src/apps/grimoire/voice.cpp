@@ -17,16 +17,16 @@ Usage usage;
 static pthread_mutex_t g_um = PTHREAD_MUTEX_INITIALIZER;
 UsageLock::UsageLock () { pthread_mutex_lock (&g_um); }
 UsageLock::~UsageLock () { pthread_mutex_unlock (&g_um); }
-double Usage::cost (const Config &c) const { return ((double) (in - cached) * c.priceIn + (double) cached * (c.priceCached > 0 ? c.priceCached : c.priceIn) + (double) out * c.priceOut) / 1e6 + heard / 60 * c.priceStt + (double) chars / 1000 * c.priceTts; }
+double Usage::cost (const Config &c) const { return (c.provider () == "claude-code" ? 0 : (double) (in - cached) * c.priceIn + (double) cached * (c.priceCached > 0 ? c.priceCached : c.priceIn) + (double) out * c.priceOut) / 1e6 + heard / 60 * c.priceStt + (double) chars / 1000 * c.priceTts; }
 
 static std::string trim (const std::string &s) { size_t a = s.find_first_not_of (" \t\r\n"), b = s.find_last_not_of (" \t\r\n"); return a == std::string::npos ? "" : s.substr (a, b - a + 1); }
 
 struct Key { const char *n; std::string Config::*s; float Config::*f; int Config::*i; bool Config::*b; const char *help; };
 static const Key KEYS[] = {
-	{ "brain", &Config::brain, 0, 0, 0, "le MJ : mistral, claude, conteur (sans réseau), auto" },
+	{ "brain", &Config::brain, 0, 0, 0, "le MJ : mistral, claude, claude-code (la CLI, avec votre compte Claude), conteur (sans réseau), auto" },
 	{ "mistral_key", &Config::mistralKey, 0, 0, 0, "la clé d'API de Mistral : la voix, l'écoute, et le MJ si brain = mistral" },
 	{ "claude_key", &Config::claudeKey, 0, 0, 0, "la clé d'API d'Anthropic, si brain = claude" },
-	{ "mistral_model", &Config::mistralModel, 0, 0, 0, "les modèles de Mistral, du préféré au secours, séparés par des virgules" }, { "claude_model", &Config::claudeModel, 0, 0, 0, "" }, { "claude_effort", &Config::effort, 0, 0, 0, "low, medium, high : la réflexion avant de répondre" },
+	{ "mistral_model", &Config::mistralModel, 0, 0, 0, "les modèles de Mistral, du préféré au secours, séparés par des virgules" }, { "claude_model", &Config::claudeModel, 0, 0, 0, "" }, { "claude_code_model", &Config::codeModel, 0, 0, 0, "opus, sonnet ou haiku, si brain = claude-code" }, { "claude_effort", &Config::effort, 0, 0, 0, "low, medium, high : la réflexion avant de répondre" },
 	{ "stt_model", &Config::sttModel, 0, 0, 0, "" }, { "tts_model", &Config::ttsModel, 0, 0, 0, "" }, { "mistral_url", &Config::mistralUrl, 0, 0, 0, "" }, { "claude_url", &Config::claudeUrl, 0, 0, 0, "" },
 	{ "voice", 0, 0, 0, &Config::voice, "1 : la narration est dite" }, { "volume", 0, 0, &Config::volume, 0, "la voix, 0 à 10" }, { "music", 0, 0, &Config::music, 0, "" }, { "sound", 0, 0, &Config::sound, 0, "" },
 	{ "margin", 0, &Config::margin, 0, 0, "marge du projecteur, en points (la mire : F2)" }, { "both_sides", 0, 0, 0, &Config::turned, "1 : les textes des deux côtés de la table" },
@@ -65,6 +65,7 @@ std::string Config::ini (bool keys) const
 std::string Config::provider () const
 {
 	if (brain == "mistral" || brain == "claude") return (brain == "claude" ? claudeKey : mistralKey).empty () ? "conteur" : brain;
+	if (brain == "claude-code") return brain;
 	if (brain == "auto") return !mistralKey.empty () ? "mistral" : !claudeKey.empty () ? "claude" : "conteur";
 	return "conteur";
 }

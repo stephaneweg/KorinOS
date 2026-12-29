@@ -4,7 +4,7 @@
 // le condensé que fait le moteur (World::digest : statistiques, décisions, ce que le MJ a noté du comportement des joueurs).
 // Entre deux condensés la conversation ne fait que s'allonger, sans rien changer d'avant : le cache des services tient, et la
 // réflexion de Claude reste valable. Au condensé, une conversation neuve commence : ses tours gardés sont réduits à leur texte.
-#include "master.h"
+#include "talker.h"
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -46,8 +46,11 @@ void emitSpeech (World &w, const std::string &who, const std::string &text, cons
 		Ev &e = w.emit (E_SAY, who);
 		e.text = s, e.extra = emo;
 		if (who.empty () && s.find ('?') != std::string::npos) {	// « Et toi, Mira, que fais-tu ? » : la parole ira à Mira
-			std::string f = fold (s); size_t last = 0; bool any = false;
-			for (Actor *h : w.heroes (true)) { size_t p = f.rfind (fold (h->name)); if (p != std::string::npos && (!any || p >= last)) any = true, last = p, w.called = h->id; }
+			std::string f = fold (s); size_t last = 0; int any = 0;	// (« Mira, tu suis Aldric ? » : le nom suivi d'une virgule d'abord)
+			for (Actor *h : w.heroes (true)) {
+				std::string n = fold (h->name);
+				for (int k = 2; k; k--) { size_t p = f.rfind (k > 1 ? n + "," : n); if (p != std::string::npos && (k > any || (k == any && p >= last))) { any = k, last = p, w.called = h->id; break; } }
+			}
 		}
 	}
 }
@@ -100,17 +103,68 @@ static std::string rulesText (const World &w)
 	return s;
 }
 
+std::string systemText (const World &w) { return RULES + rulesText (w); }
+
+// --- ce que les cerveaux ont en commun (talker.h) ----------------------------------------------------------------------
+
+std::string Talker::cues (World &w, const std::string &what)
+{
+	std::string can;	// (sous ses yeux au moment de choisir l'outil : un petit modèle a déjà oublié les consignes du début)
+	if (!what.compare (0, 7, "joueur ")) {
+		can = "\n[Ton : animateur chaleureux. Réponds à ce que ce joueur vient de dire, avec tes mots, sans recopier « infos ». Une pointe d'humour si le moment s'y prête, aucune devant un deuil. Exemple, pour « on peut goûter ? » : « Goûter ? À ce prix-là, vous finissez la marmite ! Asseyez-vous, j'ai un souci plus gros que mon chaudron. »]";
+		can += w.hint ();
+		can += w.turn >= 0 ? "\n[COMBAT en cours. Si le joueur agit, appeler d'abord attaquer, lancer_sort, deplacer ou interagir, puis fin_de_tour ; raconter seulement ensuite ce que disent leurs réponses." : "\n[AVANT de raconter, l'outil. S'il attaque quelqu'un : commencer_combat, puis attaquer. Ne raconte jamais un coup, réussi ou manqué, sans la réponse de l'outil. S'il va quelque part dans la scène : deplacer. S'il propose quelque chose à tout le groupe : proposer_vote.";
+		std::string l = w.canDo ();
+		if (!l.empty ()) can += " Si cette parole correspond à une action prévue ici, interagir : " + l;
+		can += "]";
+	} else can = w.hint ();
+	return can;
+}
+std::string Talker::recap (World &w)
+{
+	while (!turns.empty () && w.played - turns.front ().at > 150) turns.pop_front ();
+	std::string t = "[État du jeu]\nGroupe : " + w.partyJson () + "\nScène : " + w.sceneJson (true) + "\nTa mémoire :\n" + w.digest ();
+	if (!turns.empty ()) { t += "\n\n[Les derniers échanges]"; for (auto &q : turns) t += "\n" + q.user + "\nToi : " + q.said; }
+	return t;
+}
+void Talker::narrate (World &w, const std::string &t)
+{
+	emitSpeech (w, "", t, "neutral"), said = true;
+	if (!turns.empty ()) turns.back ().said += (turns.back ().said.empty () ? "" : " ") + t;
+}
+std::string Talker::tool (World &w, const std::string &name, const std::string &args)
+{
+	std::string r;
+	bool talk = name == "parler" && args.find ("narrateur") == std::string::npos;
+	w.endsTurn = false;
+	if (talk && ++talks > 3) r = "{\"ok\":false,\"erreur\":\"les personnages ont assez parlé à ce tour : ne pas redire cette réplique, laisser les joueurs répondre (attendre_joueur)\"}";
+	else if (++calls > 24) r = "{\"ok\":false,\"erreur\":\"trop d'outils dans ce tour : finir le récit et rendre la parole\"}";
+	else {
+		size_t before = w.ev.size ();
+		r = w.call (name, args);
+		for (size_t i = before; i < w.ev.size (); i++) if (w.ev[i].k == E_SAY) { said = true; if (!turns.empty ()) turns.back ().said += " « " + w.ev[i].text + " »"; }
+	}
+	if (traceTools) printf ("  %s %s\n    -> %s\n", name.c_str (), args.c_str (), r.c_str ()), fflush (stdout);
+	return r;
+}
+void Talker::text (const std::string &d)
+{
+	buf += d;
+	size_t cut = 0;
+	for (size_t i = 0; i + 1 < buf.size (); i++) if ((strchr (".!?\n", buf[i]) || (i >= 2 && !buf.compare (i - 2, 3, "…"))) && (buf[i + 1] == ' ' || buf[i + 1] == '\n') && i > 24 && buf.compare (i + 1, 3, " »")) cut = i + 1;
+	if (cut) speak (buf.substr (0, cut)), buf.erase (0, cut);
+}
+
 // --- un cerveau en ligne : un fil parle au service, le jeu exécute les outils -----------------------------------------
 
 struct ToolCall { std::string id, name, args; };
-struct Turn { std::string user, said; double at; };		// pour repartir après un condensé
 
-class Online : public Master
+class Online : public Talker
 {
 public:
 	Online (const Config &c, const World &w) : cfg (c)
 	{
-		system = std::string (RULES) + rulesText (w);
+		system = systemText (w);
 		tools = "";
 		http.cancel = &stop;
 		http.timeoutMs = 60000;
@@ -128,25 +182,16 @@ public:
 	void turn (World &w, const std::string &what) override
 	{
 		if (active || !up) return;
-		std::string can;	// (sous ses yeux au moment de choisir l'outil : un petit modèle a déjà oublié les consignes du début)
-		if (!what.compare (0, 7, "joueur ")) {
-			can = "\n[Ton : animateur chaleureux. Réponds à ce que ce joueur vient de dire, avec tes mots, sans recopier « infos ». Une pointe d'humour si le moment s'y prête, aucune devant un deuil. Exemple, pour « on peut goûter ? » : « Goûter ? À ce prix-là, vous finissez la marmite ! Asseyez-vous, j'ai un souci plus gros que mon chaudron. »]";
-			can += w.hint ();
-			can += w.turn >= 0 ? "\n[COMBAT en cours. Si le joueur agit, appeler d'abord attaquer, lancer_sort, deplacer ou interagir, puis fin_de_tour ; raconter seulement ensuite ce que disent leurs réponses." : "\n[AVANT de raconter, l'outil. S'il attaque quelqu'un : commencer_combat, puis attaquer. Ne raconte jamais un coup, réussi ou manqué, sans la réponse de l'outil. S'il va quelque part dans la scène : deplacer. S'il propose quelque chose à tout le groupe : proposer_vote.";
-			std::string l = w.canDo ();
-			if (!l.empty ()) can += " Si cette parole correspond à une action prévue ici, interagir : " + l;
-			can += "]";
-		} else can = w.hint ();
+		std::string can = cues (w, what);
 		// le condensé : au premier tour, puis dès que la conversation dépasse cinq minutes
 		if (hist.empty () || (!turns.empty () && w.played - turns.front ().at > 300)) {
-			while (!turns.empty () && w.played - turns.front ().at > 150) turns.pop_front ();
-			std::string t = "[État du jeu]\nGroupe : " + w.partyJson () + "\nScène : " + w.sceneJson (true) + "\nTa mémoire :\n" + w.digest ();
-			if (!turns.empty ()) { t += "\n\n[Les derniers échanges]"; for (auto &q : turns) t += "\n" + q.user + "\nToi : " + q.said; }
+			std::string t = recap (w);
 			hist.clear (), open.clear ();
 			userText (t + "\n\n[Maintenant]\n" + what + can);
 		} else userText (what + can);
 		turns.push_back ({ what, "", w.played });
-		calls = talks = 0, said = talkNow = false, active = true, waitEnd = false;
+		fresh (), talkNow = false;
+		active = true, waitEnd = false;
 		post ();
 	}
 	bool retry () override	// (la conversation est intacte : elle n'a gardé que les réponses complètes)
@@ -168,25 +213,15 @@ public:
 				pthread_mutex_unlock (&mu);
 				if (!any) return;
 			}
-			if (o.k == Out::SAY) { emitSpeech (w, "", o.text, "neutral"), said = true; if (!turns.empty ()) turns.back ().said += (turns.back ().said.empty () ? "" : " ") + o.text; }
+			if (o.k == Out::SAY) narrate (w, o.text);
 			else if (o.k == Out::FAIL) fault = o.text, active = false;
 			else {	// la réponse est complète : ses outils, puis la suite
 				hist.push_back (o.text);
 				bool end = false;
 				std::vector<std::string> res;
 				for (auto &c : o.calls) {
-					std::string r;
-					bool talk = c.name == "parler" && c.args.find ("narrateur") == std::string::npos;
-					if (talk && ++talks > 3) r = "{\"ok\":false,\"erreur\":\"les personnages ont assez parlé à ce tour : ne pas redire cette réplique, laisser les joueurs répondre (attendre_joueur)\"}";
-					else if (++calls > 24) r = "{\"ok\":false,\"erreur\":\"trop d'outils dans ce tour : finir le récit et rendre la parole\"}";
-					else {
-						size_t before = w.ev.size ();
-						r = w.call (c.name, c.args);
-						end |= w.endsTurn;
-						for (size_t i = before; i < w.ev.size (); i++) if (w.ev[i].k == E_SAY) { said = true; if (!turns.empty ()) turns.back ().said += " « " + w.ev[i].text + " »"; }
-					}
-					if (traceTools) printf ("  %s %s\n    -> %s\n", c.name.c_str (), c.args.c_str (), r.c_str ()), fflush (stdout);
-					res.push_back (r);
+					res.push_back (tool (w, c.name, c.args));
+					end |= w.endsTurn;
 				}
 				if (!o.calls.empty ()) toolResults (o.calls, res);
 				rounds = o.calls.empty () ? 0 : rounds + 1;
@@ -207,7 +242,6 @@ protected:
 	std::string system, tools;
 	std::vector<std::string> hist;		// les messages, déjà en JSON, jamais modifiés (seulement prolongés)
 	std::vector<std::string> open;		// des résultats d'outils qui attendent le prochain message
-	std::deque<Turn> turns;
 	Http http;
 
 	volatile bool talkNow = false;
@@ -218,9 +252,6 @@ protected:
 	// une requête (fil du réseau) : donne le texte à mesure ; reply : le message à garder ; -> faux, err
 	virtual bool ask (const std::vector<std::string> &h, std::string &reply, std::vector<ToolCall> &calls, std::string &err) = 0;
 
-	// le texte qui arrive : dit dès qu'une phrase est complète
-	void text (const std::string &d) { buf += d; size_t cut = 0; for (size_t i = 0; i + 1 < buf.size (); i++) if ((strchr (".!?\n", buf[i]) || (i >= 2 && !buf.compare (i - 2, 3, "…"))) && (buf[i + 1] == ' ' || buf[i + 1] == '\n') && i > 24 && buf.compare (i + 1, 3, " »")) cut = i + 1; if (cut) { speak (buf.substr (0, cut)); buf.erase (0, cut); } }
-	void flush () { std::string b; b.swap (buf); speak (b); }
 	std::string failure (int code)
 	{
 		std::string e = http.err.substr (0, 240);
@@ -233,15 +264,15 @@ private:
 	pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
 	pthread_cond_t cv = PTHREAD_COND_INITIALIZER;
 	pthread_t th;
-	bool up = false, quit = false, asked = false, active = false, said = false, waitEnd = false;
-	int calls = 0, talks = 0, rounds = 0;
+	bool up = false, quit = false, asked = false, active = false, waitEnd = false;
+	int rounds = 0;
 	volatile bool stop = false;
 	std::vector<std::string> req;
 	std::deque<Out> out;
-	std::string buf, fault;
+	std::string fault;
 
 	void push (Out o) { pthread_mutex_lock (&mu), out.push_back (std::move (o)), pthread_mutex_unlock (&mu); }
-	void speak (const std::string &t) { if (speakable (t).empty ()) return; Out o; o.text = t; push (o); spoke = true; }
+	void speak (const std::string &t) override { if (speakable (t).empty ()) return; Out o; o.text = t; push (o); spoke = true; }
 	bool spoke = false;
 	void post () { pthread_mutex_lock (&mu), req = hist, asked = true, pthread_cond_signal (&cv), pthread_mutex_unlock (&mu); }
 	void loop ()
@@ -371,8 +402,7 @@ public:
 	Claude (const Config &c, const World &w) : Online (c, w)
 	{
 		tools = w.toolsJson ("anthropic");
-		// (Claude ne rend pas le texte écrit entre deux outils : le récit d'avant un outil doit passer par parler)
-		system += "\n\nPRÉCISION : le texte que tu écris avant un appel d'outil n'est pas entendu. Appelle d'abord les outils, puis raconte dans ta réponse finale ; elle rend la parole aux joueurs. Pour raconter quelque chose avant un outil, utilise parler avec le personnage « narrateur ». N'appelle attendre_joueur que si tout ton récit est déjà passé par parler.";
+		system += CLAUDE_NOTE;
 	}
 	const char *name () const override { return "Claude"; }
 protected:
@@ -575,6 +605,7 @@ std::unique_ptr<Master> makeMaster (const Config &c, const World &w)
 {
 	std::string p = c.provider ();
 	if (p == "mistral") return std::make_unique<Mistral> (c, w);
+	if (p == "claude-code") return makeClaudeCode (w, c);
 	if (p == "claude") return std::make_unique<Claude> (c, w);
 	return std::make_unique<Teller> ();
 }

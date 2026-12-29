@@ -59,7 +59,7 @@ std::string World::hint ()
 	if (vote.open) {
 		std::string who;
 		for (Actor *v : voters ()) who += (who.empty () ? "" : ", ") + v->name;
-		if (speaker == vote.by) return s + "\n[VOTE ouvert : dis en une phrase ce que propose " + actor (str ("%d", vote.by))->name + ", puis demande à " + voters ()[0]->name + " si c'est d'accord. Ne fais rien de la proposition, n'en raconte pas la suite, et ne vote pas : chacun répondra de sa voix.]";
+		if (speaker == vote.by) return s + "\n[VOTE ouvert : dis en une phrase ce que propose " + actor (str ("%d", vote.by))->name + " (« " + vote.what + " »), puis demande à " + voters ()[0]->name + " si c'est d'accord. Ne fais rien de la proposition, n'en raconte pas la suite, et ne vote pas : chacun répondra de sa voix.]";
 		return s + "\n[VOTE en cours : " + actor (str ("%d", vote.by))->name + " propose « " + vote.what + " ». On attend l'avis de : " + who + ". Si ce joueur se prononce, appeler voter ; s'il hésite ou pose une question, réponds-lui en une phrase, avec ce que les personnages savent et sans répéter sa question, puis redemande-lui son avis. Ne fais rien de la proposition avant la fin du vote.]";
 	}
 	if (Actor *n = nextUp ()) s += "\n[Ensuite, la parole passe à " + n->name + str (" (joueur %d)", n->player) + ". Ta dernière phrase est une question précise posée à " + n->name + ", pas à celui qui vient de parler.]";

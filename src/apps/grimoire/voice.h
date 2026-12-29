@@ -9,9 +9,9 @@
 namespace gr {
 
 struct Config {			// HOME:/grimoire/config.ini, et le coffre à secrets pour les clés quand il y en a un
-	std::string brain = "auto";		// mistral, claude, conteur (sans réseau), auto : le premier qui a sa clé
+	std::string brain = "auto";		// mistral, claude, claude-code, conteur (sans réseau), auto : le premier qui a sa clé
 	std::string mistralKey, claudeKey;
-	std::string mistralModel = "mistral-small-latest, voxtral-small-latest", claudeModel = "claude-opus-5-6", effort = "low";
+	std::string mistralModel = "mistral-small-latest, voxtral-small-latest", claudeModel = "claude-opus-5-6", codeModel = "opus", effort = "low";
 	std::string sttModel = "voxtral-mini-latest", ttsModel = "voxtral-mini-tts-3-1";
 	std::string mistralUrl = "https://api.mistral.ai", claudeUrl = "https://api.anthropic.com";
 	bool voice = true; int volume = 9, music = 5, sound = 7;
@@ -21,7 +21,7 @@ struct Config {			// HOME:/grimoire/config.ini, et le coffre à secrets pour les
 	float priceIn = 0, priceOut = 0, priceCached = 0, priceStt = 0, priceTts = 0;
 	void parse (const std::string &ini);
 	std::string ini (bool keys) const;
-	std::string provider () const;		// « mistral », « claude » ou « conteur »
+	std::string provider () const;		// « mistral », « claude », « claude-code » ou « conteur »
 };
 
 struct Usage { long in = 0, out = 0, cached = 0, chars = 0, calls = 0; double heard = 0, spoken = 0; double cost (const Config &c) const; };

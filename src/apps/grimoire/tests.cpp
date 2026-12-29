@@ -118,6 +118,11 @@ static void party (Check &C, Table &t)
 
 	emitSpeech (w, "", "Bonjour à tous !", "neutral"), emitSpeech (w, "", "Bienvenue à Hautecombe, un village enneigé où la peur se cache.", "neutral"), w.ev.clear ();
 	emitSpeech (w, "", "Bonjour à tous ! Bienvenue à Hautecombe, un village enneigé où la peur se cache.", "neutral"), C (w.ev.empty (), "le narrateur ne redit pas ses phrases, même recollées"), w.ev.clear ();
+	{	// à qui le MJ s'adresse : le nom suivi d'une virgule passe avant celui dont on parle
+		std::string a = w.hero (1)->name, b = w.hero (2)->name;
+		emitSpeech (w, "", b + ", toi qui as l'oreille fine, redis-nous ce que disait " + a + " : d'accord ?", "neutral"), C (w.called == w.hero (2)->id, "la question va à celui qu'on interpelle"), w.ev.clear ();
+		emitSpeech (w, "", "Une dernière chose : que cherches-tu donc, " + a + " ?", "neutral"), C (w.called == w.hero (1)->id, "ou au dernier nommé"), w.ev.clear (), w.called.clear ();
+	}
 
 	std::string seq;
 	for (int i = 0, p = 1; i < 8; i++) speak (p), w.call ("attendre_joueur", str ("{\"joueur\":%d}", i % 2 ? 0 : p)), p = w.whoseTurn (), seq += str ("%d", p);

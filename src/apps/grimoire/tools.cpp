@@ -529,11 +529,11 @@ static std::string schema (const std::vector<Param> &ps)
 
 std::string World::toolsJson (const char *style) const
 {
-	bool claude = !strcmp (style, "anthropic");
+	bool claude = !strcmp (style, "anthropic"), mcp = !strcmp (style, "mcp");
 	std::string s = "[";
 	auto add = [&] (const std::string &n, const std::string &h, const std::string &p) {
 		s += s.size () > 1 ? "," : "";
-		if (claude) s += "{\"name\":" + quote (n) + ",\"description\":" + quote (h) + ",\"input_schema\":" + p + "}";
+		if (claude || mcp) s += "{\"name\":" + quote (n) + ",\"description\":" + quote (h) + (mcp ? ",\"inputSchema\":" : ",\"input_schema\":") + p + "}";
 		else s += "{\"type\":\"function\",\"function\":{\"name\":" + quote (n) + ",\"description\":" + quote (h) + ",\"parameters\":" + p + "}}";
 	};
 	for (auto &t : table ()) add (t.name, t.help, schema (t.params));

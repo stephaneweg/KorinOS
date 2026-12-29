@@ -1,5 +1,6 @@
 // master.h -- Grimoire : le maître du jeu. Un cerveau reçoit ce que disent les joueurs, raconte (le texte part phrase par
-// phrase vers la voix) et agit par les outils. Trois cerveaux : Mistral, Claude, et le conteur, sans réseau ni LLM.
+// phrase vers la voix) et agit par les outils. Quatre cerveaux : Mistral, Claude par
+// son API, Claude Code (la CLI, avec le compte de l'utilisateur), et le conteur, sans réseau ni LLM.
 #pragma once
 #include <memory>
 #include <string>
@@ -25,6 +26,7 @@ std::unique_ptr<Master> makeMaster (const Config &c, const World &w);
 void emitSpeech (World &w, const std::string &who, const std::string &text, const std::string &emotion);	// une réplique, coupée en phrases
 
 // les conversations, pour les essais : la requête que le cerveau enverrait
+std::string claudeCli ();	// où est Claude Code (« » : pas installé)
 std::string dumpJson (const Val &v);
 extern bool traceTools;		// les outils appelés et leurs réponses, sur la sortie
 

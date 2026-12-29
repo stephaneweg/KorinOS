@@ -52,6 +52,11 @@ Le moteur tient ces trois choses (`party.cpp`), parce qu'un petit modèle s'adre
   mettre derrière le pilier »). Les autres ne bougent pas ; un compagnon s'écarte s'il occupe la seule place. Une action sur un
   objet n'y amène que son auteur, et lui seul déclenche les pièges du chemin. Le groupe se rassemble au changement de scène.
 
+**Claude Code** (`brain = claude-code`) mène la partie avec le compte Claude de l'utilisateur, sans clé d'API : il faut le
+paquet `claude-code`, et avoir tapé `claude` une fois dans un terminal pour se connecter. Le bouton « Maître du jeu » de l'écran
+titre passe d'un MJ possible à l'autre. `claude_code_model` vaut `opus` (ou `sonnet`, `haiku`) ; `claude_effort` compte aussi.
+La clé Mistral reste nécessaire pour la voix et l'écoute.
+
 Sans clé, « le conteur » mène la partie : pas de voix, il comprend quelques mots (aller, ouvrir, fouiller, parler, attaquer).
 
 `HOME:/grimoire/<jeu>.log` garde les répliques, le délai du premier son et, à la fin, les jetons, les secondes de son et le
@@ -174,6 +179,7 @@ Un petit modèle oublie, en dit trop ou se trompe. Ce que le jeu et le moteur fo
 | `core` | les fichiers empilés, les expressions, les dés |
 | `world`, `tools` | l'état, les règles, le combat ; les outils du MJ et leurs refus |
 | `master`, `net` | Mistral, Claude, le conteur ; HTTPS et flux SSE |
+| `talker.h`, `claudecode` | ce que les LLM ont en commun ; Claude Code : `claude -p` en stream-json, lancé par le jeu, qui lui sert ses outils par MCP (serveur `sdk`, par les tubes : ni port, ni fichiers, ni shell) |
 | `voice` | la synthèse et la transcription (Mistral) |
 | `stage` | la scène en 3D, qui joue les événements dans l'ordre |
 | `game` | le tour de parole, l'écran titre, les fiches, les sous-titres |
@@ -206,7 +212,8 @@ s'affiche alors sans être dite, et la partie continue.
   secrets et la perte du GPU n'y ont pas été mesurés ;
 - la durée de « Braise » avec de vrais joueurs (elle est estimée), et la partie entière avec le vrai MJ ;
 - `mistral-small` : le compte d'essai le refuse (0 requête par minute) ;
-- le vrai Claude ; `claude-opus-5-6` demande un compte qui accepte 30 jours de conservation des données, sinon
+- Claude Code dans Korin même (essayé avec le vrai Claude sur le banc Linux seulement) ;
+- Claude par son API et une clé ; `claude-opus-5-6` demande un compte qui accepte 30 jours de conservation des données, sinon
   `claude-opus-5-5`.
 
 Reste à faire : une icône, l'anglais, le plein écran d'office sur le projecteur, et les campagnes sur plusieurs séances avec

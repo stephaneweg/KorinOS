@@ -309,6 +309,15 @@ void Table::key (int k, unsigned ch, bool down)
 	if (k == K_RIGHT) go ("est");
 }
 void Table::toggle (size_t i) { auto p = std::find (picked.begin (), picked.end (), heroes[i]); if (p != picked.end ()) { if (picked.size () > 1) picked.erase (p); } else if (picked.size () < 8) picked.push_back (heroes[i]); }
+std::vector<std::string> Table::brains () const
+{
+	std::vector<std::string> l;
+	if (!claudeCli ().empty ()) l.push_back ("claude-code");
+	if (!cfg.mistralKey.empty ()) l.push_back ("mistral");
+	if (!cfg.claudeKey.empty ()) l.push_back ("claude");
+	l.push_back ("conteur");
+	return l;
+}
 void Table::storeConfig () { spit (host.saves + "/config.ini", cfg.ini (!vault)); }
 
 // --- l'interface ------------------------------------------------------------------------------------------------------
@@ -513,9 +522,13 @@ void Table::title ()
 	y = U.h - M - 100;
 	if (hasSave) { if (push (cx - 250, y, 240, 46, "Reprendre la partie")) act = RESUME; if (push (cx + 10, y, 240, 46, "Nouvelle partie")) act = NEW; }
 	else if (push (cx - 130, y, 260, 46, "Commencer l'aventure")) act = NEW;
-	std::string p = cfg.provider (), s = p == "mistral" ? "Maître du jeu : Mistral" : p == "claude" ? "Maître du jeu : Claude" : "Maître du jeu : le conteur, sans réseau (clé d'API à mettre dans " + host.saves + "/config.ini)";
-	if (cfg.mistralKey.empty () && p != "conteur") s += "   ·   sans voix ni micro : il manque la clé Mistral";
-	U.fit (cx, U.h - M - 26, 13, U.w - 60, s + "   ·   F2 mire du projecteur, F9 plein écran", DIM, CENTER);
+	std::string p = cfg.provider (), s;
+	std::vector<std::string> l = brains ();
+	auto label = [] (const std::string &b) { return b == "mistral" ? "Mistral" : b == "claude" ? "Claude (clé d'API)" : b == "claude-code" ? "Claude Code (votre compte)" : "le conteur (sans réseau)"; };
+	if (push (cx - 190, U.h - M - 46, 380, 28, (std::string ("Maître du jeu : ") + label (p) + (l.size () > 1 ? "   >" : "")).c_str ()) && l.size () > 1) cfg.brain = l[(size_t) (std::find (l.begin (), l.end (), p) - l.begin () + 1) % l.size ()], storeConfig ();
+	if (p == "conteur" && l.size () == 1) s = "pour un vrai MJ : le paquet claude-code, ou une clé dans " + host.saves + "/config.ini   ·   ";
+	else if (cfg.mistralKey.empty () && p != "conteur") s = "sans voix ni micro : il manque la clé Mistral (" + host.saves + "/config.ini)   ·   ";
+	U.fit (cx, U.h - M - 4, 12, U.w - 60, s + "F2 mire du projecteur, F9 plein écran", DIM, CENTER);
 	if (!notice.empty ()) U.text (cx, U.h / 2 - 40, 17, notice, 0xffb090, CENTER, BODY, 1, INK, 3);
 }
 

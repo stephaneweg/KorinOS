@@ -30,6 +30,7 @@ struct Table {
 
 	bool open (const std::vector<std::string> &paths, std::string &err);
 	bool begin (bool resume, std::string &err);
+	std::vector<std::string> brains () const;	// les MJ possibles sur cette machine
 	void backdrop (), leave (), store (), storeConfig (), account (), journal (const std::string &l);
 	void tell (const std::string &what), says (int player, const std::string &text), ballot (int player, int voice, const std::string &words), pass (), walk (int x, int y);
 	bool nudge ();
