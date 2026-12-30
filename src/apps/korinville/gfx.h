@@ -33,12 +33,14 @@ inline Inst inst (v3 p, float ry = 0, float s = 1, float phase = 0, int variant 
 	return { { p.x, p.y, p.z, ry }, { s, s, phase, (float) variant }, { 0, 0, 0, 0 } };
 }
 
-struct View {			// la caméra orthographique : ce qu'elle regarde, sa taille, son quart de tour
+struct View {			// la caméra (orthographique, ou en perspective avec fov) : ce qu'elle regarde, sa taille, son quart de tour
 	v3 at { 32, 0, 32 };
 	float half = 9;		// demi-hauteur visible, en cases
 	float yaw = PI / 4;
 	float pitch = 0.6155f;	// (35,26° : la vraie projection isométrique)
 	int w = 1280, h = 720;
+	float fov = 0;		// le champ vertical, en radians : une perspective où half est la demi-hauteur vue au point visé (0 : orthographique)
+	float dist () const { return fov > 0 ? half / tanf (fov / 2) : 80; }	// de l'œil au point visé
 };
 
 struct Light {

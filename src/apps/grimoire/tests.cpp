@@ -2,6 +2,7 @@
 // ouvert : ses fichiers sont cohérents, ses scènes se rejoignent, et l'histoire (« corbeaux », « braise ») va jusqu'à ses fins.
 #include "mimic.h"
 #include "game.h"
+#include "../korinville/gfx.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -515,11 +516,24 @@ static int braise (Check &C, Table &t, int players, Way how, std::string *log)
 	return lost;
 }
 
+static void camera (Check &C)	// un clic retombe sur la case qu'on voit, et les coins de l'écran sont dessinés, dans les deux vues
+{
+	for (float deg : { 85.f, 58.f }) for (float fov : { 0.f, 38.f, 70.f }) {
+		kv::View v;
+		v.at = { 24, 0, 13 }, v.yaw = 0, v.pitch = deg * kv::PI / 180, v.half = 5, v.fov = fov * kv::PI / 180;
+		kv::G.begin (v, kv::Light ());
+		float off = 0; bool seen = true;
+		for (float x : { 0.f, 400.f, 1280.f }) for (float y : { 0.f, 500.f, 720.f }) { kv::v3 g = kv::G.ground (x, y); kv::v2 q = kv::G.project (g); off = std::max (off, hypotf (q.x - x, q.y - y) + fabsf (g.y)), seen &= kv::G.visible (g, .5f); }
+		kv::v2 c = kv::G.project (v.at);
+		C (off < .5f && seen && hypotf (c.x - 640, c.y - 360) < .5f, str ("caméra à %.0f degrés, champ %.0f : %.2f points d'écart", deg, fov, off));
+	}
+}
+
 int selftest (Table &t, std::string &rep)
 {
 	Check C { rep };
 	D.seed (getenv ("GR_SEED") ? atoi (getenv ("GR_SEED")) : 4242);
-	engine (C), content (C, t), party (C, t), refusals (C, t);
+	camera (C), engine (C), content (C, t), party (C, t), refusals (C, t);
 	if (t.id == "corbeaux") for (int i = 0; i < 12; i++) story (C, t, i % 3 == 0);
 	if (t.id == "braise") for (int k = 0, won = 0; k < 40; k++) {	// de deux à six joueurs, toutes les façons de jouer
 		std::string log;

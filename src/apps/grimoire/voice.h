@@ -18,6 +18,9 @@ struct Config {			// HOME:/grimoire/config.ini, et le coffre à secrets pour les
 	std::string woman = "fr_marie";		// (sa voix)
 	std::string mistralUrl = "https://api.mistral.ai", claudeUrl = "https://api.anthropic.com";
 	bool voice = true; int volume = 9, music = 5, sound = 7;
+	float view = 85;			// l'angle de la caméra, en degrés : 85 du dessus, en perspective ; sous 70, inclinée et sans perspective
+	float fov = 38;				// (le champ de la perspective, en degrés)
+	bool above () const { return view >= 70; }	// du dessus
 	float margin = 0;			// la marge du projecteur, en points
 	bool turned = true;			// les textes répétés de l'autre côté de la table
 	// prix en dollars : par million de jetons, par minute écoutée, par millier de caractères dits (0 : inconnu)

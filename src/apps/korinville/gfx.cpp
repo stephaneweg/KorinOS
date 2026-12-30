@@ -770,6 +770,7 @@ static m4 viewMatrix (const View &v, v3 &r, v3 &u, v3 &f)
 	v3 d { cosf (v.pitch) * sinf (v.yaw), sinf (v.pitch), cosf (v.pitch) * cosf (v.yaw) };
 	f = d * -1, r = norm (cross (f, { 0, 1, 0 })), u = cross (r, f);
 	float asp = (float) v.w / (float) v.h;
+	if (float D = v.dist (); v.fov > 0) return perspective (v.half * asp / D, v.half / D, D * .15f, D + 40) * lookAt (v.at + d * D, v.at, { 0, 1, 0 });
 	return ortho (-v.half * asp, v.half * asp, -v.half, v.half, 0.1f, 160) * lookAt (v.at + d * 80, v.at, { 0, 1, 0 });
 }
 
@@ -785,12 +786,14 @@ bool Gfx::visible (v3 p, float r) const
 {
 	v3 d = p - view.at;
 	float asp = (float) view.w / (float) view.h, x = dot (d, g_right), y = dot (d, g_up);
+	if (float D = view.dist (); view.fov > 0) { float k = std::max (.2f, 1 + dot (d, g_fwd) / D); return fabsf (x) < view.half * asp * k + r + 1.5f && fabsf (y) < view.half * k + r + 1.5f; }
 	return fabsf (x) < view.half * asp + r + 1.5f && y < view.half + r + 1.5f && y > -view.half - r - 5.5f;	// (ce qui est haut dépasse par le bas)
 }
 
 v2 Gfx::project (v3 p) const
 {
 	v3 q = xform (viewProj, p);
+	if (view.fov > 0) q = q * (1 / std::max (.01f, viewProj.m[3] * p.x + viewProj.m[7] * p.y + viewProj.m[11] * p.z + viewProj.m[15]));
 	return { (q.x * 0.5f + 0.5f) * view.w, (0.5f - q.y * 0.5f) * view.h };
 }
 v3 Gfx::ground (float px, float py) const
@@ -798,6 +801,7 @@ v3 Gfx::ground (float px, float py) const
 	float asp = (float) view.w / (float) view.h;
 	float x = (px / view.w * 2 - 1) * view.half * asp, y = (1 - py / view.h * 2) * view.half;
 	v3 o = view.at + g_right * x + g_up * y;
+	if (view.fov > 0) { v3 eye = view.at - g_fwd * view.dist (), l = o - eye; return eye - l * (eye.y / l.y); }
 	return o - g_fwd * (o.y / g_fwd.y);
 }
 
@@ -864,6 +868,7 @@ void Gfx::render (int target, int grid, v4 cur, v4 curCol)
 	if (shadowSize > 0) {
 		// la lumière cadre ce que l'écran montre du sol (jusqu'à 6 cases de haut), calé sur la grille des texels
 		float asp = (float) view.w / (float) view.h, rx = view.half * asp, rz = view.half / sinf (view.pitch);
+		if (view.fov > 0) for (int s = 0; s < 4; s++) { v3 c = ground (s & 1 ? (float) view.w : 0, s & 2 ? (float) view.h : 0) - view.at; rx = std::max (rx, fabsf (dot (c, g_right))), rz = std::max (rz, sqrtf (std::max (0.0f, dot (c, c) - dot (c, g_right) * dot (c, g_right)))); }
 		float rad = sqrtf (rx * rx + rz * rz) + 2;
 		m4 lv = lookAt (view.at + light.sunDir * 70, view.at, fabsf (light.sunDir.y) > 0.98f ? v3 { 1, 0, 0 } : v3 { 0, 1, 0 });
 		v3 r { lv.m[0], lv.m[4], lv.m[8] }, u { lv.m[1], lv.m[5], lv.m[9] };

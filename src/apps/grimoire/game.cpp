@@ -414,10 +414,14 @@ void Table::overlay ()
 		Vis &v = k.second;
 		Actor *a = world->actor (k.first);
 		if (!a || !v.shown || v.hp <= 0 || !(stage.combat || now - v.hpAt < 2) || a->side == "neutral") continue;
-		v2 p = W ({ v.p.x, v.p.y + v.tall - .1f, v.p.z });
+		v2 p = W (cfg.above () ? v3 { v.p.x, v.p.y + v.tall * .6f, v.p.z - (a->big ? 1.1f : .62f) } : v3 { v.p.x, v.p.y + v.tall - .1f, v.p.z });	// (du dessus : au bord de la tête, pas dessus)
 		float bw = a->big ? 70 : 24;
 		U.rect (p.x - bw, p.y - 4, bw * 2, 8, 4, INK, .8f), U.rect (p.x - bw + 2, p.y - 2, (bw * 2 - 4) * std::max (.05f, v.hp / v.hpMax), 4, 2, a->side == "foes" ? 0xe0503f : 0x6cc265);
 		if (a->side == "foes") U.text (p.x, p.y - 8, 12, a->name, PAPER, CENTER, BODY, .95f, INK, 2);
+	}
+	if (cfg.above ()) for (Actor *h : world->heroes ()) if (stage.vis.count (h->id)) if (Vis *v = &stage.vis[h->id]; v->shown) {	// (du dessus on ne voit que des têtes : chacun retrouve son numéro)
+		v2 p = W ({ v->p.x + .36f, v->p.y + .1f, v->p.z + .42f });
+		U.pie (p.x, p.y, 10, 1, INK, .85f), U.pie (p.x, p.y, 8.5f, 1, PC[(h->player - 1) & 7]), U.text (p.x, p.y + 4.5f, 12, str ("%d", h->player), INK, CENTER);
 	}
 	for (auto &q : stage.pops) { float t = now - q.t0; v2 p = W (q.p); U.text (p.x, p.y - 34 * sqrtf (t), q.size, q.text, q.col, CENTER, kv::TITLE, clampf ((1.5f - t) * 2.5f, 0, 1), INK, 3); }
 	if (stage.dice.on) {
@@ -550,9 +554,9 @@ void Table::hud ()
 	if (!menu && canTalk () && world->turn < 0 && !U.over && U.area (0, 0, U.w, U.h)) { Cell c; if (stage.cellAt (U.mx * U.s, U.my * U.s, c)) walk (c.x, c.y); }
 	if (menu) {
 		U.rect (0, 0, U.w, U.h, 0, INK, .55f);
-		plate (cx - 200, U.h / 2 - 212, 400, 502, .96f, 20);
+		plate (cx - 200, U.h / 2 - 212, 400, 546, .96f, 20);
 		U.text (cx, U.h / 2 - 148, 28, "Pause", 0xffdf94, CENTER, kv::TITLE);
-		U.fit (cx, U.h / 2 + 278, 12, 370, std::string ("Maître du jeu : ") + (master ? master->name () : "") + (served.empty () ? "" : " (" + served + ")") + "   ·   I : les sacs", DIM, CENTER);
+		U.fit (cx, U.h / 2 + 322, 12, 370, std::string ("Maître du jeu : ") + (master ? master->name () : "") + (served.empty () ? "" : " (" + served + ")") + "   ·   I : les sacs", DIM, CENTER);
 		float y = U.h / 2 - 126;
 		if (push (cx - 150, y, 300, 40, "Reprendre")) menu = false;
 		auto level = [&] (const char *n, int &v, float yy) { U.text (cx - 150, yy + 22, 15, n, PAPER); if (push (cx + 30, yy, 34, 30, "-")) v = std::max (0, v - 1), storeConfig (); U.text (cx + 90, yy + 22, 16, str ("%d", v), PAPER, CENTER); if (push (cx + 116, yy, 34, 30, "+")) v = std::min (10, v + 1), storeConfig (); };
@@ -560,8 +564,9 @@ void Table::hud ()
 		if (push (cx - 150, y + 170, 300, 36, cfg.turned ? "Textes : des deux côtés" : "Textes : d'un seul côté")) cfg.turned = !cfg.turned, storeConfig ();
 		if (push (cx - 150, y + 214, 300, 36, std::string ("Voix du MJ : ") + voiceName ())) nextVoice ();
 		if (push (cx - 150, y + 258, 300, 36, cfg.mimic == 1 ? "Personnages : le MJ les imite" : cfg.mimic ? "Personnages : à deux voix" : "Personnages : chacun sa voix")) cfg.mimic = (cfg.mimic + 1) % 3, storeConfig ();
-		if (push (cx - 150, y + 302, 300, 36, "Mire du projecteur")) menu = false, calib = true;
-		if (push (cx - 150, y + 346, 300, 40, "Sauver et quitter")) menu = false, act = HOME;
+		if (push (cx - 150, y + 302, 300, 36, cfg.above () ? "Vue : du dessus" : "Vue : inclinée")) cfg.view = cfg.above () ? 58 : 85, storeConfig ();
+		if (push (cx - 150, y + 346, 300, 36, "Mire du projecteur")) menu = false, calib = true;
+		if (push (cx - 150, y + 390, 300, 40, "Sauver et quitter")) menu = false, act = HOME;
 	}
 }
 

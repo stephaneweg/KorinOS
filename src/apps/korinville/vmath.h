@@ -52,6 +52,12 @@ inline m4 ortho (float l, float r, float b, float t, float n, float f)
 	o.m[12] = -(r + l) / (r - l), o.m[13] = -(t + b) / (t - b), o.m[14] = -(f + n) / (f - n);
 	return o;
 }
+inline m4 perspective (float w, float h, float n, float f)	// w, h : la demi-largeur et la demi-hauteur vues à une unité de l'œil
+{
+	m4 o;
+	o.m[0] = 1 / w, o.m[5] = 1 / h, o.m[10] = -(f + n) / (f - n), o.m[11] = -1, o.m[14] = -2 * f * n / (f - n), o.m[15] = 0;
+	return o;
+}
 inline m4 lookAt (v3 eye, v3 at, v3 up)
 {
 	v3 f = norm (at - eye), s = norm (cross (f, up)), u = cross (s, f);
