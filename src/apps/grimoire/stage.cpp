@@ -461,7 +461,7 @@ void Stage::draw (int fbo, int vw, int vh)
 {
 	const Area *a = w->area ();
 	View v;
-	v.yaw = 0, v.pitch = clampf (cfg ? cfg->view : 85, 45, 88) * PI / 180, v.fov = !cfg || cfg->above () ? clampf (cfg ? cfg->fov : 38, 10, 80) * PI / 180 : 0, v.w = vw, v.h = vh, v.at = cam;
+	v.yaw = 0, v.pitch = clampf (cfg ? cfg->view : 85, 45, 88) * PI / 180, v.fov = !cfg ? 38 * PI / 180 : cfg->above () && cfg->fov > 0 ? clampf (cfg->fov, 10, 80) * PI / 180 : 0, v.w = vw, v.h = vh, v.at = cam;
 	float asp = (float) vw / (float) std::max (1, vh);
 	v.half = a ? std::max ((float) a->sh / 2 * sinf (v.pitch) * 1.138f, (float) a->sw / 2 / asp) : 4.5f;
 	if (attract) v.at = v.at + v3 { sinf (time * .11f) * 1.2f, 0, cosf (time * .09f) * .6f }, v.half *= .92f;

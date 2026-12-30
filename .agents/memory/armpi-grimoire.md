@@ -43,4 +43,5 @@ Pièges :
   sacs qu'au condensé ; ils sont depuis joints à chaque parole. `brain = auto` prend Mistral dès que sa clé est là ;
 - l'historique envoyé ne se modifie jamais (blocs de réflexion, cache) : il s'allonge, ou repart du condensé.
 - vue (30/12/2026, demandé par l'utilisateur) : du dessus (85°) et **en perspective**, pas orthographique ; `View::fov` de
-  Korinville (0 : orthographique, les autres jeux ne changent pas), `view` et `fov` dans config.ini, bouton « Vue » en pause.
+  Korinville (0 : orthographique, les autres jeux ne changent pas), `view` et `fov` dans config.ini, bouton « Vue » en pause : perspective,
+  à plat (`fov = 0`, pour comparer), inclinée.

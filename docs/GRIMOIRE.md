@@ -35,8 +35,8 @@ comme les `.wad` de Doom. Deux jeux, aux règles classiques à vingt faces :
 | F9, Échap | plein écran, pause |
 
 **La vue** est du dessus, presque à la verticale, en perspective : la table projetée se lit de tous les côtés, et chaque héros
-porte le numéro de son joueur. Pause > « Vue » revient à la vue inclinée. Dans `config.ini`, `view` est l'angle (85 ; de 70 à 88
-du dessus, en dessous inclinée et sans perspective) et `fov` la force de la perspective en degrés (38 ; 10 à peine, 60 beaucoup).
+porte le numéro de son joueur. Pause > « Vue » passe à la vue du dessus à plat (orthographique), puis à la vue inclinée. Dans `config.ini`, `view` est l'angle (85 ; de 70 à 88
+du dessus, en dessous inclinée et sans perspective) et `fov` la force de la perspective en degrés (38 ; 10 à peine, 60 beaucoup, 0 à plat).
 
 Le micro est **ignoré tant que le MJ parle** ou réfléchit. Un appui de moins de 0,3 s ne compte pas ; à 20 s
 l'enregistrement part tout seul. Le son n'est gardé nulle part. Le micro USB du Pi doit être de classe UAC1.

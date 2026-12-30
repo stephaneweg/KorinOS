@@ -564,7 +564,12 @@ void Table::hud ()
 		if (push (cx - 150, y + 170, 300, 36, cfg.turned ? "Textes : des deux côtés" : "Textes : d'un seul côté")) cfg.turned = !cfg.turned, storeConfig ();
 		if (push (cx - 150, y + 214, 300, 36, std::string ("Voix du MJ : ") + voiceName ())) nextVoice ();
 		if (push (cx - 150, y + 258, 300, 36, cfg.mimic == 1 ? "Personnages : le MJ les imite" : cfg.mimic ? "Personnages : à deux voix" : "Personnages : chacun sa voix")) cfg.mimic = (cfg.mimic + 1) % 3, storeConfig ();
-		if (push (cx - 150, y + 302, 300, 36, cfg.above () ? "Vue : du dessus" : "Vue : inclinée")) cfg.view = cfg.above () ? 58 : 85, storeConfig ();
+		if (push (cx - 150, y + 302, 300, 36, !cfg.above () ? "Vue : inclinée" : cfg.fov > 0 ? "Vue : dessus, perspective" : "Vue : dessus, à plat")) {	// (perspective, à plat, inclinée)
+			if (!cfg.above ()) cfg.view = 85, cfg.fov = 38;
+			else if (cfg.fov > 0) cfg.fov = 0;
+			else cfg.view = 58;
+			storeConfig ();
+		}
 		if (push (cx - 150, y + 346, 300, 36, "Mire du projecteur")) menu = false, calib = true;
 		if (push (cx - 150, y + 390, 300, 40, "Sauver et quitter")) menu = false, act = HOME;
 	}
