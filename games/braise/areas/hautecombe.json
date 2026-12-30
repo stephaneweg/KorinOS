@@ -1,0 +1,289 @@
+// Le dehors : le village, la croisée, et autour d'elle le bois, la tour, le camp, le lac et la porte de Karn.
+{
+	"scene": [16, 9],
+	"outside": "snow", "border": "T",
+	"grid": [
+		["tour", "porte",   "lac"],
+		["bois", "croisee", "camp"],
+		["",     "village", ""]
+	],
+	"scenes": {
+		"village": {
+			"name": "Hautecombe",
+			"description": "Des toits blancs, une chapelle sans cloches, et partout de la neige qui fume. Autour du brasier de la place, on parle bas. Le chemin de la montagne part au nord.",
+			"gm": "Le village a peur et le cache mal. Huguette envoie le groupe, Magni sait pour les cloches, Lison cherche son frère Tom. La chapelle garde les affaires d'une absente.",
+			"secrets": [
+				{ "when": "not sait_cloches", "text": "Avant de laisser partir le groupe, Magni doit parler des trois cloches." },
+				{ "when": "minutes > 12 and not fini", "text": "Il est temps de partir : la montagne gronde, Huguette presse le groupe vers le nord." },
+				{ "when": "fini", "text": "C'est l'épilogue, à l'aube, sous la neige neuve. Raconte l'accueil du village et ce que devient chacun, rappelle les plus beaux moments de chaque joueur, laisse-les dire un dernier mot, puis appelle terminer avec la bonne issue : victoire, sommeil ou alliance." }
+			],
+			"light": "hiver",
+			"entry": [7, 5, 3.14],
+			"on": { "enter": [{ "when": "fini", "do": [{ "light": "aube" }, { "fx": "neige", "at": [7, 4] }, { "tell": "Le groupe est revenu à Hautecombe, à l'aube. La neige tombe, froide et légère, comme elle doit. C'est l'épilogue." }] }] },
+			"map": [
+				"TTTTT.T,,T.TTTTT",
+				"THHHH..,,..HHH.T",
+				"THHHH..,,..HHH.T",
+				"T.,,,..,,..,,..T",
+				"T..,,,,,,,,,,..T",
+				"THHH.::::::.HHHT",
+				"THHH.::::::.HHHT",
+				"THHH.,,,,,,.HHHT",
+				"TTTTT.o..o.TTTTT"
+			],
+			"props": [
+				{ "model": "snowinn", "at": [3, 1.6] }, { "model": "snowhouse_a", "at": [12.5, 1.5] }, { "model": "snowchapel", "at": [2.5, 6.4] }, { "model": "snowhouse_b", "at": [13.5, 6.5] },
+				{ "model": "brazier", "at": [8, 6], "light": [0.75, 0.43, 0.18, 4.2], "block": [0.5, 0.5] }, { "model": "lamppost", "at": [5.6, 3.4], "light": [0.75, 0.49, 0.3, 3.4] }, { "model": "lamppost", "at": [10.4, 3.4], "light": [0.75, 0.49, 0.3, 3.4] },
+				{ "model": "snowman", "at": [10.6, 5.6] }, { "model": "sled", "at": [5.6, 2.4], "turn": 0.5 }, { "model": "barrels", "at": [14.4, 3.5] }, { "model": "signpost", "at": [9.5, 1.5] }
+			],
+			"objects": [
+				{ "id": "chapelle", "name": "l'atelier d'Ysaure, dans la chapelle", "at": [3, 6], "size": [1, 2], "gm": "Les crochets des trois cloches sont vides. Sur l'établi, un médaillon : le portrait d'Élia, la fille d'Ysaure, morte de froid il y a trois hivers. Ysaure y tient plus qu'à tout.",
+					"on": { "fouiller": { "do": [{ "give": "medaillon" }, { "flag": "connait_elia" }, { "tell": "Trois crochets vides, une odeur de métal chaud. Sur l'établi, un médaillon oublié : une petite fille qui rit. Au dos : « Élia, sept hivers. »" }] } } }
+			],
+			"actors": [
+				{ "id": "huguette", "name": "Huguette", "voice": "voice_592", "mimic": "femme", "role": "la mairesse, énergique, tutoie tout le monde, cache sa peur derrière la soupe", "model": "mayor", "at": [6, 4], "face": 0.4,
+					"on": {
+						"parler": [{ "flag": "parle_maire" }, { "give": "soupe" }, { "tell": "Huguette tend une gourde de soupe. La neige fond, la montagne grogne, et Ysaure, la fondeuse, est partie il y a dix jours avec les trois cloches de la chapelle. Il faut quelqu'un pour aller voir là-haut. Le vieux Magni en sait plus long." }],
+						"questionner_sur_ysaure": [{ "flag": "connait_elia" }, { "tell": "Huguette baisse la voix : Ysaure a perdu sa fille, Élia, de froid, il y a trois hivers. Depuis, elle ne dormait plus. Ces derniers temps elle souriait, et disait que l'hiver allait finir." }]
+					} },
+				{ "id": "magni", "name": "Magni", "voice": "voice_3159", "mimic": "vieux", "role": "vieux nain mineur, bourru, dernier descendant des nains de Karn ; ses genoux ne montent plus la montagne", "model": "dwarf", "held": ["h_mug"], "at": [9, 4], "face": -0.4,
+					"on": {
+						"parler": [{ "flag": "parle_magni" }, { "flag": "sait_cloches" }, { "tell": "Magni explique : ces cloches, ce sont celles de ses ancêtres, une d'eau, une de vent, une de pierre. Ensemble elles ouvrent la porte de Karn, et elles chantent une berceuse. Pour qui ? Il hésite : pour ce qui dort dessous. Des bergers ont vu briller quelque chose sous la glace du lac, et entendu tinter la tour du Guet. La troisième, les gobelins la font sonner chaque soir." }],
+						"questionner_sur_le_dragon": [{ "flag": "sait_dragon" }, { "tell": "Magni finit par lâcher le mot : un dragon. Vharok. Il craint le froid, et son feu ne traverse pas la pierre. Son arrière-grand-père disait : « Quand il se tait, cache-toi. »" }]
+					} },
+				{ "id": "lison", "name": "Lison", "voice": "voice_3141", "mimic": "enfant", "role": "huit ans, courageuse, têtue, parle très vite", "model": "child", "at": [10, 7], "face": -0.8,
+					"on": { "parler": [{ "flag": "sait_tom" }, { "give": "potion" }, { "tell": "Lison raconte que son grand frère Tom a voulu suivre Ysaure, et que les gobelins l'ont pris. Elle donne la fiole de sa grand-mère, « pour quand on a mal »." }] } }
+			]
+		},
+		"croisee": {
+			"name": "La croisée des vents",
+			"description": "Quatre chemins se croisent autour d'une borne couverte de runes. Au nord, la falaise ; à l'ouest, un bois sombre ; à l'est, de la fumée et des tambours.",
+			"gm": "La borne donne l'ordre des cloches pour la porte. À la première visite, des gobelins affamés tendent une embuscade : c'est le premier combat, court. Ensuite, les joueurs choisissent leur chemin : à l'ouest le bois et la tour (vent), à l'est le camp (pierre) et le lac (eau), au nord la porte.",
+			"secrets": [
+				{ "when": "minutes > 50 and not (has.cloche_eau and has.cloche_vent and has.cloche_pierre)", "text": "Le temps file : aide le groupe à trouver vite les cloches qui manquent." },
+				{ "when": "has.cloche_eau and has.cloche_vent and has.cloche_pierre", "text": "Le groupe a les trois cloches : le chemin est au nord." }
+			],
+			"light": "hiver",
+			"entry": [7, 7, 3.14],
+			"on": {
+				"first": [{ "sound": "shoot" }, { "tell": "Une flèche se plante dans la borne. Des gobelins surgissent des buissons en criant : « La soupe ! On sent la soupe ! »" }, { "spawn": { "type": "gobelin", "at": [4, 2] }, "count": "max(1, floor((players + 1) / 2))" }, { "spawn": { "type": "gobelin_archer", "at": [11, 2] }, "count": "max(1, floor(players / 2))" }, { "combat": true }],
+				"victory": [{ "when": "not embuscade", "do": [{ "flag": "embuscade" }, { "tell": "Le dernier gobelin détale vers l'est en criant qu'il le dira à Grakk. Il a laissé tomber une fiole." }, { "give": "potion", "to": "who" }] }]
+			},
+			"map": [
+				"CCTTT..,,..TTTCC",
+				"CT..o..,,...o.TT",
+				"T......,,......T",
+				"T.R...,,,,...R.T",
+				",,,,,,,::,,,,,,,",
+				"...R..,,,,......",
+				"T......,,...o..T",
+				"TT.o...,,.....TT",
+				"TTTTT.,,,..TTTTT"
+			],
+			"props": [
+				{ "model": "signpost", "at": [9.6, 3.4], "scale": 1.2 }, { "model": "snowdrift", "at": [3.5, 6.5], "scale": 1.6 }, { "model": "lamppost", "at": [5.5, 6.4], "light": [0.75, 0.49, 0.3, 3.2] }, { "model": "cart", "at": [12.5, 6.4], "turn": 0.5, "block": [1, 1] }
+			],
+			"objects": [
+				{ "id": "borne", "name": "la borne aux runes", "model": "menhir", "at": [6, 2], "gm": "L'inscription : « D'abord ce qui coule, puis ce qui court, enfin ce qui demeure. » Autrement dit l'eau, le vent, la pierre.",
+					"on": { "lire": { "once": false, "do": [{ "flag": "sait_ordre" }, { "tell": "Sous la mousse, des runes naines, et une main plus récente les a traduites : « D'abord ce qui coule, puis ce qui court, enfin ce qui demeure. »" }] } } }
+			]
+		},
+		"bois": {
+			"name": "Le bois aux collets",
+			"description": "Des sapins serrés, une lumière bleue. Des pas brûlés traversent la neige, comme si quelqu'un avait marché avec des semelles de feu. Quelque part, une femme jure.",
+			"gm": "Les pas brûlés sont ceux d'Ysaure. Perrine, la chasseuse, est prise dans un piège à mâchoires des gobelins. Libérée, elle devient une alliée : elle reviendra pendant le combat du dragon. Elle connaît la tour, au nord.",
+			"light": "crepuscule",
+			"entry": [13, 4, -1.57],
+			"map": [
+				"TTTTT.,,.TTTTTTT",
+				"TT.T..,,..T..TTT",
+				"T.....,,....T.TT",
+				"T.D...,.....,..T",
+				"TT...,,,,,,,,,,,",
+				"T...,,..T.......",
+				"T..o...TT..R..TT",
+				"TT....T....T.TTT",
+				"TTTTTTTTTTTTTTTT"
+			],
+			"props": [{ "model": "log", "at": [10.5, 2.4], "turn": 0.4 }, { "model": "stump", "at": [8.5, 2.5] }, { "model": "emberrock", "at": [5.5, 3.6], "scale": 0.35, "light": [0.75, 0.32, 0.09, 1.2] }, { "model": "emberrock", "at": [5.4, 2.3], "scale": 0.3 }, { "model": "torchpole", "at": [9.5, 5.6], "light": [0.75, 0.45, 0.19, 3.2] }],
+			"objects": [
+				{ "id": "arbre_creux", "name": "l'arbre creux", "model": "deadtree", "at": [12, 1], "scale": 1.3, "on": { "fouiller": { "do": [{ "test": "survie", "dc": 11, "why": "Fouiller la cache", "pass": [{ "give": "potion" }, { "give": "potion" }, { "tell": "La réserve d'un chasseur : deux fioles bien emballées." }], "fail": [{ "give": "potion" }, { "tell": "Une fiole, et un écureuil très en colère." }] }] } } }
+			],
+			"zones": [
+				{ "id": "collet", "cells": [6, 4, 1, 1], "when": "not perrine_libre", "do": [{ "sound": "trap" }, { "tell": "Un nœud coulant claque sous la neige !" }, { "test": "acrobaties", "dc": 12, "why": "Sauter hors du collet", "pass": [{ "tell": "Un bond de côté : le collet se referme sur le vide." }], "fail": [{ "hurt": "1d6", "type": "contondant" }, { "tell": "Le voilà pendu par un pied, la tête dans la neige. Rien de cassé, sauf l'orgueil." }] }] }
+			],
+			"actors": [
+				{ "id": "perrine", "name": "Perrine", "voice": "voice_589", "mimic": "femme", "role": "chasseuse, sèche et drôle, déteste devoir quelque chose à quelqu'un", "model": "huntress", "held": ["h_bow"], "at": [3, 5], "face": 1.57,
+					"on": {
+						"parler": { "once": false, "do": [{ "tell": "Perrine a la jambe prise dans un piège à mâchoires. Elle a vu Ysaure monter à la tour du Guet, au nord, avec une cloche. Et le grand tas de pierres, là-haut, n'est pas un tas de pierres : il pose des questions." }] },
+						"liberer": { "once": false, "when": "not perrine_libre", "refuse": "Elle est déjà libre.", "do": [{ "test": "athletisme", "dc": 10, "why": "Ouvrir les mâchoires du piège", "pass": [{ "flag": "perrine_libre" }], "fail": [{ "hurt": "1d4", "type": "tranchant" }, { "tell": "Les mâchoires se referment sur les doigts. Perrine rit, puis s'excuse." }] }, { "when": "perrine_libre", "tell": "Le piège cède. Perrine se relève en boitant : « J'ai une dette. Je paie toujours mes dettes. » Elle conseille de ne pas mentir au Guet, et d'écouter le vent." }] },
+						"desarmer": { "once": false, "when": "not perrine_libre", "refuse": "Elle est déjà libre.", "do": [{ "test": "crochetage", "dc": 9, "why": "Démonter le ressort du piège", "pass": [{ "flag": "perrine_libre" }], "fail": [{ "tell": "Le ressort grince, mais tient bon." }] }, { "when": "perrine_libre", "tell": "Le ressort saute. Perrine se relève en boitant : « J'ai une dette. Je paie toujours mes dettes. » Elle conseille de ne pas mentir au Guet, et d'écouter le vent." }] }
+					} }
+			]
+		},
+		"tour": {
+			"name": "La tour du Guet",
+			"description": "Une tour ronde, ouverte sur le ciel. Tout en haut, une cloche dorée tinte toute seule dans le vent. Devant la porte, un tas de pierres lève la tête et vous regarde.",
+			"gm": "Le golem, que Perrine appelle le Guet, garde la tour depuis trois cents ans et s'ennuie. Il parle lentement, avec politesse. Il pose son énigme : « Je n'ai pas de mains et j'ouvre les portes. Je n'ai pas de bouche et je hurle. Qui suis-je ? » La réponse est le vent. Quand un joueur la trouve, appeler interagir, action bonne_reponse ; sinon mauvaise_reponse. Il se vexe à la troisième erreur. On peut aussi se battre, ou grimper en douce.",
+			"light": "crepuscule",
+			"entry": [6, 7, 3.14],
+			"on": { "victory": [{ "tell": "Le Guet s'assoit, se défait pierre par pierre, et ses yeux s'éteignent. La cloche tinte toujours là-haut." }] },
+			"map": [
+				"CCCCHHHHHCCCCCCC",
+				"CC..HHHHH...CCCC",
+				"C...HHHHH....CCC",
+				"T...HHHHH..R..CC",
+				"T....,,,.....RCC",
+				"T.R..,,,.......C",
+				"T....,,,...R..CC",
+				"TT..,,,,.....TTT",
+				"TTTT..,,.TTTTTTT"
+			],
+			"props": [
+				{ "model": "tower", "at": [6.5, 2.2] }, { "model": "bell_vent", "at": [6.5, 2.1], "y": 1.62, "scale": 1.3 }, { "model": "torchpole", "at": [4.5, 4.4], "light": [0.75, 0.45, 0.19, 3.4] }, { "model": "torchpole", "at": [8.6, 4.4], "light": [0.75, 0.45, 0.19, 3.4] },
+				{ "model": "ruin_wall", "at": [10.5, 2.5], "turn": 0.2 }, { "model": "ruin_column", "at": [11.5, 5.5], "block": [1, 1] }, { "model": "icespike", "at": [2.5, 1.5] }, { "model": "icespike", "at": [12.5, 2.4], "turn": 1 }
+			],
+			"objects": [
+				{ "id": "escalier_tour", "name": "l'escalier de la tour", "at": [6, 3], "gm": "En haut, la cloche de vent.",
+					"on": {
+						"monter": { "when": "guet_passe or dead.guet", "refuse": "Le Guet barre la porte : « La question, d'abord. »", "again": "La cloche n'est plus là-haut.", "do": [{ "when": "not has.cloche_vent", "do": [{ "give": "cloche_vent" }, { "fx": "note_vent" }, { "tell": "Tout en haut, le vent coupe le souffle. La cloche dorée se laisse décrocher comme si elle attendait." }] }] },
+						"grimper_en_douce": { "when": "not guet_passe and not dead.guet and not has.cloche_vent", "refuse": "Inutile : l'escalier est libre.", "do": [{ "test": "discretion", "dc": 14, "why": "Grimper derrière le dos du Guet", "pass": [{ "give": "cloche_vent" }, { "flag": "guet_passe" }, { "fx": "note_vent" }, { "tell": "Le Guet compte les nuages. Quand la cloche tinte dans le sac, il tourne la tête, trop tard, et semble presque content." }], "fail": [{ "tell": "Une pierre roule. « Tricheur », dit le Guet, avec une infinie tristesse. Il se lève." }, { "side": "foes", "to": "guet" }, { "combat": true }] }] }
+					} }
+			],
+			"actors": [
+				{ "id": "guet", "type": "golem_garde", "name": "Le Guet", "voice": "voice_3159", "mimic": "pierre", "side": "neutral", "role": "golem de pierre, lent, poli, triste, adore les réponses justes", "at": [6, 4],
+					"on": {
+						"parler": { "once": false, "do": [{ "tell": "Le Guet parle comme on roule un rocher : « Je n'ai pas de mains et j'ouvre les portes. Je n'ai pas de bouche et je hurle. Qui suis-je ? »" }] },
+						"bonne_reponse": { "words": ["vent", "vents", "bourrasque", "rafale", "tempete", "souffle", "bise"], "do": [{ "flag": "guet_passe" }, { "fx": "neige" }, { "tell": "« Le vent », répète le Guet, et une petite avalanche glisse de ses épaules : c'est un rire. Il s'écarte. « Montez. Vous êtes les premiers depuis trois cents ans. »" }] },
+						"mauvaise_reponse": { "without": ["vent", "vents", "bourrasque", "rafale", "tempete", "souffle", "bise"], "once": false, "do": [{ "when": "erreurs == 0", "do": [{ "flag": "erreurs", "value": 1 }, { "tell": "« Non », dit le Guet. Une rafale passe et claque la porte de la tour. Il a l'air d'attendre qu'on remarque quelque chose." }], "else": [{ "when": "erreurs == 1", "do": [{ "flag": "erreurs", "value": 2 }, { "tell": "« Non. » Le vent hurle entre les pierres. Le Guet soupire : la prochaine erreur le vexera." }], "else": [{ "tell": "« Trois fois non. » Le Guet se lève, et il est beaucoup plus grand debout." }, { "side": "foes", "to": "guet" }, { "combat": true }] }] }] }
+					} }
+			]
+		},
+		"camp": {
+			"name": "Le camp de Grakk",
+			"description": "Des tentes rapiécées, un totem qui louche, et une cloche grise pendue à une perche. Un gobelin énorme goûte une soupe et la recrache. Dans une cage, un garçon vous fait signe de vous taire.",
+			"gm": "Les gobelins vivaient dans la mine de Karn : le feu les a chassés, ils gèlent et ils ont faim. Grakk a reçu la cloche de pierre d'Ysaure en salaire, et ne sait pas qu'elle a réveillé le dragon. Il préfère un bon marché à une bataille. S'il apprend qu'on va rendre la mine habitable, il fait un pacte, et viendra aider contre le dragon. Tom est dans la cage.",
+			"light": "crepuscule",
+			"entry": [2, 4, 1.57],
+			"on": { "victory": [{ "tell": "Le reste de la bande s'enfuit dans la neige. La cage n'est plus gardée." }] },
+			"map": [
+				"CCCTTT...,,.TTCC",
+				"CT..o....,,...TC",
+				"T........,,....T",
+				"T...,,,,,,,....T",
+				",,,,,...,......T",
+				"....,.......R..T",
+				"T.....HH.......T",
+				"TT.......o....TT",
+				"TTTTTTTTTTTTTTTT"
+			],
+			"props": [
+				{ "model": "tent", "at": [5.5, 1.6], "block": [1, 1] }, { "model": "tent", "at": [13.4, 1.6], "turn": -0.5, "block": [1, 1] }, { "model": "tent", "at": [3.4, 6.4], "turn": 0.6, "block": [1, 1] }, { "model": "campfire", "at": [7, 6.5], "scale": 1.2, "light": [0.75, 0.41, 0.15, 4.4] },
+				{ "model": "totem", "at": [12.5, 3.5], "turn": -0.5, "scale": 1.2, "block": [1, 1] }, { "model": "torchpole", "at": [2.5, 2.5], "light": [0.75, 0.45, 0.19, 3.0] }, { "model": "barrels", "at": [14.4, 4.5], "block": [1, 1] }, { "model": "keg", "at": [9.5, 6.5], "block": [1, 1] }, { "model": "beam", "at": [11.5, 5.35], "scale": 0.62 }
+			],
+			"objects": [
+				{ "id": "cage", "name": "la cage de Tom", "model": "cage", "at": [13, 6], "scale": 1.05, "gm": "Une simple cheville la ferme. Tom, quatorze ans, a suivi Ysaure jusqu'à la porte : il l'a vue pleurer.",
+					"on": {
+						"delivrer": { "when": "pacte_gobelin or dead.grakk", "refuse": "Trop de gobelins regardent la cage. Il faudrait un accord, une bataille, ou beaucoup de discrétion.", "do": [{ "open": "cage" }, { "flag": "tom_libre" }, { "remove": "tom" }, { "give": "potion" }, { "tell": "Tom sort en frottant ses poignets. Il a vu Ysaure pleurer devant la porte de Karn, en appelant sa fille. Il donne une fiole volée aux gobelins et file au village." }] },
+						"delivrer_en_douce": { "when": "not tom_libre", "refuse": "La cage est vide.", "do": [{ "test": "discretion", "dc": 13, "why": "Se glisser jusqu'à la cage", "pass": [{ "open": "cage" }, { "flag": "tom_libre" }, { "remove": "tom" }, { "tell": "La cheville glisse sans un bruit. Tom file entre les sapins, vers le village. Personne n'a rien vu." }], "fail": [{ "tell": "La cage grince comme un cochon qu'on chatouille. Toutes les têtes se tournent." }, { "side": "foes", "to": "grakk" }, { "side": "foes", "to": "pif" }, { "side": "foes", "to": "paf" }, { "side": "foes", "to": "pouf" }, { "combat": true }] }] }
+					} },
+				{ "id": "perche", "name": "la cloche de pierre, à sa perche", "model": "bell_pierre", "at": [11, 5], "scale": 1.0,
+					"on": { "prendre": { "when": "pacte_gobelin or dead.grakk", "refuse": "Grakk pose sa main dessus : « C'est mon salaire. »", "do": [{ "give": "cloche_pierre" }, { "remove": "perche" }, { "fx": "note_pierre" }, { "tell": "Elle est petite, et lourde comme un bœuf. Sa note fait trembler les dents." }] },
+						"voler": { "when": "not has.cloche_pierre", "refuse": "Le groupe l'a déjà.", "do": [{ "test": "crochetage", "dc": 15, "why": "Décrocher la cloche sans la faire sonner", "pass": [{ "give": "cloche_pierre" }, { "remove": "perche" }, { "tell": "Une main, un chiffon autour du battant : elle est dans le sac. Il ne faut pas traîner." }], "fail": [{ "fx": "note_pierre" }, { "tell": "Dong. Silence. Tout le camp se lève." }, { "side": "foes", "to": "grakk" }, { "side": "foes", "to": "pif" }, { "side": "foes", "to": "paf" }, { "side": "foes", "to": "pouf" }, { "combat": true }] }] } } }
+			],
+			"actors": [
+				{ "id": "grakk", "type": "grakk", "name": "Grakk", "voice": "voice_3159", "mimic": "rauque", "side": "neutral", "role": "chef gobelin, cuisinier raté, orgueilleux, cœur tendre qu'il cache ; parle de lui à la troisième personne", "at": [8, 4], "face": -1.57,
+					"on": {
+						"parler": { "once": false, "do": [{ "tell": "Grakk raconte que le feu a pris leur maison, dans la mine. La dame en rouge lui a donné la cloche pour qu'il ne laisse passer personne. Grakk n'aime pas la dame en rouge. Grakk aime la soupe." }] },
+						"donner_la_soupe": { "when": "has.soupe", "refuse": "Le groupe n'a plus de soupe.", "do": [{ "take": "soupe" }, { "flag": "pacte_gobelin" }, { "tell": "Grakk goûte, s'assoit, et pleure un peu. « C'est donc ça, la soupe. » Il fait un pacte : la cloche et le garçon, contre la mine rendue aux gobelins. Et la recette." }] },
+						"proposer_un_pacte": { "do": [{ "test": "persuasion", "dc": 13, "why": "Promettre la mine aux gobelins", "pass": [{ "flag": "pacte_gobelin" }, { "tell": "Grakk crache dans sa main et la tend. Marché conclu : la cloche et le garçon, contre la mine rendue aux gobelins." }], "fail": [{ "tell": "Grakk n'y croit pas. « Les grands promettent, les petits gèlent. » Il faudrait un cadeau, une menace, ou de la ruse." }] }] },
+						"intimider": { "do": [{ "test": "intimidation", "dc": 15, "why": "Impressionner Grakk", "pass": [{ "flag": "pacte_gobelin" }, { "tell": "Grakk regarde le groupe, regarde sa bande, et pose sa massue. « Grakk choisit la paix. C'était déjà son idée. »" }], "fail": [{ "tell": "Grakk éclate de rire, puis cesse de rire." }, { "side": "foes", "to": "grakk" }, { "side": "foes", "to": "pif" }, { "side": "foes", "to": "paf" }, { "side": "foes", "to": "pouf" }, { "combat": true }] }] }
+					} },
+				{ "id": "pif", "type": "gobelin", "name": "Pif", "side": "neutral", "role": "gobelin, applaudit tout ce que dit Grakk", "at": [9, 2], "face": -1.57 },
+				{ "id": "paf", "type": "gobelin_archer", "name": "Paf", "side": "neutral", "role": "gobelin, contredit Pif", "at": [10, 6], "face": -1.57, "when": "players > 2" },
+				{ "id": "pouf", "type": "gobelin", "name": "Pouf", "side": "neutral", "role": "gobelin, a toujours froid", "at": [6, 7], "face": 3.14, "when": "players > 4" },
+				{ "id": "tom", "name": "Tom", "voice": "voice_589", "mimic": "jeune", "role": "quatorze ans, frère de Lison, honteux de s'être fait prendre", "model": "farmer", "at": [13, 6], "face": 0 }
+			]
+		},
+		"lac": {
+			"name": "Le lac sous la glace",
+			"description": "Une cascade figée en plein élan, un lac de glace noire. Au milieu, très loin dessous, une lueur bleue bat doucement. La glace chante sous les pas.",
+			"gm": "La cloche d'eau est prise dans la glace. Les nains noyés de l'ancienne mine la gardent. La stèle demande une offrande : celui qui donne prend sans réveiller les morts. Sinon ils se relèvent dès qu'on sort la cloche.",
+			"light": "crepuscule",
+			"entry": [9, 7, 3.14],
+			"on": { "victory": [{ "tell": "Le dernier nain noyé salue, se couche sur la glace, et redevient reflet." }] },
+			"map": [
+				"CCCCHHHCCCCCCCCC",
+				"CC.iiiiii...CCCC",
+				"C.iiiiiiiii..CCC",
+				"C.iiiiiiiiii..CC",
+				"C.iiiiiiiiii...C",
+				"CC.iiiiiiii..R.C",
+				"C...iiiiii.....T",
+				"TT.R........o.TT",
+				"TTTTTTT..,,.TTTT"
+			],
+			"props": [
+				{ "model": "icefall", "at": [5.5, 0.9], "scale": 1.15 }, { "model": "icespike", "at": [2.4, 2.4], "block": [1, 1] }, { "model": "icespike", "at": [11.5, 5.4], "turn": 1.2, "scale": 0.8 }, { "model": "icespike", "at": [3.5, 6.4], "turn": 2 },
+				{ "model": "torchpole", "at": [8.5, 7.4], "light": [0.75, 0.45, 0.19, 3.4] }, { "model": "crystals", "at": [9.5, 1.5], "scale": 0.7, "light": [0.26, 0.56, 0.75, 3.0] }, { "model": "boat", "at": [12.5, 3.5], "turn": 0.9 }
+			],
+			"objects": [
+				{ "id": "stele", "name": "la stèle des noyés", "model": "grave_a", "at": [11, 6], "scale": 1.2, "gm": "« Nous avons bu le lac. Donne avant de prendre. » Une potion versée sur la glace suffit.",
+					"on": {
+						"lire": { "once": false, "do": [{ "flag": "lu_stele" }, { "tell": "« Trente mineurs de Karn. Nous avons bu le lac. Donne avant de prendre. »" }] },
+						"verser_une_potion": { "when": "has.potion and not offrande", "refuse": "Il faut une potion à offrir, et ne pas l'avoir déjà fait.", "do": [{ "take": "potion" }, { "flag": "offrande" }, { "fx": "note_eau" }, { "tell": "Le liquide s'enfonce dans la glace comme dans du sable. Trente voix soufflent un merci. La glace se fend toute seule autour de la lueur." }] }
+					} },
+				{ "id": "lueur", "name": "la lueur sous la glace", "model": "crystals", "at": [6, 3], "scale": 0.6, "block": false, "light": [0.26, 0.56, 0.75, 3.6], "gm": "La cloche d'eau.",
+					"on": {
+						"prendre": { "when": "offrande", "refuse": "La glace est épaisse d'un bras : il faudrait la briser, ou autre chose.", "do": [{ "give": "cloche_eau" }, { "remove": "lueur" }, { "fx": "note_eau" }, { "tell": "La cloche d'argent remonte d'elle-même, sans une goutte. En dessous, trente visages ferment les yeux." }] },
+						"briser_la_glace": { "once": false, "when": "not has.cloche_eau", "refuse": "La cloche n'y est plus.", "do": [{ "fx": "glace" }, { "test": "athletisme", "dc": 11, "why": "Briser la glace", "pass": [{ "give": "cloche_eau" }, { "remove": "lueur" }], "fail": [{ "hurt": "1d4", "type": "froid" }, { "tell": "La glace mord les mains et tient bon." }] },
+							{ "when": "has.cloche_eau and not offrande", "do": [{ "tell": "La cloche d'argent est au groupe. Mais la glace explose tout autour : des nains en armure rouillée se hissent sur le lac. « Voleurs. »" }, { "spawn": { "type": "noye", "at": [4, 4], "fx": "glace" }, "count": "max(1, floor((players + 1) / 2))" }, { "spawn": { "type": "noye_archer", "at": [9, 2], "fx": "glace" }, "count": "max(1, floor(players / 2))" }, { "combat": true }] }] }
+					} }
+			],
+			"zones": [
+				{ "id": "fissure", "cells": [7, 5, 2, 1], "do": [{ "fx": "glace" }, { "tell": "La glace se fend sous les pas !" }, { "test": "acrobaties", "dc": 11, "why": "Garder l'équilibre", "pass": [{ "tell": "Trois glissades et un juron, mais debout." }], "fail": [{ "hurt": "1d6", "type": "froid" }, { "tell": "Une jambe dans l'eau noire. Quelque chose l'a frôlée." }] }] }
+			]
+		},
+		"porte": {
+			"name": "La porte de Karn",
+			"description": "La nuit est tombée. Dans la falaise, une porte haute comme trois hommes, bordée de runes. Devant elle, trois socles de pierre attendent, et la neige fond en les touchant.",
+			"gm": "Les trois cloches se posent et se sonnent dans l'ordre : l'eau, le vent, la pierre. L'inscription de la borne, à la croisée, le dit. Une erreur coûte un éclair. Le bivouac, une seule fois, avec les trois cloches : la nuit porte conseil, tout le monde guérit, les morts reviennent, et le groupe passe au niveau trois. Propose-le avant d'entrer ; c'est un beau moment pour faire parler les personnages.",
+			"secrets": [
+				{ "when": "not (has.cloche_eau and has.cloche_vent and has.cloche_pierre)", "text": "Il manque des cloches au groupe : la porte ne s'ouvrira pas encore. Le camp et le lac sont à l'est de la croisée, le bois et la tour à l'ouest." },
+				{ "when": "not sait_ordre", "text": "Le groupe n'a pas lu la borne : les runes de la porte montrent une goutte, une plume et un caillou, dans cet ordre." }
+			],
+			"light": "nuit",
+			"entry": [7, 7, 3.14],
+			"map": [
+				"CCCCCHHHHHCCCCCC",
+				"CCC..HHHHH..CCCC",
+				"CC....,,,.....CC",
+				"C.....,,,......C",
+				"C.....,,,...R..C",
+				"C.R...,,,......C",
+				"CC....,,,.....CC",
+				"CT....,,,...o.TC",
+				"TTTTTT.,,.TTTTTT"
+			],
+			"props": [
+				{ "model": "torchpole", "at": [4.5, 2.5], "light": [0.55, 0.33, 0.14, 3.8] }, { "model": "torchpole", "at": [10.5, 2.5], "light": [0.55, 0.33, 0.14, 3.8] }, { "model": "statue", "at": [3.6, 1.6], "scale": 1.1 }, { "model": "statue", "at": [11.4, 1.6], "scale": 1.1 },
+				{ "model": "tent", "at": [2.5, 6.4], "turn": 0.5, "block": [1, 1] }, { "model": "log", "at": [4.4, 7.4], "turn": 0.3 }
+			],
+			"objects": [
+				{ "id": "porte_karn", "name": "la porte de Karn", "model": "karn_gate", "at": [7, 1], "shift": [0, -0.35], "light": [0.55, 0.39, 0.17, 3.4], "gm": "Elle s'ouvre avec les trois cloches.",
+					"on": {
+						"examiner": { "once": false, "do": [{ "flag": "sait_ordre" }, { "tell": "Au-dessus du linteau, trois gravures : une goutte, une plume, un caillou. De gauche à droite." }] },
+						"entrer": { "once": false, "when": "porte_ouverte", "refuse": "La porte est fermée. Trois socles, trois cloches.", "do": [{ "goto": { "area": "karn", "scene": "entree" } }] }
+					} },
+				{ "id": "socle_eau", "name": "le socle de la goutte", "model": "stand_eau", "at": [4, 4], "light": [0.19, 0.41, 0.55, 2.2],
+					"on": { "sonner": { "once": false, "when": "has.cloche_eau and not porte_ouverte", "refuse": "Rien à sonner ici : ou bien la cloche d'eau n'est pas encore au groupe, ou bien la porte est déjà ouverte.", "do": [{ "fx": "note_eau" }, { "flag": "accord", "value": 1 }, { "tell": "Une note claire. La première rune de la porte s'allume en bleu et attend la suite." }] } } },
+				{ "id": "socle_vent", "name": "le socle de la plume", "model": "stand_vent", "at": [7, 3], "light": [0.55, 0.47, 0.22, 2.2],
+					"on": { "sonner": { "once": false, "when": "has.cloche_vent and not porte_ouverte", "refuse": "Rien à sonner ici : ou bien la cloche de vent n'est pas encore au groupe, ou bien la porte est déjà ouverte.", "do": [{ "fx": "note_vent" }, { "when": "accord == 1", "do": [{ "flag": "accord", "value": 2 }, { "tell": "La deuxième rune s'allume en or. Les deux notes s'accordent." }], "else": [{ "flag": "accord", "value": 0 }, { "sound": "thunder" }, { "hurt": "1d6", "type": "foudre" }, { "tell": "Fausse note : un éclair jaillit du socle et les runes s'éteignent. Ce n'est pas le bon ordre." }] }] } } },
+				{ "id": "socle_pierre", "name": "le socle du caillou", "model": "stand_pierre", "at": [10, 4], "light": [0.55, 0.25, 0.08, 2.2],
+					"on": { "sonner": { "once": false, "when": "has.cloche_pierre and not porte_ouverte", "refuse": "Rien à sonner ici : ou bien la cloche de pierre n'est pas encore au groupe, ou bien la porte est déjà ouverte.", "do": [{ "fx": "note_pierre" }, { "when": "accord == 2", "do": [{ "flag": "accord", "value": 3 }, { "flag": "porte_ouverte" }, { "fx": "tonnerre" }, { "open": "porte_karn" }, { "tell": "Les trois notes n'en font plus qu'une. Dans un grondement, la porte de Karn se lève, et une haleine chaude sort de la montagne." }], "else": [{ "flag": "accord", "value": 0 }, { "sound": "thunder" }, { "hurt": "1d6", "type": "foudre" }, { "tell": "Fausse note : un éclair jaillit du socle et les runes s'éteignent. Ce n'est pas le bon ordre." }] }] } } },
+				{ "id": "feu_camp", "name": "le feu de camp", "model": "campfire", "at": [3, 5], "shift": [0.2, 0.2], "scale": 1.1, "light": [0.55, 0.3, 0.11, 4.0],
+					"on": { "bivouaquer": { "when": "has.cloche_eau and has.cloche_vent and has.cloche_pierre", "refuse": "Trop tôt pour dormir : il manque encore une cloche.", "again": "La nuit est déjà passée : la montagne n'attendra pas une seconde fois.", "do": [{ "level": 3 }, { "rest": true, "revive": true }, { "fx": "neige" }, { "tell": "Le feu, la nuit, la neige qui tombe. Au réveil, les blessures sont fermées et chacun se sent plus fort." }] } } }
+			]
+		}
+	}
+}

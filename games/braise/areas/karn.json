@@ -1,0 +1,252 @@
+// Le donjon : Karn, la ville des nains. La grande salle est au milieu ; le pont mène au seuil, puis à l'antre (antre.json).
+{
+	"scene": [16, 9],
+	"outside": "void", "border": "#",
+	"grid": [
+		["forge",   "seuil", "tombe"],
+		["galerie", "hall",  "archive"],
+		["",        "entree", ""]
+	],
+	"scenes": {
+		"entree": {
+			"name": "L'escalier des rois",
+			"description": "Un couloir haut, des rois de pierre appuyés sur leur hache. L'air est chaud. Au sol, des dalles noircies dessinent un chemin, et le dernier roi a les yeux rouges.",
+			"gm": "Les dalles noircies crachent du feu : un œil attentif les voit. Le coffre, dans la niche, contient deux potions.",
+			"light": "karn",
+			"entry": [7, 7, 3.14],
+			"on": { "first": [{ "flag": "karn_vu" }] },
+			"map": [
+				"######++++######",
+				"####++++++++####",
+				"####++++++++####",
+				"####++++++++++##",
+				"####++++++++++##",
+				"####++++++++####",
+				"####++++++++####",
+				"#####++++++#####",
+				"######++++######"
+			],
+			"props": [
+				{ "model": "statue", "at": [4.5, 2.5], "turn": 0.5, "block": [1, 1] }, { "model": "statue", "at": [11.5, 2.5], "turn": -0.5, "block": [1, 1] }, { "model": "statue", "at": [4.5, 5.5], "turn": 0.5, "block": [1, 1] }, { "model": "statue", "at": [11.5, 5.5], "turn": -0.5, "block": [1, 1] },
+				{ "model": "brazier", "at": [4.6, 1.5], "light": [1, 0.55, 0.2, 3.6], "block": [1, 1] }, { "model": "brazier", "at": [11.4, 1.5], "light": [1, 0.55, 0.2, 3.6], "block": [1, 1] }, { "model": "brazier", "at": [5.4, 7.5], "light": [1, 0.55, 0.2, 3.4], "block": [1, 1] }
+			],
+			"objects": [
+				{ "id": "sortie", "name": "la porte de Karn", "model": "stairs", "at": [7, 8], "size": [2, 1], "on": { "sortir": { "once": false, "do": [{ "goto": { "area": "hautecombe", "scene": "porte" } }] } } },
+				{ "id": "coffre_entree", "name": "le coffre de la niche", "model": "chest", "at": [13, 3], "turn": -1.57, "on": { "ouvrir": [{ "give": "potion" }, { "give": "potion" }, { "tell": "Deux fioles sous une cotte de mailles trop petite pour tout le monde." }] } },
+				{ "id": "dalles", "name": "les dalles noircies", "at": [9, 6], "block": false, "on": { "examiner": { "do": [{ "test": "perception", "dc": 10, "why": "Comprendre les dalles", "pass": [{ "flag": "dalles_vues" }, { "tell": "Des trous fins percent les dalles du milieu : elles crachent du feu. En passant le long des statues, on ne risque rien." }], "fail": [{ "tell": "Quelque chose a brûlé ici, et souvent." }] }] } } }
+			],
+			"zones": [
+				{ "id": "jet", "cells": [6, 4, 4, 1], "when": "not dalles_vues", "do": [{ "fx": "feu" }, { "tell": "Une dalle s'enfonce : un jet de flammes jaillit du sol !" }, { "test": "acrobaties", "dc": 13, "why": "Plonger hors des flammes", "pass": [{ "tell": "Une roulade, des sourcils un peu roussis." }], "fail": [{ "hurt": "2d6", "type": "feu" }] }] }
+			]
+		},
+		"hall": {
+			"name": "La grande salle de Karn",
+			"description": "Une salle immense, coupée par un fleuve de lave. De l'autre côté, un passage. Le pont, lui, a coulé. Un squelette barbu, casqué de cornes, époussette un treuil et vous salue bien bas.",
+			"gm": "Dorin, l'architecte, mort depuis trois cents ans, est d'une politesse exquise et vit très mal le désordre. Il guide le groupe. Le treuil relève le pont, mais sa manivelle est restée dans la galerie, à l'ouest. À l'est, l'archive ; par elle, la tombe du roi. La forge est au nord de la galerie.",
+			"secrets": [
+				{ "when": "minutes > 80 and not pont_leve", "text": "Le temps presse : envoie le groupe droit à la galerie chercher la manivelle, puis au pont." },
+				{ "when": "pont_leve and minutes < 75 and not connait_nom", "text": "Il reste du temps : Dorin recommande l'archive avant de traverser, « on ne va pas chez quelqu'un sans connaître son nom »." }
+			],
+			"light": "karn",
+			"entry": [7, 7, 3.14],
+			"on": { "first": [{ "flag": "karn_vu" }] },
+			"map": [
+				"#llllllllllllll#",
+				"#llllllllllllll#",
+				"##llllllllllll##",
+				"##++++++++++++##",
+				"++++++++++++++++",
+				"##++++++++++++##",
+				"##++++++++++++##",
+				"####++++++++####",
+				"######++++######"
+			],
+			"props": [
+				{ "model": "pillar", "at": [3.5, 3.5], "block": [1, 1] }, { "model": "pillar", "at": [12.5, 3.5], "block": [1, 1] }, { "model": "pillar", "at": [3.5, 6.5], "block": [1, 1] }, { "model": "pillar", "at": [12.5, 6.5], "block": [1, 1] },
+				{ "model": "statue", "at": [5.5, 7.5], "turn": 0.4, "block": [1, 1] }, { "model": "statue", "at": [10.5, 7.5], "turn": -0.4, "block": [1, 1] }, { "model": "brazier", "at": [2.6, 5.5], "light": [1, 0.55, 0.2, 3.2], "block": [1, 1] }, { "model": "brazier", "at": [13.4, 5.5], "light": [1, 0.55, 0.2, 3.2], "block": [1, 1] }
+			],
+			"objects": [
+				{ "id": "pont", "name": "le pont noyé", "model": "span", "at": [7, 0], "size": [2, 3], "bridges": true },
+				{ "id": "treuil", "name": "le treuil du pont", "model": "winch", "at": [10, 3], "gm": "Il lui manque sa manivelle.",
+					"on": {
+						"examiner": { "once": false, "do": [{ "flag": "sait_pont" }, { "tell": "Le treuil est en parfait état. Il lui manque juste une manivelle, à trou carré." }] },
+						"tourner": { "when": "has.manivelle", "refuse": "Il n'y a pas de manivelle : l'axe est nu.", "do": [{ "take": "manivelle" }, { "flag": "sait_pont" }, { "flag": "pont_leve" }, { "fx": "terre" }, { "open": "pont" }, { "tell": "Le treuil grince, la chaîne sort de la lave, rouge vif, et le pont remonte en ruisselant de feu. La pierre fume, mais elle tient." }] },
+						"forcer": { "once": false, "when": "not pont_leve", "refuse": "Le pont est déjà levé.", "do": [{ "flag": "sait_pont" }, { "test": "athletisme", "dc": 18, "why": "Tourner l'axe à mains nues", "pass": [{ "flag": "pont_leve" }, { "fx": "terre" }, { "open": "pont" }, { "tell": "Les muscles craquent, l'axe tourne, et le pont remonte en ruisselant de feu. Dorin applaudit de tous ses os." }], "fail": [{ "hurt": "1d6", "type": "contondant" }, { "tell": "L'axe repart en arrière et tape dans les côtes. Il faudrait la manivelle." }] }] }
+					} }
+			],
+			"actors": [
+				{ "id": "dorin", "name": "Dorin", "voice": "voice_3159", "mimic": "caverneux", "role": "architecte nain, squelette depuis trois cents ans, exquisement poli, maniaque du rangement, s'offusque qu'on le trouve effrayant", "model": "dorin", "held": ["h_hammer"], "at": [9, 5], "face": -0.4,
+					"on": {
+						"parler": { "once": false, "do": [{ "flag": "sait_pont" }, { "tell": "Dorin s'excuse pour la poussière. Le pont se relève au treuil, mais les braisillons ont emporté la manivelle dans la galerie, à l'ouest. « Une dame en rouge est passée. Elle n'a pas essuyé ses pieds. »" }] },
+						"demander_conseil": { "once": false, "do": [{ "flag": "sait_dragon" }, { "tell": "Dorin compte sur ses phalanges : l'archive, à l'est, garde le vrai nom de Vharok ; le roi, dans sa tombe, garde un lingot de givracier ; et la forge, au nord de la galerie, saurait en faire une arme. Et s'il inspire, il faut un pilier entre lui et vous." }] }
+					} }
+			]
+		},
+		"galerie": {
+			"name": "La galerie des cristaux",
+			"description": "Des étais de bois, des rails, des cristaux bleus qui bourdonnent. Un wagonnet renversé barre la voie. De petites flammes s'allument dans le noir, deux par deux. Ce sont des yeux.",
+			"gm": "Les braisillons, petits démons de braise, jouent avec la manivelle. Ils attaquent dès qu'on approche du wagonnet, sauf si l'on a une idée brillante. Le froid leur fait très mal. Au nord, la forge.",
+			"light": "karn",
+			"entry": [13, 4, -1.57],
+			"on": { "victory": [{ "tell": "Le dernier braisillon s'éteint avec un petit « pff ». Le wagonnet n'est plus gardé." }] },
+			"map": [
+				"#####ee#########",
+				"###eeeee########",
+				"##eeeeeeee######",
+				"##eeeeeeeeeee###",
+				"#eeeeeeeeeeeeeee",
+				"#eeeeeeeeeeeee##",
+				"##eeeEeeeeee####",
+				"####eeee########",
+				"################"
+			],
+			"props": [
+				{ "model": "rails", "at": [14.5, 4.5] }, { "model": "rails", "at": [13.5, 4.5] }, { "model": "rails", "at": [12.5, 4.5] }, { "model": "rails", "at": [11.5, 4.5] }, { "model": "rails", "at": [10.5, 4.5] }, { "model": "rails", "at": [9.5, 4.5] }, { "model": "rails", "at": [8.5, 4.5] }, { "model": "rails", "at": [7.5, 4.5] },
+				{ "model": "beam", "at": [6, 0.9], "scale": 1.1 },
+				{ "model": "crystals", "at": [2.5, 3.4], "scale": 1.3, "light": [0.35, 0.75, 1, 3.4], "block": [1, 1] }, { "model": "crystals", "at": [9.5, 2.4], "turn": 1, "scale": 1.1, "light": [0.35, 0.75, 1, 3.0], "block": [1, 1] }, { "model": "crystals", "at": [11.5, 6.4], "turn": 2, "light": [0.35, 0.75, 1, 3.0], "block": [1, 1] }, { "model": "crystals", "at": [4.4, 7.5], "turn": 2.6, "scale": 1.2, "light": [0.35, 0.75, 1, 3.0], "block": [1, 1] }
+			],
+			"objects": [
+				{ "id": "wagonnet", "name": "le wagonnet", "model": "minecart", "at": [5, 4], "turn": 0.5,
+					"on": { "fouiller": { "do": [{ "give": "manivelle" }, { "tell": "Sous les cailloux, la manivelle de fer, encore tiède, mordillée d'un côté." }] } } }
+			],
+			"zones": [
+				{ "id": "yeux", "cells": [6, 1, 3, 7], "when": "not braisillons", "do": [{ "flag": "braisillons" }, { "fx": "feu", "at": [4, 5] }, { "tell": "Les petites flammes bondissent en ricanant : des braisillons ! L'un d'eux brandit une manivelle, la jette dans le wagonnet, et saute." }, { "spawn": { "type": "braisillon", "at": [4, 3], "fx": "feu" }, "count": "max(1, floor((players + 1) / 2))" }, { "spawn": { "type": "cracheur", "at": [3, 6], "fx": "feu" }, "count": "max(1, floor(players / 2))" }, { "combat": true }] }
+			]
+		},
+		"forge": {
+			"name": "La forge éternelle",
+			"description": "Un four grand comme une maison ronfle encore. Une enclume, des marteaux de toutes les tailles rangés du plus petit au plus grand, et une chaleur à fondre les sourcils.",
+			"gm": "Avec le lingot de givracier pris dans la tombe, on forge une seule arme de givre : une lame (Force), un arc (Dextérité) ou un sceptre (Intelligence). C'est l'arme rêvée contre le dragon. Sans lingot, il n'y a rien à faire ici, sauf se servir dans l'étagère.",
+			"light": "karn",
+			"entry": [5, 7, 3.14],
+			"map": [
+				"################",
+				"####ll####ll####",
+				"###-ll----ll-###",
+				"###----------###",
+				"###----------###",
+				"###----------###",
+				"####--------####",
+				"#####--#########",
+				"#####--#########"
+			],
+			"props": [
+				{ "model": "furnace", "at": [8, 1.9], "scale": 1.1, "light": [1, 0.5, 0.15, 5.0], "block": [2.2, 2.2] }, { "model": "banner_red", "at": [3.5, 2.2] }, { "model": "banner_red", "at": [12.5, 2.2] }, { "model": "crates", "at": [11.4, 6.4], "block": [1, 1] }, { "model": "barrels", "at": [4.4, 6.4], "block": [1, 1] }
+			],
+			"objects": [
+				{ "id": "enclume", "name": "l'enclume de Karn", "model": "anvil", "at": [8, 4], "scale": 1.3,
+					"on": {
+						"forger_une_lame": { "once": false, "when": "has.lingot", "refuse": "Il faut un lingot de givracier : le roi, dans sa tombe, en garde un.", "do": [{ "fx": "feu" }, { "test": "athletisme", "dc": 10, "why": "Battre le givracier", "pass": [{ "take": "lingot" }, { "wield": "lame_givre" }, { "fx": "froid" }, { "tell": "Au dernier coup, le feu devient bleu. La lame est froide comme un matin de janvier, et légère. Elle est à celui qui l'a forgée." }], "fail": [{ "hurt": "1d4", "type": "feu" }, { "tell": "Le métal chante faux. Il faut recommencer." }] }] },
+						"forger_un_arc": { "once": false, "when": "has.lingot", "refuse": "Il faut un lingot de givracier : le roi, dans sa tombe, en garde un.", "do": [{ "fx": "feu" }, { "test": "dex", "dc": 10, "why": "Tirer le givracier en corde", "pass": [{ "take": "lingot" }, { "wield": "arc_givre" }, { "fx": "froid" }, { "tell": "Un arc blanc, dont la corde chante. Chaque flèche se couvre de givre. Il est à celui qui l'a forgé." }], "fail": [{ "hurt": "1d4", "type": "feu" }, { "tell": "La corde casse et siffle à l'oreille. Il faut recommencer." }] }] },
+						"forger_un_sceptre": { "once": false, "when": "has.lingot", "refuse": "Il faut un lingot de givracier : le roi, dans sa tombe, en garde un.", "do": [{ "fx": "feu" }, { "test": "arcanes", "dc": 10, "why": "Enchanter le givracier", "pass": [{ "take": "lingot" }, { "wield": "sceptre_givre" }, { "fx": "froid" }, { "tell": "Le lingot s'étire en spirale autour du bâton. L'air gèle autour. Il est à celui qui l'a forgé." }], "fail": [{ "hurt": "1d4", "type": "feu" }, { "tell": "Les runes glissent et s'effacent. Il faut recommencer." }] }] }
+					} },
+				{ "id": "etagere_forge", "name": "l'étagère aux outils", "model": "shelf", "at": [12, 4], "turn": -1.57, "on": { "fouiller": { "do": [{ "give": "potion" }, { "tell": "Entre deux marteaux, une fiole étiquetée « brûlures ». Il y en avait beaucoup, elles ont servi." }] } } }
+			]
+		},
+		"archive": {
+			"name": "L'archive",
+			"description": "Des rayonnages jusqu'au plafond, sans un grain de poussière. Un grand livre est ouvert sur un lutrin. Au fond, un coffre dont la serrure est une bouche de pierre.",
+			"gm": "Le livre donne le vrai nom du dragon, Auvharokh, et dit comment l'endormir : sonner les trois cloches sur les socles de l'antre, puis l'affaiblir de moitié. Ysaure a laissé son carnet : elle y raconte ses rêves, et on comprend que le dragon lui ment. La bouche du coffre pose une énigme : « Plus on m'en ôte, plus je grandis. Qui suis-je ? » La réponse est un trou. Au nord, la tombe du roi.",
+			"light": "karn",
+			"entry": [2, 4, 1.57],
+			"map": [
+				"#########++#####",
+				"###++++++++++###",
+				"##++++++++++++##",
+				"##++++++++++++##",
+				"++++++++++++++##",
+				"##++++++++++++##",
+				"##++++++++++++##",
+				"###++++++++++###",
+				"################"
+			],
+			"props": [
+				{ "model": "wall_shelf", "at": [4.5, 1.5], "block": [1, 1] }, { "model": "wall_shelf", "at": [6.5, 1.5], "block": [1, 1] }, { "model": "wall_shelf", "at": [11.5, 1.5], "block": [1, 1] }, { "model": "shelf", "at": [4.5, 6.5], "block": [1, 1] }, { "model": "shelf", "at": [6.5, 6.5], "block": [1, 1] }, { "model": "shelf", "at": [8.5, 6.5], "block": [1, 1] },
+				{ "model": "candles", "at": [3.4, 5.4], "light": [1, 0.65, 0.3, 3.0] }, { "model": "candles", "at": [9.5, 3.4], "light": [1, 0.65, 0.3, 3.2] }, { "model": "candles", "at": [12.6, 6.4], "light": [1, 0.65, 0.3, 3.0] }, { "model": "banner_blue", "at": [8.2, 1.3] }
+			],
+			"objects": [
+				{ "id": "lutrin", "name": "le grand livre", "model": "lectern", "at": [7, 3], "scale": 1.2,
+					"on": { "lire": { "do": [{ "flag": "connait_nom" }, { "flag": "sait_berceuse" }, { "sound": "page" }, { "tell": "« Il s'appelait Auvharokh, et il était petit. Nous l'avons enchaîné par peur. » Plus loin : « Les trois cloches sur les trois socles de l'antre ; et quand il aura perdu la moitié de sa force, il dormira. » Son vrai nom peut le toucher. Ses vraies chaînes aussi." }] } } },
+				{ "id": "carnet", "name": "un carnet à couverture rouge", "model": "table", "at": [10, 5], "gm": "Le carnet d'Ysaure.",
+					"on": { "lire": { "do": [{ "flag": "connait_elia" }, { "flag": "preuve" }, { "sound": "page" }, { "tell": "L'écriture d'Ysaure : « Il me parle la nuit. Il dit qu'Élia n'aura plus froid. » Et à la dernière page, d'une autre encre, brûlée dans le papier : « Elle ouvrira. Puis toute la vallée brûlera. » Ce n'est pas elle qui l'a écrit. C'est une preuve." }] } } },
+				{ "id": "coffre_bouche", "name": "le coffre à bouche de pierre", "model": "chest_gold", "at": [12, 3], "turn": -1.2, "locked": true, "lockedText": "La bouche de pierre s'ouvre : « Plus on m'en ôte, plus je grandis. Qui suis-je ? »",
+					"on": {
+						"bonne_reponse": { "words": ["trou", "trous", "fosse", "tunnel", "puits"], "do": [{ "open": "coffre_bouche" }, { "give": "baume" }, { "give": "baume" }, { "give": "baume" }, { "tell": "« Un trou », confirme la bouche, vexée d'avoir été comprise. Le coffre contient trois pots de baume de givre, qui protège du feu." }] },
+						"mauvaise_reponse": { "without": ["trou", "trous", "fosse", "tunnel", "puits"], "once": false, "do": [{ "hurt": "1", "type": "tranchant" }, { "tell": "La bouche mord un doigt, sans méchanceté. « Encore. »" }] },
+						"crocheter": { "once": false, "when": "not open.coffre_bouche", "refuse": "Il est déjà ouvert.", "do": [{ "test": "crochetage", "dc": 15, "why": "Crocheter une bouche", "pass": [{ "open": "coffre_bouche" }, { "give": "baume" }, { "give": "baume" }, { "give": "baume" }, { "tell": "Un outil sous la langue, un tour : la bouche s'ouvre en bâillant. Trois pots de baume de givre, qui protège du feu." }], "fail": [{ "hurt": "1d4", "type": "tranchant" }, { "tell": "La bouche mord, avec méchanceté cette fois." }] }] }
+					} }
+			]
+		},
+		"tombe": {
+			"name": "La tombe du roi Karn",
+			"description": "Un tombeau noir entre quatre bannières. Le roi de pierre, couché, tient contre lui un lingot qui givre l'air. Des gardes en armure sont assis le long des murs. Ils ne sont pas en pierre.",
+			"gm": "Le roi laisse prendre le lingot à qui lui rend hommage. Si on se sert sans respect, les gardes se lèvent.",
+			"light": "karn",
+			"entry": [9, 7, 3.14],
+			"on": { "victory": [{ "tell": "Les gardes retournent s'asseoir, en morceaux. Le lingot est au groupe." }] },
+			"map": [
+				"################",
+				"####--------####",
+				"###----------###",
+				"###----------###",
+				"###----------###",
+				"###----------###",
+				"####--------####",
+				"#########--#####",
+				"#########--#####"
+			],
+			"props": [
+				{ "model": "banner_blue", "at": [4.5, 1.3] }, { "model": "banner_blue", "at": [6.5, 1.3] }, { "model": "banner_blue", "at": [9.5, 1.3] }, { "model": "banner_blue", "at": [11.5, 1.3] }, { "model": "statue", "at": [3.6, 2.5], "turn": 1.2, "block": [1, 1] }, { "model": "statue", "at": [12.4, 2.5], "turn": -1.2, "block": [1, 1] },
+				{ "model": "candles", "at": [5.4, 3.5], "light": [0.5, 0.75, 1, 3.4] }, { "model": "candles", "at": [10.6, 3.5], "light": [0.5, 0.75, 1, 3.4] }, { "model": "coins", "at": [6.5, 2.4] }, { "model": "coins", "at": [9.4, 4.4], "turn": 1 }, { "model": "brazier", "at": [4.5, 6.5], "light": [1, 0.55, 0.2, 3.0], "block": [1, 1] }
+			],
+			"objects": [
+				{ "id": "roi_karn", "name": "le tombeau du roi", "model": "sarcophagus", "at": [7, 2], "size": [2, 2], "scale": 1.2, "light": [0.4, 0.8, 1, 3.6], "gm": "Un hommage sincère d'un joueur mérite l'avantage, ou se passe de test : utiliser rendre_hommage.",
+					"on": {
+						"rendre_hommage": { "do": [{ "test": "histoire", "dc": 9, "why": "Saluer un roi nain comme il faut", "pass": [{ "give": "lingot" }, { "flag": "hommage" }, { "fx": "froid" }, { "tell": "Les gardes frappent une fois le sol de leur hache. Les doigts de pierre s'ouvrent : le lingot de givracier est au groupe." }], "fail": [{ "tell": "Un garde tousse, gêné. Le salut n'était pas le bon, mais l'intention y était : le roi desserre un doigt, puis deux." }, { "hurt": "1d4", "type": "froid" }, { "give": "lingot" }, { "flag": "hommage" }] }] },
+						"arracher_le_lingot": { "when": "not hommage and not pillage", "refuse": "Le roi n'a plus rien à donner.", "do": [{ "flag": "pillage" }, { "give": "lingot" }, { "tell": "Le lingot se décroche avec un craquement. Le long des murs, des haches raclent le sol. Les gardes se lèvent." }, { "spawn": { "type": "garde_royal", "at": [4, 4], "fx": "terre" }, "count": "max(1, floor((players + 1) / 2))" }, { "spawn": { "type": "garde_royal", "at": [11, 4], "fx": "terre" }, "count": "floor(players / 3)" }, { "combat": true }] }
+					} }
+			]
+		},
+		"seuil": {
+			"name": "Le seuil",
+			"description": "Au bout du pont, une terrasse au-dessus du feu. Une femme en rouge vous tourne le dos, une main sur un géant de métal noir. « N'approchez pas, dit-elle. Demain, plus personne n'aura froid. »",
+			"gm": "Ysaure n'est pas méchante : elle est épuisée de chagrin et croit bien faire. Lui montrer le médaillon d'Élia, ou la preuve du mensonge trouvée dans l'archive, peut la retourner ; elle donne alors le vrai nom du dragon et aide le groupe. Sinon elle se bat, avec son golem, le Marteleur. Vaincue ou convaincue, la voie est libre. Avant de descendre, la source permet de se reposer une fois : niveau quatre, tout le monde guérit, les morts reviennent.",
+			"light": "antre",
+			"entry": [7, 7, 3.14],
+			"on": {
+				"first": [{ "flag": "vu_ysaure" }],
+				"victory": [{ "when": "not ysaure_reglee", "do": [{ "flag": "ysaure_reglee" }, { "tell": "Le Marteleur s'éteint. Ysaure est tombée à genoux, en vie. « Il a promis, murmure-t-elle. Il a promis. » La descente est libre." }] }]
+			},
+			"map": [
+				"################",
+				"#lls++++++++sll#",
+				"#ll++++++++++ll#",
+				"#ll++++++++++ll#",
+				"#ll++++++++++ll#",
+				"#ll++++++++++ll#",
+				"#lls++++++++sll#",
+				"#llll++++++llll#",
+				"#lllllE++Elllll#"
+			],
+			"props": [
+				{ "model": "brazier", "at": [4.5, 1.5], "light": [1, 0.5, 0.18, 3.4], "block": [1, 1] }, { "model": "brazier", "at": [11.5, 1.5], "light": [1, 0.5, 0.18, 3.4], "block": [1, 1] }, { "model": "pillar", "at": [4.5, 5.5], "block": [1, 1] }, { "model": "pillar", "at": [11.5, 5.5], "block": [1, 1] }
+			],
+			"objects": [
+				{ "id": "descente", "name": "la descente vers l'antre", "model": "cave_mouth", "at": [7, 0], "size": [2, 2], "shift": [0, 0], "scale": 1.05, "light": [1, 0.35, 0.1, 3.0],
+					"on": { "descendre": { "once": false, "when": "ysaure_reglee", "refuse": "Ysaure et son golem barrent le passage.", "do": [{ "goto": { "area": "antre", "scene": "antre" } }] } } },
+				{ "id": "source", "name": "la source froide", "model": "well", "at": [12, 4], "light": [0.4, 0.8, 1, 2.8], "gm": "Le dernier repos avant le dragon. Propose-le.",
+					"on": { "se_reposer": { "when": "ysaure_reglee and not combat", "refuse": "Pas tant qu'Ysaure est là.", "again": "La source est tarie.", "do": [{ "level": 4 }, { "rest": true, "revive": true }, { "fx": "soin" }, { "tell": "L'eau est glacée, elle vient de la neige, tout là-haut. Les blessures se ferment. Chacun se sent prêt, ou fait semblant." }] } } }
+			],
+			"actors": [
+				{ "id": "ysaure", "type": "ysaure", "voice": "voice_3137", "mimic": "douce", "side": "neutral", "role": "fondeuse de cloches, brillante, brisée par la mort de sa fille Élia ; parle doucement", "at": [7, 3],
+					"on": {
+						"parler": { "once": false, "do": [{ "tell": "Ysaure ne se retourne pas. Elle ne veut de mal à personne. Le dragon a promis un été sans fin, et plus un enfant ne mourra de froid. Elle a peur qu'on l'arrête si près du but." }] },
+						"montrer_le_medaillon": { "when": "has.medaillon and not ysaure_reglee", "refuse": "Le groupe n'a pas de médaillon à lui montrer.", "do": [{ "take": "medaillon" }, { "flag": "ysaure_reglee" }, { "flag": "ysaure_alliee" }, { "flag": "connait_nom" }, { "side": "neutral", "to": "ysaure" }, { "side": "neutral", "to": "marteleur" }, { "tell": "Ysaure prend le médaillon à deux mains. Le Marteleur baisse les bras. « Élia aimait la neige », dit-elle enfin. Elle donne le vrai nom qu'elle a entendu en rêve : Auvharokh. Et elle promet de fêler ses écailles, s'il le faut, avec sa voix de fondeuse." }] },
+						"montrer_la_preuve": { "when": "preuve and not ysaure_reglee", "refuse": "Le groupe n'a aucune preuve que le dragon ment.", "do": [{ "test": "persuasion", "dc": 10, "why": "Faire lire la dernière page", "pass": [{ "flag": "ysaure_reglee" }, { "flag": "ysaure_alliee" }, { "flag": "connait_nom" }, { "side": "neutral", "to": "ysaure" }, { "side": "neutral", "to": "marteleur" }, { "tell": "Elle lit la page brûlée, deux fois. Quelque chose se casse dans sa voix. Elle renvoie le Marteleur d'un geste et donne le vrai nom du dragon : Auvharokh." }], "fail": [{ "tell": "« C'est un faux ! » crie-t-elle, et ses mains s'embrasent. Le Marteleur se met en marche." }, { "side": "foes", "to": "ysaure" }, { "side": "foes", "to": "marteleur" }, { "combat": true }] }] },
+						"convaincre": { "when": "not ysaure_reglee", "refuse": "C'est déjà fait.", "do": [{ "test": "persuasion", "dc": 16, "why": "Trouver les mots", "pass": [{ "flag": "ysaure_reglee" }, { "flag": "ysaure_alliee" }, { "flag": "connait_nom" }, { "side": "neutral", "to": "ysaure" }, { "side": "neutral", "to": "marteleur" }, { "tell": "Un long silence. Puis elle s'assoit par terre et pleure, enfin. Elle donne le vrai nom du dragon : Auvharokh. Et sa promesse d'aider." }], "fail": [{ "tell": "« Vous parlez bien. Lui aussi. » Ses mains s'embrasent, le Marteleur se met en marche." }, { "side": "foes", "to": "ysaure" }, { "side": "foes", "to": "marteleur" }, { "combat": true }] }] }
+					} },
+				{ "id": "marteleur", "type": "golem_forge", "side": "neutral", "role": "golem de forge, muet, obéit à Ysaure", "at": [9, 2], "when": "players > 1" }
+			]
+		}
+	}
+}

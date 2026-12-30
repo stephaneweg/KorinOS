@@ -1,0 +1,219 @@
+// La vallée de Saulnoir. « grid » : les scènes voisines ; en sortant de l'une, la vue défile vers l'autre.
+{
+	"scene": [16, 9],
+	"outside": "grass", "border": "T",
+	"grid": [
+		["",        "foret",  "cimetiere"],
+		["village", "pont",   "lisiere"],
+		["champs",  "berge",  ""]
+	],
+	"scenes": {
+		"village": {
+			"name": "Saulnoir",
+			"description": "Quelques maisons serrées autour d'un puits. Les volets sont déjà clos, sauf ceux de l'auberge du Dernier Pas. Un chemin part à l'est, vers le pont ; un autre descend au sud, vers les champs.",
+			"gm": "Les villageois ont peur et mentent par omission.",
+			"light": "soir",
+			"entry": [7, 4, 0],
+			"map": [
+				"TTHHHH.TT.HHHTTT",
+				"T.HHHH....HHH..T",
+				"T.HHHH.oo.HHH..T",
+				"T..,....,..,....",
+				"T..,,,,,,,,,,,,,",
+				"HHH.:::.,..HHH..",
+				"HHH.:::.,..HHH.o",
+				"HHH.:::.,..HHH.T",
+				"TTTT.oo.,.oTTTTT"
+			],
+			"props": [
+				{ "model": "inn", "at": [4, 1.55] }, { "model": "house_a", "at": [11.5, 1.45] }, { "model": "house_b", "at": [1.45, 6.5] }, { "model": "house_a", "at": [12.5, 6.5], "variant": 0 },
+				{ "model": "lamppost", "at": [6.6, 3.3], "light": [1, 0.64, 0.38, 3.6] }, { "model": "lamppost", "at": [9.6, 5.4], "light": [1, 0.64, 0.38, 3.4] },
+				{ "model": "barrels", "at": [6.4, 2.5] }, { "model": "cart", "at": [14.3, 2.3], "turn": 0.4 }, { "model": "crow", "at": [8.3, 2.3], "y": 0.55 }, { "model": "crow", "at": [5.6, 6.0], "y": 1.45, "turn": 1.2 }, { "model": "signpost", "at": [9.5, 3.3] }
+			],
+			"objects": [
+				{ "id": "puits", "name": "le puits", "model": "well", "at": [5, 6], "gm": "Un villageois y a jeté une bourse, par superstition.",
+					"on": { "fouiller": { "do": [{ "test": "perception", "dc": 10, "why": "Regarder au fond du puits", "pass": [{ "give": "potion" }, { "tell": "Une fiole était cachée dans le seau." }], "fail": [{ "tell": "Rien que de l'eau noire, et un corbeau qui ricane." }] }] } } }
+			],
+			"actors": [
+				{ "id": "odile", "voice": "fr_marie", "mimic": "vieille", "name": "Odile", "role": "la doyenne, digne et cassante ; descendante du passeur qui a trahi le roi, elle en a honte et change de sujet quand on parle de lui", "model": "elder", "held": ["h_staff"], "at": [9, 3],
+					"on": { "parler": [{ "flag": "parle_odile" }, { "flag": "sait_cle" }, { "tell": "Odile supplie qu'on referme la crypte du cimetière, au nord-est, après le pont. Elle avait une clé d'argent : le fossoyeur la portait, les gobelins du pont l'ont dépouillé. Elle évite de parler du roi." }] } },
+				{ "id": "aubergiste", "voice": "voice_589", "mimic": "femme", "name": "Bertille", "role": "l'aubergiste, chaleureuse, bavarde, offre à manger à qui l'écoute", "model": "innkeeper", "held": ["h_mug"], "at": [3, 3],
+					"on": { "parler": [{ "flag": "parle_aubergiste" }, { "tell": "Bertille raconte que les gobelins du pont ne sont pas méchants, seulement affamés. Elle donne une miche de pain." }, { "give": "pain" }] } }
+			]
+		},
+		"pont": {
+			"name": "Le Pont aux Corbeaux",
+			"description": "Un vieux pont de bois enjambe la Saulne. Des corbeaux couvrent les parapets, immobiles. De l'autre côté, trois silhouettes trapues vous ont vus venir.",
+			"gm": "Les gobelins de Grukk tiennent la rive est. Grukk est fier, affamé, et plus malin qu'il n'en a l'air. Il a la clé d'argent. Il laisse passer contre un pain, une bonne histoire ou une bonne frousse.",
+			"light": "soir", "water": 0.8,
+			"entry": [2, 4, 1.57],
+			"map": [
+				"TT..,.~~~..TT.TT",
+				"T...,.~~~...T..T",
+				"....,.~~~.o...oT",
+				"..,,,.~~~......T",
+				",,,,,=====,,,,,,",
+				"...,.=====......",
+				"..o,..~~~...R..T",
+				"T..,..~~~..o..TT",
+				"TT.,T.~~~.TTTTTT"
+			],
+			"props": [
+				{ "model": "bridge", "at": [7.5, 5], "y": 0.0 }, { "model": "torchpole", "at": [4.6, 6.4], "light": [1, 0.6, 0.25, 3.2] }, { "model": "torchpole", "at": [10.4, 6.4], "light": [1, 0.6, 0.25, 3.2] },
+				{ "model": "crow", "at": [6.2, 3.98], "y": 0.62 }, { "model": "crow", "at": [7.0, 3.98], "y": 0.66, "turn": 0.5 }, { "model": "crow", "at": [8.1, 6.02], "y": 0.66, "turn": 3 }, { "model": "crow", "at": [8.8, 3.98], "y": 0.6, "turn": -0.7 }, { "model": "crow", "at": [6.6, 6.02], "y": 0.64, "turn": 2.6 },
+				{ "model": "campfire", "at": [13.5, 2.5], "light": [1, 0.55, 0.2, 3.6], "block": [1, 1] }, { "model": "barrel", "at": [14.5, 3.5], "block": [1, 1] }
+			],
+			"zones": [
+				{ "id": "peage", "cells": [8, 4, 1, 2], "do": [{ "tell": "Grukk lève sa massue : « Halte ! C'est notre pont. On paie, ou on nage ! » Les corbeaux tournent la tête tous ensemble." }, { "fx": "corbeaux" }], "when": "not dead.grukk and not peage" }
+			],
+			"actors": [
+				{ "id": "grukk", "voice": "voice_3159", "mimic": "rauque", "type": "grukk", "side": "neutral", "role": "chef des gobelins, fier, affamé, vexé qu'on le traite de monstre", "at": [11, 4], "face": -1.57,
+					"on": {
+						"parler": [{ "flag": "sait_cle" }, { "tell": "Grukk a faim et s'ennuie. La clé qui brille à son cou, il l'a prise à un vieux qui dormait près des tombes. Il veut bien l'échanger." }],
+						"donner_a_manger": { "when": "has.pain", "refuse": "Le groupe n'a rien à lui donner à manger.", "do": [{ "take": "pain" }, { "flag": "peage" }, { "give": "cle_argent" }, { "tell": "Grukk mord dans le pain, ferme les yeux, et lance la clé d'argent. « Passez. Vous êtes invités. »" }] },
+						"convaincre": { "do": [{ "test": "persuasion", "dc": 13, "why": "Convaincre Grukk", "pass": [{ "flag": "peage" }, { "give": "cle_argent" }, { "tell": "Grukk rit, se gratte l'oreille et donne la clé." }], "fail": [{ "tell": "Grukk n'est pas convaincu ; ses compagnons se rapprochent. On peut encore l'intimider, le nourrir ou se battre." }] }] },
+						"intimider": { "do": [{ "test": "intimidation", "dc": 14, "why": "Faire peur à Grukk", "pass": [{ "flag": "peage" }, { "give": "cle_argent" }, { "tell": "Les gobelins reculent. Grukk pose la clé par terre et s'écarte." }], "fail": [{ "tell": "Grukk éclate de rire, puis cesse de rire." }, { "side": "foes", "to": "grukk" }, { "side": "foes", "to": "snik" }, { "side": "foes", "to": "frouf" }, { "combat": true }] }] },
+						"defeat": [{ "flag": "peage" }, { "give": "cle_argent" }]
+					} },
+				{ "id": "snik", "voice": "voice_3141", "mimic": "aigu", "type": "gobelin", "name": "Snik", "side": "neutral", "role": "gobelin nerveux qui répète la fin des phrases de Grukk", "at": [12, 3], "face": -1.57 },
+				{ "id": "frouf", "voice": "voice_3137", "mimic": "jeune", "type": "gobelin", "name": "Frouf", "side": "neutral", "role": "gobelin rêveur, aime les corbeaux", "at": [12, 5], "face": -1.57 }
+			]
+		},
+		"champs": {
+			"name": "Les champs",
+			"description": "Des sillons bien droits, une grange, et un paysan qui travaille encore malgré le soir. Le chemin tourne vers l'est, vers la rivière.",
+			"light": "soir",
+			"map": [
+				"TT......,.....TT",
+				"T.wwwww.,.FFFFFT",
+				"T.wwwww.,.wwwwwT",
+				"T.wwwww.,.wwwwwT",
+				"T.......,,,,,,,,",
+				"THHH....,.......",
+				"THHH.,,,,..wwwwT",
+				"THHH..o....wwwwT",
+				"TTTTTTTTTTTTTTTT"
+			],
+			"props": [
+				{ "model": "house_b", "at": [2.5, 6.5] }, { "model": "hay", "at": [5.5, 5.5], "block": [1, 1] }, { "model": "hay", "at": [6.4, 7.4], "turn": 0.7 }, { "model": "cart", "at": [10.2, 5.7], "turn": 0.2 },
+				{ "model": "lamppost", "at": [7.5, 3.5], "light": [1, 0.64, 0.38, 3.6] }, { "model": "crow", "at": [12.0, 1.5], "y": 0.5 }, { "model": "crow", "at": [13.0, 1.5], "y": 0.5, "turn": 1 }
+			],
+			"actors": [
+				{ "id": "colin", "name": "Colin", "role": "paysan placide, compte les corbeaux pour s'endormir", "model": "farmer", "at": [6, 4],
+					"on": { "parler": [{ "flag": "sait_barque" }, { "tell": "Colin a vu une vieille barque pourrie au ponton, sur la berge à l'est. Quelque chose y brille, certains soirs. Il n'ose pas y aller : les corbeaux la gardent." }] } }
+			]
+		},
+		"berge": {
+			"name": "La berge",
+			"description": "La Saulne s'élargit entre les roseaux. Un ponton vermoulu avance dans l'eau, et au bout, une barque à moitié pourrie tire sur sa corde.",
+			"light": "soir", "water": 1.0,
+			"map": [
+				"TT.,..~~~..TTTTT",
+				"T..,..~~~~..TTTT",
+				"T..,..~~~~~..TTT",
+				"T.o,.i~~~~~~..TT",
+				",,,,,.~~~~~~~..T",
+				"....,,==~~~~~..T",
+				"T.i..i~~~~~~~R.T",
+				"TT....~~~~~~..TT",
+				"TTTT..iiii..TTTT"
+			],
+			"props": [
+				{ "model": "dock", "at": [7, 5.5] }, { "model": "lily", "at": [9.5, 2.6] }, { "model": "lily", "at": [10.4, 6.2], "turn": 1 }, { "model": "lily", "at": [7.6, 7.2], "turn": 2 },
+				{ "model": "torchpole", "at": [5.5, 4.5], "light": [1, 0.6, 0.25, 3.0] }, { "model": "crow", "at": [8.6, 5.3], "y": 0.12, "turn": 0.6 }
+			],
+			"objects": [
+				{ "id": "barque", "name": "la barque pourrie", "model": "boat", "at": [8, 5], "y": -0.08, "turn": 0.2, "gm": "Sous un banc : un sceau d'or, celui du roi Aldemar.",
+					"on": { "fouiller": { "do": [{ "test": "investigation", "dc": 9, "why": "Fouiller la barque", "pass": [{ "give": "sceau" }, { "flag": "connait_roi" }, { "tell": "Sous le banc, un sceau d'or frappé d'un corbeau : « Aldemar, roi ». Il est resté là cent ans." }],
+						"fail": [{ "give": "sceau" }, { "flag": "connait_roi" }, { "fx": "eau" }, { "hurt": "1d4", "type": "froid" }, { "tell": "La planche cède : bain glacé ! Mais la main se referme sur un sceau d'or frappé d'un corbeau : « Aldemar, roi »." }] }] } } }
+			]
+		},
+		"foret": {
+			"name": "La source aux menhirs",
+			"description": "Les sapins se referment. Au pied d'une falaise, la Saulne jaillit entre deux pierres dressées. L'air est doux ici, et pas un corbeau n'y vient.",
+			"light": "soir", "water": 1.0,
+			"map": [
+				"PPPPPPCCCPPPPPPP",
+				"PP..PP~~~PPPPPPP",
+				"P.....~~~.D....P",
+				"P.....~~~......P",
+				"P.....~~~......P",
+				"PP....~~~..R....",
+				"P..o,.~~~.......",
+				"PP..,.~~~.o...PP",
+				"PPP.,.~~~PPPPPPP"
+			],
+			"props": [
+				{ "model": "menhir", "at": [2.2, 2.4] }, { "model": "menhir", "at": [4.6, 2.2], "turn": 0.6 }, { "model": "glowshroom", "at": [2.8, 4.6], "light": [0.3, 0.8, 0.9, 1.8] }, { "model": "glowshroom", "at": [4.9, 4.2], "turn": 1, "light": [0.3, 0.8, 0.9, 1.8] },
+				{ "model": "glowshroom", "at": [10.6, 3.5], "light": [0.3, 0.8, 0.9, 1.8] }, { "model": "mushrooms", "at": [12.4, 4.6] }, { "model": "log", "at": [12.5, 3.3], "turn": 0.3 }, { "model": "stump", "at": [1.7, 5.0] }
+			],
+			"objects": [
+				{ "id": "source", "name": "la source", "model": "altar", "at": [3, 3], "size": [1, 1], "scale": 0.7, "gm": "Boire rend toutes les forces, une seule fois. Un médaillon de saule est offert à qui prie.",
+					"on": {
+						"boire": { "again": "L'eau est redevenue une eau ordinaire.", "do": [{ "rest": true }, { "fx": "soin" }, { "tell": "L'eau rend toutes leurs forces aux héros, magie comprise." }] },
+						"prier": { "do": [{ "test": "religion", "dc": 11, "why": "Prier à la source", "pass": [{ "give": "amulette" }, { "fx": "sacre" }, { "tell": "Une amulette de saule flotte jusqu'à la main tendue." }], "fail": [{ "tell": "La source ne répond pas, mais une bienveillance passe dans l'air." }] }] }
+					} }
+			]
+		},
+		"lisiere": {
+			"name": "La lisière",
+			"when": "peage", "blocked": "Grukk et ses gobelins barrent le chemin : il faut d'abord régler le péage.",
+			"description": "Le chemin monte entre les arbres. Une tente, un feu presque éteint : quelqu'un campe ici, et vous observe depuis l'ombre.",
+			"light": "nuit",
+			"map": [
+				"TTT....,....TTPP",
+				"TT.....,......PP",
+				"T......,..R...TP",
+				"....,,,,.......T",
+				",,,,,..........P",
+				"..........HH...T",
+				"T..o......HH..PP",
+				"TT.........o.TPP",
+				"TTPPTTTPPTTTTPPP"
+			],
+			"props": [
+				{ "model": "tent", "at": [11, 6] }, { "model": "campfire", "at": [9.5, 4.6], "light": [1, 0.55, 0.2, 4.2], "block": [0.9, 0.9] }, { "model": "log", "at": [8.3, 5.3], "turn": 1.2 }, { "model": "stump", "at": [3.5, 1.7] }, { "model": "trunk", "at": [12.6, 5.6] }, { "model": "signpost", "at": [6.3, 2.5] }
+			],
+			"actors": [
+				{ "id": "ysane", "name": "Ysane", "role": "chasseuse, parle peu, voit tout ; sait que les flèches ordinaires brisent mal les os", "model": "hunter", "held": ["h_bow"], "at": [10, 4], "face": -1.2,
+					"on": { "parler": [{ "flag": "sait_os" }, { "tell": "Ysane a vu les morts sortir de la crypte, au nord. Les armes qui écrasent et la lumière sacrée les brisent mieux que les lames. Au sud du pont, sur la berge, les corbeaux gardent une barque." }, { "give": "potion" }] } }
+			]
+		},
+		"cimetiere": {
+			"name": "Le cimetière",
+			"description": "Des tombes de travers sous une lune froide. La terre est retournée. Au fond, la porte d'une crypte, et sur son fronton, un corbeau de pierre.",
+			"gm": "Les morts se relèvent quand le groupe avance dans l'allée. La crypte s'ouvre avec la clé d'argent, ou se crochète, difficilement.",
+			"light": "nuit",
+			"entry": { "default": [7, 7, 3.14], "crypte": [7, 4, 0] },
+			"map": [
+				"DTT.T.HHH.T.TTTD",
+				"T.....HHH......T",
+				"..g.g.HHH.g.g..T",
+				"......:::......T",
+				"..g.g..,..g.g..D",
+				".......,.......T",
+				"..g.g..,..g.g..T",
+				"T......,.......T",
+				"TDFFFFF,FFFFFFDT"
+			],
+			"props": [
+				{ "model": "crypt", "at": [7.5, 1.9] }, { "model": "torchpole", "at": [5.5, 3.5], "light": [0.62, 0.55, 1, 3.4] }, { "model": "torchpole", "at": [9.5, 3.5], "light": [0.62, 0.55, 1, 3.4] },
+				{ "model": "ruin_wall", "at": [13.3, 3.4], "turn": 0.2 }, { "model": "ruin_column", "at": [1.6, 3.4] }, { "model": "crow", "at": [4.5, 2.3], "y": 0.62 }, { "model": "crow", "at": [10.5, 4.4], "y": 0.62, "turn": 1 }, { "model": "crow", "at": [7.5, 2.9], "y": 1.75 }
+			],
+			"objects": [
+				{ "id": "porte_crypte", "name": "la porte de la crypte", "at": [7, 2], "locked": true, "key": "cle_argent", "pick": 17, "lockedText": "La porte est fermée. La serrure est en argent, comme la clé que portait le fossoyeur.",
+					"on": {
+						"ouvrir": { "once": false, "do": [{ "goto": { "area": "crypte", "scene": "entree" } }] },
+						"crocheter": { "once": false, "do": [{ "test": "crochetage", "dc": 17, "why": "Crocheter la serrure d'argent", "pass": [{ "open": "porte_crypte" }, { "tell": "La serrure cède." }, { "goto": { "area": "crypte", "scene": "entree" } }], "fail": [{ "hurt": "1d4", "type": "froid" }, { "tell": "Un froid mortel remonte dans les doigts." }] }] },
+						"lire": { "do": [{ "flag": "connait_roi" }, { "tell": "Gravé sous la mousse : « Aldemar. On lui avait promis le passage. »" }] }
+					} }
+			],
+			"zones": [
+				{ "id": "reveil", "cells": [4, 5, 7, 1], "do": [
+					{ "fx": "brume" }, { "spawn": { "type": "squelette", "at": [5, 3], "fx": "terre" } }, { "spawn": { "type": "squelette", "at": [9, 3], "fx": "terre" } },
+					{ "when": "players >= 3", "spawn": { "type": "squelette_archer", "at": [11, 3], "fx": "terre" } },
+					{ "tell": "La terre s'ouvre : des squelettes se dressent entre les tombes et barrent l'allée." }, { "combat": true }] }
+			]
+		}
+	}
+}

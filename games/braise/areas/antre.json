@@ -1,0 +1,52 @@
+// L'antre de Vharok : le combat final. Quatre piliers protègent du souffle, trois socles attendent les cloches.
+{
+	"scene": [16, 9],
+	"outside": "void", "border": "#",
+	"grid": [["antre"]],
+	"scenes": {
+		"antre": {
+			"name": "L'antre de Vharok",
+			"description": "Un lac de feu, un tas d'or, et dessus, des écailles rouges qui respirent. Un œil s'ouvre, grand comme un bouclier. « Tiens, dit la voix. Le petit déjeuner sait frapper aux portes. »",
+			"gm": "LE BOSS. Vharok est vaniteux, vieux, cruel et seul. Il parle avant de se battre : laisse un échange ou deux, puis le combat. Il ne quitte pas son or. À la première manche il mord, à la deuxième il inspire, à la troisième il souffle le feu sur tous ceux qu'il voit, puis il recommence. QUAND IL INSPIRE, préviens clairement les joueurs : derrière un pilier, on est à l'abri. Le froid le blesse deux fois plus. En action, un joueur peut sonner une cloche sur son socle : l'eau fend son armure, le vent l'étourdit, la pierre le blesse. Les trois cloches sonnées et le dragon à moitié de ses forces : il s'endort. Si le groupe connaît son vrai nom, un joueur peut l'appeler ainsi et lui parler, une fois, quand le dragon est déjà bien blessé (avant, il rit) : outil appeler_par_son_nom. À moitié de ses forces, il appelle des braisillons, et les alliés du groupe arrivent. Donne les répliques du dragon avec son id, dragon.",
+			"secrets": [
+				{ "when": "connait_nom and not nom_dit", "text": "Le groupe connaît le vrai nom, Auvharokh. Le dragon n'écoutera que blessé." },
+				{ "when": "fini", "text": "Le combat est fini. Laisse souffler, puis invite le groupe à remonter par la faille : interagir, faille, remonter." }
+			],
+			"light": "antre",
+			"entry": [7, 7, 3.14],
+			"on": {
+				"first": [{ "flag": "vu_dragon" }, { "fx": "tonnerre", "at": [7, 3] }, { "when": "ysaure_alliee", "do": [{ "to": "dragon", "armor": -2 }, { "fx": "note_vent", "at": [7, 6] }, { "tell": "Derrière le groupe, Ysaure chante une seule note, celle qui fêle les cloches. Des écailles tombent du dragon en tintant : son armure est moins solide." }] }],
+				"victory": [{ "when": "dead.dragon", "do": [{ "flag": "fini" }, { "show": "faille" }, { "light": "apaise" }, { "tell": "Vharok est mort. La lave ralentit, noircit, se tait. Au fond, une faille laisse entrer l'air froid : on peut remonter." }] }]
+			},
+			"map": [
+				"################",
+				"#lll-------llll#",
+				"#ll---------lll#",
+				"#l------------l#",
+				"#--------------#",
+				"#l------------l#",
+				"#ll----------ll#",
+				"#lll--------lll#",
+				"######----######"
+			],
+			"props": [
+				{ "model": "hoard", "at": [7.5, 2.4], "scale": 1.75 }, { "model": "hoard", "at": [4.6, 1.7], "scale": 0.7 }, { "model": "hoard", "at": [10.6, 1.8], "scale": 0.8, "turn": 1 }, { "model": "chest_gold", "at": [10.6, 2.8], "turn": -0.6 },
+				{ "model": "pillar", "at": [4.5, 4.5], "scale": 1.1, "block": [1, 1] }, { "model": "pillar", "at": [10.5, 4.5], "scale": 1.1, "block": [1, 1] }, { "model": "pillar", "at": [5.5, 6.5], "scale": 1.1, "block": [1, 1] }, { "model": "pillar", "at": [9.5, 6.5], "scale": 1.1, "block": [1, 1] },
+				{ "model": "stalagmite", "at": [1.5, 4.5], "block": [1, 1] }, { "model": "stalagmite", "at": [14.4, 4.4], "turn": 1, "block": [1, 1] }
+			],
+			"objects": [
+				{ "id": "autel_eau", "name": "le socle de la goutte", "model": "stand_eau", "at": [2, 4], "light": [0.35, 0.75, 1, 2.6],
+					"on": { "sonner": { "when": "has.cloche_eau and not fini", "refuse": "Il faut la cloche d'eau.", "do": [{ "flag": "chant_eau" }, { "fx": "note_eau" }, { "to": "dragon", "armor": -2 }, { "tell": "La note d'eau : les écailles de Vharok se fendent comme une glace de printemps. Son armure est moins solide." }, { "when": "chant_eau and chant_vent and chant_pierre", "do": [{ "tell": "Les trois notes se répondent. Le dragon lutte contre le sommeil : il s'endormira dès qu'il aura perdu la moitié de ses forces." }] }, { "when": "chant_eau and chant_vent and chant_pierre and hp.dragon <= 50 and not dead.dragon and not fini", "do": [{ "flag": "dragon_dort" }, { "side": "neutral", "to": "dragon" }, { "dismiss": "braisillon" }, { "dismiss": "cracheur" }, { "flag": "fini" }, { "show": "faille" }, { "light": "apaise" }, { "tell": "C'est la note qui manquait. La tête de Vharok descend, ses yeux se ferment. Il dort. Au fond, une faille laisse entrer l'air froid : on peut remonter." }] }] } } },
+				{ "id": "autel_vent", "name": "le socle de la plume", "model": "stand_vent", "at": [13, 4], "light": [1, 0.85, 0.4, 2.6],
+					"on": { "sonner": { "when": "has.cloche_vent and not fini", "refuse": "Il faut la cloche de vent.", "do": [{ "flag": "chant_vent" }, { "fx": "note_vent" }, { "to": "dragon", "condition": "etourdi" }, { "tell": "La note de vent tourne autour de la tête de Vharok, qui vacille : il perdra son prochain tour." }, { "when": "chant_eau and chant_vent and chant_pierre", "do": [{ "tell": "Les trois notes se répondent. Le dragon lutte contre le sommeil : il s'endormira dès qu'il aura perdu la moitié de ses forces." }] }, { "when": "chant_eau and chant_vent and chant_pierre and hp.dragon <= 50 and not dead.dragon and not fini", "do": [{ "flag": "dragon_dort" }, { "side": "neutral", "to": "dragon" }, { "dismiss": "braisillon" }, { "dismiss": "cracheur" }, { "flag": "fini" }, { "show": "faille" }, { "light": "apaise" }, { "tell": "C'est la note qui manquait. La tête de Vharok descend, ses yeux se ferment. Il dort. Au fond, une faille laisse entrer l'air froid : on peut remonter." }] }] } } },
+				{ "id": "autel_pierre", "name": "le socle du caillou", "model": "stand_pierre", "at": [7, 6], "light": [1, 0.45, 0.15, 2.6],
+					"on": { "sonner": { "when": "has.cloche_pierre and not fini", "refuse": "Il faut la cloche de pierre.", "do": [{ "flag": "chant_pierre" }, { "fx": "note_pierre" }, { "to": "dragon", "hurt": "3d8", "type": "sonore" }, { "tell": "La note de pierre : le plafond répond, et des rochers s'abattent sur Vharok." }, { "when": "chant_eau and chant_vent and chant_pierre and not fini", "do": [{ "tell": "Les trois notes se répondent. Le dragon lutte contre le sommeil : il s'endormira dès qu'il aura perdu la moitié de ses forces." }] }, { "when": "chant_eau and chant_vent and chant_pierre and hp.dragon <= 50 and not dead.dragon and not fini", "do": [{ "flag": "dragon_dort" }, { "side": "neutral", "to": "dragon" }, { "dismiss": "braisillon" }, { "dismiss": "cracheur" }, { "flag": "fini" }, { "show": "faille" }, { "light": "apaise" }, { "tell": "C'est la note qui manquait. La tête de Vharok descend, ses yeux se ferment. Il dort. Au fond, une faille laisse entrer l'air froid : on peut remonter." }] }] } } },
+				{ "id": "faille", "name": "la faille vers le jour", "model": "icespike", "at": [11, 3], "hidden": true, "light": [0.4, 0.6, 1, 2.0], "on": { "remonter": { "do": [{ "goto": { "area": "hautecombe", "scene": "village" } }] } } }
+			],
+			"actors": [
+				{ "id": "dragon", "type": "dragon", "voice": "voice_3159", "mimic": "géant", "side": "neutral", "role": "dragon de feu, vaniteux, ironique, très vieux, très seul ; enchaîné ici enfant par les nains", "at": [7, 2],
+					"on": { "parler": { "once": false, "do": [{ "tell": "Vharok s'amuse. Il se vante d'avoir trompé Ysaure : à l'aube, il brûlera la vallée. Il demande à chacun ce qu'il vaut, et s'il préfère être mangé en premier ou en dernier." }] }, "defeat": [{ "flag": "fini" }, { "dismiss": "braisillon" }, { "dismiss": "cracheur" }] } }
+			]
+		}
+	}
+}

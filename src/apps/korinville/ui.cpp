@@ -199,6 +199,12 @@ void Ui::quad (float x0, float y0, float x1, float y1, float u0, float v0, float
 	v.push_back (a), v.push_back (b), v.push_back (d), v.push_back (a), v.push_back (d), v.push_back (e);
 }
 
+void Ui::turn (size_t from, float cx, float cy, int q)
+{
+	cx *= s, cy *= s;
+	for (size_t i = from; i < v.size (); i++) for (int k = 0; k < (q & 3); k++) { float dx = v[i].x - cx, dy = v[i].y - cy; v[i].x = cx - dy, v[i].y = cy + dx; }
+}
+
 void Ui::rect (float x, float y, float ww, float hh, float r, uint32_t c, float a, uint32_t c2)
 {
 	float hw = ww * s / 2, h2 = hh * s / 2, cx = x * s + hw, cy = y * s + h2, m = 1;

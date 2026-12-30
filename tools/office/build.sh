@@ -47,6 +47,9 @@ for app; do
 	korinville|korinarcade|donjonsarl|boostercie)	# (docs/KORINVILLE.md, docs/KORINARCADE.md, docs/DONJONSARL.md, docs/BOOSTERCIE.md : OpenGL ES 3 par GlKit, comme TerraCube)
 		FLAGS="$FLAGS -I$ROOT/tools/mesa/armgl -I$ROOT/prebuilt/mesa/include"
 		SSL="$ROOT/prebuilt/mesa/lib/libglkit.a" ;;
+	grimoire)	# (docs/GRIMOIRE.md : le rendu de Korinville, ui/json.hpp de Koton, OpenSSL pour le MJ et la voix ; les jeux de games/ : plus bas)
+		FLAGS="$FLAGS -I$ROOT/tools/mesa/armgl -I$ROOT/prebuilt/mesa/include -I$ROOT/build/openssl/include -I$ROOT/src/apps/koton"
+		SSL="$ROOT/prebuilt/mesa/lib/libglkit.a -L$ROOT/build/openssl/lib -lssl -lcrypto" ;;
 	musicmachine)	# (le moteur de Koton, inclus par ses koton_*.cpp : ui/json.hpp)
 		FLAGS="$FLAGS -I$ROOT/src/apps/koton" ;;
 	manuscript)	# (src/lib/copilot, compilée avec l'app ; ui/json.hpp de Koton)
@@ -122,5 +125,6 @@ for app; do
 	[ "$app" != arabesque ] || [ ! -d presets ] || { mkdir -p "$OUT/sdroot/home/public/arabesque"; cp presets/*.arb "$OUT/sdroot/home/public/arabesque/"; }
 	# (les rythmes d'exemple de la Boîte à rythmes : /home/public/DrumMachine, le paquet drums-samples)
 	[ "$app" != drums ] || { mkdir -p "$OUT/sdroot/home/public/DrumMachine"; cp models/*.drum "$OUT/sdroot/home/public/DrumMachine/"; }
+	[ "$app" != grimoire ] || for g in "$ROOT"/games/*/; do mkdir -p "$A/games"; python3 "$ROOT/tools/grimoire/mkgame.py" "$g" "$A/games/$(basename "$g").grim"; done
 	ls -l "$A/main"
 done
