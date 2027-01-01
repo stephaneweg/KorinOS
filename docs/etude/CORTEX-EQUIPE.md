@@ -4,8 +4,9 @@
 patron dirige son entreprise avec des agents. On en reprend **l'idée, pas le code**, en faisant évoluer **Cortex**
 ([SECOND-CERVEAU.md](SECOND-CERVEAU.md), [../DESIGN-CORTEX.md](../DESIGN-CORTEX.md)).
 
-**(décidé)** : dit par l'utilisateur. **(proposé)** : de cette étude, à confirmer. **Rien n'est fait** : l'étude attend
-les réponses du §10, puis des maquettes, avant tout code.
+**(décidé)** : dit par l'utilisateur. **(proposé)** : de cette étude, à confirmer. **Rien n'est codé** : les
+maquettes ([../maquettes/cortex/equipe.html](../maquettes/cortex/equipe.html), 7 écrans, 01/01/2027) attendent la
+validation de l'utilisateur.
 
 ## 0. En une page
 
@@ -94,6 +95,7 @@ redevient alors l'app d'aujourd'hui.
 
 | Écran | Ce qu'il montre |
 |---|---|
+| **Confier un travail** | la demande, les questions du Chef de projet en une fois, puis l'enveloppe (§4.1) |
 | **Accueil** | ce qui attend l'utilisateur (accords, tâches à relire, notes à relire), ce qui tourne, le jour (rendez-vous, échéances), ce qui vient de finir ; filtre par espace |
 | **Tâches** | liste ou colonnes par état ; une tâche : sa demande, ses séances, ses fichiers ou son diff, son résultat |
 | **Projet** | les phases et leur état, les livrables, les tâches, ce qui bloque, la consommation (§4.1) |

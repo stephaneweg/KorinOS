@@ -178,3 +178,4 @@ Pour le développement, il veut confier **un projet complet** à une équipe d'a
 designer, UX designer, développeur, testeur…) : déroulement par phases et livrables validés, §4.1.
 **Autonomie (décidé)** : les agents se parlent et décident entre eux ; ils ne viennent vers lui que si c'est absolument
 nécessaire. Proposé : rendez-vous au cadrage et à la livraison seulement, décisions écrites, enveloppe et enfermement.
+Maquettes du 01/01/2027 : docs/maquettes/cortex/equipe.html (7 écrans), https://claude.ai/artifact/Ekc9XC3DXzE33AoEMwrMW4 ; à valider avant de coder.
