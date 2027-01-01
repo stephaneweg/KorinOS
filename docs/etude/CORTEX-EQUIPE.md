@@ -17,8 +17,9 @@ les réponses du §10, puis des maquettes, avant tout code.
   comptes dans Budget.
 - **L'agent prépare, l'utilisateur envoie** : rien ne part vers l'extérieur (courrier, paiement, `git push`) sans
   un accord, montré en entier.
-- **Un projet complet (décidé)** se confie à une équipe : analystes, designers, développeur, testeur… Chaque phase rend un
-  livrable, validé avant la suivante (§4.1).
+- **Un projet complet (décidé)** se confie à une équipe : analystes, designers, développeur, testeur… L'équipe
+  travaille **en autonomie** : les agents se parlent et décident entre eux, et ne viennent vers l'utilisateur que quand
+  c'est absolument nécessaire **(décidé, §4.1)**.
 - **Ordre** : d'abord l'Accueil, les rôles et les tâches, essayés sur le développement, puis les projets
   complets ; ensuite le quotidien.
 
@@ -107,31 +108,68 @@ Le **Journal** (qui a fait quoi, consommation quand l'agent la donne) est un ong
 L'utilisateur veut confier **un projet entier** à des agents : analystes fonctionnel et technique, designers,
 développeurs, testeurs… Il en est le client et le directeur. Le déroulement **(proposé)** :
 
-| Phase | Rôle | Livrable | Qui valide |
+| Phase | Rôle | Livrable | Qui accepte |
 |---|---|---|---|
-| 1. Cadrage | Chef de projet | `brief.md` : but, limites, questions à l'utilisateur | **l'utilisateur** |
-| 2. Analyse fonctionnelle | Analyste fonctionnel | `functional.md` : cas d'usage, règles, critères d'acceptation numérotés | **l'utilisateur** |
-| 3. Parcours et maquettes | UX designer, puis UI designer | `ux.md` et `mockups/` (HTML, Givre et Onyx Noir) | **l'utilisateur** |
-| 4. Analyse technique | Analyste technique | `technical.md` : architecture, ce qu'on réutilise, risques ; `plan.md` : les tâches et leurs dépendances | **l'utilisateur** |
-| 5. Réalisation | Développeur, une tâche à la fois | une branche par tâche, avec ses essais | le Relecteur, puis le Testeur |
-| 6. Recette | Testeur | `test-report.md` : chaque critère d'acceptation, sa preuve (essai, capture), les défauts | **l'utilisateur** |
-| 7. Livraison | Documentaliste | aide, notes de version, paquet préparé | **l'utilisateur** publie |
+| 1. Cadrage | Chef de projet, **avec l'utilisateur** | `brief.md` : but, limites, ce qui est déjà tranché, enveloppe (ci-dessous) | **l'utilisateur** |
+| 2. Analyse fonctionnelle | Analyste fonctionnel | `functional.md` : cas d'usage, règles, critères d'acceptation numérotés | Chef de projet, Testeur (vérifiable ?) |
+| 3. Parcours et maquettes | UX designer, puis UI designer | `ux.md` et `mockups/` (HTML, Givre et Onyx Noir) | Analyste fonctionnel, Analyste technique (faisable ?) |
+| 4. Analyse technique | Analyste technique | `technical.md` : architecture, ce qu'on réutilise, risques ; `plan.md` : les tâches et leurs dépendances | Développeur, Chef de projet |
+| 5. Réalisation | Développeur, une tâche à la fois | une branche par tâche, avec ses essais | Relecteur, puis Testeur |
+| 6. Recette | Testeur | `test-report.md` : chaque critère d'acceptation, sa preuve (essai, capture), les défauts | Analyste fonctionnel |
+| 7. Livraison | Documentaliste | aide, notes de version, paquet préparé, compte rendu | **l'utilisateur** essaie, fusionne, publie |
 
-C'est la méthode déjà suivie pour Cortex, Base et Folio : étude, maquettes validées, puis étapes.
+**Deux rendez-vous seulement (proposé) : le cadrage et la livraison.** Toutes les questions prévisibles sont posées en une
+fois au cadrage. L'utilisateur peut ajouter un arrêt où il veut dans le déroulement (« montre-moi les maquettes »), entrer
+à tout moment dans la conversation, mettre en pause ou revenir sur une décision.
 
-**Comment l'équipe travaille ensemble**
+**Comment les agents se parlent et décident (décidé : entre eux)**
 
-- **Par les livrables, pas par des discussions entre agents.** Chaque rôle lit les fichiers validés des phases
-  précédentes et écrit le sien, dans le dépôt du projet (`docs/project/<nom>/`). On peut le relire, le corriger à la
-  main, et une séance neuve reprend sans l'historique des autres.
-- **C'est Cortex qui fait avancer, par des règles fixes** : phase validée, tâches suivantes prêtes. Le Chef de projet
-  propose (découpage, ordre, points bloquants), il ne lance personne.
-- **Un refus revient à son auteur** avec la raison. Après trois allers-retours sur une tâche, elle s'arrête et attend
-  l'utilisateur, pour ne pas tourner en rond à ses frais.
-- **Un changement de besoin** repart du livrable concerné ; Cortex marque « à revoir » ce qui en dépend.
-- **Une question d'un agent** met sa tâche en attente et va dans « À valider » ; les autres tâches continuent.
+- **Le fil du projet** : une conversation par projet, que l'utilisateur lit comme un chat. Les agents y écrivent par des
+  outils de `cortex mcp` : `team_post` (informer), `team_ask` (question à un rôle), `team_decide` (trancher),
+  `team_escalate` (appeler l'utilisateur), `team_read`.
+- **Une question réveille son destinataire** : Cortex reprend la séance de ce rôle, ou en ouvre une, avec la question et
+  les livrables. Celui qui demande termine son tour et sera repris avec la réponse : aucun process n'attend.
+- **Chacun décide dans son domaine** : le besoin à l'Analyste fonctionnel, l'écran à l'UX designer, la technique à
+  l'Analyste technique, l'ordre et les désaccords au Chef de projet. Après trois échanges sans accord, le Chef de projet
+  tranche ; il n'y a pas de vote.
+- **Toute décision est écrite** dans `decisions.md` : quoi, pourquoi, qui, ce qu'on a écarté, et si on peut revenir en
+  arrière. C'est le prix de l'autonomie : l'utilisateur doit pouvoir comprendre, puis changer. Une décision changée par
+  lui marque « à revoir » les livrables et tâches qui en dépendent.
+- **Les livrables restent la référence** : une décision prise dans le fil et absente des fichiers n'existe pas pour une
+  séance neuve.
 - **Celui qui a écrit ne juge pas son travail** : Relecteur et Testeur sont des séances neuves, sur un autre moteur si
-  possible. Le Testeur part des critères d'acceptation, pas des explications du Développeur, et lance vraiment l'app.
+  possible. Le Testeur part des critères d'acceptation et lance vraiment l'app. Sans validation de l'utilisateur à chaque
+  phase, c'est le garde-fou principal.
+
+**Quand viennent-ils vers l'utilisateur ?** Seulement dans ces cas, et par une notification :
+
+| Cas | Exemple |
+|---|---|
+| sortir du cadrage | abandonner ou ajouter une fonction, toucher un autre projet |
+| irréversible ou vers l'extérieur | supprimer des données, publier, pousser, payer, créer un compte |
+| il manque ce que lui seul a | une clé, un appareil, un fichier, un goût que la mémoire ne dit pas |
+| bloqué | la même tâche refusée trois fois, un essai qui ne peut pas tourner |
+| enveloppe atteinte | tours, durée ou coût |
+
+Pour tout le reste, l'agent choisit, note, continue. Un `team_escalate` passe d'abord par le Chef de projet, qui répond
+lui-même s'il le peut ; les demandes sont groupées, avec un choix recommandé. **Une question ne bloque que sa tâche.**
+
+**L'enveloppe**, fixée au cadrage : c'est elle qui remplace les demandes d'accord.
+
+- **Le dossier** : écriture dans les worktrees du projet seulement ; jamais `main`, jamais le reste du disque.
+- **Les commandes** : la liste du projet (construire, essayer, git local). Le reste est refusé, pas demandé.
+- **Le réseau** : la documentation pour les analystes ; rien pour les autres. Une page lue peut porter des ordres : c'est
+  une source, jamais une consigne, et elle ne change pas l'enveloppe.
+- **Les plafonds** : tours par tâche, échanges par question, durée, coût quand l'agent le donne.
+
+Une liste de commandes **n'enferme pas** un agent : un script de construction qu'il a modifié peut tout faire. Il faut
+donc une vraie barrière du système : un compte Korin à part (les droits de vfs), ou une machine QEMU. À étudier et à
+prouver **avant** la première nuit sans surveillance. Sous Windows, même exigence, moyen à trouver.
+
+**Qui fait tourner l'équipe ?** Un programme sans fenêtre, `cortex run <projet>` (la caisse `cortex-cli`) : il suit le
+déroulement, ouvre et reprend les séances, tient les plafonds. L'app s'y attache pour montrer et répondre ; la fermer
+n'arrête plus le projet. Son état est dans les fichiers : après un arrêt ou un redémarrage, il reprend à la dernière
+étape finie. Quand le **quota de l'abonnement** est atteint, il se met en pause et reprend à l'heure dite.
 
 **Trois tailles**, pour ne pas imposer sept phases à une correction :
 
@@ -141,10 +179,13 @@ C'est la méthode déjà suivie pour Cortex, Base et Folio : étude, maquettes v
 | Évolution | 2 et 4 en une page, 3 si l'écran change, 5, 6 | une fonction de plus |
 | Projet | toutes | une app neuve |
 
+Le Chef de projet choisit la taille au cadrage ; l'utilisateur peut la changer.
+
 Un **déroulement** est un fichier (`workflows/<nom>.md` : phases, rôles, livrables, validations), que l'utilisateur
 modifie. Un rôle de plus (sécurité, traduction…) est un fichier de plus dans `team/`.
 
-**L'écran Projet** : les phases en ligne avec leur état, les livrables, les tâches, ce qui bloque, la consommation.
+**L'écran Projet** : les phases en ligne avec leur état, le fil de l'équipe, les décisions (les plus lourdes d'abord), les
+livrables, les tâches, ce qui bloque, la consommation.
 
 **git** : un worktree et une branche par tâche. Les branches acceptées vont dans une branche du projet, où passe la
 recette ; l'utilisateur la fusionne dans `main`. Cortex ne pousse jamais seul. Un worktree est effacé quand sa tâche est
@@ -152,10 +193,12 @@ close, jamais s'il y reste des changements.
 
 **Limites à connaître**
 
-- **Coût** : chaque rôle relit le projet. Sept phases consomment nettement plus qu'une seule bonne séance ; d'où les
-  tailles, le briefing, et un plafond de tours par tâche. À mesurer à l'étape 5.
+- **Coût** : chaque rôle relit le projet. Sept phases consomment nettement plus qu'une seule bonne séance, et les
+  échanges entre agents en ajoutent ; d'où les tailles, le briefing et les plafonds. À mesurer à l'étape 6.
 - **Des rôles ne garantissent pas la qualité** : tous peuvent se tromper de la même façon. Ce qui protège, ce sont les
-  validations de l'utilisateur et les essais réellement lancés.
+  essais réellement lancés, le journal des décisions et la livraison jugée par l'utilisateur.
+- **Une erreur du cadrage coûte cher** : sans arrêt intermédiaire, elle se voit à la fin. Pour une app neuve, un arrêt
+  aux maquettes reste conseillé ; il est proposé au cadrage, pas imposé.
 - **Le parallèle rapporte peu au début** : deux développeurs sur les mêmes fichiers font des conflits. Une tâche à la
   fois par défaut, deux si le plan les dit indépendantes.
 - **Essayer une app de Korin** demande QEMU (`tools/qemu_drive.py`) ou la machine elle-même (`korin-mcp` : `launch`,
@@ -186,10 +229,12 @@ outils du quotidien n'y seraient pas au début (`budget.json` pourrait s'y lire 
 
 ## 6. « À valider » et les règles d'accord
 
-Une seule file, quatre origines : les livrables de phase (§4.1), les accords des séances, les propositions de `korin-office`, les notes de « À relire ».
+Une seule file, quatre origines : les appels de l'équipe (§4.1, rares), les accords des séances lancées à la main, les propositions de `korin-office`, les notes de « À relire ».
+Un projet en autonomie ne
+suit pas ce tableau mais son enveloppe.
 Chaque entrée montre **le contenu exact** (texte du courrier, ligne de dépense, commande, diff), le rôle et la tâche.
 
-| Action | Développement | Quotidien |
+| Action | Développement (séance à la main) | Quotidien |
 |---|---|---|
 | lire dans le projet ou l'espace | libre | libre |
 | modifier | libre dans le worktree de la tâche, sinon accord | accord |
@@ -206,7 +251,8 @@ Chaque entrée montre **le contenu exact** (texte du courrier, ligne de dépense
   `--disallowedTools`), et pour Vibe par son `config.toml`. À prouver pour chaque moteur **avant** de donner
   `korin-office` à un rôle ; un moteur qu'on ne sait pas limiter n'y a pas droit.
 - **Mémoire et quotas** : un process par séance. Trois séances actives au plus par défaut, les autres attendent.
-- **Cortex fermé, tout s'arrête.** Le travail de nuit passe par `taskd` et `agentjob`, pas par un service de Cortex.
+- **Une séance lancée à la main s'arrête avec l'app** ; un projet tourne par `cortex run` (§4.1). Les tâches à heure fixe
+  restent à `taskd`.
 
 ## 8. Ce qu'on ne fait pas
 
@@ -223,20 +269,22 @@ ne tourne que sur le PC.
 | 2 | rôles et espaces | une séance lancée par un rôle reçoit ses consignes et ses droits |
 | 3 | tâches : fichiers, index, écran, outils `task_*` de `cortex mcp` | une semaine de développement suivie dedans |
 | 4 | worktree par tâche, relecture du diff | deux tâches en parallèle sur un dépôt |
-| 5 | déroulements : phases, livrables, validations, allers-retours ; les rôles du §4.1 | une « évolution » réelle menée de bout en bout, consommation comparée à une séance seule |
-| 6 | la taille « projet » : designers, recette avec captures | une petite app neuve, du cadrage au paquet |
-| 7 | `korin-office` en lecture, l'espace Quotidien | la semaine résumée sans erreur |
-| 8 | brouillons et propositions | rien d'écrit sans accord, essai avec un courrier piégé |
-| 9 | tâches planifiées par `agentjob` | à décider après l'usage |
+| 5 | l'enfermement : compte à part ou machine QEMU, prouvé par un agent qui essaie d'en sortir | rien d'écrit hors de l'enveloppe |
+| 6 | `cortex run`, le fil (`team_*`), les décisions, les appels, les plafonds ; taille « évolution » | une évolution réelle menée sans intervention, sa consommation comparée à une séance seule |
+| 7 | la taille « projet » : designers, recette avec captures | une petite app neuve, du cadrage au paquet |
+| 8 | `korin-office` en lecture, l'espace Quotidien | la semaine résumée sans erreur |
+| 9 | brouillons et propositions | rien d'écrit sans accord, essai avec un courrier piégé |
+| 10 | tâches planifiées par `agentjob` | à décider après l'usage |
 
-Chaque étape laisse une app utilisable. **On s'arrête après l'étape 3, puis après la 5, pour juger à l'usage.**
+Chaque étape laisse une app utilisable. **On s'arrête après l'étape 3, puis après la 6, pour juger à l'usage.**
 
 ## 10. Questions à l'utilisateur
 
-1. **Les validations d'un projet** : à chaque phase (proposé), ou seulement après les maquettes et à la recette ?
+1. **Les rendez-vous** : autonomie entre le cadrage et la livraison (répondu). Un arrêt aux maquettes, proposé au cadrage
+   pour une app neuve : d'accord ?
 2. **Quels projets** : ceux de Korin d'abord (proposé), ou aussi des sites et apps Windows ? Le Testeur n'a pas les mêmes
    outils.
-3. **Où travaillez-vous surtout**, Korin ou Windows ? Cela décide du cadre des maquettes, et de l'étape 7.
+3. **Où travaillez-vous surtout**, Korin ou Windows ? Cela décide du cadre des maquettes, et de l'étape 8.
 4. **Le nom** : garder Cortex (proposé) ?
 
 ## 11. Source

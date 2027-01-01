@@ -176,3 +176,5 @@ discussion : korin-mcp est en **stdio**, pas en HTTP.
 quotidien ; la gestion d'une petite activité, évoquée, est **laissée de côté** (sa décision du même jour). Rien n'est codé : attend ses réponses (§10), puis des maquettes.
 Pour le développement, il veut confier **un projet complet** à une équipe d'agents (analystes fonctionnel et technique,
 designer, UX designer, développeur, testeur…) : déroulement par phases et livrables validés, §4.1.
+**Autonomie (décidé)** : les agents se parlent et décident entre eux ; ils ne viennent vers lui que si c'est absolument
+nécessaire. Proposé : rendez-vous au cadrage et à la livraison seulement, décisions écrites, enveloppe et enfermement.
