@@ -174,3 +174,5 @@ discussion : korin-mcp est en **stdio**, pas en HTTP.
 **01/01/2027 : évolution à l'étude**, `docs/etude/CORTEX-EQUIPE.md` (idée de FounderOS, pas son code) : faire de Cortex
 « la mémoire et l'équipe » (Accueil, rôles, tâches, « À valider »). L'utilisateur veut trois usages : développement,
 petite activité (SPRL ou micro-entreprise), quotidien. Rien n'est codé : attend ses réponses (§10), puis des maquettes.
+Pour le développement, il veut confier **un projet complet** à une équipe d'agents (analystes fonctionnel et technique,
+designer, UX designer, développeur, testeur…) : déroulement par phases et livrables validés, §4.1.
