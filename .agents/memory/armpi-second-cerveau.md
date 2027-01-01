@@ -170,3 +170,7 @@ caché (barre), caméra qui glisse, répulsion par grille (`views/graph.rs`, ess
 
 **How to apply:** suivre les étapes du §14 ; faire valider avant de passer aux écrans (étape 5). Correction faite en
 discussion : korin-mcp est en **stdio**, pas en HTTP.
+
+**01/01/2027 : évolution à l'étude**, `docs/etude/CORTEX-EQUIPE.md` (idée de FounderOS, pas son code) : faire de Cortex
+« la mémoire et l'équipe » (Accueil, rôles, tâches, « À valider »). L'utilisateur veut trois usages : développement,
+petite activité (SPRL ou micro-entreprise), quotidien. Rien n'est codé : attend ses réponses (§10), puis des maquettes.
