@@ -179,3 +179,7 @@ designer, UX designer, développeur, testeur…) : déroulement par phases et li
 **Autonomie (décidé)** : les agents se parlent et décident entre eux ; ils ne viennent vers lui que si c'est absolument
 nécessaire. Proposé : rendez-vous au cadrage et à la livraison seulement, décisions écrites, enveloppe et enfermement.
 Maquettes du 01/01/2027 : docs/maquettes/cortex/equipe.html (7 écrans), https://claude.ai/artifact/Ekc9XC3DXzE33AoEMwrMW4 ; à valider avant de coder.
+Maquettes validées le 01/01/2027 (« On peut continuer »). **Étape 1 faite** : l'Accueil (`cortex-ui/src/views/work.rs`, `Route::Work`,
+écran d'ouverture), Ctrl+1 Accueil et Ctrl+2 Mémoire (avant : Mémoire, Séances). Ni construite ni essayée sous Korin et Windows ; rien de publié (versions inchangées).
+**Piège** : les touches d'une séance (Entrée accorde, Échap refuse) se lisaient même sous une boîte ouverte : Entrée dans « Nouvelle séance »
+ou la palette accordait la demande cachée derrière (1.0.5 et avant). Corrigé par `top_modal_layer` ; test `keys_of_a_dialog_do_not_answer_the_agent`.

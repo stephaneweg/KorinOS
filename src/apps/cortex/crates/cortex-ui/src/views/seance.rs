@@ -22,6 +22,7 @@ use crate::icons::{self, Icon};
 use crate::model;
 use crate::session::{self, Candidate, Item, Live, Meta, NewSession, Phase, Stored, Tool};
 use crate::theme::{self, Tokens};
+use crate::views::work;
 use crate::widgets::{self, Kind, Row};
 
 /// Le texte du composeur d'une séance et les notes jointes (`dossier:chemin`, titre).
@@ -91,6 +92,10 @@ pub struct Sessions {
     closing: Option<String>,
     /// la séance à supprimer (la boîte qui le demande)
     deleting: Option<String>,
+    /// la dernière réponse donnée depuis l'Accueil
+    pub answered: Option<Instant>,
+    /// le dernier mot de l'agent des séances gardées (celui de leur dernier signe), pour l'Accueil
+    said: HashMap<String, (i64, String)>,
 }
 
 impl Sessions {
@@ -110,6 +115,8 @@ impl Sessions {
             listed: Instant::now(),
             closing: None,
             deleting: None,
+            answered: None,
+            said: HashMap::new(),
         }
     }
 
@@ -125,6 +132,59 @@ impl Sessions {
     /// Un agent tourne (la fermeture de l'app l'arrête).
     pub fn running(&self) -> bool {
         self.lives.values().any(Live::running)
+    }
+
+    /// Les séances rangées pour l'Accueil.
+    pub fn board(&mut self, today: i64) -> work::Board {
+        let mut entries = Vec::new();
+        for m in &self.list {
+            let live = self.lives.get(&m.id);
+            let recent = m.updated.div_euclid(86400) >= today - 1;
+            if live.is_none() && !recent || m.title.is_empty() {
+                continue;
+            }
+            let said = match live {
+                Some(l) => work::plain(l.s.last_agent_text()),
+                None => match (self.said.get(&m.id), &self.dir) {
+                    (Some((at, s)), _) if *at == m.updated => s.clone(),
+                    (_, Some(dir)) => {
+                        let s = Stored::load(dir, &m.id).map(|s| work::plain(s.last_agent_text())).unwrap_or_default();
+                        self.said.insert(m.id.clone(), (m.updated, s.clone()));
+                        s
+                    }
+                    _ => String::new(),
+                },
+            };
+            entries.push(work::entry(live.map_or(m, |l| &l.s.meta), live, &said));
+        }
+        work::Board::of(entries, today)
+    }
+
+    /// Ce qui attend l'utilisateur.
+    pub fn waiting(&self) -> usize {
+        self.lives.values().filter(|l| work::state(l).waits()).count()
+    }
+
+    /// Les agents qui travaillent (un agent au repos tourne encore, mais ne fait rien).
+    pub fn working(&self) -> usize {
+        self.lives.values().filter(|l| work::state(l) == work::State::Running).count()
+    }
+
+    #[cfg(test)]
+    pub fn put(&mut self, l: Live) {
+        self.list.insert(0, l.s.meta.clone());
+        self.lives.insert(l.s.meta.id.clone(), l);
+    }
+
+    pub fn phase(&self, id: &str) -> Option<&Phase> {
+        self.lives.get(id).map(|l| &l.phase)
+    }
+
+    /// Une réponse à la demande d'accord d'une séance, depuis l'Accueil.
+    pub fn answer(&mut self, id: &str, option: &str, label: &str) {
+        if let Some(l) = self.lives.get_mut(id) {
+            l.answer(option, label, None);
+        }
     }
 
     /// Ouvre la boîte « Nouvelle séance ».
@@ -282,7 +342,7 @@ impl Sessions {
 // ---- le rail ---------------------------------------------------------------------------------------------------
 
 /// Le haut du rail dans l'espace Séances : « Nouvelle séance », les séances récentes.
-pub fn rail(ui: &mut Ui, t: &Tokens, ss: &mut Sessions, current: Option<&str>, go: &mut Option<Route>, cmd: &mut Option<&'static str>) {
+pub fn rail(ui: &mut Ui, t: &Tokens, ss: &mut Sessions, home: bool, current: Option<&str>, go: &mut Option<Route>, cmd: &mut Option<&'static str>) {
     ui.add_space(12.0);
     ui.horizontal(|ui| {
         ui.add_space(14.0);
@@ -294,6 +354,14 @@ pub fn rail(ui: &mut Ui, t: &Tokens, ss: &mut Sessions, current: Option<&str>, g
         });
     });
     ui.add_space(4.0);
+    let n = ss.waiting();
+    let mut row = Row::new("Accueil");
+    row.icon = Some(Icon::Home);
+    row.count = (n > 0).then(|| n.to_string());
+    row.selected = home;
+    if row.show(ui, t).0.clicked() {
+        *go = Some(Route::Work);
+    }
     // « Séances » et « tout voir »
     let w = ui.available_width();
     let (rect, _) = ui.allocate_exact_size(vec2(w, 30.0), Sense::hover());
@@ -318,10 +386,14 @@ pub fn rail(ui: &mut Ui, t: &Tokens, ss: &mut Sessions, current: Option<&str>, g
     let n = if ss.show_all { ss.list.len() } else { ss.list.len().min(5) };
     let mut ask: Option<(&str, String)> = None;
     for m in ss.list.iter().take(n) {
-        let running = ss.lives.get(&m.id).is_some_and(Live::running);
+        let now = ss.lives.get(&m.id).map(work::state);
         let agent = prep::agent(&m.agent).map(|a| a.label).unwrap_or("agent");
         let place = m.project_title.clone().unwrap_or_else(|| short_dir(&m.cwd));
-        let state = if running { "en cours".to_string() } else { session::when(m.updated, today) };
+        let state = match now {
+            Some(s) if s.waits() => "t'attend".to_string(),
+            Some(work::State::Running) => "en cours".to_string(),
+            _ => session::when(m.updated, today),
+        };
         let sub = format!("{place} · {agent} · {state}");
         let title = if m.title.is_empty() { "Séance sans message".to_string() } else { m.title.clone() };
         let mut row = Row::new(&title);
@@ -355,7 +427,7 @@ pub fn rail(ui: &mut Ui, t: &Tokens, ss: &mut Sessions, current: Option<&str>, g
     }
 }
 
-fn short_dir(p: &str) -> String {
+pub fn short_dir(p: &str) -> String {
     let p = p.trim_end_matches(['/', '\\']);
     p.rsplit(['/', '\\']).next().unwrap_or(p).to_string()
 }
@@ -488,7 +560,7 @@ pub fn show(ui: &mut Ui, cx: &mut Cx, ss: &mut Sessions, id: Option<&str>) {
                         }
                     }
                     if let Phase::Asking(p) = live.phase.clone() {
-                        if let Some((opt, label, msg)) = permission_card(ui, &t, live, &p, width, &composer.text) {
+                        if let Some((opt, label, msg)) = permission_card(ui, &t, &live.s.meta.agent, &p, width, Some(&composer.text)) {
                             live.answer(&opt, &label, msg.as_deref());
                             if msg.is_some() {
                                 composer.text.clear();
@@ -534,8 +606,13 @@ pub fn show(ui: &mut Ui, cx: &mut Cx, ss: &mut Sessions, id: Option<&str>) {
         live.send(&text, attachments);
     }
 
-    // les touches
-    let (esc, enter, shift_enter) = ui.ctx().input(|i| (i.key_pressed(Key::Escape), i.key_pressed(Key::Enter) && i.modifiers.is_none(), i.key_pressed(Key::Enter) && i.modifiers.shift_only()));
+    // les touches : pas celles d'une boîte ouverte au-dessus (Entrée y accorderait une demande qu'on ne voit pas), ni
+    // une touche restée enfoncée depuis
+    let boxed = ui.ctx().memory(|m| m.top_modal_layer().is_some());
+    let (esc, enter, shift_enter) = ui.ctx().input(|i| {
+        let fresh = |k: Key| !boxed && i.events.iter().any(|e| matches!(e, egui::Event::Key { key, pressed: true, repeat: false, .. } if *key == k));
+        (fresh(Key::Escape), fresh(Key::Enter) && i.modifiers.is_none(), fresh(Key::Enter) && i.modifiers.shift_only())
+    });
     if esc && !ss_dialog_open(&live.phase) {
         match &live.phase {
             Phase::Asking(p) => {
@@ -827,9 +904,12 @@ fn diff_card(ui: &mut Ui, t: &Tokens, path: &str, old: &str, new: &str, width: f
     });
 }
 
-/// La demande d'accord : (option, libellé, message pour un refus) quand l'utilisateur répond.
-fn permission_card(ui: &mut Ui, t: &Tokens, live: &Live, p: &cortex_agents::Permission, width: f32, typed: &str) -> Option<(String, String, Option<String>)> {
-    let who = match live.s.meta.agent.as_str() {
+/// La demande d'accord : (option, libellé, message pour un refus) quand l'utilisateur répond. `typed` : ce qui est
+/// écrit dans le composeur de la séance (None dans l'Accueil, où les touches ne répondent pas).
+pub fn permission_card(ui: &mut Ui, t: &Tokens, agent: &str, p: &cortex_agents::Permission, width: f32, typed: Option<&str>) -> Option<(String, String, Option<String>)> {
+    let keys = typed.is_some();
+    let typed = typed.unwrap_or("");
+    let who = match agent {
         "claude-code" => "Claude",
         "vibe" => "Vibe",
         "openai" => "Le modèle",
@@ -865,7 +945,13 @@ fn permission_card(ui: &mut Ui, t: &Tokens, live: &Live, p: &cortex_agents::Perm
             diff_card(ui, t, &d.path, &d.old, &d.new, width - 34.0);
         }
         ui.add_space(10.0);
-        ui.horizontal(|ui| {
+        // (une petite fenêtre : les réponses passent à la ligne, aucune ne sort de la carte)
+        let hint = "Entrée · Maj+Entrée · Échap";
+        let small = theme::body(theme::SMALL);
+        let need: f32 = p.options.iter().map(|o| widgets::text_width(ui, &o.label, small.clone()) + 40.0).sum();
+        let hint = (keys && need + widgets::text_width(ui, hint, theme::body(theme::CAPTION)) < width - 34.0).then_some(hint);
+        let row = if need < width - 34.0 { Layout::left_to_right(Align::Center) } else { Layout::left_to_right(Align::Center).with_main_wrap(true) };
+        ui.allocate_ui_with_layout(vec2(width - 34.0, theme::CONTROL), row, |ui| {
             for (i, o) in p.options.iter().enumerate() {
                 let kind = if i == 0 && o.kind.allows() { Kind::Primary } else { Kind::Secondary };
                 if widgets::button(ui, t, None, &o.label, kind, true).clicked() {
@@ -873,9 +959,11 @@ fn permission_card(ui: &mut Ui, t: &Tokens, live: &Live, p: &cortex_agents::Perm
                     out = Some((o.id.clone(), o.label.clone(), msg));
                 }
             }
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                widgets::text(ui, "Entrée · Maj+Entrée · Échap", theme::body(theme::CAPTION), t.text2);
-            });
+            if let Some(h) = hint {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    widgets::text(ui, h, theme::body(theme::CAPTION), t.text2);
+                });
+            }
         });
         if !typed.trim().is_empty() {
             ui.add_space(4.0);

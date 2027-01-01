@@ -500,6 +500,12 @@ pub struct Live {
     pub queue: Vec<(String, Vec<Attachment>)>,
     /// la clôture a échoué : ce qu'on en dit
     pub close_error: Option<String>,
+    /// depuis quand elle est dans son état (le tour commencé, l'accord demandé), pour l'Accueil
+    pub since: i64,
+    /// le dernier tour n'a pas pu finir : ce qu'on en dit (un arrêt voulu n'en est pas un)
+    pub trouble: Option<String>,
+    /// l'utilisateur a arrêté le tour
+    interrupted: bool,
 }
 
 /// Ce que demande une séance neuve.
@@ -521,7 +527,7 @@ pub fn brief_for(mem: &Memory, agent: &str, cwd: &Path) -> Result<Brief, String>
 impl Live {
     /// Ouvre une séance gardée sans lancer l'agent.
     pub fn open(dir: &Path, s: Stored) -> Live {
-        Live { s, agent: None, phase: Phase::Stopped, dir: dir.to_path_buf(), queue: Vec::new(), close_error: None }
+        Live { s, agent: None, phase: Phase::Stopped, dir: dir.to_path_buf(), queue: Vec::new(), close_error: None, since: now(), trouble: None, interrupted: false }
     }
 
     /// Une séance neuve : son briefing, son fichier, l'agent lancé.
@@ -610,8 +616,12 @@ impl Live {
             crate::trace(|| format!("agent : {}", short(e)));
             dirty |= self.s.apply(e, now());
             match e {
-                Event::Permission(p) => self.phase = Phase::Asking(Box::new(p.clone())),
+                Event::Permission(p) => {
+                    self.phase = Phase::Asking(Box::new(p.clone()));
+                    self.since = now();
+                }
                 Event::TurnEnd { .. } => {
+                    self.trouble = self.failure();
                     if self.phase == Phase::Closing {
                         match candidates(self.s.last_agent_text()) {
                             Ok(c) => self.phase = Phase::Proposals(c),
@@ -626,6 +636,10 @@ impl Live {
                     }
                 }
                 Event::Exited { .. } => {
+                    // (arrêté en plein tour ; un agent au repos qui s'en va ne manque à personne)
+                    if matches!(self.phase, Phase::Working | Phase::Asking(_)) && !self.interrupted {
+                        self.trouble = self.failure().or_else(|| Some("L'agent s'est arrêté avant d'avoir fini.".into()));
+                    }
                     if self.phase == Phase::Closing {
                         self.close_error = Some("l'agent s'est arrêté avant de répondre".into());
                         self.phase = Phase::Proposals(Vec::new());
@@ -641,6 +655,14 @@ impl Live {
             self.save();
         }
         true
+    }
+
+    /// L'erreur sur laquelle le tour s'est fini.
+    fn failure(&self) -> Option<String> {
+        match self.s.items.last() {
+            Some(Item::Notice { text, error: true }) if !self.interrupted => Some(text.clone()),
+            _ => None,
+        }
     }
 
     fn flush_queue(&mut self) {
@@ -673,6 +695,9 @@ impl Live {
             None => self.s.items.push(Item::Notice { text: "L'agent ne tourne pas : reprends la séance.".into(), error: true }),
         }
         self.s.meta.updated = now();
+        self.since = now();
+        self.trouble = None;
+        self.interrupted = false;
         self.save();
     }
 
@@ -687,11 +712,13 @@ impl Live {
         }
         self.s.items.push(Item::Asked { title: p.tool.title.clone(), answer: label.to_string() });
         self.phase = Phase::Working;
+        self.since = now();
         self.save();
     }
 
     /// Arrête le tour.
     pub fn interrupt(&mut self) {
+        self.interrupted = true;
         self.queue.clear();
         if let Some(a) = &self.agent {
             let _ = a.interrupt();
@@ -720,6 +747,7 @@ impl Live {
                     // (la réponse commence un nouveau message de l'agent)
                     self.s.items.push(Item::Notice { text: "Clore : l'agent propose ce qui vaut d'être gardé.".into(), error: false });
                     self.phase = Phase::Closing;
+                    self.since = now();
                 }
                 Err(e) => {
                     self.close_error = Some(e);
@@ -759,6 +787,7 @@ impl Live {
 
     /// Arrête l'agent (la séance reste ouverte : elle reprend au prochain message).
     pub fn stop(&mut self) {
+        self.trouble = None;
         if let Some(a) = self.agent.take() {
             a.stop();
         }

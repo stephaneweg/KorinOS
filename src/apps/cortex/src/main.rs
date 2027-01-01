@@ -4,7 +4,7 @@
 //!   `cortex-app --shot FICHIER.png [options]`, l'interface dessinée par le rendu CPU de Korin
 //!   (`hdrshot-egui-backend`, celui d'egui-korin), après des gestes scriptés :
 //!   - `--size 1440x900` (défaut), `--theme dark|light`, `--desktop givre|onyx` (les jetons du bureau de Korin), `--frame app|system` (le cadre de Windows dessiné par l'app,
-//!     cadre B de docs/DESIGN-CORTEX.md §4 : par défaut sous Windows ; aussi pour la fenêtre), `--route home|review|snippets|tags[:mot]|cat:CHEMIN|note:DOSSIER:CHEMIN|sessions|session:ID|session:last` ;
+//!     cadre B de docs/DESIGN-CORTEX.md §4 : par défaut sous Windows ; aussi pour la fenêtre), `--route work|home|review|snippets|tags[:mot]|cat:CHEMIN|note:DOSSIER:CHEMIN|sessions|session:ID|session:last` ;
 //!   - puis, dans l'ordre : `--click X,Y`, `--rclick X,Y`, `--type TEXTE`, `--key NOM` (Enter, Escape, ArrowDown,
 //!     ctrl+o, ctrl+shift+e…), `--cmd COMMANDE` (celles de Ctrl+P : import, folders…), `--bench N` (N
 //!     images : leur temps), `--pick TAG=DOSSIER` (ce que
@@ -138,6 +138,7 @@ mod desktop {
 
     fn parse_route(r: &str) -> Route {
         match r {
+            "work" => Route::Work,
             "review" => Route::Review,
             "snippets" => Route::Snippets,
             "tags" => Route::Tags(None),

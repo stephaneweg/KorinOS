@@ -56,6 +56,8 @@ pub enum Icon {
     Bolt,
     /// un tableau
     Table,
+    /// l'Accueil
+    Home,
 }
 
 /// Dessine `icon` dans `rect` (un carré, centré s'il ne l'est pas).
@@ -242,6 +244,11 @@ pub fn paint(p: &Painter, rect: Rect, icon: Icon, color: Color32) {
             line((10.6, 7.5), (7.9, 11.0));
         }
         Icon::Bolt => poly(&[(9.5, 1.5), (3.5, 9.0), (7.8, 9.0), (6.5, 14.5), (12.5, 7.0), (8.2, 7.0)], true),
+        Icon::Home => {
+            poly(&[(1.8, 7.8), (8.0, 2.4), (14.2, 7.8)], false);
+            poly(&[(3.6, 6.4), (3.6, 13.6), (12.4, 13.6), (12.4, 6.4)], false);
+            poly(&[(6.5, 13.6), (6.5, 9.4), (9.5, 9.4), (9.5, 13.6)], false);
+        }
         Icon::Table => {
             rrect(1.8, 2.8, 14.2, 13.2, 1.5);
             line((1.8, 6.2), (14.2, 6.2));

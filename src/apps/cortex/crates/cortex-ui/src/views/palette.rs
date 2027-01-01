@@ -17,7 +17,9 @@ use crate::widgets;
 pub const COMMANDS: &[(&str, &str, &str)] = &[
     ("new", "Nouvelle note", "Ctrl+Alt+N"),
     ("new-session", "Nouvelle séance", "Ctrl+N"),
-    ("sessions", "Séances", "Ctrl+2"),
+    ("work", "Accueil", "Ctrl+1"),
+    ("memory", "Accueil de la mémoire", "Ctrl+2"),
+    ("sessions", "Dernière séance", ""),
     ("close-session", "Clore la séance", ""),
     ("delete-session", "Supprimer la séance", ""),
     ("open", "Rechercher dans la mémoire", "Ctrl+O"),

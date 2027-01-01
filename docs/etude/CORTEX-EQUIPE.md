@@ -267,7 +267,7 @@ ne tourne que sur le PC.
 | Étape | Contenu | Jugée sur |
 |---|---|---|
 | 0 | maquettes : Accueil, Projet, Tâches, Équipe, « À valider » ; Givre et Onyx Noir, Korin et Windows | validation de l'utilisateur |
-| 1 | l'Accueil sur ce qui existe : séances, accords, « À relire » | utile sans rôle ni tâche |
+| 1 | l'Accueil sur ce qui existe : séances, accords, « À relire » : **fait le 01/01/2027** (`views/work.rs`), essayé avec un faux agent sous Linux ; reste l'essai sous Korin et sous Windows | utile sans rôle ni tâche |
 | 2 | rôles et espaces | une séance lancée par un rôle reçoit ses consignes et ses droits |
 | 3 | tâches : fichiers, index, écran, outils `task_*` de `cortex mcp` | une semaine de développement suivie dedans |
 | 4 | worktree par tâche, relecture du diff | deux tâches en parallèle sur un dépôt |

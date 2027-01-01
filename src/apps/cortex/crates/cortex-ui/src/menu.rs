@@ -57,7 +57,7 @@ pub fn text() -> String {
      I25\tSombre\n\
      I26\tClair\n\
      MMémoire\n\
-     I30\tAccueil\tCtrl+1\n\
+     I30\tAccueil de la mémoire\tCtrl+2\n\
      I31\tÀ relire\tCtrl+R\n\
      I32\tBouts de code\n\
      I33\tÉtiquettes\n\
@@ -70,8 +70,9 @@ pub fn text() -> String {
      I34\tPrécédent\tAlt+←\n\
      I35\tSuivant\tAlt+→\n\
      MSéance\n\
+     I44\tAccueil\tCtrl+1\n\
      I40\tNouvelle séance\tCtrl+N\n\
-     I41\tEspace Séances\tCtrl+2\n\
+     I41\tDernière séance\n\
      -\n\
      I42\tClore la séance…\n\
      I43\tSupprimer la séance…\n\
@@ -91,7 +92,7 @@ Ctrl+Maj+N : capture rapide\n\
 Ctrl+R : À relire\n\
 Ctrl+E : lecture ; Ctrl+Maj+E : source\n\
 Ctrl+\\ : le panneau de contexte\n\
-Ctrl+1 : l'accueil de la mémoire ; Ctrl+2 : les séances\n\
+Ctrl+1 : l'Accueil (ce qui t'attend, ce qui tourne) ; Ctrl+2 : la mémoire\n\
 Ctrl+N : nouvelle séance avec un agent\n\
 Dans une séance : @ joint une note ; Entrée accorde, Maj+Entrée accorde sans plus demander, Échap refuse ou arrête\n\
 Alt+← et Alt+→ : précédent, suivant\n\
@@ -136,6 +137,7 @@ impl App {
             (35, off(self.can_go_forward())),
             (40, off(has_mem)),
             (41, off(has_mem)),
+            (44, off(has_mem)),
             (42, off(self.sessions.can_close(self.current_session()))),
             (43, off(self.sessions.can_delete(self.current_session()))),
         ]
@@ -187,6 +189,7 @@ impl App {
             35 => "forward",
             40 => "new-session",
             41 => "sessions",
+            44 => "work",
             42 => "close-session",
             43 => "delete-session",
             50 => {

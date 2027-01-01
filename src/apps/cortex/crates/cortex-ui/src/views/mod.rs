@@ -14,3 +14,4 @@ pub mod review;
 pub mod seance;
 pub mod snippets;
 pub mod tags;
+pub mod work;

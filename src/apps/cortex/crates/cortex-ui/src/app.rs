@@ -14,12 +14,14 @@ use cortex_core::{Config, Facets, Memory, Meta, Places, ReviewItem, Viewer};
 use crate::icons::{self, Icon};
 use crate::model::{self, Cat};
 use crate::theme::{self, Desktop, Tokens};
-use crate::views::{brief, capture, category, dbview, folders, graph, import, note, palette, review, seance, snippets, tags};
+use crate::views::{brief, capture, category, dbview, folders, graph, import, note, palette, review, seance, snippets, tags, work};
 use crate::widgets::{self, Row};
 
 /// Où l'on est.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Route {
+    /// l'Accueil : ce qui attend l'utilisateur, ce qui tourne, ce qui vient de finir
+    Work,
     /// rien de choisi : les notes récentes
     Home,
     Note { folder: String, path: String },
@@ -225,7 +227,7 @@ impl App {
             mem,
             problem,
             data,
-            route: Route::Home,
+            route: Route::Work,
             back: Vec::new(),
             fwd: Vec::new(),
             open,
@@ -331,6 +333,7 @@ impl App {
             Route::Session(None) => "Séances".into(),
             Route::Graph(_) => "Graphe".into(),
             Route::Brief(_) => "Ce que l'agent saura".into(),
+            Route::Work => "Accueil".into(),
             Route::Home => String::new(),
         };
         crate::trace(|| format!("entré : {title}"));
@@ -444,8 +447,8 @@ impl App {
                 (cmd | Modifiers::ALT, Key::N, "new"),
                 (cmd | Modifiers::SHIFT, Key::N, "capture"),
                 (cmd, Key::N, "new-session"),
-                (cmd, Key::Num1, "memory"),
-                (cmd, Key::Num2, "sessions"),
+                (cmd, Key::Num1, "work"),
+                (cmd, Key::Num2, "memory"),
                 (Modifiers::ALT, Key::ArrowLeft, "back"),
                 (Modifiers::ALT, Key::ArrowRight, "forward"),
                 (Modifiers::NONE, Key::F5, "sync"),
@@ -517,6 +520,7 @@ impl App {
                 }
             }
             "new" => self.new_note(None),
+            "work" => self.navigate(Route::Work),
             "memory" => self.navigate(Route::Home),
             "new-session" => {
                 if let Some(mem) = &self.mem {
@@ -645,6 +649,14 @@ impl App {
                 seance::panel(ui, &mut cx, &mut self.sessions, &id);
             });
         }
+        // (dans une petite fenêtre, la place va aux demandes d'accord)
+        if self.panel && self.route == Route::Work && ui.available_width() > theme::PANEL + 560.0 {
+            egui::Panel::right("panel").exact_size(theme::PANEL).resizable(false).frame(Frame::new().fill(t.face).stroke(Stroke::new(1.0, t.line))).show(ui, |ui| {
+                let mem = self.mem.as_mut().unwrap();
+                let mut cx = Cx { t, mem, data: &self.data, go: &mut go, toast: &mut toast, reload: &mut reload };
+                work::panel(ui, &mut cx, &self.sessions);
+            });
+        }
         if let (true, Route::Brief(_)) = (self.panel, &self.route) {
             egui::Panel::right("panel").exact_size(theme::PANEL).resizable(false).frame(Frame::new().fill(t.face).stroke(Stroke::new(1.0, t.line))).show(ui, |ui| {
                 let mem = self.mem.as_mut().unwrap();
@@ -669,6 +681,7 @@ impl App {
             let mem = self.mem.as_mut().unwrap();
             let mut cx = Cx { t, mem, data: &self.data, go: &mut go, toast: &mut toast, reload: &mut reload };
             match self.route.clone() {
+                Route::Work => cmd = work::show(ui, &mut cx, &mut self.sessions).or(cmd),
                 Route::Home => category::home(ui, &mut cx),
                 Route::Cat(c) => category::show(ui, &mut cx, &c, &mut self.views),
                 Route::Note { .. } => match self.editor.as_mut() {
@@ -757,7 +770,7 @@ impl App {
         });
     }
 
-    /// La bande du haut : rail, retour, avance ; Mémoire / Séances ; la recherche ; l'état ; À relire.
+    /// La bande du haut : rail, retour, avance ; Travail / Mémoire ; la recherche ; l'état ; À relire.
     fn band(&mut self, ui: &mut Ui, cmd: &mut Option<&'static str>) {
         let t = self.t;
         if self.custom_frame {
@@ -798,20 +811,26 @@ impl App {
                 *cmd = Some("forward");
             }
             ui.add_space(8.0);
-            if let Some(c) = segmented(ui, &t, matches!(self.route, Route::Session(_))) {
+            if let Some(c) = segmented(ui, &t, matches!(self.route, Route::Work | Route::Session(_))) {
                 *cmd = Some(c);
             }
             ui.add_space(12.0);
             // la recherche : ouvre la palette
-            let (rect, resp) = ui.allocate_exact_size(vec2(440.0, theme::CONTROL), Sense::click());
+            // (elle rétrécit dans une petite fenêtre : à droite, l'index, « pour toi », À relire, les boutons de Windows)
+            let side = if self.custom_frame { 400.0 } else { 260.0 };
+            let (rect, resp) = ui.allocate_exact_size(vec2((ui.available_width() - side).clamp(40.0, 440.0), theme::CONTROL), Sense::click());
             let p = ui.painter();
             p.rect(rect, CornerRadius::same(theme::RADIUS), t.surface, Stroke::new(1.0, if resp.hovered() { t.accent } else { t.line_strong }), StrokeKind::Inside);
             icons::paint(p, Rect::from_center_size(pos2(rect.min.x + 19.0, rect.center().y), vec2(14.0, 14.0)), Icon::Search, t.text2);
-            p.text(pos2(rect.min.x + 38.0, rect.center().y), Align2::LEFT_CENTER, "Rechercher dans la mémoire", theme::body(theme::SMALL), t.text3);
+            if rect.width() > 300.0 {
+                p.text(pos2(rect.min.x + 38.0, rect.center().y), Align2::LEFT_CENTER, "Rechercher dans la mémoire", theme::body(theme::SMALL), t.text3);
+            }
             let k = p.layout_no_wrap("Ctrl+O".into(), theme::body(theme::CAPTION), t.text2);
             let kr = Rect::from_min_size(pos2(rect.max.x - k.size().x - 20.0, rect.center().y - 9.0), vec2(k.size().x + 10.0, 18.0));
-            p.rect(kr, CornerRadius::same(4), t.face, Stroke::new(1.0, t.line_strong), StrokeKind::Inside);
-            p.galley(pos2(kr.min.x + 5.0, kr.center().y - k.size().y / 2.0), k, t.text2);
+            if rect.width() > 110.0 {
+                p.rect(kr, CornerRadius::same(4), t.face, Stroke::new(1.0, t.line_strong), StrokeKind::Inside);
+                p.galley(pos2(kr.min.x + 5.0, kr.center().y - k.size().y / 2.0), k, t.text2);
+            }
             if resp.on_hover_cursor(egui::CursorIcon::Text).clicked() {
                 *cmd = Some("open");
             }
@@ -829,6 +848,11 @@ impl App {
                 }
                 if r.clicked() {
                     *cmd = Some("review");
+                }
+                // ce qui attend l'utilisateur, d'où qu'il soit
+                let n = self.sessions.waiting();
+                if n > 0 && widgets::pill(ui, &format!("{n} pour toi"), Some(Icon::Clock), t.accent, t.on_accent, None).on_hover_text("Ctrl+1").on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                    *cmd = Some("work");
                 }
                 ui.add_space(6.0);
                 // l'état des dépôts et de l'index
@@ -884,9 +908,10 @@ impl App {
         }
         egui::ScrollArea::vertical().id_salt("rail").max_height(full.height() - foot_h).auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
-            if let Route::Session(cur) = self.route.clone() {
-                // l'espace Séances : les séances au-dessus de la mémoire (un seul rail)
-                seance::rail(ui, &t, &mut self.sessions, cur.as_deref(), go, cmd);
+            if matches!(self.route, Route::Work | Route::Session(_)) {
+                // l'espace Travail : l'Accueil et les séances au-dessus de la mémoire (un seul rail)
+                let cur = self.current_session().map(str::to_string);
+                seance::rail(ui, &t, &mut self.sessions, self.route == Route::Work, cur.as_deref(), go, cmd);
                 ui.add_space(8.0);
             } else {
                 ui.add_space(12.0);
@@ -1004,11 +1029,13 @@ impl App {
                     widgets::text(ui, &format!("{} mots", crate::md::words(&ed.body)), theme::body(theme::CAPTION), t.text2);
                     widgets::text(ui, ed.mode_text(), theme::body(theme::CAPTION), t.text3);
                 }
-                (Route::Session(_), _) => {
+                (Route::Work | Route::Session(_), _) => {
                     let n = self.sessions.list.len();
                     widgets::text(ui, &format!("{n} séance{}", if n > 1 { "s" } else { "" }), theme::body(theme::CAPTION), t.text2);
-                    if self.sessions.running() {
-                        widgets::text(ui, "un agent tourne", theme::body(theme::CAPTION), t.text2);
+                    match self.sessions.working() {
+                        0 => {}
+                        1 => drop(widgets::text(ui, "un agent travaille", theme::body(theme::CAPTION), t.text2)),
+                        n => drop(widgets::text(ui, &format!("{n} agents travaillent"), theme::body(theme::CAPTION), t.text2)),
                     }
                 }
                 (Route::Brief(_), _) => {
@@ -1051,8 +1078,8 @@ impl App {
     }
 }
 
-/// Mémoire / Séances : les deux espaces ; rend la commande de celui qu'on choisit.
-fn segmented(ui: &mut Ui, t: &Tokens, sessions: bool) -> Option<&'static str> {
+/// Travail / Mémoire : les deux espaces ; rend la commande de celui qu'on choisit.
+fn segmented(ui: &mut Ui, t: &Tokens, work: bool) -> Option<&'static str> {
     let (rect, _) = ui.allocate_exact_size(vec2(220.0, theme::CONTROL), Sense::hover());
     let p = ui.painter();
     p.rect(rect, CornerRadius::same(theme::RADIUS), t.raised, Stroke::new(1.0, t.line_strong), StrokeKind::Inside);
@@ -1060,8 +1087,8 @@ fn segmented(ui: &mut Ui, t: &Tokens, sessions: bool) -> Option<&'static str> {
     let right = Rect::from_min_max(pos2(rect.center().x, rect.min.y), rect.max).shrink(1.0);
     let mut out = None;
     for (r, label, on, corners, cmd, key) in [
-        (left, "Mémoire", !sessions, CornerRadius { nw: 7, sw: 7, ne: 0, se: 0 }, "memory", "Ctrl+1"),
-        (right, "Séances", sessions, CornerRadius { nw: 0, sw: 0, ne: 7, se: 7 }, "sessions", "Ctrl+2"),
+        (left, "Travail", work, CornerRadius { nw: 7, sw: 7, ne: 0, se: 0 }, "work", "Ctrl+1"),
+        (right, "Mémoire", !work, CornerRadius { nw: 0, sw: 0, ne: 7, se: 7 }, "memory", "Ctrl+2"),
     ] {
         let resp = ui.interact(r, ui.scope_id().with(("space", label)), Sense::click());
         let p = ui.painter();
@@ -1151,5 +1178,80 @@ fn resize_edges(ctx: &egui::Context) {
     });
     if ctx.input(|i| i.pointer.primary_pressed()) {
         crate::host::window(crate::host::WindowCmd::Resize(dir));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::session::{Live, Phase, Stored};
+    use cortex_agents::{PermKind, PermOption, Permission, ToolCall};
+
+    fn pass(ctx: &egui::Context, app: &mut App, keys: &[(Key, bool)]) {
+        let events = keys.iter().map(|&(key, pressed)| egui::Event::Key { key, physical_key: None, pressed, repeat: false, modifiers: Modifiers::NONE }).collect();
+        let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(1280.0, 800.0));
+        let mut out = ctx.run_ui(egui::RawInput { screen_rect: Some(screen), events, focused: true, ..Default::default() }, |ui| app.ui(ui));
+        out.textures_delta.clear();
+        let _ = crate::host::take();
+    }
+
+    /// Une séance affichée, dont l'agent attend un accord.
+    fn asking(name: &str) -> (std::path::PathBuf, egui::Context, App) {
+        let dir = std::env::temp_dir().join(format!("cortex-keys-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let places = Places { home: Some(dir.clone()), public: None, config_dir: dir.join("c"), data_dir: dir.join("d"), default_memory: dir.join("m").to_string_lossy().into_owned() };
+        let config = Config::load(&places).unwrap();
+        let mem = Memory::open(places, config).unwrap();
+        let ctx = egui::Context::default();
+        let mut app = App::with(&ctx, Some(mem), None, Box::new(|| false));
+        let mut s = Stored::default();
+        s.meta.id = "s1".into();
+        s.meta.title = "Pousser".into();
+        s.meta.agent = "claude-code".into();
+        let mut live = Live::open(&dir.join("d/sessions"), s);
+        live.phase = Phase::Asking(Box::new(Permission {
+            request: "r1".into(),
+            tool: ToolCall { title: "Bash : git push".into(), ..Default::default() },
+            options: vec![
+                PermOption { id: "allow".into(), label: "Oui".into(), kind: PermKind::AllowOnce },
+                PermOption { id: "deny".into(), label: "Non".into(), kind: PermKind::RejectOnce },
+            ],
+        }));
+        app.sessions.put(live);
+        app.navigate(Route::Session(Some("s1".into())));
+        pass(&ctx, &mut app, &[]);
+        (dir, ctx, app)
+    }
+
+    /// Entrée et Échap dans une boîte ouverte au-dessus d'une séance ne répondent pas à sa demande d'accord.
+    #[test]
+    fn keys_of_a_dialog_do_not_answer_the_agent() {
+        let waits = |app: &App| matches!(app.sessions.phase("s1"), Some(Phase::Asking(_)));
+        for (i, what) in ["new-session", "commands", "capture", "folders", "import"].iter().enumerate() {
+            for key in [Key::Enter, Key::Escape] {
+                let (dir, ctx, mut app) = asking(&format!("{i}{key:?}"));
+                app.command(what);
+                pass(&ctx, &mut app, &[]);
+                pass(&ctx, &mut app, &[(key, true)]);
+                // (la touche reste enfoncée pendant que la boîte se ferme)
+                for _ in 0..3 {
+                    pass(&ctx, &mut app, &[(key, true)]);
+                }
+                assert!(waits(&app), "{what} : {key:?} a répondu à l'agent");
+                let _ = std::fs::remove_dir_all(&dir);
+            }
+        }
+        // sans boîte, la touche répond
+        let (dir, ctx, mut app) = asking("plain");
+        assert_eq!(app.sessions.waiting(), 1);
+        pass(&ctx, &mut app, &[(Key::Enter, true)]);
+        assert!(!waits(&app));
+        // dans l'Accueil, Entrée n'accorde rien
+        let (dir2, ctx, mut app) = asking("work");
+        app.navigate(Route::Work);
+        pass(&ctx, &mut app, &[]);
+        pass(&ctx, &mut app, &[(Key::Enter, true)]);
+        assert!(waits(&app));
+        let _ = (std::fs::remove_dir_all(&dir), std::fs::remove_dir_all(&dir2));
     }
 }

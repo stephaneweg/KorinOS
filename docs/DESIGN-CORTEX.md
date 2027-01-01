@@ -57,7 +57,7 @@ la mémoire : on passe d'un espace à l'autre d'un clic, et le panneau de droite
 | Zone | 1920 × 1080 |
 |---|---|
 | Barre de menus d'Elegant | 30 px : Korin OS, **Cortex**, Fichier, Édition, Affichage, Mémoire, Séance, Fenêtre, Aide |
-| Bande du haut | 40 px, FACE : rail, retour, avance ; **Mémoire / Séances** (segmenté) ; recherche de 440 px (Ctrl+O) ; état de l'index et des dépôts ; À relire ; **112 px libres** à droite |
+| Bande du haut | 40 px, FACE : rail, retour, avance ; **Travail / Mémoire** (segmenté ; Travail : l'Accueil et les séances) ; recherche de 440 px au plus (Ctrl+O) ; état de l'index et des dépôts ; « N pour toi » quand un agent attend ; À relire ; **112 px libres** à droite |
 | Rail | 264 px, SUNKEN : Nouvelle séance (Ctrl+N), les séances récentes (pastille de l'agent, titre, projet, agent, quand), puis la mémoire en arbre ; au pied, les dossiers de mémoire et les réglages |
 | Contenu | SURFACE ; une barre de 44 px (chemin, badge de visibilité, actions), puis la note, la séance ou la vue |
 | Panneau de droite | 340 px, FACE : selon l'espace, liens, rétroliens, séances et historique d'une note ; « Ce que l'agent sait » d'une séance ; filtres du graphe ; sources d'un briefing |
@@ -80,6 +80,7 @@ gagne 32 px), **A pour les fenêtres sans bande** (réglages ouverts à part, ca
 
 | Écran | Ce qu'il montre | États |
 |---|---|---|
+| **Accueil** (l'écran d'ouverture ; `equipe.html`, écran a) | ce qui attend l'utilisateur : accords, auxquels on répond ici, agents en panne ; ce qui tourne ; ce qui a fini hier ou aujourd'hui ; à droite, notes à relire et projets | des demandes ; tout avance ; rien |
 | **a. Mémoire : une note** | l'éditeur en aperçu en direct, les propriétés en champs, liens et rétroliens, « lue dans 7 séances », historique git | édition ; commande `/` (bloc de code, bout de code de la mémoire, passage pour l'IA seulement, passage chiffré) |
 | **b. Séance** | fil et composeur à la claudecode.app ; appels `memory_*` teintés ; une note jointe par `@` dans le composeur ; « Clore la séance » ; à droite : briefing reçu par parties avec ses mots, notes lues pendant la séance, proposition de l'agent | Claude Code ; demande d'accord ; Vibe avec un briefing réduit (6 000 mots, ce qui est coupé) |
 | **c. Nouvelle séance** | l'agent (Claude Code, Vibe, claude-acp), le dossier, le projet reconnu par son dossier, la taille du briefing avant de démarrer | — |
@@ -107,7 +108,7 @@ gagne 32 px), **A pour les fenêtres sans bande** (réglages ouverts à part, ca
 | Ctrl+R | À relire | |
 | Ctrl+E | Basculer lecture / édition | Obsidian |
 | Ctrl+K | Insérer un lien `[[…]]` | |
-| Ctrl+1, Ctrl+2 | Espace Mémoire, espace Séances | |
+| Ctrl+1, Ctrl+2 | Accueil (espace Travail), espace Mémoire | |
 | Ctrl+\\ | Panneau de droite | |
 | F5 | Synchroniser les dépôts git | |
 | Win+Alt+N (Windows), raccourci global à voir avec Elegant (Korin) | Capture rapide | OneNote (Win+Alt+N) |
