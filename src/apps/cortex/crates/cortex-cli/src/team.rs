@@ -2,9 +2,11 @@
 //! CORTEX-EQUIPE.md §4). L'app fait la même chose : elle lance `cortex run --continue` et lit les mêmes fichiers.
 
 use cortex_agents::prep::System;
-use cortex_core::config::Places;
+use cortex_core::config::{Config, Places};
 use cortex_team::run::{create, used_text, Coordinator, NewRun};
+use cortex_team::office::{Office, OfficeServer};
 use cortex_team::store::{Limits, Order, Run, Status, Store};
+use cortex_team::{job, mcp, wall};
 
 use crate::{out, Args, Fail};
 
@@ -137,4 +139,144 @@ pub fn order(a: &Args) -> Result<(), Fail> {
     st.order(&r.id, &o)?;
     out(if st.alive(&r.id) { "transmis" } else { "noté ; le projet ne tourne pas : cortex run --continue <projet>" });
     Ok(())
+}
+
+/// `confine --check`, `confine -- <commande>…` (wall.rs).
+pub fn confine(args: &[String]) -> std::process::ExitCode {
+    let r = match args.first().map(String::as_str) {
+        Some("--check") => wall::check(&store()).map(|()| 0),
+        Some("--") => wall::run_inside(&args[1..]),
+        _ => Err("cortex confine -- <commande>, ou --check".into()),
+    };
+    match r {
+        Ok(n) => std::process::ExitCode::from(n.clamp(0, 255) as u8),
+        Err(e) => {
+            eprintln!("cortex confine : {e}");
+            std::process::ExitCode::from(126)
+        }
+    }
+}
+
+pub fn login() -> Result<(), Fail> {
+    let (cmd, env) = wall::login(&System::detect(), &store())?;
+    let s = std::process::Command::new(&cmd[0]).args(&cmd[1..]).envs(env).status().map_err(|e| Fail(format!("{} : {e}", cmd[0]), 1))?;
+    if s.success() { Ok(()) } else { Err(Fail("la connexion n'a pas abouti".into(), 1)) }
+}
+
+/// `office` seul : le serveur MCP du quotidien, pour un rôle (`--role`). Avec un mot : ce qui est proposé.
+pub fn office(a: &Args) -> Result<(), Fail> {
+    let places = Places::detect();
+    let mut config = Config::load(&places).map_err(|e| Fail(e, 1))?;
+    let office = Office::new(places.clone(), &config);
+    let arg = || a.words.get(1).cloned().ok_or_else(|| Fail(format!("cortex office {} : il manque quoi", a.words[0]), 2));
+    match a.words.first().map(String::as_str) {
+        None => {
+            let m = crate::open()?;
+            let id = a.get("role").ok_or_else(|| Fail("cortex office --role <rôle> (le serveur MCP), ou list, accept, reject, open, close".into(), 2))?;
+            let role = m.role(id).filter(|r| !r.office.is_empty()).ok_or_else(|| Fail(format!("« {id} » n'est pas un rôle qui lit le quotidien"), 2))?;
+            let session = std::env::var("CORTEX_SESSION").unwrap_or_default();
+            mcp::serve(&mut OfficeServer { office, reads: role.office, role: role.id, session }).map_err(|e| Fail(format!("office : {e}"), 1))
+        }
+        Some("list") => {
+            let v = office.pending();
+            if v.is_empty() {
+                out("rien à valider");
+            }
+            v.iter().for_each(|p| out(&format!("{}  {}{}", p.id, p.title(), if p.source.is_empty() { String::new() } else { format!("  ({})", p.source) })));
+            Ok(())
+        }
+        Some("accept") => {
+            match office.accept(&arg()?)? {
+                Some(f) => out(&format!("brouillon : {} (mail --compose)", f.display())),
+                None => out("écrit"),
+            }
+            Ok(())
+        }
+        Some("reject") => Ok(office.reject(&arg()?)?),
+        Some(w @ ("open" | "close")) => {
+            let (what, on) = (arg()?, w == "open");
+            match what.as_str() {
+                "calendar" => config.office.calendar = on,
+                "budget" => config.office.budget = on,
+                m if on && !office.mailboxes().iter().any(|x| x == m) => {
+                    return Err(Fail(format!("pas de compte de courrier « {m} ». Il y a : {}", office.mailboxes().join(", ")), 2));
+                }
+                m => {
+                    config.office.mail.retain(|x| x != m);
+                    if on {
+                        config.office.mail.push(m.into());
+                    }
+                }
+            }
+            config.save(&places).map_err(|e| Fail(format!("config.toml : {e}"), 1))?;
+            out(if on { "ouvert : ce que les agents en lisent part chez leur fournisseur" } else { "fermé" });
+            Ok(())
+        }
+        Some(w) => Err(Fail(format!("cortex office {w} : inconnu"), 2)),
+    }
+}
+
+/// `job <nom>`, `job add`, `job remove`, `jobs`.
+pub fn job(a: &Args) -> Result<(), Fail> {
+    let places = Places::detect();
+    let word = |i: usize| a.words.get(i).cloned().unwrap_or_default();
+    if a.cmd == "jobs" || a.words.is_empty() {
+        let v = job::JobFile::list(&places);
+        if v.is_empty() {
+            out("aucune tâche planifiée");
+        }
+        for j in v {
+            match j {
+                Ok(j) => {
+                    let when = std::fs::read_to_string(job::taskd_path(&places, &j.name)).unwrap_or_default();
+                    let when = when.lines().find_map(|l| l.strip_prefix("when")).map_or("pas planifiée", |w| w.trim_start_matches([' ', '=']));
+                    out(&format!("{}  {}  {when}  {}", j.name, j.role, j.dir));
+                }
+                Err(e) => out(&e),
+            }
+        }
+        return Ok(());
+    }
+    match word(0).as_str() {
+        "add" => {
+            let m = crate::open()?;
+            let j = job::JobFile {
+                name: word(1),
+                role: a.get("role").unwrap_or("").into(),
+                dir: a.get("dir").unwrap_or("").into(),
+                branch: a.get("branch").unwrap_or("").into(),
+                minutes: a.get("minutes").unwrap_or("60").parse().map_err(|_| Fail("--minutes : un nombre".into(), 2))?,
+                turns: a.get("turns").unwrap_or("60").parse().map_err(|_| Fail("--turns : un nombre".into(), 2))?,
+                unconfined: a.has("unconfined"),
+                prompt: a.words.iter().skip(2).cloned().collect::<Vec<_>>().join(" "),
+            };
+            if !job::good_name(&j.name) {
+                return Err(Fail("cortex job add <nom> : a-z, 0-9, -".into(), 2));
+            }
+            // (relu comme taskd le fera lancer)
+            let j = job::JobFile::parse(&j.name, &j.render())?;
+            m.role(&j.role).ok_or_else(|| Fail(format!("pas de rôle « {} »", j.role), 2))?;
+            j.save(&places)?;
+            match a.get("when") {
+                Some(w) if cfg!(target_os = "korin") => job::schedule(&places, &j, w)?,
+                Some(_) => out(&format!("ici, planifie toi-même « cortex job {} » (cron, Planificateur de tâches)", j.name)),
+                None => {}
+            }
+            out(&format!("{} : prête", j.name));
+            Ok(())
+        }
+        "remove" => Ok(job::unschedule(&places, &word(1))?),
+        name => {
+            let j = job::JobFile::load(&places, name)?;
+            let mut m = crate::open()?;
+            let sys = System::detect();
+            let cortex = std::env::current_exe().map_or_else(|_| sys.cortex(None), |p| p.to_string_lossy().into_owned());
+            let (path, e) = match job::run(&mut m, &places, &sys, &cortex, &j) {
+                Ok(p) => (p, None),
+                Err((p, e)) => (p, Some(e)),
+            };
+            out(&std::fs::read_to_string(&path).unwrap_or_default());
+            e.map_or(Ok(()), |e| Err(Fail(e, 1)))
+        }
+    }
 }

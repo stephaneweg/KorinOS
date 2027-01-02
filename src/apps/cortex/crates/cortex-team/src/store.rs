@@ -1,10 +1,12 @@
 //! Un projet confié à l'équipe, sur le disque (docs/etude/CORTEX-EQUIPE.md §4.1) : `<données>/runs/<id>/`.
 //!
-//!     run.json        où il en est ; seul le coordinateur (run.rs) l'écrit
-//!     thread.jsonl    le fil : questions, réponses, décisions, verdicts ; idem
-//!     orders/         ce que l'utilisateur demande (répondre, dire, pause) : un fichier par ordre, pris dans l'ordre
-//!     alive           touché tant que le coordinateur tourne
-//!     turns/          ce qu'a fait chaque tour d'agent
+//! ```text
+//! run.json        où il en est ; seul le coordinateur (run.rs) l'écrit
+//! thread.jsonl    le fil : questions, réponses, décisions, verdicts ; idem
+//! orders/         ce que l'utilisateur demande (répondre, dire, pause) : un fichier par ordre, pris dans l'ordre
+//! alive           touché tant que le coordinateur tourne
+//! turns/          ce qu'a fait chaque tour d'agent
+//! ```
 //!
 //! Les livrables et les décisions sont dans la mémoire (`work/…`), les tâches aussi (`tasks/`) : ils valent sur toutes
 //! les machines. Le fil, les séances et les worktrees sont de cette machine.
@@ -257,7 +259,14 @@ fn write(path: &Path, text: &str) -> Result<(), String> {
 
 impl Store {
     pub fn new(data: &Path) -> Store {
-        Store { data: data.to_path_buf() }
+        // (Korin : « HOME:/ » est le dossier de qui demande ; un agent enfermé, ou la couche Linux de Claude Code, n'a pas
+        // le même : le vrai chemin)
+        let text = data.to_string_lossy();
+        let home = std::env::var("HOME").ok().filter(|h| h.starts_with('/'));
+        match (text.strip_prefix("HOME:/"), home) {
+            (Some(rest), Some(h)) => Store { data: Path::new(&h).join(rest) },
+            _ => Store { data: data.to_path_buf() },
+        }
     }
 
     pub fn dir(&self, id: &str) -> PathBuf {

@@ -37,7 +37,23 @@ pub(crate) struct Proc {
     child: Arc<Mutex<Child>>,
     stdin: Arc<Mutex<Option<ChildStdin>>>,
     alive: Arc<AtomicBool>,
+    /// il mène son groupe : l'arrêter arrête aussi les commandes qu'il a lancées (personne n'est là pour les voir)
+    group: bool,
 }
+
+#[cfg(unix)]
+fn kill_group(pid: u32) {
+    unsafe extern "C" {
+        fn kill(pid: i32, sig: i32) -> i32;
+    }
+    if let Ok(p) = i32::try_from(pid) {
+        // SAFETY: un appel à la libc, sans mémoire ; `p` mène un groupe que nous avons créé (process_group).
+        unsafe { kill(-p, 9) };
+    }
+}
+
+#[cfg(not(unix))]
+fn kill_group(_pid: u32) {}
 
 impl Proc {
     pub fn spawn(spec: &Spec, args: &[String]) -> Result<(Proc, ChildStdout, ChildStderr), String> {
@@ -49,6 +65,12 @@ impl Proc {
         }
         for (k, v) in &spec.env {
             cmd.env(k, v);
+        }
+        let group = cfg!(unix) && spec.envelope.as_ref().is_some_and(|e| e.unattended);
+        #[cfg(unix)]
+        if group {
+            use std::os::unix::process::CommandExt;
+            cmd.process_group(0);
         }
         #[cfg(windows)]
         {
@@ -66,6 +88,7 @@ impl Proc {
             child: Arc::new(Mutex::new(child)),
             stdin: Arc::new(Mutex::new(Some(stdin))),
             alive: Arc::new(AtomicBool::new(true)),
+            group,
         };
         Ok((p, stdout, stderr))
     }
@@ -150,7 +173,11 @@ impl Proc {
     pub fn kill(&self) {
         *self.stdin.lock().unwrap() = None;
         if self.alive.load(Ordering::SeqCst) {
-            let _ = self.child.lock().unwrap().kill();
+            let mut c = self.child.lock().unwrap();
+            if self.group {
+                kill_group(c.id());
+            }
+            let _ = c.kill();
         }
     }
 

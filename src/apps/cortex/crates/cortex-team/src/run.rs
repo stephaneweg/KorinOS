@@ -921,7 +921,7 @@ impl Coordinator {
             own_tree: sp.writes,
             unattended: true,
             max_turns: Some(TURN_STEPS),
-            mcp: tools.iter().filter_map(|t| t["name"].as_str()).map(|t| ("cortex".to_string(), t.to_string())).collect(),
+            mcp: tools.iter().filter_map(|t| t["name"].as_str()).map(|t| (prep::TEAM_SERVER.to_string(), t.to_string())).collect(),
             closed: false,
         };
         let brief = self

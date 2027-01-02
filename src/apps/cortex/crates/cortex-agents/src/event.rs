@@ -48,7 +48,7 @@ impl ToolCall {
         const TOOLS: [&str; 6] =
             ["memory_search", "memory_read", "memory_snippet", "memory_links", "memory_tags", "memory_propose"];
         let hay = format!("{} {}", self.name, self.title);
-        if !hay.contains("cortex") {
+        if !hay.contains("cortex") && !hay.contains("mcp__team__") {
             return None;
         }
         TOOLS.into_iter().find(|t| hay.contains(t))

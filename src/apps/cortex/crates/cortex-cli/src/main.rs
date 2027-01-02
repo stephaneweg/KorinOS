@@ -46,6 +46,12 @@ const HELP: &str = "cortex : la mémoire des agents (Cortex)
                                           confie un travail à l'équipe d'agents, et le mène (Ctrl+C l'arrête)
   cortex run --continue <projet>          reprend      cortex runs [<projet>]      où ils en sont, le fil
   cortex answer <projet> <n> <réponse> [--no]      cortex tell <projet> <texte>      cortex pause <projet>
+  cortex team-login                       connecte l'équipe à Claude, à part de ton compte (barrière de Korin)
+  cortex office [list|accept|reject] [<id>]      ce que le quotidien propose (rendez-vous, dépenses, courriers)
+  cortex office open|close calendar|budget|<compte de courrier>      ce que les agents peuvent en lire
+  cortex job <nom>                        fait une tâche planifiée tout de suite      cortex jobs      leur liste
+  cortex job add <nom> --role <r> --when <quand> [--dir <d>] [--minutes <n>] [--unconfined] <consigne>
+                                          la planifie (Korin : « daily 08:00 »…)      cortex job remove <nom>
   cortex setup claude-code|vibe|claude-acp|mai [--remove]
                                           le briefing pour cet agent lancé hors de l'app (Claude Code : le
                                           crochet, et hors de Korin le serveur MCP)
@@ -62,7 +68,7 @@ struct Args {
     opts: Vec<(String, String)>,
 }
 
-const FLAGS: &[&str] = &["json", "hook", "user", "local", "stats", "help", "remove", "outside", "import", "replace", "inbox", "read-only", "unconfined", "once", "quiet", "no", "no-start"];
+const FLAGS: &[&str] = &["json", "hook", "user", "local", "stats", "help", "remove", "outside", "import", "replace", "inbox", "read-only", "unconfined", "once", "quiet", "no", "now", "no-start"];
 
 impl Args {
     fn parse(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
@@ -167,6 +173,11 @@ fn need_word(a: &Args, what: &str) -> Result<String, Fail> {
 }
 
 fn main() -> ExitCode {
+    // `cortex confine -- <commande>` : ses arguments sont à la commande, pas à lire ici
+    let raw: Vec<String> = std::env::args().skip(1).collect();
+    if raw.first().is_some_and(|c| c == "confine") {
+        return team::confine(&raw[1..]);
+    }
     let args = match Args::parse(std::env::args().skip(1)) {
         Ok(a) => a,
         Err(e) => {
@@ -234,6 +245,9 @@ fn run(a: &Args) -> Result<(), Fail> {
         "setup" => setup_cmd(a),
         "run" => team::run(a),
         "runs" => team::runs(a),
+        "team-login" => team::login(),
+        "office" => team::office(a),
+        "job" | "jobs" => team::job(a),
         "answer" | "tell" | "pause" => team::order(a),
         "mcp" => {
             if let Some(dir) = a.get("pipe") {

@@ -110,6 +110,10 @@ impl Envelope {
                     // dépôt (l'agent pourrait les écrire : des crochets, des permissions), ni d'autres serveurs
                     s.args.extend(["--setting-sources".into(), String::new(), "--strict-mcp-config".into()]);
                     s.args.extend(["--permission-mode".into(), "default".into()]);
+                    // (les deux serveurs que /bin/claude de Korin ajoute)
+                    s.args.extend(["--disallowedTools".into(), "mcp__korin,mcp__cortex".into()]);
+                } else if self.mcp.iter().any(|(s, _)| s == crate::prep::TEAM_SERVER) {
+                    s.args.extend(["--disallowedTools".into(), "mcp__cortex".into()]);
                 }
                 if let Some(n) = self.max_turns {
                     s.args.extend(["--max-turns".into(), n.to_string()]);

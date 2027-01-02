@@ -253,6 +253,27 @@ pub struct Config {
     pub brief: BriefConfig,
     #[serde(default)]
     pub consolidate: ConsolidateConfig,
+    #[serde(default, skip_serializing_if = "OfficeConfig::closed")]
+    pub office: OfficeConfig,
+}
+
+/// `[office]` : ce que les agents du quotidien peuvent lire. **Fermé par défaut** : ce qu'un agent lit part chez son
+/// fournisseur.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct OfficeConfig {
+    #[serde(default)]
+    pub calendar: bool,
+    #[serde(default)]
+    pub budget: bool,
+    /// les comptes de courrier ouverts (le nom de leur dossier dans `HOME:/mail`)
+    #[serde(default)]
+    pub mail: Vec<String>,
+}
+
+impl OfficeConfig {
+    pub fn closed(&self) -> bool {
+        !self.calendar && !self.budget && self.mail.is_empty()
+    }
 }
 
 impl Config {

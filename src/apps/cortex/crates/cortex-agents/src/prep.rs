@@ -71,6 +71,7 @@ pub const MEMORY_TOOLS: [&str; 6] =
     ["memory_search", "memory_read", "memory_snippet", "memory_links", "memory_tags", "memory_propose"];
 
 /// Les outils des tâches (cortex mcp), donnés sans demander aussi : ils n'écrivent que le suivi des tâches.
+pub const TEAM_SERVER: &str = "team";
 pub const TASK_TOOLS: [&str; 4] = ["task_list", "task_read", "task_add", "task_update"];
 
 /// La machine : Korin ou non, sa racine (les essais : une racine d'essai), le dossier personnel, les variables.
@@ -333,7 +334,8 @@ pub fn spec(plan: &Plan, sys: &System) -> Result<Spec, String> {
     }
     let brief_path = plan.brief_file.to_string_lossy().into_owned();
     let cortex_mcp = McpServer {
-        name: "cortex".into(),
+        // (dans une équipe, un autre nom : sous Korin, /bin/claude ajoute de lui-même son serveur « cortex »)
+        name: if plan.mcp_args.is_empty() { "cortex" } else { TEAM_SERVER }.into(),
         command: plan.cortex.clone(),
         args: [vec!["mcp".into(), "--agent".into(), a.id.into()], plan.mcp_args.clone()].concat(),
         env: vec![("CORTEX_SESSION".into(), plan.session.clone())],
