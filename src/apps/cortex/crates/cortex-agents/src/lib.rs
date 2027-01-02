@@ -14,6 +14,7 @@
 
 mod acp;
 mod claude;
+pub mod envelope;
 pub mod event;
 #[cfg(not(target_os = "korin"))]
 mod mcp;
@@ -25,11 +26,29 @@ pub mod spec;
 pub mod vault;
 pub mod vibe;
 
+pub use envelope::{Envelope, Level};
 pub use event::{Attachment, Diff, Event, PermKind, PermOption, Permission, ToolCall, ToolStatus, Usage};
 pub use spec::{Engine, McpServer, Spec};
 
 use std::sync::mpsc::Receiver;
 use std::sync::Arc;
+
+/// Un identifiant de séance (la forme d'un UUID v4 : `--session-id` de Claude Code l'exige).
+pub fn new_id() -> String {
+    use std::hash::{BuildHasher, Hasher};
+    let mut bytes = [0u8; 16];
+    for (i, chunk) in bytes.chunks_mut(8).enumerate() {
+        let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+        h.write_u128(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0));
+        h.write_usize(i);
+        h.write_u32(std::process::id());
+        chunk.copy_from_slice(&h.finish().to_le_bytes());
+    }
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+    format!("{}-{}-{}-{}-{}", &hex[0..8], &hex[8..12], &hex[12..16], &hex[16..20], &hex[20..32])
+}
 
 /// Ce qui réveille l'interface quand un événement arrive (egui : `request_repaint`).
 pub type Waker = Arc<dyn Fn() + Send + Sync>;

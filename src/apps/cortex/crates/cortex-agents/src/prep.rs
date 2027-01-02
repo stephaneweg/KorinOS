@@ -70,6 +70,9 @@ pub fn agents() -> Vec<AgentDef> {
 pub const MEMORY_TOOLS: [&str; 6] =
     ["memory_search", "memory_read", "memory_snippet", "memory_links", "memory_tags", "memory_propose"];
 
+/// Les outils des tâches (cortex mcp), donnés sans demander aussi : ils n'écrivent que le suivi des tâches.
+pub const TASK_TOOLS: [&str; 4] = ["task_list", "task_read", "task_add", "task_update"];
+
 /// La machine : Korin ou non, sa racine (les essais : une racine d'essai), le dossier personnel, les variables.
 #[derive(Clone, Debug)]
 pub struct System {
@@ -295,6 +298,12 @@ pub struct Plan {
     /// la commande cortex
     pub cortex: String,
     pub model: Option<String>,
+    /// ce que son rôle a le droit de faire (None : ce que l'utilisateur accorde)
+    pub envelope: Option<crate::Envelope>,
+    /// en plus de `cortex mcp --agent <id>` (`--role`, `--task`, `--pipe`)
+    pub mcp_args: Vec<String>,
+    /// d'autres serveurs (`cortex office`)
+    pub servers: Vec<McpServer>,
 }
 
 /// Le lancement de l'agent.
@@ -326,7 +335,7 @@ pub fn spec(plan: &Plan, sys: &System) -> Result<Spec, String> {
     let cortex_mcp = McpServer {
         name: "cortex".into(),
         command: plan.cortex.clone(),
-        args: vec!["mcp".into(), "--agent".into(), a.id.into()],
+        args: [vec!["mcp".into(), "--agent".into(), a.id.into()], plan.mcp_args.clone()].concat(),
         env: vec![("CORTEX_SESSION".into(), plan.session.clone())],
     };
     match a.engine {
@@ -344,11 +353,13 @@ pub fn spec(plan: &Plan, sys: &System) -> Result<Spec, String> {
             }
             if plan.memory_tools {
                 // (sous Korin, /bin/claude passe déjà /etc/cortex/mcp.json : le même serveur)
-                if !(sys.korin && sys.sys("/etc/cortex/mcp.json").is_file()) {
+                if !(sys.korin && plan.mcp_args.is_empty() && sys.sys("/etc/cortex/mcp.json").is_file()) {
                     s.mcp.push(cortex_mcp);
                 }
-                let allowed: Vec<String> = MEMORY_TOOLS.iter().map(|t| format!("mcp__cortex__{t}")).collect();
-                s.args.extend(["--allowedTools".into(), allowed.join(",")]);
+                if plan.envelope.is_none() {
+                    let allowed: Vec<String> = MEMORY_TOOLS.iter().chain(&TASK_TOOLS).map(|t| format!("mcp__cortex__{t}")).collect();
+                    s.args.extend(["--allowedTools".into(), allowed.join(",")]);
+                }
             }
         }
         Engine::OpenAi => {
@@ -381,6 +392,13 @@ pub fn spec(plan: &Plan, sys: &System) -> Result<Spec, String> {
                 s.first_prompt_prefix = Some(b.to_string());
             }
         }
+    }
+    s.mcp.extend(plan.servers.iter().cloned());
+    if let Some(e) = &plan.envelope {
+        if (e.unattended || e.closed) && !crate::envelope::proven(a.engine) {
+            return Err(format!("{} : on ne sait pas limiter ce moteur à coup sûr ; prenez Claude Code pour ce rôle", a.label));
+        }
+        e.apply(&mut s);
     }
     Ok(s)
 }
@@ -492,6 +510,9 @@ mod tests {
             memory_tools: true,
             cortex: "/bin/cortex".into(),
             model: None,
+            envelope: None,
+            mcp_args: vec![],
+            servers: vec![],
         }
     }
 

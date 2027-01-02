@@ -15,6 +15,7 @@ pub mod note;
 pub mod secrets;
 pub mod selftest;
 pub mod tags;
+pub mod team;
 pub mod visibility;
 
 pub use config::{Config, FolderConfig, Places};

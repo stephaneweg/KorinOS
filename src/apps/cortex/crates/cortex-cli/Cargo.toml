@@ -12,6 +12,8 @@ path = "src/main.rs"
 
 [dependencies]
 cortex-core = { path = "../cortex-core" }
+cortex-agents = { path = "../cortex-agents" }
+cortex-team = { path = "../cortex-team" }
 serde_json = { workspace = true, features = ["preserve_order"] }
 
 [lints]

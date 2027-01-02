@@ -13,8 +13,10 @@ use cortex_core::memory::{Error, Memory, Proposal, ReviewItem};
 use cortex_core::{Query, Viewer};
 use serde_json::json;
 
-mod mcp;
+use cortex_team::{mcp, pipe};
+
 mod setup;
+mod team;
 
 const HELP: &str = "cortex : la mémoire des agents (Cortex)
 
@@ -39,6 +41,11 @@ const HELP: &str = "cortex : la mémoire des agents (Cortex)
   cortex folders add <nom> --git <adresse> [--subdir <s>] [--branch <b>] [--inbox]      un dépôt à cloner
   cortex folders remove <nom>             le retire de la mémoire (ses fichiers restent)
   cortex mcp [--agent <nom>]              le serveur MCP (stdio) : memory_search, memory_read, memory_propose…
+  cortex run <demande> [--size fix|change|project] [--repo <dossier>] [--title <t>] [--allow <commande>]…
+             [--turns <n>] [--hours <h>] [--cost <$>] [--unconfined] [--once]
+                                          confie un travail à l'équipe d'agents, et le mène (Ctrl+C l'arrête)
+  cortex run --continue <projet>          reprend      cortex runs [<projet>]      où ils en sont, le fil
+  cortex answer <projet> <n> <réponse> [--no]      cortex tell <projet> <texte>      cortex pause <projet>
   cortex setup claude-code|vibe|claude-acp|mai [--remove]
                                           le briefing pour cet agent lancé hors de l'app (Claude Code : le
                                           crochet, et hors de Korin le serveur MCP)
@@ -55,7 +62,7 @@ struct Args {
     opts: Vec<(String, String)>,
 }
 
-const FLAGS: &[&str] = &["json", "hook", "user", "local", "stats", "help", "remove", "outside", "import", "replace", "inbox", "read-only"];
+const FLAGS: &[&str] = &["json", "hook", "user", "local", "stats", "help", "remove", "outside", "import", "replace", "inbox", "read-only", "unconfined", "once", "quiet", "no", "no-start"];
 
 impl Args {
     fn parse(mut it: impl Iterator<Item = String>) -> Result<Args, String> {
@@ -225,9 +232,23 @@ fn run(a: &Args) -> Result<(), Fail> {
         "folders" => folders(a),
         "skills" => skills(a),
         "setup" => setup_cmd(a),
+        "run" => team::run(a),
+        "runs" => team::runs(a),
+        "answer" | "tell" | "pause" => team::order(a),
         "mcp" => {
+            if let Some(dir) = a.get("pipe") {
+                let mut c = pipe::Client::open(std::path::Path::new(dir))?;
+                return mcp::serve(&mut c).map_err(|e| Fail(format!("mcp : {e}"), 1));
+            }
             let m = open()?;
-            mcp::serve(mcp::Server::new(m, a.agent_name(), a.has("local"))).map_err(|e| Fail(format!("mcp : {e}"), 1))
+            let role = match a.get("role") {
+                // (un rôle inconnu : pas de serveur, plutôt que les droits de personne)
+                Some(r) => Some(m.role(r).ok_or_else(|| Fail(format!("pas de rôle « {r} »"), 2))?),
+                None => None,
+            };
+            let session = std::env::var("CORTEX_SESSION").ok().filter(|x| !x.is_empty());
+            let who = mcp::Who { agent: a.agent_name(), local: a.has("local"), session, role, task: a.get("task").map(str::to_string) };
+            mcp::serve(&mut mcp::Server::new(m, who)).map_err(|e| Fail(format!("mcp : {e}"), 1))
         }
         other => Err(Fail(format!("commande inconnue : {other} (cortex help)"), 2)),
     }

@@ -393,7 +393,9 @@ dependencies = [
 name = "cortex-cli"
 version = "1.0.5"
 dependencies = [
+ "cortex-agents",
  "cortex-core",
+ "cortex-team",
  "serde_json",
 ]
 
@@ -404,6 +406,16 @@ dependencies = [
  "rusqlite",
  "serde",
  "toml",
+]
+
+[[package]]
+name = "cortex-team"
+version = "1.0.5"
+dependencies = [
+ "cortex-agents",
+ "cortex-core",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

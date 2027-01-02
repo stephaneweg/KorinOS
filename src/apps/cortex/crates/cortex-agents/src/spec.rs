@@ -49,6 +49,8 @@ pub struct Spec {
     pub client: String,
     /// l'agent intégré : où garder la conversation (la reprise)
     pub history: Option<PathBuf>,
+    /// ce que l'agent a le droit de faire (envelope.rs) ; None : ce que l'utilisateur accorde
+    pub envelope: Option<crate::Envelope>,
 }
 
 impl Spec {
@@ -68,6 +70,7 @@ impl Spec {
             first_prompt_prefix: None,
             client: "cortex".into(),
             history: None,
+            envelope: None,
         }
     }
 }

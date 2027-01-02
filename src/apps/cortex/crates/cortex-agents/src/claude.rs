@@ -249,6 +249,10 @@ fn on_line(state: &Mutex<State>, sink: &Sink, proc: &Proc, line: &str) {
                 sink.send(Event::Tool(t));
             }
         }
+        // le quota de l'abonnement est atteint (les autres états, « bientôt », n'arrêtent rien)
+        "rate_limit_event" if v["rate_limit_info"]["status"] == "rejected" => {
+            sink.send(Event::Limited { until: v["rate_limit_info"]["resetsAt"].as_i64() });
+        }
         "result" => {
             let u = &v["usage"];
             let usage = Usage {

@@ -20,6 +20,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
+use crate::envelope::{Builtin, Level};
 use crate::mcp;
 use crate::proc::Sink;
 use crate::{Attachment, Diff, Event, PermKind, PermOption, Permission, Spec, ToolCall, ToolStatus, Usage};
@@ -66,6 +67,7 @@ impl OpenAi {
             history: spec.history.clone(),
             session: spec.resume.clone().or_else(|| spec.session_id.clone()).unwrap_or_default(),
             resume: spec.resume.is_some(),
+            envelope: spec.envelope.clone(),
             brief: spec.system_prompt_file.as_ref().and_then(|f| std::fs::read_to_string(f).ok()),
             always: HashSet::new(),
             cancel: cancel.clone(),
@@ -129,6 +131,7 @@ struct Worker {
     session: String,
     resume: bool,
     brief: Option<String>,
+    envelope: Option<crate::Envelope>,
     /// les outils accordés pour toute la séance (« Oui, et ne plus demander »)
     always: HashSet<String>,
     cancel: Arc<AtomicBool>,
@@ -246,6 +249,15 @@ Réponds dans la langue de l'utilisateur, brièvement.",
             f("run_command", "Lance une commande dans le dossier de travail : sa sortie et son code. timeout_seconds : 120 par défaut.",
                 json!({"type": "object", "properties": {"command": {"type": "string"}, "timeout_seconds": {"type": "integer"}}, "required": ["command"]})),
         ];
+        if let Some(e) = &self.envelope {
+            // (un outil que le rôle n'a pas n'est pas offert)
+            let has = |n: &str| match n {
+                "write_file" | "edit_file" => e.level >= Level::Edit,
+                "run_command" => e.level == Level::Build,
+                _ => e.level >= Level::Read,
+            };
+            t.retain(|x| x["function"]["name"].as_str().is_some_and(has));
+        }
         for c in &self.mcp {
             for tool in &c.tools {
                 let Some(name) = tool["name"].as_str() else { continue };
@@ -260,7 +272,8 @@ Réponds dans la langue de l'utilisateur, brièvement.",
     fn turn(&mut self, rx: &Receiver<Cmd>) -> Result<(String, Option<Usage>), Halt> {
         let tools = self.tools();
         let mut usage = Usage::default();
-        for _ in 0..MAX_STEPS {
+        let steps = self.envelope.as_ref().and_then(|e| e.max_turns).map_or(MAX_STEPS, |n| n as usize);
+        for _ in 0..steps {
             if self.cancel.load(Ordering::SeqCst) {
                 return Ok(("cancelled".into(), Some(usage)));
             }
@@ -293,7 +306,7 @@ Réponds dans la langue de l'utilisateur, brièvement.",
                 self.messages.push(json!({"role": "tool", "tool_call_id": c.id, "content": out}));
             }
         }
-        self.sink.send(Event::Error(format!("le modèle a fait {MAX_STEPS} allers-retours sans finir : arrêté")));
+        self.sink.send(Event::Error(format!("le modèle a fait {steps} allers-retours sans finir : arrêté")));
         Ok(("max_turns".into(), Some(usage)))
     }
 
@@ -410,8 +423,24 @@ Réponds dans la langue de l'utilisateur, brièvement.",
             self.sink.send(Event::Tool(tool.clone()));
             return Ok(tool.output);
         }
-        let asks = matches!(c.name.as_str(), "write_file" | "edit_file" | "run_command");
-        if asks {
+        let writes = matches!(c.name.as_str(), "write_file" | "edit_file" | "run_command");
+        let ours = writes || matches!(c.name.as_str(), "read_file" | "list_dir" | "search_files");
+        let rule = match &self.envelope {
+            Some(e) if ours => {
+                let path = input.get("path").map(|_| self.path(&input));
+                e.builtin(&c.name, &self.cwd, path.as_deref(), input["command"].as_str().unwrap_or(""))
+            }
+            _ if writes => Builtin::Ask,
+            _ => Builtin::Yes,
+        };
+        if rule == Builtin::No {
+            tool.status = ToolStatus::Failed;
+            tool.output = "Hors de ce qui t'est permis : fais autrement, ou dis dans ton compte rendu ce qui te manque.".into();
+            self.sink.send(Event::Tool(tool.clone()));
+            return Ok(tool.output);
+        }
+        let asks = rule == Builtin::Ask;
+        if writes {
             tool.diff = self.diff(&c.name, &input);
         }
         self.sink.send(Event::Tool(tool.clone()));

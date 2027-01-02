@@ -149,9 +149,9 @@ fn the_mcp_server() {
     assert_eq!(r(1.into())["result"]["protocolVersion"], "2025-11-25");
     assert_eq!(r(1.into())["result"]["serverInfo"]["name"], "cortex");
     let tools = r(2.into())["result"]["tools"].as_array().unwrap().clone();
-    assert_eq!(tools.len(), 6);
+    assert_eq!(tools.len(), 10);
     let ro: Vec<bool> = tools.iter().map(|t| t["annotations"]["readOnlyHint"].as_bool().unwrap()).collect();
-    assert_eq!(ro, vec![true, true, true, true, true, false]);
+    assert_eq!(ro, vec![true, true, true, true, true, false, true, true, false, false]);
     // l'agent ne voit pas le personnel
     let found: serde_json::Value = serde_json::from_str(&text(3)).unwrap();
     assert_eq!(found.as_array().unwrap().len(), 1);

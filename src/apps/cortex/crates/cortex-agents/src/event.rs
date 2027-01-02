@@ -19,6 +19,8 @@ pub enum Event {
     TurnEnd { stop: String, usage: Option<Usage> },
     /// Une erreur (le tour, le protocole) ; l'agent peut continuer.
     Error(String),
+    /// Le quota de l'abonnement est atteint ; `until` : quand il revient (secondes depuis 1970), si l'agent le sait.
+    Limited { until: Option<i64> },
     /// Le process s'est arrêté : son code, et la fin de ce qu'il a écrit sur stderr.
     Exited { code: Option<i32>, tail: String },
 }

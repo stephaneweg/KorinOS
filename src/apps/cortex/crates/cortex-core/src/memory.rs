@@ -1040,6 +1040,7 @@ impl Memory {
 
     /// Synchronise un dossier qui est un dépôt (`git =`), puis relit ce qui a changé.
     pub fn sync(&mut self, folder: &str) -> Result<SyncReport> {
+        self.commit_tasks()?;
         let f = self.folder(folder)?.clone();
         let repo = f.repo.as_ref().ok_or_else(|| Error::Invalid(format!("« {folder} » n'est pas un dépôt git")))?;
         let rep = {
@@ -1048,6 +1049,11 @@ impl Memory {
             repo.sync(f.cfg.branch.as_deref(), &spec)?
         };
         self.refresh()?;
+        // (une tâche changée des deux côtés : le plus récent, sans rien demander)
+        if rep.conflicts.iter().any(|c| c.path.contains("tasks/")) && self.settle_tasks(folder, &rep.conflicts)? == 0 {
+            let pulled = rep.pulled;
+            return self.sync(folder).map(|r| SyncReport { pulled: pulled + r.pulled, ..r });
+        }
         Ok(rep)
     }
 

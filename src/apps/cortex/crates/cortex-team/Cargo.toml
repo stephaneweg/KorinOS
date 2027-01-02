@@ -1,0 +1,16 @@
+[package]
+name = "cortex-team"
+description = "L'équipe de Cortex : les outils memory_*, task_* et team_* des agents, un worktree par tâche, le coordinateur d'un projet (cortex run), les outils du quotidien"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+cortex-core = { path = "../cortex-core" }
+cortex-agents = { path = "../cortex-agents" }
+serde = { workspace = true }
+serde_json = { workspace = true, features = ["preserve_order"] }
+
+[lints]
+workspace = true

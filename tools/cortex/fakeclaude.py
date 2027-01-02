@@ -73,8 +73,31 @@ def tool_uses(messages):
     return names
 
 
+def scripted(messages):
+    """--script : ce que dit le scénario de la dernière demande (la première clé qu'elle contient), un pas par résultat
+    d'outil rendu depuis : un texte, ou [outil, entrée]. {last} : le dernier résultat ; None : aucun scénario."""
+    start, ask = 0, ""
+    for i, m in enumerate(messages):
+        if m.get("role") == "user" and not tool_results(m):
+            start, ask = i, "\n".join(texts(m.get("content")))
+    steps = next((v for k, v in A.script.items() if k in ask), None)
+    if steps is None:
+        return None
+    done = [r for m in messages[start + 1:] for r in tool_results(m)]
+    if len(done) >= len(steps):
+        return ("text", "fini")
+    step = steps[len(done)]
+    last = done[-1][1] if done else ""
+    fill = lambda x: x.replace("{last}", last) if isinstance(x, str) else x
+    if isinstance(step, str):
+        return ("text", fill(step))
+    return ("tool", step[0], {k: fill(v) for k, v in step[1].items()})
+
+
 def decide(body):
     """La réponse du faux modèle : ("text", texte) ou ("tool", nom, entrée)."""
+    if A.script:
+        return scripted(body.get("messages") or []) or ("text", "ok")
     tools = [t.get("name", "") for t in body.get("tools") or []]
     messages = body.get("messages") or []
     first = "\n".join(texts(messages[0].get("content"))) if messages else ""
@@ -327,7 +350,12 @@ def main():
     p.add_argument("--query", default="accusés")
     p.add_argument("--find", action="append", default=[], help="un texte dont le journal dit s'il est dans la requête")
     p.add_argument("--key", default="", help="chat/completions : la clé attendue (Bearer)")
+    p.add_argument("--script", help="un fichier JSON {mots de la demande: [pas…]} ; un pas : un texte, ou [outil, entrée] "
+                   "(teamtest.py, escapetest.py)")
     A = p.parse_args()
+    if A.script:
+        with open(A.script, encoding="utf-8") as f:
+            A.script = json.load(f)
     srv = http.server.ThreadingHTTPServer((A.host, A.port), H)
     print(f"fakeclaude : http://{A.host}:{A.port}", file=sys.stderr, flush=True)
     srv.serve_forever()

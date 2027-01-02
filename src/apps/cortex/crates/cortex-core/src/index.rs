@@ -24,6 +24,12 @@ const BONUS_CONTEXT: f64 = 0.5;
 /// « Récente » : changée depuis moins de jours que ça.
 pub const RECENT_DAYS: i64 = 90;
 
+/// Ce qui n'est pas une connaissance (les tâches, les rôles, les déroulements, les livrables : team.rs) sort des recherches, du
+/// briefing, des listes, du graphe et des étiquettes. Un type et un dossier : une note à soi qui dit `type: task`
+/// ailleurs reste une note.
+pub const NOT_WORK: &str = "NOT (n.kind IN ('task', 'role', 'space', 'workflow', 'deliverable') AND (n.path LIKE 'tasks/%' OR n.path LIKE 'work/%' OR n.path LIKE 'team/%' \
+OR n.path LIKE 'spaces/%' OR n.path LIKE 'workflows/%'))";
+
 /// Marques de l'extrait autour des mots trouvés (Markdown : l'agent et l'app les lisent tels quels).
 pub const MARK_OPEN: &str = "**";
 pub const MARK_CLOSE: &str = "**";
@@ -494,7 +500,10 @@ impl Index {
 
     /// Toutes les notes (sans texte), filtrées pour un lecteur, triées par dossier et chemin.
     pub fn list(&self, viewer: &Viewer, prefix: &str) -> Result<Vec<Meta>> {
-        let (cond, args) = sql_filter(viewer);
+        let (mut cond, args) = sql_filter(viewer);
+        if prefix.is_empty() {
+            cond = format!("{cond} AND {NOT_WORK}");
+        }
         let mut st = self.conn.prepare(&format!(
             "SELECT {} FROM notes n WHERE {cond} AND n.path LIKE ? ESCAPE '\\' ORDER BY n.folder, n.path",
             Self::META
@@ -511,7 +520,7 @@ impl Index {
         let mut out: HashMap<(String, String), Facets> = HashMap::new();
         for (table, col) in [("note_domains", "domain"), ("note_projects", "project"), ("note_tags", "tag")] {
             let mut st = self.conn.prepare(&format!(
-                "SELECT n.folder, n.path, t.{col} FROM {table} t JOIN notes n ON n.id = t.note WHERE {cond} ORDER BY t.rowid"
+                "SELECT n.folder, n.path, t.{col} FROM {table} t JOIN notes n ON n.id = t.note WHERE {cond} AND {NOT_WORK} ORDER BY t.rowid"
             ))?;
             let rows = st.query_map(params_from_iter(args.iter()), |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?)))?;
             for row in rows {
@@ -531,7 +540,7 @@ impl Index {
     pub fn all_links(&self, viewer: &Viewer) -> Result<Vec<(String, String, String)>> {
         let (cond, args) = sql_filter(viewer);
         let mut st = self.conn.prepare(&format!(
-            "SELECT n.folder, n.path, l.dst FROM links l JOIN notes n ON n.id = l.src WHERE {cond} ORDER BY l.rowid"
+            "SELECT n.folder, n.path, l.dst FROM links l JOIN notes n ON n.id = l.src WHERE {cond} AND {NOT_WORK} ORDER BY l.rowid"
         ))?;
         let v = st.query_map(params_from_iter(args.iter()), |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(v)
@@ -557,7 +566,7 @@ impl Index {
         let (cond, args) = sql_filter(viewer);
         let mut st = self.conn.prepare(&format!(
             "SELECT t.tag, count(*) AS c FROM note_tags t JOIN notes n ON n.id = t.note
-             WHERE {cond} AND n.conflict_of = '' GROUP BY t.tag ORDER BY c DESC, t.tag"
+             WHERE {cond} AND n.conflict_of = '' AND {NOT_WORK} GROUP BY t.tag ORDER BY c DESC, t.tag"
         ))?;
         let v = st.query_map(params_from_iter(args.iter()), |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(v)
@@ -621,6 +630,8 @@ impl Index {
         if let Some(k) = &q.kind {
             let m = arg(V::Text(k.clone()), &mut args);
             wh.push(format!("n.kind = {m}"));
+        } else {
+            wh.push(NOT_WORK.into());
         }
         if let Some(l) = &q.lang {
             let m = arg(V::Text(l.to_lowercase()), &mut args);
